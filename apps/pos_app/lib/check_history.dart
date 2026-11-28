@@ -426,7 +426,7 @@ StepWords wordsOf(HistoryStep step, {required String Function(int ms) time}) {
       );
     case 'shipday_ready':
       // Shipday was told the delivery is made and waits for its driver (docs/shipday.md): by the hub itself
-      // because the check was marked Ready, or by whoever tapped Ready for pickup on the Shipday screen
+      // because the check was marked Ready, or by whoever tapped Ready for pickup on the delivery's card
       return (
         title: 'Told Shipday it is ready for pickup',
         under: [if (said['auto'] == true) 'By itself, as the check was marked Ready'],

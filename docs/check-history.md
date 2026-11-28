@@ -72,7 +72,7 @@ is still due, failed), a step of its own says so: "Shipday says it was delivered
 
 What the hub told a service is a step too: "Told Shipday it is ready for pickup", with "By itself, as the
 check was marked Ready" under it and **Shipday** as who, where the hub told Shipday because the check was
-marked Ready; or by whoever tapped Ready for pickup on the Shipday screen (`shipday.md`, "Saying it is ready
+marked Ready; or by whoever tapped Ready for pickup on the delivery's card (`shipday.md`, "Saying it is ready
 for pickup"). And "Sent to Shipday", with the number the check went under, by whoever tapped Send to Shipday
 on a delivery taken at the POS; "Found in Shipday's list" where the hub did not see who sent it
 (`shipday.md`, "Sending a POS delivery to Shipday").

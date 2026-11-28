@@ -402,7 +402,7 @@ def test_shipday_is_asked_oftener_while_a_screen_looks_and_seldom_while_nobody_a
     assert b.board.pause() == IDLE_SECONDS, "a hub nobody has asked yet"
     b.board.seen()  # the home screen read the picture for its button
     assert b.board.pause() == SLOW_SECONDS
-    b.board.watched()  # the Shipday screen is open
+    b.board.watched()  # the Deliveries screen is open
     assert b.board.pause() == FAST_SECONDS
     b.now += WATCHED_MS
     assert b.board.pause() == SLOW_SECONDS, "closed again: once a minute, for the button"

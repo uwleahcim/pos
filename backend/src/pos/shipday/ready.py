@@ -3,10 +3,10 @@
 The restaurant chose this (Mike, 2026-11-28, on the question how Shipday's driver is told a delivery is ready
 for pickup): "By itself when the check is Ready", which the question put as "When a delivery's check is
 marked Ready on the POS, the hub tells Shipday it is ready for pickup. A button on the Shipday screen stays
-for the odd one."
+for the odd one." (Shipday's deliveries are on the Deliveries screen since, and the button with them.)
 
 This is the one thing the hub tells Shipday by itself. Everything else it changes there is tapped by a
-person on the Shipday screen (`pos.shipday.board`), and so is this one for a delivery the hub found no check
+person on the Deliveries screen (`pos.shipday.board`), and so is this one for a delivery the hub found no check
 for, or one whose check nobody marks.
 
 **Which delivery is told** (`waits`, and the hub's own part in `pos.api.shipday`): one Shipday lists that
@@ -24,7 +24,7 @@ again: Shipday has no call that takes the word back, and it was told.
 the customer is not asked to come); and what Shipday says back moves the check as before
 (`pos.shipday.follow`).
 
-The same field is written when a person taps Ready for pickup on the Shipday screen and the delivery has a
+The same field is written when a person taps Ready for pickup on the Deliveries screen and the delivery has a
 check, so the check's history says who told Shipday and the hub does not tell it a second time.
 """
 
@@ -71,7 +71,7 @@ def op_id(order_id: str, delivery: int) -> str:
 
 
 def op_told(order_id: str, delivery: int, at_ms: int, *, by: str | None, stamp: Callable[[], HLC]) -> Op:
-    """The operation that writes it on the check. `by` is who tapped Ready for pickup on the Shipday screen;
+    """The operation that writes it on the check. `by` is who tapped Ready for pickup on the Deliveries screen;
     None where the hub told Shipday by itself, which the check's history then says."""
     word = {"id": int(delivery), "at_ms": int(at_ms), "auto": by is None}
     return Op(op_id(order_id, delivery), order_id, stamp(), DEVICE, "set_field", {FIELD: word, "by": by or BY})

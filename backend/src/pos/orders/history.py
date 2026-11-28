@@ -54,7 +54,7 @@ Each step is a dict:
   while the kitchen never had it): `state` (Shipday's own word) and `said_ms` (the moment the check keeps
   for it). Where Shipday moved the check, the `stage` and `closed` steps say so, by "Shipday";
 - `shipday_ready` (Shipday was told the delivery is ready for pickup, pos.shipday.ready): `auto` (the hub
-  told it by itself because the check was marked Ready; a person tapped it on the Shipday screen otherwise,
+  told it by itself because the check was marked Ready; a person tapped it on the Deliveries screen otherwise,
   and is the step's `by`) and `told_ms` (when Shipday answered that it is);
 - `shipday_sent` (the check, taken at the POS, was sent to Shipday as a delivery, pos.shipday.send):
   `number` (what it was sent under), `sent_ms`, and `found` (the hub read it off Shipday's list and does not

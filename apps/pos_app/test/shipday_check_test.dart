@@ -20,7 +20,7 @@ import 'shipday_test.dart' show pumpShipday, tapKey, textOf;
 /// says its delivery was picked up, and closes it when Shipday says it was delivered, unless money is still
 /// due. The hub does the moving (backend/tests/shipday/test_follow.py, test_api.py); these tests are about
 /// what the screens say of it: whose driver has the bag, what Shipday said where the check did not move with
-/// it, that the Shipday screen says a mark is followed, and the switch under Location that turns it off.
+/// it, that the Deliveries screen says a mark is followed, and the switch under Location that turns it off.
 
 /// Tom as Shipday knows the driver: no one of the POS's own staff.
 const tomOfShipday = StaffMember(staffId: 'shipday:501', name: 'Tom Reyes', role: 'driver', delivers: true);
@@ -158,7 +158,7 @@ void main() {
     });
   });
 
-  group('the Shipday screen', () {
+  group('Shipday on the Deliveries screen', () {
     final tom = Hub.shipdayDriver(501, 'Tom Reyes', orders: 1);
 
     Map<String, dynamic> picture({bool? moves = true, String status = 'open', String stage = 'out'}) =>
@@ -178,6 +178,12 @@ void main() {
         );
 
     Future<void> askDelivered(WidgetTester tester) async {
+      // on a small phone the list builds a card once it is scrolled to
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('shipday-mark-7003')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tapKey(tester, 'shipday-mark-7003');
       await tester.tap(find.byKey(const ValueKey('shipday-step-ALREADY_DELIVERED')));
       await tester.pumpAndSettle();

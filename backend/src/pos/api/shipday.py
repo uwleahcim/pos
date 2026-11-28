@@ -671,7 +671,7 @@ def add_shipday(app: FastAPI) -> None:
         what Shipday moved before stays as it is. On again, the hub acts on what Shipday says at its next
         reading, also of the deliveries it heard of meanwhile.
 
-        `tells_ready` off: Shipday is told a delivery is ready only by the button on the Shipday screen.
+        `tells_ready` off: Shipday is told a delivery is ready only by the button on the Deliveries screen.
         On again, the hub tells Shipday at its next reading of every delivery whose check stands at Ready
         and was not told, also the ones marked meanwhile.
 
@@ -689,5 +689,5 @@ def add_shipday(app: FastAPI) -> None:
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
         app.state.feed.changed("settings")
-        app.state.feed.changed(TOPIC)  # the Shipday screens say whether the checks follow
+        app.state.feed.changed(TOPIC)  # the Deliveries screens say whether the checks follow
         return setting_out(app)

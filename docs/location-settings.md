@@ -77,8 +77,8 @@ the menu, and behind their own PIN only the rows they may open. The screen holds
   delivered in Shipday takes its check Out or closes it by itself (see `shipday.md`, "Shipday moves the
   check"). A hub from before it shows no such switch.
 - **Ready tells Shipday**, under it: on or off (on to start). Whether a delivery's check marked Ready on the
-  POS tells Shipday it is ready for pickup by itself; off, Shipday is told only by the button on the Shipday
-  screen (see `shipday.md`, "Saying it is ready for pickup"). The two are saved as one part, "Shipday", and
+  POS tells Shipday it is ready for pickup by itself; off, Shipday is told only by the button on the delivery's
+  card (see `shipday.md`, "Saying it is ready for pickup"). The two are saved as one part, "Shipday", and
   only the one that was turned is sent. A hub from before it shows the first switch alone.
 - **Shipday pickup**, under them: the restaurant's name and the address Shipday's drivers pick up at, for a
   delivery sent to Shipday from the POS (see `shipday.md`, "Sending a POS delivery to Shipday"). The row
