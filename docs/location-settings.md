@@ -94,8 +94,10 @@ the menu, and behind their own PIN only the rows they may open. The screen holds
 - **Kitchen screens**: the minutes a ticket has been in the kitchen when a station's screen turns it amber,
   and red (see `kitchen-screens.md`).
 - **Guest display**: whether the screens turned to the guests suggest a tip under the total (off to start),
-  the percentages, and whether they are percentages of the check before tax or of the total (see
-  `guest-display.md`). Which device is a guest display is set on that device, in its own Settings.
+  up to six percentages, whether they are percentages of the check before tax or of the total, the dollar
+  amounts a small check suggests instead, and whether guests tap a suggestion to put it on the check, with
+  a "No tip" button or without; for every display, or for one display its own (see `guest-display.md`).
+  Which device is a guest display is set on that device, in its own Settings.
 - **Voids**: whether voiding a dish the kitchen already has takes a manager's PIN, and the reasons to pick
   from; under it, the **Voids and comps report**, which also lists the dishes taken off a check before they
   were sent (see `voids.md`).
@@ -332,9 +334,12 @@ empty. The kitchen ticket, the check on every terminal and the receipt list the 
   10, "late": 20}`, the minutes after which a ticket on a station's screen turns amber and red; details in
   `kitchen-screens.md`.
 - `GET /settings/guest_display` and `PUT /settings/guest_display` (the manager Bearer token): `{"tips":
-  false, "tip_percents": [18, 20, 25], "tip_base": "before_tax"}`, whether the guest displays suggest a tip,
-  the percentages (one to three, whole, 1 to 100) and what they are of (`before_tax` or `after_tax`);
-  details in `guest-display.md`.
+  false, "tip_percents": [18, 20, 25], "tip_base": "before_tax", "tip_tap": false, "no_tip": false,
+  "small_under": "10.00", "small_amounts": ["1.00", "2.00", "3.00"], "devices": {}}`: whether the guest
+  displays suggest a tip, the percentages (one to six, whole, 1 to 100), what they are of (`before_tax` or
+  `after_tax`), whether guests tap one and get a "No tip" button, under what a check suggests the dollar
+  amounts instead ("0.00": never), and each display's own set of the same seven by its name; details in
+  `guest-display.md`.
 - An order line's `course` and a `fire`'s `course` are ids; the hub never refuses a line for its course,
   so a terminal with an older list can still send what it took.
 - `GET /settings/quotes`, `PUT /settings/quotes` and `PUT /settings/rush`: see "On the wire" in

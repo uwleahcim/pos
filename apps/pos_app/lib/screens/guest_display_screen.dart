@@ -20,8 +20,10 @@ import 'theme.dart';
 ///
 /// The guest is greeted by name wherever the hub says what to call them: over their order ("Welcome back,
 /// Linda"), which also tells them it is theirs; from the moment the order is opened, before its first
-/// dish; and in the thank you. Where the location turned it on, tips are suggested under the total: amounts
-/// to read, worked out on the hub, and nothing to tap.
+/// dish; and in the thank you. Where the location turned it on, tips are suggested under the total, worked
+/// out on the hub: amounts to read, or, where the rules of this display say the guest taps, buttons. A tap
+/// asks the hub to put that tip on the check ([PosApi.guestTip]); "No tip" puts the suggestions away; either
+/// can be changed until the check is paid.
 ///
 /// It reads when the hub says the linked screen opened or left an order, or that the order it shows
 /// changed, and now and then while the hub cannot say. A hub that stops answering leaves the last picture up
@@ -67,6 +69,7 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
   bool _thanks = false; // a paid order was just left: thank you, for a moment
   bool _away = false; // the last read got no answer
   bool _old = false; // the hub is older than guest displays
+  bool _tapping = false; // the guest tapped a tip and the hub has not answered yet
   late final _poll = SafetyPoll(widget.api.live);
   late final _reader = Paced(const Duration(milliseconds: 250), _fetch);
   final _scroll = ScrollController();
@@ -196,6 +199,18 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
     _gone = null;
   }
 
+  /// The guest tapped a suggested tip, "No tip", or Change. The hub decides what comes of it; whatever it
+  /// said, the screen then shows the check as it stands.
+  Future<void> _tip({int? percent, String? amount, bool none = false, bool change = false}) async {
+    final order = _order;
+    if (order == null || _tapping) return;
+    setState(() => _tapping = true);
+    await widget.api.guestTip(widget.of, order.orderId, percent: percent, amount: amount, none: none, change: change);
+    if (!mounted) return;
+    await _reader.now();
+    if (mounted) setState(() => _tapping = false);
+  }
+
   /// No hub answered. The picture stays for a moment (a hub that restarts is back within seconds), then goes:
   /// a guest is not shown an order that may have changed since.
   void _lost() {
@@ -261,6 +276,8 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
                 wide: wide,
                 scroll: _scroll,
                 most: box.maxHeight,
+                onTip: _tip,
+                busy: _tapping,
               );
             } else if (_thanks) {
               body = _Greeting(
@@ -390,9 +407,15 @@ class _OrderView extends StatelessWidget {
     required this.wide,
     required this.scroll,
     required this.most,
+    required this.onTip,
+    this.busy = false,
   });
 
   final GuestOrder order;
+
+  /// The guest tapped a tip, "No tip" or Change; [busy] while the hub has not answered the last tap.
+  final _Tapped onTip;
+  final bool busy;
 
   /// How to greet whose order it is; null for nobody by name.
   final ({String name, bool back})? guest;
@@ -460,7 +483,15 @@ class _OrderView extends StatelessWidget {
         ),
       ],
     );
-    final sums = _Sums(order: order, name: named ? guest!.name : '', unit: unit);
+    final sums = _Sums(order: order, name: named ? guest!.name : '', unit: unit, onTip: onTip, busy: busy);
+    // a little more of a narrow screen where a tip is suggested, so the amounts are read without scrolling,
+    // and more again where there are two rows of them or a "No tip" button under them
+    final tips = order.tips;
+    final share = tips == null ? (order.tip == null ? 0.55 : 0.6) : (tips.rows.length > 4 || tips.noTip ? 0.72 : 0.65);
+    // but never so much that the greeting over the dishes and one dish under it have no room, whatever the
+    // size of the type
+    final type = MediaQuery.textScalerOf(context).scale(unit) / unit;
+    final least = unit * (1.6 + (hello.isEmpty ? 2.6 : 5.8) * type);
     if (wide) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -477,20 +508,21 @@ class _OrderView extends StatelessWidget {
         ],
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(child: dishes),
-        Divider(height: 1, color: scheme.outlineVariant),
-        ColoredBox(
-          color: scheme.surfaceContainerLow,
-          child: ConstrainedBox(
-            // a little more where a tip is suggested, so the amounts are read without scrolling
-            constraints: BoxConstraints(maxHeight: math.max(most * (order.tips == null ? 0.55 : 0.65), 120)),
-            child: SingleChildScrollView(child: sums),
+    return LayoutBuilder(
+      builder: (context, room) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: dishes),
+          Divider(height: 1, color: scheme.outlineVariant),
+          ColoredBox(
+            color: scheme.surfaceContainerLow,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: math.max(math.min(most * share, room.maxHeight - least), 120)),
+              child: SingleChildScrollView(child: sums),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -539,12 +571,17 @@ class _DishRow extends StatelessWidget {
   }
 }
 
+/// A tap on the tip suggestions: one of a percentage, a dollar amount, "No tip", or Change.
+typedef _Tapped = Future<void> Function({int? percent, String? amount, bool none, bool change});
+
 /// Under the dishes: the subtotal, each discount and charge, the tax; the total, large; what was paid and
-/// what is still due; and the tips the location suggests, to read and not to tap.
+/// what is still due; and the tips the location suggests, or what the guest chose of them.
 class _Sums extends StatelessWidget {
-  const _Sums({required this.order, required this.name, required this.unit});
+  const _Sums({required this.order, required this.name, required this.unit, required this.onTip, this.busy = false});
 
   final GuestOrder order;
+  final _Tapped onTip;
+  final bool busy;
 
   /// What to call the guest in the thank you; empty for nobody by name.
   final String name;
@@ -597,6 +634,7 @@ class _Sums extends StatelessWidget {
     );
     final due = order.due;
     final tips = order.tips;
+    final tip = order.tip;
     final paidWords = TextStyle(fontSize: unit * 1.15, fontWeight: FontWeight.w700, color: paidInk);
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: unit, vertical: unit * 0.6),
@@ -609,7 +647,8 @@ class _Sums extends StatelessWidget {
           figure('Total', order.total, key: const ValueKey('guest-total')),
           for (final (i, paid) in order.paid.indexed) row(paid, key: ValueKey('guest-paid:$i')),
           if (due != null && !order.paidInFull) figure('Due', due, key: const ValueKey('guest-due')),
-          if (tips != null) _Tips(tips: tips, unit: unit),
+          if (tips != null) _Tips(tips: tips, unit: unit, onTip: onTip, busy: busy),
+          if (tips == null && tip != null) _TipChosen(amount: tip.amount, unit: unit, onTip: onTip, busy: busy),
           if (order.paidInFull)
             Padding(
               padding: EdgeInsets.only(top: unit * 0.3),
@@ -642,76 +681,169 @@ class _Sums extends StatelessWidget {
   }
 }
 
-/// The tips the location suggests, side by side: each percentage with what it comes to, and under them
-/// what they are percentages of. Nothing here can be tapped: the guest reads them and tips as they do today.
+/// The tips suggested, side by side: each percentage with what it comes to, and under them what they are
+/// percentages of; on a small check, dollar amounts. Up to four stand in one row, five or six in rows of
+/// three. Where the guest taps ([GuestTips.tap]) each is a button, with "No tip" under them where the rules
+/// have one; otherwise nothing here can be tapped, and the guest reads them and tips as they always did.
 class _Tips extends StatelessWidget {
-  const _Tips({required this.tips, required this.unit});
+  const _Tips({required this.tips, required this.unit, required this.onTip, this.busy = false});
 
   final GuestTips tips;
   final double unit;
+  final _Tapped onTip;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final quiet = TextStyle(fontSize: unit * 0.72, color: scheme.onSurfaceVariant, height: 1.3);
+    final label = Theme.of(context).textTheme.labelLarge; // a button's own type, at the size of this screen
+    final tap = tips.tap;
+    final across = tips.rows.length <= 4 ? tips.rows.length : 3;
+    final ink = tap ? scheme.onSecondaryContainer : scheme.onSurface;
+    final shape = RoundedRectangleBorder(
+      side: BorderSide(color: tap ? Colors.transparent : scheme.outlineVariant),
+      borderRadius: BorderRadius.circular(unit * 0.5),
+    );
+    Widget box(({int? percent, String amount}) row) {
+      final percent = row.percent;
+      final words = Padding(
+        padding: EdgeInsets.symmetric(vertical: unit * 0.35, horizontal: unit * 0.3),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (percent != null)
+              Text(
+                '$percent%',
+                style: TextStyle(fontSize: unit * 0.95, fontWeight: FontWeight.w700, height: 1.2, color: ink),
+              ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                percent == null ? GuestTips.dollar(row.amount) : '\$${row.amount}',
+                maxLines: 1,
+                style: percent == null
+                    ? TextStyle(fontSize: unit * 1.05, fontWeight: FontWeight.w700, height: 1.25, color: ink)
+                    : TextStyle(
+                        fontSize: unit * 0.9,
+                        height: 1.25,
+                        color: tap ? ink : scheme.onSurfaceVariant,
+                        fontFeatures: PosTheme.tabular,
+                      ),
+              ),
+            ),
+          ],
+        ),
+      );
+      return Material(
+        key: ValueKey(percent == null ? 'guest-tip:\$${row.amount}' : 'guest-tip:$percent'),
+        color: tap ? scheme.secondaryContainer : scheme.surface,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: tap
+            ? InkWell(
+                onTap: busy ? null : () => onTip(percent: percent, amount: percent == null ? row.amount : null),
+                child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: words),
+              )
+            : words,
+      );
+    }
+
     return Padding(
       key: const ValueKey('guest-tips'),
       padding: EdgeInsets.only(top: unit * 0.5),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Suggested tip',
-            style: TextStyle(fontSize: unit * 0.85, fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant),
-          ),
-          SizedBox(height: unit * 0.3),
-          // one height for all of them: a long amount is drawn smaller, and its box must not be shorter
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Opacity(
+        opacity: busy ? 0.6 : 1,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              tap ? 'Add a tip?' : 'Suggested tip',
+              style: TextStyle(fontSize: unit * 0.85, fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant),
+            ),
+            SizedBox(height: unit * 0.3),
+            for (var first = 0; first < tips.rows.length; first += across) ...[
+              if (first > 0) SizedBox(height: unit * 0.4),
+              // one height for all of a row: a long amount is drawn smaller, and its box must not be shorter
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = first; i < first + across; i++) ...[
+                      if (i > first) SizedBox(width: unit * 0.4),
+                      // a last row that is short keeps the width of the boxes above it
+                      Expanded(child: i < tips.rows.length ? box(tips.rows[i]) : const SizedBox.shrink()),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+            if (tips.noTip) ...[
+              SizedBox(height: unit * 0.4),
+              OutlinedButton(
+                key: const ValueKey('guest-no-tip'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  foregroundColor: scheme.onSurface,
+                  textStyle: label?.copyWith(fontSize: unit * 0.9, fontWeight: FontWeight.w600),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(unit * 0.5)),
+                ),
+                onPressed: busy ? null : () => onTip(none: true),
+                child: const Text('No tip'),
+              ),
+            ],
+            if (tips.basis.isNotEmpty) ...[SizedBox(height: unit * 0.25), Text(tips.basis, style: quiet)],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What the guest chose where they tap: the tip they added, with a thank you, or nothing said after "No
+/// tip"; and beside it the way back to the suggestions, for a tap that was a slip.
+class _TipChosen extends StatelessWidget {
+  const _TipChosen({required this.amount, required this.unit, required this.onTip, this.busy = false});
+
+  /// The tip on the check, or null: they tapped "No tip".
+  final String? amount;
+  final double unit;
+  final _Tapped onTip;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final amount = this.amount;
+    final change = TextButton(
+      key: const ValueKey('guest-tip-change'),
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        foregroundColor: amount == null ? scheme.onSurfaceVariant : scheme.primary,
+        textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: unit * 0.85, fontWeight: FontWeight.w600),
+      ),
+      onPressed: busy ? null : () => onTip(change: true),
+      child: Text(amount == null ? 'Add a tip' : 'Change'),
+    );
+    return Padding(
+      key: const ValueKey('guest-tip-chosen'),
+      padding: EdgeInsets.only(top: unit * 0.3),
+      child: amount == null
+          ? Align(alignment: Alignment.centerRight, child: change)
+          : Row(
               children: [
-                for (final (i, row) in tips.rows.indexed) ...[
-                  if (i > 0) SizedBox(width: unit * 0.4),
-                  Expanded(
-                    child: Container(
-                      key: ValueKey('guest-tip:${row.percent}'),
-                      padding: EdgeInsets.symmetric(vertical: unit * 0.35, horizontal: unit * 0.3),
-                      decoration: BoxDecoration(
-                        color: scheme.surface,
-                        border: Border.all(color: scheme.outlineVariant),
-                        borderRadius: BorderRadius.circular(unit * 0.5),
-                      ),
-                      child: Column(
-                        children: [
-                          Text(
-                            '${row.percent}%',
-                            style: TextStyle(fontSize: unit * 0.95, fontWeight: FontWeight.w700, height: 1.2),
-                          ),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              '\$${row.amount}',
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontSize: unit * 0.9,
-                                height: 1.25,
-                                color: scheme.onSurfaceVariant,
-                                fontFeatures: PosTheme.tabular,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                Icon(Icons.favorite, size: unit * 1.1, color: scheme.primary),
+                SizedBox(width: unit * 0.4),
+                Expanded(
+                  child: Text(
+                    'Tip of \$$amount added. Thank you!',
+                    key: const ValueKey('guest-tip-added'),
+                    style: TextStyle(fontSize: unit * 0.9, fontWeight: FontWeight.w600, height: 1.25),
                   ),
-                ],
+                ),
+                change,
               ],
             ),
-          ),
-          SizedBox(height: unit * 0.25),
-          Text(tips.basis, style: quiet),
-        ],
-      ),
     );
   }
 }

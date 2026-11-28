@@ -633,7 +633,23 @@ class PosApi {
     }
   }
 
-  /// A manager (token from [adminSession]) sets it for every guest display.
+  /// The guest displays the hub knows of, by name: the ones it heard from since it started and the ones
+  /// with tip rules of their own. Empty from a hub older than that.
+  Future<List<GuestDisplaySeen>> guestDisplays() async {
+    try {
+      final json = await _get('/guest-display/displays');
+      return [
+        for (final row in json['displays'] as List? ?? const [])
+          if (row is Map && '${row['device'] ?? ''}'.isNotEmpty)
+            (device: '${row['device']}', of: '${row['of'] ?? ''}', own: row['own'] == true),
+      ];
+    } on ApiException catch (err) {
+      if (err.status == 404 || err.status == 405) return const [];
+      rethrow;
+    }
+  }
+
+  /// A manager (token from [adminSession]) sets them: the location's, and each display's own.
   Future<GuestDisplayRules> saveGuestDisplayRules(String token, GuestDisplayRules rules) async =>
       GuestDisplayRules.fromJson(
         await _withFailover(
@@ -1216,14 +1232,39 @@ class PosApi {
   }
 
   /// What the guest display linked to the screen [of] shows now (docs/guest-display.md): the order that
-  /// screen has open, as a guest reads it. Null from a hub older than guest displays.
+  /// screen has open, as a guest reads it. This device says its own name with it: a display may have tip
+  /// rules of its own. Null from a hub older than guest displays.
   Future<GuestDisplay?> guestDisplay(String of) async {
     try {
-      return await _repeated('/guest-display', GuestDisplay.fromJson, query: {'of': of});
+      return await _repeated('/guest-display', GuestDisplay.fromJson, query: {'of': of, 'by': settings.device});
     } on ApiException catch (err) {
       if (err.status == 404 || err.status == 405) return null;
       rethrow;
     }
+  }
+
+  /// A guest tapped the tip suggestions of the display linked to [of], which shows [orderId] (`POST
+  /// /guest-display/tip`): one of a suggested [percent], a suggested dollar [amount], [none] for "No tip",
+  /// or [change] to choose again. Whether the hub took it: false when nothing answered or the hub would not
+  /// (the check was paid meanwhile, the suggestions changed), after which the display reads again.
+  Future<bool> guestTip(
+    String of,
+    String orderId, {
+    int? percent,
+    String? amount,
+    bool none = false,
+    bool change = false,
+  }) async {
+    final (status, _) = await _aside('/guest-display/tip', {
+      'of': of,
+      'by': settings.device,
+      'order_id': orderId,
+      'percent': ?percent,
+      'amount': ?amount,
+      if (none) 'none': true,
+      if (change) 'change': true,
+    });
+    return status == 200;
   }
 
   /// The device names of the screens the hub has heard from, by name. A manager picks a desk phone's screen

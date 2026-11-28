@@ -430,8 +430,8 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   const SettingEntry(
     'guest-display',
     'Guest display',
-    about: 'What the screens turned to the guests show besides the order: a suggested tip',
-    also: 'customer display facing screen second monitor tips gratuity',
+    about: 'What the screens turned to the guests show besides the order: a suggested tip, for all or per display',
+    also: 'customer display facing screen second monitor tips gratuity per device each own',
   ),
   const SettingEntry(
     'guest-display',
@@ -450,6 +450,24 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
     'A tip is a percentage of',
     spot: Spot.key('guest-tip-base:before_tax'),
     also: 'tips before tax after tax pre-tax post-tax total',
+  ),
+  const SettingEntry(
+    'guest-display',
+    'Dollar tips on small checks',
+    spot: Spot.key('guest-small-under'),
+    also: 'tips gratuity small check dollar amounts instead of percent cents under',
+  ),
+  const SettingEntry(
+    'guest-display',
+    'Guests tap to add the tip',
+    spot: Spot.key('guest-tip-tap'),
+    also: 'tips gratuity tap touch button customer display add to check',
+  ),
+  const SettingEntry(
+    'guest-display',
+    'A "No tip" button',
+    spot: Spot.key('guest-no-tip-on'),
+    also: 'tips gratuity no tip none skip decline button customer display',
   ),
   const SettingEntry(
     'voids',

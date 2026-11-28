@@ -16,8 +16,14 @@ may not be whose order is open on it.
 
 It also says two things the paper does not. It greets the guest by name (`greeting_name`, `host_view`): the
 name tells them it is their order, and "welcome back" that they are known here. And, where the location
-turned it on, it suggests a tip under the total (`tips_of`): amounts to read, worked out here like every
-other figure, and nothing to tap.
+turned it on, it suggests a tip under the total (`tips_of`), worked out here like every other figure: a few
+percentages of the check, or a few dollar amounts on a check so small that a percentage of it is cents. A
+display may have tip rules of its own (`rules_for`).
+
+The suggestions are amounts to read, unless the rules say the guest taps (`tip_tap`): then a tap on one puts
+that tip on the check (`tip_ops`: a gratuity, like the tip of an online order, which staff can take off on
+the register and the guest can change until the check is paid), and a "No tip" button (`no_tip`) puts the
+suggestions away. No money moves: the tip is a line of the check, paid with the rest of it.
 """
 
 from __future__ import annotations
@@ -29,7 +35,8 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
 from .printing.bill import Bill
-from .sync.oplog import is_tab
+from .sync.hlc import HLC
+from .sync.oplog import Charge, Op, OrderState, is_tab
 
 _CENT = Decimal("0.01")
 _TITLES = frozenset({"mr", "mrs", "ms", "miss", "mx", "dr", "prof", "sir", "madam"})
@@ -42,6 +49,13 @@ _NO_NAMES = frozenset(
     }
 )  # fmt: skip
 """What gets typed where a name goes when nobody gave one: nobody is greeted as "Walk" or "Guest"."""
+
+DEVICE = "guest"
+"""The device a tip tapped on a guest display is written as: the hub writes it, for whoever tapped."""
+TIP_CODE = "guest_tip"
+"""The code of a tip tapped on a guest display: no charge rule's, so any staff may take it off."""
+TIP_NAME = "Tip"
+TIP_BY = "Guest display"
 
 QUIET_MS = 60_000
 """A screen the hub has not heard from for this long has nothing open as far as a guest display goes: its app
@@ -154,36 +168,113 @@ def _money(value: Any) -> Decimal:
         return Decimal(0)
 
 
-def tips_of(check: Mapping[str, Any], setting: Mapping[str, Any]) -> dict[str, Any] | None:
-    """The tips a display suggests for a check, as the location set them (`guest_display` in `pos.settings`),
-    or None: the location suggests none, the check already carries a gratuity (a large party's, an online
-    order's tip: nobody is asked twice), or there is nothing to tip on.
+def rules_for(setting: Mapping[str, Any], device: str | None) -> Mapping[str, Any]:
+    """The tip rules a display follows: its own where the location gave it some (`devices`, by the display's
+    name whatever the case), the location's otherwise, and for a display that does not say its name."""
+    own = (setting.get("devices") or {}).get(str(device or "").strip().casefold())
+    return own if isinstance(own, Mapping) else setting
+
+
+def tips_of(check: Mapping[str, Any], rules: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The tips a display suggests for a check, by the rules it follows (`rules_for`, of `guest_display` in
+    `pos.settings`), or None: they suggest none, the check already carries a gratuity (a large party's, an
+    online order's tip, the tip this guest tapped: nobody is asked twice), or there is nothing to tip on.
 
     `base` is what the percentages are of: `before_tax`, the food and drink less comps and discounts, or
     `after_tax`, the check's total. `of` is that amount, and each of `rows` a percentage with what it comes
-    to, to the cent."""
-    if not setting.get("tips"):
+    to, to the cent. Where `of` is under the rules' `small_under`, the rows are the rules' dollar amounts
+    instead, each with `percent` null. `tap` says the guest taps one to put it on the check, and `no_tip`
+    that a "No tip" button goes with them."""
+    if not rules.get("tips"):
         return None
     if any(charge.get("gratuity") and _money(charge.get("amount")) > 0 for charge in check.get("charges") or ()):
         return None
-    base = str(setting.get("tip_base") or "before_tax")
+    base = str(rules.get("tip_base") or "before_tax")
     if base == "after_tax":
         of = _money(check.get("total"))
     else:
         base, of = "before_tax", _money(check.get("subtotal")) - _money(check.get("discount_total"))
     if of <= 0:
         return None
-    return {
-        "base": base,
-        "of": f"{of.quantize(_CENT, rounding=ROUND_HALF_UP):,.2f}",
-        "rows": [
+    dollars = [_money(amount) for amount in rules.get("small_amounts") or ()]
+    if of < _money(rules.get("small_under")) and dollars:
+        rows = [
+            {"percent": None, "amount": f"{amount.quantize(_CENT, rounding=ROUND_HALF_UP):,.2f}"} for amount in dollars
+        ]
+    else:
+        rows = [
             {
                 "percent": int(percent),
                 "amount": f"{(of * int(percent) / 100).quantize(_CENT, rounding=ROUND_HALF_UP):,.2f}",
             }
-            for percent in setting.get("tip_percents") or ()
-        ],
+            for percent in rules.get("tip_percents") or ()
+        ]
+    tap = bool(rules.get("tip_tap"))
+    return {
+        "base": base,
+        "of": f"{of.quantize(_CENT, rounding=ROUND_HALF_UP):,.2f}",
+        "rows": rows,
+        "tap": tap,
+        "no_tip": tap and bool(rules.get("no_tip")),
     }
+
+
+def _a_tip(charge: Charge) -> bool:
+    """Whether a charge is a tip tapped on a guest display. By its id, not its code: where staff took one
+    off and their word is replayed first, the charge is known by its id alone."""
+    return charge.charge_id.startswith(f"{TIP_CODE}:")
+
+
+def tip_tapped(state: OrderState) -> Charge | None:
+    """The tip a guest tapped that is on the check now, or None."""
+    return next((charge for charge in state.charges.values() if charge.active and _a_tip(charge)), None)
+
+
+def offered(tips: Mapping[str, Any] | None, *, percent: int | None = None, amount: Any = None) -> str | None:
+    """What a tap on one of the tips suggested now puts on the check, as a plain amount ("9.06"), or None
+    where that percentage, or that dollar amount, is not one of them: a display only asks for what it shows."""
+    if tips is None or not tips.get("tap"):
+        return None
+    for row in tips["rows"]:
+        plain = str(row["amount"]).replace(",", "")
+        if percent is not None and row["percent"] == percent:
+            return plain
+        if percent is None and amount is not None and row["percent"] is None and _money(plain) == _money(amount):
+            return plain
+    return None
+
+
+def _tip_number(state: OrderState) -> int:
+    return sum(1 for charge in state.charges.values() if _a_tip(charge))
+
+
+def tip_ops(state: OrderState, amount: str, stamp: Callable[[], HLC]) -> list[Op]:
+    """The operation that puts a tip a guest tapped on the check: a charge of that amount, a gratuity and
+    untaxed, as an online order's tip is. Each tap is a charge of its own (`guest_tip:1`, `:2`, ...), since
+    one that was taken off stays off."""
+    number = _tip_number(state) + 1
+    data = {
+        "charge_id": f"{TIP_CODE}:{number}",
+        "code": TIP_CODE,
+        "name": TIP_NAME,
+        "kind": "amount",
+        "value": amount,
+        "tax_class": "gratuity",
+        "gratuity": True,
+        "applied_by": TIP_BY,
+    }
+    return [Op(f"{state.order_id}:guest-tip-{number}", state.order_id, stamp(), DEVICE, "charge", data)]
+
+
+def tip_off_ops(state: OrderState, stamp: Callable[[], HLC]) -> list[Op]:
+    """The operation that takes the guest's tip off the check again (they tapped Change), or none: there is
+    none on it."""
+    tip = tip_tapped(state)
+    if tip is None:
+        return []
+    number = tip.charge_id.rpartition(":")[2]
+    data = {"charge_id": tip.charge_id, "code": TIP_CODE, "by": TIP_BY}
+    return [Op(f"{state.order_id}:guest-tip-{number}-off", state.order_id, stamp(), DEVICE, "remove_charge", data)]
 
 
 def _paid_in_full(bill: Bill) -> bool:
@@ -196,7 +287,12 @@ def _paid_in_full(bill: Bill) -> bool:
 
 
 def guest_view(
-    bill: Bill, fields: Mapping[str, Any], status: str, *, tips: Mapping[str, Any] | None = None
+    bill: Bill,
+    fields: Mapping[str, Any],
+    status: str,
+    *,
+    tips: Mapping[str, Any] | None = None,
+    tip: Mapping[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """What a guest reads of an order, from its bill: the dishes with their choices and what each comes to,
     the sums under them (subtotal, each discount and charge, sales tax as one line), the total, what was
@@ -206,7 +302,9 @@ def guest_view(
     `where` is the table, or the order's number; `detail` what to call whoever a to-go order or a tab is
     for (`greeting_name`: the first name, never "Walk" of "Walk in"). A row of
     words only (who a tax exemption is for, its certificate) is the paper's, not the room's. `tips` are the
-    tips to suggest (`tips_of`), shown until the check is paid in full."""
+    tips to suggest (`tips_of`), shown until the check is paid in full. `tip` is what the guest chose on a
+    display where they tap, for as long as they can still change it: `{"amount": "9.06"}` for the tip they
+    tapped, which is on the check, `{"amount": null}` for "No tip"; null before they chose."""
     if status == "void" or not bill.lines:
         return None
     named = is_tab(fields) or not fields.get("table")
@@ -230,4 +328,5 @@ def guest_view(
         "due": bill.due,
         "paid_in_full": paid_in_full,
         "tips": dict(tips) if tips is not None and not paid_in_full else None,
+        "tip": dict(tip) if tip is not None and not paid_in_full else None,
     }
