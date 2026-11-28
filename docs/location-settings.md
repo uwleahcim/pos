@@ -211,10 +211,11 @@ With seat numbers **off**, for a house that rings every dish in for the table:
 - The bar has no seats. A dish goes to the kitchen with no seat, and says none on the check (the quantity
   stands alone in its box) or on its ticket.
 - **The party's size stays**, since the seats were where it was set and the sales per guest, an even split
-  and any charge that goes by the size of the party read it: `Party 4` with the same **−** and **+**. On a
-  tablet it stands where the seats were. On a phone, where the bar is one line, it comes after the courses:
-  a course is picked for every dish and the party is changed now and then, so the courses are the ones in
-  reach without scrolling.
+  and any charge that goes by the size of the party read it. It is a chip where the seats were, beside
+  **Allergy** and **Guest**: `4 guests`, and on a phone, where the bar is one line with the courses, the
+  number alone beside its picture. It is in view on every screen with nothing scrolled, so a table that
+  was just seated for four says four. A tap on it asks **How many guests?**, with the numbers most
+  parties are as buttons and a step either way, the same picker a party on the waitlist has; Save keeps it.
 - **An allergy is the whole table's**: the box does not ask whose it is.
 - **Split** offers Evenly and One check, and dishes are still moved between checks by hand; By seat is left
   out.

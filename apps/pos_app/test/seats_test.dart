@@ -11,15 +11,34 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'coursing_test.dart' show pumpLocation;
 import 'hub.dart';
 import 'location_rows.dart';
+import 'table_servers_test.dart' show amy, pumpFloor, sentOne;
 
 /// Seats at a table are the location's to turn off (the owner, 2026-11-27: "In addition to Course the
 /// dishes, allow an option to toggle seats for a table"). **Seat numbers** stands under the courses on
 /// Location settings, on as it always was. Off, a table's order offers no seats: every dish is the table's,
 /// the party's size stands where the seats were (they were where it was set), an allergy is the table's and
 /// a check is not split by seat. A dish that is on a seat all the same keeps saying so.
+///
+/// The party's size is a chip beside Allergy, in view on every screen (the owner, 2026-11-28: "When seats is
+/// turned off, seating a table doesn't show number of guests": on a phone it stood past the last course,
+/// off the screen). A tap on it asks how many.
 
 const seatsSwitch = ValueKey('seats-enabled');
+const partyChip = ValueKey('party-chip');
 const partySize = ValueKey('party-size');
+
+/// What the party's chip says: "2 guests", or the number alone on a phone.
+String partySays(WidgetTester tester) => tester.widget<Text>(find.byKey(partySize)).data!;
+
+/// The party's chip, then the picker it opens, then [then] in the picker, then Save.
+Future<void> setParty(WidgetTester tester, List<String> then) async {
+  await tap(tester, find.byKey(partyChip));
+  expect(find.text('How many guests?'), findsOneWidget);
+  for (final key in then) {
+    await tap(tester, find.byKey(ValueKey(key)));
+  }
+  await tap(tester, find.byKey(const ValueKey('party-save')));
+}
 
 /// The order screen of table A1, a party of two, at a location whose tables have [seats] or not.
 Future<Terminal> pumpTable(
@@ -139,9 +158,40 @@ void main() {
       expect(find.byType(OrderScreen), findsOneWidget);
       expect(find.text('Seat  '), findsNothing);
       expect(find.text('Course  '), findsOneWidget); // the courses are their own switch
-      expect(tester.widget<Text>(find.byKey(partySize)).data, '2');
+      expect(partySays(tester), '2 guests');
       await stop(tester);
     });
+
+    for (final (name, screen) in const [('a phone', Size(390, 844)), ('a tablet', Size(1100, 800))]) {
+      testWidgets('a table seated for four says four guests on its order, in view on $name', (tester) async {
+        final t = await pumpFloor(
+          tester,
+          amy,
+          hub: (hub) {
+            hub.seats = false;
+            tester.view.physicalSize = screen;
+          },
+        );
+        await tester.pumpAndSettle();
+        await tap(tester, find.text('A8'));
+        expect(find.text('4 guests'), findsOneWidget); // the question as a table is seated: a table of four
+        await tester.tap(find.byKey(const ValueKey('seat')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pumpAndSettle();
+        expect(find.byType(OrderScreen), findsOneWidget);
+        expect(sentOne(t.hub, 'create').$2['guests'], 4);
+
+        // the order says how many sat down, with nothing scrolled: the whole chip is on the screen
+        expect(partySays(tester), screen.width < 600 ? '4' : '4 guests');
+        final chip = tester.getRect(find.byKey(partyChip));
+        expect(chip.left, greaterThanOrEqualTo(0));
+        expect(chip.right, lessThanOrEqualTo(screen.width));
+        expect(find.bySemanticsLabel('4 guests'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await stop(tester);
+      });
+    }
 
     testWidgets('a hub older than the setting, and one that does not answer, leave the seats as they were', (
       tester,
@@ -179,7 +229,7 @@ void main() {
       expect(find.text('Seat  '), findsNothing);
       expect(find.widgetWithText(ChoiceChip, 'Table'), findsNothing);
       expect(find.byTooltip('Add a seat'), findsNothing);
-      expect(find.text('Party  '), findsOneWidget);
+      expect(partySays(tester), '2 guests');
       expect(find.text('Course  '), findsOneWidget);
 
       await addEggRoll(tester);
@@ -214,19 +264,35 @@ void main() {
       await stop(tester);
     });
 
-    testWidgets('the party\'s size stands where the seats were, one guest more or fewer by a tap', (tester) async {
+    testWidgets('the party\'s size is a chip where the seats were: a tap asks how many, and Save keeps it', (
+      tester,
+    ) async {
       final t = await pumpTable(tester);
-      expect(tester.widget<Text>(find.byKey(partySize)).data, '2');
+      expect(partySays(tester), '2 guests');
+      final before = t.hub.opsFor('o1').length;
 
-      await tap(tester, find.byTooltip('One guest more'));
+      await setParty(tester, ['party-to-more']);
       expect(lastOp(t)['kind'], 'set_field');
       expect(dataOf(lastOp(t)), {'guests': 3});
-      expect(tester.widget<Text>(find.byKey(partySize)).data, '3');
+      expect(partySays(tester), '3 guests');
 
-      await tap(tester, find.byTooltip('One guest fewer'));
-      await tap(tester, find.byTooltip('One guest fewer'));
+      // a number most parties are is one tap; a step either way reaches the rest
+      await setParty(tester, ['party-to-size:6', 'party-to-fewer']);
+      expect(dataOf(lastOp(t)), {'guests': 5});
+      expect(partySays(tester), '5 guests');
+
+      await setParty(tester, ['party-to-size:1']);
       expect(dataOf(lastOp(t)), {'guests': 1});
-      expect(tester.widget<Text>(find.byKey(partySize)).data, '1');
+      expect(partySays(tester), '1 guest');
+      expect(t.hub.opsFor('o1').length, before + 3);
+
+      // Cancel changes nothing, and neither does Save with the number it had
+      await tap(tester, find.byKey(partyChip));
+      await tap(tester, find.byKey(const ValueKey('party-to-size:8')));
+      await tap(tester, find.text('Cancel'));
+      await setParty(tester, const []);
+      expect(t.hub.opsFor('o1').length, before + 3);
+      expect(partySays(tester), '1 guest');
       await stop(tester);
     });
 
@@ -243,8 +309,8 @@ void main() {
       expect(find.text('seat 4'), findsOneWidget);
       expect(find.text('table'), findsNothing); // the tea is the table's, like every dish here
       // the party is the two the order says, not the four a seat would make it, and can shrink past the dish
-      expect(tester.widget<Text>(find.byKey(partySize)).data, '2');
-      await tap(tester, find.byTooltip('One guest fewer'));
+      expect(partySays(tester), '2 guests');
+      await setParty(tester, ['party-to-fewer']);
       expect(dataOf(lastOp(t)), {'guests': 1});
       expect(find.textContaining('still has'), findsNothing);
       await stop(tester);
@@ -289,23 +355,55 @@ void main() {
       await stop(tester);
     });
 
-    testWidgets('on a phone the bar is one line: the courses first, in reach, and the party after them', (
+    testWidgets('on a phone the bar is one line, and the party\'s size is on the screen in front of the courses', (
       tester,
     ) async {
       final t = await pumpTable(tester, screen: const Size(360, 640));
-      final party = tester.getCenter(find.byKey(partySize));
-      final course = tester.getCenter(find.text('Course  '));
-      expect((course.dy - party.dy).abs(), lessThan(2));
-      // a course is picked for every dish: the courses start on the screen with nothing scrolled, and the
-      // party's size, which is changed now and then, comes after the last of them
-      expect(tester.getTopRight(find.text('Course  ')).dx, lessThan(360));
-      expect(party.dx, greaterThan(tester.getCenter(find.widgetWithText(ChoiceChip, 'Dessert')).dx));
+      final chip = tester.getRect(find.byKey(partyChip));
+      final course = tester.getRect(find.text('Course  '));
+      expect((course.center.dy - chip.center.dy).abs(), lessThan(2));
+      // nothing is scrolled, and the whole of the chip is there: the number alone, to leave the line to
+      // the courses, read out as what it is
+      expect(partySays(tester), '2');
+      expect(find.bySemanticsLabel('2 guests'), findsOneWidget);
+      expect(chip.left, greaterThan(tester.getRect(find.byKey(const ValueKey('guest-chip'))).right));
+      expect(chip.right, lessThan(360));
+      expect(course.left, greaterThan(chip.right)); // the courses come after it, on the same line
       expect(tester.takeException(), isNull);
 
-      // the party's size is a swipe of the line away
-      await tester.ensureVisible(find.byTooltip('One guest more'));
-      await tap(tester, find.byTooltip('One guest more'));
+      // the picker fits the narrowest phone
+      await setParty(tester, ['party-to-size:3']);
+      expect(tester.takeException(), isNull);
       expect(dataOf(lastOp(t)), {'guests': 3});
+      expect(partySays(tester), '3');
+      await stop(tester);
+    });
+
+    testWidgets('an order that says no party size asks for one before it can be saved', (tester) async {
+      final t = await terminal(tester);
+      t.hub.orders.add({
+        ...table('o1', const {}),
+        'fields': <String, dynamic>{'table': 'A1', 'order_type': 'dine_in'},
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OrderScreen(
+            api: t.api,
+            outbox: t.outbox,
+            photos: t.photos,
+            orderId: 'o1',
+            session: t.session,
+            seats: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(partySays(tester), '0 guests');
+      await tap(tester, find.byKey(partyChip));
+      expect(tester.widget<FilledButton>(find.byKey(const ValueKey('party-save'))).onPressed, isNull);
+      await tap(tester, find.byKey(const ValueKey('party-to-size:2')));
+      await tap(tester, find.byKey(const ValueKey('party-save')));
+      expect(dataOf(lastOp(t)), {'guests': 2});
       await stop(tester);
     });
 
