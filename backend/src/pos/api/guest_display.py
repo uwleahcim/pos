@@ -5,10 +5,10 @@
   open now; `order_id` null, or left out, when it has none open any more. Every screen where orders are taken
   says it, whether a display is linked to it or not: it is one small call as an order is opened and one as
   it is left. News of it goes out on the change feed as the topic `showing`.
-- `GET /guest-display?of=mac1`: what the display linked to `mac1` shows now. `showing` is the order that
-  screen has open (null: none); `order` is that order as a guest reads it (`guest_view`), or null while
-  there is nothing to show of it (no dish on it yet, an order the hub has not been sent yet, a voided one);
-  `left` is the order that screen had open before (`order_id`), whether it is paid in full now
+- `GET /guest-display?of=mac1&by=ipad1`: what the display `ipad1`, linked to `mac1`, shows now. `showing` is
+  the order that screen has open (null: none); `order` is that order as a guest reads it (`guest_view`), or
+  null while there is nothing to show of it (no dish on it yet, an order the hub has not been sent yet, a
+  voided one); `left` is the order that screen had open before (`order_id`), whether it is paid in full now
   (`paid_in_full`) and what to call its guest (`name`), so the display can thank the guest whose order was
   paid and left in one tap, or null;
   `guest` is how to greet the guest of the order that screen has open: `name`, what to call them, and
@@ -18,24 +18,47 @@
   `head` is the restaurant's own lines, as on its bills, for the display to greet with; `known` says whether
   the hub hears from that screen at all right now. A display holds the change feed open and reads this again
   when `showing` is told or the order it shows changes, so an answer that has not changed costs a 304.
-- `GET /settings/guest_display`, `PUT /settings/guest_display` (manager token): what every guest display
-  shows besides the order: `tips` (suggest a tip under the total; off until a manager turns it on),
-  `tip_percents` (one to three whole percentages) and `tip_base` (`before_tax` or `after_tax`). An order's
-  `tips` in the answer above are worked out from it (`pos.guest_display.tips_of`).
+  `by` is the display's own name: it picks the tip rules the display follows (its own, or the location's),
+  and is how the hub knows which displays there are. One that leaves it out follows the location's.
+- `GET /guest-display/displays`: the guest displays the hub has heard from since it started, and the ones
+  with tip rules of their own, by name: `{"displays": [{"device", "of", "seen_ms", "own"}]}`, for the page
+  where a manager sets a display's own rules.
+- `POST /guest-display/tip` `{"of": "mac1", "by": "ipad1", "order_id": "o-17", "percent": 20}`: the guest
+  tapped a tip on the display. One of `percent` (a suggested percentage), `amount` (a suggested dollar
+  amount, on a small check), `none` (the "No tip" button) or `change` (they want to choose again). It is
+  taken only where the rules that display follows say guests tap (`tip_tap`), for the order open on `of`,
+  while that order is open and not paid in full, and only for a suggestion the display shows right now: the
+  hub works the amount out again and takes no amount from the display. A tip goes on the check as a charge,
+  a gratuity (`pos.guest_display.tip_ops`), written by the hub as the device `guest`; staff take it off on
+  the register like any charge. "No tip" is written nowhere: the hub remembers it until it restarts.
+  `change` takes the guest's own tip off again, or forgets the "No tip". Answers `{"order": ...}`, the order
+  as that display shows it now; 409 `{"error"}` with `no_taps`, `not_showing`, `not_open`, `paid` or
+  `not_offered` otherwise.
+- `GET /settings/guest_display`, `PUT /settings/guest_display` (manager token): the tip rules
+  (`pos.settings.clean_guest_display`): `tips` (suggest a tip under the total; off until a manager turns it
+  on), `tip_percents` (one to six whole percentages), `tip_base` (`before_tax` or `after_tax`), `tip_tap`
+  (guests tap a suggestion), `no_tip` (a "No tip" button with them), `small_under` and `small_amounts` (a
+  check under this suggests these dollar amounts instead), and `devices`, the displays with rules of their
+  own, by name: the same seven each. A PUT that names `devices` replaces all of them. An order's `tips` in
+  the answer above are worked out from the rules its display follows (`pos.guest_display.tips_of`).
 
 Who the guest is follows the guest list (docs/guest-list.md): the one who pays the check (`payer_of`), so
 the number typed on the order, or the party seated on a table's check. "Back" means that number ordered
 before, or sat on another check: read from the log's index, and kept for a minute, since a display reads
 again with every dish.
 
-Anyone at a terminal may read it, like an order's check: it is the check, with less on it.
+Anyone at a terminal may read it, like an order's check: it is the check, with less on it. A tap needs no
+sign-in either: nobody is signed in on a guest display, and all a tap can do is put one of the suggested
+tips on the order a register has open, where staff see it at once and can take it off.
 """
 
 from __future__ import annotations
 
 import json
+import threading
 import time
 from collections.abc import Callable
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Query, Response
@@ -45,12 +68,24 @@ from pydantic import BaseModel, Field
 from .. import localtime
 from ..customers import SHORTEST
 from ..devices import DevicesSeen
-from ..guest_display import Showing, guest_view, host_view, tips_of
+from ..guest_display import (
+    DEVICE,
+    Showing,
+    guest_view,
+    host_view,
+    offered,
+    rules_for,
+    tip_off_ops,
+    tip_ops,
+    tip_tapped,
+    tips_of,
+)
 from ..orders.check import check_for
 from ..orders.guests import payer_of
 from ..printing.bill import bill_for
 from ..settings import SettingStore, clean_guest_display
-from ..sync.oplog import OrderState, phone_digits
+from ..sync.hlc import Clock
+from ..sync.oplog import Op, OrderState, phone_digits
 from ..sync.pgstore import ReadOnlyError
 from .auth import manager_from
 
@@ -66,31 +101,87 @@ class ShowingIn(BaseModel):
     order_id: str | None = Field(None, max_length=200)
 
 
+DISPLAYS_KEPT = 200
+"""The most guest displays the hub keeps the names of, and the most orders it remembers a "No tip" for."""
+
+
 class GuestDisplayIn(BaseModel):
-    """What the guest displays show besides the order; one left out keeps its value."""
+    """What the guest displays show besides the order; one left out keeps its value. `devices` are the
+    displays with rules of their own, by name; naming it replaces all of them."""
 
     tips: bool | None = None
     tip_percents: list[int] | None = None
     tip_base: str | None = None
+    tip_tap: bool | None = None
+    no_tip: bool | None = None
+    small_under: str | float | None = None
+    small_amounts: list[str | float] | None = None
+    devices: dict[str, dict[str, Any]] | None = None
+
+
+class TipIn(BaseModel):
+    """A guest's tap on a display's tip suggestions: `of` the screen the display is linked to, `by` the
+    display's own name, `order_id` the order it shows, and one of `percent`, `amount`, `none` or `change`."""
+
+    of: str = Field(min_length=1, max_length=120)
+    by: str = Field("", max_length=120)
+    order_id: str = Field(min_length=1, max_length=200)
+    percent: int | None = None
+    amount: str | None = Field(None, max_length=20)
+    none: bool = False
+    change: bool = False
+
+
+def _figure(value: Any) -> str:
+    """An amount as a display says it: "1,250.00"."""
+    try:
+        return f"{Decimal(str(value or '0')):,.2f}"
+    except InvalidOperation:
+        return "0.00"
 
 
 def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None:
     """`head` answers the restaurant's own lines as its bills carry them."""
     devices: DevicesSeen = app.state.devices
     been: dict[tuple[str, str], tuple[float, bool]] = {}  # (order, number) -> (when asked, been here before)
+    displays: dict[str, tuple[str, str, int]] = {}  # a display, by name -> (as it spells it, linked to, when)
+    declined: dict[str, None] = {}  # the orders whose guest tapped "No tip", oldest first
+    clock = Clock(DEVICE, lambda: app.state.store.now_ms())
+    writing = threading.Lock()  # the clock stamps for one tap at a time
+    listing = threading.Lock()  # `displays` is written by every read and read by the manager's page
 
-    def seen(state: OrderState | None) -> dict[str, Any] | None:
-        """An order as a guest reads it now, or None: the hub does not have it, or there is nothing to show."""
+    def seen(state: OrderState | None, by: str | None = None) -> dict[str, Any] | None:
+        """An order as a guest reads it now on the display `by`, or None: the hub does not have it, or there
+        is nothing to show. Where the guest taps, what they chose stands in for the suggestions."""
         if state is None:
             return None
         settings: SettingStore = app.state.settings
+        rules = rules_for(settings.get("guest_display"), by)
         check = check_for(state, app.state.taxes, app.state.pricing)
+        tips, tip = tips_of(check, rules), None
+        if rules.get("tips") and rules.get("tip_tap") and state.status == "open":
+            tapped = tip_tapped(state)
+            if tapped is not None:
+                tips, tip = None, {"amount": _figure(tapped.value)}
+            elif tips is not None and state.order_id in declined:
+                tips, tip = None, {"amount": None}
         return guest_view(
-            bill_for(check, state.fields, at=localtime.now()),
-            state.fields,
-            state.status,
-            tips=tips_of(check, settings.get("guest_display")),
+            bill_for(check, state.fields, at=localtime.now()), state.fields, state.status, tips=tips, tip=tip
         )
+
+    def write(state: OrderState, ops: list[Op]) -> None:
+        """Stores what a tap wrote on a check, as a screen's own operations are, and tells the screens."""
+        store = app.state.store
+        fresh = [op for op in ops if op.op_id not in store]
+        if not fresh:
+            return
+        try:
+            accepted = store.append(fresh)
+        except ReadOnlyError as err:
+            raise HTTPException(503, {"error": "read_only"}) from err
+        if accepted:
+            app.state.feed.poke()
+            app.state.printing.on_ops(store.for_order, list(accepted))
 
     def back(state: OrderState, phone: str) -> bool:
         """Whether this number ordered before this order was opened, or sat on another check."""
@@ -133,8 +224,8 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
 
     @app.get("/settings/guest_display")
     def read_guest_display_setting() -> dict[str, Any]:
-        """What every guest display shows besides the order: whether it suggests a tip (`tips`), the
-        percentages (`tip_percents`) and what they are percentages of (`tip_base`)."""
+        """What the guest displays show besides the order: the tip rules of the location, and of each display
+        with its own (`devices`); see the module."""
         settings: SettingStore = app.state.settings
         return settings.get("guest_display")
 
@@ -164,24 +255,83 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
             app.state.feed.changed("showing")
         return {"device": body.device, "order_id": order_id}
 
+    @app.get("/guest-display/displays")
+    def read_displays() -> dict[str, Any]:
+        """The guest displays the hub has heard from since it started, and the ones with tip rules of their
+        own, by name: `device`, the screen it is linked to (`of`; empty for one not heard from), when it last
+        read (`seen_ms`; null likewise) and whether it has rules of its own (`own`)."""
+        settings: SettingStore = app.state.settings
+        own = settings.get("guest_display").get("devices") or {}
+        with listing:
+            heard = list(displays.items())
+        found = {name: {"device": said, "of": of, "seen_ms": at, "own": name in own} for name, (said, of, at) in heard}
+        for name in own:
+            found.setdefault(name, {"device": name, "of": "", "seen_ms": None, "own": True})
+        return {"displays": sorted(found.values(), key=lambda row: row["device"].casefold())}
+
+    @app.post("/guest-display/tip")
+    def tap_tip(body: TipIn) -> dict[str, Any]:
+        """A guest tapped one of the tips the display suggests, "No tip", or Change (see the module). Answers
+        the order as that display shows it now."""
+        showing: Showing = app.state.showing
+        settings: SettingStore = app.state.settings
+        store = app.state.store
+        rules = rules_for(settings.get("guest_display"), body.by)
+        if not (rules.get("tips") and rules.get("tip_tap")):
+            raise HTTPException(409, {"error": "no_taps"})
+        if showing.of(body.of) != body.order_id:
+            raise HTTPException(409, {"error": "not_showing"})
+        with writing:
+            state = store.view(body.order_id)
+            view = seen(state, body.by)
+            if state is None or view is None or state.status != "open":
+                raise HTTPException(409, {"error": "not_open"})
+            if view["paid_in_full"]:
+                raise HTTPException(409, {"error": "paid"})
+            if state.last is not None:
+                clock.observe(state.last)  # after everything a screen wrote on it, whatever that screen's clock says
+            if body.change:
+                declined.pop(body.order_id, None)
+                write(state, tip_off_ops(state, clock.now))
+            elif body.none:
+                if view["tips"] is None or not view["tips"]["no_tip"]:
+                    raise HTTPException(409, {"error": "not_offered"})
+                while len(declined) >= DISPLAYS_KEPT:
+                    declined.pop(next(iter(declined)))
+                declined[body.order_id] = None
+            else:
+                amount = offered(view["tips"], percent=body.percent, amount=body.amount)
+                if amount is None:
+                    raise HTTPException(409, {"error": "not_offered"})
+                write(state, tip_ops(state, amount, clock.now))
+            app.state.feed.changed("showing")  # the display reads again, whatever the tap changed
+            return {"order": seen(store.view(body.order_id), body.by)}
+
     @app.get("/guest-display")
     def read_guest_display(
         of: str = Query(min_length=1, max_length=120, description="the screen the display is linked to, by name"),
+        by: str = Query("", max_length=120, description="the display's own name: it may have tip rules of its own"),
     ) -> Response:
-        """What a guest display linked to the screen `of` shows now (see the module)."""
+        """What the guest display `by`, linked to the screen `of`, shows now (see the module)."""
         showing: Showing = app.state.showing
         store = app.state.store
+        name = by.strip()
+        if name:
+            with listing:
+                if name.casefold() not in displays and len(displays) >= DISPLAYS_KEPT:
+                    displays.pop(next(iter(displays)))
+                displays[name.casefold()] = (name, of, int(time.time() * 1000))
         order_id, left_id = showing.of(of), showing.left(of)
         state = store.view(order_id) if order_id is not None else None
         gone = store.view(left_id) if left_id is not None else None
-        left = seen(gone)
+        left = seen(gone, name)
         left_host = host(gone)
         answer = {
             "of": of,
             "known": showing.known(of),
             "head": list(head()),
             "showing": order_id,
-            "order": seen(state),
+            "order": seen(state, name),
             "guest": host(state),
             "left": None
             if left_id is None

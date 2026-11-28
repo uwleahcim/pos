@@ -184,7 +184,9 @@ merges after any disconnect.
   what was paid and the change, as the bill says them and worked out on the hub; the restaurant's name and a
   welcome while no order is open, a thank you when a paid one is left; the guest is greeted and thanked by
   first name, and welcomed back when their number ordered before; under Location › Guest display a manager
-  may have it suggest a tip, amounts to read; nothing on it can be tapped but Staff): `docs/guest-display.md`
+  may have it suggest a tip, up to six percentages or dollar amounts on a small check, for every display or
+  one display its own; amounts to read, or buttons the guest taps to put the tip on the check, with a "No
+  tip" button or without; nothing else on it can be tapped but Staff): `docs/guest-display.md`
 - Kitchen screens (a screen at a station lists what the station has to make, in the words of its paper
   ticket, coloured by how long it has waited; a tap marks a dish made and Recall brings a finished ticket
   back; a mark changes nothing of the check; the paper prints as before; the pass shows each ticket whole

@@ -90,6 +90,100 @@ Map<String, dynamic> tipsOf40() => {
   ],
 };
 
+/// The same tips where the guest taps one, with a "No tip" button or without.
+Map<String, dynamic> tapTips({bool noTip = true, List<int> percents = const [18, 20, 25]}) => {
+  'base': 'before_tax',
+  'of': '40.00',
+  'rows': [
+    for (final percent in percents) {'percent': percent, 'amount': (40 * percent / 100).toStringAsFixed(2)},
+  ],
+  'tap': true,
+  'no_tip': noTip,
+};
+
+/// A tea to go, where a percentage would be cents: the hub suggests dollar amounts.
+Map<String, dynamic> smallOrder({bool tap = true}) => {
+  ...counterOrder(lines: [dish(1, 'Jasmine Tea', '3.50')], total: '3.75'),
+  'sums': [
+    {'label': 'Subtotal', 'amount': '3.50'},
+    {'label': 'Sales tax 7%', 'amount': '0.25'},
+  ],
+  'tips': {
+    'base': 'before_tax',
+    'of': '3.50',
+    'rows': [
+      {'percent': null, 'amount': '1.00'},
+      {'percent': null, 'amount': '2.50'},
+      {'percent': null, 'amount': '3.00'},
+    ],
+    'tap': tap,
+    'no_tip': false,
+  },
+};
+
+/// A hub that does with a tap what the real one does: the tip goes on the check, "No tip" puts the
+/// suggestions away, Change brings them back.
+void takesTaps(Hub hub, {Map<String, dynamic>? tips}) {
+  final offered = tips ?? tapTips();
+  hub.onGuestTap = (tap) {
+    final id = tap['order_id'] as String;
+    if (tap['change'] == true) {
+      hub.guestViews[id] = {...counterOrder(id: id), 'tips': offered};
+    } else if (tap['none'] == true) {
+      hub.guestViews[id] = {
+        ...counterOrder(id: id),
+        'tip': {'amount': null},
+      };
+    } else {
+      final amount = (40 * (tap['percent'] as int) / 100).toStringAsFixed(2);
+      hub.guestViews[id] = {
+        ...counterOrder(id: id, total: (42.8 + double.parse(amount)).toStringAsFixed(2)),
+        'sums': [
+          {'label': 'Subtotal', 'amount': '40.00'},
+          {'label': 'Tip', 'amount': amount},
+          {'label': 'Sales tax 7%', 'amount': '2.80'},
+        ],
+        'tip': {'amount': amount},
+      };
+    }
+    return 200;
+  };
+}
+
+/// The setting as the hub keeps it once the app saved it.
+Map<String, dynamic> rulesKept({
+  bool tips = false,
+  List<int> percents = const [18, 20, 25],
+  String base = 'before_tax',
+  bool tap = false,
+  bool noTip = false,
+  String under = '10.00',
+  List<String> amounts = const ['1.00', '2.00', '3.00'],
+  Map<String, dynamic> devices = const {},
+}) => {
+  'tips': tips,
+  'tip_percents': percents,
+  'tip_base': base,
+  'tip_tap': tap,
+  'no_tip': noTip,
+  'small_under': under,
+  'small_amounts': amounts,
+  'devices': devices,
+};
+
+/// One display's own set, as it is saved inside the setting.
+Map<String, dynamic> ownKept({
+  bool tips = false,
+  List<int> percents = const [18, 20, 25],
+  String base = 'before_tax',
+  bool tap = false,
+  bool noTip = false,
+  String under = '10.00',
+  List<String> amounts = const ['1.00', '2.00', '3.00'],
+}) =>
+    rulesKept(tips: tips, percents: percents, base: base, tap: tap, noTip: noTip, under: under, amounts: amounts)
+      ..remove('devices');
+
 /// The hub knows whose order this is: what to call them, and whether they have been here before.
 void known(Hub hub, String name, {bool back = false, String order = 'o7'}) =>
     hub.guestHosts[order] = {'name': name, 'back': back};
@@ -250,11 +344,37 @@ void main() {
       expect((rules.tips, rules.base), (true, 'after_tax'));
       expect(rules.percents, [15, 20]);
       expect(rules.summary, 'Suggests a tip of 15% and 20% of the total');
-      expect(rules.toJson(), {
-        'tips': true,
-        'tip_percents': [15, 20],
-        'tip_base': 'after_tax',
+      // a hub from before the newer rules: they are as a hub starts with them
+      expect(rules.toJson(), rulesKept(tips: true, percents: [15, 20], base: 'after_tax'));
+      expect((rules.tap, rules.noTip, rules.small), (false, false, true));
+      expect(rules.smallAmounts, ['1.00', '2.00', '3.00']);
+      // a display with rules of its own follows those, whatever the case of its name; another the location's
+      final both = GuestDisplayRules.fromJson(
+        rulesKept(
+          tips: true,
+          tap: true,
+          under: '0.00',
+          devices: {
+            'ipad1': ownKept(tips: true, percents: [10], noTip: true),
+          },
+        ),
+      );
+      expect(both.small, isFalse);
+      expect(both.of(' iPad1 ').percents, [10]);
+      expect(both.of('bar').percents, [18, 20, 25]);
+      expect(both.toJson()['devices'], {
+        'ipad1': ownKept(tips: true, percents: [10], noTip: true),
       });
+      expect(both.summary, 'Suggests a tip of 18%, 20% and 25% before tax, tapped by the guest; 1 display has its own');
+      expect(
+        const GuestDisplayRules(devices: {'a': GuestDisplayRules(), 'b': GuestDisplayRules()}).summary,
+        'No tip is suggested; 2 displays have their own',
+      );
+      // a dollar amount as a button says it
+      expect(
+        (GuestTips.dollar('2.00'), GuestTips.dollar('2.50'), GuestTips.dollar('1,000.00')),
+        (r'$2', r'$2.50', r'$1,000'),
+      );
       expect(const GuestDisplayRules(tips: true).summary, 'Suggests a tip of 18%, 20% and 25% before tax');
       expect(GuestDisplayRules.listed([20]), '20%');
     });
@@ -265,7 +385,7 @@ void main() {
       final t = await pumpDisplay(tester);
       expect(find.byKey(const ValueKey('guest-welcome')), findsOneWidget);
       expect(words(tester), ['China Sky', 'Welcome', 'Linked to mac1', 'Staff']);
-      expect(t.hub.requests, contains('GET /guest-display?of=mac1'));
+      expect(t.hub.requests, contains('GET /guest-display?of=mac1&by=t1'));
       await away(tester);
     });
 
@@ -783,6 +903,238 @@ void main() {
       await away(tester);
     });
 
+    testWidgets('where guests tap, a tap on a suggestion asks the hub to put that tip on the check', (tester) async {
+      final t = await pumpDisplay(
+        tester,
+        hub: (hub) {
+          opens(hub, {...counterOrder(), 'tips': tapTips()});
+          takesTaps(hub);
+        },
+      );
+      // the display says its own name as it reads: it may have suggestions of its own
+      expect(t.hub.guestReadBy, everyElement('t1'));
+      final said = words(tester);
+      expect(said.sublist(said.indexOf('Total')), [
+        'Total',
+        r'$42.80',
+        'Add a tip?',
+        '18%',
+        r'$7.20',
+        '20%',
+        r'$8.00',
+        '25%',
+        r'$10.00',
+        'No tip',
+        r'On $40.00 before tax',
+        'Linked to mac1',
+        'Staff',
+      ]);
+      // a button is tall enough for a thumb
+      for (final key in ['guest-tip:18', 'guest-tip:20', 'guest-tip:25', 'guest-no-tip']) {
+        expect(tester.getSize(find.byKey(ValueKey(key))).height, greaterThanOrEqualTo(48), reason: key);
+      }
+      await tester.tap(find.byKey(const ValueKey('guest-tip:20')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(t.hub.guestTaps, [
+        {'of': 'mac1', 'by': 't1', 'order_id': 'o7', 'percent': 20},
+      ]);
+      // the tip is a line of the check now, the total with it, and the guest is thanked
+      expect(find.byKey(const ValueKey('guest-tips')), findsNothing);
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('guest-tip-added'))).data,
+        r'Tip of $8.00 added. Thank you!',
+      );
+      expect(tester.widget<Text>(find.byKey(const ValueKey('guest-total'))).data, r'$50.80');
+      expect(words(tester), containsAllInOrder(['Tip', '8.00', 'Total']));
+      // a slip of the thumb: Change takes it off again and the suggestions are back
+      expect(find.text('Change'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('guest-tip-change')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(t.hub.guestTaps.last, {'of': 'mac1', 'by': 't1', 'order_id': 'o7', 'change': true});
+      expect(find.byKey(const ValueKey('guest-tips')), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const ValueKey('guest-total'))).data, r'$42.80');
+      await away(tester);
+    });
+
+    testWidgets('"No tip" puts the suggestions away without a word, and "Add a tip" brings them back', (tester) async {
+      final t = await pumpDisplay(
+        tester,
+        hub: (hub) {
+          opens(hub, {...counterOrder(), 'tips': tapTips()});
+          takesTaps(hub);
+        },
+      );
+      await tester.tap(find.byKey(const ValueKey('guest-no-tip')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(t.hub.guestTaps, [
+        {'of': 'mac1', 'by': 't1', 'order_id': 'o7', 'none': true},
+      ]);
+      expect(find.byKey(const ValueKey('guest-tips')), findsNothing);
+      expect(find.byKey(const ValueKey('guest-tip-added')), findsNothing);
+      expect(tester.widget<Text>(find.byKey(const ValueKey('guest-total'))).data, r'$42.80');
+      // nothing is said of it: only a quiet way back
+      expect(find.text('Add a tip'), findsOneWidget);
+      expect(find.textContaining('No tip'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('guest-tip-change')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const ValueKey('guest-tips')), findsOneWidget);
+      // a display whose rules have no such button shows none
+      opens(t.hub, {...counterOrder(), 'tips': tapTips(noTip: false)});
+      await nextRead(tester);
+      expect(find.byKey(const ValueKey('guest-no-tip')), findsNothing);
+      expect(find.byKey(const ValueKey('guest-tip:20')), findsOneWidget);
+      await away(tester);
+    });
+
+    testWidgets('a small check suggests dollar amounts, and a tap sends the amount', (tester) async {
+      final t = await pumpDisplay(tester, hub: (hub) => opens(hub, smallOrder()));
+      final said = words(tester);
+      // no percentage, no "of": whole dollars without their cents
+      expect(said.sublist(said.indexOf('Total')), [
+        'Total',
+        r'$3.75',
+        'Add a tip?',
+        r'$1',
+        r'$2.50',
+        r'$3',
+        'Linked to mac1',
+        'Staff',
+      ]);
+      await tester.tap(find.byKey(const ValueKey(r'guest-tip:$2.50')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(t.hub.guestTaps, [
+        {'of': 'mac1', 'by': 't1', 'order_id': 'o7', 'amount': '2.50'},
+      ]);
+      // to read only, they are the same boxes and nothing is asked of the hub
+      opens(t.hub, smallOrder(tap: false));
+      await nextRead(tester);
+      expect(words(tester), containsAllInOrder(['Suggested tip', r'$1', r'$2.50', r'$3']));
+      await tester.tap(find.byKey(const ValueKey(r'guest-tip:$1.00')));
+      await tester.pump();
+      expect(t.hub.guestTaps, hasLength(1));
+      await away(tester);
+    });
+
+    testWidgets('a tap the hub does not take leaves the suggestions as the hub has them', (tester) async {
+      final t = await pumpDisplay(
+        tester,
+        hub: (hub) {
+          opens(hub, {...counterOrder(), 'tips': tapTips()});
+          hub.onGuestTap = (_) => 409; // the suggestions changed meanwhile
+        },
+      );
+      opens(t.hub, {
+        ...counterOrder(),
+        'tips': tapTips(percents: [15, 20]),
+      });
+      await tester.tap(find.byKey(const ValueKey('guest-tip:25')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(t.hub.guestTaps, hasLength(1));
+      expect(find.byKey(const ValueKey('guest-tip:25')), findsNothing);
+      expect(find.byKey(const ValueKey('guest-tip:15')), findsOneWidget);
+      expect(find.byKey(const ValueKey('guest-tip-added')), findsNothing);
+      // and the buttons work again
+      t.hub.onGuestTap = null;
+      await tester.tap(find.byKey(const ValueKey('guest-tip:15')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(t.hub.guestTaps.last['percent'], 15);
+      await away(tester);
+    });
+
+    testWidgets('up to four suggestions stand in one row, five or six in rows of three', (tester) async {
+      Rect box(int percent) => tester.getRect(find.byKey(ValueKey('guest-tip:$percent')));
+      final t = await pumpDisplay(
+        tester,
+        size: const Size(390, 844),
+        hub: (hub) => opens(hub, {
+          ...counterOrder(),
+          'tips': tapTips(percents: [15, 18, 20, 25]),
+        }),
+      );
+      expect({
+        for (final percent in [15, 18, 20, 25]) box(percent).top,
+      }, hasLength(1));
+      expect(box(25).width, closeTo(box(15).width, 0.01));
+      // six: two rows of three, one under the other
+      opens(t.hub, {
+        ...counterOrder(),
+        'tips': tapTips(percents: [10, 15, 18, 20, 25, 30]),
+      });
+      await nextRead(tester);
+      expect((box(10).top, box(15).top, box(18).top), (box(10).top, box(10).top, box(10).top));
+      expect(box(20).top, greaterThan(box(10).bottom));
+      expect((box(20).left, box(25).left, box(30).left), (box(10).left, box(15).left, box(18).left));
+      // five: the last row is short and its boxes keep the width of the ones above
+      opens(t.hub, {
+        ...counterOrder(),
+        'tips': tapTips(percents: [10, 15, 18, 20, 25]),
+      });
+      await nextRead(tester);
+      expect(box(25).width, closeTo(box(10).width, 0.01));
+      expect((box(20).left, box(25).left), (box(10).left, box(15).left));
+      final none = tester.getRect(find.byKey(const ValueKey('guest-no-tip')));
+      expect(none.top, greaterThan(box(25).bottom));
+      expect(none.left, closeTo(box(10).left, 0.01));
+      expect(none.right, closeTo(box(18).right, 0.01));
+      expect(tester.takeException(), isNull);
+      await away(tester);
+    });
+
+    testWidgets('six suggestions, "No tip" and a greeting on a small phone with large type overflow nothing', (
+      tester,
+    ) async {
+      final t = await terminal(tester);
+      known(t.hub, 'Linda', back: true);
+      opens(t.hub, {
+        ...counterOrder(total: '1,042.80'),
+        'tips': tapTips(percents: [10, 15, 18, 20, 25, 30]),
+      });
+      tester.view.physicalSize = const Size(320, 568);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(size: Size(320, 568), textScaler: TextScaler.linear(1.6)),
+            child: GuestDisplayScreen(api: t.api, of: 'mac1', onStaff: () {}),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('guest-hello')), findsOneWidget);
+      // every button can be reached, and is a thumb high
+      for (final key in ['guest-tip:10', 'guest-tip:30', 'guest-no-tip']) {
+        await tester.ensureVisible(find.byKey(ValueKey(key)));
+        await tester.pump();
+        expect(tester.getSize(find.byKey(ValueKey(key))).height, greaterThanOrEqualTo(48), reason: key);
+      }
+      expect(tester.takeException(), isNull);
+      // and what was chosen fits too
+      takesTaps(t.hub);
+      await tester.tap(find.byKey(const ValueKey('guest-tip:30')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const ValueKey('guest-tip-added')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await away(tester);
+    });
+
     testWidgets('on a wide screen the total stands beside the dishes; on a phone under them', (tester) async {
       await pumpDisplay(tester, hub: (hub) => opens(hub, counterOrder()));
       var dishAt = tester.getTopLeft(find.text('Jasmine Tea'));
@@ -1291,6 +1643,22 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    Future<void> type(WidgetTester tester, String key, String text) async {
+      await tester.ensureVisible(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(ValueKey(key)), text);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> press(WidgetTester tester, String key) async {
+      await tester.ensureVisible(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+    }
+
+    String says(WidgetTester tester, String key) => tester.widget<Text>(find.byKey(ValueKey(key))).data!;
+
     testWidgets('no tip is suggested until a manager turns it on', (tester) async {
       final t = await pumpLocation(tester);
       expect(rowWords(tester), 'No tip is suggested. A device becomes a guest display in its own Settings.');
@@ -1310,11 +1678,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('guest-display-save')));
       await tester.pumpAndSettle();
       expect(t.hub.guestDisplayRulesAuth, 'Bearer tok-admin');
-      expect(t.hub.guestDisplayRules, {
-        'tips': true,
-        'tip_percents': [18, 20, 25],
-        'tip_base': 'before_tax',
-      });
+      expect(t.hub.guestDisplayRules, rulesKept(tips: true));
       expect(find.text('Guest display saved'), findsOneWidget);
       expect(rowWords(tester), startsWith('Suggests a tip of 18%, 20% and 25% before tax.'));
     });
@@ -1332,19 +1696,13 @@ void main() {
         tester.widget<Text>(find.byKey(const ValueKey('guest-tip-base-says'))).data,
         startsWith('Of the food and drink, less comps and discounts'),
       );
-      await tester.tap(find.byKey(const ValueKey('guest-tip-base:after_tax')));
-      await tester.pumpAndSettle();
+      await press(tester, 'guest-tip-base:after_tax');
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('guest-tip-base-says'))).data,
         startsWith('Of the total as the guest reads it'),
       );
-      await tester.tap(find.byKey(const ValueKey('guest-display-save')));
-      await tester.pumpAndSettle();
-      expect(t.hub.guestDisplayRules, {
-        'tips': true,
-        'tip_percents': [15, 22],
-        'tip_base': 'after_tax',
-      });
+      await press(tester, 'guest-display-save');
+      expect(t.hub.guestDisplayRules, rulesKept(tips: true, percents: [15, 22], base: 'after_tax'));
       expect(rowWords(tester), startsWith('Suggests a tip of 15% and 22% of the total.'));
     });
 
@@ -1372,11 +1730,7 @@ void main() {
       expect(canSave(tester), isTrue);
       await tester.tap(find.byKey(const ValueKey('guest-display-save')));
       await tester.pumpAndSettle();
-      expect(t.hub.guestDisplayRules, {
-        'tips': false,
-        'tip_percents': [18, 20, 25],
-        'tip_base': 'before_tax',
-      });
+      expect(t.hub.guestDisplayRules, rulesKept());
     });
 
     testWidgets('what the hub refuses is said in its words, and Cancel saves nothing', (tester) async {
@@ -1421,6 +1775,277 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('guest-tip-base:after_tax')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      for (final last in ['guest-small-under', 'guest-small-amount:5', 'guest-tip-tap', 'guest-no-tip-on']) {
+        await tester.ensureVisible(find.byKey(ValueKey(last)));
+        await tester.pumpAndSettle();
+        expect(screen.contains(tester.getRect(find.byKey(ValueKey(last))).topLeft), isTrue, reason: last);
+        expect(tester.takeException(), isNull, reason: last);
+      }
+      await tester.ensureVisible(find.byKey(const ValueKey('guest-tip-tap')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('guest-tip-tap')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('guest-tip-tap'))).value, isTrue);
+      await tester.ensureVisible(find.byKey(const ValueKey('guest-tip-tap-says')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      // Save is still at the foot
+      expect(screen.contains(tester.getRect(find.byKey(const ValueKey('guest-display-save'))).bottomRight), isTrue);
+    });
+
+    testWidgets('a phone with large type and three displays to choose from overflows nothing', (tester) async {
+      final t = await terminal(tester);
+      t.hub.guestDisplaysSeen = [
+        {'device': 'Counter iPad', 'of': 'mac1', 'seen_ms': 1, 'own': true},
+        {'device': 'bar', 'of': 'mac2', 'seen_ms': 1, 'own': false},
+        {'device': 'Patio tablet number two', 'of': 'mac3', 'seen_ms': 1, 'own': false},
+      ];
+      tester.view.physicalSize = const Size(320, 568);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(size: Size(320, 568), textScaler: TextScaler.linear(1.6)),
+            child: GuestDisplayDialog(
+              api: t.api,
+              token: 'tok-admin',
+              rules: const GuestDisplayRules(
+                tips: true,
+                devices: {'counter ipad': GuestDisplayRules(tips: true, tap: true, noTip: true)},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      for (final scope in ['counter ipad', 'bar', 'patio tablet number two']) {
+        await tester.ensureVisible(find.byKey(ValueKey('guest-scope:$scope')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(ValueKey('guest-scope:$scope')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: scope);
+        expect(find.byKey(const ValueKey('guest-own')), findsOneWidget);
+      }
+    });
+
+    testWidgets('up to six percentages are suggested', (tester) async {
+      final t = await pumpLocation(tester, hub: (hub) => hub.guestDisplayRules!['tips'] = true);
+      await open(tester);
+      for (final (i, percent) in ['30', '10', '15', '18', '20', '25'].indexed) {
+        await type(tester, 'guest-tip-percent:$i', percent);
+      }
+      expect(
+        sample(tester),
+        startsWith(r'On $50.00 the display suggests $5.00, $7.50, $9.00, $10.00, $12.50 and $15.00.'),
+      );
+      // two rows of three: a box keeps a width a thumb can hit
+      final first = tester.getRect(find.byKey(const ValueKey('guest-tip-percent:0')));
+      final fourth = tester.getRect(find.byKey(const ValueKey('guest-tip-percent:3')));
+      expect((fourth.left, fourth.width), (first.left, first.width));
+      expect(fourth.top, greaterThan(first.bottom));
+      await press(tester, 'guest-display-save');
+      expect(t.hub.guestDisplayRules, rulesKept(tips: true, percents: [10, 15, 18, 20, 25, 30]));
+      expect(rowWords(tester), startsWith('Suggests a tip of 10%, 15%, 18%, 20%, 25% and 30% before tax.'));
+    });
+
+    testWidgets('a small check suggests dollar amounts: under what, and which, is the manager\'s', (tester) async {
+      final t = await pumpLocation(tester, hub: (hub) => hub.guestDisplayRules!['tips'] = true);
+      await open(tester);
+      // as the hub starts: under ten dollars, one, two or three
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('guest-small-under'))).controller!.text, '10');
+      expect(
+        says(tester, 'guest-small-says'),
+        r'A check under $10.00 suggests $1, $2 and $3 instead of percentages, which would come to cents.',
+      );
+      await type(tester, 'guest-small-under', '15');
+      await type(tester, 'guest-small-amount:0', '5');
+      await type(tester, 'guest-small-amount:1', '2.5');
+      await type(tester, 'guest-small-amount:2', '');
+      await type(tester, 'guest-small-amount:3', '1');
+      expect(says(tester, 'guest-small-says'), startsWith(r'A check under $15.00 suggests $1, $2.50 and $5 instead'));
+      await press(tester, 'guest-display-save');
+      expect(t.hub.guestDisplayRules, rulesKept(tips: true, under: '15.00', amounts: ['1.00', '2.50', '5.00']));
+
+      // what cannot be an amount is not saved, and the page says what is wrong
+      await open(tester);
+      await type(tester, 'guest-small-amount:0', '0');
+      expect(find.text('An amount'), findsOneWidget);
+      expect(canSave(tester), isFalse);
+      await type(tester, 'guest-small-amount:0', '2.5');
+      expect(find.text('Twice'), findsOneWidget);
+      expect(canSave(tester), isFalse);
+      for (var i = 0; i < 6; i++) {
+        await type(tester, 'guest-small-amount:$i', '');
+      }
+      expect(says(tester, 'guest-small-says'), 'Type at least one amount to suggest, or empty the box above.');
+      expect(canSave(tester), isFalse);
+      await type(tester, 'guest-small-under', '1.234');
+      expect(says(tester, 'guest-small-says'), 'An amount of money up to 1,000, or empty for never.');
+      expect(canSave(tester), isFalse);
+      // emptied, no check is a small one: percentages always, and the amounts the hub has are kept
+      await type(tester, 'guest-small-under', '');
+      expect(says(tester, 'guest-small-says'), startsWith('Never: the smallest check suggests percentages too'));
+      await press(tester, 'guest-display-save');
+      expect(t.hub.guestDisplayRules, rulesKept(tips: true, under: '0.00', amounts: ['1.00', '2.50', '5.00']));
+    });
+
+    testWidgets('guests tap to add the tip where a manager says so, with a "No tip" button or without', (tester) async {
+      final t = await pumpLocation(tester, hub: (hub) => hub.guestDisplayRules!['tips'] = true);
+      await open(tester);
+      SwitchListTile tile(String key) => tester.widget<SwitchListTile>(find.byKey(ValueKey(key)));
+      // as it was: amounts to read. "No tip" goes with tapping and cannot be turned on without it
+      expect(tile('guest-tip-tap').value, isFalse);
+      expect(tile('guest-no-tip-on').value, isFalse);
+      expect(tile('guest-no-tip-on').onChanged, isNull);
+      await press(tester, 'guest-tip-tap');
+      expect(tile('guest-tip-tap').value, isTrue);
+      expect(says(tester, 'guest-tip-tap-says'), startsWith('A tap puts that tip on the check as a line "Tip"'));
+      expect(tile('guest-no-tip-on').onChanged, isNotNull);
+      await press(tester, 'guest-display-save');
+      expect(t.hub.guestDisplayRules, rulesKept(tips: true, tap: true));
+      expect(rowWords(tester), startsWith('Suggests a tip of 18%, 20% and 25% before tax, tapped by the guest.'));
+
+      await open(tester);
+      await press(tester, 'guest-no-tip-on');
+      await press(tester, 'guest-display-save');
+      expect(t.hub.guestDisplayRules, rulesKept(tips: true, tap: true, noTip: true));
+      // tapping turned off again takes the button with it
+      await open(tester);
+      expect(tile('guest-no-tip-on').value, isTrue);
+      await press(tester, 'guest-tip-tap');
+      expect(tile('guest-no-tip-on').value, isFalse);
+      expect(tile('guest-no-tip-on').onChanged, isNull);
+      await press(tester, 'guest-display-save');
+      expect(t.hub.guestDisplayRules, rulesKept(tips: true));
+    });
+
+    void twoDisplays(Hub hub) {
+      hub.guestDisplayRules!['tips'] = true;
+      hub.guestDisplaysSeen = [
+        {'device': 'iPad1', 'of': 'mac1', 'seen_ms': 1700000000000, 'own': false},
+        {'device': 'bar', 'of': 'mac2', 'seen_ms': 1700000000000, 'own': false},
+      ];
+    }
+
+    testWidgets('a display gets tip suggestions of its own; the others follow the location', (tester) async {
+      final t = await pumpLocation(tester, hub: twoDisplays);
+      await open(tester);
+      // the displays the hub heard from stand beside "Every display"
+      expect(find.byKey(const ValueKey('guest-scope:')), findsOneWidget);
+      expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('guest-scope:'))).selected, isTrue);
+      expect(find.widgetWithText(ChoiceChip, 'iPad1'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'bar'), findsOneWidget);
+      expect(find.byKey(const ValueKey('guest-own')), findsNothing);
+
+      // one that has none of its own says what it follows, and has no boxes
+      await press(tester, 'guest-scope:ipad1');
+      expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('guest-own'))).value, isFalse);
+      expect(find.text('Off: iPad1 follows Every display'), findsOneWidget);
+      expect(says(tester, 'guest-follows'), 'Suggests a tip of 18%, 20% and 25% before tax.');
+      expect(find.byKey(const ValueKey('guest-tips-on')), findsNothing);
+
+      // its own start as the location's, and are then its own
+      await press(tester, 'guest-own');
+      expect(find.text('Only iPad1 follows what is set below (linked to mac1)'), findsOneWidget);
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('guest-tip-percent:2'))).controller!.text, '25');
+      await type(tester, 'guest-tip-percent:0', '10');
+      await type(tester, 'guest-tip-percent:1', '15');
+      await type(tester, 'guest-tip-percent:3', '30');
+      await press(tester, 'guest-tip-tap');
+      await press(tester, 'guest-no-tip-on');
+      // the location's own are as they were, behind the first chip
+      await press(tester, 'guest-scope:');
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('guest-tip-percent:0'))).controller!.text, '18');
+      expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('guest-tip-tap'))).value, isFalse);
+      await press(tester, 'guest-display-save');
+      expect(
+        t.hub.guestDisplayRules,
+        rulesKept(
+          tips: true,
+          devices: {
+            'ipad1': ownKept(tips: true, percents: [10, 15, 25, 30], tap: true, noTip: true),
+          },
+        ),
+      );
+      expect(rowWords(tester), startsWith('Suggests a tip of 18%, 20% and 25% before tax; 1 display has its own.'));
+
+      // opened again, its own are there; turned off, it follows the location again
+      await open(tester);
+      await press(tester, 'guest-scope:ipad1');
+      expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('guest-own'))).value, isTrue);
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('guest-tip-percent:3'))).controller!.text, '30');
+      await press(tester, 'guest-own');
+      expect(says(tester, 'guest-follows'), 'Suggests a tip of 18%, 20% and 25% before tax.');
+      await press(tester, 'guest-display-save');
+      expect(t.hub.guestDisplayRules, rulesKept(tips: true));
+    });
+
+    testWidgets('a display that was not looked at keeps its own, and one the hub lost stays listed', (tester) async {
+      final t = await pumpLocation(
+        tester,
+        hub: (hub) {
+          hub.guestDisplayRules = rulesKept(
+            tips: true,
+            devices: {
+              'patio': ownKept(tips: true, percents: [20]),
+            },
+          );
+          hub.guestDisplaysSeen = []; // a hub that restarted: it has heard from none yet
+        },
+      );
+      expect(rowWords(tester), contains('1 display has its own'));
+      await open(tester);
+      expect(find.widgetWithText(ChoiceChip, 'patio'), findsOneWidget);
+      await press(tester, 'guest-tip-base:after_tax');
+      await press(tester, 'guest-display-save');
+      expect(
+        t.hub.guestDisplayRules,
+        rulesKept(
+          tips: true,
+          base: 'after_tax',
+          devices: {
+            'patio': ownKept(tips: true, percents: [20]),
+          },
+        ),
+      );
+    });
+
+    testWidgets('something wrong under another display is said where the manager is, and nothing is saved', (
+      tester,
+    ) async {
+      await pumpLocation(tester, hub: twoDisplays);
+      await open(tester);
+      await press(tester, 'guest-scope:bar');
+      await press(tester, 'guest-own');
+      await type(tester, 'guest-tip-percent:0', '500');
+      expect(canSave(tester), isFalse);
+      await press(tester, 'guest-scope:');
+      expect(
+        says(tester, 'guest-display-elsewhere'),
+        'Something typed under bar is not right yet: look there before saving.',
+      );
+      expect(canSave(tester), isFalse);
+      // its own turned off, what was typed there no longer counts
+      await press(tester, 'guest-scope:bar');
+      await press(tester, 'guest-own');
+      expect(canSave(tester), isTrue);
+    });
+
+    testWidgets('with no display heard from yet, the page says how one comes to be listed', (tester) async {
+      await pumpLocation(tester);
+      await open(tester);
+      expect(find.byKey(const ValueKey('guest-scope:')), findsNothing);
+      expect(says(tester, 'guest-scope-none'), startsWith('These go for every guest display.'));
+      expect(find.byKey(const ValueKey('guest-tips-on')), findsOneWidget);
+    });
+
+    testWidgets('a hub that knows the setting but not the list of displays still sets the location\'s', (tester) async {
+      final t = await pumpLocation(tester, hub: (hub) => hub.guestDisplaysSeen = null);
+      await open(tester);
+      expect(find.byKey(const ValueKey('guest-scope-none')), findsOneWidget);
+      await press(tester, 'guest-tips-on');
+      await press(tester, 'guest-display-save');
+      expect(t.hub.guestDisplayRules!['tips'], isTrue);
     });
 
     testWidgets('a hub older than the option says so and has nothing to open', (tester) async {

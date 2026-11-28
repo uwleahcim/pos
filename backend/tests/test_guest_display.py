@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from pos.api.app import create_app
 from pos.check_guests import guest_of
 from pos.devices import DevicesSeen
-from pos.guest_display import QUIET_MS, Showing, greeting_name, guest_view, host_view, tips_of
+from pos.guest_display import QUIET_MS, Showing, greeting_name, guest_view, host_view, rules_for, tips_of
 from pos.orders.adjustments import default_rules
 from pos.orders.check import check_for
 from pos.printing.bill import bill_for
@@ -21,7 +21,7 @@ from pos.sync.oplog import OpStore, replay
 from pos.tax import massachusetts
 
 from .conftest import T0, make_op
-from .orders.test_adjustments import DUCK, TEA, adj
+from .orders.test_adjustments import DUCK, TEA, adj, payload
 from .printing.test_stations import manager
 
 AT = datetime(2026, 11, 28, 18, 30)
@@ -95,8 +95,8 @@ def says(c: TestClient, device: str, order_id: str | None):
     return c.post("/guest-display/showing", json={"device": device, "order_id": order_id})
 
 
-def shown(c: TestClient, of: str = "mac1") -> dict:
-    answer = c.get("/guest-display", params={"of": of})
+def shown(c: TestClient, of: str = "mac1", by: str | None = None) -> dict:
+    answer = c.get("/guest-display", params={"of": of} if by is None else {"of": of, "by": by})
     assert answer.status_code == 200
     return answer.json()
 
@@ -450,6 +450,16 @@ def test_at_a_table_the_guest_is_the_party_who_pays(monkeypatch):
 # Tip suggestions ---------------------------------------------------------------------------------------------
 
 TIPS_ON = {"tips": True, "tip_percents": [18, 20, 25], "tip_base": "before_tax"}
+START = {
+    "tips": False,
+    "tip_percents": [18, 20, 25],
+    "tip_base": "before_tax",
+    "tip_tap": False,
+    "no_tip": False,
+    "small_under": "10.00",
+    "small_amounts": ["1.00", "2.00", "3.00"],
+}
+"""The tip rules a hub starts with: nothing suggested, three percentages, nothing tapped."""
 
 
 def check_of(ops, order_id: str = "o1"):
@@ -457,7 +467,7 @@ def check_of(ops, order_id: str = "o1"):
 
 
 def test_no_tip_is_suggested_until_the_location_turns_it_on():
-    assert DEFAULTS["guest_display"] == {"tips": False, "tip_percents": [18, 20, 25], "tip_base": "before_tax"}
+    assert DEFAULTS["guest_display"] == {**START, "devices": {}}
     assert tips_of(check_of(to_go()), DEFAULTS["guest_display"]) is None
     assert view_of(to_go())["tips"] is None
 
@@ -472,11 +482,15 @@ def test_tips_are_percentages_of_the_food_and_drink_before_tax_or_of_the_total()
             {"percent": 20, "amount": "8.00"},
             {"percent": 25, "amount": "10.00"},
         ],
+        "tap": False,
+        "no_tip": False,
     }
     assert tips_of(check, {**TIPS_ON, "tip_base": "after_tax", "tip_percents": [15]}) == {
         "base": "after_tax",
         "of": "42.80",
         "rows": [{"percent": 15, "amount": "6.42"}],
+        "tap": False,
+        "no_tip": False,
     }
     # what a comp or a discount took off is not tipped on
     comped = check_of(
@@ -523,14 +537,40 @@ def test_the_tips_go_when_the_check_is_paid_in_full():
 def test_the_setting_is_checked():
     assert clean_guest_display({}) == DEFAULTS["guest_display"]
     assert clean_guest_display({"tips": True, "tip_percents": [22, 18], "tip_base": "after_tax"}) == {
+        **START,
         "tips": True,
         "tip_percents": [18, 22],  # lowest first, however they were typed
         "tip_base": "after_tax",
+        "devices": {},
     }
+    six = clean_guest_display({"tip_percents": [30, 10, 15, 18, 20, 25]})
+    assert six["tip_percents"] == [10, 15, 18, 20, 25, 30]  # up to six
+    small = clean_guest_display({"small_under": 15, "small_amounts": ["$5", 1, "2.5"], "tip_tap": True, "no_tip": True})
+    assert (small["small_under"], small["small_amounts"]) == ("15.00", ["1.00", "2.50", "5.00"])
+    assert small["tip_tap"] is True and small["no_tip"] is True
+    assert clean_guest_display({"small_under": "0"})["small_under"] == "0.00"  # never
+    # a display's own rules, by its name whatever the case: whole, and checked like the location's
+    own = clean_guest_display({"devices": {" iPad1 ": {"tips": True, "tip_percents": [10]}}})
+    assert own["devices"] == {"ipad1": {**START, "tips": True, "tip_percents": [10]}}
     for bad in (
         {"tips": "yes"},
         {"tip_percents": []},
-        {"tip_percents": [10, 15, 18, 20]},
+        {"tip_percents": [10, 15, 18, 20, 22, 25, 30]},
+        {"tip_tap": 1},
+        {"no_tip": "no"},
+        {"small_under": "ten"},
+        {"small_under": "-1"},
+        {"small_under": "1000.01"},
+        {"small_under": True},
+        {"small_amounts": []},
+        {"small_amounts": ["1", "1.00"]},
+        {"small_amounts": ["0"]},
+        {"small_amounts": ["1.005"]},
+        {"small_amounts": [1, 2, 3, 4, 5, 6, 7]},
+        {"devices": ["ipad1"]},
+        {"devices": {"": {}}},
+        {"devices": {"ipad1": "on"}},
+        {"devices": {"ipad1": {"tip_percents": [0]}}},
         {"tip_percents": [18, 18]},
         {"tip_percents": [0]},
         {"tip_percents": [101]},
@@ -556,17 +596,261 @@ def test_a_manager_turns_tip_suggestions_on_and_every_display_follows():
     told = []
     c.app.state.feed.changed = told.append
     saved = c.put("/settings/guest_display", json={"tips": True}, headers=boss)
-    assert saved.json() == {"tips": True, "tip_percents": [18, 20, 25], "tip_base": "before_tax"}
+    assert saved.json() == {**START, "tips": True, "devices": {}}
     assert told == ["settings"]  # a display reads again when the settings change
     assert [row["amount"] for row in shown(c)["order"]["tips"]["rows"]] == ["7.20", "8.00", "10.00"]
     # one thing changed, the rest as it was
     assert c.put("/settings/guest_display", json={"tip_percents": [15, 20]}, headers=boss).json() == {
+        **START,
         "tips": True,
         "tip_percents": [15, 20],
-        "tip_base": "before_tax",
+        "devices": {},
     }
     assert [row["percent"] for row in shown(c)["order"]["tips"]["rows"]] == [15, 20]
     refused = c.put("/settings/guest_display", json={"tip_base": "the moon"}, headers=boss)
     assert refused.status_code == 422 and "tip_base" in refused.json()["detail"]["message"]
     assert c.put("/settings/guest_display", json={"tips": False}, headers=boss).json()["tips"] is False
     assert shown(c)["order"]["tips"] is None
+
+
+# More suggestions, dollar amounts on a small check, a display's own rules, a tap -----------------------------
+
+SODA = {"unit_price": "3.50", "tax_class": "prepared_food", "name": "Soda"}
+SMALL = [
+    make_op("create", order_id="o2", at=0, order_type="takeout", channel="counter", order_no=8, server="Amy"),
+    make_op("add_line", order_id="o2", at=1, line_id="L1", item="Soda", qty=1, priced=SODA),
+]
+"""A soda to go: 3.50 before tax, where 18% is 63 cents."""
+
+
+def test_a_small_check_suggests_dollar_amounts_instead_of_cents():
+    small = check_of(SMALL, "o2")
+    rules = {**START, "tips": True}
+    assert tips_of(small, rules) == {
+        "base": "before_tax",
+        "of": "3.50",
+        "rows": [
+            {"percent": None, "amount": "1.00"},
+            {"percent": None, "amount": "2.00"},
+            {"percent": None, "amount": "3.00"},
+        ],
+        "tap": False,
+        "no_tip": False,
+    }
+    # the location says what small is and what to suggest; 0 is never
+    assert [row["percent"] for row in tips_of(small, {**rules, "small_under": "3.50"})["rows"]] == [18, 20, 25]
+    assert [row["amount"] for row in tips_of(small, {**rules, "small_under": "0.00"})["rows"]] == [
+        "0.63",
+        "0.70",
+        "0.88",
+    ]
+    assert [row["amount"] for row in tips_of(small, {**rules, "small_amounts": ["0.50", "1.00"]})["rows"]] == [
+        "0.50",
+        "1.00",
+    ]
+    # small goes by what the percentages would be of: the total, where the location tips on that
+    big = check_of(to_go())  # 40.00 of food, 42.80 with tax
+    assert tips_of(big, {**rules, "small_under": "42.00"})["rows"][0]["percent"] is None
+    assert tips_of(big, {**rules, "small_under": "42.00", "tip_base": "after_tax"})["rows"][0]["percent"] == 18
+    # six percentages, lowest first
+    six = tips_of(big, {**rules, "tip_percents": [10, 15, 18, 20, 25, 30]})
+    assert [row["amount"] for row in six["rows"]] == ["4.00", "6.00", "7.20", "8.00", "10.00", "12.00"]
+
+
+def test_a_display_follows_its_own_rules_where_it_has_some():
+    setting = {**START, "tips": True, "devices": {"ipad1": {**START, "tips": True, "tip_percents": [10, 15]}}}
+    assert rules_for(setting, "iPad1 ")["tip_percents"] == [10, 15]
+    assert rules_for(setting, "ipad2") is setting
+    assert rules_for(setting, None) is setting and rules_for(setting, "") is setting
+
+    settings = SettingStore()
+    settings.put(
+        "guest_display",
+        clean_guest_display(
+            {
+                "tips": True,
+                "devices": {
+                    "ipad1": {"tips": True, "tip_percents": [10, 15, 20, 22], "tip_base": "after_tax"},
+                    "bar": {"tips": False},
+                },
+            }
+        ),
+    )
+    c, _ = hub(to_go(), settings=settings)
+    says(c, "mac1", "o1")
+    assert [row["percent"] for row in shown(c, by="ipad2")["order"]["tips"]["rows"]] == [18, 20, 25]
+    assert [row["percent"] for row in shown(c)["order"]["tips"]["rows"]] == [18, 20, 25]  # an older app's display
+    own = shown(c, by="iPad1")["order"]["tips"]
+    assert own["base"] == "after_tax" and [row["percent"] for row in own["rows"]] == [10, 15, 20, 22]
+    assert shown(c, by="Bar")["order"]["tips"] is None  # the location suggests tips, this display does not
+    # the page where a manager sets them lists the displays the hub heard from, and the ones with their own
+    rows = c.get("/guest-display/displays").json()["displays"]
+    assert [(row["device"], row["of"], row["own"]) for row in rows] == [
+        ("Bar", "mac1", True),
+        ("iPad1", "mac1", True),
+        ("ipad2", "mac1", False),
+    ]
+    assert all(row["seen_ms"] for row in rows)
+    # a manager takes a display's own rules away again: it follows the location's
+    boss = manager(c)
+    saved = c.put("/settings/guest_display", json={"devices": {"bar": {"tips": False}}}, headers=boss).json()
+    assert list(saved["devices"]) == ["bar"] and saved["tips"] is True
+    assert [row["percent"] for row in shown(c, by="ipad1")["order"]["tips"]["rows"]] == [18, 20, 25]
+    refused = c.put("/settings/guest_display", json={"devices": {"bar": {"tip_percents": []}}}, headers=boss)
+    assert refused.status_code == 422 and "bar" in refused.json()["detail"]["message"]
+
+
+def test_a_display_never_heard_from_is_listed_while_it_has_rules_of_its_own():
+    settings = SettingStore()
+    settings.put("guest_display", clean_guest_display({"devices": {"patio": {"tips": True}}}))
+    c, _ = hub(to_go(), settings=settings)
+    assert c.get("/guest-display/displays").json() == {
+        "displays": [{"device": "patio", "of": "", "seen_ms": None, "own": True}]
+    }
+
+
+def tapping(**more) -> SettingStore:
+    settings = SettingStore()
+    settings.put("guest_display", clean_guest_display({"tips": True, "tip_tap": True, "no_tip": True, **more}))
+    return settings
+
+
+def tap(c: TestClient, order_id: str = "o1", by: str = "ipad1", **choice):
+    return c.post("/guest-display/tip", json={"of": "mac1", "by": by, "order_id": order_id, **choice})
+
+
+def test_a_guest_taps_a_tip_and_it_goes_on_the_check():
+    c, _ = hub(to_go(), settings=tapping())
+    says(c, "mac1", "o1")
+    before = shown(c, by="ipad1")["order"]
+    assert before["tips"]["tap"] is True and before["tips"]["no_tip"] is True and before["tip"] is None
+    assert before["total"] == "42.80"
+    poked = []
+    c.app.state.feed.poke = lambda: poked.append(1)
+    answer = tap(c, percent=20)
+    assert answer.status_code == 200
+    after = answer.json()["order"]
+    assert after == shown(c, by="ipad1")["order"]
+    assert after["tips"] is None and after["tip"] == {"amount": "8.00"}  # asked once
+    assert {"label": "Tip", "amount": "8.00"} in after["sums"] and after["total"] == "50.80"  # untaxed
+    assert poked  # the register hears of it at once
+    # on the check it is a gratuity, as an online order's tip is, and no charge rule's: any staff take it off
+    state = c.app.state.store.view("o1")
+    check = check_for(state, massachusetts(), default_rules())
+    [tip] = [charge for charge in check["charges"] if charge["gratuity"]]
+    assert (tip["charge_id"], tip["name"], tip["amount"], tip["taxed"]) == ("guest_tip:1", "Tip", "8.00", False)
+    assert check["total"] == "50.80" and check["tax"] == "2.80"
+    assert state.charges["guest_tip:1"].applied_by == "Guest display"
+    # a second tap finds nothing suggested any more
+    assert tap(c, percent=25).status_code == 409
+    assert check_for(c.app.state.store.view("o1"), massachusetts(), default_rules())["total"] == "50.80"
+
+
+def test_the_guest_changes_their_mind_until_the_check_is_paid():
+    c, _ = hub(to_go(), settings=tapping())
+    says(c, "mac1", "o1")
+    tap(c, percent=18)
+    assert shown(c, by="ipad1")["order"]["tip"] == {"amount": "7.20"}
+    changed = tap(c, change=True).json()["order"]
+    assert changed["tip"] is None and changed["tips"]["of"] == "40.00" and changed["total"] == "42.80"
+    again = tap(c, percent=25).json()["order"]
+    assert again["tip"] == {"amount": "10.00"} and again["total"] == "52.80"
+    state = c.app.state.store.view("o1")
+    assert {cid: charge.active for cid, charge in state.charges.items()} == {"guest_tip:1": False, "guest_tip:2": True}
+    # staff took it off on the register (whose clock is behind the hub's), as they take off any charge that
+    # is no rule's, with no manager: the display suggests again
+    off = payload("t1-off", "remove_charge", 50, charge_id="guest_tip:2")
+    taken = c.post("/orders/o1/ops", json=[off]).json()
+    assert taken["accepted"] == ["t1-off"] and taken["refused"] == []
+    assert shown(c, by="ipad1")["order"]["tips"] is not None
+    assert tap(c, change=True).status_code == 200  # nothing to take off: no harm
+    # paid in full: nothing is tapped any more
+    assert tap(c, percent=20).json()["order"]["tip"] == {"amount": "8.00"}  # the third tip of this check
+    c.app.state.store.append([adj("pay", 60, payment_id="P1", method="cash", amount="50.80")])
+    paid = shown(c, by="ipad1")["order"]
+    assert paid["paid_in_full"] and paid["tips"] is None and paid["tip"] is None
+    assert {"label": "Tip", "amount": "8.00"} in paid["sums"]
+    refused = tap(c, change=True)
+    assert refused.status_code == 409 and refused.json()["detail"]["error"] == "paid"
+
+
+def test_no_tip_puts_the_suggestions_away_and_writes_nothing():
+    c, _ = hub(to_go(), settings=tapping())
+    says(c, "mac1", "o1")
+    told = []
+    c.app.state.feed.changed = told.append
+    cursor = c.app.state.store.cursor
+    none = tap(c, none=True)
+    assert none.status_code == 200 and none.json()["order"]["tips"] is None
+    assert none.json()["order"]["tip"] == {"amount": None}
+    assert c.app.state.store.cursor == cursor and told == ["showing"]  # nothing on the check; the display reads again
+    assert shown(c, by="ipad1")["order"]["total"] == "42.80"
+    back = tap(c, change=True).json()["order"]
+    assert back["tip"] is None and back["tips"]["no_tip"] is True
+    # a display whose rules have no such button does not take it
+    c2, _ = hub(to_go(), settings=tapping(no_tip=False))
+    says(c2, "mac1", "o1")
+    assert shown(c2, by="ipad1")["order"]["tips"]["no_tip"] is False
+    refused = tap(c2, none=True)
+    assert refused.status_code == 409 and refused.json()["detail"]["error"] == "not_offered"
+
+
+def test_a_small_check_takes_the_dollar_amount_tapped():
+    c, _ = hub(SMALL, settings=tapping())
+    says(c, "mac1", "o2")
+    assert [row["amount"] for row in shown(c, by="ipad1")["order"]["tips"]["rows"]] == ["1.00", "2.00", "3.00"]
+    assert tap(c, "o2", percent=20).status_code == 409  # no percentage is suggested on it
+    assert tap(c, "o2", amount="5.00").status_code == 409  # nor five dollars
+    taken = tap(c, "o2", amount="2.00").json()["order"]
+    assert taken["tip"] == {"amount": "2.00"} and taken["total"] == "5.75"  # 3.50 + 0.25 tax + 2.00
+
+
+def test_a_tap_is_taken_only_for_what_the_display_shows():
+    def refused(answer, error: str) -> bool:
+        return answer.status_code == 409 and answer.json()["detail"]["error"] == error
+
+    # tips to read, as the location starts: nothing is tapped
+    reading = SettingStore()
+    reading.put("guest_display", clean_guest_display({"tips": True}))
+    c, _ = hub(to_go(), settings=reading)
+    says(c, "mac1", "o1")
+    assert shown(c, by="ipad1")["order"]["tips"]["tap"] is False
+    assert refused(tap(c, percent=20), "no_taps")
+    # one display taps, the others read
+    own = SettingStore()
+    own.put("guest_display", clean_guest_display({"tips": True, "devices": {"ipad1": {"tips": True, "tip_tap": True}}}))
+    c, _ = hub(to_go(), SMALL, settings=own)
+    says(c, "mac1", "o1")
+    assert refused(tap(c, by="ipad2", percent=20), "no_taps")
+    assert refused(tap(c, "o2", percent=20), "not_showing")  # not the order that screen has open
+    assert refused(tap(c, percent=19), "not_offered")  # not a percentage it suggests
+    assert refused(tap(c), "not_offered")  # nothing chosen
+    assert refused(tap(c, none=True), "not_offered")  # no such button on this display
+    says(c, "mac1", None)
+    assert refused(tap(c, percent=20), "not_showing")
+    says(c, "mac1", "o-unknown")
+    assert refused(tap(c, "o-unknown", percent=20), "not_open")
+    says(c, "mac1", "o1")
+    assert tap(c, percent=20).status_code == 200
+    # a check that already carries a gratuity is not asked, on any display
+    party = [
+        make_op("create", order_id="o3", at=0, table="5", guests=6, server="Amy", order_type="dine_in"),
+        make_op("add_line", order_id="o3", at=1, line_id="L1", item="Duck", qty=6, priced=DUCK),
+    ]
+    c.app.state.store.append(party)
+    says(c, "mac1", "o3")
+    assert shown(c, by="ipad1")["order"]["tips"] is None and shown(c, by="ipad1")["order"]["tip"] is None
+    assert refused(tap(c, "o3", percent=20), "not_offered")
+
+
+def test_a_hub_that_stands_by_takes_no_tap():
+    from pos.sync.pgstore import ReadOnlyError
+
+    c, _ = hub(to_go(), settings=tapping())
+    says(c, "mac1", "o1")
+
+    def standby(ops):
+        raise ReadOnlyError("this database is a standby")
+
+    c.app.state.store.append = standby
+    assert tap(c, percent=20).status_code == 503

@@ -46,26 +46,49 @@ class GuestLine {
 
 /// The tips a display suggests under the total, as the hub worked them out: each a percentage with what it
 /// comes to. [base] says what they are percentages of (`before_tax`: the food and drink less discounts;
-/// `after_tax`: the check's total) and [of] is that amount.
+/// `after_tax`: the check's total) and [of] is that amount. On a check so small that a percentage of it is
+/// cents, the rows are dollar amounts instead, each with no percentage.
 class GuestTips {
-  const GuestTips({required this.base, required this.of, required this.rows});
+  const GuestTips({required this.base, required this.of, required this.rows, this.tap = false, this.noTip = false});
 
   static GuestTips? fromJson(Object? json) {
     if (json is! Map) return null;
     final rows = [
       for (final row in json['rows'] as List? ?? const [])
-        if (row is Map) (percent: (row['percent'] as num?)?.toInt() ?? 0, amount: row['amount']?.toString() ?? ''),
+        if (row is Map) (percent: (row['percent'] as num?)?.toInt(), amount: row['amount']?.toString() ?? ''),
     ];
     if (rows.isEmpty) return null;
-    return GuestTips(base: json['base']?.toString() ?? 'before_tax', of: json['of']?.toString() ?? '', rows: rows);
+    final tap = json['tap'] == true;
+    return GuestTips(
+      base: json['base']?.toString() ?? 'before_tax',
+      of: json['of']?.toString() ?? '',
+      rows: rows,
+      tap: tap,
+      noTip: tap && json['no_tip'] == true,
+    );
   }
 
   final String base;
   final String of;
-  final List<({int percent, String amount})> rows;
 
-  /// What the percentages are of, in a guest's words.
-  String get basis => base == 'after_tax' ? 'On the total of \$$of' : 'On \$$of before tax';
+  /// Each suggestion: a percentage with what it comes to, or a dollar amount alone ([percent] null).
+  final List<({int? percent, String amount})> rows;
+
+  /// The guest taps a suggestion and it goes on the check; false where they are amounts to read.
+  final bool tap;
+
+  /// A "No tip" button goes with the suggestions.
+  final bool noTip;
+
+  /// Dollar amounts, not percentages: there is nothing they are "of".
+  bool get dollars => rows.every((row) => row.percent == null);
+
+  /// What the percentages are of, in a guest's words; empty for dollar amounts.
+  String get basis => dollars ? '' : (base == 'after_tax' ? 'On the total of \$$of' : 'On \$$of before tax');
+
+  /// A dollar amount as a button says it: "$2", "$2.50".
+  static String dollar(String amount) =>
+      '\$${amount.endsWith('.00') ? amount.substring(0, amount.length - 3) : amount}';
 }
 
 /// An order as a guest reads it.
@@ -81,6 +104,7 @@ class GuestOrder {
     this.due,
     this.paidInFull = false,
     this.tips,
+    this.tip,
   });
 
   factory GuestOrder.fromJson(Map<String, dynamic> json) => GuestOrder(
@@ -94,6 +118,7 @@ class GuestOrder {
     due: json['due'] as String?,
     paidInFull: json['paid_in_full'] == true,
     tips: GuestTips.fromJson(json['tips']),
+    tip: json['tip'] is Map ? (amount: (json['tip'] as Map)['amount']?.toString()) : null,
   );
 
   final String orderId;
@@ -119,6 +144,10 @@ class GuestOrder {
   /// The tips to suggest under the total; null where the location suggests none, the check carries a
   /// gratuity already, or it is paid in full.
   final GuestTips? tips;
+
+  /// What the guest chose on a display where they tap, while they can still change it: the tip they tapped,
+  /// which is on the check ([amount]), or "No tip" ([amount] null). Null before they chose.
+  final ({String? amount})? tip;
 }
 
 /// What a guest display shows now, as the hub answers it.
@@ -178,10 +207,21 @@ String guestGreeting(({String name, bool back})? guest) {
   return '$hello, ${guest.name}';
 }
 
-/// What every guest display of the location shows besides the order (Location > Guest display): whether
-/// it suggests a tip under the total, the percentages, and what they are percentages of.
+/// The tip rules of the guest displays (Location > Guest display): whether a tip is suggested under the
+/// total, the percentages and what they are percentages of, the dollar amounts a small check suggests
+/// instead, and whether the guest taps one. [devices] are the displays with rules of their own, by name: a
+/// display not among them follows these.
 class GuestDisplayRules {
-  const GuestDisplayRules({this.tips = false, this.percents = const [18, 20, 25], this.base = 'before_tax'});
+  const GuestDisplayRules({
+    this.tips = false,
+    this.percents = const [18, 20, 25],
+    this.base = 'before_tax',
+    this.tap = false,
+    this.noTip = false,
+    this.smallUnder = '10.00',
+    this.smallAmounts = const ['1.00', '2.00', '3.00'],
+    this.devices = const {},
+  });
 
   factory GuestDisplayRules.fromJson(Map<String, dynamic> json) => GuestDisplayRules(
     tips: json['tips'] == true,
@@ -189,19 +229,75 @@ class GuestDisplayRules {
       for (final percent in json['tip_percents'] as List? ?? const [18, 20, 25]) (percent as num).toInt(),
     ],
     base: json['tip_base'] == 'after_tax' ? 'after_tax' : 'before_tax',
+    tap: json['tip_tap'] == true,
+    noTip: json['no_tip'] == true,
+    smallUnder: json['small_under']?.toString() ?? '10.00',
+    smallAmounts: [
+      for (final amount in json['small_amounts'] as List? ?? const ['1.00', '2.00', '3.00']) '$amount',
+    ],
+    devices: {
+      for (final MapEntry(:key, :value) in (json['devices'] as Map? ?? const {}).entries)
+        if (value is Map<String, dynamic>) '$key': GuestDisplayRules.fromJson(value),
+    },
   );
 
   final bool tips;
 
-  /// One to three whole percentages, lowest first.
+  /// One to six whole percentages, lowest first.
   final List<int> percents;
 
   /// `before_tax` (the food and drink, less discounts) or `after_tax` (the check's total).
   final String base;
 
-  static const most = 3;
+  /// The guest taps a suggestion and it goes on the check; false where they are amounts to read.
+  final bool tap;
 
-  Map<String, dynamic> toJson() => {'tips': tips, 'tip_percents': percents, 'tip_base': base};
+  /// A "No tip" button beside the suggestions, where the guest taps.
+  final bool noTip;
+
+  /// A check under this is a small one ("10.00"); "0.00" for never.
+  final String smallUnder;
+
+  /// One to six dollar amounts a small check suggests instead of percentages, lowest first.
+  final List<String> smallAmounts;
+
+  /// The displays with rules of their own, by device name in small letters. Empty in a display's own.
+  final Map<String, GuestDisplayRules> devices;
+
+  static const most = 6;
+
+  /// Whether small checks are told apart at all.
+  bool get small => (double.tryParse(smallUnder) ?? 0) > 0;
+
+  /// The rules [device] follows: its own, or these.
+  GuestDisplayRules of(String device) => devices[device.trim().toLowerCase()] ?? this;
+
+  /// These rules with the displays' own set to [devices].
+  GuestDisplayRules withDevices(Map<String, GuestDisplayRules> devices) => GuestDisplayRules(
+    tips: tips,
+    percents: percents,
+    base: base,
+    tap: tap,
+    noTip: noTip,
+    smallUnder: smallUnder,
+    smallAmounts: smallAmounts,
+    devices: devices,
+  );
+
+  Map<String, dynamic> _own() => {
+    'tips': tips,
+    'tip_percents': percents,
+    'tip_base': base,
+    'tip_tap': tap,
+    'no_tip': noTip,
+    'small_under': smallUnder,
+    'small_amounts': smallAmounts,
+  };
+
+  Map<String, dynamic> toJson() => {
+    ..._own(),
+    'devices': {for (final MapEntry(:key, :value) in devices.entries) key: value._own()},
+  };
 
   /// "18%, 20% and 25%".
   static String listed(List<int> percents) {
@@ -211,10 +307,21 @@ class GuestDisplayRules {
   }
 
   /// One line for the Location screen.
-  String get summary => tips
-      ? 'Suggests a tip of ${listed(percents)} ${base == 'after_tax' ? 'of the total' : 'before tax'}'
-      : 'No tip is suggested';
+  String get summary {
+    final own = devices.isEmpty
+        ? ''
+        : devices.length == 1
+        ? '; 1 display has its own'
+        : '; ${devices.length} displays have their own';
+    if (!tips) return 'No tip is suggested$own';
+    final tapped = tap ? ', tapped by the guest' : '';
+    return 'Suggests a tip of ${listed(percents)} ${base == 'after_tax' ? 'of the total' : 'before tax'}$tapped$own';
+  }
 }
+
+/// A guest display the hub knows of: its device name, the screen it is linked to (empty for one the hub
+/// has not heard from since it started) and whether it has tip rules of its own.
+typedef GuestDisplaySeen = ({String device, String of, bool own});
 
 /// Tells the hub which order this screen has open, for a guest display linked to it.
 ///

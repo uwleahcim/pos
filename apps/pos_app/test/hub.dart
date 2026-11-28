@@ -3304,7 +3304,10 @@ class Hub {
   /// order (`{'name': 'Linda', 'back': true}`); an order with none there names nobody.
   /// [guestDisplayRules] is the setting (`GET/PUT /settings/guest_display`: whether a tip is suggested,
   /// the percentages and what they are of), with the token the last save carried and a reason to refuse
-  /// the next save with; null is a hub older than the setting (404).
+  /// the next save with; null is a hub older than the setting (404). [guestReadBy] is the name each display
+  /// said as it read (`by`), [guestDisplaysSeen] what `GET /guest-display/displays` answers (null: a hub
+  /// older than that), and [guestTaps] every tap on a tip as it came (`POST /guest-display/tip`), which
+  /// [onGuestTap] answers with a status after changing [guestViews] as the hub would (200 with none).
   bool guestDisplays = true;
   final showing = <String, String>{};
   final showingSaid = <(String, String?)>[];
@@ -3320,6 +3323,10 @@ class Hub {
   };
   String? guestDisplayRulesAuth;
   String? refuseGuestDisplayRules;
+  final guestReadBy = <String>[];
+  List<Map<String, dynamic>>? guestDisplaysSeen = [];
+  final guestTaps = <Map<String, dynamic>>[];
+  int Function(Map<String, dynamic> tap)? onGuestTap;
 
   /// The screen [screen] has [order] open now (none: null), as the hub keeps it: the order it had open
   /// before is the one it left.
@@ -4879,9 +4886,25 @@ class Hub {
       screenShows(screen, order);
       return json({'device': screen, 'order_id': order});
     }
+    if (path == '/guest-display/displays') {
+      final seen = guestDisplaysSeen;
+      return !guestDisplays || seen == null ? json({'detail': 'Not Found'}, 404) : json({'displays': seen});
+    }
+    if (path == '/guest-display/tip') {
+      if (!guestDisplays) return json({'detail': 'Not Found'}, 404);
+      final tap = jsonDecode(request.body) as Map<String, dynamic>;
+      guestTaps.add(tap);
+      final status = onGuestTap?.call(tap) ?? 200;
+      return status == 200
+          ? json({'order': guestViews[tap['order_id']]})
+          : json({
+              'detail': {'error': 'not_offered'},
+            }, status);
+    }
     if (path == '/guest-display') {
       if (!guestDisplays) return json({'detail': 'Not Found'}, 404);
       final of = request.url.queryParameters['of'] ?? '';
+      guestReadBy.add(request.url.queryParameters['by'] ?? '');
       final open = showing[of.toLowerCase()], left = guestLeft[of.toLowerCase()];
       return json({
         'of': of,

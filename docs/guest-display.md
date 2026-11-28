@@ -27,7 +27,10 @@ order is open there. Nobody is signed in on it. It is off on every device to sta
   you!" for a guest with no name).
 - Where the location suggests a tip (see "Suggesting a tip" below): under the total, **"Suggested tip"**
   and each percentage with what it comes to, side by side ("18% $8.15", "20% $9.06", "25% $11.33"), and
-  under them what they are percentages of ("On $45.30 before tax").
+  under them what they are percentages of ("On $45.30 before tax"). Up to four stand in one row, five or
+  six in two rows of three. On a small check they are dollar amounts ("$1", "$2", "$3"). Where the guest
+  taps, the heading is **"Add a tip?"**, each suggestion is a button, and a **No tip** button may stand
+  under them.
 
 A dish rung in on the linked screen is on the display a moment later, and the list goes to it, so the dish
 the guest just asked for is the one in view. On a wide screen lying down the dishes are on the left and the
@@ -52,8 +55,9 @@ family name ("Linda Chen" is "Linda"), no tag and no note on the guest, not the 
 certificate of a tax-exempt check, no note to the kitchen, no course, no seat. The numbers are the hub's,
 the same the bill prints: the display adds nothing up.
 
-Nothing on it can be tapped or changed, and nothing on it takes a payment, a tip or a signature. The
-suggested tips are amounts to read.
+Nothing on it can be tapped or changed, and nothing on it takes a payment or a signature. The suggested
+tips are amounts to read, unless a manager turned on tapping for that display (see "Guests tap" below):
+then a tap on a suggestion puts that tip on the check, and that is all a guest can do on it.
 
 ## Greeting the guest by name
 
@@ -79,26 +83,60 @@ Nothing has to be turned on: the display greets whoever the POS already knows.
 Off until a manager turns it on: **Location › Guest display**.
 
 - **Suggest a tip**: the switch. Off, the display says nothing about a tip.
-- **Percentages**: one to three whole percentages, 18%, 20% and 25% to start. A box left empty suggests one
+- **Percentages**: one to six whole percentages, 18%, 20% and 25% to start. A box left empty suggests one
   fewer. The dialog says what they come to on a $50.00 check before it is saved.
 - **A percentage of**: **the check before tax** (the food and drink, less comps and discounts: no tax and
   no charge in it; the start) or **the total with tax** (the total as the guest reads it, with tax and
   with a charge such as a delivery fee).
+- **Small checks**: on a check under an amount (**$10** to start), the display suggests dollar amounts
+  instead of percentages (**$1, $2 and $3** to start; one to six of them), because 18% of a $3.50 coffee
+  is 63 cents. "Small" goes by what the percentages would be of: the check before tax, or the total. Empty
+  the box and no check is a small one.
+- **Guests tap to add the tip** and **A "No tip" button**: see "Guests tap" below. Both off to start.
 
-Saved, every guest display of the location follows at once. The amounts are worked out on the hub, to the
-cent, like every other figure on the display.
+Saved, the guest displays follow at once. The amounts are worked out on the hub, to the cent, like every
+other figure on the display.
 
 **No tip is suggested**
 
-- on a check that already carries a gratuity: the gratuity added for a large party, or the tip of an online
-  order. Nobody is asked twice;
+- on a check that already carries a gratuity: the gratuity added for a large party, the tip of an online
+  order, or the tip this guest already tapped. Nobody is asked twice;
 - on a check with nothing to tip on (everything on it comped);
 - once the check is paid in full.
 
 On a check that is part paid the amounts stay those of the whole check, not of what is still due.
 
-**The display only suggests.** Nothing on it can be tapped, nothing is added to the check, and the guest
-tips as they do today. Taking a tip on the display belongs with payments, which are parked.
+### Each display its own
+
+The settings above are **Every display**: what a guest display follows unless it has its own. Beside that
+chip the dialog lists each guest display the hub knows of, by its device name. Tap one and turn on **Its
+own tip suggestions**: it starts as a copy of the location's and is then set like it, whole: its own
+switch, percentages, small checks, tapping and "No tip". So the tablet at the counter can ask with buttons
+while the screen over the bar only suggests, or suggests nothing.
+
+- A display is listed once the hub has heard from it: open it as a guest display, then open the dialog.
+  The hub forgets which displays it heard from when it restarts; one with its own suggestions stays listed.
+- Turn **Its own tip suggestions** off again and the display follows Every display.
+- The Location row says how many displays have their own.
+
+### Guests tap
+
+With **Guests tap to add the tip** on, each suggestion on that display is a button.
+
+- **A tap puts that tip on the check**: a line "Tip" with the amount, under the subtotal, and the total
+  with it. It is a gratuity like the tip of an online order: not taxed, counted with gratuities in the
+  reports, printed on the bill. The register shows it the same moment.
+- **The display then says** "Tip of $9.06 added. Thank you!" with **Change** beside it: a tap takes the
+  tip off again and brings the suggestions back, until the check is paid.
+- **Staff take it off** on the register like any charge: tap the Tip line on the check. No manager needed.
+- **A "No tip" button**, where it is on, stands under the suggestions. A tap puts them away and nothing is
+  written on the check; a quiet **Add a tip** stays, for a guest who tapped it by mistake.
+- **No money moves on the display.** The tip is a line of the check, paid with the rest of it the way the
+  check is paid today. Card payments in the POS are still parked.
+- Whatever percentage was tapped, the check keeps the dollar amount: a dish added afterwards does not
+  change a tip the guest already chose. They can tap Change.
+- A display with tapping off only shows the amounts, as before: turn it on only for a screen the guest
+  can reach.
 
 ## Turning it on
 
@@ -162,12 +200,18 @@ The device is still a POS screen.
   first name only, and never the number.
 - **A guest is known by their phone number.** A walk-in who gives a name and no number is welcomed by name
   and never "back"; ask for the number (it is also what earns points) and the next visit says so.
+- **A display's own tip suggestions go by its device name too.** Rename the display and it follows Every
+  display until its own are set again under the new name.
+- **A tap needs nobody signed in**, like the rest of the display. All it can do is put one of the suggested
+  tips on the check a register has open, where staff see it at once and can take it off.
 - The display is in English. A name is written as a name ("linda" is Linda); nothing else is changed.
 - Not tried on the real devices from here.
 
 ## Not built
 
-- Paying, tipping or signing on the display: a suggested tip is read, not tapped. (Payments are parked.)
+- Paying or signing on the display. (Payments are parked.) A tapped tip is a line on the check.
+- A tip of the guest's own amount, typed on the display: they pick one of the suggestions.
+- A word on the register that the guest tapped "No tip": the check simply has no tip line.
 - Tips suggested for some kinds of order only (to-go and not tables, say): the switch is for every check.
 - The guest's points, or how many visits they made, on the display.
 - A birthday or another tag of the guest on the display: tags are the staff's.
@@ -200,13 +244,31 @@ The device is still a POS screen.
   order that is not void) and from `check_guests.of_phone`, and kept for a minute per order and number,
   since a display reads again with every dish. It is there before the first dish. What is no name is in
   `_NO_NAMES`, a title in `_TITLES`. The app words it in `guestGreeting` (`lib/guest_display.dart`).
-- **The tips.** `order.tips` is `{base, of, rows: [{percent, amount}]}` or null (`tips_of`): worked out on
-  the hub from the check (`subtotal` less `discount_total`, or `total`) and the setting `guest_display`
-  (`tips`, `tip_percents`, `tip_base`; `clean_guest_display` in `pos.settings`), null with a gratuity
-  charge on the check, nothing to tip on, or the check paid in full. `GET`/`PUT /settings/guest_display`
-  (manager token) reads and writes it; a save is told on the feed as `settings`, which the display reads
-  again on. In the app: `GuestTips`, `GuestDisplayRules`, `PosApi.guestDisplayRules` and
-  `saveGuestDisplayRules`, `lib/screens/guest_display_dialog.dart` (Location › Guest display).
+- **The tips.** `order.tips` is `{base, of, rows: [{percent, amount}], tap, no_tip}` or null (`tips_of`):
+  worked out on the hub from the check (`subtotal` less `discount_total`, or `total`) and the rules the
+  display follows; null with a gratuity charge on the check, nothing to tip on, or the check paid in
+  full. Where `of` is under the rules' `small_under`, the rows are the rules' `small_amounts`, each with
+  `percent` null. The setting `guest_display` (`clean_guest_display` in `pos.settings`) holds the
+  location's rules (`tips`, `tip_percents`, `tip_base`, `tip_tap`, `no_tip`, `small_under`,
+  `small_amounts`) and `devices`, a display's own whole set by its name (casefolded); `rules_for` picks.
+  `GET`/`PUT /settings/guest_display` (manager token) reads and writes it (a PUT that names `devices`
+  replaces them all); a save is told on the feed as `settings`, which the display reads again on.
+- **Which display is asking.** A display reads `GET /guest-display?of=<screen>&by=<its own name>`; `by`
+  picks its rules and is how the hub knows the displays there are (`GET /guest-display/displays`: heard
+  from since the hub started, plus the ones with rules of their own). Without `by`, the location's.
+- **A tap.** `POST /guest-display/tip` `{of, by, order_id, percent | amount | none | change}`, no sign-in.
+  Taken only where the rules of `by` say `tip_tap`, for the order open on `of`, while it is open and not
+  paid in full, and only for a suggestion offered now (`offered`): the hub works the amount out itself.
+  It writes a `charge` operation as the device `guest` (`tip_ops`: `charge_id` `guest_tip:<n>`, code
+  `guest_tip`, kind `amount`, `tax_class` `gratuity`, `gratuity` true), the way the Shipday follower
+  writes its own (`Clock`, `store.append`, `feed.poke`); `change` writes `remove_charge` (`tip_off_ops`).
+  A tip is told apart by its charge id, not its code: a staff removal replayed first leaves only the id.
+  "No tip" is kept in memory per order and told as `showing`. `order.tip` is `{amount}` (the tapped tip,
+  or null for "No tip") while it can be changed. 409 `no_taps`, `not_showing`, `not_open`, `paid`,
+  `not_offered`; 503 on a hub that stands by.
+- In the app: `GuestTips`, `GuestOrder.tip`, `GuestDisplayRules` (with `devices` and `of`),
+  `PosApi.guestDisplayRules`, `saveGuestDisplayRules`, `guestDisplays` and `guestTip`,
+  `lib/screens/guest_display_dialog.dart` (Location › Guest display; one `_Form` per set of rules).
 - `lib/screens/guest_display_screen.dart`: `GuestDisplayScreen`. It reads when the feed says `showing`,
   `settings`, the order it watches (or the one left within the last five seconds, whose payment may still
   be on its way), or everything; every two seconds while the feed is away, every thirty otherwise. It draws
