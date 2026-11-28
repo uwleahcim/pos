@@ -55,16 +55,37 @@
   (docs/delivery.md). Staff have no token: a screen passes who is signed in (`staff_id`), as it does for
   the texts, and the hub writes down who asked, by Shipday's ids and with no customer.
 
-`GET /shipday` lists what this hub changes in Shipday when asked (`can`: `driver`, `status`, `ready`), so a
-screen offers nothing an older hub would not do, and of each delivery what it can be marked as from where
-it stands (`steps`), whether it can be said ready for pickup (`can_ready`) and when this hub said so
-(`ready_ms`, null where it did not).
+- `POST /shipday/send` `{staff_id, order_id}`: makes a delivery in Shipday of a check that was taken at the
+  POS (`pos.shipday.send`): a real delivery, which Shipday's drivers can then be given. The hub reads
+  Shipday's list first and sends nothing where Shipday already has a delivery for that check; after it the
+  list is read once more. Answers `done` (Shipday has it), `sent`, `shown` (its list shows it), `id`
+  (Shipday's own id of it), `number` (what it was sent under), why not (`reason`: `already` when Shipday
+  had it and nothing was sent, which is `done` all the same; `not_delivery`, `closed`, `online`, `sent`,
+  `left`, `empty`, `no_phone`, `no_address` of the check; `listed`: Shipday has a delivery the hub takes
+  for this check; `no_pickup`: the hub does not know the restaurant's name or address; `standby`: this hub
+  stands by; `unsure_sent`: it was sent a moment ago and Shipday has not said whether it took it; or why
+  Shipday gave no answer, or `rejected` with what it said in `told`) and the picture after it (`shipday`).
+  404 `unknown_order`, and the errors of the calls above. That it was sent is written on the check
+  (`shipday_sent`), once, with who sent it.
 
-- `GET /settings/shipday`, `PUT /settings/shipday` `{moves_checks, tells_ready}` (a manager's): whether
-  what Shipday says of a delivery moves its check on the POS, and whether a check marked Ready on the POS
-  tells Shipday its delivery is ready for pickup. Both on to start, which is the restaurant's choice. A
-  `PUT` may name either or both: one it leaves out stays as it stands (an app from before the second switch
-  sends the first alone). `GET /shipday` says both too (`moves_checks`, `tells_ready`).
+`GET /shipday` lists what this hub changes in Shipday when asked (`can`: `driver`, `status`, `ready`,
+`send`), so a screen offers nothing an older hub would not do, and of each delivery what it can be marked as
+from where it stands (`steps`), whether it can be said ready for pickup (`can_ready`) and when this hub said
+so (`ready_ms`, null where it did not). It also lists the POS's own deliveries of the day that are not in
+Shipday (`unsent`: each with `order_id`, `order_no`, the customer's `name`, `address` and `phone`,
+`promised_ms`, the `total` and what is still `due` on it as text, how many dishes (`items`), and `why`: null
+where it can be sent, else what it lacks, `no_phone` or `no_pickup`), and what Shipday would be told of the
+restaurant with one (`pickup`: `name`, `address`, either empty where the hub does not know it).
+
+- `GET /settings/shipday`, `PUT /settings/shipday` `{moves_checks, tells_ready, pickup_name,
+  pickup_address}` (a manager's): whether what Shipday says of a delivery moves its check on the POS, and
+  whether a check marked Ready on the POS tells Shipday its delivery is ready for pickup. Both on to start,
+  which is the restaurant's choice. And what Shipday is told of the restaurant with a delivery the POS sends
+  it: its name and the address a driver picks up at, one line each. Empty, the hub's own name for the
+  restaurant (`POS_LOCATION`) and the delivery fee's address (Location › Delivery fee) stand in, and the
+  answer says what would be told as it stands (`pickup`: `name`, `address`). A `PUT` may name any of the
+  four: one it leaves out stays as it stands (an app from before a part was added sends the ones it knows).
+  `GET /shipday` says the switches too (`moves_checks`, `tells_ready`).
 
 **Shipday moves the check** (`follow`, `pos.shipday.follow`). After every round Shipday answered, the hub
 looks at each delivery that is picked up, delivered, failed or incomplete there and has a check here: a
@@ -84,10 +105,14 @@ itself: nothing else a person does to a check on the POS is told to Shipday.
 The key is one of the hub's (`shipday`; `pos.keys`, `pos.api.keys`): `GET /hub/keys` says how the asking
 goes (`shipday`) and `POST /hub/shipday/try` tries the key.
 
-Reading changes nothing in Shipday. The four changes above are the only things the hub ever changes there:
-three only because a person tapped exactly that, and ready for pickup also by itself for a check marked
-Ready, while that setting is on. What Shipday says changes one thing on the POS: where a delivery's check
-stands, as above, while its setting is on.
+**A delivery sent to Shipday is written on its check** (`note_sent`). After every round Shipday answered,
+a delivery it lists under a check's own number whose check does not say so yet has it written on (the other
+hub sent it, or a sending whose answer never came made it after all), so no hub offers to send it again.
+
+Reading changes nothing in Shipday. The four changes above and a delivery that is sent are the only things
+the hub ever does there: all only because a person tapped exactly that, but for ready for pickup, which the
+hub also says by itself for a check marked Ready while that setting is on. What Shipday says changes one
+thing on the POS: where a delivery's check stands, as above, while its setting is on.
 """
 
 from __future__ import annotations
@@ -109,9 +134,11 @@ from ..settings import SettingStore, clean_shipday
 from ..shipday.board import ShipdayBoard
 from ..shipday.client import Shipday
 from ..shipday.follow import DELIVERED, DEVICE, DUE, FOLLOWED, NOTED, OUT, ops_following
-from ..shipday.match import OnPos, on_pos
+from ..shipday.match import BY_SENT, OnPos, on_pos
 from ..shipday.ready import op_id as ready_op_id
 from ..shipday.ready import op_told, waits
+from ..shipday.send import MENDED_ON_THE_CHECK, NOT_DELIVERY, body_for, cannot, number_for, op_sent
+from ..shipday.send import op_id as sent_op_id
 from ..sync.hlc import Clock
 from ..sync.oplog import Op, is_delivery
 from ..sync.pgstore import ReadOnlyError
@@ -142,15 +169,28 @@ class ReadyIn(BaseModel):
     staff_id: str = Field(max_length=120)
 
 
+class SendIn(BaseModel):
+    staff_id: str = Field(max_length=120)
+    order_id: str = Field(min_length=1, max_length=200)
+    """The check on the POS that is sent to Shipday."""
+
+
 class MovesIn(BaseModel):
-    """Whether what Shipday says of a delivery moves its check on the POS, and whether a check marked Ready
-    on the POS tells Shipday its delivery is ready for pickup. One that is left out stays as it stands."""
+    """Whether what Shipday says of a delivery moves its check on the POS, whether a check marked Ready on
+    the POS tells Shipday its delivery is ready for pickup, and what Shipday is told of the restaurant with
+    a delivery the POS sends it. One that is left out stays as it stands."""
 
     moves_checks: StrictBool | None = None
     tells_ready: StrictBool | None = None
+    pickup_name: str | None = Field(None, max_length=400)
+    pickup_address: str | None = Field(None, max_length=1000)
 
 
 SETTING = "shipday"
+LISTED, NO_PICKUP, STANDBY = "listed", "no_pickup", "standby"
+"""Why the hub sends a check to Shipday no delivery, besides what the check itself lacks
+(`pos.shipday.send.cannot`): Shipday already has a delivery the hub takes for this check; the hub does not
+know what the restaurant is called or where it is; this hub stands by, and the one that serves sends."""
 SAID = {
     OUT: "is out, as Shipday says it was picked up",
     DELIVERED: "is delivered and closed, as Shipday says it was delivered",
@@ -326,6 +366,181 @@ def mark_ready(app: FastAPI, ops: list[Op]) -> None:
             return
 
 
+def pickup_known(app: FastAPI) -> dict[str, str]:
+    """What the hub knows of the restaurant without anybody typing it for Shipday: its own name for the
+    restaurant (`POS_LOCATION`), and the address the delivery fee's distances start from. Either is empty
+    where the hub has none."""
+    settings: SettingStore = app.state.settings
+    named = str(app.state.location) if getattr(app.state, "location_named", False) else ""
+    origin = str(settings.get("delivery_fee").get("origin") or "")
+    return {"name": " ".join(named.split()), "address": " ".join(origin.split())}
+
+
+def pickup_of(app: FastAPI) -> dict[str, str]:
+    """What Shipday is told of the restaurant with a delivery the POS sends it: its `name` and the `address`
+    a driver picks up at. What a manager typed for it (the setting's `pickup_name`, `pickup_address`), else
+    what the hub knows anyway (`pickup_known`). Either is empty where neither says."""
+    settings: SettingStore = app.state.settings
+    typed = settings.get(SETTING)
+    known = pickup_known(app)
+    return {
+        "name": str(typed.get("pickup_name") or "") or known["name"],
+        "address": str(typed.get("pickup_address") or "") or known["address"],
+    }
+
+
+def setting_out(app: FastAPI) -> dict[str, Any]:
+    """The Shipday setting as a screen is told it: what is stored, what Shipday would be told of the
+    restaurant as it stands (`pickup`), and what it would be told with nothing typed (`pickup_default`)."""
+    settings: SettingStore = app.state.settings
+    return {**settings.get(SETTING), "pickup": pickup_of(app), "pickup_default": pickup_known(app)}
+
+
+def write_sent(
+    app: FastAPI, clock: Clock, order_id: str, ident: int | None, number: str, at_ms: int, *, by: str | None
+) -> bool:
+    """Writes on a check that it was sent to Shipday (`pos.shipday.send`): once for a check, whoever sent
+    it. `by` is the person who tapped it; None where the hub read the delivery off Shipday's list and does
+    not know who sent it. Stored and told to the screens as a screen's own operation is; no ticket and no
+    text come of it. Answers whether it was written now."""
+    store = app.state.store
+    if sent_op_id(order_id) in store:
+        return False
+    state = store.view(order_id)
+    if state is None or state.first is None:
+        return False
+    if state.last is not None:
+        clock.observe(state.last)  # after everything a screen wrote on it
+    try:
+        accepted = store.append([op_sent(order_id, ident, number, at_ms, by=by, stamp=clock.now)])
+    except ReadOnlyError:
+        return False  # a hub that stands by writes nothing
+    if accepted:
+        app.state.feed.poke()
+    return bool(accepted)
+
+
+def note_sent(app: FastAPI, clock: Clock) -> int:
+    """Writes on every check Shipday lists a delivery for under the check's own number, and that does not
+    say so yet, that it was sent (`pos.shipday.send`). Called after every round Shipday answered. Such a
+    delivery was sent by the location's other hub, or by a sending of this one whose answer never came and
+    that Shipday made after all: either way no hub offers to send the check again. Answers how many it wrote
+    on. Nothing is logged of a customer."""
+    board: ShipdayBoard = app.state.shipday
+    store = app.state.store
+    picture = board.said()
+    wrote = 0
+    for delivery in (*picture["orders"], *picture["done"]):
+        on = delivery["pos"]
+        if on is None or on["by"] != BY_SENT or sent_op_id(on["order_id"]) in store:
+            continue
+        number = str(delivery["number"])
+        sender = board.sender_of(number)
+        if sender is not None:
+            by, at = sender  # a person at this hub tapped it: the tap is when it was sent
+        else:
+            by, at = None, delivery["placed_ms"] if isinstance(delivery["placed_ms"], int) else store.now_ms()
+        if write_sent(app, clock, on["order_id"], int(delivery["id"]), number, at, by=by):
+            wrote += 1
+            log.warning(
+                "shipday: check #%s says that it is in Shipday (its order %s)", on["order_no"] or "?", delivery["id"]
+            )
+    return wrote
+
+
+def unsent_of(app: FastAPI, deliveries: list[OnPos], taken: set[str]) -> list[dict[str, Any]]:
+    """The POS's own deliveries of the day that are not in Shipday and could be sent there, as a screen
+    lists them: open, with dishes on them, not from the website (GloriaFood sends those), not sent before,
+    not gone with a driver, and not one Shipday already has a delivery for (`taken`: the checks the matching
+    found one for). Each with what a person needs to know it by, what is to pay on it, and `why`: None where
+    it can be sent as it stands, else what it lacks (`no_phone`: Shipday wants the customer's number;
+    `no_pickup`: the hub does not know the restaurant's name or address)."""
+    store = app.state.store
+    pickup = pickup_of(app)
+    listed: list[dict[str, Any]] = []
+    for delivery in deliveries:
+        if delivery.order_id in taken or delivery.sent or not delivery.sent_as or delivery.status != "open":
+            continue
+        if delivery.dishes == 0 or delivery.stage in ("out", "picked_up"):
+            continue
+        state = store.view(delivery.order_id)
+        if state is None:
+            continue
+        why = cannot(state)
+        if why is not None and why not in MENDED_ON_THE_CHECK:
+            continue
+        if why is None and not (pickup["name"] and pickup["address"]):
+            why = NO_PICKUP
+        check = check_for(state, app.state.taxes, app.state.pricing)
+        listed.append(
+            {
+                "order_id": delivery.order_id,
+                "order_no": delivery.order_no,
+                "name": delivery.name,
+                "address": delivery.address,
+                "phone": str(state.fields.get("phone") or ""),
+                "promised_ms": delivery.promised_ms,
+                "total": check["total"],
+                "due": check["due"],
+                "items": delivery.dishes,
+                "why": why,
+            }
+        )
+    listed.sort(key=lambda row: (row["promised_ms"] is None, row["promised_ms"] or 0, row["order_no"] or 0))
+    return listed
+
+
+def send_one(app: FastAPI, clock: Clock, writing: threading.Lock, order_id: str, by: str) -> dict[str, Any]:
+    """Sends one check to Shipday because `by` asked for that at a terminal (`pos.shipday.send`), and writes
+    on the check that it was sent. Answers what came of it, as `ShipdayBoard.send` does, with the `number`
+    it went under. Nothing is sent for a check that is not one to send, by a hub that stands by, or without
+    the restaurant's name and address."""
+    board: ShipdayBoard = app.state.shipday
+    store = app.state.store
+    answer: dict[str, Any] = {
+        "done": False,
+        "sent": False,
+        "shown": False,
+        "reason": None,
+        "said": "",
+        "told": "",
+        "id": None,
+        "number": "",
+    }
+    state = store.view(order_id)
+    if state is None or state.first is None:
+        raise HTTPException(404, {"error": "unknown_order", "message": "There is no such check."})
+    if getattr(store, "role", "memory") == "replica":
+        return {**answer, "reason": STANDBY}
+    why = cannot(state)
+    if why is not None:
+        return {**answer, "reason": why}
+    pickup = pickup_of(app)
+    if not (pickup["name"] and pickup["address"]):
+        return {**answer, "reason": NO_PICKUP}
+    number = number_for(order_id, state.fields.get("order_no"))
+    check = check_for(state, app.state.taxes, app.state.pricing)
+    body = body_for(state, check, number=number, pickup_name=pickup["name"], pickup_address=pickup["address"])
+
+    def after_all() -> str | None:
+        """Asked once Shipday's list was read: a delivery Shipday already has for this check (told by the
+        customer's phone number: somebody typed it into Shipday), or a check that changed meanwhile."""
+        picture = board.said()
+        for each in (*picture["orders"], *picture["done"]):
+            if each["pos"] is not None and each["pos"]["order_id"] == order_id:
+                return LISTED
+        now = store.view(order_id)
+        return NOT_DELIVERY if now is None else cannot(now)
+
+    came = board.send(number, body, by=by, check=after_all)
+    at = came.pop("at_ms")
+    if came["done"]:
+        # where the round inside the sending wrote it already (`note_sent`), this writes nothing
+        with writing:
+            write_sent(app, clock, order_id, came["id"], number, at if at is not None else store.now_ms(), by=by)
+    return {**came, "number": number}
+
+
 def add_shipday(app: FastAPI) -> None:
     board: ShipdayBoard = app.state.shipday
     board.pos = lambda: deliveries_on_pos(app)
@@ -336,15 +551,26 @@ def add_shipday(app: FastAPI) -> None:
     def heard() -> None:
         """Shipday answered a round: its word moves the checks, and the checks marked Ready are told to it."""
         with writing:
+            note_sent(app, clock)
             follow(app, clock)
             tell_ready(app, clock)
 
     board.on_round = heard
 
     def pictured() -> dict[str, Any]:
-        """The picture as a screen is told it: the board's, whether it moves the checks, and whether a
-        check marked Ready tells Shipday."""
-        return {**board.said(), "moves_checks": moves_checks(app), "tells_ready": tells_ready(app)}
+        """The picture as a screen is told it: the board's, whether it moves the checks, whether a check
+        marked Ready tells Shipday, the POS's own deliveries that are not in Shipday, and what Shipday would
+        be told of the restaurant with one."""
+        deliveries = deliveries_on_pos(app)
+        picture = board.said(deliveries)
+        taken = {each["pos"]["order_id"] for each in (*picture["orders"], *picture["done"]) if each["pos"] is not None}
+        return {
+            **picture,
+            "moves_checks": moves_checks(app),
+            "tells_ready": tells_ready(app),
+            "unsent": unsent_of(app, deliveries, taken) if picture["on"] and picture["read"] else [],
+            "pickup": pickup_of(app),
+        }
 
     @app.get("/shipday")
     def read_shipday(
@@ -421,13 +647,21 @@ def add_shipday(app: FastAPI) -> None:
         answer = await run_in_threadpool(tell)
         return {**answer, "shipday": await run_in_threadpool(pictured)}
 
+    @app.post("/shipday/send")
+    async def send_to_shipday(body: SendIn) -> dict[str, Any]:
+        """Makes a delivery in Shipday of a check taken at the POS: a real one, for Shipday's drivers."""
+        _, person = asking(body.staff_id)
+        answer = await run_in_threadpool(send_one, app, clock, writing, body.order_id, person.name)
+        return {**answer, "shipday": await run_in_threadpool(pictured)}
+
     @app.get("/settings/shipday")
     def read_moves() -> dict[str, Any]:
-        """Whether what Shipday says of a delivery moves its check on the POS (`moves_checks`), and whether
-        a check marked Ready tells Shipday its delivery is ready for pickup (`tells_ready`): each on unless
-        a manager turned it off."""
-        settings: SettingStore = app.state.settings
-        return settings.get(SETTING)
+        """Whether what Shipday says of a delivery moves its check on the POS (`moves_checks`), whether a
+        check marked Ready tells Shipday its delivery is ready for pickup (`tells_ready`): each on unless a
+        manager turned it off. And what Shipday is told of the restaurant with a delivery the POS sends it:
+        what a manager typed (`pickup_name`, `pickup_address`), what would be told as it stands
+        (`pickup`), and what stands in for what is left empty (`pickup_default`)."""
+        return setting_out(app)
 
     @app.put("/settings/shipday")
     def write_moves(body: MovesIn, authorization: str | None = Header(None)) -> dict[str, Any]:
@@ -439,7 +673,11 @@ def add_shipday(app: FastAPI) -> None:
 
         `tells_ready` off: Shipday is told a delivery is ready only by the button on the Shipday screen.
         On again, the hub tells Shipday at its next reading of every delivery whose check stands at Ready
-        and was not told, also the ones marked meanwhile."""
+        and was not told, also the ones marked meanwhile.
+
+        `pickup_name`, `pickup_address`: what Shipday is told of the restaurant with a delivery the POS
+        sends it from now on. Empty, the hub's own name for the restaurant and the delivery fee's address
+        stand in. What was sent before stays as it was sent."""
         manager_from(app.state.tokens, authorization)
         settings: SettingStore = app.state.settings
         try:
@@ -447,9 +685,9 @@ def add_shipday(app: FastAPI) -> None:
         except ValueError as err:
             raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from err
         try:
-            saved = settings.put(SETTING, cleaned)
+            settings.put(SETTING, cleaned)
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
         app.state.feed.changed("settings")
         app.state.feed.changed(TOPIC)  # the Shipday screens say whether the checks follow
-        return saved
+        return setting_out(app)

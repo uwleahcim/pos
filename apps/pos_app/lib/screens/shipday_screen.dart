@@ -19,6 +19,10 @@ import 'theme.dart';
 /// [ShipdayBoard.marks], [ShipdayBoard.saysReady]). The hub reads Shipday's list before it sends anything
 /// and again after, and the screen says what came of it.
 ///
+/// Above them are the POS's own deliveries that are not in Shipday (a phone order, one rung up at the
+/// counter), on a hub that sends them ([ShipdayBoard.sends]): each with **Send to Shipday**, which asks
+/// first, says what Shipday is sent, and then makes a real delivery there. Nothing goes by itself.
+///
 /// It reads the hub's picture when the hub says it changed (or a check did, which may be the one a
 /// delivery is), and now and then while the hub cannot say. Every read tells the hub that somebody is
 /// looking, which makes it ask Shipday oftener. With the hub away it keeps its last picture and says it
@@ -49,6 +53,7 @@ class _ShipdayScreenState extends State<ShipdayScreen> {
   bool _asking = false; // "Ask now" is under way
   bool _showDone = false;
   final _changing = <int>{}; // the deliveries a change is under way for
+  final _sending = <String>{}; // the checks that are being sent to Shipday
   late final _poll = SafetyPoll(widget.api.live);
   late final _reader = Paced(const Duration(seconds: 2), _load);
   StreamSubscription<LiveChange>? _live;
@@ -127,9 +132,97 @@ class _ShipdayScreenState extends State<ShipdayScreen> {
     unawaited(_reader.now());
   }
 
-  Future<void> _open(ShipdayCheck check) async {
-    await widget.onOpen(check.orderId);
+  Future<void> _open(ShipdayCheck check) => _openCheck(check.orderId);
+
+  Future<void> _openCheck(String orderId) async {
+    await widget.onOpen(orderId);
     if (mounted) unawaited(_reader.now());
+  }
+
+  /// A delivery taken at the POS is sent to Shipday, after a question that says what that does and what
+  /// Shipday is sent: it makes a real delivery there. The hub reads Shipday's list first, so that a check
+  /// is never there twice, and the screen says what came of it.
+  Future<void> _send(ShipdayUnsent delivery) async {
+    final staffId = widget.staffId;
+    if (staffId == null || _sending.contains(delivery.orderId)) return;
+    final pickup = _board?.pickup;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('shipday-send'),
+        title: const Text('Send to Shipday?'),
+        content: SingleChildScrollView(
+          child: Text(
+            [
+              'This makes a real delivery in Shipday for ${delivery.title}'
+                  '${delivery.orderNo == null || delivery.name.trim().isEmpty ? '' : ' (check #${delivery.orderNo})'}. '
+                  'A driver can be given it there.',
+              "Shipday gets the customer's name, address and phone number, the dishes and the total, and "
+                  '${delivery.moneyTold}.'
+                  '${pickup == null || !pickup.known ? '' : ' The driver picks it up at ${pickup.words}.'}',
+              'Shipday may text the customer, as your Shipday account is set. One sent by mistake is ended '
+                  'in Shipday.',
+            ].join('\n\n'),
+            key: const ValueKey('shipday-send-words'),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+          FilledButton(
+            key: const ValueKey('shipday-send-yes'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Send to Shipday'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted || _sending.contains(delivery.orderId)) return;
+    setState(() => _sending.add(delivery.orderId));
+    String words;
+    var bad = false;
+    try {
+      final sent = await widget.api.shipdaySend(delivery.orderId, staffId: staffId);
+      if (!mounted) return;
+      final board = sent.board;
+      if (board != null) setState(() => _board = board);
+      words = sent.words;
+      bad = sent.bad;
+    } on ApiException catch (err) {
+      if (!mounted) return;
+      bad = true;
+      words = switch ((err.status, err.detail?['error'])) {
+        (409, _) => 'This hub has no key for Shipday. Nothing was sent.',
+        (404, 'unknown_staff') => 'The hub does not know who is signed in. Nothing was sent.',
+        (404, 'unknown_order') => 'The hub does not know that check. Nothing was sent.',
+        (404 || 405, _) => 'This hub is older than sending to Shipday. Update it first (sudo hubctl update).',
+        (null, _) => 'The hub did not answer. Look at the list before trying again: it may have been sent.',
+        _ => 'Nothing was sent: ${err.message}.',
+      };
+    } finally {
+      if (mounted) setState(() => _sending.remove(delivery.orderId));
+    }
+    if (!mounted) return;
+    _say(words, bad: bad);
+    unawaited(_reader.now());
+  }
+
+  /// What came of a tap, at the foot of the screen: longer, and in the colour of trouble, where it went wrong.
+  void _say(String words, {required bool bad}) {
+    final scheme = Theme.of(context).colorScheme;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          key: const ValueKey('shipday-said'),
+          backgroundColor: bad ? scheme.errorContainer : null,
+          duration: Duration(seconds: bad ? 8 : 4),
+          content: Text(
+            words,
+            key: const ValueKey('shipday-said-words'),
+            style: bad ? TextStyle(color: scheme.onErrorContainer) : null,
+          ),
+        ),
+      );
   }
 
   /// Who takes it: a driver is picked, and the delivery is given to them in Shipday.
@@ -261,21 +354,7 @@ class _ShipdayScreenState extends State<ShipdayScreen> {
       if (mounted) setState(() => _changing.remove(order.id));
     }
     if (!mounted) return;
-    final scheme = Theme.of(context).colorScheme;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          key: const ValueKey('shipday-said'),
-          backgroundColor: bad ? scheme.errorContainer : null,
-          duration: Duration(seconds: bad ? 8 : 4),
-          content: Text(
-            words,
-            key: const ValueKey('shipday-said-words'),
-            style: bad ? TextStyle(color: scheme.onErrorContainer) : null,
-          ),
-        ),
-      );
+    _say(words, bad: bad);
     unawaited(_reader.now());
   }
 
@@ -410,7 +489,28 @@ class _ShipdayScreenState extends State<ShipdayScreen> {
         ),
     ];
     final need = board.needDriver, given = board.withDriver, way = board.onTheWay, others = board.others;
+    // the POS's own deliveries that are not in Shipday: first, as they come before a driver can be given one
+    final unsent = board.sends ? board.unsent : const <ShipdayUnsent>[];
     final waiting = <Widget>[
+      if (unsent.isNotEmpty) ...[
+        _Heading(
+          key: const ValueKey('shipday-unsent'),
+          title: 'On the POS, not in Shipday',
+          count: unsent.length,
+          under: unsent.any((each) => each.why == 'no_pickup')
+              ? "Shipday needs ${board.pickup?.lacks ?? "the restaurant's name and address"} before these can "
+                    'be sent. A manager types it under Location, Shipday pickup.'
+              : 'Taken at the POS. Nothing goes to Shipday until somebody taps Send to Shipday.',
+        ),
+        for (final delivery in unsent)
+          _UnsentCard(
+            key: ValueKey('shipday-unsent-${delivery.orderId}'),
+            delivery: delivery,
+            onOpen: () => _openCheck(delivery.orderId),
+            onSend: widget.staffId != null && delivery.canBeSent ? () => _send(delivery) : null,
+            busy: _sending.contains(delivery.orderId),
+          ),
+      ],
       _Heading(
         key: const ValueKey('shipday-need'),
         title: 'Need a driver',
@@ -489,6 +589,9 @@ class _ShipdayScreenState extends State<ShipdayScreen> {
             if (board.movesChecks)
               'What Shipday says moves the check: picked up takes it Out, and delivered closes it unless money '
                   'is still due.',
+            if (board.sends)
+              'A delivery taken at the POS goes to Shipday only when somebody taps Send to Shipday. What changes '
+                  'on its check afterwards is not told to Shipday.',
             if (board.eta == 'plan')
               "Shipday does not tell this account how far away a delivery is: that is part of Shipday's higher plans.",
           ].join(' '),
@@ -865,11 +968,123 @@ class _DeliveryCard extends StatelessWidget {
                     ),
                   ),
                 Text(
-                  [
-                    if (order.number.isNotEmpty) 'Shipday no. ${order.number}',
-                    if (check != null && check.by == 'phone') 'matched by phone number',
-                  ].join(' · '),
+                  [if (order.number.isNotEmpty) 'Shipday no. ${order.number}', ?check?.how].join(' · '),
                   style: small,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A delivery taken at the POS that is not in Shipday: whose it is and where it goes, what the driver would
+/// take at the door, and the check, which a tap opens. **Send to Shipday** makes it a delivery there, where
+/// it can be sent ([onSend]); one that lacks something says what.
+class _UnsentCard extends StatelessWidget {
+  const _UnsentCard({super.key, required this.delivery, required this.onOpen, this.onSend, this.busy = false});
+
+  final ShipdayUnsent delivery;
+  final VoidCallback onOpen;
+
+  /// Asks whether to send it; null where it cannot be sent as it stands, or nobody is signed in.
+  final VoidCallback? onSend;
+
+  /// It is being sent: the hub is asking Shipday.
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final soft = scheme.onSurfaceVariant;
+    final small = theme.textTheme.bodySmall?.copyWith(color: soft);
+    // the restaurant's own name and address are said once, under the heading: not on every card
+    final lacks = delivery.why == 'no_pickup' ? null : delivery.lacks;
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 2,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(delivery.title, style: theme.textTheme.titleMedium),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'Not in Shipday',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: scheme.onSurface,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Text(delivery.address.trim(), style: theme.textTheme.bodyMedium),
+            Text(delivery.facts, key: ValueKey('shipday-unsent-facts-${delivery.orderId}'), style: small),
+            if (lacks != null)
+              Text(
+                lacks,
+                key: ValueKey('shipday-unsent-lacks-${delivery.orderId}'),
+                style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
+              ),
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (busy)
+                  Padding(
+                    key: ValueKey('shipday-sending-${delivery.orderId}'),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                        const SizedBox(width: 8),
+                        Text('Sending to Shipday…', style: theme.textTheme.labelLarge?.copyWith(color: soft)),
+                      ],
+                    ),
+                  )
+                else if (onSend != null)
+                  FilledButton.tonalIcon(
+                    key: ValueKey('shipday-send-${delivery.orderId}'),
+                    style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    ),
+                    onPressed: onSend,
+                    icon: const Icon(Icons.send_outlined, size: 18),
+                    label: const Text('Send to Shipday'),
+                  ),
+                TextButton.icon(
+                  key: ValueKey('shipday-unsent-check-${delivery.orderId}'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  onPressed: onOpen,
+                  icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                  label: Text(delivery.named),
                 ),
               ],
             ),

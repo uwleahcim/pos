@@ -1,9 +1,10 @@
-"""Which order on the POS a delivery in Shipday is (`pos.shipday.match`): by GloriaFood's number where
-Shipday carries it, by the customer's phone number otherwise, and by nothing rather than by a guess."""
+"""Which order on the POS a delivery in Shipday is (`pos.shipday.match`): the check that was sent there
+under that number, GloriaFood's number where Shipday carries it, the customer's phone number otherwise, and
+nothing rather than a guess."""
 
 from __future__ import annotations
 
-from pos.shipday.match import BY_NUMBER, BY_PHONE, OnPos, matched, on_pos
+from pos.shipday.match import BY_NUMBER, BY_PHONE, BY_SENT, OnPos, matched, on_pos
 from pos.shipday.read import order_of
 from pos.sync.oplog import OrderState
 
@@ -65,6 +66,27 @@ def test_each_order_on_the_pos_is_one_delivery_and_the_number_is_looked_at_first
     assert told(matched([shipday(1, "A"), shipday(2, "B")], [phoned])) == {1: ("o-9", BY_PHONE)}
 
 
+def test_a_check_that_was_sent_to_shipday_is_known_by_the_number_it_went_under_before_anything_else():
+    # the same customer has two deliveries to the same door: the phone number alone says neither
+    first, second = delivery("o-1", sent_as="14-K7QD"), delivery("o-2", sent_as="15-P3XW")
+    assert matched([shipday(1, "S-1")], [first, second]) == {}
+    assert told(matched([shipday(1, "15-P3XW")], [first, second])) == {1: ("o-2", BY_SENT)}
+    assert told(matched([shipday(1, "14-k7qd"), shipday(2, "15-P3XW")], [first, second])) == {
+        1: ("o-1", BY_SENT),
+        2: ("o-2", BY_SENT),
+    }, "however Shipday writes the letters"
+    # by Shipday's own id where the check has it, whatever became of the number there
+    kept = delivery("o-3", phone="", sent_as="16-AB2C", sent=True, sent_id=9)
+    assert told(matched([shipday(9, "renamed", phone="")], [kept])) == {9: ("o-3", BY_SENT)}
+    # the number goes before the phone: another customer's phone on Shipday's delivery changes nothing
+    other = delivery("o-4", phone="7815550199")
+    found = matched([shipday(1, "14-K7QD", phone="+17815550199")], [first, other])
+    assert told(found) == {1: ("o-1", BY_SENT)}
+    assert found[1][0].about(BY_SENT)["by"] == "sent"
+    # a website order has no number of the POS's own to be sent under
+    assert on_pos(OrderState("gf-1", fields={**WEBSITE, "order_no": 12})).sent_as == ""
+
+
 def test_a_voided_check_is_the_order_only_when_none_that_stands_has_the_number():
     voided, rung_again = delivery("o-1", status="void"), delivery("o-2")
     assert told(matched([shipday(1, "A")], [voided, rung_again])) == {1: ("o-2", BY_PHONE)}
@@ -73,17 +95,20 @@ def test_a_voided_check_is_the_order_only_when_none_that_stands_has_the_number()
     assert found[1][0].about(BY_PHONE)["status"] == "void"
 
 
+WEBSITE = {
+    "order_type": "takeout",
+    "handover": "delivery",
+    "customer_name": "Linda Chen",
+    "phone": "+1 (781) 555-0101",
+    "address": ELM,
+    "order_no": 12,
+    "stage": "new",
+    "online": {"source": "gloriafood", "id": "1270166229", "type": "delivery"},
+}
+
+
 def test_only_a_delivery_on_the_pos_is_looked_at():
-    fields = {
-        "order_type": "takeout",
-        "handover": "delivery",
-        "customer_name": "Linda Chen",
-        "phone": "+1 (781) 555-0101",
-        "address": ELM,
-        "order_no": 12,
-        "stage": "new",
-        "online": {"source": "gloriafood", "id": "1270166229", "type": "delivery"},
-    }
+    fields = WEBSITE
     read = on_pos(OrderState("gf-1270166229", fields=fields))
     assert read == OnPos("gf-1270166229", 12, "Linda Chen", "7815550101", ELM, "1270166229", "open", "new")
     assert read.about(BY_NUMBER) == {
@@ -96,4 +121,4 @@ def test_only_a_delivery_on_the_pos_is_looked_at():
     assert on_pos(OrderState("o-1", fields={**fields, "handover": "pickup"})) is None
     assert on_pos(OrderState("o-2", fields={**fields, "order_type": "dine_in"})) is None
     phoned = on_pos(OrderState("o-3", fields={"order_type": "takeout", "handover": "delivery"}))
-    assert phoned == OnPos("o-3"), "an order with nothing on it yet is still one"
+    assert phoned == OnPos("o-3", sent_as="POS-KX22"), "an order with nothing on it yet is still one"

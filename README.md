@@ -97,7 +97,9 @@ merges after any disconnect.
   nothing else is changed in Shipday; a delivery whose check is marked Ready on the POS is told to Shipday
   as ready for pickup by the hub itself, once; the other way, a delivery picked up in Shipday takes its
   check Out and one delivered there closes it by itself, with no second text and a check with money due
-  left open; a manager turns either off under Location): `docs/shipday.md`
+  left open; a manager turns either off under Location; and a delivery taken at the POS, on the phone or at
+  the counter, is made a delivery in Shipday by a tap on Send to Shipday, which asks first, never by itself
+  and never twice): `docs/shipday.md`
 - Tax-exempt checks (a manager marks a check exempt from sales tax with their PIN; the organisation and its
   certificate number stay with the check, print on the bill and are listed in the day's report; every sale
   stays in the sales): `docs/tax-exempt.md`

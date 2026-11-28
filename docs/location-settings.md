@@ -80,6 +80,11 @@ the menu, and behind their own PIN only the rows they may open. The screen holds
   POS tells Shipday it is ready for pickup by itself; off, Shipday is told only by the button on the Shipday
   screen (see `shipday.md`, "Saying it is ready for pickup"). The two are saved as one part, "Shipday", and
   only the one that was turned is sent. A hub from before it shows the first switch alone.
+- **Shipday pickup**, under them: the restaurant's name and the address Shipday's drivers pick up at, for a
+  delivery sent to Shipday from the POS (see `shipday.md`, "Sending a POS delivery to Shipday"). The row
+  says what Shipday would be told; left empty, the hub's own name for the restaurant and the delivery fee's
+  address stand in. A tap opens a dialog that saves by itself, like the delivery fee's. A hub from before
+  sending shows no such row.
 - **Kitchen notes**, on the same card: the one-tap notes a dish's sheet offers over its note ("Rush",
   "Split for 2"), twelve at most (see `kitchen-notes.md`).
 - **Floor plan**: the floor the map shows, drawn in the app: tables moved, sized and turned, new ones

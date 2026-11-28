@@ -106,6 +106,19 @@ class Hub {
   bool? shipdayTells = true;
   final List<Map<String, dynamic>> shipdaySaved = [];
 
+  /// What a manager typed of the restaurant for Shipday (the same call's `pickup_name`, `pickup_address`),
+  /// and what the hub knows of it anyway ([shipdayPickupKnown]), which stands in for what is left empty; a
+  /// null [shipdayPickup] is a hub from before the POS's own deliveries were sent to Shipday, which says
+  /// nothing of it and keeps nothing it is sent.
+  Map<String, String>? shipdayPickup = {'name': '', 'address': ''};
+  Map<String, String> shipdayPickupKnown = {'name': 'China Sky', 'address': '12 Main Street, Winchester, MA 01890'};
+
+  /// What Shipday would be told of the restaurant as it stands.
+  Map<String, String> get shipdayPickupTold => {
+    for (final part in const ['name', 'address'])
+      part: (shipdayPickup?[part] ?? '').isNotEmpty ? shipdayPickup![part]! : shipdayPickupKnown[part] ?? '',
+  };
+
   /// What it knows of a customer, by the number's digits (`GET /customers/lookup`): a number it does not
   /// list is answered as everything is that this hub has no word for.
   final customers = <String, Map<String, dynamic>>{};
@@ -1345,7 +1358,9 @@ class Hub {
   };
   int shipdayTries = 0;
 
-  /// The picture `GET /shipday` gives.
+  /// The picture `GET /shipday` gives. [unsent] are the POS's own deliveries that are not in Shipday
+  /// ([shipdayUnsent]) and [pickup] what Shipday would be told of the restaurant with one: a hub that sends
+  /// them says both, and lists `send` in [can].
   static Map<String, dynamic> shipdayStands({
     bool on = true,
     bool read = true,
@@ -1357,6 +1372,8 @@ class Hub {
     List<Map<String, dynamic>> orders = const [],
     List<Map<String, dynamic>> done = const [],
     List<Map<String, dynamic>> drivers = const [],
+    List<Map<String, dynamic>>? unsent,
+    Map<String, String>? pickup,
   }) => {
     'on': on,
     'read': on && read,
@@ -1368,13 +1385,48 @@ class Hub {
     'orders': orders,
     'done': done,
     'drivers': drivers,
+    'unsent': ?unsent, // null: a hub from before the POS's own deliveries were sent to Shipday
+    'pickup': ?pickup,
+  };
+
+  /// What a hub that sends the POS's own deliveries to Shipday changes there.
+  static const shipdayCanSend = ['driver', 'status', 'ready', 'send'];
+
+  /// Where the drivers pick up, as the hub says it beside the deliveries it would send.
+  static const shipdayPickupUsual = {'name': 'China Sky', 'address': '12 Main Street, Winchester, MA 01890'};
+
+  /// A delivery taken at the POS that is not in Shipday, as the hub lists it. [why] is what it lacks
+  /// (`no_phone`, `no_pickup`); null for one that can be sent as it stands.
+  static Map<String, dynamic> shipdayUnsent(
+    String orderId,
+    int? orderNo, {
+    String name = 'Raj Patel',
+    String address = '4 Oak Road, Winchester, MA 01890',
+    String phone = '781 555 0102',
+    int? promisedMs,
+    String total = '42.75',
+    String? due,
+    int items = 3,
+    String? why,
+  }) => {
+    'order_id': orderId,
+    'order_no': orderNo,
+    'name': name,
+    'address': address,
+    'phone': phone,
+    'promised_ms': promisedMs,
+    'total': total,
+    'due': due ?? total,
+    'items': items,
+    'why': why,
   };
 
   /// What the hub lets a delivery be marked as from where it stands (`steps_of` in the hub's board.py): only
-  /// forward, a driver's steps only with a driver, and one nobody has only ended as not delivered.
+  /// forward, a driver's steps on the way only with a driver, and one nobody has only ended (delivered by
+  /// somebody of the restaurant's own, or not delivered).
   static List<String> shipdayStepsOf(String state, {required bool driver}) {
     const ends = ['ALREADY_DELIVERED', 'FAILED_DELIVERY', 'INCOMPLETE'];
-    if (state == 'NOT_ASSIGNED') return driver ? const [] : const ['FAILED_DELIVERY', 'INCOMPLETE'];
+    if (state == 'NOT_ASSIGNED') return driver ? const [] : ends;
     if (!driver) return const [];
     return switch (state) {
       'NOT_ACCEPTED' || 'NOT_STARTED_YET' => ['STARTED', 'PICKED_UP', ...ends],
@@ -1517,6 +1569,11 @@ class Hub {
       shipdayOnAsk?.call();
       return json({...shipdayAsked, 'shipday': shipday});
     }
+    if (request.url.path == '/shipday/send' &&
+        request.method == 'POST' &&
+        (picture['can'] as List?)?.contains('send') == true) {
+      return _shipdaySend(request);
+    }
     final change = RegExp(r'^/shipday/orders/(\d+)/(driver|driver/back|status|ready)$').firstMatch(request.url.path);
     final marks = change?.group(2) == 'status';
     final readies = change?.group(2) == 'ready';
@@ -1633,6 +1690,83 @@ class Hub {
       });
     }
     return json({'detail': 'Method Not Allowed'}, 405);
+  }
+
+  /// A check taken at the POS is sent to Shipday (`POST /shipday/send`), on a hub whose `can` lists `send`:
+  /// written down in [shipdayChanges] ("send o-14 s1"), held, failed or refused as any change is
+  /// ([shipdayChangeHeld], [shipdayChangeStatus], [shipdayChangeSays]). Otherwise the check leaves the ones
+  /// that are not in Shipday and is a delivery there that nobody has, known by the check's number and four
+  /// letters, on its check `by: sent`.
+  Future<http.Response> _shipdaySend(http.Request request) async {
+    final body = jsonDecode(request.body) as Map<String, dynamic>;
+    final staff = body['staff_id'];
+    final orderId = body['order_id'];
+    if (staff is! String || orderId is! String) return json({'detail': 'Unprocessable'}, 422);
+    if (!(roster ?? const <Map<String, dynamic>>[]).any((person) => person['staff_id'] == staff)) {
+      return json({
+        'detail': {'error': 'unknown_staff', 'message': 'Nobody here has this id.'},
+      }, 404);
+    }
+    if (shipday!['on'] != true) {
+      return json({
+        'detail': {'error': 'no_key', 'message': 'this hub has no key for Shipday yet'},
+      }, 409);
+    }
+    shipdayChanges.add('send $orderId $staff');
+    if (shipdayChangeHeld != null) await shipdayChangeHeld!.future;
+    if (shipdayChangeStatus != null) return json({'detail': 'Something went wrong'}, shipdayChangeStatus!);
+    shipdayOnChange?.call();
+    final now = shipday!;
+    final unsent = [for (final each in now['unsent'] as List? ?? const []) each as Map<String, dynamic>];
+    final row = unsent.where((each) => each['order_id'] == orderId).firstOrNull;
+    final number = '${row?['order_no'] ?? 'POS'}-K7QD';
+    final said = shipdayChangeSays;
+    if (said != null) {
+      return json({
+        'done': false,
+        'sent': false,
+        'shown': false,
+        'said': '',
+        'told': '',
+        'id': null,
+        'number': number,
+        ...said,
+        'shipday': shipday,
+      });
+    }
+    if (row == null) {
+      return json({
+        'detail': {'error': 'unknown_order', 'message': 'There is no such check.'},
+      }, 404);
+    }
+    final id = 7100 + shipdayChanges.where((change) => change.startsWith('send ')).length;
+    final made = shipdayOrder(
+      id,
+      number,
+      name: row['name'] as String,
+      address: row['address'] as String,
+      phone: row['phone'] as String,
+      placedMs: shipdayAnsweredMs,
+      total: row['total'] as String,
+      payment: (double.tryParse(row['due'] as String) ?? 0) > 0 ? 'CASH' : 'CREDIT_CARD',
+      check: shipdayCheck(orderId, row['order_no'] as int?, by: 'sent'),
+    );
+    shipday = {
+      ...now,
+      'unsent': [...unsent]..remove(row),
+      'orders': [...now['orders'] as List, made],
+    };
+    return json({
+      'done': true,
+      'sent': true,
+      'shown': true,
+      'reason': null,
+      'said': '',
+      'told': '',
+      'id': id,
+      'number': number,
+      'shipday': shipday,
+    });
   }
 
   Map<String, dynamic>? texts = textsStand();
@@ -5190,11 +5324,31 @@ class Hub {
           // first alone, as it reads no other
           shipdayMoves = sent['moves_checks'] as bool? ?? shipdayMoves;
           if (shipdayTells != null) shipdayTells = sent['tells_ready'] as bool? ?? shipdayTells;
+          if (shipdayPickup case final typed?) {
+            shipdayPickup = {
+              'name': (sent['pickup_name'] as String? ?? typed['name']!).trim(),
+              'address': (sent['pickup_address'] as String? ?? typed['address']!).trim(),
+            };
+          }
           if (shipday case final picture?) {
-            shipday = {...picture, 'moves_checks': shipdayMoves, 'tells_ready': ?shipdayTells};
+            shipday = {
+              ...picture,
+              'moves_checks': shipdayMoves,
+              'tells_ready': ?shipdayTells,
+              if (picture.containsKey('pickup')) 'pickup': shipdayPickupTold,
+            };
           }
         }
-        return json({'moves_checks': shipdayMoves, 'tells_ready': ?shipdayTells});
+        return json({
+          'moves_checks': shipdayMoves,
+          'tells_ready': ?shipdayTells,
+          if (shipdayPickup case final typed?) ...{
+            'pickup_name': typed['name'],
+            'pickup_address': typed['address'],
+            'pickup': shipdayPickupTold,
+            'pickup_default': shipdayPickupKnown,
+          },
+        });
       case '/settings/quotes':
         if (request.method == 'PUT') quotes = jsonDecode(request.body) as Map<String, dynamic>;
         return json(quotesOut);

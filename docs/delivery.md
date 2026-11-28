@@ -1113,6 +1113,11 @@ there, with the driver's name as Shipday has it ("Tom Reyes (Shipday)"), and is 
 marked delivered, unless money is still due. The POS sends no "on its way" text for it: Shipday tells the
 customer. All of it, and the switch that turns it off, is in `shipday.md`, "Shipday moves the check".
 
+**A delivery taken at the POS gets to Shipday's drivers by a tap.** The Shipday screen lists the phone and
+counter deliveries that Shipday does not have, each with **Send to Shipday**; one that was sent is a
+delivery in Shipday like the website's, and goes Out and is closed the same way. One the POS's own driver
+takes is simply not sent (`shipday.md`, "Sending a POS delivery to Shipday").
+
 ### The Deliveries screen
 
 Orders screen › **Deliveries**: a button in the row at the top of a tablet or a Mac, a tile under **More** on

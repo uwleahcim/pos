@@ -333,6 +333,24 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
     also: 'delivery driver pickup bag made automatic',
   ),
   const SettingEntry(
+    'shipday-pickup',
+    'Shipday pickup',
+    about: "The restaurant's name and address Shipday's drivers pick up at, for a delivery sent from the POS",
+    also: 'delivery send phone order counter store location where',
+  ),
+  const SettingEntry(
+    'shipday-pickup',
+    "Restaurant's name",
+    spot: Spot.key('shipday-pickup-name'),
+    also: 'shipday store business called',
+  ),
+  const SettingEntry(
+    'shipday-pickup',
+    'Pickup address',
+    spot: Spot.key('shipday-pickup-address'),
+    also: 'shipday restaurant street where drivers collect',
+  ),
+  const SettingEntry(
     'kitchen-notes',
     'Kitchen notes',
     about: 'The notes to the kitchen that take one tap on a dish',

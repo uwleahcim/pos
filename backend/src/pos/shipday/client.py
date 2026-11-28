@@ -28,12 +28,21 @@ Ready (`pos.shipday.ready`):
 All four go by Shipday's own id of the order (`orderId`), never by the number it is known by. The first two
 carry nothing else, the third one word of Shipday's own and the fourth `true`: nothing of the POS.
 
+And one thing that is made there, only when a person at a terminal asked for exactly that
+(`pos.shipday.send`):
+
+- `POST /orders`: a delivery, made of a check that was taken at the POS. This is the one call that carries
+  something of the POS: the customer's name, address and phone number, the note for the driver, the dishes
+  and the money, and the restaurant's name and address. Shipday answers with its own id for the delivery
+  (`{"success": true, "response": "Order inserted with id 32841107", "orderId": 32841107}`).
+
 The key goes in the `Authorization` header as `Basic <key>`: the key itself after the word, which is how
 Shipday's pages and its own client libraries send it (it is not a name and password). The same pages'
 machine-readable part names a header `x-api-key` for it as well, so it is sent in both: the same key, to
 the same place.
 
-What leaves the building: the key, and ids and numbers Shipday itself gave. Nothing of the POS.
+What leaves the building: the key, and ids and numbers Shipday itself gave. Nothing of the POS, but for a
+delivery a person sends to Shipday: that one is what Shipday needs to bring it.
 
 Nothing here was ever tried against Shipday itself: it is written from its reference pages, which do not
 agree with themselves everywhere, and tested against answers built from the examples on them.
@@ -152,7 +161,12 @@ class Shipday:
         when Shipday answers that it is (any 2xx that does not say `success` false); anything else is
         `ShipdayFailed`, with what Shipday said of it where it said anything (`told`). An answer that did not
         come in time says nothing of whether the change was made: whoever asked looks at the list again."""
-        response = self._sent("PUT", path, body=body)
+        self._made("PUT", path, body)
+
+    def _made(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        """One change or one thing made, and what Shipday answered where it could be read (None otherwise):
+        the rules of `_change`."""
+        response = self._sent(method, path, body=body)
         code = response.status_code
         try:
             data = json.loads(response.text) if response.text.strip() else None
@@ -170,6 +184,7 @@ class Shipday:
             raise ShipdayFailed(ERROR, f"Shipday answered with an error ({code})")
         if isinstance(data, Mapping) and data.get("success") is False:
             raise ShipdayFailed(REJECTED, "Shipday would not do it", told=_told(data))
+        return data
 
     def _listed(self, path: str) -> list[dict[str, Any]]:
         """An answer that is a list of things: Shipday's pages show a bare list. One thing by itself is read
@@ -225,6 +240,15 @@ class Shipday:
     def ready(self, order_id: int) -> None:
         """Says an order is ready to be picked up at the restaurant, by Shipday's own id of it."""
         self._change(f"/orders/{int(order_id)}/meta", {"readyToPickup": True})
+
+    def insert(self, order: Mapping[str, Any]) -> int | None:
+        """Makes a delivery in Shipday of what `order` says (`pos.shipday.send.body_for`), and answers
+        Shipday's own id for it; None where Shipday answered that it is made and named no id. An answer that
+        did not come says nothing of whether it was made: whoever asked reads the list, where a delivery is
+        known by the number it was sent under."""
+        data = self._made("POST", "/orders", dict(order))
+        ident = data.get("orderId") if isinstance(data, Mapping) else None
+        return ident if isinstance(ident, int) and not isinstance(ident, bool) and ident > 0 else None
 
 
 __all__ = [

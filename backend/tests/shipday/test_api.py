@@ -32,7 +32,7 @@ _ids = itertools.count(1)
 class Hub:
     """A hub with a manager and a server, a clock moved by hand, and a Shipday that is nobody's."""
 
-    def __init__(self, *, key: bool = False) -> None:
+    def __init__(self, *, key: bool = False, location: str | None = None) -> None:
         self.now = at(18)
         self.shipday = FakeShipday()
         self.store = OpStore(physical=lambda: self.now)
@@ -51,6 +51,7 @@ class Hub:
             keys=self.keys,
             online=OnlineOrders(None),
             shipday=self.board,
+            location=location,
         )
         # a key typed in the app is asked with through the same stand-in for the internet
         app.state.shipday_made_with = {"client": self.shipday.source()._client}  # noqa: SLF001
@@ -119,12 +120,14 @@ def test_a_hub_without_the_key_reads_nothing_and_says_it_is_off():
         "read": False,
         "trouble": None,
         "eta": "off",
-        "can": ["driver", "status", "ready"],
+        "can": ["driver", "status", "ready", "send"],
         "orders": [],
         "done": [],
         "drivers": [],
         "moves_checks": True,
         "tells_ready": True,
+        "unsent": [],
+        "pickup": {"name": "", "address": ""},
     }
     refused = h.c.post("/shipday/ask")
     assert refused.status_code == 409 and refused.json()["detail"]["error"] == "no_key"
@@ -166,12 +169,14 @@ def test_a_manager_types_the_key_and_the_hub_reads_shipday_with_it_at_once():
         "read": False,
         "trouble": None,
         "eta": "off",
-        "can": ["driver", "status", "ready"],
+        "can": ["driver", "status", "ready", "send"],
         "orders": [],
         "done": [],
         "drivers": [],
         "moves_checks": True,
         "tells_ready": True,
+        "unsent": [],
+        "pickup": {"name": "", "address": ""},
     }
 
 
@@ -346,7 +351,7 @@ def outcome(answer: dict) -> tuple:
 def test_a_delivery_is_given_to_a_driver_and_taken_back_with_the_list_read_before_and_after():
     h = Hub(key=True)
     waiting(h)
-    assert h.shown()["can"] == ["driver", "status", "ready"]
+    assert h.shown()["can"] == ["driver", "status", "ready", "send"]
     h.shipday.now = h.now
     given = give(h)
     assert outcome(given) == (True, True, True, None) and (given["said"], given["told"]) == ("", "")
@@ -560,7 +565,7 @@ def test_the_picture_says_of_each_delivery_what_it_can_be_marked_as_from_where_i
     ]
     h.board.round()
     assert {each["number"]: each["steps"] for each in h.shown()["orders"]} == {
-        "A-1": ["FAILED_DELIVERY", "INCOMPLETE"],  # nobody has it: it can only be ended as not delivered
+        "A-1": ENDS,  # nobody has it: it can be ended, as brought by the restaurant's own or as not delivered
         "A-2": ["STARTED", "PICKED_UP", *ENDS],
         "A-3": ["STARTED", "PICKED_UP", *ENDS],
         "A-4": ["PICKED_UP", *ENDS],
@@ -606,12 +611,15 @@ def test_a_delivery_marked_delivered_failed_or_incomplete_leaves_the_list_and_is
         done = ended["shipday"]["done"][0]
         assert (done["id"], done["state"], done["steps"]) == (7001, status, []), "nothing more can be said of it"
         assert [d["orders"] for d in ended["shipday"]["drivers"]] == [0, 0], "and Tom has nothing out"
-    # one nobody has can be ended as not delivered, and as nothing else
-    h = Hub(key=True)
-    waiting(h)
-    assert outcome(mark(h, "ALREADY_DELIVERED", "NOT_ASSIGNED")) == (False, False, False, "not_a_step")
-    assert outcome(mark(h, "INCOMPLETE", "NOT_ASSIGNED")) == (True, True, True, None)
-    assert h.shipday.changes() == ["PUT /orders/7001/status"]
+    # one nobody has can be ended too: delivered (somebody of the restaurant's own brought it without
+    # Shipday's app), or not delivered. What a driver does on the way is not said of it
+    for status in ENDS:
+        h = Hub(key=True)
+        waiting(h)
+        assert outcome(mark(h, "STARTED", "NOT_ASSIGNED")) == (False, False, False, "not_a_step")
+        assert outcome(mark(h, "PICKED_UP", "NOT_ASSIGNED")) == (False, False, False, "not_a_step")
+        assert outcome(mark(h, status, "NOT_ASSIGNED")) == (True, True, True, None), status
+        assert h.shipday.changes() == ["PUT /orders/7001/status"]
 
 
 def test_the_screens_are_told_when_a_delivery_was_marked():
@@ -1118,17 +1126,30 @@ def test_a_delivery_that_is_on_no_check_moves_none():
     assert len(h.store.for_order("o-7")) == 4
 
 
+def setting(moves: bool, tells: bool, name: str = "", address: str = "", *, known: tuple[str, str] = ("", "")) -> dict:
+    """The Shipday setting as the hub answers it: the two switches, what a manager typed of the restaurant
+    for Shipday, what Shipday would be told of it as it stands, and what the hub knows of it by itself
+    (`known`), which stands in for what nobody typed."""
+    return {
+        "moves_checks": moves,
+        "tells_ready": tells,
+        "pickup_name": name,
+        "pickup_address": address,
+        "pickup": {"name": name or known[0], "address": address or known[1]},
+        "pickup_default": {"name": known[0], "address": known[1]},
+    }
+
+
 def test_a_manager_turns_it_off_and_on_again_under_location():
     h = Hub(key=True)
-    both = {"moves_checks": True, "tells_ready": True}
-    assert h.c.get("/settings/shipday").json() == both, "on to start: the restaurant chose it"
+    assert h.c.get("/settings/shipday").json() == setting(True, True), "on to start: the restaurant chose it"
     assert h.shown()["moves_checks"] is True
     assert h.c.put("/settings/shipday", json={"moves_checks": False}).status_code == 401
     assert h.c.put("/settings/shipday", json={"moves_checks": "no"}, headers=h.manager()).status_code == 422
     told: list = []
     h.c.app.state.feed.changed = told.append
     off = h.c.put("/settings/shipday", json={"moves_checks": False}, headers=h.manager())
-    assert off.status_code == 200 and off.json() == {"moves_checks": False, "tells_ready": True}
+    assert off.status_code == 200 and off.json() == setting(False, True)
     assert told == ["settings", "shipday"], "the screens that say so read it again"
     cooking(h, paid=True)
     heard(h, raj("PICKED_UP", picked_up=h.now + 20_000))
@@ -1452,12 +1473,12 @@ def test_a_manager_turns_the_telling_off_and_on_again_under_location():
     assert h.c.put("/settings/shipday", json={"tells_ready": False}).status_code == 401
     assert h.c.put("/settings/shipday", json={"tells_ready": "no"}, headers=h.manager()).status_code == 422
     off = h.c.put("/settings/shipday", json={"tells_ready": False}, headers=h.manager())
-    assert off.status_code == 200 and off.json() == {"moves_checks": True, "tells_ready": False}
+    assert off.status_code == 200 and off.json() == setting(True, False)
     # each switch is saved without the other: an app from before the second one sends the first alone
     kept = h.c.put("/settings/shipday", json={"moves_checks": False}, headers=h.manager())
-    assert kept.json() == {"moves_checks": False, "tells_ready": False}
+    assert kept.json() == setting(False, False)
     kept = h.c.put("/settings/shipday", json={"moves_checks": True}, headers=h.manager())
-    assert kept.json() == {"moves_checks": True, "tells_ready": False}
+    assert kept.json() == setting(True, False)
     assert h.c.put("/settings/shipday", json={}, headers=h.manager()).json() == kept.json(), "nothing named"
     cooking(h)
     bagged(h)
@@ -1474,7 +1495,7 @@ def test_a_manager_turns_the_telling_off_and_on_again_under_location():
     assert outcome(ready(h2)) == (True, True, False, None) and told_on(h2)["auto"] is False
     # on again: the hub tells at its next reading, also of the check marked meanwhile
     both = h.c.put("/settings/shipday", json={"tells_ready": True}, headers=h.manager())
-    assert both.json() == {"moves_checks": True, "tells_ready": True}
+    assert both.json() == setting(True, True)
     assert h.shipday.changes() == [], "not before Shipday was read again"
     heard(h, raj("STARTED"))
     assert h.shipday.changes() == ["PUT /orders/7001/meta"] and told_on(h)["auto"] is True
@@ -1529,4 +1550,413 @@ def test_the_hub_s_own_telling_is_logged_by_number_and_shipday_s_id_and_no_custo
     assert "shipday: order 7001 said ready for pickup by the hub itself, as its check is ready" in ours
     assert f"shipday: check #{number} says that Shipday was told it is ready (its order 7001)" in ours
     for word in (KEY, "Raj", "Oak R", "5550102", "Tom", "S-77"):
+        assert word not in ours, word
+
+
+# --- a delivery taken at the POS is sent to Shipday ------------------------------------------------------
+
+MAIN = "1 Main St, Winchester, MA 01890"
+
+
+def named(h: Hub, name: str = "China Sky", address: str = MAIN) -> None:
+    """A manager says what Shipday is told of the restaurant with a delivery the POS sends it."""
+    saved = h.c.put("/settings/shipday", json={"pickup_name": name, "pickup_address": address}, headers=h.manager())
+    assert saved.status_code == 200, saved.text
+
+
+def send(h: Hub, order_id: str = "o-7", *, staff: str = "s1") -> dict:
+    answer = h.c.post("/shipday/send", json={"staff_id": staff, "order_id": order_id})
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def sent_on(h: Hub, order_id: str = "o-7") -> dict | None:
+    return check_of(h, order_id)["fields"].get("shipday_sent")
+
+
+def posts(h: Hub) -> list[str]:
+    return [call for call in h.shipday.calls if call.startswith("POST ")]
+
+
+def test_a_delivery_taken_at_the_pos_is_listed_as_not_in_shipday_and_sent_by_a_tap():
+    h = Hub(key=True)
+    named(h)
+    number = cooking(h)
+    assert h.shown()["unsent"] == [], "not before Shipday was read: it may have it"
+    heard(h)
+    check = h.c.get("/orders/o-7/check").json()
+    picture = h.shown()
+    assert picture["pickup"] == {"name": "China Sky", "address": MAIN}
+    assert picture["unsent"] == [
+        {
+            "order_id": "o-7",
+            "order_no": number,
+            "name": "Raj Patel",
+            "address": OAK,
+            "phone": "781 555 0102",
+            "promised_ms": None,
+            "total": check["total"],
+            "due": check["total"],
+            "items": 1,
+            "why": None,
+        }
+    ]
+    h.shipday.calls.clear()
+    h.shipday.now = h.now
+    came = send(h)
+    assert outcome(came) == (True, True, True, None)
+    assert (came["id"], came["number"], came["said"], came["told"]) == (7101, f"{number}-NCMA", "", "")
+    assert h.shipday.calls == ["GET /orders", "POST /orders", "GET /orders"], "the list read before and after"
+    assert h.shipday.inserted == [
+        {
+            "orderNumber": f"{number}-NCMA",
+            "customerName": "Raj Patel",
+            "customerAddress": OAK,
+            "customerPhoneNumber": "+17815550102",
+            "restaurantName": "China Sky",
+            "restaurantAddress": MAIN,
+            "orderSource": "POS",
+            "orderItem": [{"name": "Tea", "quantity": 1, "unitPrice": 10.0}],
+            "tax": float(check["tax"]),
+            "totalOrderCost": float(check["total"]),
+            "paymentMethod": "cash",
+        }
+    ], "what a delivery is, and nothing else of the check"
+    # it is one of Shipday's deliveries now, told to be this check by the number it went under
+    after = came["shipday"]
+    assert after["unsent"] == []
+    listed = after["orders"][0]
+    assert (listed["id"], listed["number"], listed["state"]) == (7101, f"{number}-NCMA", "NOT_ASSIGNED")
+    assert listed["pos"] == {"order_id": "o-7", "order_no": number, "status": "open", "stage": "new", "by": "sent"}
+    # and the check says so, with who sent it
+    assert sent_on(h) == {"id": 7101, "number": f"{number}-NCMA", "at_ms": h.now, "found": False}
+    steps = h.c.get("/orders/o-7/history", headers=h.manager()).json()["steps"]
+    said = [step for step in steps if step["what"] == "shipday_sent"]
+    assert len(said) == 1 and (said[0]["by"], said[0]["number"], said[0]["found"]) == ("Amy", f"{number}-NCMA", False)
+    assert texts(h) == [], "the POS texts nobody for it"
+
+
+def test_what_is_sent_says_what_is_left_to_pay_the_note_and_when_it_is_wanted():
+    h = Hub(key=True)
+    named(h)
+    cooking(h)
+    wanted = at(19, 15)
+    h.op("o-7", "set_field", promised_at=wanted, event_note="  Ring twice,\n side door ")
+    h.op("o-7", "pay", payment_id="o-7-P1", method="cash", amount="4.00")
+    heard(h)
+    due = due_on(h)
+    assert h.shown()["unsent"][0]["due"] == due and h.shown()["unsent"][0]["promised_ms"] == wanted
+    send(h)
+    body = h.shipday.inserted[0]
+    assert body["paymentMethod"] == "cash", "money is still to pay: the driver takes it"
+    assert body["deliveryInstruction"] == f"Collect ${due} at the door (the rest is paid). Ring twice, side door"
+    # a quarter past seven in the evening in Massachusetts is a quarter past midnight in UTC, the next day
+    assert (body["expectedDeliveryDate"], body["expectedDeliveryTime"]) == ("2026-11-17", "00:15:00")
+    assert h.shown()["orders"][0]["due_ms"] == wanted, "and the hub reads it back as the same moment"
+    # paid in full: nothing to take at the door, and the note is the customer's alone
+    h2 = Hub(key=True)
+    named(h2)
+    cooking(h2, paid=True)
+    h2.op("o-7", "set_field", event_note="Side door")
+    heard(h2)
+    send(h2)
+    paid = h2.shipday.inserted[0]
+    assert (paid["paymentMethod"], paid["deliveryInstruction"]) == ("credit_card", "Side door")
+    assert "expectedDeliveryDate" not in paid and "expectedDeliveryTime" not in paid
+
+
+def test_a_check_that_is_not_one_to_send_is_refused_with_why_and_nothing_goes_to_shipday():
+    h = Hub(key=True)
+    named(h)
+    # from the website: GloriaFood sends that one to Shipday itself
+    h.from_the_website("1270166229", "Linda Chen", "781 555 0101")
+    # a pickup, a delivery with nothing rung up yet, one that left with the POS's own driver, a closed one
+    h.op("o-1", "create", order_type="takeout", channel="phone", customer_name="Ann", phone="781 555 0111")
+    h.delivery("o-2", "Bo", "781 555 0112", ELM)
+    h.delivery("o-3", "Cy", "781 555 0113", ELM)
+    h.op("o-3", "add_line", line_id="L1", item="Tea", qty=1, priced=TEA)
+    h.op("o-3", "fire", course="*")
+    h.op("o-3", "set_field", stage="out", driver="Tom", driver_id="s9", out_at=h.now)
+    h.delivery("o-4", "Di", "781 555 0114", ELM)
+    h.op("o-4", "add_line", line_id="L1", item="Tea", qty=1, priced=TEA)
+    h.op("o-4", "void_order", reason="mistake", by="Mike", by_id="s3")
+    # and one without a phone number: Shipday wants one
+    h.delivery("o-5", "Ed", "", ELM)
+    h.op("o-5", "add_line", line_id="L1", item="Tea", qty=1, priced=TEA)
+    heard(h)
+    assert [(row["order_id"], row["why"]) for row in h.shown()["unsent"]] == [("o-5", "no_phone")]
+    for order_id, why in (
+        ("gf-1270166229", "online"),
+        ("o-1", "not_delivery"),
+        ("o-2", "empty"),
+        ("o-3", "left"),
+        ("o-4", "closed"),
+        ("o-5", "no_phone"),
+    ):
+        assert outcome(send(h, order_id)) == (False, False, False, why), order_id
+    assert posts(h) == [] and all(sent_on(h, o) is None for o in ("o-1", "o-2", "o-3", "o-4", "o-5"))
+    # the number is typed, and it can be sent
+    h.op("o-5", "set_field", phone="(781) 555-0115")
+    assert h.shown()["unsent"][0]["why"] is None
+    assert outcome(send(h, "o-5")) == (True, True, True, None)
+    assert h.shipday.inserted[0]["customerPhoneNumber"] == "+17815550115"
+
+
+def test_who_sends_is_somebody_the_hub_knows_and_the_check_one_it_has():
+    h = Hub(key=True)
+    named(h)
+    cooking(h)
+    heard(h)
+    nobody = h.c.post("/shipday/send", json={"staff_id": "s77", "order_id": "o-7"})
+    assert nobody.status_code == 404 and nobody.json()["detail"]["error"] == "unknown_staff"
+    no_check = h.c.post("/shipday/send", json={"staff_id": "s1", "order_id": "o-99"})
+    assert no_check.status_code == 404 and no_check.json()["detail"]["error"] == "unknown_order"
+    assert h.c.post("/shipday/send", json={"staff_id": "s1"}).status_code == 422
+    assert posts(h) == []
+    off = Hub()
+    cooking(off)
+    refused = off.c.post("/shipday/send", json={"staff_id": "s1", "order_id": "o-7"})
+    assert refused.status_code == 409 and refused.json()["detail"]["error"] == "no_key"
+    assert off.shipday.calls == [] and off.shown()["unsent"] == [], "nothing is offered without a key"
+
+
+def test_the_restaurant_s_name_and_address_are_what_a_manager_typed_or_what_the_hub_knows():
+    h = Hub(key=True)
+    cooking(h)
+    heard(h)
+    assert h.shown()["pickup"] == {"name": "", "address": ""}
+    assert h.shown()["unsent"][0]["why"] == "no_pickup"
+    assert outcome(send(h)) == (False, False, False, "no_pickup") and posts(h) == []
+    # typing it is a manager's, each on one line and no longer than a line
+    assert h.c.put("/settings/shipday", json={"pickup_name": "China Sky"}).status_code == 401
+    assert h.c.put("/settings/shipday", json={"pickup_name": "x" * 81}, headers=h.manager()).status_code == 422
+    assert h.c.put("/settings/shipday", json={"pickup_address": "x" * 201}, headers=h.manager()).status_code == 422
+    half = h.c.put("/settings/shipday", json={"pickup_name": "  China\n Sky "}, headers=h.manager())
+    assert half.json() == setting(True, True, "China Sky", "")
+    assert h.shown()["unsent"][0]["why"] == "no_pickup", "a name without an address is not enough"
+    both = h.c.put("/settings/shipday", json={"pickup_address": MAIN}, headers=h.manager())
+    assert both.json() == setting(True, True, "China Sky", MAIN)
+    assert h.shown()["unsent"][0]["why"] is None
+    # a switch saved by itself keeps them, as an app from before them saves
+    kept = h.c.put("/settings/shipday", json={"moves_checks": False}, headers=h.manager())
+    assert kept.json() == setting(False, True, "China Sky", MAIN)
+    # left empty, the hub's own name for the restaurant and the delivery fee's address stand in
+    known = Hub(key=True, location="Sky Garden")
+    fee = known.c.app.state.settings.get("delivery_fee")
+    known.c.app.state.settings.put("delivery_fee", {**fee, "origin": "9 Mill Rd, Winchester, MA 01890"})
+    told = ("Sky Garden", "9 Mill Rd, Winchester, MA 01890")
+    assert known.c.get("/settings/shipday").json() == setting(True, True, known=told)
+    cooking(known)
+    heard(known)
+    assert known.shown()["unsent"][0]["why"] is None
+    send(known)
+    body = known.shipday.inserted[0]
+    assert (body["restaurantName"], body["restaurantAddress"]) == told
+    # and what a manager types goes before it
+    named(known, "Sky Garden Winchester", "")
+    assert known.shown()["pickup"] == {"name": "Sky Garden Winchester", "address": told[1]}
+    assert known.c.get("/settings/shipday").json() == setting(True, True, "Sky Garden Winchester", known=told)
+
+
+def test_a_delivery_shipday_already_has_for_the_check_is_not_sent_again():
+    h = Hub(key=True)
+    named(h)
+    cooking(h)
+    # somebody typed it into Shipday's own app: the hub takes it for this check by the phone number
+    heard(h, raj("NOT_ASSIGNED", driver=None))
+    assert h.shown()["unsent"] == [] and h.shown()["orders"][0]["pos"]["by"] == "phone"
+    assert outcome(send(h)) == (False, False, False, "listed")
+    assert posts(h) == [] and sent_on(h) is None
+
+
+def test_a_check_is_sent_once_whoever_taps_and_however_often():
+    h = Hub(key=True)
+    named(h)
+    number = cooking(h)
+    heard(h)
+    assert outcome(send(h)) == (True, True, True, None)
+    again = send(h, staff="s3")
+    assert outcome(again) == (False, False, False, "sent"), "the check says it was sent"
+    assert posts(h) == ["POST /orders"]
+    # delivered and gone from Shipday's list: it is still not offered, and still not sent
+    made = h.shipday.orders[0]
+    made["orderStatus"] = {"incomplete": True, "accepted": False, "orderState": "INCOMPLETE"}
+    heard(h, ended=made)
+    assert h.shown()["orders"] == [] and h.shown()["unsent"] == []
+    assert outcome(send(h)) == (False, False, False, "sent") and posts(h) == ["POST /orders"]
+    assert sent_on(h)["number"] == f"{number}-NCMA"
+
+
+def test_an_answer_that_never_came_is_settled_by_the_list_and_the_check_held_back_meanwhile():
+    h = Hub(key=True)
+    named(h)
+    number = cooking(h)
+    heard(h)
+    # Shipday made it and the answer was lost on the way: its list shows it
+    h.shipday.lost = True
+    came = send(h)
+    assert outcome(came) == (True, True, True, None) and came["id"] == 7101
+    assert sent_on(h) == {"id": 7101, "number": f"{number}-NCMA", "at_ms": h.now, "found": False}
+    steps = h.c.get("/orders/o-7/history", headers=h.manager()).json()["steps"]
+    assert [step["by"] for step in steps if step["what"] == "shipday_sent"] == ["Amy"]
+    # made, the answer lost, and the list does not show it yet: nobody knows
+    h2 = Hub(key=True)
+    named(h2)
+    cooking(h2)
+    heard(h2)
+    h2.shipday.lost = h2.shipday.lagging = True
+    came = send(h2)
+    assert outcome(came) == (False, True, False, "slow") and came["id"] is None
+    assert sent_on(h2) is None and [row["order_id"] for row in h2.shown()["unsent"]] == ["o-7"]
+    # a second tap sends nothing: it may be there
+    h2.shipday.lost = False
+    h2.now += 60_000
+    assert outcome(send(h2, staff="s3")) == (False, False, False, "unsure_sent")
+    assert posts(h2) == ["POST /orders"]
+    # the list shows it after all: the check says so, with who sent it, and nothing is offered again
+    heard(h2, *h2.shipday.unlisted)
+    assert sent_on(h2)["id"] == 7101 and sent_on(h2)["found"] is False
+    steps = h2.c.get("/orders/o-7/history", headers=h2.manager()).json()["steps"]
+    assert [step["by"] for step in steps if step["what"] == "shipday_sent"] == ["Amy"]
+    assert h2.shown()["unsent"] == [] and outcome(send(h2)) == (False, False, False, "sent")
+    assert posts(h2) == ["POST /orders"]
+    # where it never shows, the check can be sent again after a few minutes
+    h3 = Hub(key=True)
+    named(h3)
+    cooking(h3)
+    heard(h3)
+    h3.shipday.fail = httpx.ConnectError("no way out")
+    assert outcome(send(h3))[:3] == (False, False, False), "Shipday could not even be asked for its list"
+    h3.shipday.fail = None
+    h3.shipday.deaf = h3.shipday.lost = True  # nothing is made, and no answer comes
+    assert outcome(send(h3)) == (False, True, False, "slow")
+    h3.shipday.deaf = h3.shipday.lost = False
+    h3.now += 60_000
+    assert outcome(send(h3)) == (False, False, False, "unsure_sent")
+    h3.now += 3 * 60_000
+    assert outcome(send(h3)) == (True, True, True, None)
+    assert posts(h3) == ["POST /orders", "POST /orders"] and len(h3.shipday.orders) == 1
+
+
+def test_what_shipday_will_not_take_is_said_with_its_own_words_and_can_be_sent_again(caplog):
+    h = Hub(key=True)
+    named(h)
+    cooking(h)
+    heard(h)
+    h.shipday.refuses = (400, {"message": "Customer phone number is not valid: Raj Patel"})
+    with caplog.at_level(logging.DEBUG):
+        came = send(h)
+    assert outcome(came) == (False, True, False, "rejected")
+    assert came["told"] == "Customer phone number is not valid: Raj Patel", "for the person who asked"
+    assert sent_on(h) is None and [row["order_id"] for row in came["shipday"]["unsent"]] == ["o-7"]
+    ours = "\n".join(r.getMessage() for r in caplog.records if r.name.startswith("pos"))
+    assert "not sent (rejected), asked by Amy" in ours and "Raj" not in ours, "and for no log"
+    # an answer that says `success` false is a refusal too, and so is a key it refuses
+    h.shipday.refuses = True
+    assert outcome(send(h)) == (False, True, False, "rejected")
+    h.shipday.refuses = False
+    assert outcome(send(h)) == (True, True, True, None), "nothing holds a refused check back"
+    # one it says is made without naming an id is made: the list says which it is
+    h2 = Hub(key=True)
+    named(h2)
+    cooking(h2)
+    heard(h2)
+    h2.shipday.names_no_id = True
+    came = send(h2)
+    assert outcome(came) == (True, True, True, None) and came["id"] == 7101
+
+
+def test_a_delivery_the_other_hub_sent_is_written_on_the_check_and_not_sent_again():
+    h = Hub(key=True)
+    named(h)
+    number = cooking(h)
+    # Shipday lists a delivery under this check's own number: the location's other hub sent it
+    theirs = order(7300, f"{number}-ncma", name="Raj Patel", address=OAK, phone="+17815550102", placed=h.now)
+    heard(h, theirs)
+    assert h.shown()["unsent"] == [] and h.shown()["orders"][0]["pos"]["by"] == "sent"
+    assert sent_on(h) == {"id": 7300, "number": f"{number}-ncma", "at_ms": h.now - 30_000, "found": True}
+    steps = h.c.get("/orders/o-7/history", headers=h.manager()).json()["steps"]
+    assert [(s["by"], s["found"]) for s in steps if s["what"] == "shipday_sent"] == [("Shipday", True)]
+    assert outcome(send(h)) == (False, False, False, "sent") and posts(h) == []
+    # a tap that comes before the hub's own reading finds it on the list, and sends nothing
+    h2 = Hub(key=True)
+    named(h2)
+    number = cooking(h2)
+    heard(h2)
+    h2.shipday.orders = [order(7300, f"{number}-NCMA", name="Raj Patel", address=OAK, phone="+17815550102")]
+    came = send(h2)
+    assert outcome(came) == (True, False, True, "already") and came["id"] == 7300
+    assert posts(h2) == [] and sent_on(h2)["id"] == 7300
+
+
+def test_a_delivery_that_was_sent_is_one_of_shipday_s_like_any_other():
+    h = Hub(key=True)
+    named(h)
+    cooking(h, paid=True)
+    heard(h)
+    h.shipday.now = h.now
+    send(h)
+    # its check marked Ready tells Shipday it is ready for pickup
+    bagged(h)
+    heard(h, *h.shipday.orders)
+    assert h.shipday.changes() == ["POST /orders", "PUT /orders/7101/meta"]
+    assert told_on(h)["id"] == 7101
+    # a driver is given it, picks it up and delivers it in Shipday: the check goes Out and is closed
+    assert outcome(give(h, order_id=7101)) == (True, True, True, None)
+    assert outcome(mark(h, "PICKED_UP", "NOT_ACCEPTED", order_id=7101)) == (True, True, True, None)
+    assert stands(h) == ("open", "out", "Tom Reyes")
+    assert outcome(mark(h, "ALREADY_DELIVERED", "PICKED_UP", order_id=7101)) == (True, True, True, None)
+    assert stands(h)[:2] == ("closed", "picked_up")
+    assert h.shown()["unsent"] == []
+
+
+def test_a_hub_that_stands_by_sends_nothing_to_shipday():
+    h = Hub(key=True)
+    named(h)
+    cooking(h)
+    heard(h)
+    h.store.role = "replica"  # the location's other hub: the one that serves sends
+    assert outcome(send(h)) == (False, False, False, "standby")
+    assert posts(h) == [] and sent_on(h) is None
+    h.store.role = "primary"
+    assert outcome(send(h)) == (True, True, True, None)
+
+
+def test_only_the_hub_writes_on_a_check_that_it_was_sent_to_shipday():
+    h = Hub(key=True)
+    named(h)
+    cooking(h)
+    h.op("o-7", "set_field", note="ring twice", shipday_sent={"id": 1, "number": "1-NCMA", "at_ms": 1})
+    fields = check_of(h)["fields"]
+    assert fields["note"] == "ring twice" and "shipday_sent" not in fields
+    heard(h)
+    assert [row["order_id"] for row in h.shown()["unsent"]] == ["o-7"], "a screen's word for it holds nothing back"
+    assert outcome(send(h)) == (True, True, True, None)
+
+
+def test_the_screens_are_told_when_a_delivery_was_sent():
+    h = Hub(key=True)
+    named(h)
+    cooking(h)
+    heard(h)
+    told: list[str] = []
+    poked: list[int] = []
+    h.c.app.state.feed.changed = told.append
+    h.c.app.state.feed.poke = lambda: poked.append(1)
+    send(h)
+    assert told == ["shipday"], "the Shipday screens read the picture again"
+    assert poked == [1], "and the check's own screens hear that it was written on"
+
+
+def test_a_sending_is_logged_by_the_check_s_number_and_shipday_s_id_and_no_customer(caplog):
+    h = Hub(key=True)
+    named(h)
+    number = cooking(h)
+    h.op("o-7", "set_field", event_note="Ring twice")
+    heard(h)
+    with caplog.at_level(logging.DEBUG):
+        send(h)
+    ours = "\n".join(r.getMessage() for r in caplog.records if r.name.startswith("pos"))
+    assert f"shipday: {number}-NCMA sent as order 7101 by Amy" in ours
+    for word in (KEY, "Raj", "Oak R", "5550102", "Ring twice", "China Sky", "Main St"):
         assert word not in ours, word

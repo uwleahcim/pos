@@ -14,6 +14,9 @@ to say "this is check #12" beside one and open it, so the two are put together h
    apart by the house number of the address; when that does not single one out, nothing is matched: a
    wrong check beside a delivery is worse than none.
 
+Before either, **a delivery the POS itself sent to Shipday** (`pos.shipday.send`) is known by the number it
+was sent under, which only that check has: nothing is guessed about it.
+
 An order on the POS is matched to one delivery at most, and a delivery to one order at most. A delivery
 that matches nothing is simply not on the POS as far as the hub can tell (an order taken in Shipday by
 hand, or one from another day), and a screen says so.
@@ -29,10 +32,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from ..sync.oplog import OrderState, is_delivery, phone_digits
+from ..sync.oplog import OrderState, is_delivery, phone_digits, promised_ms
 from .ready import told as told_ready
+from .send import dishes, number_for
+from .send import sent as sent_to_shipday
 
-BY_NUMBER, BY_PHONE = "number", "phone"
+BY_NUMBER, BY_PHONE, BY_SENT = "number", "phone", "sent"
 ONLINE_ID_MIN = 6
 """A number of GloriaFood's shorter than this is not looked for inside Shipday's: "12" is in everything."""
 PHONE_MIN = 7
@@ -56,6 +61,14 @@ class OnPos:
     # to be ready for pickup, and when. The board reads it; a screen is told it on the delivery (`ready_ms`).
     told_id: int | None = None
     told_ms: int | None = None
+    # The number this check goes to Shipday under where the POS sends it (`pos.shipday.send`): empty for one
+    # from the website, which GloriaFood sends. Whether the check says it was sent, and Shipday's id of the
+    # delivery it then is, where the check knows it.
+    sent_as: str = ""
+    sent: bool = False
+    sent_id: int | None = None
+    dishes: int = 0
+    promised_ms: int | None = None
 
     def about(self, how: str) -> dict[str, Any]:
         """What a screen is told of the check a delivery is: enough to name it and open it."""
@@ -76,6 +89,9 @@ def on_pos(state: OrderState) -> OnPos | None:
     online = fields.get("online")
     number = fields.get("order_no")
     told = told_ready(fields)
+    went = sent_to_shipday(fields)
+    from_website = isinstance(online, Mapping)
+    wanted = promised_ms(fields.get("promised_at"))
     return OnPos(
         order_id=state.order_id,
         order_no=number if isinstance(number, int) and not isinstance(number, bool) else None,
@@ -87,6 +103,11 @@ def on_pos(state: OrderState) -> OnPos | None:
         stage=str(fields.get("stage") or ""),
         told_id=told[0] if told is not None else None,
         told_ms=told[1] if told is not None else None,
+        sent_as=went["number"] if went is not None else "" if from_website else number_for(state.order_id, number),
+        sent=went is not None,
+        sent_id=went["id"] if went is not None else None,
+        dishes=dishes(state),
+        promised_ms=wanted,
     )
 
 
@@ -106,12 +127,24 @@ def _house(address: str) -> str:
 
 def matched(orders: Sequence[Mapping[str, Any]], deliveries: Sequence[OnPos]) -> dict[int, tuple[OnPos, str]]:
     """For each of Shipday's orders (as `pos.shipday.read.order_of` gives them) that is on the POS: the
-    delivery it is there and how that was told (`number` or `phone`), by Shipday's id."""
+    delivery it is there and how that was told (`sent`, `number` or `phone`), by Shipday's id."""
     found: dict[int, tuple[OnPos, str]] = {}
     taken: set[str] = set()
     for order in orders:
+        # one the POS sent: Shipday's id as the check wrote it down, or the number only that check goes by
+        number = str(order.get("number") or "").strip().casefold()
+        same = [
+            d
+            for d in deliveries
+            if d.order_id not in taken
+            and ((d.sent_id is not None and d.sent_id == order["id"]) or (number and d.sent_as.casefold() == number))
+        ]
+        if len(same) == 1:
+            found[int(order["id"])] = (same[0], BY_SENT)
+            taken.add(same[0].order_id)
+    for order in orders:
         number = str(order.get("number") or "")
-        if not number:
+        if not number or int(order["id"]) in found:
             continue
         same = [d for d in deliveries if d.order_id not in taken and _same_number(number, d.online_id)]
         if len(same) == 1:
@@ -136,4 +169,4 @@ def matched(orders: Sequence[Mapping[str, Any]], deliveries: Sequence[OnPos]) ->
     return found
 
 
-__all__ = ["BY_NUMBER", "BY_PHONE", "OnPos", "matched", "on_pos"]
+__all__ = ["BY_NUMBER", "BY_PHONE", "BY_SENT", "OnPos", "matched", "on_pos"]

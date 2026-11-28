@@ -1,8 +1,8 @@
 """A Shipday for the tests: it answers the hub's four questions from what a test put into it, in the shapes
 Shipday's reference pages show (https://docs.shipday.com/reference, read 2026-11-28), makes the four changes
 the hub asks for (a driver given an order, an order taken back, an order marked as it goes, an order said
-ready for pickup), and writes down every call it was made. Nobody's account, nobody's key, and no customer
-who exists."""
+ready for pickup), makes a delivery of an order it is sent, and writes down every call it was made.
+Nobody's account, nobody's key, and no customer who exists."""
 
 from __future__ import annotations
 
@@ -27,6 +27,15 @@ STATUSES = ("STARTED", "PICKED_UP", "READY_TO_DELIVER", "ALREADY_DELIVERED", "IN
 """What `PUT /orders/{orderId}/status` takes, as the table on its page lists them."""
 _STATUS_PATH = re.compile(r"^/orders/(\d+)/status$")
 _META_PATH = re.compile(r"^/orders/(\d+)/meta$")
+INSERT_NEEDS = (
+    "orderNumber",
+    "customerName",
+    "customerAddress",
+    "customerPhoneNumber",
+    "restaurantName",
+    "restaurantAddress",
+)
+"""What `POST /orders` cannot do without, as its page lists them."""
 
 TOM = {"id": 501, "name": "Tom Reyes", "phone": "+17815550150"}
 WEI = {"id": 502, "name": "Wei Zhang", "phone": "+17815550151"}
@@ -159,7 +168,14 @@ class FakeShipday:
     `PUT /orders/{orderId}/meta` with `{"readyToPickup": true}` is written down in `ready` (the ids it was
     said of, and what was said) and answered as its page shows: 200 with `{}`, or what `ready_answers` says
     (the page also lists 202 with nothing). As with Shipday itself, nothing it lists of an order says so
-    afterwards."""
+    afterwards.
+
+    `POST /orders` makes a delivery of what it is sent (`inserted` keeps every body that made one): it is
+    among `orders` from then on, nobody's, under an id counted up from `next_id`, and the answer is the
+    page's (`{"success": true, "response": "Order inserted with id 7101", "orderId": 7101}`). One that lacks
+    what the page says it needs is answered 400 with `{}`. `refuses`, `deaf` and `lost` mean what they mean
+    for a change; `lagging` makes the delivery and keeps it off the list (in `unlisted`) until a test lists
+    it; `names_no_id` answers that it is made and names no id."""
 
     def __init__(self) -> None:
         self.orders: list[dict[str, Any]] = []
@@ -175,6 +191,11 @@ class FakeShipday:
         self.ready: dict[int, bool] = {}  # the orders it was told are ready for pickup, and what it was told
         self.ready_answers = 200  # what it answers to that: 200 with {}, or 202 with nothing
         self.now: int | None = None  # the moment a change is written down with
+        self.inserted: list[dict[str, Any]] = []  # what every delivery it made was sent as
+        self.next_id = 7100
+        self.lagging = False
+        self.unlisted: list[dict[str, Any]] = []
+        self.names_no_id = False
         self.calls: list[str] = []
         self.sent: list[httpx.Request] = []
 
@@ -234,6 +255,50 @@ class FakeShipday:
             raise httpx.ReadTimeout("the answer never came")
         return httpx.Response(202) if self.ready_answers == 202 else httpx.Response(200, json={})
 
+    def _insert(self, request: httpx.Request) -> httpx.Response:
+        """`POST /orders`: a delivery is made of what the body says, and is nobody's."""
+        if (refusal := self._refusal()) is not None:
+            return refusal
+        try:
+            body = json.loads(request.content)
+        except ValueError:
+            return httpx.Response(400, json={})
+        if not isinstance(body, dict) or any(
+            not isinstance(body.get(name), str) or not body[name] for name in INSERT_NEEDS
+        ):
+            return httpx.Response(400, json={})
+        self.next_id += 1
+        ident = self.next_id
+        if not self.deaf:
+            wanted = None
+            if body.get("expectedDeliveryDate") and body.get("expectedDeliveryTime"):
+                day = f"{body['expectedDeliveryDate']}T{body['expectedDeliveryTime']}"
+                wanted = int(datetime.fromisoformat(day).replace(tzinfo=UTC).timestamp() * 1000)
+            made = order(
+                ident,
+                body["orderNumber"],
+                name=body["customerName"],
+                address=body["customerAddress"],
+                phone=body["customerPhoneNumber"],
+                placed=self.now,
+                wanted=wanted,
+                total=body.get("totalOrderCost", 0.0),
+                paymentMethod=body.get("paymentMethod", "cash"),
+                orderItems=body.get("orderItem"),
+                deliveryInstruction=body.get("deliveryInstruction", ""),
+            )
+            made["restaurant"] = {
+                **made["restaurant"],
+                "name": body["restaurantName"],
+                "address": body["restaurantAddress"],
+            }
+            self.inserted.append(body)
+            (self.unlisted if self.lagging else self.orders).append(made)
+        if self.lost:
+            raise httpx.ReadTimeout("the answer never came")
+        said: dict[str, Any] = {"success": True, "response": f"Order inserted with id {ident}"}
+        return httpx.Response(200, json=said if self.names_no_id else {**said, "orderId": ident})
+
     def _change(self, path: str) -> httpx.Response:
         if (refusal := self._refusal()) is not None:
             return refusal
@@ -277,6 +342,8 @@ class FakeShipday:
             return self._mark(marked.group(1), request)
         if request.method == "PUT" and (meta := _META_PATH.match(path)) is not None:
             return self._meta(meta.group(1), request)
+        if request.method == "POST" and path == "/orders":
+            return self._insert(request)
         if request.method != "GET":
             return httpx.Response(405, json={})
         if path == "/orders":

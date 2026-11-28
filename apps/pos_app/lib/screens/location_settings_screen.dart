@@ -24,6 +24,7 @@ import '../hub_keys.dart';
 import '../powers.dart';
 import '../printers.dart';
 import '../setting_search.dart';
+import '../shipday.dart';
 import '../staff_list.dart';
 import '../kitchen_screen.dart';
 import '../table_timers.dart';
@@ -59,6 +60,7 @@ import 'printers_screen.dart';
 import 'quotes_dialog.dart';
 import 'sales_screen.dart';
 import 'save_bar.dart';
+import 'shipday_pickup_dialog.dart';
 import 'shift_notes_screen.dart';
 import 'spotlight.dart';
 import 'staff_screen.dart';
@@ -180,6 +182,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
   bool? _shipdayMovesDraft; // as the switch stands on the screen while it waits to be saved
   bool? _shipdayTells; // whether a check marked Ready tells Shipday; null from a hub older than that
   bool? _shipdayTellsDraft;
+  ShipdaySetting? _shipdayPickup; // the restaurant as Shipday is told it; null from a hub that sends it nothing
   List<_PhoneRow> _phones = [];
   int _phonesAdded = 0;
   DeskPhoneLinks _phonesKept = const DeskPhoneLinks(); // the desk phones as the hub has them
@@ -389,6 +392,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
         setState(() {
           _shipdayMoves = shipday?.movesChecks;
           _shipdayTells = shipday?.tellsReady;
+          _shipdayPickup = shipday != null && shipday.sends ? shipday : null;
         });
       }
     } on ApiException {
@@ -929,6 +933,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
             _shipdayMoves = saved.movesChecks;
             _shipdayTells = saved.tellsReady ?? _shipdayTells;
             _shipdayMovesDraft = _shipdayTellsDraft = null;
+            if (saved.sends) _shipdayPickup = saved;
           },
         ) &&
         await send(_clockPart, () => api.saveClockSetting(token, _clockDraft!), (saved) {
@@ -1067,6 +1072,21 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     if (saved == null || !mounted) return;
     setState(() => _addressList = saved);
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Address list saved')));
+  }
+
+  /// What Shipday is told of the restaurant with a delivery the POS sends it: its name and the address a
+  /// driver picks up at. Saved in its dialog, like the delivery fee; the two switches beside it wait for Save.
+  Future<void> _shipdayPickupSetting() async {
+    final lit = _lit;
+    final saved = await showDialog<ShipdaySetting>(
+      context: context,
+      builder: (_) => lit(ShipdayPickupDialog(api: widget.api, token: widget.token, setting: _shipdayPickup!)),
+    );
+    if (saved == null || !mounted) return;
+    setState(() => _shipdayPickup = saved.sends ? saved : _shipdayPickup);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Shipday pickup saved')));
   }
 
   /// The rules of the points: how many a dollar earns, what earns, and how long they last.
@@ -1742,6 +1762,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
                   ),
                   if (_shipdayMoves != null) ...[const Divider(height: 1), _shipdaySwitch()],
                   if (_shipdayTells != null) ...[const Divider(height: 1), _shipdayReadySwitch()],
+                  if (_shipdayPickup != null) ...[const Divider(height: 1), _shipdayPickupRow()],
                   const Divider(height: 1),
                   ListTile(
                     key: const ValueKey('kitchen-notes'),
@@ -2077,6 +2098,27 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
                   'Shipday screen stays for the odd one'
             : 'Shipday is told a delivery is ready only by Ready for pickup on the Shipday screen',
       ),
+    );
+  }
+
+  /// Where Shipday's drivers pick up a delivery the POS sent it (docs/shipday.md, "Sending a POS delivery to
+  /// Shipday"): the restaurant's name and address as Shipday is told them, which a tap sets. It says so
+  /// where Shipday would be told neither: nothing can be sent then. A hub older than sending shows no row.
+  Widget _shipdayPickupRow() {
+    final told = _shipdayPickup?.pickup ?? const ShipdayPickup();
+    final lacks = told.lacks;
+    return ListTile(
+      key: const ValueKey('shipday-pickup'),
+      leading: const Icon(Icons.storefront_outlined),
+      title: const Text('Shipday pickup'),
+      subtitle: Text(
+        lacks == null
+            ? 'A delivery sent to Shipday from the POS is picked up at ${told.words}'
+            : 'Shipday needs $lacks before a delivery can be sent to it from the POS',
+        style: lacks == null ? null : TextStyle(color: Theme.of(context).colorScheme.error),
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: _shipdayPickupSetting,
     );
   }
 
