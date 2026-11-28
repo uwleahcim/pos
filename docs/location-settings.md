@@ -64,8 +64,8 @@ the menu, and behind their own PIN only the rows they may open. The screen holds
 - **Course the dishes**: on or off.
 - **The courses**, when on: as many as the kitchen serves, in the order it serves them. Rename, add,
   remove, drag to reorder; the star marks the course a new dish goes to.
-- **Seat numbers**, on the same card, under the courses: on or off (on to start, as every table had seats
-  before a location could say; see "Seats on the order screen" below).
+- **Guests and seats**, on the same card, under the courses: on or off (on to start, as every table was
+  counted and had seats before a location could say; see "Guests and seats" below).
 - **Quote times**: the minutes per channel, which channels may pay at pickup, how long before its time a
   catering order's ticket prints, and how many more minutes an order of so many dishes takes (see
   `counter-mode.md`). Tonight's rush is not here: it is the flame on
@@ -161,7 +161,7 @@ place of the screen. The cross, **Escape** or Back closes it and the screen is a
   what the row is for, or "In Delivery fee" for a setting inside that row. An arrow where a tap opens
   something.
 - **A tap on a result** (Enter takes the first):
-  - a setting **on the screen itself** (Seat numbers, the time clock, the ticket switches): the search
+  - a setting **on the screen itself** (Guests and seats, the time clock, the ticket switches): the search
     closes, the screen scrolls to the setting and it is **lit** for a moment, a ring in the theme's colour
     that fades. The keyboard's focus goes to it.
   - a row that **opens a page or a dialog**: it opens, over the results. A setting inside it: the page
@@ -203,39 +203,54 @@ counts the dishes still to send.
 A course taken off the list keeps its id on the lines that already carry it: they show under that id on the
 check and on the ticket, and still fire. Turning coursing off keeps the courses for when it comes back.
 
-## Seats on the order screen
+## Guests and seats
 
-**Seat numbers** is the other half of how a table's order is taken, and its own switch: a location may
-course without seats, seat without courses, do both or neither. It is on to start.
+**Guests and seats** is the other half of how a table's order is taken, and its own switch: a location may
+course without seats, seat without courses, do both or neither. It is on to start. (It was first called
+"Seat numbers" and kept the party's size in view when off. The owner, 2026-11-28: "any option relating to
+guest number/seats should be invisible. Basically with seats/guests off, opening does not ask for number
+of guests. In the order there is no display of number of guest either.")
 
-With seat numbers **on**, the bar above the menu offers **Table** and a chip for each seat, with **−** and
-**+** to take the last seat away or add one; the seats are the party's size. Each dish on the check says
-its seat, or "table"; an allergy is the table's or a seat's; a check can be split **By seat**; the kitchen
-ticket marks a seat's dish `[s2]`.
+With it **on**, opening a table asks how many guests, and the bar above the menu offers **Table** and a chip
+for each seat, with **−** and **+** to take the last seat away or add one; the seats are the party's size.
+Each dish on the check says its seat, or "table"; an allergy is the table's or a seat's; a check can be split
+**By seat**; the kitchen ticket marks a seat's dish `[s2]`.
 
-With seat numbers **off**, for a house that rings every dish in for the table:
+With it **off**, for a house that counts no guests and rings every dish in for the table:
 
-- The bar has no seats. A dish goes to the kitchen with no seat, and says none on the check (the quantity
-  stands alone in its box) or on its ticket.
-- **The party's size stays**, since the seats were where it was set and the sales per guest, an even split
-  and any charge that goes by the size of the party read it. It is a chip where the seats were, beside
-  **Allergy** and **Guest**: `4 guests`, and on a phone, where the bar is one line with the courses, the
-  number alone beside its picture. It is in view on every screen with nothing scrolled, so a table that
-  was just seated for four says four. A tap on it asks **How many guests?**, with the numbers most
-  parties are as buttons and a step either way, the same picker a party on the waitlist has; Save keeps it.
+- **Opening a table asks nothing about its guests.** A tap on a free table is its check, at once, for
+  whoever taps it; a table tapped by mistake is put right as a table seated by mistake always was, with
+  **Close** on its empty check. A host or a manager, who says whose table it is, is asked that and nothing
+  else. A party off the waitlist, a reservation and a bar tab sit down the same way: the table tapped is
+  theirs, with the server asked for where a host seats them. A party that joins a table that is seated is
+  asked whether it joins, and is not added to a count.
+- **The check counts no guests**: no number is sent with it. So nothing that reads the number has one: the
+  floor map says how long the table has sat and not "4p", a server's tables are counted as tables and not
+  in guests, the sales per guest leave the check out, a charge that goes by the size of the party does not
+  apply to it, and an even split starts at two.
+- **The order shows no seats and no count of the guests**, and has no control for either. The bar is
+  **Allergy**, **Guest** (a guest's phone number: it is not the count) and the courses, on one line on
+  every screen. A dish goes to the kitchen with no seat, and says none on the check (the quantity stands
+  alone in its box) or on its ticket.
 - **An allergy is the whole table's**: the box does not ask whose it is.
 - **Split** offers Evenly and One check, and dishes are still moved between checks by hand; By seat is left
   out.
 
+The waitlist and the reservation book still take the size of a party: that is how a table is picked for
+it. It is not carried onto the check.
+
 Nothing already on a check is lost by the switch. A dish that was rung in on a seat keeps it: the check
 still says "seat 2" under it, its ticket still says `[s2]`, and By seat is still offered for that check. An
-allergy noted for a seat stays in the red strip and can still be changed and taken off. The hub refuses
-nothing for the setting, so a screen that has an order open while a manager flips the switch finishes that
-order the way it started; the next order it opens follows. Turning the seats back on brings everything
-back as it was.
+allergy noted for a seat stays in the red strip and can still be changed and taken off. A check that was
+counted before the switch keeps its number: its order no longer shows it, and the floor map and the
+reports go on reading it until the check is closed. The hub refuses nothing for the setting, so a screen
+that has an order open while a manager flips the switch finishes that order the way it started; the next
+table it opens follows. Turning the switch back on brings everything back as it was; a check opened while
+it was off counts no guests until a seat is added to it.
 
-Not touched by the switch: a to-go order (it never had seats), a bar tab (it has none until it sits down at
-a table), the floor map, reservations and the waitlist, which count guests, not seats.
+Not touched by the switch: a to-go order and a bar tab that has not sat down (neither ever had seats or a
+count), the waitlist and the reservation book. Nothing changes on the hub: the setting is the one it kept
+as `seats`, so a hub that knew "Seat numbers" serves this as it is.
 
 ## Table timers
 

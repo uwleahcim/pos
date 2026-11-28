@@ -37,7 +37,6 @@ import '../split.dart';
 import '../takeout.dart';
 import '../to_go_stages.dart';
 import '../voids.dart';
-import '../waitlist.dart' show guestWords;
 import 'allergy_dialog.dart';
 import 'bag_labels_dialog.dart';
 import 'bag_sheet.dart';
@@ -50,7 +49,6 @@ import 'discount_sheet.dart';
 import 'event_fields.dart';
 import 'guest_number_dialog.dart';
 import 'guest_tag_mark.dart';
-import 'guests_picker.dart';
 import 'lot_comp_dialog.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'menu_panel.dart';
@@ -113,9 +111,10 @@ class OrderScreen extends StatefulWidget {
   /// The location's coursing: whether dishes are coursed, the courses by name, where a new dish goes.
   final Coursing coursing;
 
-  /// Whether a table has seats here (the location's setting, docs/location-settings.md). Off, the bar
-  /// offers no seats and every dish is rung in for the table; the party's size is still set there. A dish
-  /// that is on a seat all the same (rung in before the switch) keeps saying so.
+  /// Whether a table's guests are counted and it has seats here (the location's **Guests and seats**,
+  /// docs/location-settings.md). Off, the bar offers no seats and shows no count of the guests, and every
+  /// dish is rung in for the table. A dish that is on a seat all the same (rung in before the switch) keeps
+  /// saying so.
   final bool seats;
 
   /// Who is signed in, named on each dish they add and each discount they apply. [session] says who it is now:
@@ -1731,12 +1730,9 @@ class _OrderScreenState extends State<OrderScreen> {
     ]);
   }
 
-  /// The party's size, as the order says it.
-  int _party(Order? order) => (order?.fields['guests'] as int?) ?? 0;
-
   /// The party size, or more when a dish is on a higher seat.
   int _seats(Order? order) {
-    var seats = _party(order);
+    var seats = (order?.fields['guests'] as int?) ?? 0;
     for (final line in order?.activeLines ?? const <Line>[]) {
       if ((line.seat ?? 0) > seats) seats = line.seat!;
     }
@@ -1774,11 +1770,10 @@ class _OrderScreenState extends State<OrderScreen> {
   }
 
   /// Seats are the order's party size, so every screen on the order shows the same ones. A seat comes off
-  /// only from the end, and only once its dishes are off it or moved. Where a table has no seats
-  /// ([OrderScreen.seats] off) this sets the party's size and nothing else.
+  /// only from the end, and only once its dishes are off it or moved. Where the location counts no guests
+  /// and has no seats ([OrderScreen.seats] off) nothing here asks for this.
   Future<void> _setSeats(Order? order, int seats) async {
-    if (order == null || seats < 0) return;
-    if (!widget.seats) return _append('set_field', {'guests': seats});
+    if (order == null || seats < 0 || !widget.seats) return;
     final current = _seats(order);
     if (seats < current) {
       final left = order.activeLines.where((l) => l.seat == current).length;
@@ -1803,17 +1798,6 @@ class _OrderScreenState extends State<OrderScreen> {
     await _append('set_field', {'guests': seats});
   }
 
-  /// How many guests the party is, asked from the chip that says it where a table has no seats.
-  Future<void> _changeParty(Order order) async {
-    final now = _party(order);
-    final size = await showDialog<int>(
-      context: context,
-      builder: (_) => _PartyDialog(size: now),
-    );
-    if (size == null || size == now || !mounted) return;
-    await _setSeats(order, size);
-  }
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -1822,8 +1806,7 @@ class _OrderScreenState extends State<OrderScreen> {
     // the last priced check carried, and the total shows as an estimate until a backend prices it.
     final check = order == null ? null : estimateCheck(_readCheck ?? widget.api.savedTaxes, order, _local);
     final open = order?.isOpen ?? true;
-    // the seats at the table; where a table has none, the party's size alone
-    final seats = widget.seats ? _seats(order) : _party(order);
+    final seats = _seats(order);
     final told = order?.allergies ?? const <Allergy>[];
     final ready = _readyLines(order);
     _readyShown = ready.length;
@@ -1881,9 +1864,9 @@ class _OrderScreenState extends State<OrderScreen> {
     final menu = open
         ? Column(
             children: [
-              // a table's seats and courses (the party's size in the seats' place where a table has none);
-              // a to-go order has neither, and its bar is the Allergy chip and how it leaves (Pickup or
-              // Delivery); a bar tab has courses and no seats yet, and the way to a table instead
+              // a table's seats and courses (the courses alone where the location counts no guests and has
+              // no seats); a to-go order has neither, and its bar is the Allergy chip and how it leaves
+              // (Pickup or Delivery); a bar tab has courses and no seats yet, and the way to a table instead
               if (order?.isTakeout != true || allergyChip != null || leavingChip != null)
                 _SeatCourseBar(
                   seated: order?.isTakeout != true,
@@ -1900,7 +1883,6 @@ class _OrderScreenState extends State<OrderScreen> {
                   onSeat: (seat) => setState(() => _seat = seat),
                   onAddSeat: () => _setSeats(order, seats + 1),
                   onRemoveSeat: () => _setSeats(order, seats - 1),
-                  onParty: order == null ? null : () => _changeParty(order),
                   onCourse: (course) => setState(() => _course = course),
                 ),
               Expanded(
@@ -2917,9 +2899,9 @@ class _CourseHeader extends StatelessWidget {
 /// one away once nothing is on it. With coursing off ([courses] empty) the row is the seats alone. The
 /// Allergy chip leads the row, where a phone shows it without scrolling, and a seat with an allergy noted
 /// carries a warning mark. A to-go order has no seats ([seated] false): its bar is that chip and the one
-/// that says how it leaves ([leaving]). Where the location's tables have no seats ([bySeat] false) the
-/// party's size stands in their place, "Party 4" with the same − and +, since the seats were where it was
-/// set: every dish is the table's. On the one line of a phone it goes after the courses.
+/// that says how it leaves ([leaving]). Where the location turned **Guests and seats** off ([bySeat] false)
+/// nothing stands in the seats' place, not the party's size either: every dish is the table's, the bar is
+/// "Allergy", "Guest" and the courses, and with nothing else to hold it is one line on every screen.
 class _SeatCourseBar extends StatelessWidget {
   const _SeatCourseBar({
     this.seated = true,
@@ -2936,16 +2918,14 @@ class _SeatCourseBar extends StatelessWidget {
     required this.onSeat,
     required this.onAddSeat,
     required this.onRemoveSeat,
-    this.onParty,
     required this.onCourse,
   });
 
   final bool seated;
 
-  /// Whether a table has seats here; false where the location turned them off, and [seats] is then the
-  /// party's size and nothing else: a chip says it, and [onParty] is what a tap on the chip does.
+  /// Whether a table has seats here; false where the location turned **Guests and seats** off: the bar
+  /// then shows no seat and no count of the guests, and [seats] is not read.
   final bool bySeat;
-  final VoidCallback? onParty;
 
   /// A bar tab, which has no seats yet: the bar starts with "Seat at a table" in their place, and this is
   /// what it does. Null for any other check.
@@ -2998,12 +2978,12 @@ class _SeatCourseBar extends StatelessWidget {
       if (seated)
         for (final c in courses) chip(c.name, course == c.id, () => onCourse(c.id)),
     ];
-    // a phone, and a menu with no courses: one line. Else two, the seats over the courses.
-    final oneLine = compact(context) || courseChips.isEmpty;
+    // a phone, a menu with no courses, and a table with no seats: one line. Else two, the seats over the
+    // courses.
+    final oneLine = compact(context) || courseChips.isEmpty || (seated && onSeatTab == null && !bySeat);
     // On two lines "Guest" stands under "Allergy", in front of the courses: the seats keep the whole of
     // their line, so a table of six still has its last seat and the two round buttons in reach.
-    // (With no seats that line has room to spare, and "Guest" stays on it.)
-    final guestBelow = guest != null && !oneLine && onSeatTab == null && bySeat;
+    final guestBelow = guest != null && !oneLine && onSeatTab == null;
     final seatChips = !seated
         ? [if (allergy != null) Padding(padding: const EdgeInsets.only(right: 10), child: allergy), ?leaving]
         : onSeatTab != null
@@ -3041,9 +3021,7 @@ class _SeatCourseBar extends StatelessWidget {
                 icon: const Icon(Icons.add_circle_outline),
                 onPressed: onAddSeat,
               ),
-            ] else
-              // the party's size where the seats were: in view on a phone too, in front of the courses
-              _PartyChip(size: seats, onTap: onParty),
+            ],
           ];
     Widget row(List<Widget> children) => SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -3066,74 +3044,6 @@ class _SeatCourseBar extends StatelessWidget {
                 row([if (guestBelow) Padding(padding: const EdgeInsets.only(right: 10), child: guest), ...courseChips]),
               ],
             ),
-    );
-  }
-}
-
-/// How many guests are at the table, where a table has no seats to say it: "4 guests", or the number
-/// alone beside its picture on a phone, which has the courses to fit on the same line. A tap changes it.
-class _PartyChip extends StatelessWidget {
-  const _PartyChip({required this.size, required this.onTap});
-
-  final int size;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final small = compact(context);
-    return ActionChip(
-      key: const ValueKey('party-chip'),
-      avatar: const Icon(Icons.group_outlined, size: 18),
-      label: Text(
-        small ? '$size' : guestWords(size),
-        key: const ValueKey('party-size'),
-        semanticsLabel: guestWords(size),
-        style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: PosTheme.tabular),
-      ),
-      // a phone's one line is the courses' too: the chip is no wider than its picture and its number
-      labelPadding: small ? const EdgeInsets.only(left: 2, right: 2) : null,
-      tooltip: 'Change how many guests are at the table',
-      visualDensity: VisualDensity.compact,
-      onPressed: onTap,
-    );
-  }
-}
-
-/// How many guests the party is: the same picker a party on the waitlist and a reservation have.
-class _PartyDialog extends StatefulWidget {
-  const _PartyDialog({required this.size});
-
-  final int size;
-
-  @override
-  State<_PartyDialog> createState() => _PartyDialogState();
-}
-
-class _PartyDialogState extends State<_PartyDialog> {
-  late int _size = widget.size;
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('How many guests?'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
-      content: SizedBox(
-        width: 340,
-        child: GuestsPicker(
-          prefix: 'party-to',
-          size: _size,
-          most: 99,
-          onChanged: (size) => setState(() => _size = size),
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        FilledButton(
-          key: const ValueKey('party-save'),
-          onPressed: _size < 1 ? null : () => Navigator.of(context).pop(_size),
-          child: const Text('Save'),
-        ),
-      ],
     );
   }
 }

@@ -795,7 +795,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
   // on the screen than the hub has it, and stops waiting when it is put back as it was.
 
   static const _coursesPart = 'Courses';
-  static const _seatsPart = 'Seats';
+  static const _seatsPart = 'Guests';
   static const _shipdayPart = 'Shipday';
   static const _clockPart = 'Time clock';
   static const _ticketsPart = 'Tickets';
@@ -2039,22 +2039,24 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     ),
   );
 
-  /// Whether a table has seats, under the courses: the other half of how a table's order is taken. On as
-  /// it always was; off for a house that rings every dish in for the table. It waits for Save. A hub older
-  /// than the setting has seats and no way to turn them off.
+  /// Whether a table's guests are counted and its dishes rung in on seats, under the courses: the other half
+  /// of how a table's order is taken. On as it always was; off for a house that opens a table with no
+  /// question and rings every dish in for the table (the owner's words: nothing about the number of guests
+  /// or the seats is then asked or shown). It waits for Save. A hub older than the setting counts and has
+  /// seats, and no way to turn them off.
   Widget _seatsSwitch() {
     final seats = _seatsDraft ?? _seats;
     return SwitchListTile(
       key: const ValueKey('seats-enabled'),
       value: seats ?? true,
       onChanged: seats == null || _saving ? null : (on) => setState(() => _seatsDraft = on),
-      title: const Text('Seat numbers'),
+      title: const Text('Guests and seats'),
       subtitle: Text(
         seats == null
-            ? 'The hub has not answered about the seats (an older hub: update it)'
+            ? 'The hub has not answered about the guests and seats (an older hub: update it)'
             : seats
-            ? 'Each dish is rung in for a seat, or for the whole table'
-            : 'Every dish is for the table; the order screen shows no seats, only the size of the party',
+            ? 'Opening a table asks how many guests; each dish is rung in for a seat, or for the whole table'
+            : 'A table opens without asking how many guests; its order shows no guest count and no seats',
       ),
     );
   }

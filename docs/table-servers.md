@@ -15,6 +15,10 @@ A table gets its server in one of two ways (Mike, 2026-11-13).
 A server or bartender taps a free table, says how many guests, and presses **Seat**. The check is theirs and
 they are taken into it. Nothing is asked about whose table it is: opening it is taking it.
 
+Where the location turned **Guests and seats** off (`location-settings.md`, "Guests and seats") nobody is
+asked how many: the tap on the free table is the check, and a host or manager is asked only whose table it
+is.
+
 ## The host gives a table to a server
 
 Someone signed in as a **host** (or a manager or owner) taps a free table and sees one more thing under the

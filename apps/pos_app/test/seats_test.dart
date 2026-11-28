@@ -3,42 +3,42 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/coursing.dart';
+import 'package:pos_app/roster.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/split_screen.dart';
 import 'package:pos_app/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'coursing_test.dart' show pumpLocation;
+import 'floor_guests_test.dart' show pumpMap;
+import 'floor_readable_test.dart' show open, says;
 import 'hub.dart';
 import 'location_rows.dart';
-import 'table_servers_test.dart' show amy, pumpFloor, sentOne;
+import 'table_moves_test.dart' show byAmy, byHolly, checkAt, floorThatMoves, seated, sentTo;
+import 'table_servers_test.dart' show amy, holly, mike, pumpFloor, sentOne;
+import 'tabs_test.dart' show pumpSeating;
+import 'waitlist_test.dart' show pumpFloorWith, seatFromList;
 
-/// Seats at a table are the location's to turn off (the owner, 2026-11-27: "In addition to Course the
-/// dishes, allow an option to toggle seats for a table"). **Seat numbers** stands under the courses on
-/// Location settings, on as it always was. Off, a table's order offers no seats: every dish is the table's,
-/// the party's size stands where the seats were (they were where it was set), an allergy is the table's and
-/// a check is not split by seat. A dish that is on a seat all the same keeps saying so.
+/// A table's guests and seats are the location's to turn off. The owner, 2026-11-27: "In addition to Course
+/// the dishes, allow an option to toggle seats for a table"; and 2026-11-28, of that switch turned off:
+/// "any option relating to guest number/seats should be invisible. Basically with seats/guests off, opening
+/// does not ask for number of guests. In the order there is no display of number of guest either."
 ///
-/// The party's size is a chip beside Allergy, in view on every screen (the owner, 2026-11-28: "When seats is
-/// turned off, seating a table doesn't show number of guests": on a phone it stood past the last course,
-/// off the screen). A tap on it asks how many.
+/// **Guests and seats** stands under the courses on Location settings, on as it always was. Off:
+/// - a table opens with no question about its guests: a tap on a free table is its check, and a host or
+///   manager says only whose table it is. Its check counts no guests;
+/// - a table's order offers no seats and says nothing of how many guests there are: every dish is the
+///   table's, an allergy is the table's and a check is not split by seat;
+/// - the floor map and the lists say nothing of the guests of a check that counts none.
+/// A dish that is on a seat all the same, and a check that was counted before the switch, keep saying so.
 
 const seatsSwitch = ValueKey('seats-enabled');
-const partyChip = ValueKey('party-chip');
-const partySize = ValueKey('party-size');
 
-/// What the party's chip says: "2 guests", or the number alone on a phone.
-String partySays(WidgetTester tester) => tester.widget<Text>(find.byKey(partySize)).data!;
+/// Anything on the screen that says how many guests: "4 guests", "1 guest", the "4p" of the floor map.
+final saysHowMany = find.textContaining(RegExp(r'\d+ guests?\b|\d+p\b|\bguests\b'));
 
-/// The party's chip, then the picker it opens, then [then] in the picker, then Save.
-Future<void> setParty(WidgetTester tester, List<String> then) async {
-  await tap(tester, find.byKey(partyChip));
-  expect(find.text('How many guests?'), findsOneWidget);
-  for (final key in then) {
-    await tap(tester, find.byKey(ValueKey(key)));
-  }
-  await tap(tester, find.byKey(const ValueKey('party-save')));
-}
+/// A phone and a tablet on its side.
+const screens = [('a phone', Size(390, 844)), ('a tablet', Size(1100, 800))];
 
 /// The order screen of table A1, a party of two, at a location whose tables have [seats] or not.
 Future<Terminal> pumpTable(
@@ -71,6 +71,13 @@ Future<void> tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
+/// What a tap on a table sets going has been sent, and the screen it opens is up.
+Future<void> settle(WidgetTester tester) async {
+  await tester.pumpAndSettle();
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pumpAndSettle();
+}
+
 /// An egg roll from the menu's appetizers.
 Future<void> addEggRoll(WidgetTester tester) async {
   await tap(tester, find.byKey(const ValueKey('s:dinner/apps')));
@@ -82,15 +89,23 @@ Map<String, dynamic> dataOf(Map<String, dynamic> op) => (op['data'] as Map).cast
 
 bool on(WidgetTester tester) => tester.widget<SwitchListTile>(find.byKey(seatsSwitch)).value;
 
+/// A check on the floor map that counts no guests, as one opened with the switch off.
+Map<String, dynamic> uncounted(String orderId, String server, String serverId) =>
+    seated(orderId, server, serverId)..remove('guests');
+
 void main() {
   group('on Location settings', () {
-    testWidgets('seat numbers are on to start; a manager turns them off, and on again, with the one Save', (
+    testWidgets('guests and seats are on to start; a manager turns them off, and on again, with the one Save', (
       tester,
     ) async {
       final t = await pumpLocation(tester);
       await bringUp(tester, 'seats-enabled');
       expect(on(tester), isTrue);
-      expect(find.text('Each dish is rung in for a seat, or for the whole table'), findsOneWidget);
+      expect(find.text('Guests and seats'), findsOneWidget);
+      expect(
+        find.text('Opening a table asks how many guests; each dish is rung in for a seat, or for the whole table'),
+        findsOneWidget,
+      );
       // under the courses, on their card: the two halves of how a table's order is taken
       expect(
         tester.getTopLeft(find.byKey(seatsSwitch)).dy,
@@ -101,22 +116,22 @@ void main() {
       await tap(tester, find.byKey(seatsSwitch));
       expect(on(tester), isFalse);
       expect(
-        find.text('Every dish is for the table; the order screen shows no seats, only the size of the party'),
+        find.text('A table opens without asking how many guests; its order shows no guest count and no seats'),
         findsOneWidget,
       );
       expect((t.hub.seats, t.hub.seatsAuth), (true, null), reason: 'nothing is sent before Save');
-      expect(saveWaiting(tester), 'Not saved: seats');
+      expect(saveWaiting(tester), 'Not saved: guests');
 
       await saveLocation(tester);
       expect((t.hub.seats, t.hub.seatsAuth), (false, 'Bearer tok-admin'));
-      expect(find.text('Seats saved'), findsOneWidget);
+      expect(find.text('Guests saved'), findsOneWidget);
       expect(saveWaiting(tester), isNull);
       expect(on(tester), isFalse);
       expect(t.hub.coursing['enabled'], isTrue); // the courses are their own switch
 
-      // put back as it was, it waits no longer; flipped and saved, the seats are back
+      // put back as it was, it waits no longer; flipped and saved, the guests and the seats are back
       await tap(tester, find.byKey(seatsSwitch));
-      expect(saveWaiting(tester), 'Not saved: seats');
+      expect(saveWaiting(tester), 'Not saved: guests');
       await tap(tester, find.byKey(seatsSwitch));
       expect(saveWaiting(tester), isNull);
       await tap(tester, find.byKey(seatsSwitch));
@@ -126,44 +141,34 @@ void main() {
       await stop(tester);
     });
 
-    testWidgets('the courses and the seats are kept by the same Save, each by itself', (tester) async {
+    testWidgets('the courses and the guests are kept by the same Save, each by itself', (tester) async {
       final t = await pumpLocation(tester);
       await tap(tester, find.byKey(const ValueKey('coursing-enabled')));
       await bringUp(tester, 'seats-enabled');
       await tap(tester, find.byKey(seatsSwitch));
-      expect(saveWaiting(tester), 'Not saved: courses, seats');
+      expect(saveWaiting(tester), 'Not saved: courses, guests');
       await saveLocation(tester);
       expect((t.hub.coursing['enabled'], t.hub.seats), (false, false));
-      expect(find.text('Courses and seats saved'), findsOneWidget);
+      expect(find.text('Courses and guests saved'), findsOneWidget);
       await stop(tester);
     });
 
-    testWidgets('a hub older than the setting has seats and no switch to flip', (tester) async {
+    testWidgets('a hub older than the setting counts the guests, has seats, and no switch to flip', (tester) async {
       await pumpLocation(tester, setUp: (hub) => hub.seats = null);
       await bringUp(tester, 'seats-enabled');
       expect(on(tester), isTrue);
       expect(tester.widget<SwitchListTile>(find.byKey(seatsSwitch)).onChanged, isNull);
-      expect(find.text('The hub has not answered about the seats (an older hub: update it)'), findsOneWidget);
+      expect(
+        find.text('The hub has not answered about the guests and seats (an older hub: update it)'),
+        findsOneWidget,
+      );
       await stop(tester);
     });
   });
 
-  group('the setting reaches the order screen', () {
-    testWidgets('an order opened after the seats were turned off has none', (tester) async {
-      final t = await pumpOrders(tester, [
-        table('o1', {'L1': line('Egg roll')}),
-      ]);
-      t.hub.seats = false;
-      await tap(tester, find.text('Table A1'));
-      expect(find.byType(OrderScreen), findsOneWidget);
-      expect(find.text('Seat  '), findsNothing);
-      expect(find.text('Course  '), findsOneWidget); // the courses are their own switch
-      expect(partySays(tester), '2 guests');
-      await stop(tester);
-    });
-
-    for (final (name, screen) in const [('a phone', Size(390, 844)), ('a tablet', Size(1100, 800))]) {
-      testWidgets('a table seated for four says four guests on its order, in view on $name', (tester) async {
+  group('seating a table where the switch is off', () {
+    for (final (name, screen) in screens) {
+      testWidgets('a server taps a free table and is in its check: nothing asks how many, on $name', (tester) async {
         final t = await pumpFloor(
           tester,
           amy,
@@ -173,25 +178,156 @@ void main() {
           },
         );
         await tester.pumpAndSettle();
-        await tap(tester, find.text('A8'));
-        expect(find.text('4 guests'), findsOneWidget); // the question as a table is seated: a table of four
-        await tester.tap(find.byKey(const ValueKey('seat')));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 500));
-        await tester.pumpAndSettle();
-        expect(find.byType(OrderScreen), findsOneWidget);
-        expect(sentOne(t.hub, 'create').$2['guests'], 4);
+        await tester.tap(find.text('A8'));
+        await settle(tester);
 
-        // the order says how many sat down, with nothing scrolled: the whole chip is on the screen
-        expect(partySays(tester), screen.width < 600 ? '4' : '4 guests');
-        final chip = tester.getRect(find.byKey(partyChip));
-        expect(chip.left, greaterThanOrEqualTo(0));
-        expect(chip.right, lessThanOrEqualTo(screen.width));
-        expect(find.bySemanticsLabel('4 guests'), findsOneWidget);
+        // no question at all: the tap is the table's check, hers, and it counts no guests
+        expect(find.text('Seat A8'), findsNothing);
+        expect(find.byType(OrderScreen), findsOneWidget);
+        expect(sentOne(t.hub, 'create').$2, {
+          'table': 'A8',
+          'order_type': 'dine_in',
+          'server': 'Amy',
+          'server_id': 's1',
+        });
+        expect(t.hub.sent.map((s) => s.$2['kind']), ['create']);
+
+        // and nothing on the order says how many: no seats, no count, no chip for one
+        expect(saysHowMany, findsNothing);
+        expect(find.byKey(const ValueKey('party-chip')), findsNothing);
+        expect(find.text('Seat  '), findsNothing);
+        expect(find.byKey(const ValueKey('allergy-chip')), findsOneWidget);
         expect(tester.takeException(), isNull);
         await stop(tester);
       });
     }
+
+    testWidgets('a host is asked whose table it is, and nothing about the guests', (tester) async {
+      final t = await pumpFloor(
+        tester,
+        holly,
+        hub: (hub) => hub
+          ..seats = false
+          ..floor = floorThatMoves({
+            'A7': [uncounted('o1', 'Amy', 's1')],
+          }),
+      );
+      await tap(tester, find.text('A8'));
+      expect(find.text('Seat A8'), findsOneWidget);
+      expect(find.text('Server'), findsOneWidget);
+      // no number to step, no numbers to tap, and nobody's tables are counted in guests
+      final dialog = find.byType(AlertDialog);
+      expect(find.descendant(of: dialog, matching: find.byIcon(Icons.add)), findsNothing);
+      expect(find.descendant(of: dialog, matching: find.byIcon(Icons.remove)), findsNothing);
+      expect(find.descendant(of: dialog, matching: find.byType(ActionChip)), findsNothing);
+      expect(find.descendant(of: dialog, matching: saysHowMany), findsNothing);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('server:s1')), matching: find.text('1 table')),
+        findsOneWidget,
+      );
+
+      // she still has to say whose table it is
+      expect(tester.widget<FilledButton>(find.byKey(const ValueKey('seat'))).onPressed, isNull);
+      await tester.tap(find.byKey(const ValueKey('server:s2')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('seat')));
+      await settle(tester);
+      expect(sentOne(t.hub, 'create').$2, {
+        'table': 'A8',
+        'order_type': 'dine_in',
+        'server': 'Ben',
+        'server_id': 's2',
+        ...byHolly,
+      });
+      expect(find.byType(OrderScreen), findsNothing); // she stays on the floor for the next party
+      expect(find.text("A8 is Ben's"), findsOneWidget);
+      await stop(tester);
+    });
+
+    testWidgets('a party off the waitlist sits down at the table tapped, and its check counts no guests', (
+      tester,
+    ) async {
+      final t = await pumpFloorWith(tester, amy, hub: (hub) => hub.seats = false);
+      await seatFromList(tester, 'p1');
+      await tester.tap(find.text('A8'));
+      await settle(tester);
+      expect(find.text('Seat Garcia at A8'), findsNothing);
+      final (orderId, data) = sentOne(t.hub, 'create');
+      expect(data, {'table': 'A8', 'order_type': 'dine_in', 'server': 'Amy', 'server_id': 's1'});
+      expect(t.hub.waitPosts.single.$2, {'staff_id': 's1', 'table': 'A8', 'order_id': orderId});
+      expect(find.byType(OrderScreen), findsOneWidget);
+      expect(saysHowMany, findsNothing);
+      await stop(tester);
+    });
+
+    testWidgets('a party that joins a seated table is not counted onto its check', (tester) async {
+      final t = await pumpFloorWith(
+        tester,
+        mike,
+        hub: (hub) => hub
+          ..seats = false
+          ..orders.add(checkAt('o1', 'A7', {'M1': line('Egg roll', rank: 1)}, guests: 4)),
+      );
+      await seatFromList(tester, 'p1');
+      await tap(tester, find.text('A7'));
+      expect(find.text('A7 is seated'), findsOneWidget);
+      expect(find.text('Does Garcia join the table? For a table of their own, tap a free one.'), findsOneWidget);
+      expect(find.textContaining('counts'), findsNothing);
+      await tap(tester, find.byKey(const ValueKey('party-join')));
+      await settle(tester);
+
+      expect(sentTo(t.hub), isEmpty, reason: 'the check is told nothing of its guests');
+      expect(t.hub.waitPosts.single.$2, {'staff_id': 's3', 'table': 'A7', 'order_id': 'o1'});
+      expect(find.text('Garcia joined A7'), findsOneWidget);
+      await stop(tester);
+    });
+
+    testWidgets('a bar tab sits down at the table tapped, with no question', (tester) async {
+      final t = await pumpSeating(tester, amy, hub: (hub) => hub.seats = false);
+      await tester.tap(find.text('A8'));
+      await settle(tester);
+      expect(find.text("Seat Linda's tab at A8"), findsNothing);
+      expect(sentTo(t.hub), [
+        [
+          'b1',
+          'set_field',
+          {'table': 'A8', 'server': 'Amy', 'server_id': 's1', ...byAmy},
+        ],
+      ]);
+      expect(find.text("Linda's tab sat down at A8"), findsOneWidget);
+      await stop(tester);
+    });
+
+    testWidgets('with the switch on a table asks how many, as it always did', (tester) async {
+      final t = await pumpFloor(tester, amy);
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('A8'));
+      expect(find.text('Seat A8'), findsOneWidget);
+      expect(find.text('4 guests'), findsOneWidget); // a table of four
+      await tester.tap(find.byKey(const ValueKey('seat')));
+      await settle(tester);
+      expect(sentOne(t.hub, 'create').$2['guests'], 4);
+      expect(find.byType(OrderScreen), findsOneWidget);
+      expect(find.text('Seat  '), findsOneWidget);
+      await stop(tester);
+    });
+  });
+
+  group('the setting reaches the order screen', () {
+    testWidgets('an order opened after the switch was turned off has no seats and no count of its guests', (
+      tester,
+    ) async {
+      final t = await pumpOrders(tester, [
+        table('o1', {'L1': line('Egg roll')}),
+      ]);
+      t.hub.seats = false;
+      await tap(tester, find.text('Table A1'));
+      expect(find.byType(OrderScreen), findsOneWidget);
+      expect(find.text('Seat  '), findsNothing);
+      expect(find.text('Course  '), findsOneWidget); // the courses are their own switch
+      expect(saysHowMany, findsNothing); // the check was counted (two guests) before the switch: not said here
+      await stop(tester);
+    });
 
     testWidgets('a hub older than the setting, and one that does not answer, leave the seats as they were', (
       tester,
@@ -202,7 +338,6 @@ void main() {
       t.hub.seats = null;
       await tap(tester, find.text('Table A1'));
       expect(find.text('Seat  '), findsOneWidget);
-      expect(find.byKey(partySize), findsNothing);
       await stop(tester);
     });
 
@@ -223,13 +358,12 @@ void main() {
     });
   });
 
-  group('a table with no seats', () {
+  group('the order of a table where the switch is off', () {
     testWidgets('the bar has no seats: a dish is rung in for the table, and says no seat on the check', (tester) async {
       final t = await pumpTable(tester);
       expect(find.text('Seat  '), findsNothing);
       expect(find.widgetWithText(ChoiceChip, 'Table'), findsNothing);
       expect(find.byTooltip('Add a seat'), findsNothing);
-      expect(partySays(tester), '2 guests');
       expect(find.text('Course  '), findsOneWidget);
 
       await addEggRoll(tester);
@@ -248,7 +382,7 @@ void main() {
       await stop(tester);
     });
 
-    testWidgets('with the seats on, the same check says "table" and the seat, as it always did', (tester) async {
+    testWidgets('with the switch on, the same check says "table" and the seat, as it always did', (tester) async {
       await pumpTable(
         tester,
         seats: true,
@@ -258,48 +392,68 @@ void main() {
         },
       );
       expect(find.text('Seat  '), findsOneWidget);
-      expect(find.byKey(partySize), findsNothing);
       expect(find.text('seat 1'), findsOneWidget);
       expect(find.text('table'), findsOneWidget);
       await stop(tester);
     });
 
-    testWidgets('the party\'s size is a chip where the seats were: a tap asks how many, and Save keeps it', (
-      tester,
-    ) async {
-      final t = await pumpTable(tester);
-      expect(partySays(tester), '2 guests');
-      final before = t.hub.opsFor('o1').length;
+    for (final (name, screen) in screens) {
+      testWidgets('nothing says how many guests or offers to set it, and nothing is sent about them, on $name', (
+        tester,
+      ) async {
+        // a check that was counted before the switch (two guests): its order says nothing of it all the same
+        final t = await pumpTable(tester, screen: screen, lines: {'L1': line('Egg roll')});
+        expect(saysHowMany, findsNothing);
+        expect(find.byKey(const ValueKey('party-chip')), findsNothing);
+        expect(find.byIcon(Icons.group_outlined), findsNothing);
+        expect(find.byIcon(Icons.add_circle_outline), findsNothing);
+        expect(find.byIcon(Icons.remove_circle_outline), findsNothing);
+        // the bar is what is left: the allergy, the guest's number, and the courses, on one line, the
+        // courses beginning in view with nothing swiped (the test's letters are twice as wide as real ones)
+        final allergy = tester.getRect(find.byKey(const ValueKey('allergy-chip')));
+        final guest = tester.getRect(find.byKey(const ValueKey('guest-chip')));
+        final course = tester.getRect(find.text('Course  '));
+        final first = tester.getRect(find.widgetWithText(ChoiceChip, 'Appetizers'));
+        expect((guest.center.dy - allergy.center.dy).abs(), lessThan(2));
+        expect((course.center.dy - allergy.center.dy).abs(), lessThan(2));
+        expect(allergy.right <= guest.left && guest.right <= course.left && course.right <= first.left, isTrue);
+        expect(course.right, lessThanOrEqualTo(screen.width));
+        await addEggRoll(tester);
+        expect([for (final op in t.hub.opsFor('o1')) op['kind']], ['add_line']);
+        expect(tester.takeException(), isNull);
+        await stop(tester);
+      });
+    }
 
-      await setParty(tester, ['party-to-more']);
-      expect(lastOp(t)['kind'], 'set_field');
-      expect(dataOf(lastOp(t)), {'guests': 3});
-      expect(partySays(tester), '3 guests');
-
-      // a number most parties are is one tap; a step either way reaches the rest
-      await setParty(tester, ['party-to-size:6', 'party-to-fewer']);
-      expect(dataOf(lastOp(t)), {'guests': 5});
-      expect(partySays(tester), '5 guests');
-
-      await setParty(tester, ['party-to-size:1']);
-      expect(dataOf(lastOp(t)), {'guests': 1});
-      expect(partySays(tester), '1 guest');
-      expect(t.hub.opsFor('o1').length, before + 3);
-
-      // Cancel changes nothing, and neither does Save with the number it had
-      await tap(tester, find.byKey(partyChip));
-      await tap(tester, find.byKey(const ValueKey('party-to-size:8')));
-      await tap(tester, find.text('Cancel'));
-      await setParty(tester, const []);
-      expect(t.hub.opsFor('o1').length, before + 3);
-      expect(partySays(tester), '1 guest');
+    testWidgets('the narrowest phone with large type still shows the bar with nothing overflowing', (tester) async {
+      final t = await terminal(tester);
+      tester.view.physicalSize = const Size(320, 640);
+      t.hub.orders.add(table('o1', const {}));
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: OrderScreen(
+            api: t.api,
+            outbox: t.outbox,
+            photos: t.photos,
+            orderId: 'o1',
+            session: t.session,
+            seats: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('allergy-chip')), findsOneWidget);
+      expect(saysHowMany, findsNothing);
+      expect(tester.takeException(), isNull);
       await stop(tester);
     });
 
-    testWidgets('a dish rung in on a seat before the switch keeps saying so, and holds no guest at the table', (
-      tester,
-    ) async {
-      final t = await pumpTable(
+    testWidgets('a dish rung in on a seat before the switch keeps saying so', (tester) async {
+      await pumpTable(
         tester,
         lines: {
           'L1': {...line('Egg roll'), 'seat': 4},
@@ -308,15 +462,11 @@ void main() {
       );
       expect(find.text('seat 4'), findsOneWidget);
       expect(find.text('table'), findsNothing); // the tea is the table's, like every dish here
-      // the party is the two the order says, not the four a seat would make it, and can shrink past the dish
-      expect(partySays(tester), '2 guests');
-      await setParty(tester, ['party-to-fewer']);
-      expect(dataOf(lastOp(t)), {'guests': 1});
-      expect(find.textContaining('still has'), findsNothing);
+      expect(saysHowMany, findsNothing);
       await stop(tester);
     });
 
-    testWidgets('with coursing off as well the bar is the allergy, the guest and the party, on one line', (
+    testWidgets('with coursing off as well the bar is the allergy and the guest\'s number, and nothing else', (
       tester,
     ) async {
       final t = await terminal(tester);
@@ -338,72 +488,9 @@ void main() {
       expect(find.text('Course  '), findsNothing);
       final allergy = tester.getCenter(find.byKey(const ValueKey('allergy-chip')));
       final guest = tester.getCenter(find.byKey(const ValueKey('guest-chip')));
-      final party = tester.getCenter(find.byKey(partySize));
       expect((guest.dy - allergy.dy).abs(), lessThan(2));
-      expect((party.dy - allergy.dy).abs(), lessThan(2));
-      expect(allergy.dx < guest.dx && guest.dx < party.dx, isTrue);
-      await stop(tester);
-    });
-
-    testWidgets('on a tablet the guest chip stays on the first line, which has the room now', (tester) async {
-      await pumpTable(tester, screen: const Size(1100, 800));
-      final guest = tester.getCenter(find.byKey(const ValueKey('guest-chip')));
-      final party = tester.getCenter(find.byKey(partySize));
-      final course = tester.getCenter(find.text('Course  '));
-      expect((guest.dy - party.dy).abs(), lessThan(2));
-      expect(course.dy, greaterThan(party.dy + 10)); // the courses keep a line of their own
-      await stop(tester);
-    });
-
-    testWidgets('on a phone the bar is one line, and the party\'s size is on the screen in front of the courses', (
-      tester,
-    ) async {
-      final t = await pumpTable(tester, screen: const Size(360, 640));
-      final chip = tester.getRect(find.byKey(partyChip));
-      final course = tester.getRect(find.text('Course  '));
-      expect((course.center.dy - chip.center.dy).abs(), lessThan(2));
-      // nothing is scrolled, and the whole of the chip is there: the number alone, to leave the line to
-      // the courses, read out as what it is
-      expect(partySays(tester), '2');
-      expect(find.bySemanticsLabel('2 guests'), findsOneWidget);
-      expect(chip.left, greaterThan(tester.getRect(find.byKey(const ValueKey('guest-chip'))).right));
-      expect(chip.right, lessThan(360));
-      expect(course.left, greaterThan(chip.right)); // the courses come after it, on the same line
-      expect(tester.takeException(), isNull);
-
-      // the picker fits the narrowest phone
-      await setParty(tester, ['party-to-size:3']);
-      expect(tester.takeException(), isNull);
-      expect(dataOf(lastOp(t)), {'guests': 3});
-      expect(partySays(tester), '3');
-      await stop(tester);
-    });
-
-    testWidgets('an order that says no party size asks for one before it can be saved', (tester) async {
-      final t = await terminal(tester);
-      t.hub.orders.add({
-        ...table('o1', const {}),
-        'fields': <String, dynamic>{'table': 'A1', 'order_type': 'dine_in'},
-      });
-      await tester.pumpWidget(
-        MaterialApp(
-          home: OrderScreen(
-            api: t.api,
-            outbox: t.outbox,
-            photos: t.photos,
-            orderId: 'o1',
-            session: t.session,
-            seats: false,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(partySays(tester), '0 guests');
-      await tap(tester, find.byKey(partyChip));
-      expect(tester.widget<FilledButton>(find.byKey(const ValueKey('party-save'))).onPressed, isNull);
-      await tap(tester, find.byKey(const ValueKey('party-to-size:2')));
-      await tap(tester, find.byKey(const ValueKey('party-save')));
-      expect(dataOf(lastOp(t)), {'guests': 2});
+      expect(allergy.dx, lessThan(guest.dx));
+      expect(saysHowMany, findsNothing);
       await stop(tester);
     });
 
@@ -458,6 +545,48 @@ void main() {
       expect(dataOf(lastOp(t)), containsPair('seat', 2));
       expect(dataOf(lastOp(t))['allergens'], isEmpty);
       await stop(tester);
+    });
+  });
+
+  group('a check that counts no guests says nothing of them elsewhere', () {
+    testWidgets('on the floor map its table says how long it has sat, and no "?p"', (tester) async {
+      await pumpMap(
+        tester,
+        more: {
+          'B5': [uncounted('o2', 'Ben', 's2')],
+        },
+      );
+      await open(tester, 'Main dining');
+      expect(says(tester, 'B5'), ['B5', 'Ben', '0m', '\$10.70']);
+      expect(says(tester, 'A7'), contains('4p 0m')); // a check that is counted says so, as before
+      expect(find.textContaining('?'), findsNothing);
+      await stop(tester);
+    });
+
+    testWidgets('a table with two checks lists each by its server, with its guests only where it counts them', (
+      tester,
+    ) async {
+      await pumpFloor(
+        tester,
+        amy,
+        hub: (hub) => hub.floor = floorThatMoves({
+          'A7': [seated('o1', 'Amy', 's1', guests: 4), uncounted('o3', 'Ben', 's2')],
+        }),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('A7'));
+      expect(find.text('A7 · 4 guests · Amy'), findsOneWidget);
+      expect(find.text('A7 · Ben'), findsOneWidget);
+      expect(find.textContaining('?'), findsNothing);
+      await stop(tester);
+    });
+
+    test('a server\'s tables are counted in guests only when their checks are', () {
+      expect(const ServerLoad().inWords, 'No tables');
+      expect(const ServerLoad(tables: 1).inWords, '1 table');
+      expect(const ServerLoad(tables: 3).inWords, '3 tables');
+      expect(const ServerLoad(tables: 1, guests: 1).inWords, '1 table · 1 guest');
+      expect(const ServerLoad(tables: 3, guests: 11).inWords, '3 tables · 11 guests');
     });
   });
 

@@ -443,10 +443,10 @@ void main() {
       await bringUp(tester, 'shipday-moves');
       await tester.tap(find.byKey(const ValueKey('shipday-moves')));
       await tester.pumpAndSettle();
-      expect(saveWaiting(tester), 'Not saved: seats, Shipday');
+      expect(saveWaiting(tester), 'Not saved: guests, Shipday');
       await saveLocation(tester);
       expect((t.hub.seats, t.hub.shipdayMoves), (false, false));
-      expect(find.text('Seats and Shipday saved'), findsOneWidget);
+      expect(find.text('Guests and Shipday saved'), findsOneWidget);
       await stop(tester);
     });
 

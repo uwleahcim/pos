@@ -4,12 +4,12 @@ import '../floor.dart';
 import '../roster.dart';
 import 'theme.dart';
 
-/// A party being sat: how many, and whose table it is when a host or manager said so (null when whoever
-/// seats it takes it themselves).
+/// A party being sat: how many (null where the location counts no guests), and whose table it is when a
+/// host or manager said so (null when whoever seats it takes it themselves).
 class Seating {
   const Seating(this.guests, [this.server]);
 
-  final int guests;
+  final int? guests;
   final StaffMember? server;
 }
 

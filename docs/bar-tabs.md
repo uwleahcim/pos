@@ -37,7 +37,9 @@ to the list, calls it off.
 
 - **A free table** asks what it asks of any party: how many guests, and for a host or a manager whose table
   it is. A server who seats the tab takes the check, as with a table they open; a bartender who seats their
-  own tab keeps it until a host or manager hands it over (hold the table down, `moves.md`).
+  own tab keeps it until a host or manager hands it over (hold the table down, `moves.md`). Where the
+  location turned **Guests and seats** off (`location-settings.md`) the guests are not asked for: the tap
+  on the table seats the tab, and only a host or a manager is asked whose table it is.
 - **A table that is seated** asks **One check** or **Keep apart**. One check puts every drink and dish of
   the tab on that table's check, and the tab is closed, empty, saying where its dishes went. Keep apart
   leaves the tab a check of its own at that table. Either way it is that table's server's from then on. A
