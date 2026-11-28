@@ -55,6 +55,12 @@ on the list that round just read. Shipday not answering is tried again a minute 
 in all; a telling Shipday refused is not repeated until the delivery stands elsewhere there (another
 driver, another step), since asking the same again gets the same answer.
 
+**A delivery taken at the POS is sent to Shipday** (`send`) when a person asked for that, never by the hub
+itself. It is the one thing made in Shipday and not changed: the list is read first, and a delivery already
+there under the number the check goes by (`pos.shipday.send.number_for`) is that check's, so nothing is made
+twice. A call whose answer did not come may have made it or not: the list read after it says which where
+it shows it, and where it does not, the same check is not sent again for `SEND_UNSURE_MS`.
+
 What a delivery can be marked as depends on where it stands (`steps_of`), and the picture says it of each
 delivery (`steps`), so a screen offers what this hub would send and nothing else. Only forward: a mark made
 by mistake is put right in Shipday's own app.
@@ -141,10 +147,10 @@ ETA_OFF, ETA_ON, ETA_PLAN = "off", "on", "plan"
 """Whether Shipday says how far away a delivery is: not asked yet; it answers; the account's plan has no
 such call."""
 
-CAN = ("driver", "status", "ready")
-"""What this hub changes in Shipday when a person asks: a delivery's driver, how far along it is, and that
-it is ready for pickup. A screen offers no more than is listed here, so one that knows of more offers
-nothing this hub would not do."""
+CAN = ("driver", "status", "ready", "send")
+"""What this hub changes in Shipday when a person asks: a delivery's driver, how far along it is, that it is
+ready for pickup, and a delivery taken at the POS that it makes there. A screen offers no more than is
+listed here, so one that knows of more offers nothing this hub would not do."""
 HELD = (NOT_ACCEPTED, NOT_STARTED_YET, STARTED)
 """Where a delivery stands while a driver has it and has not picked it up: it can still be taken back."""
 WAITING = (NOT_ASSIGNED, *HELD)
@@ -155,6 +161,14 @@ READY_TRIES = 3
 """How often the hub tries by itself to say one delivery ready while Shipday gives no answer to it."""
 READY_AGAIN_MS = 60_000
 """How long after a try that got no answer the next one comes."""
+SEND_UNSURE_MS = 3 * 60_000
+"""How long a check is not sent again after a sending whose answer did not come: Shipday may have made the
+delivery, and its list may not show it yet."""
+SENDERS_MOST = 400
+"""How many sendings the hub remembers who asked for, the last ones."""
+ALREADY, UNSURE_SENT = "already", "unsure_sent"
+"""Of a delivery to send: Shipday has it already under the check's number, so nothing was sent; it was sent
+a moment ago and Shipday has not said whether it made it."""
 NO_KEY, NOT_LISTED, HAS_DRIVER, NO_DRIVER, OTHER_DRIVER, ON_ITS_WAY, UNSURE, UNKNOWN_DRIVER, MOVED, NOT_A_STEP = (
     "no_key",
     "not_listed",
@@ -178,15 +192,17 @@ def steps_of(order: Mapping[str, Any]) -> tuple[str, ...]:
     """What a delivery can be marked as from where it stands, in Shipday's own words and in the order a
     delivery goes: only forward, and never a step it is already at or past.
 
-    What a driver does (started, picked up, at the customer's, delivered) is said only of a delivery a driver
-    has. One nobody has can only be ended as not delivered. Shipday's pages do not say what Shipday itself
-    lets through: this is what the hub is willing to ask for."""
+    What a driver does on the way (started, picked up, at the customer's) is said only of a delivery a
+    driver has. One nobody has can be ended: as delivered (somebody of the restaurant's own brought it,
+    without Shipday's app, as the owner asked on 2026-11-28), or as not delivered. Shipday's pages do not
+    say what Shipday itself lets through: this is what the hub is willing to ask for."""
     state = order["state"]
     if state not in ACTIVE:
         return ()
     if state == NOT_ASSIGNED or order["driver"] is None:
         # with a driver and "not assigned", or without one and further along: nothing is guessed
-        return (FAILED_DELIVERY, INCOMPLETE) if state == NOT_ASSIGNED and order["driver"] is None else ()
+        ends = (ALREADY_DELIVERED, FAILED_DELIVERY, INCOMPLETE)
+        return ends if state == NOT_ASSIGNED and order["driver"] is None else ()
     steps: list[str] = []
     if state in (NOT_ACCEPTED, NOT_STARTED_YET):
         steps.append(STARTED)
@@ -241,6 +257,10 @@ class ShipdayBoard:
         # the delivery stood in Shipday (its step and driver) when they were made
         self._ready_missed: dict[int, tuple[int, int, tuple[str, int]]] = {}
         self._ready_itself: set[int] = set()  # told by the hub itself since a person last asked for it
+        # by the number a check goes to Shipday under: who asked for it to be sent and when, and of a
+        # sending whose answer did not come, when that was
+        self._senders: dict[str, tuple[int, str]] = {}
+        self._send_unsure: dict[str, int] = {}
         self._picture = ""
 
     # --- the key -----------------------------------------------------------------------------------------
@@ -486,6 +506,97 @@ class ShipdayBoard:
         log.warning("shipday: order %s said ready for pickup by the hub itself, as its check is ready", order_id)
         return now
 
+    def _numbered(self, number: str) -> dict[str, Any] | None:
+        """The delivery Shipday lists under a number, among the active ones and the ones that ended today:
+        for whoever holds `_asking`."""
+        wanted = number.strip().casefold()
+        with self._lock:
+            for order in (*self._orders.values(), *self._done.values()):
+                if wanted and str(order.get("number") or "").strip().casefold() == wanted:
+                    return dict(order)
+        return None
+
+    def sender_of(self, number: str) -> tuple[str, int] | None:
+        """Who at this hub asked for the check with that number to be sent to Shipday, and when; None where
+        nobody this hub remembers did (the location's other hub sent it, or this one restarted since)."""
+        with self._lock:
+            known = self._senders.get(number)
+        return (known[1], known[0]) if known is not None else None
+
+    def send(
+        self, number: str, order: Mapping[str, Any], *, by: str, check: Callable[[], str | None]
+    ) -> dict[str, Any]:
+        """Makes a delivery in Shipday of a check taken at the POS, because `by` asked at a terminal.
+        `number` is the number only that check goes by, `order` what Shipday is sent
+        (`pos.shipday.send.body_for`), and `check` says why not after all, asked once Shipday's list was
+        read (it has a delivery for this check already; the check is not one to send any more).
+
+        Nothing is sent where Shipday already lists a delivery under that number (`done` is then true and
+        `sent` false: it is there), nor within `SEND_UNSURE_MS` of a sending whose answer did not come.
+        Answers `done` (Shipday has the delivery, as far as it said or its list shows), `sent`, `shown` (its
+        list shows it), `id` (Shipday's own id of it, where known), `at_ms`, and why not (`reason`, `said`,
+        `told`)."""
+        answer: dict[str, Any] = {
+            "done": False,
+            "sent": False,
+            "shown": False,
+            "reason": None,
+            "said": "",
+            "told": "",
+            "id": None,
+            "at_ms": None,
+        }
+        with self._asking:
+            source = self.source
+            if source is None:
+                return {**answer, "reason": NO_KEY, "said": "no key for Shipday"}
+            before = self._round(forced=True, drivers=self._drivers_ms is None)
+            if not before["answered"]:
+                return {**answer, "reason": before["reason"], "said": before["said"]}
+            now = self._now()
+            listed = self._numbered(number)
+            if listed is not None:
+                # it is there: the other hub sent it, or a call of this one whose answer never came
+                with self._lock:
+                    self._send_unsure.pop(number, None)
+                return {**answer, "done": True, "shown": True, "reason": ALREADY, "id": listed["id"], "at_ms": now}
+            refusal = check()
+            if refusal is not None:
+                return {**answer, "reason": refusal}
+            with self._lock:
+                unsure = self._send_unsure.get(number)
+                if unsure is not None and now - unsure < SEND_UNSURE_MS:
+                    return {**answer, "reason": UNSURE_SENT}
+                self._senders.pop(number, None)
+                self._senders[number] = (now, by)
+                for old in list(self._senders)[: max(0, len(self._senders) - SENDERS_MOST)]:
+                    del self._senders[old]
+            failed: ShipdayFailed | None = None
+            ident: int | None = None
+            try:
+                ident = source.insert(order)
+            except ShipdayFailed as err:
+                failed = err
+            if failed is not None and failed.reason not in (REJECTED, NOT_FOUND, REFUSED, LIMIT):
+                with self._lock:  # no answer, or one that could not be read: it may be made
+                    self._send_unsure[number] = now
+            after = self._round(forced=True, drivers=False)
+            listed = self._numbered(number) if after["answered"] else None
+            answer["sent"] = True
+            answer["shown"] = listed is not None
+            answer["done"] = failed is None or listed is not None
+            answer["id"] = listed["id"] if listed is not None else ident
+            answer["at_ms"] = now
+            if answer["done"]:
+                with self._lock:
+                    self._send_unsure.pop(number, None)
+                # who sent what, by the check's number for Shipday and Shipday's own id: no customer
+                log.warning("shipday: %s sent as order %s by %s", number, answer["id"] or "?", by)
+            elif failed is not None:
+                answer.update(reason=failed.reason, said=failed.said, told=failed.told)
+                log.warning("shipday: %s not sent (%s), asked by %s", number, failed.reason, by)
+            return answer
+
     def _changed(
         self,
         order_id: int,
@@ -554,6 +665,7 @@ class ShipdayBoard:
             if self._done_day != day:
                 self._done, self._done_day = {}, day
                 self._ready, self._ready_missed, self._ready_itself = {}, {}, set()
+                self._send_unsure = {}
         for ident, order in before.items():
             if ident not in orders and ident not in self._done:
                 self._leaving.setdefault(ident, (order, 0))
@@ -664,9 +776,11 @@ class ShipdayBoard:
             return None
         return {"since_ms": failure["since_ms"], "reason": failure["reason"], "said": failure["said"]}
 
-    def said(self) -> dict[str, Any]:
+    def said(self, pos: Sequence[OnPos] | None = None) -> dict[str, Any]:
         """The picture as `GET /shipday` answers it (`pos.api.shipday`). It carries no time of asking: an
-        answer that has not changed reads the same, so a screen that has it is told so and draws nothing."""
+        answer that has not changed reads the same, so a screen that has it is told so and draws nothing.
+        `pos` is the POS's own deliveries where the caller has just read them; the board reads them itself
+        otherwise."""
         with self._lock:
             orders = [dict(order) for order in self._orders.values()]
             done = [dict(order) for order in reversed(self._done.values())][:DONE_SAID]
@@ -676,7 +790,9 @@ class ShipdayBoard:
             eta = self._eta_state
             ready = dict(self._ready)
         names = {driver["id"]: driver for driver in drivers}
-        found = matched([*orders, *done], list(self.pos()) if self.pos is not None else [])
+        if pos is None:
+            pos = list(self.pos()) if self.pos is not None else []
+        found = matched([*orders, *done], pos)
         loads: dict[int, int] = {}
         for order in [*orders, *done]:
             driver = order["driver"]
@@ -764,6 +880,7 @@ __all__ = [
     "ETA_ON",
     "ETA_PLAN",
     "HAS_DRIVER",
+    "ALREADY",
     "MOVED",
     "NOT_A_STEP",
     "NOT_LISTED",
@@ -773,6 +890,7 @@ __all__ = [
     "OTHER_DRIVER",
     "UNKNOWN_DRIVER",
     "UNSURE",
+    "UNSURE_SENT",
     "WAITING",
     "ShipdayBoard",
     "steps_of",

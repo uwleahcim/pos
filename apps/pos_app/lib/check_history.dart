@@ -431,6 +431,17 @@ StepWords wordsOf(HistoryStep step, {required String Function(int ms) time}) {
         title: 'Told Shipday it is ready for pickup',
         under: [if (said['auto'] == true) 'By itself, as the check was marked Ready'],
       );
+    case 'shipday_sent':
+      // the check, taken at the POS, was made a delivery in Shipday (docs/shipday.md): by whoever tapped Send
+      // to Shipday, or the hub found it on Shipday's list under the check's own number
+      final number = _text(said['number']);
+      return (
+        title: said['found'] == true ? "Found in Shipday's list" : 'Sent to Shipday',
+        under: [
+          if (number.isNotEmpty) 'As Shipday no. $number',
+          if (said['found'] == true) 'Sent from another hub, or before this one restarted',
+        ],
+      );
     case 'closed':
       return (title: 'Closed the check', under: const []);
     case 'reopened':

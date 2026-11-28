@@ -1182,6 +1182,7 @@ def create_app(
     # counted against the same month's free amount as the list's own askings
     app.state.lookups.count_with(app.state.suggester.spend)
     app.state.location = location if location is not None else os.environ.get("POS_LOCATION") or NO_NAME
+    app.state.location_named = app.state.location != NO_NAME  # the hub knows what the restaurant is called
     if texts is None:
         # who the first text to a number says it is from; a hub without a name says nothing there
         app.state.texts.location = app.state.location if app.state.location != NO_NAME else ""

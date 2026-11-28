@@ -144,6 +144,22 @@ def test_delivered_before_the_hub_saw_it_leave_goes_out_first_so_its_history_say
     assert (now.status, now.fields["stage"], now.fields["driver_id"]) == ("closed", "picked_up", "shipday:501")
 
 
+def test_delivered_with_no_driver_named_in_shipday_is_delivered_with_nobody_of_shipday_s_on_the_check():
+    # somebody of the restaurant's own brought it and it was marked delivered afterwards: no driver took it
+    ops, state = check()
+    made, what = follow(said("ALREADY_DELIVERED", driver=None, delivered_ms=NOW - 60_000), state)
+    assert what == DELIVERED and [o.op_id.split(":")[1] for o in made] == [
+        "shipday-delivered-7001",
+        "shipday-closed-7001",
+    ]
+    now = after(ops, made)
+    assert (now.status, now.fields["stage"]) == ("closed", "picked_up")
+    assert "driver" not in now.fields and "driver_id" not in now.fields
+    # with money due it stays open where it stood, and says what Shipday said
+    made, what = follow(said("ALREADY_DELIVERED", driver=None), state, due=True)
+    assert what == DUE and [o.op_id.split(":")[1] for o in made] == ["shipday-said-7001-ALREADY_DELIVERED"]
+
+
 def test_delivered_with_money_due_stays_open_out_with_its_driver_and_says_what_shipday_said():
     ops, state = check()
     made, what = follow(said("ALREADY_DELIVERED", delivered_ms=NOW - 60_000), state, due=True)

@@ -12,6 +12,11 @@
 /// The other way, the hub follows Shipday by itself where the location has it so ([ShipdayBoard.movesChecks]):
 /// a delivery picked up there takes its check Out here, and one delivered there closes it unless money is
 /// still due. What Shipday last said is on the check ([ShipdaySaid]), for a screen to say beside it.
+///
+/// And a delivery taken at the POS (a phone order, one rung up at the counter) is made in Shipday by a
+/// person's tap ([ShipdayUnsent], [ShipdaySent]): never by itself. That one carries the customer's name,
+/// address and phone number, the dishes and the money to Shipday, with the restaurant's name and address
+/// ([ShipdayPickup]).
 library;
 
 import 'phone.dart' show formatPhoneNumber;
@@ -200,9 +205,18 @@ class ShipdayCheck {
   final String status;
   final String stage;
 
-  /// How the hub told the two are one: `number` (the website's number for the order is on both) or `phone`
-  /// (the customer's phone number is).
+  /// How the hub told the two are one: `sent` (the check was sent to Shipday from the POS, under a number
+  /// of its own), `number` (the website's number for the order is on both) or `phone` (the customer's phone
+  /// number is).
   final String by;
+
+  /// What a card says of how the two were put together, where that is worth saying; null for the website's
+  /// own number, which is the usual way.
+  String? get how => switch (by) {
+    'sent' => 'sent from the POS',
+    'phone' => 'matched by phone number',
+    _ => null,
+  };
 
   /// "Check #12", or "Its check" where the hub gave it no number yet.
   String get named => orderNo == null ? 'Its check' : 'Check #$orderNo';
@@ -220,13 +234,50 @@ class ShipdayCheck {
   }
 }
 
+/// What Shipday is told of the restaurant with a delivery the POS sends it: its name, and the address a
+/// driver picks up at.
+class ShipdayPickup {
+  const ShipdayPickup({this.name = '', this.address = ''});
+
+  static ShipdayPickup? fromJson(Object? json) =>
+      json is Map ? ShipdayPickup(name: _text(json['name']).trim(), address: _text(json['address']).trim()) : null;
+
+  final String name;
+  final String address;
+
+  /// Both are known: Shipday wants both with a delivery.
+  bool get known => name.isNotEmpty && address.isNotEmpty;
+
+  /// "China Sky, 1 Main St, Winchester", as far as it is known.
+  String get words => [name, address].where((part) => part.isNotEmpty).join(', ');
+
+  /// What is missing, as a manager is told it; null where nothing is.
+  String? get lacks => switch ((name.isEmpty, address.isEmpty)) {
+    (true, true) => "the restaurant's name and address",
+    (true, false) => "the restaurant's name",
+    (false, true) => "the restaurant's address",
+    _ => null,
+  };
+}
+
 /// What the location says of Shipday (`GET /settings/shipday`, Location).
 class ShipdaySetting {
-  const ShipdaySetting({required this.movesChecks, this.tellsReady});
+  const ShipdaySetting({
+    required this.movesChecks,
+    this.tellsReady,
+    this.pickupName,
+    this.pickupAddress,
+    this.pickup,
+    this.pickupDefault,
+  });
 
   factory ShipdaySetting.fromJson(Map<String, dynamic> json) => ShipdaySetting(
     movesChecks: json['moves_checks'] as bool? ?? true,
     tellsReady: json['tells_ready'] is bool ? json['tells_ready'] as bool : null,
+    pickupName: json['pickup_name'] is String ? json['pickup_name'] as String : null,
+    pickupAddress: json['pickup_address'] is String ? json['pickup_address'] as String : null,
+    pickup: ShipdayPickup.fromJson(json['pickup']),
+    pickupDefault: ShipdayPickup.fromJson(json['pickup_default']),
   );
 
   /// What Shipday says of a delivery moves its check on the POS.
@@ -235,6 +286,115 @@ class ShipdaySetting {
   /// A delivery's check marked Ready on the POS tells Shipday it is ready for pickup. Null from a hub older
   /// than that, which tells Shipday only when somebody taps Ready for pickup.
   final bool? tellsReady;
+
+  /// The restaurant's name and the address a driver picks up at, as a manager typed them for Shipday; empty
+  /// where nobody did. Null from a hub older than sending the POS's own deliveries to Shipday.
+  final String? pickupName;
+  final String? pickupAddress;
+
+  /// What Shipday would be told of the restaurant as it stands ([pickup]), and with nothing typed
+  /// ([pickupDefault]): the hub's own name for the restaurant, and the address the delivery fee starts from.
+  final ShipdayPickup? pickup;
+  final ShipdayPickup? pickupDefault;
+
+  /// The hub sends the POS's own deliveries to Shipday: it has a place for the restaurant's name and address.
+  bool get sends => pickupName != null && pickupAddress != null;
+}
+
+/// A delivery taken at the POS that is not in Shipday (`unsent` in `GET /shipday`): open, with dishes on
+/// it, not from the website and not gone with a driver of the POS's own.
+class ShipdayUnsent {
+  const ShipdayUnsent({
+    required this.orderId,
+    this.orderNo,
+    this.name = '',
+    this.address = '',
+    this.phone = '',
+    this.promisedMs,
+    this.total = '',
+    this.due = '',
+    this.items = 0,
+    this.why,
+  });
+
+  static ShipdayUnsent? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final orderId = _text(json['order_id']);
+    if (orderId.isEmpty) return null;
+    return ShipdayUnsent(
+      orderId: orderId,
+      orderNo: _whole(json['order_no']),
+      name: _text(json['name']),
+      address: _text(json['address']),
+      phone: _text(json['phone']),
+      promisedMs: _whole(json['promised_ms']),
+      total: _text(json['total']),
+      due: _text(json['due']),
+      items: _whole(json['items']) ?? 0,
+      why: json['why'] is String ? json['why'] as String : null,
+    );
+  }
+
+  final String orderId;
+  final int? orderNo;
+  final String name;
+  final String address;
+  final String phone;
+
+  /// When the customer wants it, where the check says.
+  final int? promisedMs;
+
+  /// What the check comes to, and what is still to pay on it ("42.75").
+  final String total;
+  final String due;
+
+  /// How many dishes are on it.
+  final int items;
+
+  /// Null where it can be sent as it stands; else what it lacks: `no_phone` (Shipday wants the customer's
+  /// number), `no_pickup` (the hub does not know the restaurant's name or address).
+  final String? why;
+
+  bool get canBeSent => why == null;
+
+  /// The customer's name, or the check's number where it has no name.
+  String get title => name.trim().isNotEmpty ? name.trim() : named;
+
+  /// "Check #14", or "Its check" where the hub gave it no number yet.
+  String get named => orderNo == null ? 'Its check' : 'Check #$orderNo';
+
+  bool get _owes => (double.tryParse(due) ?? 0) > 0;
+  bool get _partPaid => _owes && due != total && total.isNotEmpty;
+
+  /// What the driver takes at the door: "collect $42.75", "collect $12.00 of $42.75", "$42.75 paid".
+  String get money => _partPaid
+      ? 'collect \$$due of \$$total'
+      : _owes
+      ? 'collect \$$due'
+      : '\$$total paid';
+
+  /// What Shipday is told of the money, as the question before sending says it.
+  String get moneyTold => _partPaid
+      ? 'that the driver collects \$$due of \$$total'
+      : _owes
+      ? 'that the driver collects \$$due'
+      : 'that it is paid';
+
+  /// The customer's number, the money, when it is wanted and how much it is.
+  String get facts => [
+    if (phone.trim().isNotEmpty) formatPhoneNumber(phone),
+    if (total.isNotEmpty) money,
+    if (promisedMs != null) 'wanted for ${clockTime(promisedMs!)}',
+    _counted(items, 'dish', 'dishes'),
+  ].join(' · ');
+
+  /// What it lacks before it can be sent, for the person looking at it; null where it lacks nothing.
+  String? get lacks => switch (why) {
+    null => null,
+    'no_phone' => "Shipday needs the customer's phone number with its area code. Add it on the check.",
+    'no_pickup' => "Shipday needs the restaurant's name and address first. A manager types them under Location.",
+    _ => 'It cannot be sent as it stands.',
+  };
 }
 
 /// One delivery as Shipday has it.
@@ -467,6 +627,8 @@ class ShipdayBoard {
     this.orders = const [],
     this.done = const [],
     this.drivers = const [],
+    this.unsent = const [],
+    this.pickup,
   });
 
   factory ShipdayBoard.fromJson(Map<String, dynamic> json) => ShipdayBoard(
@@ -482,6 +644,10 @@ class ShipdayBoard {
     drivers: [
       for (final row in json['drivers'] is List ? json['drivers'] as List : const []) ?ShipdayDriver.fromJson(row),
     ],
+    unsent: [
+      for (final row in json['unsent'] is List ? json['unsent'] as List : const []) ?ShipdayUnsent.fromJson(row),
+    ],
+    pickup: ShipdayPickup.fromJson(json['pickup']),
   );
 
   /// The hub has a key for Shipday.
@@ -509,6 +675,9 @@ class ShipdayBoard {
   /// The hub tells Shipday that a delivery is ready for pickup.
   bool get saysReady => can.contains('ready');
 
+  /// The hub makes a delivery in Shipday of a check taken at the POS, when a person asks.
+  bool get sends => can.contains('send');
+
   /// What Shipday says of a delivery moves its check on the POS: picked up takes it Out, delivered closes it
   /// unless money is due (Location, "Shipday moves the check"). False from a hub older than that, and where
   /// the location turned it off.
@@ -525,6 +694,13 @@ class ShipdayBoard {
   /// The ones that left that list during this day of service, the last first.
   final List<ShipdayOrder> done;
   final List<ShipdayDriver> drivers;
+
+  /// The POS's own deliveries that are not in Shipday, the one wanted soonest first. Empty from a hub that
+  /// sends none.
+  final List<ShipdayUnsent> unsent;
+
+  /// What Shipday would be told of the restaurant with one of them; null from a hub that sends none.
+  final ShipdayPickup? pickup;
 
   List<ShipdayOrder> get needDriver => [
     for (final order in orders)
@@ -689,6 +865,96 @@ class ShipdayChanged {
       // no answer came, and nothing Shipday lists says whether it took: asking again does no harm
       _ when !listed => '$why It may not have been told. Tap again to be sure.',
       _ => "$why Shipday's list does not show the change.",
+    };
+  }
+}
+
+/// What came of sending a check taken at the POS to Shipday (`POST /shipday/send`), with the picture after
+/// it. The hub reads Shipday's list before it sends anything, so that no check is sent twice, and again
+/// after.
+class ShipdaySent {
+  const ShipdaySent({
+    this.done = false,
+    this.sent = false,
+    this.shown = false,
+    this.reason = '',
+    this.said = '',
+    this.told = '',
+    this.number = '',
+    this.board,
+  });
+
+  factory ShipdaySent.fromJson(Map<String, dynamic> json) => ShipdaySent(
+    done: json['done'] == true,
+    sent: json['sent'] == true,
+    shown: json['shown'] == true,
+    reason: _text(json['reason']),
+    said: _text(json['said']),
+    told: _text(json['told']),
+    number: _text(json['number']),
+    board: json['shipday'] is Map ? ShipdayBoard.fromJson((json['shipday'] as Map).cast<String, dynamic>()) : null,
+  );
+
+  /// Shipday has the delivery, as far as it said or its list shows.
+  final bool done;
+
+  /// Shipday was asked to make it now. False where nothing was sent: the check is not one to send, or
+  /// Shipday has it already.
+  final bool sent;
+
+  /// Shipday's list, read after it, shows the delivery.
+  final bool shown;
+
+  /// Why not, in the hub's word; `already` on one that is done because Shipday had it before this tap.
+  final String reason;
+  final String said;
+
+  /// What Shipday itself said of a delivery it would not make.
+  final String told;
+
+  /// The number it is known by in Shipday: the check's own number and four letters ("14-K7QD").
+  final String number;
+  final ShipdayBoard? board;
+
+  bool get bad => !done;
+
+  String get _as => number.isEmpty ? '' : ' as no. $number';
+
+  /// What to tell the person who tapped it.
+  String get words {
+    if (done) {
+      if (reason == 'already') return 'It is in Shipday already$_as. Nothing was sent again.';
+      return shown
+          ? 'Sent to Shipday$_as. It needs a driver now.'
+          : 'Shipday took it$_as. Its list does not show it yet.';
+    }
+    final why = switch (reason) {
+      'not_delivery' => 'That check is not a delivery any more.',
+      'closed' => 'That check is closed.',
+      'online' => 'That order came from the website, which sends it to Shipday itself.',
+      'sent' => 'That check was sent to Shipday already.',
+      'left' => 'It has left with a driver already.',
+      'empty' => 'There is no dish on that check.',
+      'no_phone' => "Shipday needs the customer's phone number with its area code. Add it on the check.",
+      'no_address' => 'That check has no address.',
+      'listed' => 'Shipday has a delivery for this check already.',
+      'no_pickup' =>
+        "Shipday needs the restaurant's name and address first. A manager types them under Location, "
+            'Shipday pickup.',
+      'standby' => 'This hub is standing by and sends nothing to Shipday.',
+      'unsure_sent' =>
+        'It was sent a moment ago and Shipday did not answer. If Shipday made it, it shows up here by '
+            'itself. It can be sent again in a few minutes.',
+      'no_key' => 'This hub has no key for Shipday.',
+      'rejected' ||
+      'not_found' => told.trim().isEmpty ? 'Shipday would not take it.' : 'Shipday would not take it: "${told.trim()}"',
+      _ => shipdayTroubleWords(reason, said),
+    };
+    if (!sent) return reason == 'unsure_sent' ? why : '$why Nothing was sent.';
+    return switch (reason) {
+      'rejected' || 'not_found' || 'refused' || 'limit' => '$why Nothing was made in Shipday.',
+      // no answer came, and the list does not show it: Shipday may have made it all the same
+      _ => '$why Shipday may have made it all the same: if it did, it shows up here by itself.',
     };
   }
 }

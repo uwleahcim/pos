@@ -933,7 +933,7 @@ void main() {
       expect(
         [for (final order in board.orders) order.steps],
         [
-          ['FAILED_DELIVERY', 'INCOMPLETE'],
+          ends,
           ['STARTED', 'PICKED_UP', ...ends],
           ['READY_TO_DELIVER', ...ends],
           ['PICKED_UP', ...ends],
@@ -1060,11 +1060,12 @@ void main() {
       // Tom has one fewer out
       expect(find.descendant(of: find.byKey(const ValueKey('shipday-driver-501')), matching: find.text('1')), findsOne);
 
-      // one nobody has can only be ended as not delivered
+      // one nobody has can only be ended: delivered (somebody of the restaurant's own brought it, without
+      // Shipday's app) or not delivered. What a driver does on the way is not offered
       await tapKey(tester, 'shipday-mark-7001');
-      expect(offered(tester), ['FAILED_DELIVERY', 'INCOMPLETE']);
+      expect(offered(tester), ends);
       expect(textOf(tester, 'shipday-steps-order'), 'Linda Chen · nobody has it · now: no driver yet');
-      expect(textOf(tester, 'shipday-steps-hint'), 'Failed, Incomplete end the delivery and ask first.');
+      expect(textOf(tester, 'shipday-steps-hint'), 'Delivered, Failed, Incomplete end the delivery and ask first.');
       await tester.tap(find.byKey(const ValueKey('shipday-step-INCOMPLETE')));
       await tester.pumpAndSettle();
       expect(find.text('Mark it incomplete?'), findsOneWidget);
@@ -1074,6 +1075,32 @@ void main() {
       expect(said(tester), 'Marked incomplete.');
       expect(find.text('Need a driver · 0'), findsOneWidget);
       expect(find.text('Finished today · 3'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await stop(tester);
+    });
+
+    testWidgets('a delivery nobody has in Shipday is marked delivered: staff brought it without the app', (
+      tester,
+    ) async {
+      final t = await pumpShipday(tester, size: tall, staffId: 's3');
+      // with nothing else to say of it but a driver and ready for pickup, Mark… is the quiet button
+      await tapKey(tester, 'shipday-mark-7001');
+      expect(offered(tester), ends);
+      await tester.tap(find.byKey(const ValueKey('shipday-step-ALREADY_DELIVERED')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mark it delivered?'), findsOneWidget);
+      expect(
+        textOf(tester, 'shipday-end-words'),
+        "Linda Chen's delivery leaves Shipday's active deliveries as Delivered. That cannot be taken back from "
+        'the POS. Check #12 follows: it is closed as delivered, unless money is still due on it.',
+      );
+      expect(t.hub.shipdayChanges, isEmpty, reason: 'it asks first');
+      await tester.tap(find.byKey(const ValueKey('shipday-end-yes')));
+      await tester.pumpAndSettle();
+      expect(t.hub.shipdayChanges, ['mark 7001 ALREADY_DELIVERED s3 was NOT_ASSIGNED']);
+      expect(said(tester), 'Marked delivered.');
+      expect(find.text('Need a driver · 0'), findsOneWidget);
+      expect(find.text('Finished today · 2'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await stop(tester);
     });

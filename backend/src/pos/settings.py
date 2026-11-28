@@ -20,7 +20,9 @@
   every check is moved by hand as before. And whether a delivery's check marked Ready on the POS tells
   Shipday it is ready for pickup (`tells_ready`, on to start: the restaurant's choice too,
   `pos/shipday/ready.py`). Off, Shipday is told only by the button on the Shipday screen. Neither means
-  anything on a hub without a key for Shipday.
+  anything on a hub without a key for Shipday. And what Shipday is told of the restaurant with a delivery
+  the POS sends it (`pos/shipday/send.py`): `pickup_name` and `pickup_address`, one line each, empty to
+  start, when the hub's own name for the restaurant and the delivery fee's address stand in.
 - `desk_phones`: which screen each desk phone is linked to (a PBX extension to a device name), so a call
   taken on the phone opens the caller's order on that screen (`pos/phones/deskphones.py`).
 - `faces`: whether staff may sign in by face at this location (`pos/identity/faces.py`); off until a manager
@@ -182,7 +184,9 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "seats": {"enabled": True},
     # Both on: the restaurant chose that Shipday moves the check, and that a check marked Ready tells
     # Shipday its delivery is ready for pickup (2026-11-28). Nothing happens without a key.
-    "shipday": {"moves_checks": True, "tells_ready": True},
+    # The pickup name and address are what Shipday is told of the restaurant with a delivery the POS sends
+    # it; empty to start, when the hub's own name and the delivery fee's address stand in (pos.api.shipday).
+    "shipday": {"moves_checks": True, "tells_ready": True, "pickup_name": "", "pickup_address": ""},
     "desk_phones": {"links": []},
     "faces": {"enabled": False},
     "presence": {"switch": True, "away_seconds": 60},
@@ -255,6 +259,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
 }
 WEEK_STARTS = ("mon", "sun")
 ORIGIN_MAX = 200
+SHIPDAY_NAME_MAX = 80
 """The restaurant's own address for the delivery fee: as long as an order's address may be."""
 RUSH_MAX = 120
 """The most minutes a rush can add to a quote: past two hours the kitchen is closed, not busy."""
@@ -408,10 +413,11 @@ def clean_coursing(data: Mapping[str, Any]) -> dict[str, Any]:
 
 def clean_shipday(data: Mapping[str, Any], was: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """The Shipday setting as the app may set it, checked: `moves_checks`, whether a delivery picked up or
-    delivered in Shipday takes its check Out or Delivered on the POS, and `tells_ready`, whether a delivery's
-    check marked Ready on the POS tells Shipday it is ready for pickup. One that `data` does not name (or
-    names as None) stays as it stands (`was`): an app from before the second switch sends the first alone.
-    Raises ValueError on a bad value."""
+    delivered in Shipday takes its check Out or Delivered on the POS; `tells_ready`, whether a delivery's
+    check marked Ready on the POS tells Shipday it is ready for pickup; and `pickup_name` and
+    `pickup_address`, what Shipday is told of the restaurant with a delivery the POS sends it. One that
+    `data` does not name (or names as None) stays as it stands (`was`): an app from before a part was added
+    sends the ones it knows. Raises ValueError on a bad value."""
     stands = {**DEFAULTS["shipday"], **(was or {})}
     cleaned: dict[str, Any] = {}
     for name in ("moves_checks", "tells_ready"):
@@ -420,6 +426,18 @@ def clean_shipday(data: Mapping[str, Any], was: Mapping[str, Any] | None = None)
             value = stands[name]
         if not isinstance(value, bool):
             raise ValueError(f"{name} must be true or false")
+        cleaned[name] = value
+    # what Shipday is told of the restaurant with a delivery the POS sends it: one line each, empty for
+    # "as the hub knows it"
+    for name, most in (("pickup_name", SHIPDAY_NAME_MAX), ("pickup_address", ORIGIN_MAX)):
+        value = data.get(name)
+        if value is None:
+            value = stands[name]
+        if not isinstance(value, str):
+            raise ValueError(f"{name} must be text")
+        value = " ".join(value.split())
+        if len(value) > most:
+            raise ValueError(f"{name} is longer than {most} letters")
         cleaned[name] = value
     return cleaned
 

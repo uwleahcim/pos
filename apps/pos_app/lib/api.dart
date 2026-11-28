@@ -1916,6 +1916,14 @@ class PosApi {
     await _post('/shipday/orders/$orderId/ready', {'staff_id': staffId}, timeout: const Duration(seconds: 60)),
   );
 
+  /// Makes a delivery in Shipday of a check taken at the POS ([staffId] asks): a real one, which Shipday's
+  /// drivers can be given. The hub reads Shipday's list first and sends nothing where Shipday has the check
+  /// already, or where the check is not one to send. Answers what came of it and the picture after it. 409
+  /// from a hub with no key for Shipday, 404 or 405 from one older than sending.
+  Future<ShipdaySent> shipdaySend(String orderId, {required String staffId}) async => ShipdaySent.fromJson(
+    await _post('/shipday/send', {'staff_id': staffId, 'order_id': orderId}, timeout: const Duration(seconds: 60)),
+  );
+
   /// Whether what Shipday says of a delivery moves its check on the POS (`GET /settings/shipday`,
   /// docs/shipday.md, "Shipday moves the check"), for the screen that sets it: null from a hub older than
   /// that, which follows nothing.
@@ -1932,14 +1940,27 @@ class PosApi {
   }
 
   /// A manager (token from [adminSession]) says what the location wants of Shipday: whether it moves the
-  /// checks, and whether a check marked Ready tells it. Only what is named is sent, and the hub keeps the
-  /// other as it stands: a hub from before the second switch is never sent it.
-  Future<ShipdaySetting> saveShipdaySetting(String token, {bool? movesChecks, bool? tellsReady}) async {
+  /// checks, whether a check marked Ready tells it, and what Shipday is told of the restaurant with a
+  /// delivery the POS sends it ([pickupName], [pickupAddress]; empty for what the hub knows anyway). Only
+  /// what is named is sent, and the hub keeps the rest as it stands: a hub from before one of them is never
+  /// sent it.
+  Future<ShipdaySetting> saveShipdaySetting(
+    String token, {
+    bool? movesChecks,
+    bool? tellsReady,
+    String? pickupName,
+    String? pickupAddress,
+  }) async {
     final kept = await _withFailover(
       (base) => _client.put(
         Uri.parse('$base/settings/shipday'),
         headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode({'moves_checks': ?movesChecks, 'tells_ready': ?tellsReady}),
+        body: jsonEncode({
+          'moves_checks': ?movesChecks,
+          'tells_ready': ?tellsReady,
+          'pickup_name': ?pickupName,
+          'pickup_address': ?pickupAddress,
+        }),
       ),
     );
     return ShipdaySetting.fromJson(kept);

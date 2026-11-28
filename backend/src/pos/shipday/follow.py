@@ -59,6 +59,11 @@ FIELD = "shipday"
 READY_FIELD = "shipday_ready"
 """The order field that keeps that Shipday was told a delivery is ready for pickup (`pos.shipday.ready`):
 the hub's alone to write as well."""
+SENT_FIELD = "shipday_sent"
+"""The order field that keeps that a delivery taken at the POS was sent to Shipday (`pos.shipday.send`): the
+hub's alone to write too."""
+OWN = (FIELD, READY_FIELD, SENT_FIELD)
+"""The order fields only the hub writes."""
 DRIVER = "shipday"
 """How the id of a driver who is Shipday's begins (`shipday:4012`): nobody of the POS's staff."""
 NAMELESS = "Shipday driver"
@@ -78,10 +83,10 @@ and stays open for its money; only what Shipday said was written on it."""
 
 
 def own_word(op: Op) -> Op:
-    """An operation as a screen may send it: without `shipday` and `shipday_ready`, which are the hub's
-    alone to write."""
-    if op.kind in ("create", "set_field") and (FIELD in op.data or READY_FIELD in op.data):
-        return replace(op, data={name: value for name, value in op.data.items() if name not in (FIELD, READY_FIELD)})
+    """An operation as a screen may send it: without `shipday`, `shipday_ready` and `shipday_sent`, which
+    are the hub's alone to write."""
+    if op.kind in ("create", "set_field") and any(name in op.data for name in OWN):
+        return replace(op, data={name: value for name, value in op.data.items() if name not in OWN})
     return op
 
 
@@ -164,7 +169,9 @@ def ops_following(
         return tuple(made), OUT
     # delivered
     at = _when(delivery.get("delivered_ms"), now_ms)
-    if waits:
+    if waits and isinstance(delivery.get("driver"), Mapping):
+        # one of Shipday's drivers took it, and the check says who. One delivered with no driver named there
+        # was brought by somebody of the restaurant's own and marked afterwards: nobody of Shipday's took it
         leave(min(_when(delivery.get("picked_up_ms"), now_ms), at))
     if due():
         note(at)
@@ -189,6 +196,7 @@ __all__ = [
     "OUT",
     "READY_FIELD",
     "RECENT_MS",
+    "SENT_FIELD",
     "can_leave",
     "ops_following",
     "own_word",

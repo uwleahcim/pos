@@ -9,12 +9,13 @@ const wholeLocation = Size(1100, 5600);
 
 /// Brings a row of Location settings (by its key) up onto the screen. The screen is a list that builds only
 /// what is near the screen, so a row far down it is neither found nor tapped until the list is scrolled to
-/// it: every row added near the top pushes the ones below a little further out.
+/// it: every row added near the top pushes the ones below a little further out. On a small phone with large
+/// type the list is well over ten thousand pixels long, so it is scrolled for as long as it takes.
 Future<void> bringUp(WidgetTester tester, String key) async {
   final row = find.byKey(ValueKey(key));
   if (row.evaluate().isEmpty) {
     final list = find.descendant(of: find.byType(LocationSettingsScreen), matching: find.byType(Scrollable)).first;
-    await tester.scrollUntilVisible(row, 200, scrollable: list);
+    await tester.scrollUntilVisible(row, 200, scrollable: list, maxScrolls: 200);
   }
   await tester.ensureVisible(row);
   await tester.pumpAndSettle();

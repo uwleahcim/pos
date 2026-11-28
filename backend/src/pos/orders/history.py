@@ -55,7 +55,10 @@ Each step is a dict:
   for it). Where Shipday moved the check, the `stage` and `closed` steps say so, by "Shipday";
 - `shipday_ready` (Shipday was told the delivery is ready for pickup, pos.shipday.ready): `auto` (the hub
   told it by itself because the check was marked Ready; a person tapped it on the Shipday screen otherwise,
-  and is the step's `by`) and `told_ms` (when Shipday answered that it is).
+  and is the step's `by`) and `told_ms` (when Shipday answered that it is);
+- `shipday_sent` (the check, taken at the POS, was sent to Shipday as a delivery, pos.shipday.send):
+  `number` (what it was sent under), `sent_ms`, and `found` (the hub read it off Shipday's list and does not
+  know who sent it; whoever tapped Send to Shipday is the step's `by` otherwise).
 """
 
 from __future__ import annotations
@@ -65,6 +68,7 @@ from typing import Any
 
 from ..shipday.follow import FIELD as SHIPDAY
 from ..shipday.follow import READY_FIELD as SHIPDAY_READY
+from ..shipday.follow import SENT_FIELD as SHIPDAY_SENT
 from ..sync.oplog import LINE_FIELDS, Line, Op, OrderState, apply, is_delivery
 from .adjustments import PricingRules
 from .bag import FIELD as BAG
@@ -269,6 +273,14 @@ def history(
                 elif name == SHIPDAY_READY:
                     if isinstance(now, Mapping):
                         step("shipday_ready", auto=now.get("auto") is True, told_ms=now.get("at_ms"))
+                elif name == SHIPDAY_SENT:
+                    if isinstance(now, Mapping):
+                        step(
+                            "shipday_sent",
+                            number=str(now.get("number") or ""),
+                            sent_ms=now.get("at_ms"),
+                            found=now.get("found") is True,
+                        )
 
         elif kind == "add_line":
             added = state.lines.get(data.get("line_id"))

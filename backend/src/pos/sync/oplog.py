@@ -135,6 +135,11 @@ ORDER_FIELDS = frozenset(
         # marked Ready (a person tapped it on the Shipday screen otherwise), {id, at_ms, auto}. Only the hub
         # writes it.
         "shipday_ready",
+        # That a delivery taken at the POS was sent to Shipday (pos.shipday.send): Shipday's own id for the
+        # delivery it made of it (null where its answer named none), the number it was sent under, when, and
+        # `found` where the hub read it off Shipday's list and nobody at this hub tapped it, {id, number,
+        # at_ms, found}. Only the hub writes it.
+        "shipday_sent",
     }
 )
 ALLERGY_NOTE_MAX = 80
