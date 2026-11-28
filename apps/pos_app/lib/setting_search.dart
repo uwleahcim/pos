@@ -202,9 +202,9 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   const SettingEntry('course-add', 'Add course', under: 'coursing-enabled', also: 'new course'),
   const SettingEntry(
     'seats-enabled',
-    'Seat numbers',
-    about: 'Whether a dish is rung in for a seat, or for the whole table',
-    also: 'seats guest position',
+    'Guests and seats',
+    about: 'Whether opening a table asks how many guests, and a dish is rung in for a seat',
+    also: 'seat numbers number of guests guest count party size position covers',
   ),
 
   // to-go orders and deliveries

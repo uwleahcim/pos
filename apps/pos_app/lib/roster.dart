@@ -89,10 +89,13 @@ class ServerLoad {
   final int tables;
   final int guests;
 
-  /// "No tables", "1 table · 4 guests", "3 tables · 11 guests".
-  String get inWords => tables == 0
-      ? 'No tables'
-      : '$tables ${tables == 1 ? 'table' : 'tables'} · $guests ${guests == 1 ? 'guest' : 'guests'}';
+  /// "No tables", "1 table · 4 guests", "3 tables · 11 guests"; the tables alone ("3 tables") when none of
+  /// their checks counts its guests, as where the location turned **Guests and seats** off.
+  String get inWords {
+    if (tables == 0) return 'No tables';
+    final words = '$tables ${tables == 1 ? 'table' : 'tables'}';
+    return guests == 0 ? words : '$words · $guests ${guests == 1 ? 'guest' : 'guests'}';
+  }
 }
 
 /// [servers] with the people in tonight's [turn] first, in the order they take their tables, and the others

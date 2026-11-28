@@ -137,6 +137,10 @@ strip, or going to the list of checks, calls it off: the party is still waiting.
 - **A table that is seated** asks whether the party joins it: "Does Chen, party of 4 join the table? Its
   check then counts 8 guests." **Join A7** adds their guests to that table's check; no second check is
   opened. For a table of their own, tap a free one.
+- Where the location turned **Guests and seats** off (`location-settings.md`, "Guests and seats") the
+  check counts no guests, so neither question speaks of them: a free table tapped is the party's at once
+  (a host or a manager is asked whose table it is), and a seated one asks only "Does Chen join the
+  table?". The list keeps the party's size as it was told.
 
 The party goes off the list, and the list keeps the table, who seated them and how long they waited.
 

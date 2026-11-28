@@ -340,8 +340,8 @@ void main() {
     ) async {
       await pumpLocation(tester);
       expect(onScreen(key('seats-enabled')), isFalse, reason: 'far down the list on a phone');
-      await search(tester, 'seat');
-      expect(listed(tester).first, 'Seat numbers');
+      await search(tester, 'seats');
+      expect(listed(tester).first, 'Guests and seats');
       expect(tester.widget<ListTile>(found('seats-enabled')).trailing, isNull, reason: 'it opens nothing');
       await tester.tap(found('seats-enabled'));
       await tester.pump();
@@ -361,7 +361,7 @@ void main() {
       // the switch is the switch: one tap and it waits for Save, as ever
       await tester.tap(key('seats-enabled'));
       await tester.pumpAndSettle();
-      expect(saveWaiting(tester), 'Not saved: seats');
+      expect(saveWaiting(tester), 'Not saved: guests');
     });
 
     testWidgets('a setting that is under another: found where it stands, or at its row while it is not shown', (
@@ -513,9 +513,9 @@ void main() {
       await pick(tester, 'seats-enabled');
       await tester.tap(key('seats-enabled'));
       await tester.pumpAndSettle();
-      expect(saveWaiting(tester), 'Not saved: seats');
+      expect(saveWaiting(tester), 'Not saved: guests');
       await search(tester, 'time clock');
-      expect(saveWaiting(tester), 'Not saved: seats', reason: 'the bar stays under the results');
+      expect(saveWaiting(tester), 'Not saved: guests', reason: 'the bar stays under the results');
       // Back closes the search; Back again asks before the change is lost
       await tester.pageBack();
       await tester.pumpAndSettle();

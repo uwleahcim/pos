@@ -1421,8 +1421,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
   }
 
-  /// Whether a table has seats here, as the hub has it now or as last read; with nothing read yet it has,
-  /// as every table had before a location could say.
+  /// Whether a table's guests are counted and it has seats here (the location's **Guests and seats**), as
+  /// the hub has it now or as last read; with nothing read yet it is on, as it was for every table before a
+  /// location could say.
   Future<bool> _seatsNow() async {
     try {
       return await widget.api.seats();
@@ -1497,27 +1498,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
         final go = await _bookedOk(plan, to, go: 'Seat ${party.name} here', but: party is Booking ? party.id : null);
         if (go != true || !mounted) return; // still seating: another table can be tapped
       }
-      final roster = await _rosterNow();
-      if (!mounted) return;
-      final assigns = roster.assigns(staff?.staffId);
-      final asked = await showDialog<Seating>(
-        context: context,
-        builder: (_) => _GuestsDialog(
-          table: to,
-          plan: plan,
-          servers: assigns ? roster.servers : const [],
-          me: roster.byId(staff?.staffId),
-          onSayTurn: _sayTurn(roster),
-          title: 'Seat ${party.name} at ${to.label}',
-          guests: party.size,
-        ),
-      );
+      final asked = await _askSeating(plan, to, title: 'Seat ${party.name} at ${to.label}', guests: party.size);
       if (asked == null || !mounted) return; // still seating: another table can be tapped
       final orderId = widget.outbox.newId();
       setState(() => _seatingParty = null);
       unawaited(_partySeated(party, to, orderId));
       await _create(
-        {'table': to.id, 'guests': asked.guests, 'order_type': 'dine_in'},
+        {'table': to.id, 'guests': ?asked.guests, 'order_type': 'dine_in'},
         for_: asked.server,
         label: to.label,
         orderId: orderId,
@@ -1525,14 +1512,19 @@ class _OrdersScreenState extends State<OrdersScreen> {
       return;
     }
     final first = there.first;
+    // Where the location counts no guests the check counts none, and the question says nothing of them.
+    final counted = await _seatsNow();
+    if (!mounted) return;
     final guests = (first.guests ?? 0) + party.size;
     final join = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('${to.label} is seated'),
         content: Text(
-          'Does ${party.label} join the table? Its check then counts ${guestWords(guests)}. '
-          'For a table of their own, tap a free one.',
+          counted
+              ? 'Does ${party.label} join the table? Its check then counts ${guestWords(guests)}. '
+                    'For a table of their own, tap a free one.'
+              : 'Does ${party.name} join the table? For a table of their own, tap a free one.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
@@ -1545,12 +1537,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
       ),
     );
     if (join != true || !mounted) return; // still seating: another table can be tapped
-    await widget.outbox.add(first.orderId, 'set_field', {
-      'guests': guests,
-      if (staff != null) 'by': staff.name,
-      if (staff != null) 'by_id': staff.staffId,
-    });
-    if (!mounted) return;
+    if (counted) {
+      await widget.outbox.add(first.orderId, 'set_field', {
+        'guests': guests,
+        if (staff != null) 'by': staff.name,
+        if (staff != null) 'by_id': staff.staffId,
+      });
+      if (!mounted) return;
+    }
     setState(() => _seatingParty = null);
     _floorKey.currentState?.refresh();
     await _partySeated(party, to, first.orderId, done: '${party.name} joined ${to.label}');
@@ -1636,20 +1630,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     if (there.isEmpty) {
       final go = await _bookedOk(plan, to, go: 'Seat ${tab.tabLabel} here');
       if (go != true || !mounted) return; // still seating: another table can be tapped
-      final roster = await _rosterNow();
-      if (!mounted) return;
-      final assigns = roster.assigns(staff?.staffId);
-      final asked = await showDialog<Seating>(
-        context: context,
-        builder: (_) => _GuestsDialog(
-          table: to,
-          plan: plan,
-          servers: assigns ? roster.servers : const [],
-          me: roster.byId(staff?.staffId),
-          onSayTurn: _sayTurn(roster),
-          title: 'Seat ${tab.tabLabel} at ${to.label}',
-        ),
-      );
+      final asked = await _askSeating(plan, to, title: 'Seat ${tab.tabLabel} at ${to.label}');
       if (asked == null || !mounted) return; // still seating: another table can be tapped
       final server = asked.server;
       queue = [
@@ -1660,7 +1641,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               'set_field',
               {
                 'table': to.id,
-                'guests': asked.guests,
+                'guests': ?asked.guests,
                 if (server != null) ...{
                   'server': server.name,
                   'server_id': server.staffId,
@@ -1764,7 +1745,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   ListTile(
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     leading: CircleAvatar(child: Text(table.label)),
-                    title: Text('${table.label} · ${c.guests ?? '?'} guests · ${c.server ?? ''}'),
+                    // a check that counts no guests says none
+                    title: Text(
+                      [table.label, if (c.guests case final guests?) guestWords(guests), ?c.server].join(' · '),
+                    ),
                     subtitle: Text('${c.items} items · ${c.total ?? ''}'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).pop(c.orderId),
@@ -1794,25 +1778,38 @@ class _OrdersScreenState extends State<OrdersScreen> {
       }
     }
     // A server takes a table by opening it. A host or manager says whose it is as they seat the party.
-    final roster = await _rosterNow();
-    if (!mounted) return;
+    final seating = await _askSeating(plan, table);
+    if (seating == null || !mounted) return;
+    await _create(
+      {'table': table.id, 'guests': ?seating.guests, 'order_type': 'dine_in'},
+      for_: seating.server,
+      label: table.label,
+    );
+  }
+
+  /// What a party sitting down at the free [table] is asked: how many guests, and for a host or manager
+  /// whose table it is. Where the location turned **Guests and seats** off (docs/location-settings.md) nobody
+  /// is asked how many: a host or manager says only whose table it is, and for anyone else there is nothing
+  /// to ask, so the table is theirs at once and its check counts no guests. Null when whoever was asked
+  /// thought better of it. [guests] is the party's size when it is known already (a party off the waitlist).
+  Future<Seating?> _askSeating(FloorPlan plan, TableSpot table, {String? title, int? guests}) async {
+    final (roster, counted) = await (_rosterNow(), _seatsNow()).wait;
+    if (!mounted) return null;
     final me = widget.session.staff;
-    final assigns = roster.assigns(me?.staffId);
-    final seating = await showDialog<Seating>(
+    final servers = roster.assigns(me?.staffId) ? roster.servers : const <StaffMember>[];
+    if (!counted && servers.isEmpty) return const Seating(null);
+    return showDialog<Seating>(
       context: context,
       builder: (_) => _GuestsDialog(
         table: table,
         plan: plan,
-        servers: assigns ? roster.servers : const [],
+        servers: servers,
         me: roster.byId(me?.staffId),
         onSayTurn: _sayTurn(roster),
+        title: title,
+        guests: guests,
+        counted: counted,
       ),
-    );
-    if (seating == null || !mounted) return;
-    await _create(
-      {'table': table.id, 'guests': seating.guests, 'order_type': 'dine_in'},
-      for_: seating.server,
-      label: table.label,
     );
   }
 
@@ -3122,7 +3119,8 @@ class _BookForCaller {
 }
 
 /// Seats a party: how many guests and, for a host or manager, whose table it is. A server sees only the
-/// guests: the table is theirs by opening it.
+/// guests: the table is theirs by opening it. Where the location counts no guests ([counted] off) it asks
+/// only whose table it is, and is not shown to somebody who has nothing to pick.
 class _GuestsDialog extends StatefulWidget {
   const _GuestsDialog({
     required this.table,
@@ -3132,9 +3130,13 @@ class _GuestsDialog extends StatefulWidget {
     this.title,
     this.guests,
     this.onSayTurn,
+    this.counted = true,
   });
   final TableSpot table;
   final FloorPlan plan;
+
+  /// Whether the party is asked how many it is: the location's **Guests and seats** switch.
+  final bool counted;
 
   /// How whoever seats the party says who is in tonight's turn for a table; null for somebody who gives no
   /// tables out. The turn itself comes with the [plan].
@@ -3189,51 +3191,54 @@ class _GuestsDialogState extends State<_GuestsDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: scheme.outlineVariant),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    onPressed: _guests > 1 ? () => setState(() => _guests--) : null,
-                    icon: const Icon(Icons.remove),
-                  ),
-                  Flexible(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Text(
-                        '$_guests guests',
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.fade,
-                        style: theme.textTheme.titleLarge?.copyWith(fontFeatures: PosTheme.tabular),
+            if (widget.counted) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: scheme.outlineVariant),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      onPressed: _guests > 1 ? () => setState(() => _guests--) : null,
+                      icon: const Icon(Icons.remove),
+                    ),
+                    Flexible(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text(
+                          '$_guests guests',
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.fade,
+                          style: theme.textTheme.titleLarge?.copyWith(fontFeatures: PosTheme.tabular),
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(onPressed: () => setState(() => _guests++), icon: const Icon(Icons.add)),
+                    IconButton(onPressed: () => setState(() => _guests++), icon: const Icon(Icons.add)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final preset in const [1, 2, 4, 6, 8])
+                    ActionChip(
+                      label: Text('$preset'),
+                      visualDensity: VisualDensity.compact,
+                      backgroundColor: _guests == preset ? scheme.primaryContainer : null,
+                      onPressed: () => setState(() => _guests = preset),
+                    ),
                 ],
               ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final preset in const [1, 2, 4, 6, 8])
-                  ActionChip(
-                    label: Text('$preset'),
-                    visualDensity: VisualDensity.compact,
-                    backgroundColor: _guests == preset ? scheme.primaryContainer : null,
-                    onPressed: () => setState(() => _guests = preset),
-                  ),
-              ],
-            ),
+            ],
             if (widget.servers.isNotEmpty) ...[
-              SizedBox(height: sayTurn == null ? 16 : 8),
+              // under the guests; the first thing asked where the location counts none
+              if (widget.counted) SizedBox(height: sayTurn == null ? 16 : 8),
               Row(
                 children: [
                   Expanded(
@@ -3270,7 +3275,9 @@ class _GuestsDialogState extends State<_GuestsDialog> {
           // a host has to say whose table it is before the party is sat
           onPressed: widget.servers.isNotEmpty && _server == null
               ? null
-              : () => Navigator.of(context).pop(Seating(_guests, widget.servers.isEmpty ? null : _server)),
+              : () =>
+                    Navigator.of(context)
+                        .pop(Seating(widget.counted ? _guests : null, widget.servers.isEmpty ? null : _server)),
           child: const Text('Seat'),
         ),
       ],

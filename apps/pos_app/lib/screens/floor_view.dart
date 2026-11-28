@@ -1726,6 +1726,12 @@ class _TableWords extends StatelessWidget {
       lesser: letters > 5 ? guest(letters - 2) : null,
     );
 
+    // "4p " in front of the table's minutes; nothing for a check that counts no guests
+    final party = switch (check?.guests) {
+      final count? => '${count}p ',
+      null => '',
+    };
+
     // Everything the table could say under its name, from the top down.
     final parts = <_Part>[
       // whose table it is: the server who opened it, or the one it was given to
@@ -1748,17 +1754,17 @@ class _TableWords extends StatelessWidget {
       // tag. It stands in the middle of the table, where a round table and one turned on its corner are
       // widest.
       if (check != null && guests.isNotEmpty) guest(_GuestMark.most),
-      // how many, and the minutes since the table was sat: the one word here that follows the clock
+      // how many, and the minutes since the table was sat: the one word here that follows the clock. A
+      // check that counts no guests (the location turned **Guests and seats** off) says the minutes alone.
       if (check != null)
         _Part(
           1,
           word * 1.3,
-          _wide('${check.guests ?? '?'}p 88m$more', word),
+          _wide('${party}88m$more', word),
           _Ticking<int>(
             clock: clock,
             read: check.minutesOpen,
-            builder: (context, minutes) =>
-                Text('${check.guests ?? '?'}p ${minutes}m$more', style: words(FontWeight.w700)),
+            builder: (context, minutes) => Text('$party${minutes}m$more', style: words(FontWeight.w700)),
           ),
           lesser: _Part(
             1,
@@ -1767,11 +1773,8 @@ class _TableWords extends StatelessWidget {
             _Ticking<int>(
               clock: clock,
               read: check.minutesOpen,
-              builder: (context, minutes) => Text(
-                '${minutes}m',
-                semanticsLabel: '${check.guests ?? '?'}p ${minutes}m$more',
-                style: words(FontWeight.w700),
-              ),
+              builder: (context, minutes) =>
+                  Text('${minutes}m', semanticsLabel: '$party${minutes}m$more', style: words(FontWeight.w700)),
             ),
           ),
         ),
