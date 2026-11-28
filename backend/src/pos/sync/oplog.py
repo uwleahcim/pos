@@ -132,7 +132,7 @@ ORDER_FIELDS = frozenset(
         "shipday",
         # That Shipday was told a delivery is ready for pickup (pos.shipday.ready): Shipday's own id for it,
         # when Shipday answered that it is, and whether the hub told it by itself because the check was
-        # marked Ready (a person tapped it on the Shipday screen otherwise), {id, at_ms, auto}. Only the hub
+        # marked Ready (a person tapped it on the Deliveries screen otherwise), {id, at_ms, auto}. Only the hub
         # writes it.
         "shipday_ready",
         # That a delivery taken at the POS was sent to Shipday (pos.shipday.send): Shipday's own id for the

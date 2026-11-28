@@ -53,12 +53,12 @@ void main() {
 
       expect(history(auto: true), ['Told Shipday it is ready for pickup', 'By itself, as the check was marked Ready']);
       expect(history(auto: false, by: 'Amy'), ['Told Shipday it is ready for pickup']);
-      // who did it: the hub for Shipday, said once; or whoever tapped Ready for pickup on the Shipday screen
+      // who did it: the hub for Shipday, said once; or whoever tapped Ready for pickup on the delivery's card
       expect(whoLine(HistoryStep.fromJson(step('shipday_ready', 0, by: 'Shipday', device: 'shipday'))), 'Shipday');
       expect(whoLine(HistoryStep.fromJson(step('shipday_ready', 0, by: 'Amy', device: 'shipday'))), 'Amy · shipday');
     });
 
-    testWidgets('the Shipday screen says that Ready on the POS tells Shipday, where the hub does', (tester) async {
+    testWidgets('the Deliveries screen says that Ready on the POS tells Shipday, where the hub does', (tester) async {
       await pumpShipday(tester, size: const Size(390, 2600), staffId: 's3');
       expect(textOf(tester, 'shipday-foot'), contains(itself));
       expect(textOf(tester, 'shipday-foot'), isNot(contains(byHand)));
@@ -83,7 +83,7 @@ void main() {
       await pumpShipday(tester, size: const Size(320, 640), textScale: 1.6, staffId: 's3');
       await tester.dragUntilVisible(
         find.byKey(const ValueKey('shipday-foot')),
-        find.byKey(const ValueKey('shipday-list')),
+        find.byKey(const ValueKey('deliveries-list')),
         const Offset(0, -300),
       );
       expect(textOf(tester, 'shipday-foot'), contains(itself));
@@ -100,8 +100,8 @@ void main() {
       expect(find.text('Ready tells Shipday'), findsOneWidget);
       expect(
         find.text(
-          "A delivery's check marked Ready tells Shipday it is ready for pickup, once. The button on the Shipday "
-          'screen stays for the odd one',
+          "A delivery's check marked Ready tells Shipday it is ready for pickup, once. The button on the "
+          "delivery's card under Deliveries stays for the odd one",
         ),
         findsOneWidget,
       );
@@ -120,7 +120,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tells(tester), isFalse);
       expect(
-        find.text('Shipday is told a delivery is ready only by Ready for pickup on the Shipday screen'),
+        find.text('Shipday is told a delivery is ready only by Ready for pickup on its card under Deliveries'),
         findsOneWidget,
       );
       expect(t.hub.shipdayTells, isTrue);

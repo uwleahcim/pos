@@ -810,14 +810,16 @@ const hubKeyInfo = <String, HubKeyInfo>{
     title: 'Shipday (deliveries)',
     short: 'Shipday',
     about:
-        'The hub reads your deliveries and your drivers in Shipday with it, and the Shipday screen shows them '
-        'beside the checks they are on the POS. From that screen whoever is signed in gives a delivery to a '
-        'driver, takes it back, or marks it as it goes (picked up, delivered), each with a tap that says so. '
-        'Nothing else is changed in Shipday.',
-    without: 'Without it the hub asks Shipday for nothing, and there is no Shipday screen.',
+        'The hub reads your deliveries and your drivers in Shipday with it, and the Deliveries screen shows '
+        "them together with the POS's own. From that screen whoever is signed in gives a delivery to a driver, "
+        'takes it back, marks it as it goes (picked up, delivered) or sends one taken at the POS to Shipday, '
+        'each with a tap that says so. The switches for what the hub does by itself are under Location.',
+    without: "Without it the hub asks Shipday for nothing, and Deliveries shows the POS's own alone.",
     where:
         "In Shipday's Dispatch Dashboard (dispatch.shipday.com), under My Account: the API key. Copy it "
         'whole.',
-    removing: 'The hub stops asking Shipday, and the Shipday screen goes away. Nothing changes in Shipday.',
+    removing:
+        "The hub stops asking Shipday, and Deliveries shows the POS's own alone again. Nothing changes in "
+        'Shipday.',
   ),
 };

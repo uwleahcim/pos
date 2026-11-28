@@ -269,7 +269,7 @@ def test_a_terminal_that_reads_the_picture_keeps_the_hub_asking_and_a_screen_tha
     assert h.board.pause() == 300.0, "nobody has asked this hub about Shipday: it asks every five minutes"
     assert h.c.get("/shipday").status_code == 200  # the home screen, for the words on its button
     assert h.board.pause() == 60.0
-    h.c.get("/shipday", params={"looking": "true"})  # the Shipday screen
+    h.c.get("/shipday", params={"looking": "true"})  # the Deliveries screen
     assert h.board.pause() == 20.0
     h.now += 2 * 60_000
     assert h.board.pause() == 60.0
@@ -1313,7 +1313,7 @@ def test_nothing_is_told_by_itself_of_a_delivery_that_left_or_has_no_ready_check
     bagged(h)
     heard(h, raj("PICKED_UP", picked_up=h.now + 20_000))
     assert stands(h) == ("open", "out", "Tom Reyes") and h.shipday.changes() == []
-    # a delivery Shipday lists that is on no check here: the button on the Shipday screen is for that one
+    # a delivery Shipday lists that is on no check here: the button on the Deliveries screen is for that one
     h = Hub(key=True)
     heard(h, order(7003, "S-90", state="STARTED", driver=TOM))
     assert h.shipday.changes() == [] and h.shown()["orders"][0]["can_ready"] is True
@@ -1376,7 +1376,7 @@ def test_shipday_not_answering_is_tried_again_a_few_times_and_a_refusal_is_not_r
         for _ in range(6):
             heard(h, raj("STARTED"))
         assert len(h.shipday.changes()) == 3, "three tries, and no more while it stands as it does"
-        assert h.shown()["orders"][0]["can_ready"] is True, "the button on the Shipday screen is still there"
+        assert h.shown()["orders"][0]["can_ready"] is True, "the button on the Deliveries screen is still there"
     assert (
         "shipday: order 7001 not said ready for pickup (slow), by the hub itself as its check is ready" in caplog.text
     )
@@ -1534,7 +1534,7 @@ def test_the_screens_are_told_when_the_hub_told_shipday_by_itself():
     h.c.app.state.feed.changed = told.append
     h.c.app.state.feed.poke = lambda: poked.append(1)
     heard(h, raj("STARTED"))
-    assert told == ["shipday"], "the Shipday screens read the picture again"
+    assert told == ["shipday"], "the Deliveries screens read the picture again"
     assert poked == [1], "and the check's own screens hear that it was written on"
     heard(h, raj("STARTED"))
     assert (told, poked) == (["shipday"], [1]), "and not when nothing was told"
@@ -1944,7 +1944,7 @@ def test_the_screens_are_told_when_a_delivery_was_sent():
     h.c.app.state.feed.changed = told.append
     h.c.app.state.feed.poke = lambda: poked.append(1)
     send(h)
-    assert told == ["shipday"], "the Shipday screens read the picture again"
+    assert told == ["shipday"], "the Deliveries screens read the picture again"
     assert poked == [1], "and the check's own screens hear that it was written on"
 
 

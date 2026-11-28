@@ -1113,16 +1113,16 @@ there, with the driver's name as Shipday has it ("Tom Reyes (Shipday)"), and is 
 marked delivered, unless money is still due. The POS sends no "on its way" text for it: Shipday tells the
 customer. All of it, and the switch that turns it off, is in `shipday.md`, "Shipday moves the check".
 
-**A delivery taken at the POS gets to Shipday's drivers by a tap.** The Shipday screen lists the phone and
-counter deliveries that Shipday does not have, each with **Send to Shipday**; one that was sent is a
-delivery in Shipday like the website's, and goes Out and is closed the same way. One the POS's own driver
-takes is simply not sent (`shipday.md`, "Sending a POS delivery to Shipday").
+**A delivery taken at the POS gets to Shipday's drivers by a tap.** On the Deliveries screen, a phone or
+counter delivery that Shipday does not have says "Not in Shipday" and has **Send to Shipday**; one that was
+sent is a delivery in Shipday like the website's, and goes Out and is closed the same way. One the POS's own
+driver takes is simply not sent (`shipday.md`, "Sending a POS delivery to Shipday").
 
 ### The Deliveries screen
 
 Orders screen › **Deliveries**: a button in the row at the top of a tablet or a Mac, a tile under **More** on
-every screen (`home-screen.md`). It has two lists,
-one under the other on a phone and side by side on a tablet:
+every screen (`home-screen.md`). It has two lists, one under the other on a phone and side by side on a
+tablet (and more where the hub has a key for Shipday: [One screen with Shipday](#one-screen-with-shipday)):
 
 - **Waiting**: the deliveries that have not left, the packed ones first and then by the time promised.
   Each says its number and name, **READY** or "cooking", where it goes, the note for the driver, when it
@@ -1139,15 +1139,49 @@ one under the other on a phone and side by side on a tablet:
 
 A driver who is signed in finds their own bags first, under **You**. The arrow on a card opens the order.
 
-A bag that Shipday sent out stands under its driver's name with "(Shipday)" behind it, and has the same two
-buttons. A card says in colour what Shipday said of it where the check did not move with it: "Shipday:
-delivered 18:55" on one that stays open for its money (take the money, then Delivered), "Shipday: failed
-19:02" on one that was not delivered (Came back, or void the check), and under Waiting "Shipday: picked up
-18:40" on one that left though the kitchen never had its check (`shipday.md`).
-
 The screen follows the hub: what another screen does shows here within a moment. With no hub answering it
 keeps its last picture and says it may be behind; what is tapped is kept and sent when the hub is back,
 like any change to a check.
+
+### One screen with Shipday
+
+Where the restaurant dispatches in Shipday and the hub has its key, **the same screen has Shipday's
+deliveries and drivers on it** (the owner, 2026-11-28: "shipday and deliveries should be combined instead of
+two different screens"). The button is then there also where nobody of the restaurant's own staff delivers,
+and says how things stand in Shipday ("2 need a driver").
+
+**Every delivery is there once.** A delivery is a check on the POS, a delivery in Shipday, or both, and
+where it is both it is one card: the check's own, with a line that says how it stands in Shipday ("Shipday:
+Tom Reyes · picked up 18:20 · there about 18:38") and the buttons that change it there. A check Shipday does
+not have says "Not in Shipday", with **Send to Shipday** where it can be sent. A delivery Shipday has that
+is on no open check here has a card of Shipday's own. All of it is in `shipday.md`, "What you see"; in
+short:
+
+- **Shipday drivers on shift** stand at the top, with how many deliveries each has.
+- **Waiting** is what nobody has taken: the checks that have not left, and what Shipday has that needs a
+  driver. Tapping the bags and **Out with…** hands them to the restaurant's own staff as before; **Give to
+  a driver** on a card hands that one to a Shipday driver.
+- **With a Shipday driver** is what one of Shipday's drivers was given and has not picked up.
+- **Out** has the restaurant's own staff and Shipday's drivers, each with their bags. Shipday's stand with
+  "(Shipday)" behind their names. A bag stands under a Shipday driver from the moment Shipday says it was
+  picked up, and the hub takes its check Out by itself (`shipday.md`, "Shipday moves the check").
+- **Finished in Shipday today** is folded shut at the foot.
+
+**Delivered** on a check that is a delivery in Shipday closes the check and ends the delivery in Shipday as
+delivered. It asks first, since Shipday cannot be told otherwise from the POS afterwards. Money still due
+is asked for as ever, and whoever backs out of that has changed nothing in either. That is the one tap for a
+bag somebody brought without Shipday's app. **Came back** stays the POS's alone, and is on a bag only once
+the POS itself has it as Out.
+
+A card says in colour what Shipday said of a delivery that has left Shipday's list where the check did not
+move with it: "Shipday: delivered 18:55" on one that stays open for its money (take the money, then
+Delivered), "Shipday: failed 19:02" on one that was not delivered (Came back, or void the check), and under
+Waiting "Shipday: picked up 18:40" on one that left though the kitchen never had its check.
+
+When Shipday does not answer the hub, a red line says why and the cards keep what Shipday last said; the
+POS's own half goes on as ever. With no key for Shipday the screen is the one described above and says
+nothing of Shipday. **Runs** is the restaurant's own drivers' day: what Shipday's drivers carried is not in
+it.
 
 ### Runs
 
@@ -1587,11 +1621,15 @@ Drivers:
 - History: a delivery's `stage` step to `out` carries `driver`; a `driver` step (`was`, `now`) when the
   driver changes while it stays out.
 - App: `lib/deliveries.dart` (`deliveriesOf`, `Waiting`, `outFields`, `backFields`),
-  `lib/screens/deliveries_screen.dart`, `lib/screens/driver_picker.dart`, `lib/screens/hand_over.dart`
+  `lib/delivery_board.dart` (`deliveryBoardOf`: the POS's deliveries and Shipday's put together, every
+  delivery once), `lib/screens/deliveries_screen.dart`, `lib/screens/driver_picker.dart`,
+  `lib/screens/hand_over.dart`
   (`setToGoStage`, the step shared by the list of checks and the Deliveries screen), `Roster.drivers`,
   `Order.isOut`, and `Powers.handed`, `knows` and `offered` for a hub older than drivers. The Deliveries
   screen is worked out from `GET /orders?status=open`; there is no endpoint of its own.
-- Tests: `backend/tests/orders/test_drivers.py`, `apps/pos_app/test/drivers_test.dart`.
+- Tests: `backend/tests/orders/test_drivers.py`, `apps/pos_app/test/drivers_test.dart`,
+  `apps/pos_app/test/delivery_board_test.dart` and `apps/pos_app/test/deliveries_shipday_test.dart` (the one
+  screen with Shipday).
 
 Runs:
 

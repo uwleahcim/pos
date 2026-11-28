@@ -19,7 +19,7 @@
   the restaurant's choice, `pos/shipday/follow.py`). Off, the hub still reads Shipday and shows it, and
   every check is moved by hand as before. And whether a delivery's check marked Ready on the POS tells
   Shipday it is ready for pickup (`tells_ready`, on to start: the restaurant's choice too,
-  `pos/shipday/ready.py`). Off, Shipday is told only by the button on the Shipday screen. Neither means
+  `pos/shipday/ready.py`). Off, Shipday is told only by the button on the Deliveries screen. Neither means
   anything on a hub without a key for Shipday. And what Shipday is told of the restaurant with a delivery
   the POS sends it (`pos/shipday/send.py`): `pickup_name` and `pickup_address`, one line each, empty to
   start, when the hub's own name for the restaurant and the delivery fee's address stand in.

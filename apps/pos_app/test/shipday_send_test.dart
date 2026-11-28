@@ -8,17 +8,18 @@ import 'package:pos_app/takeout.dart' show clockTime;
 
 import 'check_history_test.dart' show step;
 import 'coursing_test.dart' show pumpLocation;
+import 'drivers_test.dart' show bag;
 import 'hub.dart';
 import 'location_rows.dart';
-import 'shipday_test.dart' show at, evening, pumpShipday, tapKey, textOf;
+import 'shipday_test.dart' show at, evening, pumpShipday, richOf, tapKey, textOf;
 
 /// A delivery taken at the POS, sent to Shipday (docs/shipday.md, "Sending a POS delivery to Shipday"; the
-/// owner, 2026-11-28: "By a tap on the delivery"): the Shipday screen lists the POS's own deliveries that
-/// are not in Shipday, each with Send to Shipday, which asks first and says what Shipday is sent. Nothing
-/// goes by itself. The hub does the sending (backend/tests/shipday/test_api.py, test_send.py); these tests
-/// are about what the screens show and say: the list, the question, what came of it, the check's history,
-/// and the restaurant's name and address under Location. Every Shipday here is the test hub's own picture:
-/// nothing in these tests goes anywhere near Shipday.
+/// owner, 2026-11-28: "By a tap on the delivery"): on the Deliveries screen a check that is not in Shipday
+/// has Send to Shipday on its card, which asks first and says what Shipday is sent. Nothing goes by itself.
+/// The hub does the sending (backend/tests/shipday/test_api.py, test_send.py); these tests are about what
+/// the screens show and say: the card, the question, what came of it, the check's history, and the
+/// restaurant's name and address under Location. Every Shipday here is the test hub's own picture: nothing
+/// in these tests goes anywhere near Shipday.
 
 const tall = Size(390, 3200);
 
@@ -45,6 +46,36 @@ Map<String, dynamic> sending({List<Map<String, dynamic>>? unsent, Map<String, St
       ],
   'pickup': pickup ?? Hub.shipdayPickupUsual,
 };
+
+/// The checks [picture] lists as not in Shipday, as the POS has them: open deliveries, packed and waiting.
+List<Map<String, dynamic>> checksOf(Map<String, dynamic> picture) => [
+  for (final row in (picture['unsent'] as List).cast<Map<String, dynamic>>())
+    bag(
+      row['order_id'] as String,
+      row['order_no'] as int? ?? 0,
+      name: row['name'] as String,
+      address: row['address'] as String,
+      due: row['due'] as String,
+    ),
+];
+
+/// The Deliveries screen on a hub that answers [picture] and has the checks it lists as not in Shipday.
+Future<Terminal> pumpSending(
+  WidgetTester tester, {
+  Map<String, dynamic>? picture,
+  Size size = tall,
+  double textScale = 1,
+  String? staffId = 's3',
+  List<String>? opened,
+}) => pumpShipday(
+  tester,
+  picture: picture ?? sending(),
+  size: size,
+  textScale: textScale,
+  staffId: staffId,
+  opened: opened,
+  orders: checksOf(picture ?? sending()),
+);
 
 String said(WidgetTester tester) => textOf(tester, 'shipday-said-words');
 
@@ -176,29 +207,33 @@ void main() {
     });
   });
 
-  group('on the Shipday screen', () {
-    testWidgets('the deliveries that are not in Shipday stand first, each with Send to Shipday', (tester) async {
+  group('on the Deliveries screen', () {
+    testWidgets('a check that is not in Shipday says so on its card, with Send to Shipday', (tester) async {
       final opened = <String>[];
-      await pumpShipday(tester, picture: sending(), size: tall, staffId: 's3', opened: opened);
-      expect(find.text('On the POS, not in Shipday · 2'), findsOneWidget);
+      await pumpSending(tester, opened: opened);
+      // they wait with everything else nobody has: the two checks, and the one delivery Shipday has alone
+      expect(find.text('Waiting · 3'), findsOneWidget);
       expect(
-        find.text('Taken at the POS. Nothing goes to Shipday until somebody taps Send to Shipday.'),
+        find.text(
+          'Tap the bags your own staff take, then hand them over. Give to a driver hands one to a Shipday driver.',
+        ),
         findsOneWidget,
       );
-      // above the ones that need a driver: a delivery is sent before a driver can be given it
-      expect(tester.getTopLeft(key('shipday-unsent')).dy, lessThan(tester.getTopLeft(key('shipday-need')).dy));
-      expect(tester.getTopLeft(key('shipday-unsent')).dy, greaterThan(tester.getTopLeft(key('shipday-drivers')).dy));
-      final raj = key('shipday-unsent-o-14');
-      expect(find.descendant(of: raj, matching: find.text('Raj Patel')), findsOneWidget);
+      final raj = key('waiting-o-14');
+      expect(find.descendant(of: raj, matching: find.text('#14 Raj Patel')), findsOneWidget);
       expect(find.descendant(of: raj, matching: find.text('4 Oak Road, Winchester, MA 01890')), findsOneWidget);
-      expect(find.descendant(of: raj, matching: find.text('Not in Shipday')), findsOneWidget);
-      expect(textOf(tester, 'shipday-unsent-facts-o-14'), '781 555 0102 · collect \$42.75 · 3 dishes');
+      expect(find.descendant(of: raj, matching: find.textContaining('\$42.75 due')), findsOneWidget);
+      expect(find.descendant(of: raj, matching: key('shipday-not-o-14')), findsOneWidget);
+      expect(textOf(tester, 'shipday-not-o-14'), 'Not in Shipday');
       expect(find.descendant(of: key('shipday-send-o-14'), matching: find.text('Send to Shipday')), findsOneWidget);
       expect(key('shipday-send-o-15'), findsOneWidget);
+      // the POS's own first, then what only Shipday has
+      expect(tester.getTopLeft(raj).dy, lessThan(tester.getTopLeft(key('shipday-order-7001')).dy));
+      expect(tester.getTopLeft(raj).dy, greaterThan(tester.getTopLeft(key('shipday-drivers')).dy));
       expect(textOf(tester, 'shipday-foot'), contains('goes to Shipday only when somebody taps Send to Shipday'));
       expect(textOf(tester, 'shipday-foot'), contains('What changes on its check afterwards is not told to Shipday.'));
       // its check opens with a tap
-      await tapKey(tester, 'shipday-unsent-check-o-15');
+      await tapKey(tester, 'open-o-15');
       expect(opened, ['o-15']);
       expect(tester.takeException(), isNull);
       await stop(tester);
@@ -207,7 +242,7 @@ void main() {
     testWidgets('Send to Shipday asks first, says what Shipday is sent, and then the delivery needs a driver', (
       tester,
     ) async {
-      final t = await pumpShipday(tester, picture: sending(), size: tall, staffId: 's3');
+      final t = await pumpSending(tester);
       await tapKey(tester, 'shipday-send-o-14');
       expect(find.text('Send to Shipday?'), findsOneWidget);
       final asks = textOf(tester, 'shipday-send-words');
@@ -228,15 +263,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(t.hub.shipdayChanges, ['send o-14 s3']);
       expect(said(tester), 'Sent to Shipday as no. 14-K7QD. It needs a driver now.');
-      // it left the ones that are not in Shipday, and is one that needs a driver: on its check, by its number
-      expect(key('shipday-unsent-o-14'), findsNothing);
-      expect(find.text('On the POS, not in Shipday · 1'), findsOneWidget);
-      expect(find.text('Need a driver · 2'), findsOneWidget);
-      final made = key('shipday-order-7101');
-      expect(find.descendant(of: made, matching: find.text('Raj Patel')), findsOneWidget);
-      expect(find.descendant(of: made, matching: find.text('Check #14')), findsOneWidget);
+      // the same card, once: it is in Shipday now, under its number, and waits for a driver there
+      expect(find.text('Waiting · 3'), findsOneWidget);
+      expect(key('shipday-send-o-14'), findsNothing);
+      expect(key('shipday-not-o-14'), findsNothing);
+      expect(key('shipday-order-7101'), findsNothing, reason: 'no second card for the same delivery');
+      final made = key('waiting-o-14');
+      expect(richOf(tester, 'shipday-progress-7101'), startsWith('Shipday: No driver'));
       expect(find.descendant(of: made, matching: find.text('Shipday no. 14-K7QD · sent from the POS')), findsOneWidget);
-      expect(key('shipday-give-7101'), findsOneWidget, reason: 'like any delivery in Shipday from here on');
+      expect(
+        find.descendant(of: made, matching: key('shipday-give-7101')),
+        findsOneWidget,
+        reason: 'like any delivery in Shipday from here on',
+      );
 
       // one that is paid says so in the question
       await tester.pump(const Duration(seconds: 5));
@@ -245,7 +284,7 @@ void main() {
       await tester.tap(key('shipday-send-yes'));
       await tester.pumpAndSettle();
       expect(t.hub.shipdayChanges, ['send o-14 s3', 'send o-15 s3']);
-      expect(key('shipday-unsent'), findsNothing, reason: 'nothing is left to send: the heading goes');
+      expect(find.text('Send to Shipday'), findsNothing, reason: 'nothing is left to send');
       expect(tester.takeException(), isNull);
       await stop(tester);
     });
@@ -257,15 +296,16 @@ void main() {
           Hub.shipdayUnsent('o-19', 19, name: 'Walk-in', phone: '', why: 'no_phone'),
         ],
       );
-      await pumpShipday(tester, picture: lacking, size: tall, staffId: 's3');
+      await pumpSending(tester, picture: lacking);
       expect(key('shipday-send-o-14'), findsOneWidget);
       expect(key('shipday-send-o-19'), findsNothing);
       expect(
         textOf(tester, 'shipday-unsent-lacks-o-19'),
         "Shipday needs the customer's phone number with its area code. Add it on the check.",
       );
-      expect(key('shipday-unsent-check-o-19'), findsOneWidget, reason: 'the check is where it is put right');
+      expect(key('open-o-19'), findsOneWidget, reason: 'the check is where it is put right');
       expect(key('shipday-unsent-lacks-o-14'), findsNothing);
+      expect(key('shipday-pickup-lacks'), findsNothing);
 
       // the hub does not know the restaurant's name and address: said once, under the heading
       await tester.pumpWidget(const SizedBox());
@@ -276,13 +316,11 @@ void main() {
         ],
         pickup: {'name': 'China Sky', 'address': ''},
       );
-      await pumpShipday(tester, picture: nowhere, size: tall, staffId: 's3');
+      await pumpSending(tester, picture: nowhere);
       expect(
-        find.text(
-          "Shipday needs the restaurant's address before these can be sent. A manager types it under Location, "
-          'Shipday pickup.',
-        ),
-        findsOneWidget,
+        textOf(tester, 'shipday-pickup-lacks'),
+        "Shipday needs the restaurant's address before a delivery can be sent to it. A manager types it under "
+        'Location, Shipday pickup.',
       );
       expect(key('shipday-send-o-14'), findsNothing);
       expect(key('shipday-unsent-lacks-o-14'), findsNothing);
@@ -290,22 +328,17 @@ void main() {
       await stop(tester);
     });
 
-    testWidgets('nothing is offered with nobody signed in, and nothing is listed by a hub that does not send', (
-      tester,
-    ) async {
-      await pumpShipday(tester, picture: sending(), size: tall);
-      expect(key('shipday-unsent-o-14'), findsOneWidget);
+    testWidgets('nothing is offered with nobody signed in, nor by a hub that does not send', (tester) async {
+      await pumpSending(tester, staffId: null);
+      expect(key('waiting-o-14'), findsOneWidget);
+      expect(textOf(tester, 'shipday-not-o-14'), 'Not in Shipday');
       expect(key('shipday-send-o-14'), findsNothing);
-      expect(key('shipday-unsent-check-o-14'), findsOneWidget);
-      // a hub from before sending, and one that sends with nothing to send
-      for (final picture in [evening(), sending(unsent: [])]) {
-        await tester.pumpWidget(const SizedBox());
-        await pumpShipday(tester, picture: picture, size: tall, staffId: 's3');
-        expect(key('shipday-unsent'), findsNothing);
-        expect(find.textContaining('On the POS, not in Shipday'), findsNothing);
-      }
+      expect(key('open-o-14'), findsOneWidget);
+      // a hub from before sending: the check says it is not in Shipday, and that is all
       await tester.pumpWidget(const SizedBox());
-      await pumpShipday(tester, picture: evening(), size: tall, staffId: 's3');
+      await pumpShipday(tester, picture: evening(), size: tall, staffId: 's3', orders: checksOf(sending()));
+      expect(textOf(tester, 'shipday-not-o-14'), 'Not in Shipday');
+      expect(find.text('Send to Shipday'), findsNothing);
       expect(textOf(tester, 'shipday-foot'), isNot(contains('Send to Shipday')));
       await stop(tester);
     });
@@ -313,7 +346,7 @@ void main() {
     testWidgets('what the hub or Shipday would not take is said, and one Shipday had already is not sent again', (
       tester,
     ) async {
-      final t = await pumpShipday(tester, picture: sending(), size: tall, staffId: 's3');
+      final t = await pumpSending(tester);
       Future<void> send(String orderId) async {
         await tester.pump(const Duration(seconds: 9)); // what was said before has gone
         await tapKey(tester, 'shipday-send-$orderId');
@@ -363,7 +396,7 @@ void main() {
     });
 
     testWidgets('while it is being sent the card says so and takes no second tap', (tester) async {
-      final t = await pumpShipday(tester, picture: sending(), size: tall, staffId: 's3');
+      final t = await pumpSending(tester);
       t.hub.shipdayChangeHeld = Completer<void>();
       await tapKey(tester, 'shipday-send-o-14');
       await tester.tap(key('shipday-send-yes'));
@@ -385,9 +418,11 @@ void main() {
       ('a phone', const Size(390, 844), 1.0),
       ('a tablet', const Size(1180, 820), 1.0),
     ]) {
-      testWidgets('the list, the question and what is said afterwards fit $name', (tester) async {
-        final t = await pumpShipday(tester, picture: sending(), size: size, textScale: scale, staffId: 's3');
+      testWidgets('the card, the question and what is said afterwards fit $name', (tester) async {
+        final t = await pumpSending(tester, size: size, textScale: scale);
         expect(tester.takeException(), isNull);
+        // on a small phone the drivers fill the first screen: the list builds a card once it is scrolled to
+        await tester.scrollUntilVisible(key('shipday-send-o-14'), 200, scrollable: find.byType(Scrollable).first);
         await tapKey(tester, 'shipday-send-o-14');
         expect(tester.takeException(), isNull);
         await tester.ensureVisible(key('shipday-send-yes'));
@@ -395,7 +430,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(t.hub.shipdayChanges, ['send o-14 s3']);
         expect(said(tester), 'Sent to Shipday as no. 14-K7QD. It needs a driver now.');
-        expect(key('shipday-unsent-o-14'), findsNothing);
+        expect(key('shipday-send-o-14'), findsNothing);
+        expect(key('shipday-give-7101'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await stop(tester);
       });

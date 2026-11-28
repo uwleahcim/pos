@@ -10,7 +10,8 @@ import 'package:pos_app/photos.dart';
 import 'package:pos_app/queue_store.dart';
 import 'package:pos_app/screens/hub_keys_screen.dart';
 import 'package:pos_app/screens/order_screen.dart';
-import 'package:pos_app/screens/shipday_screen.dart';
+import 'package:pos_app/roster.dart';
+import 'package:pos_app/screens/deliveries_screen.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
 import 'package:pos_app/shipday.dart';
@@ -115,7 +116,9 @@ Future<void> tapKey(WidgetTester tester, String key) async {
   await tester.pumpAndSettle();
 }
 
-/// The Shipday screen by itself, on a terminal whose hub answers [picture]. What it opens goes to [opened].
+/// The Deliveries screen by itself, as it shows Shipday: on a terminal whose hub answers [picture] and
+/// lists [orders] as its open checks, with [staffId] signed in (nobody where it is null). What it opens goes
+/// to [opened].
 Future<Terminal> pumpShipday(
   WidgetTester tester, {
   Map<String, dynamic>? picture,
@@ -124,9 +127,12 @@ Future<Terminal> pumpShipday(
   double textScale = 1,
   List<String>? opened,
   String? staffId,
+  List<Map<String, dynamic>> orders = const [],
 }) async {
   final t = await terminal(tester);
   t.hub.shipday = older ? null : picture ?? evening();
+  t.hub.orders.addAll(orders);
+  t.session.staff = staffId == null ? null : Staff(staffId: staffId, name: 'Mike', role: 'manager', method: 'pin');
   tester.view.physicalSize = size;
   await tester.pumpWidget(
     MaterialApp(
@@ -134,7 +140,13 @@ Future<Terminal> pumpShipday(
         data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
         child: child!,
       ),
-      home: ShipdayScreen(api: t.api, onOpen: (orderId) async => opened?.add(orderId), staffId: staffId),
+      home: DeliveriesScreen(
+        api: t.api,
+        outbox: t.outbox,
+        session: t.session,
+        roster: Roster.none,
+        onOpen: (orderId) async => opened?.add(orderId),
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -302,7 +314,7 @@ void main() {
       final t = await pumpKeys(tester, told: told);
       expect(find.text('Shipday (deliveries)'), findsOneWidget);
       expect(textOf(tester, 'key-shipday-state'), 'Not set');
-      expect(find.textContaining('there is no Shipday screen'), findsOneWidget);
+      expect(find.textContaining("Deliveries shows the POS's own alone"), findsOneWidget);
       expect(find.byKey(const ValueKey('key-shipday-try')), findsNothing);
       expect(find.byKey(const ValueKey('shipday-state')), findsNothing);
 
@@ -386,7 +398,7 @@ void main() {
         },
       );
       await tapKey(tester, 'key-shipday-remove');
-      expect(find.textContaining('the Shipday screen goes away'), findsOneWidget);
+      expect(find.textContaining("Deliveries shows the POS's own alone again"), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
       await tester.pumpAndSettle();
       expect(t.hub.keysRemoved, ['shipday']);
@@ -400,14 +412,14 @@ void main() {
     });
   });
 
-  group('the Shipday screen', () {
+  group('Shipday on the Deliveries screen', () {
     // a phone's width, and tall enough that the whole list is laid out at once
     const tall = Size(390, 2600);
 
     testWidgets('on a phone: the drivers, then the deliveries by how far along they are', (tester) async {
       final t = await pumpShipday(tester, size: tall);
       expect(t.hub.shipdayLooks, greaterThan(0), reason: 'the hub is told somebody is looking');
-      expect(find.text('Drivers on shift · 2'), findsOneWidget);
+      expect(find.text('Shipday drivers on shift · 2'), findsOneWidget);
       expect(find.byKey(const ValueKey('shipday-driver-502')), findsOneWidget);
       expect(
         find.descendant(of: find.byKey(const ValueKey('shipday-driver-502')), matching: find.text('free')),
@@ -415,9 +427,9 @@ void main() {
       );
       expect(find.descendant(of: find.byKey(const ValueKey('shipday-driver-501')), matching: find.text('2')), findsOne);
       expect(textOf(tester, 'shipday-off-shift'), 'Off shift: Ana Silva');
-      expect(find.text('Need a driver · 1'), findsOneWidget);
-      expect(find.text('With a driver · 2'), findsOneWidget);
-      expect(find.text('On the way · 1'), findsOneWidget);
+      expect(find.text('Waiting · 1'), findsOneWidget);
+      expect(find.text('With a Shipday driver · 2'), findsOneWidget);
+      expect(find.text('Out · 1'), findsOneWidget);
       expect(find.text('Other · 0'), findsNothing);
 
       // the first card whole
@@ -443,7 +455,10 @@ void main() {
       expect(find.text('No address was given'), findsOneWidget);
 
       // what is still done in Shipday's own app, said under the lists
-      expect(textOf(tester, 'shipday-foot'), startsWith('A delivery is given to a driver and marked as it goes'));
+      expect(
+        textOf(tester, 'shipday-foot'),
+        startsWith('A delivery in Shipday is given to a driver and marked as it goes'),
+      );
       expect(textOf(tester, 'shipday-foot'), isNot(contains('higher plans')));
       // with nobody signed in nothing is offered
       expect(find.byKey(const ValueKey('shipday-give-7001')), findsNothing);
@@ -462,7 +477,7 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       expect(t.hub.shipdayAsks, greaterThan(asks));
 
-      expect(find.text('Finished today · 1'), findsOneWidget);
+      expect(find.text('Finished in Shipday today · 1'), findsOneWidget);
       expect(find.byKey(const ValueKey('shipday-order-6990')), findsNothing);
       await tapKey(tester, 'shipday-done');
       final done = find.byKey(const ValueKey('shipday-order-6990'));
@@ -488,9 +503,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(t.hub.shipdayAskCount, 1);
       expect(textOf(tester, 'shipday-said-words'), 'Shipday answered. This is how it stands now.');
-      expect(find.text('Need a driver · 0'), findsOneWidget);
-      expect(find.text('Every delivery has a driver.'), findsOneWidget);
-      expect(find.text('Nothing is on its way.'), findsOneWidget);
+      expect(find.text('Waiting · 0'), findsOneWidget);
+      expect(find.text('Nothing is waiting to leave.'), findsOneWidget);
+      expect(find.text('No driver has anything out.'), findsOneWidget);
       expect(find.text('Nothing has finished yet.'), findsOneWidget);
 
       // asked a moment ago: said so, and nothing is wrong
@@ -515,15 +530,15 @@ void main() {
       final banner = find.byKey(const ValueKey('shipday-trouble'));
       expect(
         tester.widget<Text>(find.descendant(of: banner, matching: find.byType(Text))).data,
-        'Shipday is not answering. The hub may have no way out to the internet right now. What is listed here is '
-        'what it said before ${clockTime(at(18, 20))}.',
+        'Shipday is not answering. The hub may have no way out to the internet right now. What is listed of '
+        'Shipday here is what it said before ${clockTime(at(18, 20))}.',
       );
-      expect(find.text('Need a driver · 1'), findsOneWidget);
+      expect(find.text('Waiting · 1'), findsOneWidget);
       expect(textOf(tester, 'shipday-foot'), contains("part of Shipday's higher plans"));
       await stop(tester);
     });
 
-    testWidgets('a key Shipday never answered with, no key, an older hub and no hub each say what is the matter', (
+    testWidgets('a key Shipday never answered with says so; no key and an older hub say nothing of Shipday', (
       tester,
     ) async {
       await pumpShipday(
@@ -531,50 +546,54 @@ void main() {
         picture: Hub.shipdayStands(read: false, trouble: {'since_ms': at(18), 'reason': 'refused', 'said': ''}),
       );
       expect(find.byKey(const ValueKey('shipday-trouble')), findsOneWidget);
-      expect(find.text('Shipday has not answered yet.'), findsOneWidget);
+      expect(textOf(tester, 'shipday-unread'), 'Shipday has not answered yet.');
       expect(find.byKey(const ValueKey('shipday-ask')), findsOneWidget);
+      // the POS's own lists are there all the same
+      expect(find.text('Waiting · 0'), findsOneWidget);
+      expect(find.byKey(const ValueKey('deliveries-given')), findsNothing);
       await stop(tester);
 
       await pumpShipday(tester, picture: Hub.shipdayStands(read: false));
-      expect(find.text('Asking Shipday…'), findsOneWidget);
+      expect(textOf(tester, 'shipday-unread'), 'Asking Shipday…');
       await stop(tester);
 
-      await pumpShipday(tester, picture: Hub.shipdayStands(on: false));
-      expect(
-        find.text('This hub has no key for Shipday. A manager types it under Location, Keys and connections.'),
-        findsOneWidget,
-      );
-      expect(find.byKey(const ValueKey('shipday-ask')), findsNothing);
-      await stop(tester);
-
-      await pumpShipday(tester, older: true);
-      expect(find.textContaining('older than reading Shipday'), findsOneWidget);
-      await stop(tester);
-
-      final t = await terminal(tester);
-      t.hub.shipdayDown = true;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: ShipdayScreen(api: t.api, onOpen: (_) async {}),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('The hub is not answering.'), findsOneWidget);
-      await stop(tester);
+      // a restaurant that does not use Shipday sees the POS's own deliveries and not a word of Shipday
+      for (final older in [false, true]) {
+        await pumpShipday(tester, picture: Hub.shipdayStands(on: false), older: older);
+        expect(find.text('Waiting · 0'), findsOneWidget, reason: '$older');
+        expect(find.text('Out · 0'), findsOneWidget);
+        expect(find.textContaining('Shipday'), findsNothing);
+        for (final part in ['shipday-ask', 'shipday-drivers', 'shipday-unread', 'deliveries-given', 'shipday-done']) {
+          expect(find.byKey(ValueKey(part)), findsNothing, reason: part);
+        }
+        await stop(tester);
+      }
     });
 
     testWidgets('a hub that stops answering leaves the picture up and says it may be behind', (tester) async {
       final t = await pumpShipday(tester);
-      expect(find.byKey(const ValueKey('shipday-away')), findsNothing);
+      expect(find.byKey(const ValueKey('deliveries-away')), findsNothing);
+      t.hub.down = true;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('deliveries-away')), findsOneWidget);
+      expect(find.text('Waiting · 1'), findsOneWidget);
+      expect(find.byKey(const ValueKey('shipday-order-7001')), findsOneWidget);
+      t.hub.down = false;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('deliveries-away')), findsNothing);
+      await stop(tester);
+    });
+
+    testWidgets('Shipday alone not answering the hub keeps the last picture, and the checks go on', (tester) async {
+      final t = await pumpShipday(tester);
       t.hub.shipdayDown = true;
       await tester.pump(const Duration(seconds: 3));
       await tester.pump();
-      expect(find.byKey(const ValueKey('shipday-away')), findsOneWidget);
-      expect(find.text('Need a driver · 1'), findsOneWidget);
-      t.hub.shipdayDown = false;
-      await tester.pump(const Duration(seconds: 3));
-      await tester.pump();
-      expect(find.byKey(const ValueKey('shipday-away')), findsNothing);
+      expect(find.byKey(const ValueKey('deliveries-away')), findsNothing);
+      expect(find.byKey(const ValueKey('shipday-order-7001')), findsOneWidget);
+      expect(tester.takeException(), isNull);
       await stop(tester);
     });
 
@@ -583,27 +602,27 @@ void main() {
     ) async {
       await pumpShipday(tester, size: const Size(320, 640), textScale: 1.6);
       expect(tester.takeException(), isNull);
-      expect(find.byKey(const ValueKey('shipday-list')), findsOneWidget);
+      expect(find.byKey(const ValueKey('deliveries-list')), findsOneWidget);
       await tester.dragUntilVisible(
         find.byKey(const ValueKey('shipday-foot')),
-        find.byKey(const ValueKey('shipday-list')),
+        find.byKey(const ValueKey('deliveries-list')),
         const Offset(0, -300),
       );
       expect(tester.takeException(), isNull);
       await stop(tester);
 
       await pumpShipday(tester, size: const Size(1100, 800));
-      expect(find.byKey(const ValueKey('shipday-list')), findsNothing);
-      final left = tester.getRect(find.byKey(const ValueKey('shipday-left')));
-      final right = tester.getRect(find.byKey(const ValueKey('shipday-right')));
+      expect(find.byKey(const ValueKey('deliveries-list')), findsNothing);
+      final left = tester.getRect(find.byKey(const ValueKey('deliveries-left')));
+      final right = tester.getRect(find.byKey(const ValueKey('deliveries-right')));
       expect(left.right, lessThanOrEqualTo(right.left));
       // what waits for a driver beside the drivers; what the drivers have on the other side
       for (final (side, title) in [
-        ('shipday-left', 'Drivers on shift · 2'),
-        ('shipday-left', 'Need a driver · 1'),
-        ('shipday-right', 'With a driver · 2'),
-        ('shipday-right', 'On the way · 1'),
-        ('shipday-right', 'Finished today · 1'),
+        ('deliveries-left', 'Shipday drivers on shift · 2'),
+        ('deliveries-left', 'Waiting · 1'),
+        ('deliveries-right', 'With a Shipday driver · 2'),
+        ('deliveries-right', 'Out · 1'),
+        ('deliveries-right', 'Finished in Shipday today · 1'),
       ]) {
         expect(
           find.descendant(of: find.byKey(ValueKey(side)), matching: find.text(title)),
@@ -618,16 +637,16 @@ void main() {
     testWidgets('nothing is drawn again while the hub says the same', (tester) async {
       final t = await pumpShipday(tester);
       final asks = t.hub.shipdayAsks;
-      final drawn = tester.state(find.byType(ShipdayScreen));
+      final drawn = tester.state(find.byType(DeliveriesScreen));
       var builds = 0;
       // a rebuild of the screen marks its element dirty: counted by asking after each pump
       for (var n = 0; n < 5; n++) {
         await tester.pump(const Duration(seconds: 2));
-        if (tester.element(find.byType(ShipdayScreen)).dirty) builds += 1;
+        if (tester.element(find.byType(DeliveriesScreen)).dirty) builds += 1;
       }
       expect(t.hub.shipdayAsks, greaterThan(asks), reason: 'with no feed the screen asks by itself');
       expect(builds, 0);
-      expect(tester.state(find.byType(ShipdayScreen)), same(drawn));
+      expect(tester.state(find.byType(DeliveriesScreen)), same(drawn));
       await stop(tester);
     });
   });
@@ -713,8 +732,8 @@ void main() {
       expect(find.byKey(const ValueKey('shipday-picker')), findsNothing);
       expect(said(tester), 'Given to Wei Zhang.');
       // the picture the hub answered with is on the screen at once
-      expect(find.text('Need a driver · 0'), findsOneWidget);
-      expect(find.text('With a driver · 3'), findsOneWidget);
+      expect(find.text('Waiting · 0'), findsOneWidget);
+      expect(find.text('With a Shipday driver · 3'), findsOneWidget);
       final card = find.byKey(const ValueKey('shipday-order-7001'));
       expect(find.descendant(of: card, matching: find.text('Not accepted yet')), findsOne);
       expect(find.byKey(const ValueKey('shipday-take-7001')), findsOneWidget);
@@ -733,7 +752,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('shipday-picker')), findsNothing);
       expect(t.hub.shipdayChanges, isEmpty);
-      expect(find.text('Need a driver · 1'), findsOneWidget);
+      expect(find.text('Waiting · 1'), findsOneWidget);
       await stop(tester);
     });
 
@@ -756,7 +775,7 @@ void main() {
       expect(find.text('Take it back from Tom Reyes?'), findsOneWidget);
       expect(
         textOf(tester, 'shipday-back-words'),
-        "Raj Patel's delivery goes back to Need a driver. Shipday tells Tom Reyes.",
+        "Raj Patel's delivery goes back to waiting for a driver. Shipday tells Tom Reyes.",
       );
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
@@ -767,8 +786,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(t.hub.shipdayChanges, ['back 7002 501 s3']);
       expect(said(tester), 'Taken back from Tom Reyes. Nobody has it now.');
-      expect(find.text('Need a driver · 2'), findsOneWidget);
-      expect(find.text('With a driver · 1'), findsOneWidget);
+      expect(find.text('Waiting · 2'), findsOneWidget);
+      expect(find.text('With a Shipday driver · 1'), findsOneWidget);
       expect(find.byKey(const ValueKey('shipday-give-7002')), findsOneWidget);
       // Tom has one fewer
       expect(find.descendant(of: find.byKey(const ValueKey('shipday-driver-501')), matching: find.text('1')), findsOne);
@@ -806,7 +825,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('shipday-pick-502')));
       await tester.pumpAndSettle();
       expect(said(tester), 'Tom Reyes has it already. Nothing was changed.');
-      expect(find.text('Need a driver · 0'), findsOneWidget);
+      expect(find.text('Waiting · 0'), findsOneWidget);
       expect(find.byKey(const ValueKey('shipday-take-7001')), findsOneWidget);
 
       // Shipday itself would not: its own words
@@ -887,13 +906,13 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.dragUntilVisible(
         find.byKey(const ValueKey('shipday-foot')),
-        find.byKey(const ValueKey('shipday-list')),
+        find.byKey(const ValueKey('deliveries-list')),
         const Offset(0, -300),
       );
       expect(tester.takeException(), isNull);
       await tester.dragUntilVisible(
         find.byKey(const ValueKey('shipday-give-7001')),
-        find.byKey(const ValueKey('shipday-list')),
+        find.byKey(const ValueKey('deliveries-list')),
         const Offset(0, 300),
       );
       await tapKey(tester, 'shipday-give-7001');
@@ -903,7 +922,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.dragUntilVisible(
         find.byKey(const ValueKey('shipday-take-7002')),
-        find.byKey(const ValueKey('shipday-list')),
+        find.byKey(const ValueKey('deliveries-list')),
         const Offset(0, -200),
       );
       await tapKey(tester, 'shipday-take-7002');
@@ -1010,8 +1029,8 @@ void main() {
       expect(find.byKey(const ValueKey('shipday-end')), findsNothing, reason: 'it goes on: nothing to ask');
       expect(said(tester), 'Marked picked up.');
       // the picture the hub answered with is on the screen at once
-      expect(find.text('With a driver · 1'), findsOneWidget);
-      expect(find.text('On the way · 2'), findsOneWidget);
+      expect(find.text('With a Shipday driver · 1'), findsOneWidget);
+      expect(find.text('Out · 2'), findsOneWidget);
       final card = find.byKey(const ValueKey('shipday-order-7002'));
       expect(find.descendant(of: card, matching: find.text('Picked up')), findsOne);
       expect(find.byKey(const ValueKey('shipday-take-7002')), findsNothing, reason: 'it is on its way');
@@ -1042,7 +1061,7 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(t.hub.shipdayChanges, isEmpty);
-      expect(find.text('On the way · 1'), findsOneWidget);
+      expect(find.text('Out · 1'), findsOneWidget);
 
       await tapKey(tester, 'shipday-mark-7003');
       await tester.tap(find.byKey(const ValueKey('shipday-step-ALREADY_DELIVERED')));
@@ -1055,8 +1074,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(t.hub.shipdayChanges, ['mark 7003 ALREADY_DELIVERED s3 was PICKED_UP']);
       expect(said(tester), 'Marked delivered.');
-      expect(find.text('On the way · 0'), findsOneWidget);
-      expect(find.text('Finished today · 2'), findsOneWidget);
+      expect(find.text('Out · 0'), findsOneWidget);
+      expect(find.text('Finished in Shipday today · 2'), findsOneWidget);
       // Tom has one fewer out
       expect(find.descendant(of: find.byKey(const ValueKey('shipday-driver-501')), matching: find.text('1')), findsOne);
 
@@ -1073,8 +1092,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(t.hub.shipdayChanges.last, 'mark 7001 INCOMPLETE s3 was NOT_ASSIGNED');
       expect(said(tester), 'Marked incomplete.');
-      expect(find.text('Need a driver · 0'), findsOneWidget);
-      expect(find.text('Finished today · 3'), findsOneWidget);
+      expect(find.text('Waiting · 0'), findsOneWidget);
+      expect(find.text('Finished in Shipday today · 3'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await stop(tester);
     });
@@ -1099,8 +1118,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(t.hub.shipdayChanges, ['mark 7001 ALREADY_DELIVERED s3 was NOT_ASSIGNED']);
       expect(said(tester), 'Marked delivered.');
-      expect(find.text('Need a driver · 0'), findsOneWidget);
-      expect(find.text('Finished today · 2'), findsOneWidget);
+      expect(find.text('Waiting · 0'), findsOneWidget);
+      expect(find.text('Finished in Shipday today · 2'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await stop(tester);
     });
@@ -1138,7 +1157,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(t.hub.shipdayChanges, ['mark 7002 STARTED s3 was NOT_ACCEPTED']);
       expect(said(tester), 'Shipday has it as "Picked up" by now. Nothing was changed.');
-      expect(find.text('On the way · 2'), findsOneWidget);
+      expect(find.text('Out · 2'), findsOneWidget);
 
       // Shipday itself would not: its own words
       t.hub.shipdayOnChange = null;
@@ -1193,7 +1212,10 @@ void main() {
       for (final id in [7001, 7002, 7003, 7004]) {
         expect(find.byKey(ValueKey('shipday-mark-$id')), findsNothing);
       }
-      expect(textOf(tester, 'shipday-foot'), startsWith('A delivery is given to a driver here or in Shipday'));
+      expect(
+        textOf(tester, 'shipday-foot'),
+        startsWith('A delivery in Shipday is given to a driver here or in Shipday'),
+      );
       expect(textOf(tester, 'shipday-foot'), contains("in Shipday's app for now"));
       // a hub that would, and nobody signed in at this terminal
       t.hub.shipday = evening();
@@ -1211,13 +1233,13 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.dragUntilVisible(
         find.byKey(const ValueKey('shipday-foot')),
-        find.byKey(const ValueKey('shipday-list')),
+        find.byKey(const ValueKey('deliveries-list')),
         const Offset(0, -300),
       );
       expect(tester.takeException(), isNull);
       await tester.dragUntilVisible(
         find.byKey(const ValueKey('shipday-mark-7002')),
-        find.byKey(const ValueKey('shipday-list')),
+        find.byKey(const ValueKey('deliveries-list')),
         const Offset(0, 200),
       );
       await tapKey(tester, 'shipday-mark-7002');
@@ -1310,7 +1332,7 @@ void main() {
       // it stands where it stood in Shipday: that is not Shipday's word for where a delivery is
       final card = find.byKey(const ValueKey('shipday-order-7002'));
       expect(find.descendant(of: card, matching: find.text('Not accepted yet')), findsOne);
-      expect(find.text('With a driver · 2'), findsOneWidget);
+      expect(find.text('With a Shipday driver · 2'), findsOneWidget);
       expect(find.byKey(const ValueKey('shipday-take-7002')), findsOneWidget);
 
       // one nobody has yet: the food can be made before a driver is found
@@ -1319,7 +1341,7 @@ void main() {
       expect(said(tester), did);
       expect(find.byKey(const ValueKey('shipday-ready-told-7001')), findsOneWidget);
       expect(find.byKey(const ValueKey('shipday-give-7001')), findsOneWidget, reason: 'it still needs its driver');
-      expect(find.text('Need a driver · 1'), findsOneWidget);
+      expect(find.text('Waiting · 1'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await stop(tester);
     });
@@ -1338,7 +1360,7 @@ void main() {
       await tapKey(tester, 'shipday-ready-7002');
       expect(t.hub.shipdayChanges, ['ready 7002 s3']);
       expect(said(tester), 'It was picked up already. Nothing was changed.');
-      expect(find.text('On the way · 2'), findsOneWidget);
+      expect(find.text('Out · 2'), findsOneWidget);
       expect(find.byKey(const ValueKey('shipday-ready-7002')), findsNothing);
       expect(find.byKey(const ValueKey('shipday-ready-told-7002')), findsNothing);
 
@@ -1429,13 +1451,13 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.dragUntilVisible(
         find.byKey(const ValueKey('shipday-foot')),
-        find.byKey(const ValueKey('shipday-list')),
+        find.byKey(const ValueKey('deliveries-list')),
         const Offset(0, -300),
       );
       expect(tester.takeException(), isNull);
       await tester.dragUntilVisible(
         find.byKey(const ValueKey('shipday-ready-7002')),
-        find.byKey(const ValueKey('shipday-list')),
+        find.byKey(const ValueKey('deliveries-list')),
         const Offset(0, 200),
       );
       await tapKey(tester, 'shipday-ready-7002');
@@ -1446,7 +1468,7 @@ void main() {
     });
   });
 
-  group('the Shipday screen under the hub\'s change feed', () {
+  group('Shipday on the Deliveries screen under the hub\'s change feed', () {
     Future<(LiveHub, Terminal)> liveTerminal(WidgetTester tester) async {
       SharedPreferences.setMockInitialValues({});
       final settings = Settings(
@@ -1473,7 +1495,13 @@ void main() {
       t.hub.shipday = evening();
       await tester.pumpWidget(
         MaterialApp(
-          home: ShipdayScreen(api: t.api, onOpen: (_) async {}),
+          home: DeliveriesScreen(
+            api: t.api,
+            outbox: t.outbox,
+            session: t.session,
+            roster: Roster.none,
+            onOpen: (_) async {},
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -1544,21 +1572,34 @@ void main() {
   });
 
   group('on the home screen', () {
-    testWidgets('there is no Shipday button while the hub has no key, or is older than Shipday', (tester) async {
+    testWidgets('Shipday has no button of its own: it is on Deliveries, which a key for Shipday brings up', (
+      tester,
+    ) async {
+      // no key, and nobody on the staff who takes deliveries out: no Deliveries either
       final t = await pumpOrders(tester, []);
       expect(t.hub.shipdayAsks, greaterThan(0));
       expect(t.hub.shipdayLooks, 0, reason: 'the home screen is not somebody looking at Shipday');
       expect(homeIds(tester), isNot(contains('shipday')));
+      expect(homeIds(tester), isNot(contains('deliveries')));
       await stop(tester);
 
       final older = await terminal(tester);
       older.hub.shipday = null;
       await pumpOrdersOn(tester, older);
       expect(homeIds(tester), isNot(contains('shipday')));
+      expect(homeIds(tester), isNot(contains('deliveries')));
+      await stop(tester);
+
+      // a key: Deliveries is there, also where the POS names no driver of its own
+      final keyed = await terminal(tester);
+      keyed.hub.shipday = evening();
+      await pumpOrdersOn(tester, keyed);
+      expect(homeIds(tester), contains('deliveries'));
+      expect(homeIds(tester), isNot(contains('shipday')));
       await stop(tester);
     });
 
-    testWidgets('with a key the button says who needs a driver, and a check tapped there opens on top', (tester) async {
+    testWidgets('with a key Deliveries says who needs a driver, and a check tapped there opens on top', (tester) async {
       final t = await terminal(tester, role: 'server');
       t.hub.shipday = evening();
       t.hub.orders.add({
@@ -1575,26 +1616,29 @@ void main() {
         'fired': {},
       });
       await pumpOrdersOn(tester, t);
-      expect(homeIds(tester), contains('shipday'));
       await openMore(tester);
-      expect(find.descendant(of: homeTile('shipday'), matching: find.text('Shipday')), findsOne);
-      expect(find.descendant(of: homeTile('shipday'), matching: find.text('1 needs a driver')), findsOne);
-      await tester.tap(homeTile('shipday'));
+      expect(find.descendant(of: homeTile('deliveries'), matching: find.text('Deliveries')), findsOne);
+      expect(find.descendant(of: homeTile('deliveries'), matching: find.text('1 needs a driver')), findsOne);
+      await tester.tap(homeTile('deliveries'));
       await tester.pumpAndSettle();
-      expect(find.byType(ShipdayScreen), findsOneWidget);
-      // the picture the home screen had is there at once
-      expect(find.text('Need a driver · 1'), findsOneWidget);
+      expect(find.byType(DeliveriesScreen), findsOneWidget);
+      // the check and the delivery it is in Shipday are one card
+      expect(find.text('Waiting · 1'), findsOneWidget);
+      final card = find.byKey(const ValueKey('waiting-gf-1270166229'));
+      expect(find.descendant(of: card, matching: find.text('#12 Linda Chen')), findsOne);
+      expect(richOf(tester, 'shipday-progress-7001'), 'Shipday: No driver · placed ${clockTime(at(18))}');
+      expect(find.byKey(const ValueKey('shipday-order-7001')), findsNothing);
       expect(t.hub.shipdayLooks, greaterThan(0));
 
-      await tapKey(tester, 'shipday-check-7001');
+      await tapKey(tester, 'open-gf-1270166229');
       expect(find.byType(OrderScreen), findsOneWidget);
       expect(find.text('Egg Roll'), findsWidgets);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.byType(ShipdayScreen), findsOneWidget);
+      expect(find.byType(DeliveriesScreen), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.byType(ShipdayScreen), findsNothing);
+      expect(find.byType(DeliveriesScreen), findsNothing);
       await stop(tester);
     });
   });

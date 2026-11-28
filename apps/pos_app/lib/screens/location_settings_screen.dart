@@ -2097,8 +2097,8 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
       subtitle: Text(
         tells
             ? "A delivery's check marked Ready tells Shipday it is ready for pickup, once. The button on the "
-                  'Shipday screen stays for the odd one'
-            : 'Shipday is told a delivery is ready only by Ready for pickup on the Shipday screen',
+                  "delivery's card under Deliveries stays for the odd one"
+            : "Shipday is told a delivery is ready only by Ready for pickup on its card under Deliveries",
       ),
     );
   }
