@@ -1107,18 +1107,21 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
   /// The rules of the points: how many a dollar earns, what earns, and how long they last.
   Future<void> _pointsRules() async {
     final lit = _lit;
+    final was = _points!;
     final saved = await showDialog<PointsRules>(
       context: context,
-      builder: (_) => lit(PointsDialog(api: widget.api, token: widget.token, rules: _points!)),
+      builder: (_) => lit(PointsDialog(api: widget.api, token: widget.token, rules: was)),
     );
     if (saved == null || !mounted) return;
     setState(() => _points = saved);
+    // a save that turned the bill's points on or off says that; any other says who earns
+    final words = saved.onBill != was.onBill
+        ? (saved.onBill ? 'Points saved: the next bill printed says them' : 'Points saved: bills say nothing of points')
+        : (saved.on ? 'Points saved: they are earned from today' : 'Points saved: nobody earns');
     // the word of the save before, if it still stands, gives way to this one
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(saved.on ? 'Points saved: they are earned from today' : 'Points saved: nobody earns')),
-      );
+      ..showSnackBar(SnackBar(content: Text(words)));
   }
 
   Future<void> _kitchenNotesList() async {

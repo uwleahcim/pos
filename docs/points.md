@@ -12,6 +12,10 @@ points take money off their check, as a discount every report shows. **Nobody sp
 manager sets what points are worth**, and nothing comes off alcoholic drinks unless you say so. See
 "Spending points" below.
 
+Also since 29 November 2026 the bill can say the guest's points (the owner's pick "Points on the bill"):
+how many the guest has, what they are worth and what the check earns. **A switch, off until you turn it
+on.** See "Points on the bill" below.
+
 ## Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points**.
@@ -183,6 +187,66 @@ Whoever has the check open, with a hub in reach (like every discount, it needs t
 switch on, a manager too: the same people who may approve a discount. The history of the check says who
 put the points on and who approved it, and the adjustments report lists it by person.
 
+## Points on the bill
+
+Guests can spend points only if they know they have them. With this switch on, the printed bill tells
+them. **It is off until you turn it on**, and until then no bill says a word about points.
+
+### Turning it on
+
+Orders screen › **Location** (manager PIN) › **Points**, at the foot, under **On the bill**:
+**Points on the bill**. Save. The next bill printed goes by it. The Points row under Location then ends
+with "on the bill".
+
+### What the bill says
+
+Under the total (and under what was paid and is due), above your closing lines, between two rules, in
+the middle of the paper:
+
+```
+------------------------------------------------
+              Linda has 240 points
+            worth $12.00 off a check
+         This check earns 17 more points
+------------------------------------------------
+                   Thank you!
+```
+
+- **How many points the guest has** now. Where the check spends some of them, the line says what is
+  left: "Linda has 190 points left". The row Points with what came off is on the bill as before.
+- **What they are worth**, at what you set 100 points to take off. Only where points can be spent: with
+  no worth set, the bill says nothing of money.
+- **What this check earns** once it is closed, at your rate and by what you said earns. On the copy of a
+  closed check: "This check earned 17 points", and the count holds them already. Where the check earns
+  nothing (earning is off, or this kind of order does not earn), the line is left out.
+- A guest with no points yet reads one line: "Linda earns 17 points on this check".
+- A guest with no points on a check that earns none: nothing at all.
+
+They are words, not a column: the right-hand column of the bill is money and still adds up.
+
+### Whose points
+
+**The guest who pays the check**, the same guest who earns on it (see "Who earns"): the one somebody
+tapped as paying, else the number typed on the check, else the only party seated on it. Where the POS
+does not know who pays (no number and nobody seated, or several parties and no word on who pays), the
+bill says nothing of points.
+
+- The guest is called by the name on the check: "Linda has 240 points". With no name typed with the
+  number, the bill says "You have 240 points". The name on a bar tab is the tab's ("Blue jacket"), so a
+  tab's bill says "You".
+- **A count, and no phone number.** The bill of a table never had the guest's number on it and still has
+  none. (A delivery's bill has the customer's number for the driver, as before.)
+- **A table that pays on several checks** (by seat, by dish or evenly) hands a bill to each of several
+  people, and the POS does not know which of them is the guest. Those bills say one line, what the checks
+  earn and for whom: "The checks at this table earn Linda 22 points" ("a guest" where no name was
+  typed). They say neither "you" nor how many points the guest has: a count says roughly what somebody
+  spent here in a year, and is theirs to read. Put back on one check, the bill says it all again.
+- **Print a sample** (Location › The bill) prints the lines too while the switch is on, with made-up
+  points at your own rate and worth, so you see them on paper first.
+
+A bill prints whether or not the points can be read: if the hub cannot work them out, the bill comes out
+without the lines.
+
 ## Where the points show
 
 - **In the guest list** (Location › Guests): what all the guests have between them, with the rule in a
@@ -202,7 +266,8 @@ nothing else**: no number, no money. (A number somebody typed on a check is in t
 for whoever opens that check.) Mind that a count says roughly what a guest paid: 240 points at one
 point a dollar is about $240 in a year.
 
-Points are not printed on a bill or a kitchen ticket and are sent nowhere.
+Points are printed on the bill only where you turned that on ("Points on the bill" above). They are not
+on a kitchen ticket and are sent nowhere.
 
 ## Good to know
 
@@ -223,9 +288,10 @@ Points are not printed on a bill or a kitchen ticket and are sent nowhere.
 
 ## Not built
 
-- Points printed on the bill (the bill says what the points took off, not how many the guest has left),
-  or told to the guest by text or e-mail. A guest asks, and whoever has the check or the form reads it
-  off.
+- Points told to the guest by text or e-mail, or shown on the guest-facing display. The bill says them
+  where you turned that on; otherwise a guest asks, and whoever has the check or the form reads it off.
+- On the bill: a line asking a guest with no number for one, how many points a check spent (the bill
+  says what they took off and how many are left), and the day points run out.
 - Spending a seated party's points without typing their number, and spending on a closed check (reopen
   it first).
 - A least number of points to spend, steps of points ("100 at a time"), or a most per check or per day.
@@ -295,3 +361,20 @@ Spending:
   hub that says `spend`), `screens/spend_points_dialog.dart`, the chip in `screens/discount_sheet.dart`,
   `_spendPoints` in `screens/order_screen.dart`, `guests_report.dart`, `check_history.dart`.
 - Tests: `backend/tests/orders/test_spend_points.py`, `apps/pos_app/test/spend_points_test.dart`.
+
+On the bill:
+
+- Setting: `points.on_bill = true`, absent until somebody turns it on. `PUT /settings/points` takes
+  `on_bill`; `GET /settings/points` says it (a hub from before it says none, and the app then has no
+  switch and sends none).
+- `pos/orders/points.py` `bill_words(name=, has=, worth=, left=, earns=, closed=, several=)`: the lines,
+  pure words. `pos/api/guests.py` `bill_points(state, check)` gathers them for an order: the payer by
+  `payer_of`, their count by `points_of`, what the check earns by `Points.made` on the check as a visit
+  that is paid and closed (`check_of`), `left` where the check has a Points row, `several` for a table on
+  several checks (one line then, and no count). It is `app.state.bill_points`; `POST /orders/{id}/bill` calls
+  it and prints without the lines if it raises. `bill_points_sample` is the sample's.
+- `pos/printing/bill.py`: `Bill.points` and `bill_for(..., points=)`; `render_bill` prints them centred
+  between two rules under what is due. The guest display's bill does not carry them.
+- App: `PointsRules.onBill` and `bills`, `PointsChange.onBill`, the switch `points-on-bill` in
+  `screens/points_dialog.dart`, one line in `setting_search.dart`.
+- Tests: `backend/tests/orders/test_points_on_bill.py`, `apps/pos_app/test/points_on_bill_test.dart`.
