@@ -30,6 +30,10 @@ dish for points"): 150 points for spring rolls, say. It is a discount on that di
 shows. **Nobody trades until you list a dish**, and no alcoholic drink is listed unless you said points
 pay for those. See "A free dish for points" below.
 
+And since 29 November 2026 the bill can **name those dishes** (the owner's pick "Free dishes on the
+bill"): which of them the guest's points already get, or how many more points the nearest one takes. **A
+switch of its own, off until you turn it on.** See "Free dishes on the bill" below.
+
 ## Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points**.
@@ -368,6 +372,106 @@ bill says nothing of anybody's points. (A check with no guest at all can be aske
 A bill prints whether or not the points can be read: if the hub cannot work them out, the bill comes out
 without the lines.
 
+## Free dishes on the bill
+
+Guests trade points for a dish only if they know which dishes there are, and the bill is where they read
+it. With this switch on, the guest's bill names the dishes of your list their points already get, or says
+how many more points the nearest one takes. **It is off until you turn it on**, and it names nothing
+until you list a dish ("A free dish for points" above).
+
+### Turning it on
+
+Orders screen › **Location** (manager PIN) › **Points**, at the foot, under **On the bill**: **Free
+dishes on the bill**. Save. The next bill printed goes by it. The Points row under Location then says
+"free dishes on the bill", where a dish is listed.
+
+It is a switch of its own, beside "Points on the bill" and "Ask for a number on the bill". Turn on any of
+the three, in any mix: with "Points on the bill" off, the bill names the dishes and says no count.
+
+### What the bill says
+
+Under the guest's points where the bill says those, above your closing lines, in the middle of the paper.
+
+Where the guest's points get a dish:
+
+```
+------------------------------------------------
+              Linda has 240 points
+            worth $12.00 off a check
+         This check earns 17 more points
+            Free with Linda's points:
+            Crab rangoon, 200 points
+           or Spring roll, 150 points
+------------------------------------------------
+                   Thank you!
+```
+
+- **The dishes their points get**, each with what it costs in points: the dearest first, since that is
+  the best of what is theirs, and **three at most**. Dishes that cost the same stand in the order of your
+  list.
+- **"or" before every dish after the first.** A guest with points for two dishes is promised one: the
+  bill never offers more than the check's screen would give.
+- A dish listed for one size says the size: "General Tso's Chicken (Quart), 90 points". One listed for
+  any size is named alone.
+
+Where their points get none yet:
+
+```
+              Linda has 99 points
+         This check earns 17 more points
+      Free Spring roll with 51 more points
+```
+
+- **The dish that takes the fewest points**, and how many more it takes. One line.
+- A guest with no points yet reads what the dish costs: "Free Spring roll with 150 points".
+
+One or the other, never both: a bill that names what the guest can have does not also say what the next
+dish takes.
+
+### Which count
+
+**The count the bill says**: what the guest who pays has now. So the two agree on one paper.
+
+- On an open check that is before this check's points, which are earned when it is closed. The bill says
+  those on the line above ("This check earns 17 more points"), so a guest 10 points short can see they
+  will have the dish next time.
+- On the copy of a closed check the count holds what the check earned.
+- Where the check spends points or trades some for a dish, it is what is left: a guest who traded 150 of
+  240 points for spring rolls reads what 90 points get.
+
+### What a bill never names
+
+- **An alcoholic drink**, even where you turned on "Points pay for alcoholic drinks" and listed one. At
+  the table it can still be traded for; the paper in a guest's hand offers nobody a free drink. (Whether
+  a free drink may be offered at all is a question for your licence, not for the POS.)
+- **A dish that left the menu.** It stays on your list, marked, and no bill names it.
+- A dish that is 86'd today is still named: the points get it another day.
+
+### Which bills
+
+**The bill of the guest who pays the check**, the same guest whose points "Points on the bill" says: the
+one somebody tapped as paying, else the number typed on the check, else the only party seated on it.
+
+- **A check with no guest names no dish.** It has no points to go by. (It can be asked for a number:
+  "Asking for a number on the bill".)
+- **A table that pays on several checks** hands a bill to each of several people, and only one of them is
+  the guest. Those bills name no dish, as they say no count. Put back on one check, the bill names them
+  again.
+- A voided order's bill names none, and neither does any bill where no rate was ever set.
+- The guest is called as "Points on the bill" calls them: "Free with Linda's points:", or "Free with your
+  points:" where no name was typed with the number and on a bar tab.
+
+### Good to know
+
+- **The words trade nothing.** No points are spent or held by them, no check, sale or report changes, and
+  the dish is traded as before: rung in, then Discount › Spend points › A free dish › Trade.
+- A count and no phone number, like every line about points.
+- A long dish name is printed whole, and the printer breaks the line between words.
+- **Print a sample** (Location › The bill) prints the lines too while the switch is on: what 240 made-up
+  points get from your own list.
+- A bill prints whether or not the dishes can be read: if the hub cannot work them out, the bill comes
+  out without the lines.
+
 ## Asking for a number on the bill
 
 A check with no phone number on it earns nobody anything, and its bill said nothing of points. So the
@@ -529,8 +633,9 @@ nothing else**: no number, no money. (A number somebody typed on a check is in t
 for whoever opens that check.) Mind that a count says roughly what a guest paid: 240 points at one
 point a dollar is about $240 in a year.
 
-Points are printed on the bill only where you turned that on ("Points on the bill" above), and a bill
-asks for a number only where you turned that on ("Asking for a number on the bill"). Points are not on a
+Points are printed on the bill only where you turned that on ("Points on the bill" above), a bill names
+the dishes to be had for them only where you turned that on ("Free dishes on the bill"), and a bill asks
+for a number only where you turned that on ("Asking for a number on the bill"). Points are not on a
 kitchen ticket and are sent nowhere.
 
 ## Good to know
@@ -552,6 +657,9 @@ kitchen ticket and are sent nowhere.
 - A dish for points likewise: an app on a hub from before it has no list under Location and offers no
   trade. A device that is not rebuilt cannot trade, and shows a trade somebody else made as the discount
   on the dish it is.
+- Free dishes on the bill likewise: an app on a hub from before it has no such switch. The hub prints the
+  bill, so a device that is not rebuilt prints the lines too once the switch is on; it only cannot turn
+  the switch on or off.
 
 ## Not built
 
@@ -567,8 +675,12 @@ kitchen ticket and are sent nowhere.
 - A least number of points to spend, steps of points ("100 at a time"), or a most per check or per day.
 - A dish for points: a dish put on the check by the trade (it is rung in first, then traded for); a free
   dish from a category or "any appetizer" (each dish is listed by itself); two of a dish in one trade; a
-  cost that changes by day or hour, or for tagged guests; a list of rewards printed on the bill or shown
-  to the guest; a most per check or per day; a trade on a closed check (reopen it first).
+  cost that changes by day or hour, or for tagged guests; a most per check or per day; a trade on a
+  closed check (reopen it first).
+- Free dishes on the bill: the whole list on the bill (it names three at most); the next dish up beside
+  the ones the guest's points get; an alcoholic drink; your own words for the lines; the dishes on a bill
+  that asks for a number, or on the bills of a table on several checks; the dishes on the guest display,
+  in a text or on a page of their own.
 - Carrying the points over when two tables are put together.
 - Points on the screen of a to-go order once it is open (the form says them when the call is taken).
 - By hand: a change from the check of a table or from the to-go form (it is made in the guest list); a
@@ -693,6 +805,22 @@ On the bill:
 - App: `PointsRules.onBill` and `bills`, `PointsChange.onBill`, the switch `points-on-bill` in
   `screens/points_dialog.dart`, one line in `setting_search.dart`.
 - Tests: `backend/tests/orders/test_points_on_bill.py`, `apps/pos_app/test/points_on_bill_test.dart`.
+
+Free dishes on the bill:
+
+- Setting: `points.rewards_on_bill = true`, absent until somebody turns it on, and apart from `on_bill`
+  and `ask_number`. `PUT /settings/points` takes `rewards_on_bill`; `GET /settings/points` says it (a hub
+  from before it says none, and the app then has no switch and sends none).
+- `pos/orders/points.py` `reward_words(name=, has=, dishes=)`: the lines, pure words: the dishes `has`
+  points get, the dearest first and `REWARDS_SHOWN` at most, or the cheapest and how many more it takes.
+  `pos/api/guests.py` `bill_dishes(held)` is what a bill can name, `(name, points)` each, from
+  `pos.orders.rewards.named`: none that is `gone`, none that is alcoholic (`rewards.alcoholic`, whatever
+  `spend.alcohol` says). `bill_points` adds the lines after `bill_words` for a check with a payer that is
+  not on several checks, by the same `points_of` count; `bill_points_sample` likewise with 240.
+- App: `PointsRules.rewardsOnBill` and `namesDishes`, `PointsChange.rewardsOnBill`, the switch
+  `points-rewards-on-bill` in `screens/points_dialog.dart`, one line in `setting_search.dart`.
+- Tests: `backend/tests/orders/test_free_dishes_on_bill.py`,
+  `apps/pos_app/test/free_dishes_on_bill_test.dart`.
 
 Asking for a number:
 

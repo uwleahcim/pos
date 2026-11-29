@@ -59,6 +59,7 @@ class _PointsDialogState extends State<PointsDialog> {
   late bool _spendPin = widget.rules.spend.pin;
   late bool _onBill = widget.rules.onBill;
   late bool _askNumber = widget.rules.askNumber;
+  late bool _rewardsOnBill = widget.rules.rewardsOnBill;
   late final List<_RewardRow> _rewards = [for (final reward in widget.rules.rewards) _RewardRow(reward)];
   String? _rewardMessage;
   String? _message;
@@ -203,6 +204,8 @@ class _PointsDialogState extends State<PointsDialog> {
           askNumber: widget.rules.asks ? _askNumber : null,
           // the dishes for points go as one list, and only where it is not the list the hub has
           rewards: _rewardsChanged,
+          // and a hub older than dishes on the bill is not told of those
+          rewardsOnBill: widget.rules.namesDishes ? _rewardsOnBill : null,
         ),
       );
       if (mounted) Navigator.of(context).pop(saved);
@@ -540,6 +543,19 @@ class _PointsDialogState extends State<PointsDialog> {
                             'the check earns. A count, and no phone number'
                       : "Off: the bill says nothing of a guest's points",
                 ),
+                if (rules.namesDishes)
+                  earnsOn(
+                    'rewards-on-bill',
+                    'Free dishes on the bill',
+                    _rewardsOnBill,
+                    (on) => _rewardsOnBill = on,
+                    subtitle: !_rewardsOnBill
+                        ? 'Off: the bill names no dish to be had for points'
+                        : _rewards.isEmpty
+                        ? 'No dish is listed above: the bill names none until one is'
+                        : "The bill names the dishes of your list the guest's points already get, three at "
+                              'most, or how many more points the nearest one takes. Never an alcoholic drink',
+                  ),
                 if (rules.asks)
                   earnsOn(
                     'ask-number',

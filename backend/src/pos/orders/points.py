@@ -50,6 +50,11 @@ trades that many points for one of the dish. On the check it is a discount calle
 points spent any other way, so every report shows it; its cost is the points the owner typed, whatever the
 dish costs in money.
 
+Those dishes on the bill (`rewards_on_bill` of the same setting, off until somebody turns it on;
+`reward_words`): the guest's bill names the listed dishes the points of the guest who pays already get, or
+says how many more points the nearest one takes. Words only, like the count: no trade is made by them, and
+they name no alcoholic drink whatever points pay for (the hub leaves those out before it asks for the words).
+
 By hand (`pos.point_changes`, `POST /reports/guests/{phone}/points`): a manager gives a guest points, or
 takes some away, with a reason. These are the one thing about points that is kept, since no check says them:
 each change is written down with who made it and why, and is never changed or taken out afterwards. In a
@@ -86,6 +91,8 @@ HAND_REASON_MAX = 120
 """The most letters of the reason a change by hand is made for."""
 REWARDS_MOST = 30
 """How many dishes can be listed to be had for points."""
+REWARDS_SHOWN = 3
+"""How many of the dishes a guest's points get the bill names at most: a bill is short."""
 REWARD_POINTS_MOST = 100_000
 """The most points a dish can cost."""
 KINDS = ("dine_in", "takeout", "delivery")
@@ -320,6 +327,7 @@ class Points:
     on_bill: bool = False  # whether the guest's bill says their points (`bill_words`)
     ask_number: bool = False  # whether the bill of a check with no guest asks for a number (`ask_words`)
     rewards: tuple[Reward, ...] = ()  # the dishes a guest can trade points for (`pos.orders.rewards`)
+    rewards_on_bill: bool = False  # whether the guest's bill names the dishes their points get (`reward_words`)
 
     @classmethod
     def of(cls, setting: Mapping[str, Any] | None) -> Points:
@@ -339,6 +347,7 @@ class Points:
             (setting or {}).get("on_bill") is True,
             (setting or {}).get("ask_number") is True,
             _rewards((setting or {}).get("rewards")),
+            (setting or {}).get("rewards_on_bill") is True,
         )
 
     def stored(self) -> dict[str, Any]:
@@ -351,6 +360,8 @@ class Points:
             stored["ask_number"] = True
         if self.rewards:  # likewise: absent until somebody lists a dish
             stored["rewards"] = [reward.stored() for reward in self.rewards]
+        if self.rewards_on_bill:  # and absent until somebody turns it on
+            stored["rewards_on_bill"] = True
         return stored
 
     def reward(self, ident: Any) -> Reward | None:
@@ -411,7 +422,8 @@ class Points:
         """The rules in force today, for whoever reads a guest's points: whether anybody earns (`on`),
         whether there can be points at all (`ever`), what earns, how long points last, what they are
         worth when spent (`spend`: `on`, `worth`, `alcohol`, `pin`), whether the bill says them
-        (`on_bill`), and whether the bill of a check with no guest asks for a number (`ask_number`)."""
+        (`on_bill`), whether the bill of a check with no guest asks for a number (`ask_number`), and
+        whether the guest's bill names the dishes their points get (`rewards_on_bill`)."""
         rule = self.on(today)
         now = rule if rule is not None else Rule(today)
         return {
@@ -422,6 +434,7 @@ class Points:
             "spend": self.spend.about(),
             "on_bill": self.on_bill,
             "ask_number": self.ask_number,
+            "rewards_on_bill": self.rewards_on_bill,
             # a manager can give a guest points or take some away, and what one change is held to
             "by_hand": {"most": HAND_MOST, "reason_max": HAND_REASON_MAX},
         }
@@ -469,7 +482,8 @@ class Points:
         points, and `ask_number` whether the bill of a check with no guest asks for a number, each from
         the next bill printed. `rewards` is the whole list of dishes to be had for points, as `Reward`s
         that were weighed against the menu already (`pos.orders.rewards.listed`); left out, the list stays
-        as it is. Raises ValueError on a bad value."""
+        as it is. `rewards_on_bill` is whether the guest's bill names the dishes their points get, from the
+        next bill printed. Raises ValueError on a bad value."""
         spend = self._spend_saved(data, today=today, by=by)
         on_bill = self.on_bill if data.get("on_bill") is None else data["on_bill"]
         if not isinstance(on_bill, bool):
@@ -480,6 +494,9 @@ class Points:
         rewards = self.rewards if data.get("rewards") is None else tuple(data["rewards"])
         if not all(isinstance(reward, Reward) for reward in rewards):
             raise ValueError("rewards is a list of dishes and what each costs in points")
+        rewards_on_bill = self.rewards_on_bill if data.get("rewards_on_bill") is None else data["rewards_on_bill"]
+        if not isinstance(rewards_on_bill, bool):
+            raise ValueError("rewards_on_bill is true or false")
         now = self.on(today)
         was = now if now is not None else Rule(today)
         rate = was.per_dollar
@@ -512,7 +529,7 @@ class Points:
                 rules.append(wanted)
         elif not wanted.same_as(before):
             rules.append(wanted)
-        return Points(_pruned(rules, today), days, spend, on_bill, ask_number, rewards)
+        return Points(_pruned(rules, today), days, spend, on_bill, ask_number, rewards, rewards_on_bill)
 
     def _spend_saved(self, data: Mapping[str, Any], *, today: date, by: str) -> Spend:
         """What points are worth after this save: as it was where nothing about it was said or changed."""
@@ -702,6 +719,40 @@ def ask_words(*, earns: int = 0, worth: Decimal = ZERO, closed: bool = False, se
     return tuple(lines)
 
 
+def reward_words(*, name: str = "", has: int = 0, dishes: Iterable[tuple[str, int]] = ()) -> tuple[str, ...]:
+    """What the guest's bill says about the dishes to be had for points, a line each; nothing where no dish
+    can be named.
+
+    `name` is the guest who pays the check, as `bill_words` names them (may be empty); `has` how many
+    points they have now, the count `bill_words` says, so the two agree on one bill; `dishes` each dish the
+    bill can name and what one of it costs in points, in the order the owner listed them.
+
+    Where their points get a dish: the dishes they get, the dearest first, since that is the best of what
+    is theirs, and `REWARDS_SHOWN` at most. Each stands on a line of its own with what it costs, and "or"
+    before every one after the first: a guest with points for two is promised one. Where they get none:
+    the dish that takes the fewest points, and how many more it takes. One or the other, never both.
+
+    A dish is named whole, as the menu and the rows of the bill name it: a line too long for the paper is
+    the printer's to wrap, as any line is.
+
+    Words only, like `bill_words`: no trade is made by them, and nothing is promised that the check's
+    screen would refuse."""
+    offered = [(" ".join(str(dish).split()), cost) for dish, cost in dishes]
+    offered = [(dish, cost) for dish, cost in offered if dish and cost > 0]
+    if not offered:
+        return ()
+    has = max(has, 0)
+    theirs = sorted((one for one in offered if one[1] <= has), key=lambda one: -one[1])[:REWARDS_SHOWN]
+    if not theirs:
+        dish, cost = min(offered, key=lambda one: one[1])
+        return (f"Free {dish} with {_points(cost - has, more=has > 0)}",)
+    whose = f"{name}'s" if name else "your"
+    return (
+        f"Free with {whose} points:",
+        *(f"{'or ' if at else ''}{dish}, {_points(cost)}" for at, (dish, cost) in enumerate(theirs)),
+    )
+
+
 __all__ = [
     "CATERING",
     "DAYS_LEAST",
@@ -720,6 +771,7 @@ __all__ = [
     "WORTH_MOST",
     "Points",
     "REWARDS_MOST",
+    "REWARDS_SHOWN",
     "REWARD_POINTS_MOST",
     "Reward",
     "Rule",
@@ -730,6 +782,7 @@ __all__ = [
     "money_of",
     "points_for",
     "rate_text",
+    "reward_words",
     "spent_on",
     "tally",
 ]

@@ -22,7 +22,10 @@ The bill reads, from the top:
   and **DUE**, or **PAID IN FULL**. A check nobody has paid on says nothing about paying.
 - **The guest's points**, where you turned that on (Location › Points › Points on the bill; off to
   start): how many the guest who pays has, what they are worth and what the check earns, as words in the
-  middle of the paper (`points.md`, "Points on the bill"). On the bill of a check with no guest on it,
+  middle of the paper (`points.md`, "Points on the bill"). Under them, where you turned that on
+  (Location › Points › Free dishes on the bill; off to start): the dishes of your list the guest's
+  points already get, or how many more points the nearest one takes (`points.md`, "Free dishes on the
+  bill"). On the bill of a check with no guest on it,
   where you turned that on instead (Location › Points › Ask for a number on the bill; off to start):
   what the check would earn, and the asking for a phone number (`points.md`, "Asking for a number on the
   bill").
@@ -79,8 +82,9 @@ Up to 8 lines each, 64 characters a line; a line longer than the paper is wide g
 
 - `backend/src/pos/printing/bill.py`: `Bill` and `BillLine` (data, like a `Ticket`), `bill_for(check, fields,
   head=, foot=, at=, points=)` from `check_for`'s answer and the order's fields, `render_bill` for ESC/POS
-  or StarPRNT, and `SAMPLE`. `points` are the lines about the guest's points, or the asking for a number
-  on a check with no guest (`pos.api.guests` `bill_points`), empty unless the location turned them on.
+  or StarPRNT, and `SAMPLE`. `points` are the lines about the guest's points and the dishes to be had for them, or the
+  asking for a number on a check with no guest (`pos.api.guests` `bill_points`), empty unless the
+  location turned them on.
 - `PrintService.bill_printer(asked, location=True)` picks the printer; `queue` and `_rendered` take a
   `Bill` as they take a `Ticket` (fallback copies get `reprinted_from`). No buzzer on a bill.
 - The builders: `Builder.columns(left, right, bold=, big=, hang=)` keeps `right` at the edge, wraps a long

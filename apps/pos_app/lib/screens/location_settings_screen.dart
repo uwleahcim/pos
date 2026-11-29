@@ -1119,11 +1119,18 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     final ask = saved.askNumber != was.askNumber;
     String listed(PointsRules rules) => rules.rewards.map((one) => '${one.id}:${one.points}').join(',');
     final dishes = listed(saved) != listed(was);
-    final words = dishes && !bill && !ask
+    final named = saved.rewardsOnBill != was.rewardsOnBill;
+    final words = named && !bill && !ask
+        ? (!saved.rewardsOnBill
+              ? 'Points saved: bills name no dish to be had for points'
+              : saved.rewards.isEmpty
+              ? 'Points saved: bills name the dishes to be had for points once one is listed'
+              : 'Points saved: the next bill printed names the dishes to be had for points')
+        : dishes && !bill && !ask
         ? (saved.rewards.isEmpty
               ? 'Points saved: no dish can be had for points'
               : 'Points saved: ${saved.rewardsWords}')
-        : bill && ask
+        : bill && ask || named
         ? 'Points saved: the next bill printed goes by them'
         : bill
         ? (saved.onBill
