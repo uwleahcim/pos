@@ -54,11 +54,13 @@ day runs to 4 AM, like the day's report.
 
 ## When somebody calls
 
-Most tables are booked by phone. Picking up a call opens the to-go form with the caller's number and name
-in it, as it always did (docs/customers.md). The call may be about a table and not about food:
+Most tables are booked by phone. Picking up a call opens a to-go order with the caller's number and name
+in it (docs/customers.md), which since 29 November 2026 is the order itself and no form over it
+(`order-details.md`): its details are under the arrow at the end of the line with the name and the number,
+and "the form" below is those details. The call may be about a table and not about food:
 
-- **Book a table**, at the top right of the form (on a phone it is the calendar with a tick). The to-go
-  form closes and the reservation form opens with the **name and the number already in it**: the name from
+- **Book a table**, among the details beside the channel (on a phone it is the calendar with a tick). The
+  order closes, leaving nothing behind, and the reservation form opens with the **name and the number already in it**: the name from
   the customer's earlier orders when the restaurant knows the number, the phone company's name for the
   caller otherwise. Both can be typed over. Pick the guests, the day and the time, and **Book**.
 - A line at the bottom says it is done ("Chen is booked for tomorrow at 18:30"), with **The book** beside
@@ -75,8 +77,8 @@ Book a table shows while the order is **by phone**: on the form a call opens, an
 go once **Phone** is picked (for a call taken on a phone the app does not see). A number typed into the
 form is looked up like a caller's.
 
-While a call is on, the to-go form and the reservation form start just under the strip of the call, so the
-strip (Hold, Hang up) never covers the form's title or Book a table.
+While a call is on, the reservation form starts just under the strip of the call, so the strip (Hold, Hang
+up) never covers its title.
 
 Numbers are matched by their digits, so `+1 (781) 555-1234` and `781 555 1234` are the same caller. A
 reservation made without a number is found by no call. A customer who ordered earlier **today** still
@@ -160,9 +162,9 @@ theirs. **Cancel** on the strip calls it off: the reservation still stands.
 
 It then goes as for a party off the waitlist (`waitlist.md`):
 
-- **A free table** asks what it asks of any party, with the guests already filled in. A host or a manager
-  picks the server and stays on the floor map; a server who seats the party takes the check and is taken
-  into it.
+- **A free table** is theirs at the tap when a server, a bartender or a manager seats them: the check opens
+  counting the party as the book has it, and nothing is asked (`order-details.md`). A host picks the server,
+  with the guests already filled in, and stays on the floor map.
 - **A table that is seated** asks whether the party joins it, and adds their guests to that table's check.
 
 The table tapped need not be the one held. The book keeps both: the table that was held and the table they
@@ -227,8 +229,8 @@ marked. A reservation with no table held is in the book and not on the map.
 it.** Tapped in that time, it asks first: "A8 is booked", with the time, the party, and how far off it is
 ("in 25 min", "20 min ago", "here since 18:22").
 
-- **Seat**, beside the party: these are them. The table asks the guests (filled in) and the server as for
-  any party, the check opens, and the book marks them seated at that table. It is the quickest way to seat a
+- **Seat**, beside the party: these are them. The check opens (a host is asked the guests, filled in, and
+  the server, as for any party), and the book marks them seated at that table. It is the quickest way to seat a
   booked party: tap their table.
 - **Seat a walk-in**: somebody else sits there. The reservation stays in the book, and the table goes on
   saying it is booked.
@@ -357,7 +359,8 @@ and what the guest wrote as the note.
   of today and later made with that number (compared by `phone_digits`, `MOST_OF_A_CALLER` at most), with
   `today`. App: `PosApi.callerTables` (null for a short number, no answer or an older hub), `CallerTables`
   and the words `callerTableWhen` and `callerTableWhat` in `lib/reservations.dart`; in
-  `lib/screens/orders_screen.dart` the to-go form (`_TakeoutDialog`) asks beside the customer lookup,
+  `lib/screens/orders_screen.dart` the order's details (`OrderDetails`, which took over from the to-go form `_TakeoutDialog` on 29 November
+  2026, `order-details.md`) ask beside the customer lookup,
   lists them (`_tablesCard`) and pops the `Booking` for a tapped card or a `_BookForCaller` for **Book a
   table**; `_newOrder` then calls `_reservations(day:, open:)` or `_bookForCaller`. `BookingDialog` takes
   a `name` and a `phone` to start with, and `ReservationsScreen` a `day` to open at and a reservation to

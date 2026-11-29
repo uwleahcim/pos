@@ -370,6 +370,9 @@ class Order {
   int? get orderNo => fields['order_no'] as int?;
   String get customerName => fields['customer_name']?.toString() ?? '';
   String get phone => fields['phone']?.toString() ?? '';
+
+  /// The customer's email address, where they gave one (docs/order-details.md).
+  String get email => fields['email']?.toString() ?? '';
   String get channel => fields['channel']?.toString() ?? '';
   String get stage => fields['stage']?.toString() ?? 'new';
   int? get promisedAt => fields['promised_at'] as int?;
@@ -745,9 +748,20 @@ class PosApi {
   /// What the hub knows of the customer at this number: the name on their orders, how many they placed,
   /// the note kept about them and their latest orders. Null when nothing answers, from a hub older than
   /// customers, and for a number too short to be a customer's: a screen then works as it did before.
-  Future<CustomerCard?> customer(String? phone) async {
+  ///
+  /// Two parts of one screen that ask about the same number at the same moment share one asking and its
+  /// answer (the strip over a to-go order's check and the order's details both show the customer).
+  Future<CustomerCard?> customer(String? phone) {
     final digits = phoneDigits(phone);
-    if (digits.length < customerDigits) return null;
+    if (digits.length < customerDigits) return Future.value();
+    return _customersAsked[digits] ??= _askCustomer(digits).whenComplete(() {
+      _customersAsked.remove(digits);
+    });
+  }
+
+  final _customersAsked = <String, Future<CustomerCard?>>{};
+
+  Future<CustomerCard?> _askCustomer(String digits) async {
     try {
       final json = await _get('/customers/lookup', query: {'phone': digits});
       return json['known'] is bool ? CustomerCard.fromJson(json) : null;

@@ -80,7 +80,11 @@ class Hub {
   /// so with its quotes, as the real hub does; false for a hub older than deliveries. [quotesOut] is what
   /// it answers: the quotes it keeps, and that word.
   bool delivers = true;
-  Map<String, dynamic> get quotesOut => {...quotes, if (delivers) 'delivers': true};
+  Map<String, dynamic> get quotesOut => {...quotes, if (delivers) 'delivers': true, if (emails) 'emails': true};
+
+  /// Whether it keeps an email address on an order and says so with its quotes (docs/order-details.md),
+  /// as the real hub does; a test turns it on, and without it this is a hub older than the address.
+  bool emails = false;
 
   /// Whether it keeps a to-go order's step as it is told (ready, out with a driver, delivered and closed),
   /// as the real hub does, so a screen that reads the orders again shows it. Off, a step is only among
@@ -6445,12 +6449,33 @@ class Hub {
   }
 
   /// The hub's replay, as far as these tests need it: an order read back shows what the terminal sent.
+  static const _details = [
+    'handover',
+    'address',
+    'event_note',
+    'event_guests',
+    'channel',
+    'locale',
+    'for_later',
+    'promised_at',
+    'quoted_minutes',
+  ];
+
   void _apply(String orderId, List<Map<String, dynamic>> ops) {
     final order = orders.where((o) => o['order_id'] == orderId).firstOrNull;
     if (order == null) return;
     final lines = (order['lines'] as Map).cast<String, dynamic>();
     for (final op in ops) {
       final data = (op['data'] as Map).cast<String, dynamic>();
+      // What a to-go order's details say (docs/order-details.md) is written as it is said, and the order
+      // screen shows what the hub then answers: how it leaves and where to, when it is for, its channel.
+      if (op['kind'] == 'set_field' && _details.any(data.containsKey)) {
+        order['fields'] = <String, dynamic>{
+          ...(order['fields'] as Map).cast<String, dynamic>(),
+          for (final field in _details)
+            if (data.containsKey(field)) field: data[field],
+        };
+      }
       switch (op['kind']) {
         case 'add_line':
           final ranks = [for (final l in lines.values) ((l as Map)['rank'] as num? ?? 0).toDouble()];

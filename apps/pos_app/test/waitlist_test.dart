@@ -634,10 +634,10 @@ void main() {
 
       await tester.tap(find.text('A8'));
       await tester.pumpAndSettle();
-      expect(find.text('Seat Chen at A8'), findsOneWidget);
-      expect(find.text('4 guests'), findsOneWidget); // as the list has them
-      expect(find.text('Server'), findsNothing); // a server takes the table she seats
-      await tapKey(tester, 'seat');
+      // nothing is asked: a server takes the table she seats, and the check counts the party as the list
+      // has it
+      expect(find.text('Seat Chen at A8'), findsNothing);
+      expect(key('seat'), findsNothing);
 
       final (orderId, data) = sentOne(t.hub, 'create');
       expect(data, {'table': 'A8', 'guests': 4, 'order_type': 'dine_in', 'server': 'Amy', 'server_id': 's1'});
@@ -714,13 +714,7 @@ void main() {
     testWidgets('seating can be called off: nothing is opened and the party stays on the list', (tester) async {
       final t = await pumpFloorWith(tester, amy);
       await seatFromList(tester, 'p2');
-      // the guests are asked for and given up: the party is still in hand for another table
-      await tester.tap(find.text('A8'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Cancel')));
-      await tester.pumpAndSettle();
-      expect(seatingBar(), findsOneWidget);
-      // a seated table asked about and given up too
+      // a seated table asked about and given up: the party is still in hand for another table
       await tester.tap(find.text('A7'));
       await tester.pumpAndSettle();
       await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Cancel')));
@@ -732,10 +726,18 @@ void main() {
       expect(key('to-go'), findsOneWidget);
       expect(t.hub.sent, isEmpty);
       expect(t.hub.waitPosts, isEmpty);
-      // a table tapped now seats a party walking in, as ever
+      // a table tapped now seats a party walking in, as ever: its check counts the table's seats, and the
+      // list hears nothing of it
       await tester.tap(find.text('A8'));
       await tester.pumpAndSettle();
-      expect(find.text('Seat A8'), findsOneWidget);
+      expect(sentOne(t.hub, 'create').$2, {
+        'table': 'A8',
+        'guests': 4,
+        'order_type': 'dine_in',
+        'server': 'Amy',
+        'server_id': 's1',
+      });
+      expect(t.hub.waitPosts, isEmpty);
       await stop(tester);
     });
 
@@ -786,7 +788,6 @@ void main() {
       });
       await tester.tap(find.text('A8'));
       await tester.pumpAndSettle();
-      await tapKey(tester, 'seat');
       expect(find.text('Chen was already seated at B5. The list keeps that table.'), findsOneWidget);
       expect(t.hub.parties![1]['table'], 'B5');
       await stop(tester);

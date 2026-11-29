@@ -80,6 +80,9 @@ ORDER_FIELDS = frozenset(
         "order_no",
         "customer_name",
         "phone",
+        # The customer's email address, where they gave one (docs/order-details.md): typed in a to-go
+        # order's details, kept as typed. Nothing is sent to it, and it prints on no ticket and no bill.
+        "email",
         "channel",  # counter | phone | online | delivery | catering
         "promised_at",  # wall-clock ms; a future order waits on the hub until its lead time
         "quoted_minutes",

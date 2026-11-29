@@ -22,7 +22,7 @@ caller ──▶ PBX (FreePBX) ──▶ ring group 600 ──▶ desk phone 200
   moment one of the device's phones picks up (or after 15 seconds with nothing new) and the next request
   follows at once, so the pop comes a fraction of a second after the pick-up. A fresh answer (less than 45
   seconds old) does what picking up in the app does: the hub is asked for the number's last order of the day (`GET /orders/last`), which opens; with
-  none, the to-go form opens with the number, the phone channel and the caller-ID name, when the trunk gave
+  none, a new to-go order opens (`order-details.md`) with the number, the phone channel and the caller-ID name, when the trunk gave
   one (`<unknown>`, Anonymous and the like are no name). Only while someone
   is signed in on that device, as with a call taken in the app; a call picked up just before someone signs
   in still opens when the orders screen comes up, if it is fresh.

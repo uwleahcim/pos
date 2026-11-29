@@ -13,6 +13,11 @@ phone number that has ordered; a walk-in who gives no number is nobody to rememb
 
 ## On the to-go form
 
+Since 29 November 2026 "the form" is the order itself (`order-details.md`): a to-go order opens with
+nothing asked, the name and the number are boxes on a line across its top, and what is described here
+shows under the arrow at the end of that line. Where this guide says **Start**, the order is simply there:
+its first dish, or leaving it with a name or a number typed, is what keeps it.
+
 The form looks the number up when it opens for a caller, and whenever a number of seven digits or more is
 typed into it (it waits for the typing to pause). Numbers match by their digits: `+1 (781) 555-1234` and
 `781 555 1234` are the same customer. Under the phone box:
@@ -26,9 +31,9 @@ typed into it (it waits for the typing to pause). Numbers match by their digits:
 - **Their tags**, each a small label ("VIP", "Catering client"), when a manager has put some on them in the
   guest list (`guest-list.md`, "Tags and the note"). Since 2026-11-23. They are read here and not changed:
   a tag is put on and taken off in the guest list.
-- **Note about this customer**: one line, 120 characters. It is saved when the order starts, and the tick
-  in the box saves it at once, so a note can be written or corrected without starting an order (type the
-  number, write the note, tick, Cancel). An empty note takes it off. The hub keeps who wrote it and when.
+- **Note about this customer**: one line, 120 characters. It is saved when its box is left or the order is,
+  and the tick in the box saves it at once, so a note can be written or corrected without starting an order
+  (type the number, write the note, tick, go back). An empty note takes it off. The hub keeps who wrote it and when.
 - **Their latest five orders that had dishes on them**, newest first: the day, what it came to, the dishes,
   and **Same again**.
 - **Where their last delivery went.** When the order is a delivery, the address of the latest order that

@@ -23,6 +23,7 @@ import 'package:pos_app/settings.dart';
 import 'package:pos_app/takeout.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'details.dart';
 import 'hub.dart' show homeIds, openHome;
 import 'location_rows.dart';
 
@@ -583,13 +584,19 @@ void main() {
     await stop(tester);
   });
 
-  testWidgets('a to-go order starts from a name, a phone and the channel, timed by the hub quote', (tester) async {
+  testWidgets('a to-go order opens at once; its name, phone and channel are said on it, timed by the hub quote', (
+    tester,
+  ) async {
     final t = await pumpOrders(tester, const []);
     await tester.tap(find.text('To go'));
     await tester.pumpAndSettle();
-    expect(find.text('To-go order'), findsOneWidget);
+    // The order's own screen, with nothing asked first: the name and the number are boxes on it.
+    expect(find.byKey(const ValueKey('order-details')), findsOneWidget);
+    expect(find.textContaining('#… To go'), findsOneWidget); // numbered once the hub has it
+    await openDetails(tester);
     expect(find.text('Ready in about 15 min'), findsOneWidget);
-    expect(tester.widget<FilledButton>(find.byKey(const ValueKey('takeout-start'))).onPressed, isNull);
+    expect(missing(tester), isNull); // nothing is needed to send it: a name may stay empty
+    expect(t.hub.sent, isEmpty); // and nothing is written of it until something is said or rung in
 
     await tester.enterText(find.byKey(const ValueKey('takeout-name')), 'Linda');
     await tester.enterText(find.byKey(const ValueKey('takeout-phone')), '617 555 0100');
@@ -599,7 +606,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('locale:zh')));
     await tester.pumpAndSettle();
     final before = DateTime.now();
-    await tester.tap(find.byKey(const ValueKey('takeout-start')));
+    await leaveOrder(tester);
     await tester.pumpAndSettle();
 
     final (orderId, create) = t.hub.sent.single;
@@ -616,9 +623,7 @@ void main() {
     final promisedAt = DateTime.fromMillisecondsSinceEpoch(data['promised_at'] as int);
     expect(promisedAt.difference(before).inMinutes, inInclusiveRange(19, 20));
 
-    // The new check opens at once, numbered once the hub has it, named now.
-    expect(find.textContaining('#… Linda'), findsOneWidget);
-    expect(t.outbox.localOps(orderId).map((op) => op['kind']), ['create']);
+    expect(orderId, isNotEmpty);
     await stop(tester);
   });
 
@@ -626,12 +631,13 @@ void main() {
     final t = await pumpOrders(tester, const []);
     await tester.tap(find.text('To go'));
     await tester.pumpAndSettle();
+    await openDetails(tester);
     await tester.enterText(find.byKey(const ValueKey('takeout-name')), 'Linda');
     await tester.tap(find.byKey(const ValueKey('takeout-later')));
     await tester.pumpAndSettle();
     expect(find.text('Prints ahead of its time by the quote'), findsOneWidget);
     expect(find.text('Pick the time it is for.'), findsOneWidget);
-    expect(tester.widget<FilledButton>(find.byKey(const ValueKey('takeout-start'))).onPressed, isNull);
+    expect(missing(tester), isNotNull);
 
     await tester.tap(find.text('Tomorrow'));
     await tester.pumpAndSettle();
@@ -647,7 +653,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Pick the time it is for.'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('takeout-start')));
+    await leaveOrder(tester);
     await tester.pumpAndSettle();
     final data = t.hub.sent.single.$2['data'] as Map<String, dynamic>;
     final promisedAt = DateTime.fromMillisecondsSinceEpoch(data['promised_at'] as int);

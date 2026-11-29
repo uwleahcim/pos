@@ -81,6 +81,7 @@ class CustomerCard {
     this.recent = const [],
     this.address = '',
     this.addressNote = '',
+    this.email = '',
     this.points,
   });
 
@@ -100,6 +101,7 @@ class CustomerCard {
     recent: [for (final o in json['recent'] as List? ?? const []) PastOrder.fromJson(o as Map<String, dynamic>)],
     address: json['address'] as String? ?? '',
     addressNote: json['address_note'] as String? ?? '',
+    email: json['email'] as String? ?? '',
     points: json['points'] is num ? (json['points'] as num).toInt() : null,
   );
 
@@ -130,6 +132,10 @@ class CustomerCard {
   /// than deliveries.
   final String address;
   final String addressNote;
+
+  /// The email address on their latest order that has one (docs/order-details.md): what a new order of
+  /// theirs starts with. Empty for a customer who gave none, and from a hub older than emails.
+  final String email;
 
   /// The points they have now (docs/points.md): earned on the checks they paid. Null where no rate was
   /// ever set, and from a hub older than points: nothing is said then.

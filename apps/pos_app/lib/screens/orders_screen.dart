@@ -3,13 +3,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../address_list.dart';
 import '../api.dart';
 import '../camera.dart';
 import '../coursing.dart';
 import '../customers.dart';
 import '../deliveries.dart';
-import '../delivery_fee.dart';
 import '../desk_phone_watcher.dart';
 import '../floor.dart';
 import '../kitchen_bell.dart';
@@ -19,7 +17,6 @@ import '../moves.dart';
 import '../online_orders.dart';
 import '../outbox.dart';
 import '../phone.dart';
-import '../points.dart';
 import '../photos.dart';
 import '../powers.dart';
 import '../print_relay.dart';
@@ -46,25 +43,21 @@ import 'contests_screen.dart';
 import 'deliveries_screen.dart';
 import 'display_dialog.dart';
 import 'driver_picker.dart';
-import 'event_fields.dart';
-import 'fee_lookup.dart';
 import 'floor_view.dart';
-import 'guest_tag_mark.dart';
 import 'hand_over.dart';
 import 'home_bar.dart';
 import 'location_settings_screen.dart';
 import 'menu_editor.dart';
 import 'online_orders_screen.dart';
+import 'order_details.dart' show BookForCaller;
 import 'order_screen.dart';
 import 'orders_ahead_screen.dart';
-import 'phone_bar.dart' show callStripRoom;
 import 'rush.dart';
 import 'server_picker.dart';
 import 'shift_notes_dialog.dart';
 import 'shift_notes_screen.dart';
 import 'settings_screen.dart';
 import 'status_bar.dart';
-import 'tab_dialog.dart';
 import 'texts_screen.dart';
 import 'table_moves.dart';
 import 'theme.dart';
@@ -139,7 +132,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   int _orderRequests = 0;
   int _answers = 0;
   int _deskCalls = 0;
-  bool _ordering = false; // the to-go form is open
+  bool _ordering = false; // a new to-go order is open with nothing on it yet: a call brings up no second one
   bool _inFront = true; // no check, screen or dialog is open over this one
   // The quote times as the hub last gave them: a rush shows above the checks, for everyone taking orders.
   Quotes? _quotes;
@@ -309,7 +302,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   /// The caller changed, a call was picked up, or To go was tapped on the call strip: the caller's order
-  /// opens, or the form opens for the caller, once.
+  /// opens, or a new one for the caller, once.
   void _onPhone() {
     if (!mounted) return;
     final phone = widget.phone!;
@@ -345,8 +338,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   /// A call picked up on this terminal, or on a desk phone linked to it: the last order the number opened
   /// today comes up, so a customer calling back lands on their order; with none (or no number, or no hub
-  /// answering) the to-go form opens for the caller instead. Whatever screen was open stays underneath for
-  /// afterwards.
+  /// answering) a new to-go order opens for the caller instead. Whatever screen was open stays underneath
+  /// for afterwards.
   Future<void> _callAnswered(Caller? caller) async {
     final number = caller?.number?.trim() ?? '';
     Order? order;
@@ -470,7 +463,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   /// The Texts screen (docs/text-inbox.md). A customer who texts for food or for a table gets it from
-  /// there: **Start order** brings the to-go form up with their number and name, **Book a table** the
+  /// there: **Start order** opens a to-go order with their number and name, **Book a table** the
   /// reservation form.
   Future<void> _openTexts() async {
     final staff = widget.session.staff;
@@ -489,7 +482,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           caller: Caller(number: wanted.phone, name: wanted.name.isEmpty ? null : wanted.name),
         );
       case BookTableFor wanted:
-        await _bookForCaller(_BookForCaller(wanted.name, wanted.phone));
+        await _bookForCaller(BookForCaller(wanted.name, wanted.phone));
     }
   }
 
@@ -893,53 +886,49 @@ class _OrdersScreenState extends State<OrdersScreen> {
     unawaited(_refresh());
   }
 
-  /// Counter mode (architecture section 12): name and phone first, the channel, when it is for. The hub
-  /// numbers the order when the create arrives; the quote comes from the hub's settings per channel. With a
-  /// caller on the phone, or just off it, or [caller] from a desk phone, the form starts with the number,
-  /// the channel and the caller-ID name.
+  /// **To go**, tapped or brought up by a call: the order's screen opens at once, and nothing is asked
+  /// first (docs/order-details.md). The name, the number, the channel, when it is for and how it leaves are
+  /// said on the order, at any time; the name may stay empty. The order is for now and for the counter
+  /// until somebody says otherwise; with a caller on the phone, or just off it, or [caller] from a desk
+  /// phone or a text, it is a phone order that starts with the number and the caller-ID name.
+  ///
+  /// No hub and no outbox has the order until something is put on it: one that is left with nothing rung
+  /// in and nothing said of its customer never was an order, and took no number. The hub numbers it when
+  /// its create arrives; the quote comes from the hub's settings per channel.
   Future<void> _newOrder({Caller? caller}) async {
     if (_ordering) return;
     _ordering = true;
     try {
-      Quotes quotes;
-      try {
-        quotes = await widget.api.quotes();
-      } on ApiException {
-        quotes = _quotes ?? const Quotes(); // as last read, or the hub's own defaults, until it answers
-      }
-      if (!mounted) return;
       final who = caller ?? widget.phone?.callerForOrder;
-      final asked = await showDialog<Object>(
-        context: context,
-        builder: (context) => _TakeoutDialog(
-          quotes: quotes,
-          api: widget.api,
-          caller: who,
-          by: widget.session.staff?.name,
-          underCall: widget.phone?.onCall ?? false,
-        ),
+      final staff = widget.session.staff;
+      final name = who?.displayName ?? '';
+      final phone = who?.formatted ?? '';
+      await _open(
+        widget.outbox.newId(),
+        opening: {
+          'order_type': 'takeout',
+          'channel': who == null ? 'counter' : 'phone',
+          if (name.isNotEmpty) 'customer_name': name,
+          if (phone.isNotEmpty) 'phone': phone,
+          'locale': 'en',
+          'stage': 'new',
+          if (staff != null) ...{'server': staff.name, 'server_id': staff.staffId},
+        },
+        // as last read, or the hub's own defaults, until it answers
+        quotes: widget.api.quotes().onError<ApiException>((_, _) => _quotes ?? const Quotes()),
+        // once it is an order, the next call gets one of its own
+        onStarted: () => _ordering = false,
       );
-      if (!mounted) return;
-      // The call was about a table and not about food: the reservation form, or the reservation they have.
-      switch (asked) {
-        case TakeoutRequest request:
-          await _startOrder(request, quotes);
-        case _BookForCaller wanted:
-          await _bookForCaller(wanted);
-        case Booking theirs:
-          // the book is a screen of its own: a call picked up while it is open still gets its form
-          unawaited(_reservations(day: theirs.day, open: theirs.id));
-      }
     } finally {
       _ordering = false;
     }
   }
 
-  /// **Book a table** on the to-go form (docs/reservations.md): the reservation form comes up with the
-  /// name and the number the to-go form had, so somebody who calls for a table is booked without a word
+  /// **Book a table** in a to-go order's details (docs/reservations.md): the reservation form comes up with
+  /// the name and the number the order had, so somebody who calls for a table is booked without a word
   /// typed twice. The book says the day it is and what it takes; with no hub answering it is said so, since
   /// the book is kept there.
-  Future<void> _bookForCaller(_BookForCaller who) async {
+  Future<void> _bookForCaller(BookForCaller who) async {
     final staff = widget.session.staff;
     if (staff == null) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -979,102 +968,21 @@ class _OrdersScreenState extends State<OrdersScreen> {
     );
   }
 
-  /// Opens the to-go order the form asked for. A note about the customer changed on the form is kept first,
-  /// so the order's screen reads the new one. For "Same again" the past order's dishes go on as the menu
-  /// sells them today, each to the course a dish rung in by hand would go to; the operator is told which
-  /// prices moved and which dishes were left off, while the customer is still on the call.
-  Future<void> _startOrder(TakeoutRequest request, Quotes quotes) async {
-    // The quote is the channel's minutes and tonight's rush. A time the customer named stays theirs: the
-    // quote then says how long before it the kitchen starts. A delivery for now where live traffic is on
-    // is promised by the drive the form was told: the order keeps the promise, never the drive.
-    final now = DateTime.now();
-    final minutes = quotes.minutesFor(
-      request.channel,
-      at: now,
-      promised: request.promisedAt,
-      delivery: request.event?.delivered ?? false, // brought to them: the cooking and the drive
-      drive: request.driveNow,
-    );
-    final promised = request.promisedAt ?? now.add(Duration(minutes: minutes));
-    final staff = widget.session.staff;
-    final messenger = ScaffoldMessenger.of(context);
-    final note = request.note;
-    if (note != null) {
-      try {
-        await widget.api.saveCustomerNote(request.phone, note, by: staff?.name);
-      } on ApiException {
-        messenger.showSnackBar(const SnackBar(content: Text('The note about the customer was not saved.')));
-      }
-    }
-    final lines = <(String, Map<String, dynamic>)>[];
-    final past = request.again;
-    if (past != null) {
-      String said;
-      var long = true;
-      try {
-        final again = await widget.api.again(past);
-        Coursing coursing;
-        try {
-          coursing = await widget.api.coursing();
-        } on ApiException {
-          coursing = Coursing.defaults;
-        }
-        final course = coursing.enabled ? coursing.defaultCourse : null;
-        for (final line in again.lines) {
-          lines.add((
-            'add_line',
-            {
-              'line_id': widget.outbox.newId(),
-              'item': line.item,
-              'qty': line.qty,
-              'course': ?course,
-              if (staff != null) 'by': staff.name,
-              if (staff != null) 'by_id': staff.staffId,
-              if (line.note.isNotEmpty) 'note': line.note,
-              'request': line.request,
-            },
-          ));
-        }
-        said = again.said;
-        long = again.needsTelling || again.lines.isEmpty;
-      } on ApiException {
-        said = 'The past order could not be read. Nothing was added.';
-      }
-      messenger.showSnackBar(
-        SnackBar(
-          key: const ValueKey('again-said'),
-          duration: Duration(seconds: long ? 10 : 4),
-          content: Text(said),
-        ),
-      );
-    }
-    if (!mounted) return;
-    await _create({
-      'order_type': 'takeout',
-      'channel': request.channel,
-      'customer_name': request.name,
-      if (request.phone.isNotEmpty) 'phone': request.phone,
-      'locale': request.locale,
-      'quoted_minutes': minutes,
-      'promised_at': promised.millisecondsSinceEpoch,
-      if (request.promisedAt != null) 'for_later': true,
-      'stage': 'new',
-      // what a catering order's event needs, and where a delivery goes: only what was filled in
-      for (final MapEntry(:key, :value) in (request.event?.toFields() ?? const <String, dynamic>{}).entries)
-        if (value != null && value != '') key: value,
-      // what the delivery costs: the band alone, and the hub fills in the amount
-      if (request.fee case final fee? when request.event?.delivered ?? false)
-        'delivery_fee': FeePick.field(fee, measured: request.measured),
-    }, lines: lines);
-  }
-
-  /// A bar tab: a check with a name and no table, rung in and sent like a table's. It is found again in the
-  /// list of checks (the Tabs chip, or its name in the search) and is on no floor map until the party sits
-  /// down and it is given a table ([_seatAt]).
+  /// A bar tab: a check with no table, rung in and sent like a table's. It opens at once, with nothing
+  /// asked: its name is typed on the tab, at any time, and may stay empty (docs/order-details.md). It is
+  /// found again in the list of checks (the Tabs chip, or its name in the search) and is on no floor map
+  /// until the party sits down and it is given a table ([_seatAt]). One that is left with nothing rung in
+  /// and no name never was a tab.
   Future<void> _newTab() async {
-    final name = await showDialog<String>(context: context, builder: (_) => const TabDialog());
-    if (name == null || !mounted) return;
-    await _create({'order_type': 'dine_in', 'tab': true, 'customer_name': name});
+    final staff = widget.session.staff;
+    await _open(
+      widget.outbox.newId(),
+      opening: {
+        'order_type': 'dine_in',
+        'tab': true,
+        if (staff != null) ...{'server': staff.name, 'server_id': staff.staffId},
+      },
+    );
   }
 
   /// Ready sends the customer their text (the hub does, once); picked up closes the check. An order a
@@ -1199,15 +1107,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   /// Opens a new check with these fields, stamped with its server, and shows it. The server is whoever is
   /// signed in, unless a host or manager sat the party [for_] someone else: then the check is that person's,
-  /// the log keeps who sat it, and the screen stays on the floor for the next party. [lines] are operations
-  /// the check starts with (the dishes of "Same again"), queued right behind its create.
-  Future<void> _create(
-    Map<String, dynamic> fields, {
-    StaffMember? for_,
-    String? label,
-    String? orderId,
-    List<(String, Map<String, dynamic>)> lines = const [],
-  }) async {
+  /// the log keeps who sat it, and the screen stays on the floor for the next party.
+  Future<void> _create(Map<String, dynamic> fields, {StaffMember? for_, String? label, String? orderId}) async {
     final staff = widget.session.staff;
     final given = for_ != null && for_.staffId != staff?.staffId;
     orderId ??= widget.outbox.newId();
@@ -1223,7 +1124,6 @@ class _OrdersScreenState extends State<OrdersScreen> {
         'server_id': staff.staffId,
       },
     });
-    if (lines.isNotEmpty) await widget.outbox.addAll(orderId, lines);
     unawaited(widget.photos.capture('create', opId: opId));
     if (!mounted) return;
     if (!given) return _open(orderId);
@@ -1289,12 +1189,20 @@ class _OrdersScreenState extends State<OrdersScreen> {
   /// A seated table was held down. Whoever it is can move it to another table; a host or manager can also
   /// hand it to another server, alone or with every other table its server has (a shift change). Every
   /// check on the table goes, since the table is the server's; the log keeps who handed it over.
+  ///
+  /// A free table held down by a host or manager seats a party there for a server they pick ([_onTable]
+  /// with the box that asks whose table it is).
   Future<void> _onTableHeld(FloorPlan plan, TableSpot table) async {
     final staff = widget.session.staff;
     final checks = plan.checksAt(table.id);
-    if (checks.isEmpty) return;
     final roster = await _rosterNow();
     if (!mounted) return;
+    if (checks.isEmpty) {
+      // A free table held down by somebody who gives tables out: the party is seated for another server
+      // (a tap would make the table their own). Anyone else has nothing to do with a free table held.
+      if (roster.assigns(staff?.staffId)) await _onTable(plan, table, give: true);
+      return;
+    }
     if (!roster.assigns(staff?.staffId)) {
       // a server has one thing to do with a table held down: move it
       if (plan.moves) setState(() => _moving = table);
@@ -1421,10 +1329,19 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
   }
 
-  Future<void> _open(String orderId) async {
+  /// Shows a check. With [opening] it is a new to-go order or bar tab that nothing is written of yet: the
+  /// fields it opens with once something is put on it ([OrderScreen.opening]), quoted by [quotes];
+  /// [onStarted] says when that happened.
+  Future<void> _open(
+    String orderId, {
+    Map<String, dynamic>? opening,
+    Future<Quotes>? quotes,
+    VoidCallback? onStarted,
+  }) async {
     // How the location takes a table's order (its courses, and whether it has seats), asked together: a
     // manager's change reaches every terminal on the next order it opens.
     final (coursing, seats) = await (_coursingNow(), _seatsNow()).wait;
+    final quoted = await quotes; // asked before the two above: it has been on its way meanwhile
     if (!mounted) return;
     final left = await Navigator.of(context).push<Object?>(
       PosPageRoute(
@@ -1438,6 +1355,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
           seats: seats,
           session: widget.session,
           phone: widget.phone,
+          opening: opening,
+          quotes: quoted,
+          onStarted: onStarted,
         ),
       ),
     );
@@ -1451,6 +1371,15 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
     _refresh();
     _floorKey.currentState?.refresh();
+    if (!mounted) return;
+    // The call was about a table and not about food: the reservation form, or the reservation they have.
+    switch (left) {
+      case BookForCaller wanted:
+        await _bookForCaller(wanted);
+      case Booking theirs:
+        // the book is a screen of its own: a call picked up while it is open still gets its order
+        unawaited(_reservations(day: theirs.day, open: theirs.id));
+    }
   }
 
   /// The bar tab being seated: the next table tapped on the floor map is where the party sits down.
@@ -1471,13 +1400,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
   ArrivingParty? _seatingParty;
 
   /// The party being seated was given a place: [to]. A free table takes it like a party walking in, with
-  /// its size filled in: how many guests, and for a host or manager whose table it is; a server who seats
-  /// it takes the check. A table that is seated asks whether the party joins it: its guests are added to that
-  /// table's check, and no new check is opened. Either way the list is told where the party sat.
+  /// its size as its guests: whoever takes tables has its check open at once, and a host says whose table
+  /// it is ([_askSeating]; [give] has a manager say so too). A table that is seated asks whether the party
+  /// joins it: its guests are added to that table's check, and no new check is opened. Either way the list
+  /// is told where the party sat.
   ///
   /// A free table that is booked for somebody else asks first ([_bookedOk]); with [warned], it has asked
   /// already.
-  Future<void> _seatPartyAt(FloorPlan plan, TableSpot to, {bool warned = false}) async {
+  Future<void> _seatPartyAt(FloorPlan plan, TableSpot to, {bool warned = false, bool give = false}) async {
     final party = _seatingParty;
     if (party == null) return;
     final staff = widget.session.staff;
@@ -1487,7 +1417,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
         final go = await _bookedOk(plan, to, go: 'Seat ${party.name} here', but: party is Booking ? party.id : null);
         if (go != true || !mounted) return; // still seating: another table can be tapped
       }
-      final asked = await _askSeating(plan, to, title: 'Seat ${party.name} at ${to.label}', guests: party.size);
+      final asked = await _askSeating(
+        plan,
+        to,
+        title: 'Seat ${party.name} at ${to.label}',
+        guests: party.size,
+        give: give,
+      );
       if (asked == null || !mounted) return; // still seating: another table can be tapped
       final orderId = widget.outbox.newId();
       setState(() => _seatingParty = null);
@@ -1603,11 +1539,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
     if (words != null) messenger.showSnackBar(SnackBar(key: const ValueKey('party-seated'), content: Text(words)));
   }
 
-  /// The tab being seated was given a place: [to]. A free table takes it like a party walking in: how many
-  /// guests, and for a host or manager whose table it is; anyone else who seats it takes the check, as
-  /// with a table they open. Every dish keeps saying who rang it in. A seated table asks whether the tab
-  /// joins that table's check or stays a check of its own there; either way it is that table's server's.
-  Future<void> _seatAt(FloorPlan plan, TableSpot to) async {
+  /// The tab being seated was given a place: [to]. A free table takes it like a party walking in: whoever
+  /// takes tables takes the check, as with a table they open, and a host says whose table it is
+  /// ([_askSeating]; [give] has a manager say so too). Every dish keeps saying who rang it in. A seated
+  /// table asks whether the tab joins that table's check or stays a check of its own there; either way it
+  /// is that table's server's.
+  Future<void> _seatAt(FloorPlan plan, TableSpot to, {bool give = false}) async {
     final seating = _seating;
     if (seating == null) return;
     final tab = seating.order;
@@ -1619,7 +1556,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     if (there.isEmpty) {
       final go = await _bookedOk(plan, to, go: 'Seat ${tab.tabLabel} here');
       if (go != true || !mounted) return; // still seating: another table can be tapped
-      final asked = await _askSeating(plan, to, title: 'Seat ${tab.tabLabel} at ${to.label}');
+      final asked = await _askSeating(plan, to, title: 'Seat ${tab.tabLabel} at ${to.label}', give: give);
       if (asked == null || !mounted) return; // still seating: another table can be tapped
       final server = asked.server;
       queue = [
@@ -1713,10 +1650,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(key: const ValueKey('tab-seated'), content: Text(what)));
   }
 
-  /// A free table seats a party; a busy one opens its check, or asks which one when it has several.
-  Future<void> _onTable(FloorPlan plan, TableSpot table) async {
-    if (_seatingParty != null) return _seatPartyAt(plan, table);
-    if (_seating != null) return _seatAt(plan, table);
+  /// A free table seats a party; a busy one opens its check, or asks which one when it has several. [give]
+  /// is a free table held down by a host or manager: the party is seated for a server they pick.
+  Future<void> _onTable(FloorPlan plan, TableSpot table, {bool give = false}) async {
+    if (_seatingParty != null) return _seatPartyAt(plan, table, give: give);
+    if (_seating != null) return _seatAt(plan, table, give: give);
     if (_moving != null) return _moveTo(plan, table);
     final checks = plan.checksAt(table.id);
     if (checks.length == 1) return _open(checks.single.orderId);
@@ -1763,11 +1701,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
       if (go == null || !mounted) return;
       if (go is TableHold) {
         setState(() => _seatingParty = Booking.ofHold(go, table));
-        return _seatPartyAt(plan, table, warned: true);
+        return _seatPartyAt(plan, table, warned: true, give: give);
       }
     }
-    // A server takes a table by opening it. A host or manager says whose it is as they seat the party.
-    final seating = await _askSeating(plan, table);
+    // Whoever takes tables takes this one by opening it. A host says whose it is as they seat the party.
+    final seating = await _askSeating(plan, table, give: give);
     if (seating == null || !mounted) return;
     await _create(
       {'table': table.id, 'guests': ?seating.guests, 'order_type': 'dine_in'},
@@ -1776,24 +1714,30 @@ class _OrdersScreenState extends State<OrdersScreen> {
     );
   }
 
-  /// What a party sitting down at the free [table] is asked: how many guests, and for a host or manager
-  /// whose table it is. Where the location turned **Guests and seats** off (docs/location-settings.md) nobody
-  /// is asked how many: a host or manager says only whose table it is, and for anyone else there is nothing
-  /// to ask, so the table is theirs at once and its check counts no guests. Null when whoever was asked
-  /// thought better of it. [guests] is the party's size when it is known already (a party off the waitlist).
-  Future<Seating?> _askSeating(FloorPlan plan, TableSpot table, {String? title, int? guests}) async {
+  /// How a party sits down at the free [table] (docs/order-details.md): nothing is asked of somebody who
+  /// takes tables (a server, a bartender, a manager). The table is theirs at once, and its check opens
+  /// counting as many guests as the table has seats (one at a counter seat), or as the party is when
+  /// [guests] says so (a party off the waitlist); the count is changed on the check. Where the location
+  /// turned **Guests and seats** off (docs/location-settings.md) the check counts none.
+  ///
+  /// One box is left, for whoever has to say whose table it is: a host, who gives tables out and takes
+  /// none, and a manager who held the table down to give it to somebody else ([give]). It asks the server,
+  /// and how many guests where they are counted. Null when whoever was asked thought better of it.
+  Future<Seating?> _askSeating(FloorPlan plan, TableSpot table, {String? title, int? guests, bool give = false}) async {
     final (roster, counted) = await (_rosterNow(), _seatsNow()).wait;
     if (!mounted) return null;
-    final me = widget.session.staff;
-    final servers = roster.assigns(me?.staffId) ? roster.servers : const <StaffMember>[];
-    if (!counted && servers.isEmpty) return const Seating(null);
+    final me = roster.byId(widget.session.staff?.staffId);
+    final gives = me?.assignsTables ?? false;
+    if (!gives || (!give && me!.takesTables)) {
+      return Seating(counted ? guests ?? (table.kind == 'counter' ? 1 : table.seats) : null);
+    }
     return showDialog<Seating>(
       context: context,
       builder: (_) => _GuestsDialog(
         table: table,
         plan: plan,
-        servers: servers,
-        me: roster.byId(me?.staffId),
+        servers: roster.servers,
+        me: me,
         onSayTurn: _sayTurn(roster),
         title: title,
         guests: guests,
@@ -2270,10 +2214,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
                                         if (delivery && order.channel != 'delivery') 'delivery',
                                       ].join(' · ')
                                     : isTab
-                                    ? [
-                                        if (order.customerName.trim().isNotEmpty) order.customerName.trim(),
-                                        'tab',
-                                      ].join(' · ')
+                                    // (a tab nobody named yet says what it is, as its own screen does)
+                                    ? (order.customerName.trim().isEmpty
+                                          ? 'A tab'
+                                          : '${order.customerName.trim()} · tab')
                                     // whose table it is, where the check or the host says: "Table A7 · Chen"
                                     : ['Table ${order.table}', ?_whose(order)].join(' · '),
                                 style: theme.textTheme.titleMedium,
@@ -2445,670 +2389,9 @@ String? _whose(Order order) {
   return [names.take(2).join(', '), if (names.length > 2) '+${names.length - 2}'].join(' ');
 }
 
-/// The first tap of a to-go order: name and phone, the channel, the language for texts, and whether it is
-/// for now (the channel's quote) or a later time today, tomorrow or any day off a calendar. A catering
-/// order (docs/catering.md) always names its day and time, and says what its event needs: the guests,
-/// pickup or delivery, the address and a note. For a [caller] the number, the phone
-/// channel and the caller-ID name are filled in; all of it stays editable.
-///
-/// The number in the box is looked up as a customer (as the form opens for a caller, and as a number is
-/// typed): the name from their orders fills the name box unless one was typed, a line says how often they
-/// ordered, the note kept about them can be read and changed, and each of their latest orders has a
-/// **Same again** button that starts the new order with those dishes. With no hub answering, or one older
-/// than customers, none of that shows and the form is what it was.
-///
-/// Under the channels the form asks **Pickup** or **Delivery** (docs/delivery.md). A delivery asks where to
-/// and has a note for the driver; the address of the customer's last delivery is already in the box, and
-/// the order cannot start without one. It is quoted the minutes set for Delivery. (A catering order asks
-/// the same among what its event needs. A hub older than deliveries is not asked: it would print the order
-/// as one that is picked up.)
-///
-/// Somebody who calls may want a table and not food. While the order is by phone the form has **Book a
-/// table** beside its title, which pops a [_BookForCaller] with the name and the number in the form; and a
-/// number that has tables booked, today or ahead, lists them, each with **Open**, which pops that
-/// [Booking]. Otherwise it pops the [TakeoutRequest] to start, or nothing.
-class _TakeoutDialog extends StatefulWidget {
-  const _TakeoutDialog({required this.quotes, required this.api, this.caller, this.by, this.underCall = false});
-  final Quotes quotes;
-  final PosApi api;
-  final Caller? caller;
-
-  /// A call is on at this terminal: its strip lies across the top of the screen, and the form starts under
-  /// it, so the title and Book a table are not behind it.
-  final bool underCall;
-
-  /// Who is taking the order: kept with a note they write about the customer.
-  final String? by;
-
-  @override
-  State<_TakeoutDialog> createState() => _TakeoutDialogState();
-}
-
-class _TakeoutDialogState extends State<_TakeoutDialog> {
-  late final _name = TextEditingController(text: widget.caller?.displayName ?? '');
-  late final _phone = TextEditingController(text: widget.caller?.formatted ?? '');
-  final _note = TextEditingController();
-  late String _channel = widget.caller == null ? 'counter' : 'phone';
-  String _locale = 'en';
-  bool _later = false;
-  DateTime _day = DateTime.now(); // the day a later order is for: its date alone counts
-  TimeOfDay? _time;
-
-  // how the order leaves, and where to; what a catering order's event needs, and any other delivery's
-  // note for the driver
-  final _guests = TextEditingController();
-  final _address = TextEditingController();
-  final _eventNote = TextEditingController();
-  final _driverNote = TextEditingController();
-  String _handover = 'pickup';
-  DeliveryFees? _fees; // what a delivery costs here; null until the hub answers, and where it charges none
-  String? _fee; // the fee picked for this one (a FeePick); null while nobody picked
-  final _asker = DistanceAsker(); // how far the address is, where the hub looks that up
-  bool _feeByHand = false; // somebody tapped a price: from then on the map says how far and picks nothing
-  String _addressFilled = ''; // the address the form itself put in the box: the customer's last delivery
-  String _driverNoteFilled = ''; // and what was said for the driver then
-
-  CustomerCard? _customer; // who the hub says is at the number in the box; null: not asked, or no answer
-  CallerTables? _tables; // the tables that number has booked, today and ahead; null: not asked, or no answer
-  String _filled = ''; // the name the form itself put in the box: a customer's replaces it, a typed one stays
-  String _noteWas = ''; // the note as the hub keeps it
-  String? _noteProblem;
-  bool _keeping = false;
-  Timer? _typing;
-  int _asked = 0;
-  String? _lookedUp; // the digits the hub was last asked about
-
-  @override
-  void initState() {
-    super.initState();
-    _filled = _name.text.trim();
-    unawaited(_lookUp());
-    unawaited(_readFees());
-  }
-
-  /// What a delivery costs here, for the buttons under the address. Nothing answers and nothing was saved:
-  /// the form asks no fee, and the order is taken as before.
-  Future<void> _readFees() async {
-    try {
-      final fees = await widget.api.deliveryFees();
-      if (!mounted || fees == null) return;
-      setState(() => _fees = fees);
-      // with the number in the box, so the hub can read the distance off the customer's own earlier order
-      _asker.source = fees.looksUp
-          ? (address, {fresh = false, now = false}) =>
-                widget.api.deliveryDistance(address, phone: _phone.text, fresh: fresh, now: now)
-          : null;
-      unawaited(_askDistance()); // an address that was there before the prices were
-    } on ApiException {
-      // no fee is asked
-    }
-  }
-
-  /// Asks the hub how far the address is, where it looks that up (docs/delivery.md, "Looking the distance
-  /// up"), and picks the band it falls in unless somebody picked by hand. Once per address, unless [again];
-  /// [fresh] has the hub ask its map service whatever the customer's earlier order says.
-  ///
-  /// Where live traffic is on, a delivery for now is also told how long the drive is at this minute
-  /// ("Live traffic"), and the form promises by it. An order for later is not asked about: the roads now
-  /// say nothing of then.
-  Future<void> _askDistance({bool again = false, bool fresh = false, bool chosen = false}) async {
-    if (!mounted || _handover != 'delivery' || !_asker.can) return;
-    // an address chosen off the list is another place to go: a price tapped for the one before it does
-    // not stand for it (Mike, 2026-11-26: when an address is selected, the fee for its distance is)
-    if (chosen) _feeByHand = false;
-    final now = (_fees?.live ?? false) && _delivery && !_named;
-    final found = await _asker.ask(_address.text, again: again, fresh: fresh, now: now);
-    if (!mounted) return;
-    // the time promised may go by the answer too
-    setState(() {
-      // an address further than every price asks for the custom fee, where the location has one
-      final pick = _feeByHand ? null : FeePick.found(found, _fees, _fee);
-      if (pick != null) _fee = pick;
-    });
-  }
-
-  /// Something was typed on the form: what the map said of another address is gone.
-  void _addressTyped() => setState(() => _asker.typed(_address.text));
-
-  /// What the letters typed in the address could become, asked of the hub with the number in the box: the
-  /// customer's own earlier deliveries lead the list (docs/delivery.md, "A list of addresses while typing").
-  Future<AddressSuggestions?> _addresses(String typed) => widget.api.suggestAddresses(typed, phone: _phone.text);
-
-  void _leaves(String way) {
-    setState(() => _handover = way);
-    unawaited(_askDistance());
-  }
-
-  void _pickFee(String pick) => setState(() {
-    if (FeePick.byHand(_fee, pick)) _feeByHand = true;
-    _fee = pick;
-  });
-
-  @override
-  void dispose() {
-    _typing?.cancel();
-    _name.dispose();
-    _phone.dispose();
-    _note.dispose();
-    _guests.dispose();
-    _address.dispose();
-    _eventNote.dispose();
-    _driverNote.dispose();
-    _asker.dispose();
-    super.dispose();
-  }
-
-  /// Asks once the typing pauses, not at every digit.
-  void _phoneChanged(String _) {
-    _typing?.cancel();
-    _typing = Timer(const Duration(milliseconds: 400), () => unawaited(_lookUp()));
-  }
-
-  Future<void> _lookUp() async {
-    final digits = phoneDigits(_phone.text);
-    if (digits == _lookedUp) return;
-    _lookedUp = digits;
-    final asked = ++_asked;
-    // the tables the number has booked are asked for beside the customer: neither waits for the other
-    unawaited(
-      widget.api.callerTables(digits).then((tables) {
-        if (mounted && asked == _asked) setState(() => _tables = tables);
-      }),
-    );
-    final found = await widget.api.customer(digits);
-    if (!mounted || asked != _asked) return; // the number changed while the hub was asked
-    setState(() {
-      final untouched = _noteText == _noteWas;
-      _customer = found;
-      final name = found?.name ?? '';
-      if (name.isNotEmpty && _name.text.trim() == _filled) {
-        _name.text = name;
-        _filled = name;
-      }
-      _noteWas = found?.note ?? '';
-      _noteProblem = null;
-      if (untouched) _note.text = _noteWas;
-      // Where their last delivery went, and what was said for the driver. A box nobody typed in takes
-      // them, and loses them again when the number becomes somebody else's: one customer's address never
-      // goes on another's order.
-      final address = found?.address ?? '';
-      if (oneLine(_address.text) == _addressFilled) {
-        _address.text = address;
-        _addressFilled = address;
-      }
-      final driverNote = found?.addressNote ?? '';
-      if (oneLine(_driverNote.text) == _driverNoteFilled) {
-        _driverNote.text = driverNote;
-        _driverNoteFilled = driverNote;
-      }
-      _asker.typed(_address.text);
-    });
-    unawaited(_askDistance()); // the address of their last delivery, when this one is a delivery too
-  }
-
-  /// The note as the hub would keep it: on one line.
-  String get _noteText => _note.text.trim().replaceAll(RegExp(r'\s+'), ' ');
-
-  bool get _noteChanged => _customer != null && _noteText != _noteWas;
-
-  /// The tick in the note box: keeps the note now, so it is not lost if no order is started.
-  Future<void> _keepNote() async {
-    final customer = _customer;
-    if (customer == null || _keeping) return;
-    setState(() => _keeping = true);
-    try {
-      final kept = await widget.api.saveCustomerNote(customer.phone, _noteText, by: widget.by);
-      if (!mounted) return;
-      setState(() {
-        _noteWas = kept;
-        _note.text = kept;
-        _noteProblem = null;
-      });
-    } on ApiException {
-      if (mounted) setState(() => _noteProblem = 'Not saved. Try again.');
-    } finally {
-      if (mounted) setState(() => _keeping = false);
-    }
-  }
-
-  bool get _catering => _channel == 'catering';
-
-  /// Brought to the customer, and no catering order: it needs its address, and is quoted as a delivery.
-  bool get _delivery => !_catering && widget.quotes.delivers && _handover == 'delivery';
-
-  /// A delivery with nowhere to go yet.
-  bool get _nowhere => _delivery && oneLine(_address.text).isEmpty;
-
-  /// A delivery on the custom fee with no amount typed yet (a catering order's too: what would it be sent as).
-  bool get _untyped => (_delivery || _catering) && _handover == 'delivery' && FeePick.unfinished(_fee);
-
-  /// A delivery nobody said the fee of, where the location charges one: "No fee" is a pick, and a custom
-  /// fee is one once its amount is typed.
-  bool get _unpriced => (_delivery && (_fees?.asks ?? false) && _fee == null) || _untyped;
-
-  /// The customer names the time: the switch says so, and a catering order always does.
-  bool get _named => _later || _catering;
-
-  /// The drive as the roads are right now to the address on the form, where a delivery for now is
-  /// promised by it ("Live traffic"); null where it is not, and while nobody said.
-  DriveNow? get _drive => _delivery && !_named ? _asker.driveFor(_address.text) : null;
-
-  DateTime? get _promised {
-    final time = _time;
-    if (!_named || time == null) return null;
-    return WhenPicker.at(_day, time);
-  }
-
-  bool get _ready => _name.text.trim().isNotEmpty && (!_named || _time != null) && !_nowhere && !_unpriced;
-
-  /// Start, or Same again on the past order [again].
-  void _start({String? again}) => Navigator.of(context).pop(
-    TakeoutRequest(
-      name: _name.text.trim(),
-      phone: _phone.text.trim(),
-      channel: _channel,
-      locale: _locale,
-      promisedAt: _promised,
-      again: again,
-      note: _noteChanged ? _noteText : null,
-      event: _catering
-          ? EventFields.read(guests: _guests, address: _address, note: _eventNote, handover: _handover)
-          : _delivery
-          ? EventFields.read(address: _address, note: _driverNote, handover: _handover)
-          : null,
-      // a fee is a delivery's alone, and a catering order's may be said later
-      fee: (_delivery || _catering) && _handover == 'delivery' ? _fee : null,
-      measured: _asker.measuredFor(_address.text),
-      driveNow: _drive,
-    ),
-  );
-
-  /// What is known of the customer at the number: how often they ordered, the tags a manager put on them
-  /// in the guest list, the note, their latest orders.
-  Widget _customerCard(ThemeData theme, CustomerCard customer) {
-    final scheme = theme.colorScheme;
-    final now = DateTime.now();
-    final faint = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
-    return Column(
-      key: const ValueKey('customer-card'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 6),
-        Text(customer.summary(now), key: const ValueKey('customer-summary'), style: faint),
-        // what they have earned (docs/points.md): said only where the owner set a rate
-        if (customer.points case final points?)
-          Text(
-            points > 0 ? 'They have ${pointsWords(points)}' : 'No points yet',
-            key: const ValueKey('customer-points'),
-            style: faint,
-          ),
-        // read here, written in the guest list: who they are to the house, before the first word is said
-        if (customer.tags.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 4), // clear of the note's label below
-            child: Wrap(
-              key: const ValueKey('customer-tags'),
-              spacing: 6,
-              runSpacing: 4,
-              children: [for (final tag in customer.tags) GuestTagMark(tag)],
-            ),
-          ),
-        const SizedBox(height: 6),
-        TextField(
-          key: const ValueKey('customer-note'),
-          controller: _note,
-          maxLength: customerNoteMax,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: InputDecoration(
-            labelText: 'Note about this customer',
-            prefixIcon: const Icon(Icons.sticky_note_2_outlined),
-            counterText: '',
-            errorText: _noteProblem,
-            suffixIcon: _noteChanged
-                ? IconButton(
-                    key: const ValueKey('customer-note-save'),
-                    tooltip: 'Save the note now',
-                    icon: const Icon(Icons.check),
-                    onPressed: _keeping ? null : _keepNote,
-                  )
-                : null,
-          ),
-          onChanged: (_) => setState(() => _noteProblem = null),
-        ),
-        // when and what it came to beside the button, the dishes under them across the whole width: on a
-        // phone the form is narrow, and the dishes are what the customer is asked about
-        for (final past in customer.recent)
-          Padding(
-            key: ValueKey('past:${past.orderId}'),
-            padding: const EdgeInsets.only(top: 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        [
-                          if (past.openedMs != null) _capital(dayLabel(past.openedMs!, now)),
-                          if (past.total.isNotEmpty) '\$${past.total}',
-                        ].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelLarge?.copyWith(fontFeatures: PosTheme.tabular),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton.tonal(
-                      key: ValueKey('again:${past.orderId}'),
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                      ),
-                      onPressed: _ready ? () => _start(again: past.orderId) : null,
-                      child: const Text('Same again'),
-                    ),
-                  ],
-                ),
-                Text(past.dishes, maxLines: 2, overflow: TextOverflow.ellipsis, style: faint),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  /// The tables the number has booked, each a way to it in the book: the call may be about one. When it is
-  /// for, over what it is; whose it is too, when that is not the name in the box above.
-  Widget _tablesCard(ThemeData theme, CallerTables tables) {
-    final scheme = theme.colorScheme;
-    final ink = scheme.onSecondaryContainer;
-    return Column(
-      key: const ValueKey('caller-tables'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final booking in tables.booked)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Material(
-              color: scheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(10),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                key: ValueKey('caller-table-open:${booking.id}'),
-                onTap: () => Navigator.of(context).pop(booking),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
-                  child: Row(
-                    children: [
-                      Icon(Icons.event_rounded, size: 20, color: ink),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              callerTableWhen(booking, tables.today),
-                              key: ValueKey('caller-table:${booking.id}'),
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: ink,
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: PosTheme.tabular,
-                              ),
-                            ),
-                            Text(
-                              callerTableWhat(booking, asName: _name.text),
-                              key: ValueKey('caller-table-what:${booking.id}'),
-                              style: theme.textTheme.bodySmall?.copyWith(color: ink),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Tooltip(
-                        message: 'Open in the reservation book',
-                        child: Icon(Icons.chevron_right, color: ink),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  static String _capital(String word) => word.isEmpty ? word : word[0].toUpperCase() + word.substring(1);
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final now = DateTime.now();
-    final drive = _drive;
-    final minutes = widget.quotes.minutesFor(_channel, at: now, promised: _promised, delivery: _delivery, drive: drive);
-    final rush = widget.quotes.rushAt(now, promised: _promised);
-    final customer = _customer;
-    final tables = _tables;
-    // Somebody on the phone may want a table and not food: the way to the reservation form is beside the
-    // title, where it costs the form no height. By its name where the form is wide enough for both, and as
-    // its calendar alone on a phone. (A dialog sizes itself to what is in it: the screen says how wide.)
-    final media = MediaQuery.of(context);
-    final named = media.size.width >= 400 && media.textScaler.scale(1) <= 1.15;
-    void book() => Navigator.of(context).pop(_BookForCaller(_name.text.trim(), _phone.text.trim()));
-    return AlertDialog(
-      insetPadding: EdgeInsets.fromLTRB(40, widget.underCall ? callStripRoom : 24, 40, 24),
-      title: Row(
-        children: [
-          const Expanded(child: Text('To-go order', maxLines: 1, overflow: TextOverflow.ellipsis)),
-          if (_channel == 'phone' && named)
-            TextButton.icon(
-              key: const ValueKey('takeout-book'),
-              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-              onPressed: book,
-              icon: const Icon(Icons.event_available_outlined, size: 18),
-              label: const Text('Book a table'),
-            )
-          else if (_channel == 'phone')
-            IconButton.filledTonal(
-              key: const ValueKey('takeout-book'),
-              visualDensity: VisualDensity.compact,
-              tooltip: 'Book a table',
-              onPressed: book,
-              icon: const Icon(Icons.event_available_outlined),
-            ),
-        ],
-      ),
-      content: SizedBox(
-        width: 360,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TextField(
-                key: const ValueKey('takeout-name'),
-                controller: _name,
-                autofocus: true,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'Name', prefixIcon: Icon(Icons.person_outline)),
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                key: const ValueKey('takeout-phone'),
-                controller: _phone,
-                keyboardType: TextInputType.phone,
-                decoration: InputDecoration(
-                  // nobody is texted to come for a delivery: the number is for the driver at the door
-                  labelText: _delivery ? 'Phone (for the driver to call)' : 'Phone (for the ready text)',
-                  prefixIcon: const Icon(Icons.phone_outlined),
-                ),
-                onChanged: _phoneChanged,
-              ),
-              if (tables != null && tables.booked.isNotEmpty) _tablesCard(theme, tables),
-              if (customer != null) _customerCard(theme, customer),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final c in handChannels)
-                    ChoiceChip(
-                      key: ValueKey('channel:$c'),
-                      label: Text(channelLabel(c)),
-                      selected: _channel == c,
-                      onSelected: (_) {
-                        setState(() => _channel = c);
-                        unawaited(_askDistance()); // a delivery that is now for now is told the drive
-                      },
-                    ),
-                  const SizedBox(width: 8),
-                  for (final (code, label) in const [('en', 'English'), ('zh', '中文')])
-                    ChoiceChip(
-                      key: ValueKey('locale:$code'),
-                      label: Text(label),
-                      selected: _locale == code,
-                      onSelected: (_) => setState(() => _locale = code),
-                    ),
-                ],
-              ),
-              // How it leaves, asked before the time: a delivery is quoted longer. (A catering order says
-              // it among what its event needs, under its time.)
-              if (!_catering && widget.quotes.delivers) ...[
-                const SizedBox(height: 8),
-                EventFields(
-                  address: _address,
-                  note: _driverNote,
-                  handover: _handover,
-                  onHandover: _leaves,
-                  onChanged: _addressTyped,
-                  fees: _fees,
-                  fee: _fee,
-                  onFee: _pickFee,
-                  asker: _asker,
-                  onAddressDone: _askDistance,
-                  onAddressChosen: () => _askDistance(chosen: true),
-                  onLookUp: ({fresh = false}) => _askDistance(again: true, fresh: fresh),
-                  addresses: _addresses,
-                  wholeAddress: widget.api.wholeAddress,
-                ),
-                if (_nowhere)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      'Type the address it goes to.',
-                      key: const ValueKey('address-needed'),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  )
-                else if (_unpriced)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      _untyped ? 'Type the delivery fee.' : 'Pick the delivery fee.',
-                      key: const ValueKey('fee-needed'),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
-              ],
-              const SizedBox(height: 8),
-              // A catering order is always for a time the customer names: the switch has nothing to ask.
-              if (_catering)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Text(
-                    key: const ValueKey('takeout-quote'),
-                    'The kitchen gets its ticket $minutes min before its time.',
-                    style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                  ),
-                )
-              else
-                SwitchListTile(
-                  key: const ValueKey('takeout-later'),
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('For later'),
-                  subtitle: Text(
-                    key: const ValueKey('takeout-quote'),
-                    _later
-                        ? 'Prints ahead of its time by the quote${rush > 0 ? ' ($minutes min tonight)' : ''}'
-                        : '${_delivery ? 'There' : 'Ready'} in about $minutes min'
-                              '${drive != null ? ', with traffic' : ''}'
-                              '${rush > 0 ? ' (busy kitchen: +$rush)' : ''}',
-                  ),
-                  value: _later,
-                  onChanged: (on) {
-                    setState(() => _later = on);
-                    unawaited(_askDistance()); // one that is for now after all is told the drive
-                  },
-                ),
-              if (_named)
-                WhenPicker(
-                  day: _day,
-                  time: _time,
-                  onDay: (day) => setState(() => _day = day),
-                  onTime: (time) => setState(() => _time = time),
-                ),
-              if (_named && _time == null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text('Pick the time it is for.', style: theme.textTheme.bodySmall),
-                ),
-              if (_catering) ...[
-                const SizedBox(height: 12),
-                EventFields(
-                  guests: _guests,
-                  address: _address,
-                  note: _eventNote,
-                  handover: _handover,
-                  onHandover: _leaves,
-                  onChanged: _addressTyped,
-                  fees: _fees,
-                  fee: _fee,
-                  onFee: _pickFee,
-                  asker: _asker,
-                  onAddressDone: _askDistance,
-                  onAddressChosen: () => _askDistance(chosen: true),
-                  onLookUp: ({fresh = false}) => _askDistance(again: true, fresh: fresh),
-                  addresses: _addresses,
-                  wholeAddress: widget.api.wholeAddress,
-                ),
-                // its fee may be said later, but not half said
-                if (_untyped)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      'Type the delivery fee.',
-                      key: const ValueKey('fee-needed'),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
-              ],
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        FilledButton(
-          key: const ValueKey('takeout-start'),
-          onPressed: _ready ? _start : null,
-          child: const Text('Start'),
-        ),
-      ],
-    );
-  }
-}
-
-/// What the to-go form was left with when the customer wants a table and not food: the name and the number
-/// it had, for the reservation form.
-class _BookForCaller {
-  const _BookForCaller(this.name, this.phone);
-
-  final String name;
-  final String phone;
-}
-
-/// Seats a party: how many guests and, for a host or manager, whose table it is. A server sees only the
-/// guests: the table is theirs by opening it. Where the location counts no guests ([counted] off) it asks
-/// only whose table it is, and is not shown to somebody who has nothing to pick.
+/// Seats a party for a server: whose table it is and, where guests are counted, how many they are. Only
+/// somebody who has to say whose table it is sees it: a host, and a manager who held a free table down.
+/// Where the location counts no guests ([counted] off) it asks only whose table it is.
 class _GuestsDialog extends StatefulWidget {
   const _GuestsDialog({
     required this.table,

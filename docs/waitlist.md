@@ -131,9 +131,10 @@ that was a slip.
 ("Seating Chen, party of 4. Tap their table."), and the next table tapped is theirs. **Cancel** on the
 strip, or going to the list of checks, calls it off: the party is still waiting.
 
-- **A free table** asks what it asks of any party, with the guests already filled in ("Seat Chen at A8",
-  4 guests). A host or a manager picks the server and stays on the floor map for the next party
-  (`table-servers.md`); a server who seats the party takes the check and is taken into it.
+- **A free table** is theirs at the tap when a server, a bartender or a manager seats them: the check opens
+  counting the party as the list has it, and nothing is asked (`order-details.md`). A host is asked whose
+  table it is, with the guests already filled in ("Seat Chen at A8", 4 guests), and stays on the floor map
+  for the next party (`table-servers.md`); a manager who holds the table down is asked the same.
 - **A table that is seated** asks whether the party joins it: "Does Chen, party of 4 join the table? Its
   check then counts 8 guests." **Join A7** adds their guests to that table's check; no second check is
   opened. For a table of their own, tap a free one.

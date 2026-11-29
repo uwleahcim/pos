@@ -962,10 +962,10 @@ void main() {
 
       await tester.tap(find.text('A8'));
       await tester.pumpAndSettle();
-      expect(find.text('Seat Garcia at A8'), findsOneWidget);
-      expect(find.text('2 guests'), findsOneWidget); // as the book has them
-      expect(find.text('Server'), findsNothing); // a server takes the table she seats
-      await tapKey(tester, 'seat');
+      // nothing is asked: a server takes the table she seats, and the check counts the party as the book
+      // has it
+      expect(find.text('Seat Garcia at A8'), findsNothing);
+      expect(key('seat'), findsNothing);
 
       final (orderId, data) = sentOne(t.hub, 'create');
       expect(data, {'table': 'A8', 'guests': 2, 'order_type': 'dine_in', 'server': 'Amy', 'server_id': 's1'});
@@ -1087,7 +1087,6 @@ void main() {
       });
       await tester.tap(find.text('A8'));
       await tester.pumpAndSettle();
-      await tapKey(tester, 'seat');
       expect(find.text('Chen was already seated at B5. The book keeps that table.'), findsOneWidget);
       expect(t.hub.bookings!.firstWhere((b) => b['id'] == 'b2')['seated_table'], 'B5');
       await stop(tester);

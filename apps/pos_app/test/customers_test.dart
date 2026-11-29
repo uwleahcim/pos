@@ -6,6 +6,7 @@ import 'package:pos_app/screens/guest_tag_mark.dart';
 import 'package:pos_app/screens/order_screen.dart';
 
 import 'counter_test.dart';
+import 'details.dart';
 import 'phone_test.dart';
 
 /// A customer per phone number (the Toast comparison, 2026-11-15): the to-go form shows who is at the number
@@ -100,10 +101,12 @@ Future<void> typeNumber(WidgetTester tester, String phone) async {
   await tester.pumpAndSettle();
 }
 
+/// A new to-go order from the To go button, with its details open.
 Future<void> openForm(WidgetTester tester) async {
   await tester.tap(find.text('To go'));
   await tester.pumpAndSettle();
-  expect(find.text('To-go order'), findsOneWidget);
+  expect(find.byKey(const ValueKey('order-details')), findsOneWidget);
+  await openDetails(tester);
 }
 
 void main() {
@@ -232,7 +235,8 @@ void main() {
       stack.events!.callAccepted('c1');
       await tester.pumpAndSettle();
 
-      expect(find.text('To-go order'), findsOneWidget);
+      expect(find.byKey(const ValueKey('order-details')), findsOneWidget);
+      await openDetails(tester);
       expect(t.hub.customersAsked, [lindaDigits]);
       expect(text(tester, 'takeout-name'), 'Linda Chen'); // the name on her orders, not the trunk's
       expect(text(tester, 'takeout-phone'), '781 555 1234');
@@ -294,12 +298,12 @@ void main() {
       expect(said.data, contains('is \$13.95 now, was \$12.95.'));
       expect(said.data, contains('NOT added: Birthday candle.'));
       expect(find.textContaining('Linda Chen'), findsWidgets); // the check is open
-      expect(find.text('To-go order'), findsNothing);
+      expect(detailsOpen(tester), isFalse); // the rest of the details went: the dishes are to be seen
       expect(find.textContaining("General Tso's Chicken (Qt)"), findsWidgets); // with the dishes on it
       await stop(tester);
     });
 
-    testWidgets('a past order that cannot be read starts an empty order and says so', (tester) async {
+    testWidgets('a past order that cannot be read adds nothing and says so', (tester) async {
       final t = await pumpOrders(tester, const [], before: (hub) async => hub.customers[lindaDigits] = linda());
       await openForm(tester);
       await typeNumber(tester, '781 555 1234');
@@ -308,8 +312,11 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pumpAndSettle();
-      expect([for (final (_, op) in t.hub.sent) op['kind']], ['create']);
+      expect(t.hub.sent, isEmpty);
       expect(find.text('The past order could not be read. Nothing was added.'), findsOneWidget);
+      // her number was said: the order is kept when it is left, with nothing on it yet
+      await leaveOrder(tester);
+      expect([for (final (_, op) in t.hub.sent) op['kind']], ['create']);
       await stop(tester);
     });
 
@@ -331,9 +338,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(t.hub.notesKept, [('7815550155', 'calls ahead for 12', 'Mike')]); // on one line, with who wrote it
       expect(find.byKey(const ValueKey('customer-note-save')), findsNothing);
-      await tester.tap(find.text('Cancel')); // no order: the note is kept all the same
-      await tester.pumpAndSettle();
-      expect(t.hub.sent, isEmpty);
+      // the order is left with nothing rung in: the note is kept all the same, and so is the order, for
+      // the number that was typed on it
+      await leaveOrder(tester);
+      expect([for (final (_, op) in t.hub.sent) op['kind']], ['create']);
 
       await openForm(tester);
       await typeNumber(tester, '(781) 555-0155');
@@ -374,7 +382,7 @@ void main() {
       final note = tester.getRect(find.byKey(const ValueKey('customer-note')));
       expect(summary.bottom <= tags.top && tags.bottom <= note.top, isTrue);
       // they are read here and written in the guest list: a tap on one does nothing, and nothing is sent
-      await tester.tap(find.text('VIP'));
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('customer-tags')), matching: find.text('VIP')));
       await tester.pumpAndSettle();
       expect(tagsIn(tester, 'customer-tags'), ['Catering client', 'VIP']);
       expect(t.hub.notesKept, isEmpty);
@@ -389,7 +397,7 @@ void main() {
       await stop(tester);
     });
 
-    testWidgets('a note changed on the form is kept when the order starts', (tester) async {
+    testWidgets('a note changed in the details is kept when the order is left', (tester) async {
       final t = await pumpOrders(tester, const [], before: (hub) async => hub.customers[lindaDigits] = linda());
       await openForm(tester);
       await tester.enterText(find.byKey(const ValueKey('takeout-name')), 'Bob');
@@ -397,14 +405,14 @@ void main() {
       expect(text(tester, 'takeout-name'), 'Bob'); // a name that was typed is left alone
       await tester.enterText(find.byKey(const ValueKey('customer-note')), 'no MSG, back door');
       await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('takeout-start')));
+      await leaveOrder(tester);
       await tester.pumpAndSettle();
       expect(t.hub.notesKept, [(lindaDigits, 'no MSG, back door', 'Mike')]);
       expect([for (final (_, op) in t.hub.sent) op['kind']], ['create']);
       await stop(tester);
     });
 
-    testWidgets('a note the hub will not keep is said, and the order starts all the same', (tester) async {
+    testWidgets('a note the hub will not keep is said, and the order is kept all the same', (tester) async {
       final t = await pumpOrders(tester, const [], before: (hub) async => hub.customers[lindaDigits] = linda());
       await openForm(tester);
       await typeNumber(tester, '781 555 1234');
@@ -414,7 +422,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('customer-note-save')));
       await tester.pumpAndSettle();
       expect(find.text('Not saved. Try again.'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('takeout-start')));
+      await leaveOrder(tester);
       await tester.pumpAndSettle();
       expect(find.text('The note about the customer was not saved.'), findsOneWidget);
       expect([for (final (_, op) in t.hub.sent) op['kind']], ['create']);
@@ -428,7 +436,7 @@ void main() {
       expect(find.byKey(const ValueKey('customer-card')), findsNothing);
       await tester.enterText(find.byKey(const ValueKey('takeout-name')), 'Linda');
       await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('takeout-start')));
+      await leaveOrder(tester);
       await tester.pumpAndSettle();
       expect([for (final (_, op) in t.hub.sent) op['kind']], ['create']);
       expect(t.hub.notesKept, isEmpty);

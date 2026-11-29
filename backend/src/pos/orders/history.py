@@ -25,7 +25,7 @@ Each step is a dict:
   up), and one that says it left (`now` is `out`) names the `driver` it left with;
 - `driver`: `was`, `now`: a delivery on its way was handed from one driver to another;
 - `merged`: `other` (the check this one's dishes went to) and `other_table`;
-- `field`: `field` (customer_name, phone, note, order_type, channel, event_guests, handover, address,
+- `field`: `field` (customer_name, phone, email, note, order_type, channel, event_guests, handover, address,
   event_note), `was`, `now`; `event_note` says `catering` too: false when the note is for the driver;
 - `added`: `dish`, `options`, `qty`, `seat`, `course` (by its name), `note`, `unit_price`, and `changed`
   when it took the place of a dish that was edited; `moved_in` the same with `other`, `other_table` (or
@@ -93,6 +93,7 @@ OPENED_WITH = (
     "tab",
     "customer_name",
     "phone",
+    "email",
     "channel",
     "order_no",
     "promised_at",
@@ -118,6 +119,7 @@ OWN_STEP = {
 PLAIN = (
     "customer_name",
     "phone",
+    "email",
     "note",
     "order_type",
     "channel",

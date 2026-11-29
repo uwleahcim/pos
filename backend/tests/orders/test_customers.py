@@ -93,6 +93,24 @@ def test_a_customer_is_read_from_the_orders_their_number_placed():
     assert card(c, "781 555 0199")["name"] == "Sam"
 
 
+def test_an_email_is_kept_on_the_order_and_comes_back_with_the_customer():
+    c = client()
+    order(c, "o1", 0, ROLL, email="linda@example.com")
+    order(c, "o2", 20 * DAY, ROLL)  # none given that time: the one she gave before still stands
+    assert c.get("/orders/o1").json()["fields"]["email"] == "linda@example.com"
+    assert "email" not in c.get("/orders/o2").json()["fields"]
+    assert card(c, LINDA)["email"] == "linda@example.com"
+    # typed on the order later, like its name: the newest one given is hers
+    sent = c.post("/orders/o2/ops", json=[payload("o2", "mail", "set_field", 20 * DAY + 5, email="l.chen@example.com")])
+    assert sent.status_code == 202 and sent.json()["refused"] == []
+    assert card(c, LINDA)["email"] == "l.chen@example.com"
+    # taken off again, the older one is what is known
+    c.post("/orders/o2/ops", json=[payload("o2", "nomail", "set_field", 20 * DAY + 9, email="")])
+    assert card(c, LINDA)["email"] == "linda@example.com"
+    assert card(c, "781 555 0199")["email"] == ""  # nobody: no address
+    assert c.get("/settings/quotes").json()["emails"] is True  # the app's details ask for one by this
+
+
 def test_a_number_that_never_ordered_is_not_a_customer_and_neither_is_a_short_one():
     c = client()
     order(c, "o1", 0, ROLL, phone="12")  # an extension typed as the number

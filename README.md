@@ -72,6 +72,10 @@ merges after any disconnect.
 - Bar tabs (a check with a name and no table, opened with the Tab button; found again under Tabs or by its
   name; on no floor map; given a table when the party sits down, onto that table's check or beside it):
   `docs/bar-tabs.md`
+- Orders that open with nothing asked (To go, a free table and Tab go straight to the order; the name, the
+  number, an email address and the rest are boxes on the order, one slim line on a phone; a name is never
+  needed; what a delivery or a later order cannot do without is asked when it is sent):
+  `docs/order-details.md`
 - The waitlist (the parties waiting for a table in the order they came: name, guests, the wait they were
   told, a phone number and a note; the wait turns amber, then red; the wait to tell the next party is
   suggested from how tonight's parties waited; Seat brings up the floor map and the table tapped is

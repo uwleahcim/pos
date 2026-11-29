@@ -5,6 +5,7 @@ import 'package:pos_app/floor.dart';
 import 'package:pos_app/live.dart';
 import 'package:pos_app/roster.dart';
 import 'package:pos_app/screens/floor_view.dart';
+import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/server_picker.dart';
 import 'package:pos_app/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -36,8 +37,10 @@ List<String> standing(WidgetTester tester, String prefix) {
   return [for (final (_, id) in found) id];
 }
 
-Future<void> openSeat(WidgetTester tester, [String table = 'A8']) async {
-  await tester.tap(find.text(table));
+/// The box that asks whose table it is, as a host's tap on a free table opens it. A manager, who takes
+/// tables too, gets it by holding the table down ([held]): his tap opens his own check.
+Future<void> openSeat(WidgetTester tester, {String table = 'A8', bool held = false}) async {
+  held ? await tester.longPress(find.text(table)) : await tester.tap(find.text(table));
   await tester.pumpAndSettle();
 }
 
@@ -129,7 +132,7 @@ void main() {
 
   testWidgets('somebody cut for the night is taken out with a tap, and the next one is next', (tester) async {
     final t = await pumpFloor(tester, mike, hub: (hub) => hub.turn = ['s1', 's2']);
-    await openSeat(tester);
+    await openSeat(tester, held: true);
     expect(nextMark('s1'), findsOneWidget);
     await tester.tap(turnButton); // a manager gives tables out too
     await tester.pumpAndSettle();
@@ -195,7 +198,7 @@ void main() {
   testWidgets('a server who opens her own table is asked nothing about the turn', (tester) async {
     await pumpFloor(tester, amy, hub: (hub) => hub.turn = ['s1', 's2']);
     await openSeat(tester);
-    expect(find.text('Seat A8'), findsOneWidget);
+    expect(find.byType(OrderScreen), findsOneWidget); // she is in her check: nothing was asked at all
     expect(find.text('Server'), findsNothing);
     expect(turnButton, findsNothing);
     expect(find.byType(NextMark), findsNothing);

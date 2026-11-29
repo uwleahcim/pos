@@ -10,14 +10,18 @@ Since 16 November 2026 (the Toast comparison, row 13). Hub and app; nothing to t
 
 On the orders screen, the floor map or the list of checks: **Tab**, beside **To go**.
 
-It asks for the **name on the tab** (it cannot be left empty, and takes 24 letters), and the tab opens. It
+The tab opens at once, with nothing asked (`order-details.md`, since 29 November 2026). **Name on the tab**
+is a box on a line across the top of the tab (24 letters; on a phone a slim line that opens when tapped).
+It may stay empty: the tab is then "A tab" until somebody types its name. A tab that is left with no drink
+on it and no name typed leaves nothing behind. It
 is rung in like a table's check: dishes and drinks from the same menu, the courses, **Fire** to send a
 round and stay on the tab or to send and leave, discounts, the bill, a split, and **Close** when it is
 paid. It is eaten in, so it is taxed as a table's check is.
 
 What a tab does not have is seats: where a table's check has its seats, a tab has **Seat at a table**.
 
-The name at the top of the tab, tapped, changes the name. The check's history keeps who changed it.
+The name is changed in its box at any time; a tap on the name at the top of the tab puts the cursor there.
+The check's history keeps who changed it.
 
 ## Finding it again
 
@@ -35,8 +39,9 @@ Open the tab and tap **Seat at a table**. The floor map comes up with a strip ac
 Linda's tab. Tap their table."), and the next table tapped is theirs. **Cancel** on the strip, or going back
 to the list, calls it off.
 
-- **A free table** asks what it asks of any party: how many guests, and for a host or a manager whose table
-  it is. A server who seats the tab takes the check, as with a table they open; a bartender who seats their
+- **A free table** asks nothing of a server, a bartender or a manager: the tab sits down at the tap, and its
+  check counts the table's seats. A host picks whose table it is (`table-servers.md`). A server who seats
+  the tab takes the check, as with a table they open; a bartender who seats their
   own tab keeps it until a host or manager hands it over (hold the table down, `moves.md`). Where the
   location turned **Guests and seats** off (`location-settings.md`) the guests are not asked for: the tap
   on the table seats the tab, and only a host or a manager is asked whose table it is.
@@ -116,8 +121,9 @@ day's sales by person, whoever has the check at the end.
   not emptied onto another check, else the order type; `sale_of` uses it, and counts no turn for a check
   that is a tab. `/reports/day` rows of open checks and `/orders/{id}/history`'s `order` carry `tab: true`
   for a tab; the history's `opened` step lists `tab`, and a `moved_in` step `other_tab`.
-- App: `Order.isTab`, `tabLabel`, `hasTable`; `isTakeout` is now "no table and not a tab". `TabDialog`
-  (`lib/screens/tab_dialog.dart`), `ToGoChips` with `tabs` / `tabsPicked` / `onTabs`, `tabsByName`
+- App: `Order.isTab`, `tabLabel`, `hasTable`; `isTakeout` is now "no table and not a tab". The name's box
+  in `OrderDetails` (`lib/screens/order_details.dart`; `TabDialog` is gone since 29 November 2026,
+  `order-details.md`), `ToGoChips` with `tabs` / `tabsPicked` / `onTabs`, `tabsByName`
   (`lib/to_go_stages.dart`), `checkMatches` (the word `tab`). The order screen closes with a `SeatTab`
   when "Seat at a table" is tapped, and `OrdersScreen._seatAt` does the rest; `MovingBar.words` and
   `LandingDialog.tab` are the strip and the question.

@@ -38,6 +38,7 @@ class Quotes {
     this.takesRush = false,
     this.takesBigOrders = false,
     this.delivers = false,
+    this.emails = false,
   });
 
   factory Quotes.fromJson(Map<String, dynamic> json) {
@@ -53,6 +54,7 @@ class Quotes {
       takesRush: json.containsKey('rush'),
       takesBigOrders: json.containsKey('big_orders'),
       delivers: json['delivers'] == true,
+      emails: json['emails'] == true,
     );
   }
 
@@ -75,6 +77,10 @@ class Quotes {
   /// (docs/delivery.md). One older than that prints a delivery like an order that is picked up, so a form
   /// offers Delivery on a catering order alone, as before.
   final bool delivers;
+
+  /// Whether the hub that answered keeps the email address typed on a to-go order (docs/order-details.md).
+  /// One older than that would drop it without a word, so the order's details ask for none.
+  final bool emails;
 
   /// The channel's own minutes, as a manager set them. For catering they are how long before its time the
   /// kitchen gets the ticket; a hub from before catering had a lead of its own says nothing, and the hour
@@ -243,53 +249,6 @@ class EventDetails {
 
 /// A text on one line, as the hub keeps it.
 String oneLine(Object? text) => (text?.toString() ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
-
-/// What the to-go dialog collects: name and phone first, the channel, and when the order is for.
-class TakeoutRequest {
-  const TakeoutRequest({
-    required this.name,
-    required this.phone,
-    required this.channel,
-    this.locale = 'en',
-    this.promisedAt,
-    this.again,
-    this.note,
-    this.event,
-    this.fee,
-    this.measured,
-    this.driveNow,
-  });
-
-  final String name;
-  final String phone;
-  final String channel;
-  final String locale; // the customer's language for texts
-
-  /// A future order's time; null means as soon as the channel's quote allows.
-  final DateTime? promisedAt;
-
-  /// "Same again": the past order whose dishes the new one starts with; null starts it empty.
-  final String? again;
-
-  /// The line about the customer as the form leaves it, when it was changed there; null keeps what the hub
-  /// has.
-  final String? note;
-
-  /// What a catering order's event needs, and on any other order where it is brought to and the note for
-  /// the driver; null on an order the customer comes for.
-  final EventDetails? event;
-
-  /// What a delivery costs, as the form picked it (a `FeePick`: a band's reach, or none on purpose); null
-  /// where nobody picked, or no fee is charged.
-  final String? fee;
-
-  /// What the map said of the address, where the hub was asked how far it is; it travels with the fee.
-  final Measured? measured;
-
-  /// The drive as the roads were when the form asked, on a delivery for now where live traffic is on:
-  /// what the order is promised by. It goes no further than that.
-  final DriveNow? driveNow;
-}
 
 /// What the pay-first dialog hands back: cash with what was tendered, paid elsewhere with a note, or
 /// nothing taken yet (pay at pickup, where the location allows it for the channel).

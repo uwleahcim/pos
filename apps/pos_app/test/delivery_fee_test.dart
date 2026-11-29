@@ -11,8 +11,9 @@ import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/screens/menu_panel.dart';
 import 'package:pos_app/screens/order_screen.dart';
 
-import 'catering_test.dart' show dataOf, enabled, kinds, platters, tapKey;
+import 'catering_test.dart' show enabled, kinds, platters, tapKey;
 import 'delivery_test.dart' show bell, created, elm, enterAddress, key, order, stand, typed;
+import 'details.dart';
 import 'hub.dart';
 import 'location_rows.dart';
 
@@ -49,7 +50,8 @@ Future<Terminal> pumpForm(WidgetTester tester, {Map<String, dynamic>? fees, Size
   }
   await pumpOrdersOn(tester, t);
   await tapKey(tester, 'to-go');
-  expect(find.text('To-go order'), findsOneWidget);
+  expect(find.byKey(const ValueKey('order-details')), findsOneWidget);
+  await openDetails(tester);
   return t;
 }
 
@@ -265,15 +267,15 @@ void main() {
       await enterAddress(tester, elm);
       await tester.pumpAndSettle();
       expect(key('fee-needed'), findsOneWidget);
-      expect(enabled(tester, 'takeout-start'), isFalse);
+      expect(missing(tester), isNotNull);
 
       await tapKey(tester, 'fee:4.5');
       expect((picked(tester, '4.5'), picked(tester, '2'), picked(tester, 'none')), (true, false, false));
       expect(key('fee-needed'), findsNothing);
-      expect(enabled(tester, 'takeout-start'), isTrue);
+      expect(missing(tester), isNull);
       await tapKey(tester, 'fee:8'); // further than was thought
       expect((picked(tester, '8'), picked(tester, '4.5')), (true, false));
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
 
       final data = created(t.hub);
       expect((data['handover'], data['address']), ('delivery', elm));
@@ -286,8 +288,8 @@ void main() {
       await typeDelivery(tester);
       await tapKey(tester, 'fee:none');
       expect(picked(tester, 'none'), isTrue);
-      expect(enabled(tester, 'takeout-start'), isTrue);
-      await tapKey(tester, 'takeout-start');
+      expect(missing(tester), isNull);
+      await leaveOrder(tester);
       expect(created(t.hub)['delivery_fee'], {'up_to': null});
       await stop(tester);
     });
@@ -298,8 +300,8 @@ void main() {
       await tapKey(tester, 'fee:2');
       await tapKey(tester, 'handover:pickup');
       expect(key('fee-picker'), findsNothing);
-      expect(enabled(tester, 'takeout-start'), isTrue);
-      await tapKey(tester, 'takeout-start');
+      expect(missing(tester), isNull);
+      await leaveOrder(tester);
       expect(created(t.hub).containsKey('delivery_fee'), isFalse);
       await stop(tester);
     });
@@ -331,8 +333,8 @@ void main() {
         await typeDelivery(tester);
         expect(key('fee-picker'), findsNothing);
         expect(key('fee-needed'), findsNothing);
-        expect(enabled(tester, 'takeout-start'), isTrue);
-        await tapKey(tester, 'takeout-start');
+        expect(missing(tester), isNull);
+        await leaveOrder(tester);
         expect(created(t.hub).containsKey('delivery_fee'), isFalse);
         await stop(tester);
       }
@@ -366,7 +368,7 @@ void main() {
       expect(offered(tester), ['Free, Up to 0.25 mi', r'$2.00, Up to 0.5 mi', r'$9.00, Up to 12.75 mi', 'No fee']);
       await tapKey(tester, 'fee:0.25');
       expect((picked(tester, '0.25'), picked(tester, '0.5')), (true, false));
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['delivery_fee'], {'up_to': '0.25'});
       await stop(tester);
 
@@ -396,17 +398,17 @@ void main() {
     testWidgets('the fee it carries is the one picked; saved as it was, nothing is written', (tester) async {
       final t = await pumpOrder(tester, delivery(fee: carried('4.5', '5.00')), fees: Hub.milesFees);
       await tapKey(tester, 'leaving-chip');
-      expect(find.text('Pickup or delivery'), findsOneWidget);
+      expect(detailsOpen(tester), isTrue);
       expect((picked(tester, '4.5'), picked(tester, '8'), picked(tester, 'none')), (true, false, false));
       expect(key('fee:kept'), findsNothing); // the list still has it at that price
-      await tapKey(tester, 'when-save');
+      await closeDetails(tester);
       expect(kinds(t.hub, 'o1'), isEmpty);
 
       // another band: sent alone, with who picked it
       await tapKey(tester, 'leaving-chip');
       await tapKey(tester, 'fee:8');
-      await tapKey(tester, 'when-save');
-      expect(dataOf(t.hub, 'set_field', 'o1'), {
+      await closeDetails(tester);
+      expect(written(t.hub.opsFor('o1')), {
         'delivery_fee': {'up_to': '8'},
         'by': 'Amy',
         'by_id': 's1',
@@ -423,11 +425,11 @@ void main() {
       final t = await pumpOrder(tester, delivery(), fees: Hub.milesFees);
       await tapKey(tester, 'when-strip');
       expect(key('fee-needed'), findsOneWidget);
-      expect(enabled(tester, 'when-save'), isFalse);
+      expect(missing(tester), isNotNull);
       await tapKey(tester, 'fee:none');
       expect(key('fee-needed'), findsNothing);
-      await tapKey(tester, 'when-save');
-      expect(dataOf(t.hub, 'set_field', 'o1'), {
+      await closeDetails(tester);
+      expect(written(t.hub.opsFor('o1')), {
         'delivery_fee': {'up_to': null},
         'by': 'Amy',
         'by_id': 's1',
@@ -443,10 +445,10 @@ void main() {
       await enterAddress(tester, elm);
       await tester.enterText(key('event-note'), bell);
       await tester.pumpAndSettle();
-      expect(enabled(tester, 'when-save'), isFalse);
+      expect(missing(tester), isNotNull);
       await tapKey(tester, 'fee:2');
-      await tapKey(tester, 'when-save');
-      final data = dataOf(t.hub, 'set_field', 'o1');
+      await closeDetails(tester);
+      final data = written(t.hub.opsFor('o1'));
       expect((data['handover'], data['address'], data['event_note']), ('delivery', elm, bell));
       expect(data['delivery_fee'], {'up_to': '2'});
       await stop(tester);
@@ -455,12 +457,23 @@ void main() {
     testWidgets('a delivery made a pickup keeps what it carried: no fee is sent', (tester) async {
       final t = await pumpOrder(tester, delivery(fee: carried('4.5', '5.00')), fees: Hub.milesFees);
       await tapKey(tester, 'leaving-chip');
-      await tapKey(tester, 'fee:8'); // looked at, and then it is a pickup after all
       await tapKey(tester, 'handover:pickup');
       expect(key('fee-picker'), findsNothing);
-      await tapKey(tester, 'when-save');
-      final data = dataOf(t.hub, 'set_field', 'o1');
+      await closeDetails(tester);
+      final data = written(t.hub.opsFor('o1'));
       expect((data['handover'], data.containsKey('delivery_fee')), ('pickup', false));
+      await stop(tester);
+    });
+
+    testWidgets('a price tapped is on the order at once, with no Save to tap', (tester) async {
+      final t = await pumpOrder(tester, delivery(fee: carried('4.5', '5.00')), fees: Hub.milesFees);
+      await tapKey(tester, 'leaving-chip');
+      await tapKey(tester, 'fee:8');
+      expect(written(t.hub.opsFor('o1')), {
+        'delivery_fee': {'up_to': '8'},
+        'by': 'Amy',
+        'by_id': 's1',
+      });
       await stop(tester);
     });
 
@@ -470,18 +483,18 @@ void main() {
       await tapKey(tester, 'leaving-chip');
       expect(offered(tester).first, r'$4.00 · as taken, Up to 3 mi');
       expect((picked(tester, 'kept'), picked(tester, '2'), picked(tester, 'none')), (true, false, false));
-      await tapKey(tester, 'when-save');
+      await closeDetails(tester);
       expect(kinds(t.hub, 'o1'), isEmpty);
       await tapKey(tester, 'leaving-chip');
       await tapKey(tester, 'fee:2');
       expect((picked(tester, 'kept'), picked(tester, '2')), (false, true));
       await tapKey(tester, 'fee:kept'); // back to what it was
-      await tapKey(tester, 'when-save');
+      await closeDetails(tester);
       expect(kinds(t.hub, 'o1'), isEmpty);
       await tapKey(tester, 'leaving-chip');
       await tapKey(tester, 'fee:2');
-      await tapKey(tester, 'when-save');
-      expect(dataOf(t.hub, 'set_field', 'o1')['delivery_fee'], {'up_to': '2'});
+      await closeDetails(tester);
+      expect(written(t.hub.opsFor('o1'))['delivery_fee'], {'up_to': '2'});
       await stop(tester);
     });
 
@@ -490,14 +503,14 @@ void main() {
       await tapKey(tester, 'leaving-chip');
       expect(offered(tester).first, r'$4.00, On the website');
       expect((picked(tester, 'kept'), picked(tester, '2'), picked(tester, 'none')), (true, false, false));
-      expect(enabled(tester, 'when-save'), isTrue); // the order has its fee: none of the list's has to be picked
-      await tapKey(tester, 'when-save');
+      expect(missing(tester), isNull); // the order has its fee: none of the list's has to be picked
+      await closeDetails(tester);
       expect(kinds(t.hub, 'o1'), isEmpty);
       await tapKey(tester, 'leaving-chip');
       await tapKey(tester, 'fee:2');
       expect((picked(tester, 'kept'), picked(tester, '2')), (false, true));
-      await tapKey(tester, 'when-save');
-      expect(dataOf(t.hub, 'set_field', 'o1')['delivery_fee'], {'up_to': '2'});
+      await closeDetails(tester);
+      expect(written(t.hub.opsFor('o1'))['delivery_fee'], {'up_to': '2'});
       await stop(tester);
     });
 
@@ -508,8 +521,8 @@ void main() {
       expect((picked(tester, 'kept'), picked(tester, 'none')), (true, false));
       expect(key('fee:2'), findsNothing);
       await tapKey(tester, 'fee:none'); // taken off by hand, as any fee can be
-      await tapKey(tester, 'when-save');
-      expect(dataOf(t.hub, 'set_field', 'o1')['delivery_fee'], {'up_to': null});
+      await closeDetails(tester);
+      expect(written(t.hub.opsFor('o1'))['delivery_fee'], {'up_to': null});
       await stop(tester);
     });
 
@@ -518,8 +531,8 @@ void main() {
       await tapKey(tester, 'leaving-chip');
       expect((picked(tester, 'kept'), picked(tester, '4.5')), (true, false));
       await tapKey(tester, 'fee:4.5');
-      await tapKey(tester, 'when-save');
-      expect(dataOf(t.hub, 'set_field', 'o1')['delivery_fee'], {'up_to': '4.5'});
+      await closeDetails(tester);
+      expect(written(t.hub.opsFor('o1'))['delivery_fee'], {'up_to': '4.5'});
       await stop(tester);
     });
 
@@ -528,10 +541,10 @@ void main() {
       final t = await pumpOrder(tester, delivery(fee: carried('4.5', '5.00')), fees: off);
       await tapKey(tester, 'leaving-chip');
       expect(offered(tester), [r'$5.00 · as taken, Up to 4.5 mi', 'No fee']);
-      expect(enabled(tester, 'when-save'), isTrue);
+      expect(missing(tester), isNull);
       await tapKey(tester, 'fee:none');
-      await tapKey(tester, 'when-save');
-      expect(dataOf(t.hub, 'set_field', 'o1')['delivery_fee'], {'up_to': null});
+      await closeDetails(tester);
+      expect(written(t.hub.opsFor('o1'))['delivery_fee'], {'up_to': null});
       await stop(tester);
     });
 
@@ -563,13 +576,13 @@ void main() {
       );
       expect(find.text('Delivery fee'), findsOneWidget);
       await tapKey(tester, 'charge-fee:delivery');
-      expect(find.text('Pickup or delivery'), findsOneWidget);
+      expect(detailsOpen(tester), isTrue);
       expect(picked(tester, '4.5'), isTrue);
       await tapKey(tester, 'fee:none');
-      await tapKey(tester, 'when-save');
+      await closeDetails(tester);
       // it is taken off as it was put on: as the order's fee, not as a charge
       expect(kinds(t.hub, 'o1'), ['set_field']);
-      expect(dataOf(t.hub, 'set_field', 'o1')['delivery_fee'], {'up_to': null});
+      expect(written(t.hub.opsFor('o1'))['delivery_fee'], {'up_to': null});
       await stop(tester);
     });
 
@@ -587,7 +600,7 @@ void main() {
       expect(offered(tester).first, r'$4.00 · as taken, 3 mi');
       await tapKey(tester, 'fee:8');
       expect(tester.takeException(), isNull);
-      expect(enabled(tester, 'when-save'), isTrue);
+      expect(missing(tester), isNull);
       await stop(tester);
     });
   });

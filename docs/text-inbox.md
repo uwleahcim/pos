@@ -27,8 +27,8 @@ a hub that has the account has the conversations.
   photos" or "Take a photo"; on a Mac it opens a file. What was chosen shows small over the box, each with
   a cross that takes it off again, and goes with Send, with or without words. See
   [Instant delivery and pictures](#instant-delivery-and-pictures): it has to be set up once.
-- **Start order** and **Book a table**, at the top of a conversation: the to-go form, or the reservation
-  form, comes up with that customer's number and name filled in. This is how an order or a table is taken
+- **Start order** and **Book a table**, at the top of a conversation: a new to-go order
+  (`order-details.md`), or the reservation form, comes up with that customer's number and name filled in. This is how an order or a table is taken
   by text: read what they want, tap, ring it in.
 - **On a to-go order**: a line under the title, "Text Pat". It opens the conversation with that order's
   customer, and says "New text: ..." in colour while they wrote something nobody has read.

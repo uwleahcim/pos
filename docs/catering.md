@@ -9,10 +9,11 @@ with its tickets: every dish with a box to tick as it goes in the bag.
 
 ## Taking a catering order
 
-On the list of checks, tap **To go**. The form is the to-go form (`counter-mode.md`), with one more
-channel beside Counter and Phone: **Catering**.
+On the list of checks, tap **To go**, and open the order's details with the arrow at the end of the line
+with the name and the number (`order-details.md`; since 29 November 2026 the details are on the order, and
+no form comes up before it). Among them is one more channel beside Counter and Phone: **Catering**.
 
-With Catering picked, the form asks for:
+With Catering picked, the details ask for:
 
 - **The day and the time it is for.** Today, Tomorrow, or **Another day**, which opens a calendar (up to a
   year ahead). Then the time. A catering order always names its time, so the "For later" switch is not
@@ -22,8 +23,8 @@ With Catering picked, the form asks for:
   delivered before, `delivery.md`).
 - **A note for the event**: whatever the kitchen or the driver must know ("set up by 11:30, side door").
 
-Only the name and the time must be filled in. **Start** opens the order, and the dishes are rung in from
-the menu as on any order.
+Only the time must be filled in, and only before the order is sent. The dishes are rung in from the menu
+as on any order, before or after.
 
 Any other to-go order can be for a later day too: turn **For later** on, and the same three day buttons
 are there.
@@ -220,7 +221,8 @@ charge goes by it.
 - Quote times: `minutes.catering`, 60 by default; a location that saved its quote times before keeps the
   default.
 - App: `lib/orders_ahead.dart`, `lib/screens/orders_ahead_screen.dart`, `lib/screens/event_fields.dart`
-  (`WhenPicker`, `EventFields`, `WhenDialog`), `PayDialog` (`partial`, `sends`, `handover`), `EventDetails`
+  (`WhenPicker`, `EventFields`; `WhenDialog` became part of `OrderDetails` on 29 November 2026,
+  `order-details.md`), `PayDialog` (`partial`, `sends`, `handover`), `EventDetails`
   and `whenFor` in `lib/takeout.dart`, `owes` and `moneyWords` in `lib/to_go_stages.dart`.
 - The pack sheet: `backend/src/pos/printing/pack.py` (`PackSheet`, `render_pack`); `PrintService.pack_sheet`,
   `print_pack`, `pack_printer` and `_pack_with` (the one that comes by itself, from `on_ops` and

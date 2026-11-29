@@ -12,27 +12,29 @@ A table gets its server in one of two ways (Mike, 2026-11-13).
 
 ## A server opens their own table
 
-A server or bartender taps a free table, says how many guests, and presses **Seat**. The check is theirs and
-they are taken into it. Nothing is asked about whose table it is: opening it is taking it.
+A server, a bartender or a manager taps a free table and is in its check: nothing is asked
+(`order-details.md`, since 29 November 2026). The check is theirs. It counts as many guests as the table has
+seats (one at a counter seat), and the count is changed on the check.
 
-Where the location turned **Guests and seats** off (`location-settings.md`, "Guests and seats") nobody is
-asked how many: the tap on the free table is the check, and a host or manager is asked only whose table it
-is.
+Where the location turned **Guests and seats** off (`location-settings.md`, "Guests and seats") the check
+counts no guests, and a host is asked only whose table it is.
 
 ## The host gives a table to a server
 
-Someone signed in as a **host** (or a manager or owner) taps a free table and sees one more thing under the
-guests: **Server**, a button for everyone who takes tables, each with what they have on the floor right now
-("3 tables · 11 guests", "No tables"), so the next party goes where there is room for it.
+Someone signed in as a **host** taps a free table and is asked the one thing nobody else can answer: how
+many guests, and under them **Server**, a button for everyone who takes tables, each with what they have on
+the floor right now ("3 tables · 11 guests", "No tables"), so the next party goes where there is room for
+it.
 
 - A host has nobody picked, and **Seat** waits until they pick: a host does not serve tables.
-- A manager or owner starts on their own name, so **Seat** alone makes the table theirs as before. Picking
-  someone else gives it away.
+- **A manager or owner holds the free table down** to give it to somebody else: the same box, starting on
+  their own name. (Their plain tap opens their own check, like a server's.)
 - When the table goes to someone else, the screen stays on the floor map for the next party and says
   "A8 is Ben's". The check is Ben's from its first line; the order's history keeps who sat it.
 
-A party off the waitlist is seated the same way, with its guests already filled in: **Seat** on the party,
-then a tap on its table (`waitlist.md`).
+A party off the waitlist is seated the same way, with its guests as the list has them: **Seat** on the
+party, then a tap on its table (`waitlist.md`). A server's tap opens the check; a host is asked whose table
+it is.
 
 ## Whose turn it is
 

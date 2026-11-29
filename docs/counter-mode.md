@@ -6,11 +6,14 @@ its time when it is for later, and the customer is texted when it is ready.
 
 ## Taking one
 
-Tap **To go** on the orders screen.
+Tap **To go** on the orders screen. The order is up at once, with nothing asked (`order-details.md`): what
+follows are boxes on the order itself, the name and the phone on a line across its top and the rest under
+the arrow at the end of that line. Any of it can be filled in before the dishes, between them or after, and
+none of it has a Save button.
 
 1. **Name and phone.** The name goes on the ticket and in the texts; the phone is where the ready text
-   goes (leave it empty for a walk-up who waits). The language chips (English, 中文) pick the language
-   of the texts.
+   goes (leave it empty for a walk-up who waits). Neither is needed: an order with no name is "To go" in
+   the list, with its number. The language chips (English, 中文) pick the language of the texts.
 2. **Channel.** Counter, phone or catering; online and delivery orders arrive on their own in phase 2.
    The hub's quote for the channel says when it will be ready ("Ready in about 15 min"). While a manager's
    rush is on, the quote is longer and the form says by how much ("Ready in about 35 min (busy kitchen:
@@ -21,7 +24,11 @@ Tap **To go** on the orders screen.
    ahead of that time by the channel's quote, so the kitchen sees the order when it is time to cook it,
    not when it was taken.
 
-The check opens with no seats or courses. Add the dishes as on a table. The app bar shows the number the
+A delivery with no address or no fee, and an order for later with no time, are asked for those when the
+order is sent, not before (`order-details.md`, "What is still asked, and when").
+
+The check has no seats or courses. Add the dishes as on a table. The first dish is what makes it an order:
+one that was opened and left with nothing on it and nothing typed leaves nothing behind. The app bar shows the number the
 hub gave the order and the time it is for (`#42 Linda · 18:05`). When the dishes make it a big order (see
 "Quote times" below), the screen says so once ("Big order: ready at 18:15, 10 minutes later.") and the app
 bar shows the later time, so the customer hears the right one before the order is sent.
@@ -30,13 +37,14 @@ bar shows the later time, so the customer hears the right one before the order i
 
 On a terminal that is a phone (the Phone section of the app README), picking up a call brings up the last
 order the caller's number opened today, so a customer calling back about an order lands on it; with none,
-the to-go form opens with the number, the phone channel and the caller-ID name filled in. The hub finds the
+a new to-go order opens with the number, the phone channel and the caller-ID name filled in (and is no
+order yet: left untouched, it leaves nothing behind). The hub finds the
 order (`GET /orders/last?phone=`): numbers match by their digits (`+17815551234` is `781 555 1234`), today is
 the restaurant's day (`POS_TIMEZONE`), the last order is the one opened last whatever was done to the
 others since, a voided order does not count and a closed one does. Whatever screen was open stays
 underneath for afterwards, and **To go** on the call strip still starts a fresh order for the caller.
 
-The form looks the number up as a customer: the name from their orders, how often they ordered, the note
+The order's details look the number up as a customer: the name from their orders, how often they ordered, the note
 kept about them and their latest orders, each with **Same again** (`docs/customers.md`).
 
 ## Paying first

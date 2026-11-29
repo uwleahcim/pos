@@ -298,15 +298,13 @@ void main() {
       await stop(tester);
     });
 
-    testWidgets('with the switch on a table asks how many, as it always did', (tester) async {
+    testWidgets('with the switch on a table counts as many guests as it has seats, and asks nothing', (tester) async {
       final t = await pumpFloor(tester, amy);
       await tester.pumpAndSettle();
       await tap(tester, find.text('A8'));
-      expect(find.text('Seat A8'), findsOneWidget);
-      expect(find.text('4 guests'), findsOneWidget); // a table of four
-      await tester.tap(find.byKey(const ValueKey('seat')));
       await settle(tester);
-      expect(sentOne(t.hub, 'create').$2['guests'], 4);
+      expect(find.byKey(const ValueKey('seat')), findsNothing);
+      expect(sentOne(t.hub, 'create').$2['guests'], 4); // a table of four
       expect(find.byType(OrderScreen), findsOneWidget);
       expect(find.text('Seat  '), findsOneWidget);
       await stop(tester);

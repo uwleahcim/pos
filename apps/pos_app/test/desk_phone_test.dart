@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'counter_test.dart';
 import 'coursing_test.dart' show pumpLocation;
+import 'details.dart';
 import 'location_rows.dart';
 import 'phone_test.dart' show active;
 
@@ -212,7 +213,7 @@ void main() {
       await pickedUp(tester, t, t.deskPhones!);
       expect(t.hub.lastOrderAsked, ['+16175551234']);
       expect(find.textContaining('#12 Linda'), findsOneWidget); // the check is open
-      expect(find.text('To-go order'), findsNothing);
+      expect(t.hub.sent, isEmpty); // the order the number has, not a new one
       await stop(tester);
     });
 
@@ -223,14 +224,16 @@ void main() {
         deskPhones: (api, settings) => DeskPhoneWatcher(api, settings, clock: () => now),
       );
       await pickedUp(tester, t, t.deskPhones!);
-      expect(find.text('To-go order'), findsOneWidget);
+      expect(find.byKey(const ValueKey('order-details')), findsOneWidget);
+      await openDetails(tester);
       expect(tester.widget<TextField>(find.byKey(const ValueKey('takeout-name'))).controller!.text, 'LINDA CHEN');
       expect(tester.widget<TextField>(find.byKey(const ValueKey('takeout-phone'))).controller!.text, '617 555 1234');
       expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('channel:phone'))).selected, isTrue);
       // the same call listed again on the next poll opens nothing more
       await t.deskPhones!.poll();
       await tester.pumpAndSettle();
-      expect(find.text('To-go order'), findsOneWidget);
+      expect(find.byKey(const ValueKey('order-details')), findsOneWidget);
+      await openDetails(tester);
       await stop(tester);
     });
 
@@ -242,10 +245,11 @@ void main() {
       );
       await t.settings.savePhone(active.copyWith(extension: '200')); // this terminal is extension 200 itself
       await pickedUp(tester, t, t.deskPhones!, extension: '200');
-      expect(find.text('To-go order'), findsNothing);
+      expect(find.byKey(const ValueKey('order-details')), findsNothing);
       expect(t.hub.lastOrderAsked, isEmpty);
       await pickedUp(tester, t, t.deskPhones!, extension: '201'); // a desk phone linked here: the usual
-      expect(find.text('To-go order'), findsOneWidget);
+      expect(find.byKey(const ValueKey('order-details')), findsOneWidget);
+      await openDetails(tester);
       await stop(tester);
     });
 
@@ -261,7 +265,8 @@ void main() {
         },
         showList: false, // the form is already up; a tap outside it would put it away
       );
-      expect(find.text('To-go order'), findsOneWidget);
+      expect(find.byKey(const ValueKey('order-details')), findsOneWidget);
+      await openDetails(tester);
       expect(tester.widget<TextField>(find.byKey(const ValueKey('takeout-phone'))).controller!.text, '617 555 1234');
       await stop(tester);
       expect(t.hub.lastOrderAsked, ['+16175551234']);
@@ -279,7 +284,7 @@ void main() {
         },
         showList: false,
       );
-      expect(find.text('To-go order'), findsNothing);
+      expect(find.byKey(const ValueKey('order-details')), findsNothing);
       await stop(tester);
     });
   });

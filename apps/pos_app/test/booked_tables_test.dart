@@ -487,10 +487,9 @@ void main() {
       expect(tester.widget<Text>(key('booked-when:b2')).data, 'in 25 min');
       expect(find.text('Seat A8'), findsNothing); // nobody is seated before the answer
 
+      // a server is asked nothing more: the party is at its table, as many as the book has them
       await tapKey(tester, 'booked-seat:b2');
-      expect(find.text('Seat Chen at A8'), findsOneWidget);
-      expect(find.text('4 guests'), findsOneWidget); // as the book has them
-      await tapKey(tester, 'seat');
+      expect(find.text('Seat Chen at A8'), findsNothing);
       final (orderId, data) = sentOne(t.hub, 'create');
       expect(data, {'table': 'A8', 'guests': 4, 'order_type': 'dine_in', 'server': 'Amy', 'server_id': 's1'});
       // the book is told, as when the party is seated out of the book
@@ -558,8 +557,8 @@ void main() {
         await tester.tap(find.text(table));
         await tester.pumpAndSettle();
         expect(find.text('$table is booked'), findsNothing);
-        expect(find.text('Seat $table'), findsOneWidget);
-        await tester.tap(find.text('Cancel'));
+        expect(find.byType(OrderScreen), findsOneWidget); // a server's tap is the table's check
+        await tester.pageBack();
         await tester.pumpAndSettle();
       }
       await stop(tester);
@@ -580,8 +579,8 @@ void main() {
       expect(key('booked-seat:b1'), findsOneWidget);
       expect(key('booked-seat:b2'), findsOneWidget);
       await tapKey(tester, 'booked-seat:b2');
-      expect(find.text('Seat Chen at A8'), findsOneWidget); // asked once: not again for Okafor
-      expect(find.text('A8 is booked'), findsNothing);
+      expect(find.text('A8 is booked'), findsNothing); // asked once: not again for Okafor
+      expect(find.byType(OrderScreen), findsOneWidget);
       await stop(tester);
     });
 
@@ -607,8 +606,7 @@ void main() {
       await tester.tap(find.text('A8'));
       await tester.pumpAndSettle();
       await tapKey(tester, 'booked-anyway');
-      expect(find.text('Seat Garcia at A8'), findsOneWidget);
-      await tapKey(tester, 'seat');
+      expect(find.text('Seat Garcia at A8'), findsNothing); // the one question was the booking
       expect(sentOne(t.hub, 'create').$2['table'], 'A8');
       expect(t.hub.waitPosts.single.$1, 'POST /waitlist/p1/seat');
       expect(t.hub.bookings!.single['status'], 'booked'); // Chen's reservation stands
@@ -634,8 +632,8 @@ void main() {
       await tester.tap(find.text('A8')); // their own
       await tester.pumpAndSettle();
       expect(find.text('A8 is booked'), findsNothing);
-      expect(find.text('Seat Chen at A8'), findsOneWidget);
-      await tapKey(tester, 'seat');
+      expect(find.text('Seat Chen at A8'), findsNothing);
+      expect(find.byType(OrderScreen), findsOneWidget);
       expect(t.hub.bookPosts.single.$1, 'POST /reservations/b2/seat');
       await stop(tester);
     });
@@ -679,9 +677,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('A8 is booked'), findsOneWidget);
       expect(find.descendant(of: key('booked-anyway'), matching: find.text("Seat Linda's tab here")), findsOneWidget);
+      expect(t.hub.sent, isEmpty); // nothing before the answer
       await tapKey(tester, 'booked-anyway');
-      expect(find.text("Seat Linda's tab at A8"), findsOneWidget);
-      expect(t.hub.sent, isEmpty);
+      expect(find.text("Seat Linda's tab at A8"), findsNothing);
+      expect(sentOne(t.hub, 'set_field').$2['table'], 'A8');
+      expect(find.text("Linda's tab sat down at A8"), findsOneWidget);
       await stop(tester);
     });
 

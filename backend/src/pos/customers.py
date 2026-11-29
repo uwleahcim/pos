@@ -167,7 +167,8 @@ def customer_card(
     orders they placed (voided ones do not count), when the first and the latest were opened, the note, the
     `tags` a manager put on them in the guest list (read from the `tags` given; none without it), where
     their latest delivery went (`address`, with `address_note`, what was said for the driver that time; a
-    catering order's note is about its event and is not handed back), and
+    catering order's note is about its event and is not handed back), the `email` on their latest order
+    that has one, and
     their latest `RECENT` orders that have dishes on them, each with what it came to (`total` works that out)
     and its dishes. `known` is false for a number with no order, no note and no tag, and for one too short
     to be a customer's. Read from the log's index: only the orders listed are replayed, and the store keeps
@@ -188,6 +189,8 @@ def customer_card(
         # the next time they want one brought
         "address": "",
         "address_note": "",
+        # the email address on their latest order that has one: what the next order of theirs starts with
+        "email": "",
     }
     if len(digits) < SHORTEST:
         return card
@@ -208,6 +211,8 @@ def customer_card(
             tab = tab or state.tab_name
         elif not card["name"]:
             card["name"] = str(state.fields.get("customer_name") or "").strip()
+        if not card["email"]:
+            card["email"] = "".join(str(state.fields.get("email") or "").split())
         if not card["address"] and is_delivery(state.fields):
             card["address"] = " ".join(str(state.fields.get("address") or "").split())
             # a catering order's note is about its event ("set up by 11:30"), not about the door

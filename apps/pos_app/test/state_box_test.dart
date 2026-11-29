@@ -9,9 +9,10 @@ import 'package:pos_app/screens/text_arrows.dart';
 
 import 'address_fields_test.dart' show city, enter, pressEnter, pumpFields, state, street, zip;
 import 'address_list_test.dart' show inBox, press, type;
-import 'catering_test.dart' show dataOf, tapKey;
+import 'catering_test.dart' show tapKey;
 import 'delivery_fee_test.dart' show carried, delivery, pumpForm, pumpOrder;
 import 'delivery_test.dart' show addressOn, addressParts, created, key, typed;
+import 'details.dart';
 import 'hub.dart';
 
 /// The State box of an address (docs/delivery.md, "The address in its parts"): a list of the fifty states
@@ -592,7 +593,7 @@ void main() {
       await pressEnter(tester, state);
       await pressEnter(tester, zip);
       expect([for (final ask in t.hub.distanceAsks) ask['address']], ['4 Oak Rd, Nashua, NH']);
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['address'], '4 Oak Rd, Nashua, NH');
       await tester.pumpWidget(const SizedBox());
     });
@@ -607,8 +608,8 @@ void main() {
       expect(shown(tester), m);
       await tapKey(tester, 'state-option:MA');
       expect(addressOn(tester), '12 Elm St, Winchester, MA');
-      await tapKey(tester, 'when-save');
-      expect(dataOf(t.hub, 'set_field', 'o1')['address'], '12 Elm St, Winchester, MA');
+      await closeDetails(tester);
+      expect(written(t.hub.opsFor('o1'))['address'], '12 Elm St, Winchester, MA');
       await tester.pumpWidget(const SizedBox());
     });
   });
