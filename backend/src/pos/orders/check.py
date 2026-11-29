@@ -129,6 +129,9 @@ def check_for(
         else:
             amount = _discount_amount(discount, net, line_id)
             if line_id is not None:
+                if discount.reward:
+                    # points traded for a dish pay for one of it, as it stands after what else came off it
+                    amount = min(amount, cents(net[line_id] / max(state.lines[line_id].qty, 1)))
                 if amount > ZERO:
                     net[line_id] -= amount
                     for row in lines:
@@ -153,6 +156,8 @@ def check_for(
                 "approved_by": discount.approved_by,
                 # only on one that spends points: how many of the guest's points it holds as the check stands
                 **({"points": _points_held(discount, amount, state.status)} if discount.reason == POINTS else {}),
+                # and on one that trades them for this dish (`pos.orders.rewards`): which reward
+                **({"reward": discount.reward} if discount.reason == POINTS and discount.reward else {}),
             }
         )
     discounted = sum(net.values(), ZERO)
@@ -317,7 +322,13 @@ def _points_held(discount: Discount, amount: Decimal, status: str) -> int:
     is rung in again. To free them somebody takes the discount off.
 
     Once the check is closed (or voided): the fewest that pay what it took off at the worth it was given
-    at, and never more than it was given. The rest are the guest's again, so no point pays for nothing."""
+    at, and never more than it was given. The rest are the guest's again, so no point pays for nothing.
+
+    Points traded for a dish (`reward`, `pos.orders.rewards`) are a price in points and no money's worth:
+    the dish costs them all while the trade takes anything off it, open or closed, and none once it takes
+    nothing (the dish was comped some other way). A dish that left the check has no row at all."""
+    if discount.reward:
+        return discount.points if amount > ZERO else 0
     if status == "open":
         return discount.points
     try:

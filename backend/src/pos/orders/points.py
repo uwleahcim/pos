@@ -44,6 +44,12 @@ bill of a check with no guest on it, no number typed and nobody seated who left 
 would earn somebody who gave a number, so that they give it. The check earns nobody anything by it: the
 words are an invitation, and the points are earned once a number is on the check.
 
+A dish for points (`Reward`, the `rewards` of the same setting, none until somebody lists one;
+`pos.orders.rewards` puts one on a check): the owner lists dishes and what each costs in points, and a guest
+trades that many points for one of the dish. On the check it is a discount called Points on that dish, like
+points spent any other way, so every report shows it; its cost is the points the owner typed, whatever the
+dish costs in money.
+
 By hand (`pos.point_changes`, `POST /reports/guests/{phone}/points`): a manager gives a guest points, or
 takes some away, with a reason. These are the one thing about points that is kept, since no check says them:
 each change is written down with who made it and why, and is never changed or taken out afterwards. In a
@@ -78,6 +84,10 @@ HAND_MOST = 10_000
 """The most points one change by hand gives or takes: past any goodwill, and a slip of the finger stops here."""
 HAND_REASON_MAX = 120
 """The most letters of the reason a change by hand is made for."""
+REWARDS_MOST = 30
+"""How many dishes can be listed to be had for points."""
+REWARD_POINTS_MOST = 100_000
+"""The most points a dish can cost."""
 KINDS = ("dine_in", "takeout", "delivery")
 """The kinds of order a rule turns on or off; a bar tab counts with the tables."""
 OFF = "off"
@@ -247,15 +257,69 @@ def _spend(held: Any) -> Spend:
 
 
 @dataclass(frozen=True)
+class Reward:
+    """A dish a guest can trade points for: the dish (`item`, the menu's code for it), the one size of it
+    that is meant (`variant`, a size's id) or any size (empty), and how many points one of it costs. `name`
+    and `size` are what the menu called them when the reward was saved, for a dish that has left the menu
+    since."""
+
+    item: str
+    points: int
+    variant: str = ""
+    name: str = ""
+    size: str = ""
+
+    @property
+    def id(self) -> str:
+        """What a screen and a check call this reward: its size's id, or its dish's code for any size."""
+        return self.variant or self.item
+
+    def is_of(self, item: Any, variant: Any) -> bool:
+        """Whether a line of this dish in this size is one this reward pays for."""
+        return item == self.item and (not self.variant or variant == self.variant)
+
+    def stored(self) -> dict[str, Any]:
+        return {"item": self.item, "variant": self.variant, "points": self.points, "name": self.name, "size": self.size}
+
+
+def _reward(held: Any) -> Reward | None:
+    """One stored reward, read with care: None for what is none."""
+    if not isinstance(held, Mapping):
+        return None
+    item, points = held.get("item"), held.get("points")
+    if not isinstance(item, str) or not item or isinstance(points, bool) or not isinstance(points, int):
+        return None
+    if not 0 < points <= REWARD_POINTS_MOST:
+        return None
+    return Reward(
+        item=item,
+        points=points,
+        variant=str(held.get("variant") or ""),
+        name=" ".join(str(held.get("name") or "").split())[:120],
+        size=" ".join(str(held.get("size") or "").split())[:120],
+    )
+
+
+def _rewards(held: Any) -> tuple[Reward, ...]:
+    """The stored `rewards`, each once (the first of two that are the same dish and size)."""
+    found: dict[str, Reward] = {}
+    for reward in map(_reward, held if isinstance(held, list) else ()):
+        if reward is not None:
+            found.setdefault(reward.id, reward)
+    return tuple(found.values())[:REWARDS_MOST]
+
+
+@dataclass(frozen=True)
 class Points:
-    """The rules as they stand: every version, the oldest first, how long points last, and what they are
-    worth when spent."""
+    """The rules as they stand: every version, the oldest first, how long points last, what they are
+    worth when spent, and the dishes that can be had for them."""
 
     rules: tuple[Rule, ...] = ()
     days: int = DAYS_MOST
     spend: Spend = Spend()
     on_bill: bool = False  # whether the guest's bill says their points (`bill_words`)
     ask_number: bool = False  # whether the bill of a check with no guest asks for a number (`ask_words`)
+    rewards: tuple[Reward, ...] = ()  # the dishes a guest can trade points for (`pos.orders.rewards`)
 
     @classmethod
     def of(cls, setting: Mapping[str, Any] | None) -> Points:
@@ -274,6 +338,7 @@ class Points:
             _spend((setting or {}).get("spend")),
             (setting or {}).get("on_bill") is True,
             (setting or {}).get("ask_number") is True,
+            _rewards((setting or {}).get("rewards")),
         )
 
     def stored(self) -> dict[str, Any]:
@@ -284,7 +349,13 @@ class Points:
             stored["on_bill"] = True
         if self.ask_number:
             stored["ask_number"] = True
+        if self.rewards:  # likewise: absent until somebody lists a dish
+            stored["rewards"] = [reward.stored() for reward in self.rewards]
         return stored
+
+    def reward(self, ident: Any) -> Reward | None:
+        """The reward a screen or a check calls `ident`, or None."""
+        return next((reward for reward in self.rewards if reward.id == ident), None)
 
     def on(self, day: date) -> Rule | None:
         """The rules in force on a day: the newest version that began by then. None before the first."""
@@ -358,7 +429,9 @@ class Points:
     def setting(self, today: date) -> dict[str, Any]:
         """The setting as Location › Points reads it: the rules in force today, since when (`from`) and who
         set them (`by`), since when anything earned at all (`since`), the versions before (`earlier`, the
-        newest first, each with its last day), and what a save is held to."""
+        newest first, each with its last day), the dishes that can be had for points (`rewards`: each one's
+        `id`, `item`, `variant`, `points`, and the `name` and `size` it was saved under; the hub says them
+        by the menu of today, `pos.orders.rewards.named`), and what a save is held to."""
         rule = self.on(today)
         first = next((one.since for one in self.rules if one.on), None)
         earlier = []
@@ -381,6 +454,10 @@ class Points:
             "spend_by": self.spend.by,
             "spend_since": self.spend.since.isoformat() if self.spend.since is not None else None,
             "worth_most": rate_text(WORTH_MOST),
+            # the dishes to be had for points, and what a list of them is held to
+            "rewards": [{"id": reward.id, **reward.stored()} for reward in self.rewards],
+            "rewards_most": REWARDS_MOST,
+            "reward_points_most": REWARD_POINTS_MOST,
         }
 
     def saved(self, data: Mapping[str, Any], *, today: date, by: str = "") -> Points:
@@ -390,7 +467,9 @@ class Points:
         are what points are worth when spent and how (`Spend`), each left out staying as it is too; they
         count from now, for the points spent from now. `on_bill` is whether the bill says the guest's
         points, and `ask_number` whether the bill of a check with no guest asks for a number, each from
-        the next bill printed. Raises ValueError on a bad value."""
+        the next bill printed. `rewards` is the whole list of dishes to be had for points, as `Reward`s
+        that were weighed against the menu already (`pos.orders.rewards.listed`); left out, the list stays
+        as it is. Raises ValueError on a bad value."""
         spend = self._spend_saved(data, today=today, by=by)
         on_bill = self.on_bill if data.get("on_bill") is None else data["on_bill"]
         if not isinstance(on_bill, bool):
@@ -398,6 +477,9 @@ class Points:
         ask_number = self.ask_number if data.get("ask_number") is None else data["ask_number"]
         if not isinstance(ask_number, bool):
             raise ValueError("ask_number is true or false")
+        rewards = self.rewards if data.get("rewards") is None else tuple(data["rewards"])
+        if not all(isinstance(reward, Reward) for reward in rewards):
+            raise ValueError("rewards is a list of dishes and what each costs in points")
         now = self.on(today)
         was = now if now is not None else Rule(today)
         rate = was.per_dollar
@@ -430,7 +512,7 @@ class Points:
                 rules.append(wanted)
         elif not wanted.same_as(before):
             rules.append(wanted)
-        return Points(_pruned(rules, today), days, spend, on_bill, ask_number)
+        return Points(_pruned(rules, today), days, spend, on_bill, ask_number, rewards)
 
     def _spend_saved(self, data: Mapping[str, Any], *, today: date, by: str) -> Spend:
         """What points are worth after this save: as it was where nothing about it was said or changed."""
@@ -637,6 +719,9 @@ __all__ = [
     "WAITS",
     "WORTH_MOST",
     "Points",
+    "REWARDS_MOST",
+    "REWARD_POINTS_MOST",
+    "Reward",
     "Rule",
     "Spend",
     "Tally",

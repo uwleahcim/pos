@@ -99,6 +99,8 @@ from ..orders.exempt import exempt_ops
 from ..orders.moves import carried, carry_ops
 from ..orders.numbers import OrderNumbers
 from ..orders.points import Points
+from ..orders.rewards import MOVED as REWARD_STAYS
+from ..orders.rewards import WORDS as REWARD_WORDS
 from ..orders.spend import held as spending
 from ..orders.spend import is_spend, spend_ops
 from ..orders.taken_off import by_check, taken_off_rows
@@ -869,8 +871,12 @@ def adjust_ops(
             # the discount of a dish that came from another check: it was judged when it was given there, and
             # comes along as it is (its reason, what it takes off, who approved it), on that dish alone
             source = _came_along(store, state, data)
-            if source is None:
-                problems = [{"code": "unknown_source", "message": "That discount is not on the dish as it came over."}]
+            if source is None or source["reason"] == POINTS:
+                # a guest's points traded for the dish stay behind: on the check it came from they were that
+                # check's guest's, and they are that guest's again (pos.orders.rewards)
+                unknown = {"code": "unknown_source", "message": "That discount is not on the dish as it came over."}
+                stays = {"code": REWARD_STAYS, "message": REWARD_WORDS[REWARD_STAYS]}
+                problems = [unknown if source is None else stays]
                 refused.append({"op_id": op.op_id, "error": "invalid_adjustment", "problems": problems})
                 continue
             # who brought it over and whether a hub answered then are the terminal's to say (a check's history

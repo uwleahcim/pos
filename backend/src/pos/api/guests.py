@@ -99,6 +99,14 @@
   check: the rules, how many points the guest whose number is on the check has, the most that can be spent
   on it now and what that takes off, what is spent on it already, and why nothing can be where nothing
   can. A count, as the calls above; the spending itself is a `discount` operation the hub judges.
+- A dish for points (`pos.orders.rewards`): `PUT /settings/points` also takes `rewards`, the whole list of
+  the dishes a guest can trade points for, each `{item, variant, points}` (`variant` left out for any size
+  of the dish); none until somebody lists one, and no alcoholic drink unless points pay for those. `GET
+  /settings/points` says the list by name, with `gone` for a dish that left the menu and `barred` for a
+  drink points do not pay for, and what a list is held to (`rewards_most`, `reward_points_most`). `GET
+  /orders/{order_id}/points` says under `rewards` which dishes on the check can be traded for, what each
+  costs and takes off, which were had already, and why none can be where none can. The trade itself is a
+  `discount` operation that names the `reward` and the `line_id`; the hub says what it takes off.
 - Points on the bill: `PUT /settings/points` also takes `on_bill` (whether the guest's bill says their
   points; off until somebody turns it on) and `GET /settings/points` says it. Where it is on, the bill of
   a check says how many points the guest who pays it has, what they are worth where points can be spent,
@@ -135,6 +143,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Iterable, Mapping
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -164,6 +173,9 @@ from ..orders.guests import (
     window,
 )
 from ..orders.points import HAND_MOST, HAND_REASON_MAX, Points, ask_words, bill_words, tally
+from ..orders.rewards import listed as rewards_listed
+from ..orders.rewards import named as rewards_named
+from ..orders.rewards import offers as reward_offers
 from ..orders.spend import can_spend
 from ..point_changes import ID as CHANGE_ID
 from ..point_changes import LISTED_MOST, PointChange, clean_points, clean_reason
@@ -336,8 +348,9 @@ class PaidIn(BaseModel):
 class PointsIn(BaseModel):
     """The rules of the points as a manager sets them (`pos.orders.points`): how many a dollar earns (0 is
     off), what earns, and how many days points last; and what they are worth when spent (`worth`, 0 is
-    off), whether they take money off alcoholic drinks and whether spending asks for a manager's PIN. One
-    left out stays as it is."""
+    off), whether they take money off alcoholic drinks and whether spending asks for a manager's PIN; and
+    the dishes a guest can trade points for (`rewards`, the whole list: each an `item`, the `variant` meant
+    where the dish has several sizes, and what one costs in `points`). One left out stays as it is."""
 
     per_dollar: str | float | None = Field(None, description="points a dollar, 0 to 100; 0 is off")
     dine_in: bool | None = None
@@ -351,6 +364,9 @@ class PointsIn(BaseModel):
     spend_pin: bool | None = None
     on_bill: bool | None = Field(None, description="whether the guest's bill says their points")
     ask_number: bool | None = Field(None, description="whether the bill of a check with no guest asks for a number")
+    rewards: list[dict[str, Any]] | None = Field(
+        None, max_length=500, description="the dishes to be had for points: item, variant?, points"
+    )
 
 
 class HandPointsIn(BaseModel):
@@ -497,20 +513,37 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
     def read_points() -> dict[str, Any]:
         """The rules of the points in force today: whether anybody earns (`on`), how many points a dollar
         earns, what earns, how many days points last, since when and who set them, and the versions before.
-        Until somebody sets a rate nobody earns."""
-        return rules().setting(localtime.service_day_of(app.state.store.now_ms()))
+        Until somebody sets a rate nobody earns. `rewards` are the dishes that can be had for points, as
+        the menu calls them today (`pos.orders.rewards.named`): none until somebody lists one."""
+        return setting_now(localtime.service_day_of(app.state.store.now_ms()))
+
+    def setting_now(today: date) -> dict[str, Any]:
+        """The setting as Location › Points reads it, its dishes for points named by the menu of today."""
+        held = rules()
+        named = rewards_named(held.rewards, app.state.menu.defs, alcohol=held.spend.alcohol)
+        return {**held.setting(today), "rewards": named}
 
     @app.put("/settings/points")
     def write_points(body: PointsIn, authorization: str | None = Header(None)) -> dict[str, Any]:
         """A manager sets the rules of the points. What earns counts from today (the day of service that is
         running): the checks of earlier days keep what they earned under the rules of their day. How long
         points last is one figure for all of them. What points are worth when spent counts for the points
-        spent from now: a discount that already spends points keeps what it took off. It writes the setting
-        and nothing else: no check, bill, sale or report moves by it."""
+        spent from now: a discount that already spends points keeps what it took off. The dishes to be had
+        for points (`rewards`) are saved as one list, weighed against the menu as it is now, and count for
+        the trades made from now: a dish already had for points stays had. It writes the setting and
+        nothing else: no check, bill, sale or report moves by it."""
         grant = manager_from(app.state.tokens, authorization)
         today = localtime.service_day_of(app.state.store.now_ms())
+        data = body.model_dump(exclude_none=True)
+        held = rules()
         try:
-            saved = rules().saved(body.model_dump(exclude_none=True), today=today, by=grant.name)
+            if "rewards" in data:
+                app.state.menu.refresh()
+                # an alcoholic drink goes on the list only where points pay for those, as this save leaves it
+                drinks = data.get("spend_alcohol", held.spend.alcohol) is True
+                menu = app.state.menu.defs
+                data["rewards"] = rewards_listed(data["rewards"], menu, alcohol=drinks, kept=held.rewards)
+            saved = held.saved(data, today=today, by=grant.name)
         except ValueError as err:
             raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from err
         try:
@@ -519,7 +552,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             raise HTTPException(503, {"error": "read_only"}) from err
         _log.info("the rules of the points were set by %s", grant.staff_id)
         app.state.feed.changed("settings")
-        return rules().setting(today)
+        return setting_now(today)
 
     @app.get("/orders/{order_id}/points")
     def read_spendable(order_id: str) -> dict[str, Any]:
@@ -529,11 +562,18 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         has; the `most` that can be spent on it now, in `points` and the `amount` they take off (after
         every other discount, and nothing of the alcoholic drinks unless they count); what is `spent` on it
         already; and `why` nothing can be spent where nothing can. For whoever has the check open, as its
-        guests are: a count and no number. It changes nothing: spending is a `discount` operation."""
+        guests are: a count and no number. It changes nothing: spending is a `discount` operation.
+
+        `rewards` is the same for dishes had for points (`pos.orders.rewards.offers`): whether the owner
+        listed any (`on`), the dishes of this check that can be traded now and what each costs, and the
+        ones had for points already."""
         store = app.state.store
+        state, held = store.view(order_id), rules()
+        taxes, pricing = app.state.taxes, app.state.pricing
         return {
             "order_id": order_id,
-            **can_spend(store.view(order_id), app.state.taxes, app.state.pricing, rules().spend, points_of),
+            **can_spend(state, taxes, pricing, held.spend, points_of),
+            "rewards": reward_offers(state, taxes, pricing, held, app.state.menu.defs, points_of),
         }
 
     @app.get("/reports/guests")

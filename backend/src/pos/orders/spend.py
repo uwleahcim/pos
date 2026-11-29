@@ -16,7 +16,8 @@ What it is, on the wire: a `discount` operation with the reason `points`. A scre
 (`points`) and nothing else; the hub judges it and fills in the rest (`spend_ops`, before the operation is
 stored), so nothing a screen says about the money is kept:
 
-- spending is on, the check is open and carries a number, and no other discount on it spends points;
+- spending is on, the check is open and carries a number, and no other discount on it spends points as
+  money (a dish had for points is another matter, below);
 - a manager's PIN where the owner asks for one (`approval`, the token of `POST /approvals` for a discount
   on this order, swapped for `approved_by`): whoever holds the power to approve a discount;
 - the guest has that many points now (`balance`, read off their checks: `pos.orders.points.tally`);
@@ -39,6 +40,13 @@ again (`pos.orders.check`). For the same reason the number stays on a check that
 It neither stacks nor is stacked on: any other discount may be on the check with it, and points always
 come off last (`pos.orders.check`), so a percentage is a percentage of the dishes.
 
+A dish for points (`pos.orders.rewards`) is the other way to spend them: the owner lists dishes and what
+each costs in points, and a guest trades that many for one of the dish. It is the same kind of operation
+(the reason `points`, and `reward` and `line_id` where this one says `points`), judged here in the same
+step by the rules of that file, and a discount on its dish. Both may stand on one check: the dish first,
+like every discount on a dish, and the money of the points off what is left. A check holds the points of
+both, so the number stays on it for either.
+
 Like every discount it needs a hub: a screen with none in reach does not offer it.
 """
 
@@ -59,6 +67,7 @@ from ..tax import TaxProfile
 from .adjustments import PricingRules
 from .check import POINTS, check_for
 from .points import Points, Spend, rate_text
+from .rewards import is_trade, trade
 from .sales import ALCOHOL_CLASS
 
 ZERO = Decimal(0)
@@ -115,9 +124,10 @@ def not_on(spend: Spend) -> tuple[str, ...]:
 
 
 def spent_here(state: OrderState, taxes: TaxProfile, rules: PricingRules | None) -> dict[str, Any] | None:
-    """The discount that spends points on this check as it stands (its row of the check), or None."""
+    """The discount that spends points as money on this check as it stands (its row of the check), or
+    None. A dish had for points is none: any number of those may stand beside it."""
     for row in check_for(state, taxes, rules)["discounts"]:
-        if row["reason"] == POINTS:
+        if row["reason"] == POINTS and not row.get("reward"):
             return row
     return None
 
@@ -211,7 +221,8 @@ def spend_ops(
     the head of this file). `points` reads the rules, `balance` a number's points as they stand now. One
     the rules refuse is left out and reported with its problem, like a refused discount; the rest of the
     batch goes through. The operations earlier in the same batch count (a number typed and its points
-    spent in one go).
+    spent in one go), and so do the points they spent: two in one batch cannot both pass on the same
+    points. One that trades points for a dish is judged by `pos.orders.rewards.trade`.
 
     A `set_field` that would change the number of a check that spends that number's points, or take it
     off, is refused too (`HELD`): the points are taken off first."""
@@ -219,7 +230,8 @@ def spend_ops(
     refused: list[dict[str, Any]] = []
     states: dict[str, OrderState] = {}
     earlier: dict[str, list[Op]] = {}
-    spend: Spend | None = None
+    held_rules: Points | None = None
+    taken: dict[str, int] = {}  # a number -> the points this batch spent of it so far
 
     def refuse(op: Op, code: str, message: str) -> None:
         problems = [{"code": code, "message": message}]
@@ -248,12 +260,26 @@ def spend_ops(
             else:
                 earlier.setdefault(op.order_id, []).append(op)
             continue
+        if held_rules is None:
+            held_rules = points()
+        if is_trade(op):
+            state = state_of(op.order_id)
+            digits = phone_digits(state.fields.get("phone"))
+            have = (balance(digits) or 0) - taken.get(digits, 0) if len(digits) >= SHORTEST else 0
+            traded, problem = trade(op, state, held_rules, have, taxes, rules, tokens, may)
+            if traded is None:
+                refuse(op, *(problem or ("bad_request", "That dish cannot be had for points.")))
+                continue
+            judged = replace(op, data=traded)
+            apply(state, judged)
+            out.append(judged)
+            taken[digits] = taken.get(digits, 0) + traded["points"]
+            continue
         ident = op.data.get("discount_id")
         if not isinstance(ident, str) or not ident:
             refuse(op, "bad_request", "a discount needs its id")
             continue
-        if spend is None:
-            spend = points().spend
+        spend = held_rules.spend
         if not spend.on:
             refuse(op, OFF, WORDS[OFF])
             continue
@@ -265,7 +291,9 @@ def spend_ops(
         if len(digits) < SHORTEST:
             refuse(op, NO_GUEST, WORDS[NO_GUEST])
             continue
-        if any(d.active and d.reason == POINTS and d.guest == digits for d in state.discounts.values()):
+        if any(
+            d.active and d.reason == POINTS and not d.reward and d.guest == digits for d in state.discounts.values()
+        ):
             refuse(op, SPENT, WORDS[SPENT])
             continue
         wanted = op.data.get("points")
@@ -277,7 +305,7 @@ def spend_ops(
         if spend.pin and not approved:
             refuse(op, "needs_approval", "Spending points needs a manager's PIN.")
             continue
-        have = balance(digits) or 0
+        have = (balance(digits) or 0) - taken.get(digits, 0)
         if have <= 0:
             refuse(op, NO_POINTS, WORDS[NO_POINTS])
             continue
@@ -307,6 +335,7 @@ def spend_ops(
         judged = replace(op, data=data)
         apply(state, judged)
         out.append(judged)
+        taken[digits] = taken.get(digits, 0) + spent
     return out, refused
 
 

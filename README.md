@@ -165,7 +165,9 @@ merges after any disconnect.
   the table beside a seated guest and on the to-go form; where the owner set what points are worth, the
   points of the guest whose number is on a check take money off it, as a discount called Points that the
   bill, the check's history and every report show, with a manager's PIN unless the owner says otherwise
-  and nothing off alcoholic drinks unless the owner says so; where the owner turned it on, the bill
+  and nothing off alcoholic drinks unless the owner says so; a guest trades points for one of a dish the
+  owner listed with what it costs in points, as a discount called Points on that dish, and nobody trades
+  until a dish is listed; where the owner turned it on, the bill
   says how many points the guest who pays has, what they are worth and what the check earns, and the
   bill of a check with no guest on it says what the check would earn and asks for a phone number, each
   a switch of its own; and a manager gives a guest points or takes some away by hand from the guest

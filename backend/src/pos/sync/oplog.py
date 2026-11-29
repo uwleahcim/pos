@@ -47,7 +47,8 @@ KINDS = frozenset(
         "reopen",
         "void_order",  # data: reason?
         "discount",  # data: discount_id, reason, kind (percent|amount|comp), value?, line_id?, note?, applied_by?
-        # (one that spends points, reason "points": points, worth, guest, not_on, all the hub's: pos.orders.spend)
+        # (one that spends points, reason "points": points, worth, guest, not_on, all the hub's: pos.orders.spend;
+        # one that trades points for a dish says `reward` and `line_id`, and the hub fills in the rest)
         "remove_discount",  # data: discount_id
         "charge",  # data: charge_id, code (a charge rule), + the rule's snapshot the hub fills in
         "remove_charge",  # data: charge_id (a rule's code takes off the automatic charge it applies)
@@ -269,6 +270,10 @@ class Discount:
     worth: str = ""
     guest: str = ""
     not_on: tuple[str, ...] = ()
+    # For one that trades points for a dish (`pos.orders.rewards`; the hub writes it too): which of the
+    # location's rewards it is. It is on that dish's line, costs `points` whatever the dish costs, and has
+    # no `worth`.
+    reward: str = ""
 
     def as_json(self) -> dict[str, Any]:
         return {
@@ -285,6 +290,8 @@ class Discount:
             # only on one that spends points: how many at the most. Whose they are is not said here: it is
             # the number on the check
             **({"points": self.points} if self.points else {}),
+            # only on one that trades points for a dish: which reward
+            **({"reward": self.reward} if self.reward else {}),
         }
 
 
@@ -680,6 +687,8 @@ def apply(state: OrderState, op: Op) -> None:
                 worth=str(data.get("worth") or ""),
                 guest=phone_digits(data.get("guest")) if data.get("guest") else "",
                 not_on=tuple(str(c) for c in data["not_on"]) if isinstance(data.get("not_on"), list) else (),
+                # only points are traded for a dish: on any other discount the word means nothing
+                reward=str(data.get("reward") or "") if data.get("reason") == "points" else "",
             )
 
     elif kind == "remove_discount":

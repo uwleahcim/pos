@@ -32,6 +32,8 @@ Under the reasons, **Spend points** takes money off the check for the points of 
 on it (`points.md`, "Spending points"). It is offered once the owner set what points are worth. Points are
 no reason of the list: the hub alone says what they take off, they come off last, and they neither stack
 with another discount nor stop one. The row is called **Points**, and a tap takes it off like any other.
+Where the owner listed dishes to be had for points (`points.md`, "A free dish for points"), the same box
+trades a guest's points for one of a listed dish on the check: a row Points on that dish.
 
 At the foot of the sheet, under "Sales tax", **Tax exempt** marks the whole check exempt from sales tax for
 an organisation with a certificate, with a manager's PIN (`tax-exempt.md`).
@@ -116,7 +118,8 @@ Line discounts, then check discounts spread over the lines in proportion (so eac
 the odd cent lands on the largest line), then charges on the discounted subtotal, then tax on whatever each
 class taxes. A comp takes the whole line and its tax with it. A guest's points (`points.md`) are a check
 discount that comes off after every other one, whenever it was put on, and off the dishes points pay for
-only (nothing off alcoholic drinks unless the owner said so).
+only (nothing off alcoholic drinks unless the owner said so). Points traded for a dish are a line discount
+on that dish, for one of it, and come off with the line discounts.
 
 ## The rules file
 

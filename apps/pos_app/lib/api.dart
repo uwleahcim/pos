@@ -261,6 +261,7 @@ class Order {
     this.payments = const [],
     this.allergies = const [],
     this.discounts = const [],
+    this.traded = const [],
     this.openedMs,
     this.due,
     this.seated = const [],
@@ -275,6 +276,7 @@ class Order {
       payments = const [],
       allergies = const [],
       discounts = const [],
+      traded = const [],
       openedMs = null,
       due = null,
       seated = const [];
@@ -298,8 +300,14 @@ class Order {
       ],
       discounts: [
         for (final MapEntry(:key, :value) in (json['discounts'] as Map<String, dynamic>? ?? const {}).entries)
-          if (value is Map<String, dynamic> && value['active'] != false)
+          // points traded for a dish stay behind when it moves (below): they are no discount that goes along
+          if (value is Map<String, dynamic> && value['active'] != false && !_trade(value))
             (discountId: key, lineId: value['line_id'] as String?),
+      ],
+      traded: [
+        for (final value in (json['discounts'] as Map<String, dynamic>? ?? const {}).values)
+          if (value is Map<String, dynamic> && value['active'] != false && _trade(value))
+            if (value['line_id'] case final String lineId) lineId,
       ],
       openedMs: (json['opened_ms'] as num?)?.toInt(),
       due: json['due'] as String?,
@@ -341,6 +349,14 @@ class Order {
   /// What they take off is the hub's to say (the check); this is for a dish that changes checks, whose
   /// discounts go with it.
   final List<({String discountId, String? lineId})> discounts;
+
+  /// The dishes a guest's points were traded for (docs/points.md, "A free dish for points"): the line each
+  /// trade was put on. Such a trade does not go with its dish to another check: the points are the guest's
+  /// again, so it is none of [discounts].
+  final List<String> traded;
+
+  /// Whether a discount of the order's is points traded for a dish.
+  static bool _trade(Map<String, dynamic> discount) => discount['reward'] is String && discount['reward'] != '';
 
   String get table => fields['table']?.toString() ?? '';
 

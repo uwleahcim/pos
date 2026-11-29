@@ -631,7 +631,7 @@ class Hub {
   /// The same, with points that can be spent: 100 of them take $10.00 off, nothing off alcoholic drinks, a
   /// manager's PIN to spend, set by Mike on the tenth. A hub that says no `spend` is one from before spending.
   /// The bill says nothing of points (`on_bill`: a hub that does not say it is one from before that) and
-  /// asks for no number (`ask_number`, likewise).
+  /// asks for no number (`ask_number`, likewise). No dish can be had for points (`rewards`, likewise).
   static Map<String, dynamic> get pointsSpent => {
     ...pointsOn,
     'spend': {'on': true, 'worth': '10', 'alcohol': false, 'pin': true},
@@ -640,13 +640,57 @@ class Hub {
     'worth_most': '100',
     'on_bill': false,
     'ask_number': false,
+    'rewards': <Map<String, dynamic>>[],
+    'rewards_most': 30,
+    'reward_points_most': 100000,
   };
 
   /// A hub from before points on the bill: it spends points and says no `on_bill`.
   static Map<String, dynamic> get pointsBeforeBill => {...pointsBeforeAsk}..remove('on_bill');
 
   /// A hub from before asking for a number on the bill: its bills can say points, and it says no `ask_number`.
-  static Map<String, dynamic> get pointsBeforeAsk => {...pointsSpent}..remove('ask_number');
+  static Map<String, dynamic> get pointsBeforeAsk => {...pointsBeforeRewards}..remove('ask_number');
+
+  /// A hub from before dishes for points: its bills can ask for a number, and it says no `rewards`.
+  static Map<String, dynamic> get pointsBeforeRewards => {...pointsSpent}
+    ..remove('rewards')
+    ..remove('rewards_most')
+    ..remove('reward_points_most');
+
+  /// The dishes a list of rewards can name, as the hub's menu calls them and their sizes, and which of them
+  /// are alcoholic drinks.
+  static const rewardDishes = <String, (String, Map<String, String>)>{
+    'EGGROLL': ('Egg roll', {'EGGROLL:regular': '2 pc'}),
+    'SPRINGROLL': ('Spring roll', {'SPRINGROLL:regular': '2 pc'}),
+    'GTC': ("General Tso's Chicken", {'GTC:pint': 'Pint', 'GTC:quart': 'Quart'}),
+    'TSINGTAO': ('Tsingtao', {'TSINGTAO:bottle': 'Bottle'}),
+    'MAITAI': ('Mai Tai', {'MAITAI:glass': 'Glass'}),
+  };
+  static const rewardDrinks = {'TSINGTAO', 'MAITAI'};
+
+  /// One dish to be had for points as the hub says it (`rewards` of `GET /settings/points`). A dish with
+  /// one size is listed for any size, as the hub lists it.
+  static Map<String, dynamic> reward(
+    String item,
+    int points, {
+    String variant = '',
+    bool gone = false,
+    bool barred = false,
+    String? name,
+  }) {
+    final (said, sizes) = rewardDishes[item] ?? (name ?? item, const <String, String>{});
+    final size = sizes.length > 1 ? variant : '';
+    return {
+      'id': size.isEmpty ? item : size,
+      'item': item,
+      'variant': size,
+      'points': points,
+      'name': name ?? said,
+      'size': sizes[size] ?? '',
+      'gone': gone,
+      'barred': barred,
+    };
+  }
 
   /// The same on a hub that can spend points where nobody set what they are worth yet.
   static Map<String, dynamic> get pointsUnspent => {
@@ -657,6 +701,9 @@ class Hub {
     'worth_most': '100',
     'on_bill': false,
     'ask_number': false,
+    'rewards': <Map<String, dynamic>>[],
+    'rewards_most': 30,
+    'reward_points_most': 100000,
   };
 
   /// What a hub answers about spending points on a check (`GET /orders/{id}/points`): by default Linda's 240
@@ -672,6 +719,7 @@ class Hub {
     String amount = '17.45',
     String why = '',
     Map<String, dynamic>? spent,
+    Map<String, dynamic>? rewards,
   }) => {
     'on': on,
     'worth': worth,
@@ -682,7 +730,47 @@ class Hub {
     'most': {'points': most, 'amount': amount},
     'spent': spent,
     'why': why,
+    // a hub from before dishes for points says nothing of them
+    'rewards': ?rewards,
   };
+
+  /// What it says of dishes for points on a check (the `rewards` of that answer): by default egg rolls for
+  /// 60 points and a quart of General Tso's for 90 are to be had, Linda has 240 points, and the egg roll on
+  /// her check (line M1, $2.50) can be traded, with a manager's PIN.
+  static Map<String, dynamic> rewardsOffer({
+    bool on = true,
+    bool pin = true,
+    int? points = 240,
+    List<Map<String, dynamic>>? listed,
+    List<Map<String, dynamic>>? lines,
+    List<Map<String, dynamic>> had = const [],
+    String why = '',
+  }) => {
+    'on': on,
+    'pin': pin,
+    'listed':
+        listed ??
+        [
+          if (on) ...[
+            {'id': 'EGGROLL', 'name': 'Egg roll', 'size': '', 'points': 60},
+            {'id': 'GTC:quart', 'name': "General Tso's Chicken", 'size': 'Quart', 'points': 90},
+          ],
+        ],
+    'points': points,
+    'lines': lines ?? [if (on && why.isEmpty) rewardLine()],
+    'had': had,
+    'why': on ? why : 'no_rewards',
+  };
+
+  /// A dish of a check that can be had for points: by default the egg roll on line M1.
+  static Map<String, dynamic> rewardLine({
+    String reward = 'EGGROLL',
+    String lineId = 'M1',
+    String name = 'Egg roll',
+    int points = 60,
+    String amount = '2.50',
+    int short = 0,
+  }) => {'reward': reward, 'line_id': lineId, 'name': name, 'points': points, 'amount': amount, 'short': short};
 
   /// What it says of spending points on a check (docs/points.md, "Spending points"); null is a hub from
   /// before spending (404). [spendAsks] are the checks asked about. A `discount` that spends points is
@@ -691,10 +779,87 @@ class Hub {
   /// Otherwise the points go on the [check] it serves as a row called Points (what they take off at the
   /// offer's worth, never more than the most the offer says), the offer says they are spent, and the guest
   /// at the check's number in [customers] has that many fewer. Taking the row off undoes all three.
+  ///
+  /// A `discount` that trades points for a dish (it names a `reward` and a `line_id`) is judged the same
+  /// way against the offer's `rewards`: the dish must be one of its `lines` and the guest not short of it.
+  /// The row goes on that dish, the dish moves from `lines` to `had`, and the guest has that many points
+  /// fewer. Taking the row off undoes it.
   Map<String, dynamic>? spendOffer;
   final spendAsks = <String>[];
   (String, String)? refuseSpend;
   (Map<String, dynamic>? check, Map<String, dynamic> offer)? _beforeSpend;
+  final _beforeTrade = <String, (Map<String, dynamic>? check, Map<String, dynamic> offer, int points)>{};
+
+  /// Why a trade of points for a dish is refused, as the hub says it; null where it goes through.
+  (String, String)? _noTrade(String orderId, Map<String, dynamic> data, Map<String, dynamic>? line, bool pin) {
+    if (refuseSpend != null) return refuseSpend;
+    if (line == null) {
+      return ('not_that_dish', 'That dish is not on this check any more, or it is not the dish to be had for points.');
+    }
+    if (pin && data['approval'] != 'tok-$orderId') {
+      return ('needs_approval', "Trading points for a dish needs a manager's PIN.");
+    }
+    if ((line['short'] as int) > 0) return ('not_enough', 'This guest has too few points for ${line['name']}.');
+    return null;
+  }
+
+  /// Points traded for a dish: the refusal, or null once the row is on the dish.
+  (String, String)? _trade(String orderId, Map<String, dynamic> data, Map<String, dynamic>? known) {
+    final offer = spendOffer!;
+    final dishes = (offer['rewards'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
+    final lines = ((dishes['lines'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final line = lines.where((l) => l['line_id'] == data['line_id'] && l['reward'] == data['reward']).firstOrNull;
+    final problem = _noTrade(orderId, data, line, dishes['pin'] == true);
+    if (problem != null || line == null) return problem;
+    final points = line['points'] as int;
+    final cents = (double.parse('${line['amount']}') * 100).round();
+    final now = check ?? {'lines': [], 'subtotal': '0.00', 'tax_rate_pct': '7.00', 'tax': '0.00', 'total': '0.00'};
+    final off = (double.parse('${now['discount_total'] ?? 0}') * 100).round() + cents;
+    final taxed = (double.parse('${now['subtotal']}') * 100).round() - off;
+    final tax = (taxed * double.parse('${now['tax_rate_pct']}') / 100).round();
+    _beforeTrade['${data['discount_id']}'] = (check, offer, points);
+    check = {
+      ...now,
+      'discounts': [
+        {
+          'discount_id': data['discount_id'],
+          'reason': 'points',
+          'name': 'Points',
+          'kind': 'amount',
+          'value': line['amount'],
+          'line_id': line['line_id'],
+          'amount': line['amount'],
+          'points': points,
+          'reward': line['reward'],
+          'applied_by': data['applied_by'],
+          if (data['approval'] != null) 'approved_by': {'staff_id': 's3', 'name': 'Mike'},
+        },
+        ...?(now['discounts'] as List?),
+      ],
+      'discount_total': (off / 100).toStringAsFixed(2),
+      'tax': (tax / 100).toStringAsFixed(2),
+      'total': ((taxed + tax) / 100).toStringAsFixed(2),
+    };
+    final left = offer['points'] is int ? (offer['points'] as int) - points : null;
+    spendOffer = {
+      ...offer,
+      'points': left ?? offer['points'],
+      'rewards': {
+        ...dishes,
+        'points': left ?? dishes['points'],
+        'lines': [
+          for (final other in lines)
+            if (!identical(other, line)) {...other, if (left != null) 'short': max((other['points'] as int) - left, 0)},
+        ],
+        'had': [
+          ...((dishes['had'] as List?) ?? const []),
+          {...line, 'discount_id': data['discount_id']}..remove('short'),
+        ],
+      },
+    };
+    if (known?['points'] is int) known!['points'] = (known['points'] as int) - points;
+    return null;
+  }
 
   List<Map<String, dynamic>> _spend(String orderId, List<Map<String, dynamic>> ops) {
     final refused = <Map<String, dynamic>>[];
@@ -705,6 +870,27 @@ class Hub {
       if (offer == null) return refused;
       final data = (op['data'] as Map).cast<String, dynamic>();
       final spent = offer['spent'] as Map?;
+      // points traded for a dish, and such a trade taken off again
+      final traded = op['kind'] == 'remove_discount' ? _beforeTrade.remove('${data['discount_id']}') : null;
+      if (traded != null) {
+        check = traded.$1;
+        spendOffer = traded.$2;
+        if (known?['points'] is int) known!['points'] = (known['points'] as int) + traded.$3;
+        continue;
+      }
+      if (op['kind'] == 'discount' && data['reason'] == 'points' && data['reward'] != null) {
+        final problem = _trade(orderId, data, known);
+        if (problem != null) {
+          refused.add({
+            'op_id': op['op_id'],
+            'error': 'invalid_adjustment',
+            'problems': [
+              {'code': problem.$1, 'message': problem.$2},
+            ],
+          });
+        }
+        continue;
+      }
       if (op['kind'] == 'remove_discount') {
         final before = _beforeSpend;
         if (spent == null || before == null || spent['discount_id'] != data['discount_id']) continue;
@@ -787,6 +973,22 @@ class Hub {
         'detail': {'error': 'bad_value', 'message': refusePoints},
       }, 422);
     }
+    // the dishes for points, on a hub that knows of them: an alcoholic drink only where points pay for those
+    final drinks = body['spend_alcohol'] ?? (had['spend'] as Map?)?['alcohol'] ?? false;
+    final listed = had.containsKey('rewards') && body['rewards'] is List
+        ? (body['rewards'] as List).cast<Map<String, dynamic>>()
+        : null;
+    final drink = listed?.where((row) => rewardDrinks.contains(row['item'])).firstOrNull;
+    if (drink != null && drinks != true) {
+      return json({
+        'detail': {
+          'error': 'bad_value',
+          'message':
+              '${rewardDishes[drink['item']]!.$1} is an alcoholic drink, and points pay for none. Turn on '
+              '"Points pay for alcoholic drinks" first, or leave it off the list.',
+        },
+      }, 422);
+    }
     const earning = ['per_dollar', 'alcohol', 'dine_in', 'takeout', 'delivery', 'catering'];
     final on = (double.tryParse('${body['per_dollar'] ?? had['per_dollar']}') ?? 0) > 0;
     final changed = earning.any((name) => body.containsKey(name) && body[name] != had[name]);
@@ -801,6 +1003,12 @@ class Hub {
       if (had.containsKey('on_bill') && body['on_bill'] is bool) 'on_bill': body['on_bill'],
       // and whether the bill of a check with no guest asks for a number
       if (had.containsKey('ask_number') && body['ask_number'] is bool) 'ask_number': body['ask_number'],
+      // the dishes for points, as one list, named by the menu
+      if (listed != null)
+        'rewards': [
+          for (final row in listed)
+            reward(row['item'] as String, row['points'] as int, variant: (row['variant'] ?? '') as String),
+        ],
       // what points are worth when spent, on a hub that knows of spending: kept as sent, by whoever saved
       if (had['spend'] case final Map spent when ['worth', 'spend_alcohol', 'spend_pin'].any(body.containsKey)) ...{
         'spend': {

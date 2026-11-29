@@ -11,6 +11,12 @@ import '../points.dart';
 ///
 /// Where nothing can be spent (no number on the check, no points, a check of drinks alone, points on it
 /// already) the box says why, and has nothing to tap but Close.
+///
+/// A free dish (docs/points.md, "A free dish for points"): where the owner listed dishes to be had for
+/// points, the box lists the ones on this check above the rest, each with what it costs and a button that
+/// trades the guest's points for it. It pops that dish ([RewardLine]): the screen asks for the manager's
+/// PIN the same way, and the hub puts the discount on the dish. A dish the guest is short of says by how
+/// many; where the check has none of the list on it, the box says what is to be had.
 class SpendPointsDialog extends StatefulWidget {
   const SpendPointsDialog({super.key, required this.offer, this.guest = ''});
 
@@ -34,6 +40,9 @@ class _SpendPointsDialogState extends State<SpendPointsDialog> {
 
   int? get _typed => int.tryParse(_points.text.trim());
 
+  /// An amount as the hub writes it ("3.25"), with its dollar sign.
+  static String _money(String amount) => '\$$amount';
+
   /// Why Spend is off, or null where the count typed can be spent.
   String? get _problem {
     final typed = _typed;
@@ -50,8 +59,13 @@ class _SpendPointsDialogState extends State<SpendPointsDialog> {
     final quiet = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     final offer = widget.offer;
     final who = widget.guest.trim().isEmpty ? 'This guest' : widget.guest.trim();
-    final has = offer.points;
-    final why = offer.whyWords;
+    final dishes = offer.rewards;
+    final has = offer.points ?? dishes.points;
+    // where points are worth no money and a dish can be had for them, "cannot be spent yet" says too much
+    final why = offer.why == 'off' && dishes.on ? null : offer.whyWords;
+    final noDish = dishes.whyWords;
+    // one reason for both is said once
+    final sameWhy = noDish != null && why != null && dishes.why == offer.why;
     final typed = _typed ?? 0;
     final problem = _problem;
     return AlertDialog(
@@ -66,13 +80,96 @@ class _SpendPointsDialogState extends State<SpendPointsDialog> {
             children: [
               if (has != null && offer.guest)
                 Text(
-                  '$who has ${pointsWords(has)}. ${worthWords(offer.spend.worth)}.',
+                  ['$who has ${pointsWords(has)}.', if (offer.spend.on) '${worthWords(offer.spend.worth)}.'].join(' '),
                   key: const ValueKey('spend-has'),
                   style: theme.textTheme.bodyMedium,
                 ),
+              if (dishes.on) ...[
+                SizedBox(height: has != null && offer.guest ? 12 : 0),
+                Text(
+                  'A free dish',
+                  key: const ValueKey('spend-dishes'),
+                  style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
+                ),
+                for (final dish in dishes.lines)
+                  Padding(
+                    key: ValueKey('spend-dish:${dish.lineId}'),
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(dish.name, style: theme.textTheme.bodyMedium),
+                              Text(
+                                dish.can
+                                    ? '${pointsWords(dish.points)} · ${_money(dish.amount)} off'
+                                    : '${pointsWords(dish.points)} · ${pointsWords(dish.short)} short',
+                                style: quiet,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.tonal(
+                          key: ValueKey('spend-dish-go:${dish.lineId}'),
+                          onPressed: dish.can ? () => Navigator.of(context).pop(dish) : null,
+                          child: const Text('Trade'),
+                        ),
+                      ],
+                    ),
+                  ),
+                for (final dish in dishes.had)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      '${dish.name}: had for ${pointsWords(dish.points)}. To take it back, tap its Points row '
+                      'on the check.',
+                      key: ValueKey('spend-dish-had:${dish.lineId}'),
+                      style: quiet,
+                    ),
+                  ),
+                if (noDish != null && !sameWhy)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(noDish, key: const ValueKey('spend-dish-why'), style: theme.textTheme.bodyMedium),
+                  ),
+                if (dishes.lines.isEmpty && dishes.listed.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      'To be had: ${dishes.listedWords()}.',
+                      key: const ValueKey('spend-dish-listed'),
+                      style: quiet,
+                    ),
+                  ),
+                if (dishes.lines.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      [
+                        'One trade is one of the dish. It goes on the check as a discount called Points on that '
+                            'dish.',
+                        if (dishes.pin) 'A manager puts in their PIN next.',
+                      ].join(' '),
+                      key: const ValueKey('spend-dish-says'),
+                      style: quiet,
+                    ),
+                  ),
+                if (offer.spend.on) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    'Money off the check',
+                    key: const ValueKey('spend-money'),
+                    style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
+                  ),
+                  const SizedBox(height: 4),
+                ],
+              ],
               if (why != null)
                 Padding(
-                  padding: EdgeInsets.only(top: has != null && offer.guest ? 10 : 0),
+                  padding: EdgeInsets.only(top: has != null && offer.guest && !dishes.on ? 10 : 0),
                   child: Text(why, key: const ValueKey('spend-why'), style: theme.textTheme.bodyMedium),
                 ),
               if (offer.can) ...[
@@ -89,7 +186,8 @@ class _SpendPointsDialogState extends State<SpendPointsDialog> {
                 TextField(
                   key: const ValueKey('spend-points'),
                   controller: _points,
-                  autofocus: true,
+                  // with a dish to trade above it, the keyboard waits for a tap: it would cover the dishes
+                  autofocus: dishes.lines.isEmpty,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   decoration: InputDecoration(
@@ -123,7 +221,7 @@ class _SpendPointsDialogState extends State<SpendPointsDialog> {
         TextButton(
           key: const ValueKey('spend-cancel'),
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(offer.can ? 'Cancel' : 'Close'),
+          child: Text(offer.can || dishes.lines.any((dish) => dish.can) ? 'Cancel' : 'Close'),
         ),
         if (offer.can)
           FilledButton(
