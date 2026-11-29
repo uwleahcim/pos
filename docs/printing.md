@@ -127,9 +127,13 @@ the food, as answered before the order was sent: `ALSO IN THE BAG`, then a large
 slip headed BAG with the answer as it stands; an order still waiting for its time is not on paper, so its
 ticket says the latest answer and no slip prints. See `to-go-question.md`.
 
-**Which dish goes in which bag.** A to-go order rung into bags (`bags.md`) prints its dishes on this copy
-under a bar for each bag, `BAG 1  MOM`, with `ANY BAG` over the dishes in none; a cook's ticket only marks
-the bag after the dish, `[BAG 2]`. Bags changed after the order was sent print the takeout station, and it
+**Which dish goes in which bag.** A to-go order rung into bags (`bags.md`) prints this copy as **a ticket
+for each bag**: each headed with its bag's bar, `BAG 1  MOM`, with that bag's dishes alone and "Ticket 2 of
+3, one for each bag" under the bar, and the dishes in no bag last on one headed `ANY BAG`. Every one of
+them says the order's number and name, the allergies and what goes in the bag. The money is the order's,
+with "for the whole order" under a sum that is owed, or the bag's own check ("for this bag's check") when
+the order is paid a check a bag. Dishes of one bag alone print one ticket. A cook's ticket only marks the
+bag after the dish, `[BAG 2]`. Bags changed after the order was sent print the takeout station, and it
 alone, one slip headed `*** BAGS CHANGED ***` with the order by bag as it stands, once the bags have stood
 still for 15 seconds. The cooks hear nothing and no dish is marked changed.
 
@@ -237,7 +241,8 @@ What separate tickets change, and what they do not:
 - A dish that prints at two of the printer's stations (cooked at the wok and sent to the takeout counter
   by a **Take out** choice) is on both tickets; on one ticket for all it is said once.
 - The takeout station's ticket of a to-go order is still the whole order, for the bag; the printer's other
-  stations get tickets with their own dishes.
+  stations get tickets with their own dishes. An order rung into several bags gets that copy as a ticket
+  for each bag (`bags.md`).
 - The **first** printer stands in for every station with no printer. Set to one per station, it prints
   each of those on a ticket of its own too, headed with that station's name.
 - Bills, the day's report, pack sheets, prep lists and bag labels are not kitchen tickets and print as

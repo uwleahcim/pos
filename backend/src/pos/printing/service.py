@@ -54,7 +54,7 @@ from .. import localtime
 from ..orders.bag import FIELD as BAG
 from ..orders.bag import bag_lines, bag_of
 from ..orders.bags import FIELD as BAG_NAMES
-from ..orders.bags import bag_names, bag_number, bags_of, in_bags
+from ..orders.bags import bag_names, bag_number, bag_words, bags_of, in_bags
 from ..sync.hlc import wall_clock_ms
 from ..sync.oplog import Line, Op, OrderState, is_delivery, replay
 from .bill import Bill, render_bill
@@ -67,9 +67,12 @@ from .log import DAY_MS, KEEP_DAYS, Event, Print, PrintLog
 from .pack import PackSheet, render_pack
 from .prep import PrepPaper, render_prep
 from .script import Script, carried, pages, play, reprinted
-from .ticket import AUTO, DIALECTS, EACH, ONE, SCRIPT, Money, Ticket, TicketLine, builder, render
+from .ticket import AUTO, DIALECTS, EACH, ONE, SCRIPT, Money, Ticket, TicketLine, bag_tickets, builder, render
 
 log = logging.getLogger(__name__)
+
+_UNREAD = object()
+"""Not looked up yet (in `PrintService.send`: the money of each bag's check)."""
 
 LATE_AFTER_MS = 10 * 60 * 1000
 """An operation stamped this long before it arrives was queued through an outage, flagged or not."""
@@ -330,6 +333,26 @@ def money_words(check: Mapping[str, Any]) -> Money | None:
     return Money("PAID" if paid > 0 else "NOTHING TO PAY")
 
 
+def bag_money(money: Money | None, own: Mapping[int, Money] | None, bag: int | None) -> Money | None:
+    """What one bag's own ticket says about the money (`bag_tickets`). `money` is the whole order's and `own`
+    each bag's check when the order is paid a check a bag (None while it is paid as one).
+
+    Paid as one, every bag's ticket says the order's money, and says that it is the whole order's while
+    something is owed: three tickets that each say NOT PAID $45.20 must not be read as three sums. Paid a check
+    a bag, a ticket says its own bag's check; the dishes in no bag are shared by the checks, so theirs says
+    nothing. Nothing either where the order's ticket says nothing of the money."""
+    if money is None:
+        return None
+    if own is None:
+        if not money.owing:
+            return money
+        return replace(money, detail=": ".join(part for part in ("for the whole order", money.detail) if part))
+    mine = own.get(bag) if bag is not None else None
+    if mine is None:
+        return None
+    return replace(mine, detail=": ".join(part for part in ("for this bag's check", mine.detail) if part))
+
+
 def _told(state: OrderState) -> list[tuple[Any, ...]]:
     """The allergies on the order as the kitchen reads them: who typed one in is not its business."""
     return [(told["seat"], tuple(told["allergens"]), told["note"]) for told in state.allergy_list()]
@@ -515,9 +538,16 @@ def describe(paper: Paper) -> dict[str, str]:
             title = f"Table {paper.table}"
         else:
             title = _called(paper.order_no, paper.customer) or "No table"
+        if paper.one_bag is not None and paper.lines:
+            # one bag's own ticket: the log says which, since the order has a ticket for each
+            bag = paper.lines[0].seat
+            title = f"{title}, {bag_words(bag, dict(paper.bags or ())) if bag else 'any bag'}"
         return {"sort": "ticket", "kind": paper.kind, "title": title, "head": paper.station, "order_id": paper.order_id}
     if isinstance(paper, Bill):
-        title = f"{paper.where} ({paper.detail})" if paper.where and paper.detail else paper.where or paper.detail
+        title = paper.where or paper.detail
+        if paper.where and paper.detail:
+            # a bag's check has what the bag is called in brackets already: "Order #42, Bag 2 (Office)"
+            title = f"{paper.where}, {paper.detail}" if "(" in paper.detail else f"{paper.where} ({paper.detail})"
         return {"sort": "bill", "title": title, "order_id": paper.order_id}
     if isinstance(paper, DayPaper):
         return {"sort": "day", "title": paper.day}
@@ -1259,6 +1289,7 @@ class PrintService:
             made.append((printer, routes, ticket, self.cooking(printer, routes, [*voided, *sent])))
         cooks = sum(1 for *_, cooked in made if cooked)
         jobs, nth = [], 0
+        own: Any = _UNREAD  # each bag's own money, read once and only for an order that prints a ticket a bag
         for printer, routes, ticket, cooked in made:
             nth += bool(cooked)
             if words.get("numbered") and cooked and cooks > 1:
@@ -1268,8 +1299,36 @@ class PrintService:
                 ticket = replace(ticket, also_at=tuple(others))
             made_at = self.made_at(printer, routes, [*voided, *sent])
             job_id = self._job_id(key, printer, routes)
-            jobs.append(self.queue(ticket, printer, job_id=job_id, printers=printers, stations=made_at))
+            # A to-go order in several bags: the copy the bags are packed from is a ticket for each bag, a
+            # paper of its own that goes with its bag. (A notice lists the dishes again on one paper.)
+            papers = bag_tickets(ticket) if routes.whole is not None and kind is None else [ticket]
+            for one in papers:
+                if one.one_bag is None:
+                    jobs.append(self.queue(one, printer, job_id=job_id, printers=printers, stations=made_at))
+                    continue
+                bag = one.lines[0].seat or None
+                if own is _UNREAD:
+                    own = self.bags_money(state) if money is not None else None
+                one = replace(one, money=bag_money(money, own, bag))
+                mine = f"{job_id}:bag{bag or 0}"
+                jobs.append(self.queue(one, printer, job_id=mine, printers=printers, stations=made_at))
         return jobs
+
+    def bags_money(self, state: OrderState) -> dict[int, Money] | None:
+        """What each bag's own ticket says about the money when the order is paid a check a bag (a split "by
+        seat", `pos.orders.split`: a to-go dish's seat is its bag): that bag's check, paid or what it still
+        owes. None while the order is paid as one, which is what its tickets say then (`bag_money`)."""
+        if self.check_of is None or not is_to_go(state):
+            return None
+        check = self.check_of(state)
+        if (check.get("split") or {}).get("by") != "seat":
+            return None
+        own: dict[int, Money] = {}
+        for part in check.get("checks") or ():
+            words = money_words({**part, "unpriced": check.get("unpriced")})
+            if words is not None and isinstance(part.get("check"), int):
+                own[part["check"]] = words
+        return own
 
     def bag(self, state: OrderState) -> tuple[str, ...] | None:
         """What the takeout counter's ticket for this order says goes in the bag besides the food, a line a

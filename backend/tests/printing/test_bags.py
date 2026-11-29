@@ -20,6 +20,8 @@ from .test_other_stations import BEER, CHICKEN, ROLL, kitchen
 from .test_paid_tickets import PHONE
 
 WOK_DISH, SUSHI_DISH, BAR_DISH = "左宗鸡 (Qt)", "加州卷", "Tsingtao"
+TAKEOUT = ["fire:takeout:bag1", "fire:takeout:bag2", "fire:takeout:bag0"]
+"""The takeout station's tickets of `in_two_bags`: one for each bag, and one for the dish in none."""
 TABLE = {"table": "12", "order_type": "dine_in"}
 
 
@@ -85,23 +87,54 @@ def wait(c: TestClient, clock: list[int], ms: int = BAGS_SETTLE_MS) -> list[str]
 # --- on the tickets -----------------------------------------------------------------------------------
 
 
-def test_the_takeout_ticket_lists_the_dishes_under_a_bar_for_each_bag():
+def test_the_takeout_station_prints_a_ticket_for_each_bag():
     c = kitchen("wok", "sushi", "bar", "takeout")
     told = in_two_bags(c, bag_names={"1": "Mom", "2": "Office"})
     assert told["refused"] == []
-    assert dishes(c, "fire:takeout") == [
-        "*BAG 1  MOM*",
-        f"1 x {WOK_DISH}",
-        "*BAG 2  OFFICE*",
-        f"1 x {SUSHI_DISH}",
-        f"1 x {BAR_DISH}",
-        # the dish nobody put in a bag comes last, and says so
-        "*ANY BAG*",
-        f"1 x {WOK_DISH}",
-    ]
+    # a paper of its own for each bag, the dishes in no bag last, and none that lists them all
+    assert [job for job in jobs(c) if ":takeout" in job] == TAKEOUT
+    assert told["print_jobs"] == ["fire:wok", "fire:sushi", "fire:bar", *TAKEOUT]
+    assert dishes(c, "fire:takeout:bag1") == ["*BAG 1  MOM*", f"1 x {WOK_DISH}"]
+    assert dishes(c, "fire:takeout:bag2") == ["*BAG 2  OFFICE*", f"1 x {SUSHI_DISH}", f"1 x {BAR_DISH}"]
+    # the dish nobody put in a bag has a ticket too, and it says so
+    assert dishes(c, "fire:takeout:bag0") == ["*ANY BAG*", f"1 x {WOK_DISH}"]
     # a bar is as big as a dish and white on black: which bag is read before what goes in it
-    (bar, *_) = [step for step in paper(c, "fire:takeout") if step["text"] == "BAG 1  MOM"]
+    (bar, *_) = [step for step in paper(c, "fire:takeout:bag1") if step["text"] == "BAG 1  MOM"]
     assert bar.get("big") and bar.get("invert") and bar.get("center")
+    # each says which of the tickets it is, under its bar, and whose order: nobody packs from one alone
+    for nth, job in enumerate(TAKEOUT, 1):
+        said = words(c, job)
+        assert f"Ticket {nth} of 3, one for each bag" in said, job
+        assert "#1  LINDA" in said, job
+
+
+def test_the_print_log_says_which_bag_a_ticket_is_for():
+    c = kitchen("wok", "takeout")
+    in_two_bags(c, bag_names={"2": "Office"})
+
+    def title(job_id: str) -> str:
+        found = c.app.state.printing.paper(job_id)
+        assert found is not None, f"no print {job_id}"
+        return found[0].title
+
+    assert title("fire:takeout:bag1") == "#1 Linda, bag 1"
+    assert title("fire:takeout:bag2") == "#1 Linda, bag 2 (Office)"
+    assert title("fire:takeout:bag0") == "#1 Linda, any bag"
+    assert title("fire:wok") == "#1 Linda"
+
+
+def test_dishes_of_one_bag_alone_are_one_ticket_as_before():
+    c = kitchen("wok", "takeout")
+    post(
+        c,
+        payload("open", "create", 0, **PHONE, bag_names={"2": "Office"}),
+        dish(1, CHICKEN, 2),
+        dish(2, BEER, 2),
+        payload("fire", "fire", 5, course="*"),
+    )
+    assert jobs(c) == ["fire:wok", "fire:takeout"]
+    assert dishes(c, "fire:takeout") == ["*BAG 2  OFFICE*", f"1 x {WOK_DISH}", f"1 x {BAR_DISH}"]
+    assert not any(line.startswith("Ticket ") for line in words(c, "fire:takeout"))
 
 
 def test_a_cooks_ticket_keeps_its_dishes_as_they_come_and_marks_the_bag():
@@ -114,10 +147,87 @@ def test_a_cooks_ticket_keeps_its_dishes_as_they_come_and_marks_the_bag():
     assert not any("BAG 1  MOM" in line or "[s" in line for line in words(c, "fire:wok"))
 
 
+def money(c: TestClient, job_id: str) -> list[str]:
+    """What a ticket says about the money, as it prints: the words, and the smaller line under them."""
+    said = ("PAID", "NOT PAID", "NOTHING TO PAY", "for the whole order", "for this bag's check")
+    return [text for text in words(c, job_id) if text.startswith(said)]
+
+
+def test_each_bags_ticket_says_the_orders_money_and_that_it_is_the_whole_orders():
+    c = kitchen("wok", "sushi", "bar", "takeout")
+    in_two_bags(c)
+    owed = c.get("/orders/o1/check").json()["due"]
+    assert float(owed) > 0
+    # one payment for the order: three tickets that say NOT PAID must not read as three sums to collect
+    for job in TAKEOUT:
+        assert money(c, job) == [f"NOT PAID  ${owed}", "for the whole order"], job
+    assert money(c, "fire:wok") == []  # never on a cook's ticket
+
+
+def test_an_order_paid_first_says_paid_on_every_bags_ticket():
+    c = kitchen("wok", "sushi", "bar", "takeout")
+    post(c, payload("open", "create", 0, **PHONE), dish(1, CHICKEN, 1), dish(2, ROLL, 2))
+    owed = c.get("/orders/o1/check").json()["due"]
+    post(
+        c, payload("p1", "pay", 3, payment_id="p1", method="cash", amount=owed), payload("fire", "fire", 5, course="*")
+    )
+    assert money(c, "fire:takeout:bag1") == money(c, "fire:takeout:bag2") == ["PAID"]
+
+
+def test_paid_a_check_a_bag_each_bags_ticket_says_its_own_check():
+    c = kitchen("wok", "sushi", "bar", "takeout")
+    post(
+        c,
+        payload("open", "create", 0, **PHONE),
+        dish(1, CHICKEN, 1),
+        dish(2, ROLL, 2),
+        dish(3, BEER, 2),
+        dish(4, CHICKEN),  # in no bag: shared by the two checks
+        payload("split", "set_field", 5, split={"by": "seat"}),
+    )
+    check = c.get("/orders/o1/check").json()
+    owed = {part["check"]: part["due"] for part in check["checks"]}
+    assert set(owed) == {1, 2} and owed[1] != owed[2]
+    # bag 2 is paid at the counter before anything is cooked
+    post(
+        c,
+        payload("p2", "pay", 6, payment_id="p2", method="cash", amount=owed[2], check=2),
+        payload("fire", "fire", 7, course="*"),
+    )
+    assert money(c, "fire:takeout:bag1") == [f"NOT PAID  ${owed[1]}", "for this bag's check"]
+    assert money(c, "fire:takeout:bag2") == ["PAID", "for this bag's check"]
+    # the dish in no bag is on both checks: its ticket says nothing of the money
+    assert money(c, "fire:takeout:bag0") == []
+
+
+def test_a_void_prints_at_the_takeout_station_for_the_bags_it_touches():
+    c = kitchen("wok", "bar", "takeout", settings=servers_void())
+    in_two_bags(c)
+    told = post(
+        c,
+        payload("v1", "void_line", 30, line_id="L1", reason="guest-changed-mind"),
+        payload("v3", "void_line", 31, line_id="L3", reason="guest-changed-mind"),
+    )
+    assert told["refused"] == []
+    assert [job for job in told["print_jobs"] if ":takeout" in job] == ["v1:takeout:bag1", "v1:takeout:bag2"]
+    assert dishes(c, "v1:takeout:bag1") == ["*BAG 1*", f"VOID 1 x {WOK_DISH}"]
+    assert dishes(c, "v1:takeout:bag2") == ["*BAG 2*", f"VOID 1 x {BAR_DISH}"]
+
+
+def test_an_allergy_told_after_sending_is_one_notice_listing_the_dishes_by_bag():
+    c = kitchen("wok", "bar", "takeout")
+    in_two_bags(c)
+    told = post(c, payload("al", "allergy", 30, note="no peanuts"))
+    (notice,) = [job for job in told["print_jobs"] if ":takeout" in job]
+    # a notice lists the dishes again on one paper: nobody packs from it
+    assert [line for line in dishes(c, notice) if line.startswith("*")] == ["*BAG 1*", "*BAG 2*", "*ANY BAG*"]
+    assert not any(line.startswith("Ticket ") for line in words(c, notice))
+
+
 def test_a_bag_with_no_name_is_its_number():
     c = kitchen("wok", "takeout")
     in_two_bags(c)
-    assert [line for line in dishes(c, "fire:takeout") if line.startswith("*")] == ["*BAG 1*", "*BAG 2*", "*ANY BAG*"]
+    assert [dishes(c, job)[0] for job in TAKEOUT] == ["*BAG 1*", "*BAG 2*", "*ANY BAG*"]
 
 
 def test_an_order_nobody_put_in_bags_prints_as_it_always_did():
@@ -299,7 +409,8 @@ def test_bags_changed_before_the_order_is_sent_print_nothing():
     assert c.app.state.printing._bags_due == {}  # and nothing waits to
     # and the ticket then says it as it stands
     post(c, payload("fire", "fire", 20, course="*"))
-    assert dishes(c, "fire:takeout") == ["*BAG 1*", f"1 x {WOK_DISH}", "*BAG 2  OFFICE*", f"1 x {BAR_DISH}"]
+    assert dishes(c, "fire:takeout:bag1") == ["*BAG 1*", f"1 x {WOK_DISH}"]
+    assert dishes(c, "fire:takeout:bag2") == ["*BAG 2  OFFICE*", f"1 x {BAR_DISH}"]
 
 
 def test_a_dish_not_sent_yet_changes_bags_quietly_on_an_order_the_kitchen_has():
@@ -322,8 +433,11 @@ def test_an_order_sent_ahead_of_its_time_says_its_bags_when_its_ticket_prints():
     assert wait(c, clock) == []
     clock[0] = T0 + 3 * HOUR
     c.app.state.printing.release_due()
-    (takeout,) = [job for job in jobs(c) if job.endswith(":takeout")]
-    assert dishes(c, takeout) == ["*BAG 1*", f"1 x {WOK_DISH}", "*BAG 2*", f"1 x {BAR_DISH}"]
+    # a ticket for each bag, as the bags stand when its time comes
+    first, second = [job for job in jobs(c) if ":takeout" in job]
+    assert first.endswith(":takeout:bag1") and second.endswith(":takeout:bag2")
+    assert dishes(c, first) == ["*BAG 1*", f"1 x {WOK_DISH}"]
+    assert dishes(c, second) == ["*BAG 2*", f"1 x {BAR_DISH}"]
 
 
 # --- the pack sheet and the labels --------------------------------------------------------------------

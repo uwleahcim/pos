@@ -10,7 +10,8 @@ exactly as before.
 
 The owner, 2026-11-29: "sometimes people want to place an order but want multiple bags since they might go
 to different places"; "I wouldn't consider it two separate orders"; "its more like assigning orders to
-coursing or people"; "allow optional labeling of bag with like name".
+coursing or people"; "allow optional labeling of bag with like name". And later that day: "When there are
+multiple bags, allow splitting checks by bags. Also, for multiple bags print separate tickets for each bag."
 
 ## Ringing an order into bags
 
@@ -50,15 +51,30 @@ One number, one total, one payment, one customer, one ready text, one delivery, 
 board and on the delivery screens. The delivery fee, the address, the guest's number and their points, an
 online order's paid state and Shipday are the order's, as before: none of them knows of bags.
 
-A customer who wants **each bag paid apart** is a split of the check, which is something else
-(`split.md`): on the Split screen an order in bags has **By bag**, a check for each bag in one tap.
+### Each bag paid apart
+
+A customer who wants each bag paid apart is a split of the check (`split.md`), and it is still one order.
+**Split** on an order in bags has **By bag**: one tap, and every bag with a dish in it has a check of its
+own.
+
+- **A bag's check is called by its bag**, on the Split screen, on its bill and on the bill's entry in the
+  print log: `Bag 2 · Office` on the screen, `Order #42  Bag 2 (Office)` on the bill, which says under it
+  "One of 2 checks, one for each bag".
+- A dish in no bag is shared by every check in equal parts. A dish rung into a bag later goes to that bag's
+  check by itself.
+- A check somebody makes by hand beside the bags' (**New check** on the Split screen) is a number like any
+  other: "Check 3".
+- Each bag's own ticket then says what its own check owes (see "On paper").
+- **One check** on the Split screen puts everything back together. The bags stay as they are.
 
 ## On paper
 
-- **The takeout station's ticket** lists the dishes under a bar for each bag, as big as a dish and white on
-  black: `BAG 1  MOM`, `BAG 2  OFFICE`, and `ANY BAG` over the dishes in none.
-- **The cooks' tickets** keep their dishes as they come and mark the bag after a dish: `1 x Lo Mein [BAG 2]`.
-  A cook makes it the same whichever bag it leaves in.
+- **The takeout station prints a ticket for each bag**, so each ticket can go with its bag. A ticket is
+  headed with its bag's bar, as big as a dish and white on black (`BAG 1  MOM`, `BAG 2  OFFICE`), lists
+  that bag's dishes alone, and says under the bar which of them it is: "Ticket 2 of 3, one for each bag".
+  See "A ticket for each bag" below.
+- **The cooks' tickets** stay one a station, keep their dishes as they come and mark the bag after a dish:
+  `1 x Lo Mein [BAG 2]`. A cook makes it the same whichever bag it leaves in.
 - **The pack sheet** (`catering.md`) lists its dishes by bag too, and counts them: "7 dishes to pack in 3
   bags".
 - **The labels** (`bag-labels.md`): asked for by the number of bags the dishes were rung into, each label
@@ -68,6 +84,30 @@ A customer who wants **each bag paid apart** is a split of the check, which is s
   says its seat.
 - **The check's history** (`check-history.md`) says the bag a dish was rung into, each move from one bag
   to another, and each name given, changed or taken off.
+
+### A ticket for each bag
+
+The takeout station's copy of a to-go order is the one the bags are packed from (`printing.md`, "Which
+dish goes in which bag"). For an order in several bags it comes out as one ticket a bag, lowest bag first.
+
+- **Every one of them says whose it is**: the order's number and name, when it is due, the allergies, and
+  `ALSO IN THE BAG` with what the customer wanted besides the food. Whichever ticket a packer holds says
+  all of it.
+- **The dishes in no bag** come out last on a ticket of their own headed `ANY BAG`: whoever packs puts
+  them where they fit.
+- **The money.** An order paid as one says the order's money on every ticket. While something is owed the
+  line under it says so: `NOT PAID  $68.37`, then "for the whole order", so three tickets are not read as
+  three sums. An order paid a check a bag (**By bag**, above) says each bag's own check on its ticket:
+  `PAID`, or `NOT PAID  $34.24` with "for this bag's check". The `ANY BAG` ticket says nothing of the money
+  then, since its dishes are shared by the checks.
+- **What is sent with dishes of one bag alone prints one ticket**, as before: a dish added to Bag 2 later
+  prints one ticket headed `BAG 2  OFFICE`. A void prints at the takeout station for each bag it touches.
+- **Each is a paper of its own in the print log** (`printing.md`, "The print log"): "#42 Linda, bag 2
+  (Office)", "#42 Linda, any bag". Each can be reprinted by itself.
+- **One paper for the whole order** stays one paper: the notice of an allergy told late and the
+  `*** BAGS CHANGED ***` slip list the order by bag under bars, and the pack sheet does too.
+- A location with **no takeout station** prints none of this: the cooks' tickets mark the bag and no more.
+- An order in one bag, or in none, prints the takeout station's one ticket as before.
 
 ### Bags changed after the order was sent
 
@@ -103,3 +143,10 @@ given a name; the hub tidies it and refuses names it cannot read (`invalid_bag_n
 a dish changes bags with `set_line`, and for a to-go order that is not one of the changes that mark a sent
 dish changed. `GET /orders/{id}/check` says `"bags": true` on a hub that knows of them, which is what shows
 the button.
+
+A ticket for each bag is cut where the tickets are made (`PrintService.send`): `bag_tickets` in
+`pos.printing.ticket` makes one `Ticket` a bag out of the takeout station's (`Ticket.one_bag`), each queued
+as a job of its own, `<the ticket's job id>:bag<N>` (`:bag0` for the dishes in no bag), so a ticket sent
+twice still prints once. `bag_money` says what each says of the money. A check a bag is the hub's split
+"by seat" (`pos.orders.split`), nothing new; `bill_for` and the Split screen only call such a check by its
+bag.

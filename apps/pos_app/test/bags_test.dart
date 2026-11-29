@@ -16,7 +16,7 @@ import 'check_history_test.dart' as history show words;
 import 'hub.dart';
 import 'kitchen_screen_test.dart' as kitchen show dish, pumpScreen, ticket, words;
 import 'move_lines_test.dart' show dragRow, dropBefore, inCheck, rowOf;
-import 'split_test.dart' as split show dish, hubCheck, key, pumpSplit;
+import 'split_test.dart' as split show dish, hubCheck, key, pumpSplit, row, tap;
 
 /// The bags of a to-go order (docs/bags.md). The owner, 2026-11-29: "sometimes people want to place an order
 /// but want multiple bags since they might go to different places"; "I wouldn't consider it two separate
@@ -698,8 +698,39 @@ void main() {
       expect(table.sent.single.$2, {
         'split': {'by': 'seat'}, // a to-go dish's bag is its seat: the hub places the dishes the same way
       });
-      expect(find.text('bag 2'), findsWidgets);
       expect(find.textContaining('seat'), findsNothing);
+    });
+
+    testWidgets('each check is called by its bag, with what the bag is called', (tester) async {
+      final order = inBags(splitBy: {'by': 'seat'});
+      order.fields['bag_names'] = {'2': 'Office'};
+      final table = await split.pumpSplit(tester, order, check: split.hubCheck(), size: const Size(390, 1200));
+      // a card for each bag, headed with the bag and never "Check 2"
+      expect(tester.widget<Text>(split.key('split-name:1')).data, 'Bag 1');
+      expect(tester.widget<Text>(split.key('split-name:2')).data, 'Bag 2 · Office');
+      expect(find.textContaining('Check 2'), findsNothing);
+      // its dishes stand under it, so none says its bag again; the dish in no bag is shared by the bags
+      expect(find.text('bag 2'), findsNothing);
+      expect(
+        find.descendant(of: split.row(1, 'L4'), matching: find.textContaining('shared with bag 2')),
+        findsOneWidget,
+      );
+      expect(find.text('The order, on 2 checks'), findsOneWidget);
+      expect(find.byTooltip('Print the bill of bag 2'), findsOneWidget);
+      await split.tap(tester, split.key('split-bill:2'));
+      expect(table.billed, [2]);
+      // a dish in hand goes on a bag's check by the bag's name
+      await split.tap(tester, split.row(1, 'L1'));
+      expect(find.descendant(of: split.key('split-to:2'), matching: find.text('Bag 2 · Office')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('checks made by hand are numbers, on a to-go order too', (tester) async {
+      // dishes put on checks one by one: a check is no bag's then
+      final order = inBags(splitBy: {'by': 'dish'});
+      await split.pumpSplit(tester, order, check: split.hubCheck());
+      expect(find.textContaining('Bag 1'), findsNothing);
+      expect(find.text('bag 2'), findsWidgets); // and a dish says the bag it leaves in
     });
 
     testWidgets('an order in no bags has no By bag, as before', (tester) async {

@@ -113,6 +113,10 @@ class Ticket:
     # The copy the bags are packed from (the takeout station's): its dishes stand under a bar for each bag,
     # "BAG 2  OFFICE", the ones in no bag last under "ANY BAG".
     by_bag: bool = False
+    # One bag's own ticket (`bag_tickets`): the takeout station prints a ticket for each bag of what it lists,
+    # so each can go with its bag. (which of these tickets it is, how many they are): "Ticket 2 of 3, one for
+    # each bag" under the bag's bar. Its `lines` are that bag's alone.
+    one_bag: tuple[int, int] | None = None
 
 
 TEST_WORDS = ("TEST ORDER", "DO NOT MAKE")
@@ -248,6 +252,9 @@ def render(
         if bag is not _SAME:
             # A bar for each bag, as big as a dish: whoever packs reads which bag before what goes in it.
             b.line(bag_title(bag, names), big=True, bold=True, center=True, invert=True)
+            if ticket.one_bag is not None and ticket.one_bag[1] > 1:
+                # This bag's own ticket: the other bags' come out with it, and nobody packs from one alone.
+                b.line(f"Ticket {ticket.one_bag[0]} of {ticket.one_bag[1]}, one for each bag", bold=True, center=True)
         # A void is printed white on black, the dish and its choices, so nobody cooks it by mistake.
         prefix = "VOID " if line.void else ("CHG  " if line.changed else "")
         seat = "" if not line.seat or under_bars else f" [BAG {line.seat}]" if bagged else f" [s{line.seat}]"
@@ -275,6 +282,19 @@ def render(
     b.line(f"{ticket.order_id[-8:]}  {ticket.at.strftime('%Y-%m-%d %H:%M:%S')}")
     b.feed(2).cut()
     return bytes(b)
+
+
+def bag_tickets(ticket: Ticket) -> list[Ticket]:
+    """A ticket for each bag of what this one lists: the bag's dishes under its bar, lowest bag first and the
+    dishes in no bag last, each a paper of its own that goes with its bag. Everything else of the ticket (the
+    order's number and name, the allergies, what else goes in the bag) is on every one of them. The ticket as
+    it is when it lists nothing by bag (`by_bag`), or dishes of no more than one bag."""
+    if ticket.bags is None or not ticket.by_bag:
+        return [ticket]
+    groups = by_bag(ticket.lines, lambda line: line.seat or None)
+    if len(groups) < 2:
+        return [ticket]
+    return [replace(ticket, lines=tuple(lines), one_bag=(nth, len(groups))) for nth, (_, lines) in enumerate(groups, 1)]
 
 
 _SAME = object()

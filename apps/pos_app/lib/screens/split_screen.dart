@@ -82,7 +82,12 @@ class _SplitScreenState extends State<SplitScreen> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (_) => _ShareSheet(numbers: numbers, selected: now.length > 1 ? now : numbers),
+      builder: (_) => _ShareSheet(
+        numbers: numbers,
+        selected: now.length > 1 ? now : numbers,
+        // the checks there are by what the screen calls them (a bag's check by its bag); a new one by number
+        called: {for (final number in numbers) number: _called(order, number)},
+      ),
     );
     if (between == null || !mounted) return;
     await _send(putOps(order, lines, between));
@@ -194,6 +199,15 @@ class _SplitScreenState extends State<SplitScreen> {
     );
   }
 
+  /// What check [number] is called. A to-go order paid a check a bag (docs/bags.md: a dish's seat is its bag
+  /// there, so the split by seat gives each bag its check) calls a check by its bag, with what the bag is
+  /// called: "Bag 2 · Office". Any other check is its number, and so is one made by hand beside the bags'.
+  String _called(Order order, int number) =>
+      _byBag(order) && number <= bagsOn(order) ? bagLabel(number, bagNamesOf(order.fields)) : 'Check $number';
+
+  /// Whether the order is paid a check a bag: a to-go order in bags, split the way By bag splits it.
+  bool _byBag(Order order) => takesBags(order) && splitOf(order).by == 'seat' && placedOn(order).isSplit;
+
   /// How many parts an even split starts with: the party, or two.
   int _guests(Order order) {
     final guests = order.fields['guests'];
@@ -273,7 +287,8 @@ class _SplitScreenState extends State<SplitScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    split ? 'Check $number' : 'One check',
+                    split ? _called(order, number) : 'One check',
+                    key: ValueKey('split-name:$number'),
                     style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
                   ),
                 ),
@@ -298,7 +313,7 @@ class _SplitScreenState extends State<SplitScreen> {
                 if (split)
                   IconButton(
                     key: ValueKey('split-bill:$number'),
-                    tooltip: 'Print the bill of check $number',
+                    tooltip: _byBag(order) ? 'Print the bill of bag $number' : 'Print the bill of check $number',
                     icon: const Icon(Icons.receipt_long_outlined),
                     onPressed: view.billing ? null : () => widget.onBill(number),
                   )
@@ -337,11 +352,12 @@ class _SplitScreenState extends State<SplitScreen> {
         if (n != number) n,
     ];
     final picked = _picked.contains(line.lineId);
+    final byBag = _byBag(view.order); // each check is a bag's, and says so over its dishes
     final words = [
-      if (line.seat != null) view.order.isTakeout ? 'bag ${line.seat}' : 'seat ${line.seat}',
+      if (line.seat != null && !byBag) view.order.isTakeout ? 'bag ${line.seat}' : 'seat ${line.seat}',
       if (others.isNotEmpty)
-        '1/${on.length}${priced == null ? '' : ' of ${priced.total}'}, shared with check${others.length == 1 ? '' : 's'} '
-            '${others.join(', ')}',
+        '1/${on.length}${priced == null ? '' : ' of ${priced.total}'}, shared with '
+            '${byBag ? 'bag' : 'check'}${others.length == 1 ? '' : 's'} ${others.join(', ')}',
     ];
     return InkWell(
       key: ValueKey('split-line:$number:${line.lineId}'),
@@ -414,7 +430,8 @@ class _SplitScreenState extends State<SplitScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  count > 1 ? 'The table, on $count checks' : 'The table',
+                  // (a to-go order has no table)
+                  '${order.isTakeout ? 'The order' : 'The table'}${count > 1 ? ', on $count checks' : ''}',
                   style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                 ),
                 Text(
@@ -470,7 +487,7 @@ class _SplitScreenState extends State<SplitScreen> {
                   key: ValueKey('split-to:$number'),
                   style: style,
                   onPressed: () => _send(putOps(order, inHand, [number])),
-                  child: Text('Check $number'),
+                  child: Text(_called(order, number)),
                 ),
               FilledButton.tonalIcon(
                 key: const ValueKey('split-to:new'),
@@ -656,10 +673,13 @@ class _EvenParts extends StatelessWidget {
 
 /// Which checks share the dishes in hand: a chip for each check there is, and "Another check" for one more.
 class _ShareSheet extends StatefulWidget {
-  const _ShareSheet({required this.numbers, required this.selected});
+  const _ShareSheet({required this.numbers, required this.selected, this.called = const {}});
 
   final List<int> numbers;
   final List<int> selected;
+
+  /// What the checks there are are called, by number; one without a word here is "Check N".
+  final Map<int, String> called;
 
   @override
   State<_ShareSheet> createState() => _ShareSheetState();
@@ -693,7 +713,7 @@ class _ShareSheetState extends State<_ShareSheet> {
                 for (final number in _numbers)
                   FilterChip(
                     key: ValueKey('share:$number'),
-                    label: Text('Check $number'),
+                    label: Text(widget.called[number] ?? 'Check $number'),
                     selected: _between.contains(number),
                     onSelected: (on) => setState(() => on ? _between.add(number) : _between.remove(number)),
                   ),

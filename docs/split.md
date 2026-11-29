@@ -17,7 +17,10 @@ Three ways stand at the top as buttons; the one in force is lit.
   Where the location turned **Guests and seats** off (`location-settings.md`, "Guests and seats") the
   button is left out, unless dishes are on seats all the same.
   A to-go order has no seats. One whose dishes were rung into bags (`bags.md`) has **By bag** in this
-  button's place: a check for each bag, a dish in no bag shared by every check.
+  button's place: a check for each bag, a dish in no bag shared by every check. Each of those checks is
+  called by its bag in place of a number, with what the bag is called: `Bag 2 · Office` on its card and on
+  the buttons that move a dish, `Order #42  Bag 2 (Office)` on its bill. A check made by hand beside them
+  is "Check 3".
 - **Evenly**: the dishes stay together and the total is cut in equal parts, as many as there are guests to
   start with. − and + make it fewer or more (two at least, twenty at most). The odd cents go to the first
   parts, one each, so the parts add up to the total.
