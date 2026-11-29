@@ -1114,9 +1114,21 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     );
     if (saved == null || !mounted) return;
     setState(() => _points = saved);
-    // a save that turned the bill's points on or off says that; any other says who earns
-    final words = saved.onBill != was.onBill
-        ? (saved.onBill ? 'Points saved: the next bill printed says them' : 'Points saved: bills say nothing of points')
+    // a save that turned what the bill says on or off says that; any other says who earns
+    final bill = saved.onBill != was.onBill;
+    final ask = saved.askNumber != was.askNumber;
+    final words = bill && ask
+        ? 'Points saved: the next bill printed goes by them'
+        : bill
+        ? (saved.onBill
+              ? 'Points saved: the next bill printed says them'
+              : saved.askNumber
+              ? "Points saved: bills say nothing of a guest's points"
+              : 'Points saved: bills say nothing of points')
+        : ask
+        ? (saved.askNumber
+              ? 'Points saved: a bill with no guest on it asks for a number'
+              : 'Points saved: bills ask for no number')
         : (saved.on ? 'Points saved: they are earned from today' : 'Points saved: nobody earns');
     // the word of the save before, if it still stands, gives way to this one
     ScaffoldMessenger.of(context)

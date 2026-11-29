@@ -105,6 +105,11 @@
   and what the check earns (`bill_points` below, the words of `pos.orders.points.bill_words`): a count and
   no number; the bills of a table that pays on several checks say what the checks earn and no count. A
   hub from before it sends no `on_bill`.
+- Asking for a number on the bill: `PUT /settings/points` also takes `ask_number` (off until somebody
+  turns it on) and `GET /settings/points` says it. Where it is on, the bill of a check with no guest on it
+  (no number typed, nobody seated who left one) says what the check would earn somebody who gave a number
+  (`pos.orders.points.ask_words`). Nothing is earned by the words. A hub from before it sends no
+  `ask_number`.
 - Points by hand (`pos.point_changes`; docs/points.md, "By hand"): `POST /reports/guests/{phone}/points`
   `{points, reason, pin, device, id}` gives the guest at this number points (`points` more than nothing) or
   takes some away (less), with a reason. It is a manager's or an owner's: their `pin` is typed for it, at
@@ -158,7 +163,7 @@ from ..orders.guests import (
     shared_out,
     window,
 )
-from ..orders.points import HAND_MOST, HAND_REASON_MAX, Points, bill_words, tally
+from ..orders.points import HAND_MOST, HAND_REASON_MAX, Points, ask_words, bill_words, tally
 from ..orders.spend import can_spend
 from ..point_changes import ID as CHANGE_ID
 from ..point_changes import LISTED_MOST, PointChange, clean_points, clean_reason
@@ -345,6 +350,7 @@ class PointsIn(BaseModel):
     spend_alcohol: bool | None = None
     spend_pin: bool | None = None
     on_bill: bool | None = Field(None, description="whether the guest's bill says their points")
+    ask_number: bool | None = Field(None, description="whether the bill of a check with no guest asks for a number")
 
 
 class HandPointsIn(BaseModel):
@@ -433,47 +439,56 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         somebody said pays, else the number typed on the check, else the only party seated on it. They are
         named as the check names them (a bar tab's name is the tab's, so it names nobody). A table that
         pays on several checks, by dish or evenly, hands a bill to each of several people, and only one of
-        them is the guest: those bills say what the checks earn and for whom, and no count."""
+        them is the guest: those bills say what the checks earn and for whom, and no count.
+
+        A check with no guest at all, no number typed and nobody seated who left one, earns nobody
+        anything. Where the location's bills ask for a number (`ask_number`, a switch of its own), its bill
+        says what it would earn somebody who gave one (`pos.orders.points.ask_words`). Where guests sit on
+        it and nobody said who pays, their numbers are known, and the bill asks for none."""
         held = rules()
-        if not held.on_bill or not held.ever or state.status == "void":
+        if not (held.on_bill or held.ask_number) or not held.ever or state.status == "void":
             return ()
         typed = phone_digits(state.fields.get("phone"))
         typed = typed if len(typed) >= SHORTEST else ""
         seated = app.state.check_guests.on({state.order_id})
         guests = list(dict.fromkeys([*([typed] if typed else []), *(guest.phone for guest in seated)]))
         payer = payer_of(typed, guests, next((guest.phone for guest in seated if guest.pays), ""))
-        if not payer:
+        if not (held.on_bill if payer else held.ask_number and not guests):
             return ()
+        visit = check_of(state, app.state.taxes, app.state.pricing)
+        # what the check comes to in points once it is closed: for the guest who pays it, or for whoever
+        # gives a number where it has no guest
+        earns = held.made(visit._replace(phone=payer, paid=True, closed=True))[0] if visit is not None else 0
+        apart = len(check.get("checks") or ()) > 1
+        whole = "table" if state.fields.get("table") else "tab" if is_tab(state.fields) else "order"
+        worth = held.spend.worth if held.spend.on else Decimal(0)
+        if not payer:
+            return ask_words(earns=earns, worth=worth, closed=state.status == "closed", several=whole if apart else "")
         if payer == typed:
             name = "" if is_tab(state.fields) else state.fields.get("customer_name")
         else:
             name = next((guest.name for guest in seated if guest.phone == payer), "")
-        visit = check_of(state, app.state.taxes, app.state.pricing)
-        # what the check comes to in points once it is closed, for the guest who pays it
-        earns = held.made(visit._replace(phone=payer, paid=True, closed=True))[0] if visit is not None else 0
-        apart = len(check.get("checks") or ()) > 1
-        where = (
-            "at this table" if state.fields.get("table") else "on this tab" if is_tab(state.fields) else "on this order"
-        )
         return bill_words(
             name=" ".join(str(name or "").split())[:40],
             has=points_of(payer) or 0,
-            worth=held.spend.worth if held.spend.on else Decimal(0),
+            worth=worth,
             left=any(row.get("reason") == POINTS for row in check.get("discounts") or ()),
             earns=earns,
             closed=state.status == "closed",
-            several=where if apart else "",
+            several=f"{'at' if whole == 'table' else 'on'} this {whole}" if apart else "",
         )
 
     def bill_points_sample() -> tuple[str, ...]:
         """What the sample bill says about points (`pos.printing.bill.SAMPLE`: $33.85 of food after its
-        comp), by the rules as they stand; nothing where the bills do not say points."""
+        comp), by the rules as they stand: a guest's points where the bills say them, else what a bill
+        with no guest asks where the bills ask for a number, else nothing."""
         held = rules()
-        if not held.on_bill or not held.ever:
+        if not (held.on_bill or held.ask_number) or not held.ever:
             return ()
         rule = held.on(localtime.service_day_of(app.state.store.now_ms()))
         earns = int(Decimal("33.85") * rule.per_dollar) if rule is not None and rule.on else 0
-        return bill_words(has=240, worth=held.spend.worth if held.spend.on else Decimal(0), earns=earns)
+        worth = held.spend.worth if held.spend.on else Decimal(0)
+        return bill_words(has=240, worth=worth, earns=earns) if held.on_bill else ask_words(earns=earns, worth=worth)
 
     app.state.bill_points = bill_points
     app.state.bill_points_sample = bill_points_sample

@@ -39,6 +39,11 @@ says how many points the guest who pays has, what they are worth where points ca
 check earns. A count and no number, like the staff's screens; and on the bills of a table that pays on
 several checks, what the checks earn and no count.
 
+Asking for a number (`ask_number` of the same setting, off until somebody turns it on; `ask_words`): the
+bill of a check with no guest on it, no number typed and nobody seated who left one, says what the check
+would earn somebody who gave a number, so that they give it. The check earns nobody anything by it: the
+words are an invitation, and the points are earned once a number is on the check.
+
 By hand (`pos.point_changes`, `POST /reports/guests/{phone}/points`): a manager gives a guest points, or
 takes some away, with a reason. These are the one thing about points that is kept, since no check says them:
 each change is written down with who made it and why, and is never changed or taken out afterwards. In a
@@ -250,6 +255,7 @@ class Points:
     days: int = DAYS_MOST
     spend: Spend = Spend()
     on_bill: bool = False  # whether the guest's bill says their points (`bill_words`)
+    ask_number: bool = False  # whether the bill of a check with no guest asks for a number (`ask_words`)
 
     @classmethod
     def of(cls, setting: Mapping[str, Any] | None) -> Points:
@@ -262,7 +268,13 @@ class Points:
         days = (setting or {}).get("days")
         if isinstance(days, bool) or not isinstance(days, int) or not DAYS_LEAST <= days <= DAYS_MOST:
             days = DAYS_MOST
-        return cls(tuple(rules), days, _spend((setting or {}).get("spend")), (setting or {}).get("on_bill") is True)
+        return cls(
+            tuple(rules),
+            days,
+            _spend((setting or {}).get("spend")),
+            (setting or {}).get("on_bill") is True,
+            (setting or {}).get("ask_number") is True,
+        )
 
     def stored(self) -> dict[str, Any]:
         stored: dict[str, Any] = {"rules": [rule.stored() for rule in self.rules], "days": self.days}
@@ -270,6 +282,8 @@ class Points:
             stored["spend"] = self.spend.stored()
         if self.on_bill:  # likewise: absent until somebody turns it on
             stored["on_bill"] = True
+        if self.ask_number:
+            stored["ask_number"] = True
         return stored
 
     def on(self, day: date) -> Rule | None:
@@ -325,8 +339,8 @@ class Points:
     def about(self, today: date) -> dict[str, Any]:
         """The rules in force today, for whoever reads a guest's points: whether anybody earns (`on`),
         whether there can be points at all (`ever`), what earns, how long points last, what they are
-        worth when spent (`spend`: `on`, `worth`, `alcohol`, `pin`), and whether the bill says them
-        (`on_bill`)."""
+        worth when spent (`spend`: `on`, `worth`, `alcohol`, `pin`), whether the bill says them
+        (`on_bill`), and whether the bill of a check with no guest asks for a number (`ask_number`)."""
         rule = self.on(today)
         now = rule if rule is not None else Rule(today)
         return {
@@ -336,6 +350,7 @@ class Points:
             "days": self.days,
             "spend": self.spend.about(),
             "on_bill": self.on_bill,
+            "ask_number": self.ask_number,
             # a manager can give a guest points or take some away, and what one change is held to
             "by_hand": {"most": HAND_MOST, "reason_max": HAND_REASON_MAX},
         }
@@ -374,11 +389,15 @@ class Points:
         today, and none at all when nothing about earning changed. `worth`, `spend_alcohol` and `spend_pin`
         are what points are worth when spent and how (`Spend`), each left out staying as it is too; they
         count from now, for the points spent from now. `on_bill` is whether the bill says the guest's
-        points, from the next bill printed. Raises ValueError on a bad value."""
+        points, and `ask_number` whether the bill of a check with no guest asks for a number, each from
+        the next bill printed. Raises ValueError on a bad value."""
         spend = self._spend_saved(data, today=today, by=by)
         on_bill = self.on_bill if data.get("on_bill") is None else data["on_bill"]
         if not isinstance(on_bill, bool):
             raise ValueError("on_bill is true or false")
+        ask_number = self.ask_number if data.get("ask_number") is None else data["ask_number"]
+        if not isinstance(ask_number, bool):
+            raise ValueError("ask_number is true or false")
         now = self.on(today)
         was = now if now is not None else Rule(today)
         rate = was.per_dollar
@@ -411,7 +430,7 @@ class Points:
                 rules.append(wanted)
         elif not wanted.same_as(before):
             rules.append(wanted)
-        return Points(_pruned(rules, today), days, spend, on_bill)
+        return Points(_pruned(rules, today), days, spend, on_bill, ask_number)
 
     def _spend_saved(self, data: Mapping[str, Any], *, today: date, by: str) -> Spend:
         """What points are worth after this save: as it was where nothing about it was said or changed."""
@@ -575,6 +594,32 @@ def bill_words(
     return tuple(lines)
 
 
+def ask_words(*, earns: int = 0, worth: Decimal = ZERO, closed: bool = False, several: str = "") -> tuple[str, ...]:
+    """What the bill of a check with no guest on it says, where the location's bills ask for a number: what
+    the check would earn somebody who gave one, what those points take off a later check where points can
+    be spent, and the asking itself. Nothing where the check would earn nothing: there is nothing to offer.
+
+    `earns` is what the check comes to in points by the rules of its day, `worth` the dollars 100 points
+    take off (0 where points cannot be spent: nothing is said of money then), `closed` whether the check is
+    closed, so that it would have earned and the number is for next time.
+
+    `several` is what the check's other checks are of, on a bill of a table that pays on several checks
+    ("table", "tab", "order"). Each of those bills is in somebody else's hands and one number earns the
+    lot, so they say what the whole of it would earn, ask for a number and say "you" to nobody.
+
+    Words only, like `bill_words`, and the same promise: nothing is earned by them."""
+    if earns <= 0:
+        return ()
+    what, whom = (f"This {several}", "") if several else ("This check", " you")
+    lines = [f"{what} would {'have earned' if closed else 'earn'}{whom} {_points(earns)}"]
+    money = money_of(earns, worth)
+    if money > ZERO:
+        lines.append(f"worth ${money:,.2f} off a later check")
+    number = "a phone number" if several else "your phone number"
+    lines.append(f"Give us {number} {'next time' if closed else 'to earn it' if earns == 1 else 'to earn them'}")
+    return tuple(lines)
+
+
 __all__ = [
     "CATERING",
     "DAYS_LEAST",
@@ -595,6 +640,7 @@ __all__ = [
     "Rule",
     "Spend",
     "Tally",
+    "ask_words",
     "bill_words",
     "money_of",
     "points_for",

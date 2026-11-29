@@ -626,7 +626,8 @@ class Hub {
 
   /// The same, with points that can be spent: 100 of them take $10.00 off, nothing off alcoholic drinks, a
   /// manager's PIN to spend, set by Mike on the tenth. A hub that says no `spend` is one from before spending.
-  /// The bill says nothing of points (`on_bill`: a hub that does not say it is one from before that).
+  /// The bill says nothing of points (`on_bill`: a hub that does not say it is one from before that) and
+  /// asks for no number (`ask_number`, likewise).
   static Map<String, dynamic> get pointsSpent => {
     ...pointsOn,
     'spend': {'on': true, 'worth': '10', 'alcohol': false, 'pin': true},
@@ -634,10 +635,14 @@ class Hub {
     'spend_since': '2026-11-10',
     'worth_most': '100',
     'on_bill': false,
+    'ask_number': false,
   };
 
   /// A hub from before points on the bill: it spends points and says no `on_bill`.
-  static Map<String, dynamic> get pointsBeforeBill => {...pointsSpent}..remove('on_bill');
+  static Map<String, dynamic> get pointsBeforeBill => {...pointsBeforeAsk}..remove('on_bill');
+
+  /// A hub from before asking for a number on the bill: its bills can say points, and it says no `ask_number`.
+  static Map<String, dynamic> get pointsBeforeAsk => {...pointsSpent}..remove('ask_number');
 
   /// The same on a hub that can spend points where nobody set what they are worth yet.
   static Map<String, dynamic> get pointsUnspent => {
@@ -647,6 +652,7 @@ class Hub {
     'spend_since': null,
     'worth_most': '100',
     'on_bill': false,
+    'ask_number': false,
   };
 
   /// What a hub answers about spending points on a check (`GET /orders/{id}/points`): by default Linda's 240
@@ -789,6 +795,8 @@ class Hub {
       'ever': was || on,
       // whether the bill says points, on a hub that can
       if (had.containsKey('on_bill') && body['on_bill'] is bool) 'on_bill': body['on_bill'],
+      // and whether the bill of a check with no guest asks for a number
+      if (had.containsKey('ask_number') && body['ask_number'] is bool) 'ask_number': body['ask_number'],
       // what points are worth when spent, on a hub that knows of spending: kept as sent, by whoever saved
       if (had['spend'] case final Map spent when ['worth', 'spend_alcohol', 'spend_pin'].any(body.containsKey)) ...{
         'spend': {

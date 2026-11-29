@@ -44,6 +44,7 @@ class _PointsDialogState extends State<PointsDialog> {
   late bool _spendAlcohol = widget.rules.spend.alcohol;
   late bool _spendPin = widget.rules.spend.pin;
   late bool _onBill = widget.rules.onBill;
+  late bool _askNumber = widget.rules.askNumber;
   String? _message;
   bool _busy = false;
 
@@ -102,6 +103,8 @@ class _PointsDialogState extends State<PointsDialog> {
           spendPin: _spendPin,
           // nor is one older than points on the bill
           onBill: widget.rules.bills ? _onBill : null,
+          // nor one older than asking for a number there
+          askNumber: widget.rules.asks ? _askNumber : null,
         ),
       );
       if (mounted) Navigator.of(context).pop(saved);
@@ -319,8 +322,19 @@ class _PointsDialogState extends State<PointsDialog> {
                   subtitle: _onBill
                       ? 'The bill says how many points the guest who pays has, what they are worth and what '
                             'the check earns. A count, and no phone number'
-                      : 'Off: the bill says nothing of points',
+                      : "Off: the bill says nothing of a guest's points",
                 ),
+                if (rules.asks)
+                  earnsOn(
+                    'ask-number',
+                    'Ask for a number on the bill',
+                    _askNumber,
+                    (on) => _askNumber = on,
+                    subtitle: _askNumber
+                        ? 'The bill of a check with no guest on it says what the check would earn and asks for a '
+                              'phone number. Nothing is earned until a number is on the check'
+                        : 'Off: a bill with no guest on it says nothing of points',
+                  ),
               ],
               if (_message != null)
                 Padding(

@@ -162,9 +162,10 @@ merges after any disconnect.
   points of the guest whose number is on a check take money off it, as a discount called Points that the
   bill, the check's history and every report show, with a manager's PIN unless the owner says otherwise
   and nothing off alcoholic drinks unless the owner says so; where the owner turned it on, the bill
-  says how many points the guest who pays has, what they are worth and what the check earns; and a
-  manager gives a guest points or takes some away by hand from the guest list, with a reason and their
-  PIN, each change kept for good in a list): `docs/points.md`
+  says how many points the guest who pays has, what they are worth and what the check earns, and the
+  bill of a check with no guest on it says what the check would earn and asks for a phone number, each
+  a switch of its own; and a manager gives a guest points or takes some away by hand from the guest
+  list, with a reason and their PIN, each change kept for good in a list): `docs/points.md`
 - Contests for the staff (a manager sets one up: the most sales, or the most of a dish or a category, over
   some days, for the roles that take part; the hub adds the board up from the checks; each person sees their
   own place and who is in front, and every number only where the manager says so; it changes no sale and no

@@ -104,7 +104,7 @@ void main() {
       await tapKey(tester, 'points');
       expect(said(tester, 'points-bill'), 'On the bill');
       expect(on(tester, 'points-on-bill'), isFalse);
-      expect(find.text('Off: the bill says nothing of points'), findsOneWidget);
+      expect(find.text("Off: the bill says nothing of a guest's points"), findsOneWidget);
 
       await tapKey(tester, 'points-on-bill');
       expect(on(tester, 'points-on-bill'), isTrue);

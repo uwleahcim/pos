@@ -21,6 +21,10 @@ pick "Points given or taken by hand"): for a complaint, a visit rung on the wron
 **A manager's PIN and a reason every time, and every change is kept in a list.** See "Points given or
 taken by hand" below.
 
+And since 29 November 2026 the bill can **ask a guest with no number for one** (the owner's pick "Ask for
+a number on the bill"): the bill of a check with no guest on it says what the check would earn. **A switch
+of its own, off until you turn it on.** See "Asking for a number on the bill" below.
+
 ## Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points**.
@@ -234,7 +238,8 @@ They are words, not a column: the right-hand column of the bill is money and sti
 **The guest who pays the check**, the same guest who earns on it (see "Who earns"): the one somebody
 tapped as paying, else the number typed on the check, else the only party seated on it. Where the POS
 does not know who pays (no number and nobody seated, or several parties and no word on who pays), the
-bill says nothing of points.
+bill says nothing of anybody's points. (A check with no guest at all can be asked for a number instead:
+"Asking for a number on the bill" below, a switch of its own.)
 
 - The guest is called by the name on the check: "Linda has 240 points". With no name typed with the
   number, the bill says "You have 240 points". The name on a bar tab is the tab's ("Blue jacket"), so a
@@ -251,6 +256,75 @@ bill says nothing of points.
 
 A bill prints whether or not the points can be read: if the hub cannot work them out, the bill comes out
 without the lines.
+
+## Asking for a number on the bill
+
+A check with no phone number on it earns nobody anything, and its bill said nothing of points. So the
+guests you do not know yet never heard of them. With this switch on, the bill of such a check says what
+the check would earn and asks for a number. **It is off until you turn it on.**
+
+### Turning it on
+
+Orders screen › **Location** (manager PIN) › **Points**, at the foot, under **On the bill**: **Ask for a
+number on the bill**. Save. The next bill printed goes by it. The Points row under Location then ends
+with "bills ask for a number".
+
+It is a switch of its own, beside "Points on the bill": one speaks to the guests you know, the other to
+the guests you do not. Turn on either, both or neither.
+
+### What the bill says
+
+Where a guest's points would stand: under the total, above your closing lines, between two rules, in the
+middle of the paper.
+
+```
+------------------------------------------------
+       This check would earn you 17 points
+          worth $1.70 off a later check
+     Give us your phone number to earn them
+------------------------------------------------
+                   Thank you!
+```
+
+- **What the check would earn**, at your rate and by what you said earns: the very points a guest earns
+  on it once their number is on the check and the check is closed.
+- **What those points are worth**, at what you set 100 points to take off. Only where points can be
+  spent: with no worth set, the bill says nothing of money.
+- **The asking.**
+- On the copy of a closed check: "This check would have earned you 17 points" and "Give us your phone
+  number next time".
+
+### Which bills ask
+
+Only the bill of a check with **no guest at all**: no number typed on it, and nobody seated on it who
+left a number.
+
+- A party the host seated that left no number is asked. So is a bar tab with a name and no number.
+- **A check with a number on it is never asked.** What its bill says of the guest's points is the other
+  switch.
+- Where several parties who left numbers sit on one check and nobody said who pays, the bill says
+  nothing, as before: their numbers are known.
+- **A check that would earn nothing is asked for nothing**: earning is off today, this kind of order
+  does not earn, or there are only alcoholic drinks on it and they do not earn.
+- A voided order's bill says nothing, and neither does any bill where no rate was ever set.
+- **A table that pays on several checks** hands a bill to each of several people, and one number earns
+  the lot. Those bills say what the whole would earn and "you" to nobody: "This table would earn 22
+  points", "Give us a phone number to earn them" ("This tab" for a bar tab, "This order" for an order
+  to go).
+
+### When the guest gives a number
+
+Type it on the check, as always: **Guest** on the check of a table or a bar tab (`guest-list.md`, "A
+walk-in's number"). From then on the check has a guest. They earn on it when it is closed, and its bill
+stops asking.
+
+- **The words earn nobody anything.** No points are held or owed for them. A check closed with no number
+  on it earns nothing, as before.
+- No money moves: no check, sale or report changes by the switch or by the lines.
+- No phone number is printed, since there is none.
+- **Print a sample** (Location › The bill) prints these lines while this switch is on and "Points on the
+  bill" is off, at your own rate and worth. With both on, the sample is a guest's bill.
+- A bill prints whether or not the lines can be worked out.
 
 ## Points given or taken by hand
 
@@ -344,8 +418,9 @@ nothing else**: no number, no money. (A number somebody typed on a check is in t
 for whoever opens that check.) Mind that a count says roughly what a guest paid: 240 points at one
 point a dollar is about $240 in a year.
 
-Points are printed on the bill only where you turned that on ("Points on the bill" above). They are not
-on a kitchen ticket and are sent nowhere.
+Points are printed on the bill only where you turned that on ("Points on the bill" above), and a bill
+asks for a number only where you turned that on ("Asking for a number on the bill"). Points are not on a
+kitchen ticket and are sent nowhere.
 
 ## Good to know
 
@@ -368,8 +443,11 @@ on a kitchen ticket and are sent nowhere.
 
 - Points told to the guest by text or e-mail, or shown on the guest-facing display. The bill says them
   where you turned that on; otherwise a guest asks, and whoever has the check or the form reads it off.
-- On the bill: a line asking a guest with no number for one, how many points a check spent (the bill
-  says what they took off and how many are left), and the day points run out.
+- On the bill: how many points a check spent (the bill says what they took off and how many are left),
+  and the day points run out.
+- Asking for a number: your own words for the lines; a code to scan or a page where the guest types
+  their number themselves; taking the number on the guest display; asking where several parties sit on
+  a check and nobody said who pays; asking on some kinds of order and not on others.
 - Spending a seated party's points without typing their number, and spending on a closed check (reopen
   it first).
 - A least number of points to spend, steps of points ("100 at a time"), or a most per check or per day.
@@ -460,6 +538,24 @@ On the bill:
 - App: `PointsRules.onBill` and `bills`, `PointsChange.onBill`, the switch `points-on-bill` in
   `screens/points_dialog.dart`, one line in `setting_search.dart`.
 - Tests: `backend/tests/orders/test_points_on_bill.py`, `apps/pos_app/test/points_on_bill_test.dart`.
+
+Asking for a number:
+
+- Setting: `points.ask_number = true`, absent until somebody turns it on, and apart from `on_bill`.
+  `PUT /settings/points` takes `ask_number`; `GET /settings/points` says it (a hub from before it says
+  none, and the app then has no switch and sends none).
+- `pos/orders/points.py` `ask_words(earns=, worth=, closed=, several=)`: the lines, pure words; nothing
+  where `earns` is 0. `several` is "table", "tab" or "order" on a bill of several checks.
+- `pos/api/guests.py` `bill_points(state, check)`: where the check has no payer and no guest at all (no
+  number typed, nobody in `check_guests`), and `ask_number` is on, it answers `ask_words` with what the
+  check comes to by `Points.made` on the check as a visit that is paid and closed. With a payer it
+  answers `bill_words` as before, where `on_bill` is on. Guests and no payer: nothing.
+  `bill_points_sample` is a guest's bill where `on_bill` is on, else the asking where `ask_number` is.
+- Nothing else changes: `Bill.points` carries the lines and `render_bill` prints them as it did.
+- App: `PointsRules.askNumber` and `asks`, `PointsChange.askNumber`, the switch `points-ask-number` in
+  `screens/points_dialog.dart`, one line in `setting_search.dart`.
+- Tests: `backend/tests/orders/test_ask_number_on_bill.py`,
+  `apps/pos_app/test/ask_number_on_bill_test.dart`.
 
 By hand:
 

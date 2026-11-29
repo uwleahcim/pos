@@ -374,7 +374,7 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   const SettingEntry(
     'points',
     'Points',
-    about: 'What the guest who pays a check earns on it, what points take off a check, and points on the bill',
+    about: 'What the guest who pays a check earns on it, what points take off a check, and what the bill says',
     also: 'loyalty rewards earn spend redeem program',
   ),
   const SettingEntry('points', 'Points a dollar', spot: Spot.key('points-rate'), also: 'rate earn how many'),
@@ -417,6 +417,12 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
     'Points on the bill',
     spot: Spot.key('points-on-bill'),
     also: 'print receipt balance how many guest has earns worth',
+  ),
+  const SettingEntry(
+    'points',
+    'Ask for a number on the bill',
+    spot: Spot.key('points-ask-number'),
+    also: 'print receipt phone number no guest would earn join sign up invite',
   ),
 
   // the floor

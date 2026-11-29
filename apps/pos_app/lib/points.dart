@@ -284,6 +284,8 @@ class PointsRules {
     this.worthMost = '100',
     this.onBill = false,
     this.bills = false,
+    this.askNumber = false,
+    this.asks = false,
     this.byHand,
   });
 
@@ -309,6 +311,8 @@ class PointsRules {
     worthMost: _s(json['worth_most'], '100'),
     onBill: json['on_bill'] == true,
     bills: json['on_bill'] is bool,
+    askNumber: json['ask_number'] == true,
+    asks: json['ask_number'] is bool,
     byHand: HandRules.of(json['by_hand']),
   );
 
@@ -360,6 +364,13 @@ class PointsRules {
   /// The hub can say points on the bill at all (one older than that says nothing, and is not asked to).
   final bool bills;
 
+  /// The bill of a check with no guest on it, no number typed and nobody seated who left one, says what the
+  /// check would earn somebody who gave a number, and asks for it. Off until the owner turns it on.
+  final bool askNumber;
+
+  /// The hub can ask for a number on the bill at all (one older than that says nothing, and is not asked to).
+  final bool asks;
+
   /// What one change by hand to a guest's points is held to; null from a hub that takes none.
   final HandRules? byHand;
 
@@ -386,6 +397,8 @@ class PointsRules {
       'points last ${lastWords(days)}',
       ?spending,
       if (onBill) 'on the bill',
+      // only where somebody earns: a check that would earn nothing is asked for nothing
+      if (askNumber) 'bills ask for a number',
     ].join(' · ');
   }
 }
@@ -393,7 +406,8 @@ class PointsRules {
 /// What a manager saves (`PUT /settings/points`): the rate, what earns, and how long points last; and,
 /// for a hub that knows of spending, what points are worth when spent ([worth]; null leaves all three as
 /// they are), whether they take money off alcoholic drinks, and whether spending asks for a manager's PIN.
-/// For a hub that can say points on the bill, whether it does ([onBill]; null leaves it as it is).
+/// For a hub that can say points on the bill, whether it does ([onBill]; null leaves it as it is), and
+/// for one that can ask for a number there, whether it does ([askNumber]; null leaves it as it is).
 class PointsChange {
   const PointsChange({
     required this.perDollar,
@@ -407,6 +421,7 @@ class PointsChange {
     this.spendAlcohol = false,
     this.spendPin = true,
     this.onBill,
+    this.askNumber,
   });
 
   final String perDollar;
@@ -420,6 +435,7 @@ class PointsChange {
   final bool spendAlcohol;
   final bool spendPin;
   final bool? onBill;
+  final bool? askNumber;
 
   Map<String, dynamic> toJson() => {
     'per_dollar': perDollar,
@@ -431,6 +447,7 @@ class PointsChange {
     'days': days,
     if (worth != null) ...{'worth': worth, 'spend_alcohol': spendAlcohol, 'spend_pin': spendPin},
     'on_bill': ?onBill,
+    'ask_number': ?askNumber,
   };
 }
 
