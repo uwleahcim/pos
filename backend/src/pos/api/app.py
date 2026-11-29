@@ -1645,8 +1645,17 @@ def create_app(
             raise HTTPException(409, {"error": "no_such_check", "message": f"There is no check {asked} here."})
         setting = app.state.settings.get("bill")
         head, foot, at = bill_head(setting), tuple(setting["footer"]), localtime.now()
+        try:  # the guest's points, where the location's bills say them (`pos.api.guests`)
+            points = app.state.bill_points(state, check)
+        except Exception:  # noqa: BLE001 - a bill prints whether or not the guest's points can be read
+            log.exception("a guest's points could not be read for the bill")
+            points = ()
         jobs = [
-            job_out(printing.queue(bill_for(check, state.fields, head=head, foot=foot, at=at, number=n), printer))
+            job_out(
+                printing.queue(
+                    bill_for(check, state.fields, head=head, foot=foot, at=at, number=n, points=points), printer
+                )
+            )
             for n in ([asked] if asked is not None else numbers or [None])
         ]
         return {**jobs[0], "jobs": jobs, "bills": len(jobs), "printed_at": printer_out(printer)}
@@ -2951,7 +2960,13 @@ def create_app(
         printer = printing.bill_printer(tried["printer"], location=False)
         if printer is None:
             raise HTTPException(409, {"error": "no_printer", "message": "No printer is set up for this location."})
-        sample = replace(SAMPLE, head=bill_head(tried), foot=tuple(tried["footer"]), at=localtime.now())
+        sample = replace(
+            SAMPLE,
+            head=bill_head(tried),
+            foot=tuple(tried["footer"]),
+            at=localtime.now(),
+            points=app.state.bill_points_sample(),  # as a real bill would say them, where bills say points
+        )
         job = printing.queue(sample, printer, title="Sample bill")
         return {**job_out(job), "printed_at": printer_out(printer)}
 

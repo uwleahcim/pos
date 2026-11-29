@@ -278,6 +278,8 @@ class PointsRules {
     this.spendBy = '',
     this.spendSince,
     this.worthMost = '100',
+    this.onBill = false,
+    this.bills = false,
   });
 
   factory PointsRules.fromJson(Map<String, dynamic> json) => PointsRules(
@@ -300,6 +302,8 @@ class PointsRules {
     spendBy: _s(json['spend_by']),
     spendSince: _day(json['spend_since']),
     worthMost: _s(json['worth_most'], '100'),
+    onBill: json['on_bill'] == true,
+    bills: json['on_bill'] is bool,
   );
 
   /// Somebody earns today: a rate is set.
@@ -343,6 +347,13 @@ class PointsRules {
   /// The most 100 points can be worth, in dollars.
   final String worthMost;
 
+  /// The guest's bill says their points: how many the guest who pays has, what they are worth where points
+  /// can be spent, and what the check earns. Off until the owner turns it on.
+  final bool onBill;
+
+  /// The hub can say points on the bill at all (one older than that says nothing, and is not asked to).
+  final bool bills;
+
   /// One line on the rules for the Location screen and the head of the guest list.
   String get summary {
     final spending = !spends
@@ -356,6 +367,7 @@ class PointsRules {
             ? 'Off: nobody earns now. Points earned before still count for ${lastWords(days)} from their day'
             : 'Off: nobody earns points until you set how many a dollar earns',
         if (ever && spend.on) ?spending,
+        if (ever && onBill) 'on the bill',
       ].join(' · ');
     }
     final except = earning.exceptWords;
@@ -364,6 +376,7 @@ class PointsRules {
       if (except.isNotEmpty) except,
       'points last ${lastWords(days)}',
       ?spending,
+      if (onBill) 'on the bill',
     ].join(' · ');
   }
 }
@@ -371,6 +384,7 @@ class PointsRules {
 /// What a manager saves (`PUT /settings/points`): the rate, what earns, and how long points last; and,
 /// for a hub that knows of spending, what points are worth when spent ([worth]; null leaves all three as
 /// they are), whether they take money off alcoholic drinks, and whether spending asks for a manager's PIN.
+/// For a hub that can say points on the bill, whether it does ([onBill]; null leaves it as it is).
 class PointsChange {
   const PointsChange({
     required this.perDollar,
@@ -383,6 +397,7 @@ class PointsChange {
     this.worth,
     this.spendAlcohol = false,
     this.spendPin = true,
+    this.onBill,
   });
 
   final String perDollar;
@@ -395,6 +410,7 @@ class PointsChange {
   final String? worth;
   final bool spendAlcohol;
   final bool spendPin;
+  final bool? onBill;
 
   Map<String, dynamic> toJson() => {
     'per_dollar': perDollar,
@@ -405,6 +421,7 @@ class PointsChange {
     'alcohol': alcohol,
     'days': days,
     if (worth != null) ...{'worth': worth, 'spend_alcohol': spendAlcohol, 'spend_pin': spendPin},
+    'on_bill': ?onBill,
   };
 }
 

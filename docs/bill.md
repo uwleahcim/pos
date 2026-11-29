@@ -20,6 +20,9 @@ The bill reads, from the top:
 - **TOTAL**, twice the size of the rest.
 - **What was paid** ("Paid cash -20.00", with what was handed over and the change when that was typed)
   and **DUE**, or **PAID IN FULL**. A check nobody has paid on says nothing about paying.
+- **The guest's points**, where you turned that on (Location › Points › Points on the bill; off to
+  start): how many the guest who pays has, what they are worth and what the check earns, as words in the
+  middle of the paper (`points.md`, "Points on the bill").
 - **The closing lines** the manager typed ("Thank you!").
 
 Only the right-hand column adds up. A choice's own price and a comp on a dish are words under the dish,
@@ -72,8 +75,9 @@ Up to 8 lines each, 64 characters a line; a line longer than the paper is wide g
 ## For developers
 
 - `backend/src/pos/printing/bill.py`: `Bill` and `BillLine` (data, like a `Ticket`), `bill_for(check, fields,
-  head=, foot=, at=)` from `check_for`'s answer and the order's fields, `render_bill` for ESC/POS or
-  StarPRNT, and `SAMPLE`.
+  head=, foot=, at=, points=)` from `check_for`'s answer and the order's fields, `render_bill` for ESC/POS
+  or StarPRNT, and `SAMPLE`. `points` are the lines about the guest's points (`pos.api.guests`
+  `bill_points`), empty unless the location turned them on.
 - `PrintService.bill_printer(asked, location=True)` picks the printer; `queue` and `_rendered` take a
   `Bill` as they take a `Ticket` (fallback copies get `reprinted_from`). No buzzer on a bill.
 - The builders: `Builder.columns(left, right, bold=, big=, hang=)` keeps `right` at the edge, wraps a long

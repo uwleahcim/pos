@@ -7,7 +7,8 @@ lines (the location's `bill` setting; the first one big), the table or the order
 an order that is delivered where it goes (the address, the customer's number, what was said for the driver),
 each dish with what it costs and its choices under it, the subtotal, every discount and charge by name, sales
 tax as ONE line (the split by jurisdiction is for the back office), the total, what was paid and what is
-still due, and the location's closing lines.
+still due, what the guest has in points where the location turned that on (`points`, the words of
+`pos.orders.points.bill_words`), and the location's closing lines.
 
 Only the right-hand column adds up: a choice's own price ("+1.00") and a comp on a dish ("-48.00") stand in
 the words under the dish, since the dish's amount already holds its choices and the comp is taken off below
@@ -63,6 +64,8 @@ class Bill:
     # was paid and is due is then this part's.
     share: tuple[str, str] | None = None
     due: str | None = None  # what is still owed once something was paid; None while nothing was
+    # under what is due, where the location's bills say the guest's points: words only, in the middle
+    points: tuple[str, ...] = ()
     foot: tuple[str, ...] = ()
     at: datetime = field(default_factory=datetime.now)
     reprinted_from: str | None = None  # the printer this bill was for, on the copy a fallback printer gets
@@ -101,11 +104,12 @@ def bill_for(
     foot: tuple[str, ...] = (),
     at: datetime | None = None,
     number: int | None = None,
+    points: tuple[str, ...] = (),
 ) -> Bill:
     """The bill for an order: `check` is its check as the hub reckons it, `fields` what the order says of
     itself (table, guests, server, the number and name of a to-go order). `number` asks for one of a split
     table's checks (`check["checks"]`) instead of the whole table's; a number the table has no check for
-    gives the whole."""
+    gives the whole. `points` are the lines about the guest's points, for a location whose bills say them."""
     parts = list(check.get("checks") or ())
     part = next((p for p in parts if p.get("check") == number), None) if number is not None else None
     even = (check.get("split") or {}).get("by") == "even"
@@ -201,6 +205,7 @@ def bill_for(
         paid=tuple(paid),
         share=share,
         due=_amount(owed.get("due")) if paid else None,
+        points=tuple(points),
         foot=tuple(foot),
         at=at or datetime.now(),
     )
@@ -248,6 +253,10 @@ def render_bill(bill: Bill, *, dots: int = 576, font: str | None = None, dialect
             b.columns("DUE", f"${bill.due}", bold=True, big=True)
         else:
             b.line("PAID IN FULL", bold=True, center=True)
+    if bill.points:
+        b.rule()
+    for text in bill.points:
+        b.line(text, center=True)
     if bill.foot:
         b.rule()
     for text in bill.foot:

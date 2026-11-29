@@ -14,6 +14,9 @@ import '../points.dart';
 /// Under them, for a hub that knows of spending: what points are worth when a guest spends them (the
 /// dollars 100 points take off a check; empty or 0 is off, as it is until somebody sets it), whether they
 /// take money off alcoholic drinks (off), and whether spending asks for a manager's PIN (on).
+///
+/// And last, for a hub that can say points on the bill: whether the guest's bill says them (off until
+/// somebody turns it on).
 class PointsDialog extends StatefulWidget {
   const PointsDialog({super.key, required this.api, required this.token, required this.rules});
 
@@ -40,6 +43,7 @@ class _PointsDialogState extends State<PointsDialog> {
   late final _worth = TextEditingController(text: widget.rules.spend.on ? widget.rules.spend.worth : '');
   late bool _spendAlcohol = widget.rules.spend.alcohol;
   late bool _spendPin = widget.rules.spend.pin;
+  late bool _onBill = widget.rules.onBill;
   String? _message;
   bool _busy = false;
 
@@ -96,6 +100,8 @@ class _PointsDialogState extends State<PointsDialog> {
           worth: widget.rules.spends ? worth : null,
           spendAlcohol: _spendAlcohol,
           spendPin: _spendPin,
+          // nor is one older than points on the bill
+          onBill: widget.rules.bills ? _onBill : null,
         ),
       );
       if (mounted) Navigator.of(context).pop(saved);
@@ -296,6 +302,24 @@ class _PointsDialogState extends State<PointsDialog> {
                   ].join(' '),
                   key: const ValueKey('points-spend-since'),
                   style: quiet,
+                ),
+              ],
+              if (rules.bills) ...[
+                const SizedBox(height: 14),
+                Text(
+                  'On the bill',
+                  key: const ValueKey('points-bill'),
+                  style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
+                ),
+                earnsOn(
+                  'on-bill',
+                  'Points on the bill',
+                  _onBill,
+                  (on) => _onBill = on,
+                  subtitle: _onBill
+                      ? 'The bill says how many points the guest who pays has, what they are worth and what '
+                            'the check earns. A count, and no phone number'
+                      : 'Off: the bill says nothing of points',
                 ),
               ],
               if (_message != null)

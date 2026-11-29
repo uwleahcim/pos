@@ -33,6 +33,11 @@ their closed checks earned, less what the discounts on their checks spent, the o
 ones that run out soonest go first. Points spent follow what the discount takes off now: a check that was
 voided, a discount that was taken off or a dish that left the check give the points back by themselves. A
 count never goes below nothing.
+
+On the bill (`on_bill` of the same setting, off until somebody turns it on; `bill_words`): the guest's bill
+says how many points the guest who pays has, what they are worth where points can be spent, and what the
+check earns. A count and no number, like the staff's screens; and on the bills of a table that pays on
+several checks, what the checks earn and no count.
 """
 
 from __future__ import annotations
@@ -234,6 +239,7 @@ class Points:
     rules: tuple[Rule, ...] = ()
     days: int = DAYS_MOST
     spend: Spend = Spend()
+    on_bill: bool = False  # whether the guest's bill says their points (`bill_words`)
 
     @classmethod
     def of(cls, setting: Mapping[str, Any] | None) -> Points:
@@ -246,12 +252,14 @@ class Points:
         days = (setting or {}).get("days")
         if isinstance(days, bool) or not isinstance(days, int) or not DAYS_LEAST <= days <= DAYS_MOST:
             days = DAYS_MOST
-        return cls(tuple(rules), days, _spend((setting or {}).get("spend")))
+        return cls(tuple(rules), days, _spend((setting or {}).get("spend")), (setting or {}).get("on_bill") is True)
 
     def stored(self) -> dict[str, Any]:
         stored: dict[str, Any] = {"rules": [rule.stored() for rule in self.rules], "days": self.days}
         if self.spend.since is not None:  # as it always was until somebody sets what points are worth
             stored["spend"] = self.spend.stored()
+        if self.on_bill:  # likewise: absent until somebody turns it on
+            stored["on_bill"] = True
         return stored
 
     def on(self, day: date) -> Rule | None:
@@ -306,11 +314,19 @@ class Points:
 
     def about(self, today: date) -> dict[str, Any]:
         """The rules in force today, for whoever reads a guest's points: whether anybody earns (`on`),
-        whether there can be points at all (`ever`), what earns, how long points last, and what they are
-        worth when spent (`spend`: `on`, `worth`, `alcohol`, `pin`)."""
+        whether there can be points at all (`ever`), what earns, how long points last, what they are
+        worth when spent (`spend`: `on`, `worth`, `alcohol`, `pin`), and whether the bill says them
+        (`on_bill`)."""
         rule = self.on(today)
         now = rule if rule is not None else Rule(today)
-        return {"on": now.on, "ever": self.ever, **now.earning(), "days": self.days, "spend": self.spend.about()}
+        return {
+            "on": now.on,
+            "ever": self.ever,
+            **now.earning(),
+            "days": self.days,
+            "spend": self.spend.about(),
+            "on_bill": self.on_bill,
+        }
 
     def setting(self, today: date) -> dict[str, Any]:
         """The setting as Location › Points reads it: the rules in force today, since when (`from`) and who
@@ -345,8 +361,12 @@ class Points:
         staying as it is. What earns counts from today: a version of its own, in place of one saved earlier
         today, and none at all when nothing about earning changed. `worth`, `spend_alcohol` and `spend_pin`
         are what points are worth when spent and how (`Spend`), each left out staying as it is too; they
-        count from now, for the points spent from now. Raises ValueError on a bad value."""
+        count from now, for the points spent from now. `on_bill` is whether the bill says the guest's
+        points, from the next bill printed. Raises ValueError on a bad value."""
         spend = self._spend_saved(data, today=today, by=by)
+        on_bill = self.on_bill if data.get("on_bill") is None else data["on_bill"]
+        if not isinstance(on_bill, bool):
+            raise ValueError("on_bill is true or false")
         now = self.on(today)
         was = now if now is not None else Rule(today)
         rate = was.per_dollar
@@ -379,7 +399,7 @@ class Points:
                 rules.append(wanted)
         elif not wanted.same_as(before):
             rules.append(wanted)
-        return Points(_pruned(rules, today), days, spend)
+        return Points(_pruned(rules, today), days, spend, on_bill)
 
     def _spend_saved(self, data: Mapping[str, Any], *, today: date, by: str) -> Spend:
         """What points are worth after this save: as it was where nothing about it was said or changed."""
@@ -484,6 +504,54 @@ def tally(visits: Iterable[Any], rules: Points, today: date) -> Tally:
     return out
 
 
+def _points(count: int, more: bool = False) -> str:
+    return f"{count:,} {'more ' if more else ''}point{'' if count == 1 else 's'}"
+
+
+def bill_words(
+    *,
+    name: str = "",
+    has: int = 0,
+    worth: Decimal = ZERO,
+    left: bool = False,
+    earns: int = 0,
+    closed: bool = False,
+    several: str = "",
+) -> tuple[str, ...]:
+    """What the guest's bill says about points, a line each; nothing where there is nothing to say.
+
+    `name` is the guest who pays the check, as it is written there (may be empty); `has` how many points
+    they have now; `worth` the dollars 100 points take off where points can be spent (0 where they cannot:
+    nothing is said of money then); `left` whether this check spends some of their points, so the count is
+    what is left; `earns` what the check earns them (0: nothing is said), and `closed` whether it has
+    earned it already.
+
+    `several` is where the check's other checks are, on a bill of a table that pays on several checks ("at
+    this table", "on this tab", "on this order"). Every one of those bills carries the words and only one
+    of them is the guest's, so they say what the checks earn and for whom, and neither "you" nor how many
+    points the guest has: a count says roughly what a guest spent in a year, and is theirs to read.
+
+    Words only, and no number of anybody's: the bill's right-hand column is money and adds up."""
+    if several:
+        if earns <= 0:
+            return ()
+        return (f"The checks {several} {'earned' if closed else 'earn'} {name or 'a guest'} {_points(earns)}",)
+    who, verb = (name, "has") if name else ("You", "have")
+    lines: list[str] = []
+    if has > 0:
+        lines.append(f"{who} {verb} {_points(has)}{' left' if left else ''}")
+        money = money_of(has, worth)
+        if money > ZERO:
+            lines.append(f"worth ${money:,.2f} off a check")
+        if earns > 0:
+            lines.append(
+                f"This check earned {_points(earns)}" if closed else f"This check earns {_points(earns, more=True)}"
+            )
+    elif earns > 0:
+        lines.append(f"{who} {'earned' if closed else 'earns' if name else 'earn'} {_points(earns)} on this check")
+    return tuple(lines)
+
+
 __all__ = [
     "CATERING",
     "DAYS_LEAST",
@@ -502,6 +570,7 @@ __all__ = [
     "Rule",
     "Spend",
     "Tally",
+    "bill_words",
     "money_of",
     "points_for",
     "rate_text",
