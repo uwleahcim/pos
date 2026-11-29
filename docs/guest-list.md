@@ -19,6 +19,9 @@ Since 25 November 2026, where the owner set a rate, the list says each guest's *
 guest who pays a check earns on it (`points.md`). Until a rate is set the list says nothing about points.
 Since 29 November 2026, where the owner set what points are worth, it says what the guests **spent** of
 them too (`points.md`, "Spending points").
+Also since 29 November 2026 a manager **gives a guest points or takes some away by hand** from here: open
+the guest, **Give or take points**, a reason and a manager's PIN. Every change is kept and listed, under
+the guest and all together (`points.md`, "Points given or taken by hand").
 It grows out of the customers the to-go form already remembers by their number (`customers.md`): nothing
 is typed in for the list itself.
 

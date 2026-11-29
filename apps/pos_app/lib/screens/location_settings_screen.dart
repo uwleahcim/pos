@@ -1564,7 +1564,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => GuestsScreen(api: widget.api, token: widget.token),
+                        builder: (_) => GuestsScreen(api: widget.api, token: widget.token, device: widget.device ?? ''),
                       ),
                     ),
                   ),

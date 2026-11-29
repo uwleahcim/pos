@@ -105,6 +105,17 @@
   and what the check earns (`bill_points` below, the words of `pos.orders.points.bill_words`): a count and
   no number; the bills of a table that pays on several checks say what the checks earn and no count. A
   hub from before it sends no `on_bill`.
+- Points by hand (`pos.point_changes`; docs/points.md, "By hand"): `POST /reports/guests/{phone}/points`
+  `{points, reason, pin, device, id}` gives the guest at this number points (`points` more than nothing) or
+  takes some away (less), with a reason. It is a manager's or an owner's: their `pin` is typed for it, at
+  the terminal `device`, and no token stands in for it; the change is kept under their name, for good. `id`
+  is the screen's name for the change, so one sent twice is made once. No more is taken than the guest has.
+  The answer is the guest read closely, as `GET /reports/guests/{phone}` says them. 409 `points_off` where
+  no rate was ever set; 404 `no_guest`; 401 for a PIN nobody has, 403 `not_allowed` for one that is no
+  manager's, 423 `locked` after too many tries; 422 `bad_value` for what cannot be done, in a sentence.
+  `GET /reports/guests/points` (whoever may read the guest list) is every change of the year the list
+  reads, the newest first, with what they `given` and `taken`. The rules say what one change is held to
+  (`by_hand`: `most`, `reason_max`); a hub from before it says none, and takes none.
 
 Reading changes nothing and nothing is written down. What each order comes to as a visit is remembered in
 memory while its log stays as it was (`pos.orders.guests.VisitMemo`): the first reading after the hub
@@ -117,6 +128,7 @@ and `waitlist`), since both show a guest's tags; the feed says that something ch
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import Iterable, Mapping
 from decimal import Decimal
 from typing import Any
@@ -131,6 +143,7 @@ from ..customers import SHORTEST, clean_note
 from ..customers import ReadOnlyError as NotesReadOnly
 from ..guest_tags import TAG_MAX, TAGS_MOST, clean_name, clean_tags, offered, tags_together
 from ..guest_tags import ReadOnlyError as TagsReadOnly
+from ..identity.staff import Locked
 from ..identity.tokens import Grant
 from ..orders.check import POINTS
 from ..orders.guests import (
@@ -145,11 +158,15 @@ from ..orders.guests import (
     shared_out,
     window,
 )
-from ..orders.points import Points, bill_words, tally
+from ..orders.points import HAND_MOST, HAND_REASON_MAX, Points, bill_words, tally
 from ..orders.spend import can_spend
+from ..point_changes import ID as CHANGE_ID
+from ..point_changes import LISTED_MOST, PointChange, clean_points, clean_reason
+from ..point_changes import ReadOnlyError as ChangesReadOnly
+from ..point_changes import Refused as ChangeRefused
 from ..sync.oplog import OrderState, is_tab, phone_digits
 from ..sync.pgstore import ReadOnlyError as SettingsReadOnly
-from .auth import holder_from, manager_from
+from .auth import MANAGERS, holder_from, manager_from
 
 MERGES_FOLLOWED = 20
 """How many merges in a row a party is followed through: far more than a night puts tables together."""
@@ -330,6 +347,18 @@ class PointsIn(BaseModel):
     on_bill: bool | None = Field(None, description="whether the guest's bill says their points")
 
 
+class HandPointsIn(BaseModel):
+    """Points a manager gives a guest (`points` more than nothing) or takes away (less), by hand, with why.
+    `pin` is the manager's, typed for this one change at the terminal `device`. `id` is what the screen
+    calls the change: sent twice, it is made once."""
+
+    points: int
+    reason: str = Field(max_length=400)
+    pin: str = Field(max_length=20)
+    device: str = Field(max_length=120)
+    id: str | None = Field(None, max_length=80)
+
+
 class GuestIn(BaseModel):
     """What the restaurant keeps about a guest, written from the guest list: the note and the tags. One left
     out stays as it is; an empty one is taken off. `name` is what the guest is called where they are tagged
@@ -387,8 +416,10 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         seated = app.state.check_guests.on({guest.order_id for guest in mine}) if mine else []
         first, today = window(now_ms)
         visits = everybody(store.index(phone=digits), seated, now_ms)
+        # what a manager gave or took by hand counts beside the checks, from the same days
+        by_hand = [change for change in app.state.point_changes.of_phone(digits) if first <= change.day]
         # an order for a day still to come earns nothing yet, but points spent on it are spent (`tally`)
-        return tally((v for v in visits if v.phone == digits and first <= v.day), held, today).points
+        return tally((v for v in visits if v.phone == digits and first <= v.day), held, today, by_hand).points
 
     app.state.points_of = points_of
 
@@ -507,7 +538,12 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             tags=app.state.guest_tags.all(),
             names=app.state.guest_tags.names(),
             points=rules(),
+            changes=by_hand_since(now_ms),
         )
+
+    def by_hand_since(now_ms: int) -> list[PointChange]:
+        """The changes by hand that can count in the year the list reads."""
+        return app.state.point_changes.since(localtime.service_day(window(now_ms)[0])[0])
 
     def began(now_ms: int) -> int:
         """Since when a guest can have sat down on a check of the year the list reads (a check opened the
@@ -631,13 +667,10 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             "tags_ms": carried.get("at_ms") if carried.get("tags") else None,
         }
 
-    @app.get("/reports/guests/{phone}")
-    def read_guest(phone: str, authorization: str | None = Header(None)) -> dict[str, Any]:
-        """One guest of the list read closely: more of their favourite dishes and their latest visits."""
-        manager(authorization)
+    def closely(digits: str, now_ms: int) -> dict[str, Any]:
+        """The guest at this number read closely, as the list has them now. 404 `no_guest` for a number with
+        no visit in the year that carries no tag."""
         store = app.state.store
-        now_ms = store.now_ms()
-        digits = phone_digits(phone)
         entries = store.index(phone=digits) if digits else []
         kept_tags = app.state.guest_tags
         # the checks this number sat on, with everybody else who sat on them: who pays depends on them
@@ -653,10 +686,108 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             tags=kept_tags.get(digits) if digits else None,
             name=kept_tags.names().get(digits, "") if digits else "",
             points=rules(),
+            changes=app.state.point_changes.of_phone(digits) if digits else (),
         )
         if report is None:
             raise HTTPException(404, {"error": "no_guest", "message": "No visit from this number in the last year."})
         return report
+
+    # Before `/reports/guests/{phone}`, which would take "points" for a number.
+    @app.get("/reports/guests/points")
+    def read_by_hand(authorization: str | None = Header(None)) -> dict[str, Any]:
+        """Every change a manager made to a guest's points by hand in the year the list reads, the newest
+        first: whose (`phone`), how many (`points`, less than nothing taken), why, who made it and when;
+        and what they `given` and `taken` together. For whoever may read the guest list. `more` says the
+        list was cut at its `LISTED_MOST` newest. It reads no order."""
+        manager(authorization)
+        now_ms = app.state.store.now_ms()
+        first, today = window(now_ms)
+        made = [change for change in by_hand_since(now_ms) if first <= change.day <= today]
+        made.sort(key=lambda change: change.at_ms, reverse=True)
+        return {
+            "first": first.isoformat(),
+            "last": today.isoformat(),
+            "now_ms": now_ms,
+            "changes": [change.as_json() for change in made[:LISTED_MOST]],
+            "more": len(made) > LISTED_MOST,
+            "given": sum(change.points for change in made if change.points > 0),
+            "taken": -sum(change.points for change in made if change.points < 0),
+            "most": HAND_MOST,
+            "reason_max": HAND_REASON_MAX,
+        }
+
+    @app.get("/reports/guests/{phone}")
+    def read_guest(phone: str, authorization: str | None = Header(None)) -> dict[str, Any]:
+        """One guest of the list read closely: more of their favourite dishes and their latest visits."""
+        manager(authorization)
+        return closely(phone_digits(phone), app.state.store.now_ms())
+
+    @app.post("/reports/guests/{phone}/points")
+    def change_by_hand(phone: str, body: HandPointsIn) -> dict[str, Any]:
+        """A manager gives the guest at this number points, or takes some away, by hand: for a complaint,
+        for a visit rung on the wrong number, for a mistake. Their PIN is typed for this one change, and it
+        is kept under their name with the reason, for good: nothing changes or takes out a change, and one
+        made by mistake is put right by the opposite one.
+
+        Points given count like a check's of today: for as long, and spent the same way. Points taken come
+        off the oldest first, and no more than the guest has. It moves a count of points and nothing else:
+        no check, bill, sale or report. 409 `points_off` where no rate was ever set; 404 `no_guest` for a
+        number the list does not have; 422 `bad_value`, in a sentence, for what cannot be done. The answer
+        is the guest read closely, as the list has them now."""
+
+        def refused(words: str) -> HTTPException:
+            return HTTPException(422, {"error": "bad_value", "message": words})
+
+        digits = phone_digits(phone)
+        if len(digits) < SHORTEST:
+            raise refused("That is not a phone number.")
+        try:
+            points, reason = clean_points(body.points), clean_reason(body.reason)
+        except ChangeRefused as err:
+            raise refused(str(err)) from err
+        if body.id is not None and not CHANGE_ID.match(body.id):
+            raise refused("id is 8 to 80 letters, digits, - or _")
+        if not rules().ever:
+            words = "Nobody earns points here yet: set how many a dollar earns under Location, Points, first."
+            raise HTTPException(409, {"error": "points_off", "message": words})
+        # whose change it is: the PIN typed for it, and a manager's or an owner's only
+        try:
+            found = app.state.staff.by_pin(body.pin, device=body.device)
+        except Locked as err:
+            raise HTTPException(423, {"error": "locked", "seconds": round(err.seconds_left)}) from err
+        if found is None:
+            raise HTTPException(401, {"error": "unknown_credential"})
+        if found.role not in MANAGERS:
+            raise HTTPException(403, {"error": "not_allowed", "role": found.role, "power": "points"})
+        kept = app.state.point_changes
+        # The guest's points are read and the change written as one step, under the lock a check spends
+        # points under: a change by hand and a spend at a table cannot both count on the same points.
+        with app.state.spending:
+            now_ms = app.state.store.now_ms()
+            guest = closely(digits, now_ms)
+            if body.id is not None and kept.get(body.id) is not None:
+                return guest  # sent twice (the screen heard no answer the first time): made once
+            has = guest["guest"]["points"]
+            if points < 0 and -points > has:
+                who = guest["guest"]["name"] or "This guest"
+                raise refused(
+                    f"{who} has no points to take."
+                    if has <= 0
+                    else f"{who} has {has:,} point{'' if has == 1 else 's'}: no more than that can be taken."
+                )
+            change = PointChange(
+                body.id or uuid.uuid4().hex, digits, points, reason, found.name, found.staff_id, now_ms
+            )
+            try:
+                kept.put(change)
+            except ChangesReadOnly as err:
+                # A standby hub: the terminal moves to the next address, as for an order.
+                raise HTTPException(503, {"error": "read_only"}) from err
+        _log.info("%s points were %s by hand by %s", abs(points), "given" if points > 0 else "taken", found.staff_id)
+        # the screens that show a seated guest's points read again; only that something changed is told
+        for topic in ("reservations", "waitlist"):
+            app.state.feed.changed(topic)
+        return closely(digits, app.state.store.now_ms())
 
     @app.put("/reports/guests/{phone}")
     def write_guest(phone: str, body: GuestIn, authorization: str | None = Header(None)) -> dict[str, Any]:
