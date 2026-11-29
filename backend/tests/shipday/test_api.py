@@ -1251,7 +1251,8 @@ def test_a_check_marked_ready_tells_shipday_it_is_ready_for_pickup_by_itself_and
     assert h.shipday.changes() == ["PUT /orders/7001/meta"] and h.shipday.ready == {7001: True}
     put = next(sent for sent in h.shipday.sent if sent.method == "PUT")
     assert json.loads(put.content) == {"readyToPickup": True}, "one word of Shipday's own, and nothing of the POS"
-    assert h.shipday.calls[-2:] == ["GET /orders", "PUT /orders/7001/meta"], "on the list just read: not asked twice"
+    one_round = ["GET /orders", "GET /carriers", "PUT /orders/7001/meta"]
+    assert h.shipday.calls[-3:] == one_round, "on the list the round just read: not asked for twice"
     assert json.dumps(h.shipday.orders) == as_listed
     # the check says so, the picture says so, and nothing else moved
     assert told_on(h) == {"id": 7001, "at_ms": h.now, "auto": True}

@@ -10,7 +10,6 @@ import httpx
 
 from pos.shipday.board import (
     ASK_GAP_MS,
-    DRIVERS_EVERY_MS,
     ETA_EVERY_MS,
     ETA_MISS_MS,
     ETA_MOST,
@@ -103,16 +102,31 @@ def test_the_screens_are_told_only_when_the_picture_is_another_one():
     assert b.board.said() == unchanged, "nothing in the answer moves with the clock"
 
 
-def test_the_drivers_are_asked_for_once_a_minute_and_at_once_when_a_person_asks():
+def test_the_drivers_are_asked_for_with_the_deliveries_in_every_round():
     b = Bench()
     b.round()
     b.round(20 * SECOND)
     b.round(20 * SECOND)
-    assert (b.shipday.asked("/orders"), b.shipday.asked("/carriers")) == (3, 1)
-    b.round(DRIVERS_EVERY_MS - 40 * SECOND)
-    assert b.shipday.asked("/carriers") == 2
+    assert (b.shipday.asked("/orders"), b.shipday.asked("/carriers")) == (3, 3)
     b.round(SECOND, forced=True)
-    assert b.shipday.asked("/carriers") == 3
+    assert (b.shipday.asked("/orders"), b.shipday.asked("/carriers")) == (4, 4)
+
+
+def test_a_driver_who_goes_on_shift_shows_with_the_next_round_and_not_a_minute_later():
+    """The owner, 2026-11-29: "It seems to take pretty long time for driver to come online on the pos app
+    after the drive clicks go online on the shipday driver app." The drivers were asked for once a minute
+    while the deliveries were asked for every 20 seconds."""
+    b = Bench()
+    b.shipday.carriers = [carrier(TOM, on_shift=False), carrier(WEI)]
+    b.board.watched()  # the Deliveries screen is open
+    b.round()
+    assert {d["name"]: d["on_shift"] for d in b.board.said()["drivers"]} == {"Tom Reyes": False, "Wei Zhang": True}
+    told = b.told
+    b.shipday.carriers = [carrier(TOM), carrier(WEI, on_shift=False)]  # Tom taps Go online, Wei goes home
+    b.round(int(b.board.pause() * SECOND))
+    assert b.now - at(18) == 20 * SECOND
+    assert {d["name"]: d["on_shift"] for d in b.board.said()["drivers"]} == {"Tom Reyes": True, "Wei Zhang": False}
+    assert b.told == told + 1, "and the screens are told, so they read it at once"
 
 
 def test_a_driver_an_order_names_only_by_id_is_named_from_the_list_of_drivers():
