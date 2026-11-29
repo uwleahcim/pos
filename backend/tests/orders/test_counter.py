@@ -217,6 +217,30 @@ def test_a_big_order_rule_is_kept_with_the_quotes_and_an_older_app_does_not_wipe
         clean_quotes({"big_orders": {"dishes": "many"}})
 
 
+def test_the_time_buttons_of_a_to_go_order_are_kept_with_the_quotes_and_an_older_app_does_not_wipe_them():
+    c = client()
+    # the restaurant's own to start: 15 minutes, 30 minutes, an hour
+    assert c.get("/settings/quotes").json()["presets"] == [15, 30, 60]
+    auth = manager(c)
+    body = {"minutes": {"phone": 25}, "pay_at_pickup": ["phone"], "presets": [45, 20, 20, 90]}
+    # each once, the soonest first
+    assert c.put("/settings/quotes", json=body, headers=auth).json()["presets"] == [20, 45, 90]
+    assert c.get("/settings/quotes").json()["presets"] == [20, 45, 90]
+    # an app from before the buttons sends the minutes alone: the buttons stay
+    older = {"minutes": {"phone": 30}, "pay_at_pickup": ["phone"]}
+    saved = c.put("/settings/quotes", json=older, headers=auth).json()
+    assert (saved["minutes"]["phone"], saved["presets"]) == (30, [20, 45, 90])
+    # none at all: ASAP and Later alone
+    assert c.put("/settings/quotes", json={**older, "presets": []}, headers=auth).json()["presets"] == []
+    for bad in ([0], [-5], [15, 30, 45, 60, 90], [24 * 60 + 1]):
+        assert c.put("/settings/quotes", json={**older, "presets": bad}, headers=auth).status_code == 422, bad
+    assert c.get("/settings/quotes").json()["presets"] == []
+    with pytest.raises(ValueError):
+        clean_quotes({"presets": "soon"})
+    # a set stored before the buttons has the standard ones
+    assert SettingStore().put("quotes", {"minutes": {"phone": 30}})["presets"] == [15, 30, 60]
+
+
 def test_the_time_settled_as_an_order_is_first_sent_is_its_quote_not_a_delay():
     messenger = LogMessenger()
     c = client(messenger=messenger)

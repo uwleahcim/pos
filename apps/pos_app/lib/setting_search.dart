@@ -234,6 +234,12 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
     also: 'large many dishes extra minutes later',
   ),
   const SettingEntry(
+    'quote-times',
+    'Time buttons',
+    spot: Spot.words('Time buttons'),
+    also: 'asap later presets 15 30 minutes 1 hour ready time pickup time for later when',
+  ),
+  const SettingEntry(
     'to-go-question',
     'To-go question',
     about: 'What a to-go order is asked before it is sent',

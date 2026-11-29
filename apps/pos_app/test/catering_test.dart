@@ -399,8 +399,14 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('takeout-phone')), '781 555 0101');
       expect(find.byKey(const ValueKey('event-fields')), findsNothing);
       await tapKey(tester, 'channel:catering');
-      // it always names its time: the switch has nothing to ask, and the quote is the ticket's lead
-      expect(find.byKey(const ValueKey('takeout-later')), findsNothing);
+      // it always names its time: ASAP and the time buttons have nothing to ask (one button says its day and
+      // time), and the quote is the ticket's lead
+      expect(find.byKey(const ValueKey('when:asap')), findsNothing);
+      expect(find.byKey(const ValueKey('when:later')), findsNothing);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('when:catering')), matching: find.text('Pick its day and time')),
+        findsOneWidget,
+      );
       expect(said(tester, 'takeout-quote'), 'The kitchen gets its ticket 60 min before its time.');
       expect(find.text('Pick the time it is for.'), findsOneWidget);
       expect(missing(tester), isNotNull);
@@ -458,7 +464,7 @@ void main() {
       await openDetails(tester);
       await tester.enterText(find.byKey(const ValueKey('takeout-name')), 'Linda');
       await tapKey(tester, 'channel:phone');
-      await tapKey(tester, 'takeout-later');
+      await tapKey(tester, 'when:later');
       expect(find.byKey(const ValueKey('event-fields')), findsNothing);
       await pickDay(tester, eventAt);
       await pickTime(tester, '12', '00', 'PM');
@@ -640,12 +646,12 @@ void main() {
     ) async {
       final t = await pumpOrder(tester, chen(channel: 'phone'));
       expect(find.text('For $eventDay 12:00'), findsOneWidget); // no event on a phone order
+      // its day and time come up on the line, under its buttons: the rest of the details stays shut
       await tapKey(tester, 'when-strip');
-      expect(detailsOpen(tester), isTrue);
+      expect(detailsOpen(tester), isFalse);
       expect(find.byKey(const ValueKey('event-fields')), findsNothing);
       await tapKey(tester, 'day:tomorrow');
       await pickTime(tester, '1', '15', 'PM');
-      await closeDetails(tester);
       final data = written(t.hub.opsFor('c1'));
       expect(data.keys.toSet(), {'promised_at', 'by', 'by_id'});
       final promised = DateTime.fromMillisecondsSinceEpoch(data['promised_at'] as int);

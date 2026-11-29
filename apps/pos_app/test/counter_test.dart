@@ -633,9 +633,9 @@ void main() {
     await tester.pumpAndSettle();
     await openDetails(tester);
     await tester.enterText(find.byKey(const ValueKey('takeout-name')), 'Linda');
-    await tester.tap(find.byKey(const ValueKey('takeout-later')));
+    await tester.tap(find.byKey(const ValueKey('when:later')));
     await tester.pumpAndSettle();
-    expect(find.text('Prints ahead of its time by the quote'), findsOneWidget);
+    expect(find.text('The ticket prints 15 min before its time'), findsOneWidget);
     expect(find.text('Pick the time it is for.'), findsOneWidget);
     expect(missing(tester), isNotNull);
 
