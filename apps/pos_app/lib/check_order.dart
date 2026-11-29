@@ -15,14 +15,20 @@ sealed class CheckRow {
 }
 
 class CourseRow extends CheckRow {
-  const CourseRow({required this.id, required this.name, required this.state, this.sentMs});
+  const CourseRow({required this.id, required this.name, required this.state, this.sentMs, this.bag});
 
   @override
-  String get rowId => 'course:$id';
+  String get rowId => bag == null ? 'course:$id' : 'bag:$bag';
 
-  /// The course id; empty for lines with no course (or the one group while coursing is off).
+  /// The course id; empty for lines with no course (or the one group while coursing is off). On a to-go
+  /// order that leaves in bags (bags.dart) the headers are its bags, and this is the bag's number in
+  /// words, empty for the dishes in no bag.
   final String id;
   final String name;
+
+  /// The bag this header is for, on a to-go order that leaves in bags: its number, 0 for the dishes in no
+  /// bag. Null for a course's header.
+  final int? bag;
 
   /// held, fired, "N to fire", or empty when nothing is under it.
   final String state;
@@ -74,7 +80,7 @@ List<CheckRow> checkRows(Order order, Coursing coursing) {
         if ((l.course ?? '') == id) l,
     ];
     final name = id.isEmpty ? (coursing.enabled ? 'No course' : 'Items') : coursing.nameOf(id);
-    final state = _stateOf(lines);
+    final state = courseState(lines);
     final sent = sentOf(lines);
     rows.add(CourseRow(id: id, name: name, state: state, sentMs: sent));
     rows.addAll([
@@ -90,7 +96,8 @@ int _byRank(Line a, Line b) {
   return byRank != 0 ? byRank : a.lineId.compareTo(b.lineId);
 }
 
-String _stateOf(List<Line> lines) {
+/// What a header says of the dishes under it: held, fired, "N to fire", or nothing with none under it.
+String courseState(List<Line> lines) {
   if (lines.isEmpty) return '';
   final active = lines.where((l) => l.isActive);
   final waiting = active.where((l) => !l.fired).length;
@@ -139,7 +146,8 @@ String sentWords(int sentMs, {int? nowMs}) {
 class Drop {
   const Drop({required this.course, required this.at, required this.lines, required this.ranks});
 
-  /// The course they land in; null for none.
+  /// The course they land in; null for none. On a check listed by bag (bags.dart) it is the bag they land
+  /// in, its number in words, and null is no bag.
   final String? course;
 
   /// The row the first of them takes, counted among the rows that stay.

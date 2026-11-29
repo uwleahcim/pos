@@ -7,7 +7,12 @@ over, or drives it, counts the bags against the label and leaves none behind.
 
 A label says no more of the customer than the name: not the phone number, not the address and not the
 money. The shelf is where other customers stand, and those are on the bill and the ticket that go with the
-bag. It lists no dish either: what is in which bag is the packer's business, and nobody tells the hub.
+bag. It lists no dish either: the ticket and the pack sheet do.
+
+An order whose dishes were put in bags (`pos.orders.bags`) can have a label for each of those bags: asked
+for as many labels as it has bags, each says what its bag is called ("BAG 2 OF 3", then "OFFICE"), so the
+bag for the office is told from the one for home. Asked for any other number, the labels are numbered and
+no more: a bag of the order that took two bags to pack has no one label.
 
 `BagLabels` is data, like a `Ticket` or a `PackSheet`: the print service makes one from an order and how
 many bags somebody counted (`PrintService.bag_labels`), and `render_labels` turns it into the bytes for a
@@ -35,6 +40,9 @@ class BagLabels:
     customer: str = ""  # the name on the order, as its ticket heads it
     delivery: bool = False  # brought to the customer: a driver's bag, not the shelf's
     promised: datetime | None = None  # when the order is due
+    # What the bags are called, (number, name) for each that was given a name, when there is a label for each
+    # bag the order's dishes were put in; nothing otherwise.
+    names: tuple[tuple[int, str], ...] = ()
     at: datetime = field(default_factory=datetime.now)
     reprinted_from: str | None = None  # the printer this was for, on the copy a fallback printer gets
 
@@ -47,6 +55,7 @@ def render_labels(labels: BagLabels, *, dots: int = 576, font: str | None = None
     nowhere else (`pos.printing.star`), so labels drawn as one page would come out as one long strip."""
     number = f"#{labels.order_no}" if labels.order_no is not None else ""
     whose = f"{number}  {labels.customer}".strip().upper()
+    names = dict(labels.names)
 
     def label(bag: int) -> bytes:
         b = builder(dialect, dots=dots, font=font)
@@ -56,6 +65,9 @@ def render_labels(labels: BagLabels, *, dots: int = 576, font: str | None = None
             b.line(whose, big=True, bold=True)
         # what tells one label from the next, so the one thing on it that is white on black
         b.line(f"BAG {bag} OF {labels.bags}", big=True, bold=True, center=True, invert=True)
+        if names.get(bag):
+            # what this bag is called, as big as the name the order is called by: where it goes
+            b.line(names[bag].upper(), big=True, bold=True, center=True)
         if labels.delivery:
             b.line("DELIVERY", big=True, bold=True)
         if labels.promised is not None:

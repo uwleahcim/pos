@@ -90,6 +90,7 @@ from ..online.wayin import WayIn, wayin_from_env
 from ..orders.adjustments import APPROVAL_TTL, PricingRules, load_rules
 from ..orders.ahead import orders_ahead
 from ..orders.bag import bag_ops
+from ..orders.bags import names_ops
 from ..orders.callers import last_order, phone_digits
 from ..orders.check import POINTS, charge_snapshot, check_for
 from ..orders.counts import count_ops
@@ -651,6 +652,11 @@ class PrintersIn(BaseModel):
 
     printers: list[PrinterIn] = Field(default_factory=list)
     takeout_station: str | None = "takeout"
+    bag_stations: list[str] | None = Field(
+        None,
+        description="the stations that print a ticket for each bag of a to-go order, besides the takeout "
+        "station (docs/bags.md). Left out: as saved",
+    )
 
 
 class CustomerNoteIn(BaseModel):
@@ -1300,6 +1306,8 @@ def create_app(
         code: app.state.menu.defs.localizer.text(st.names, "en") for code, st in app.state.menu.defs.stations.items()
     }
     app.state.printing.takeout_station = lambda: app.state.settings.get("printers")["takeout_station"]
+    # A station that packs several dishes together (a sushi bar) prints a ticket for each bag too.
+    app.state.printing.bag_stations = lambda: frozenset(app.state.settings.get("printers")["bag_stations"])
     # An allergy told at the table prints by the allergen's name as the menu has it.
     app.state.printing.allergen_names = lambda: {
         code: app.state.menu.defs.localizer.text(a.names, "en") for code, a in app.state.menu.defs.allergens.items()
@@ -1400,6 +1408,9 @@ def create_app(
         fresh, refused_exemptions = exempt_ops(app.state.tokens, store, fresh, may)
         # what goes in the bag with a to-go order: the answer is tidied, or left out when it cannot be read
         fresh, refused_bags = bag_ops(fresh)
+        # what the bags of a to-go order are called: tidied the same way
+        fresh, refused_names = names_ops(fresh)
+        refused_bags += refused_names
         # what a delivery costs: a screen names the band, the hub fills in what that band costs here now
         fresh, refused_fees = fee_ops(lambda: app.state.settings.get("delivery_fee"), fresh)
         refused += refused_exemptions + refused_bags + refused_fees
@@ -1610,8 +1621,10 @@ def create_app(
         if state is None:
             raise HTTPException(404, "no such order")
         # `moves`: this hub can pass a dish from one check to another (pos.orders.moves), so a screen may offer it;
-        # `exempts`: it can mark a check tax exempt (pos.orders.exempt)
-        return polled({**check_for(state, app.state.taxes, app.state.pricing), "moves": True, "exempts": True})
+        # `exempts`: it can mark a check tax exempt (pos.orders.exempt); `bags`: it knows the bags of a to-go
+        # order (pos.orders.bags), so a screen may put dishes in them
+        said = {"moves": True, "exempts": True, "bags": True}
+        return polled({**check_for(state, app.state.taxes, app.state.pricing), **said})
 
     @app.post("/orders/{order_id}/bill", status_code=202)
     def print_bill(order_id: str, body: PrintBillIn | None = None) -> dict[str, Any]:
@@ -1967,6 +1980,8 @@ def create_app(
         `tickets` says whether a printer with several stations prints a send on `one` ticket or on one for
         `each` station, and `groups` the stations that share a ticket all the same; both are always there, so
         a screen knows this hub prints either way (a printer saved before it could reads `one`).
+        `bag_stations` is the stations that print a ticket for each bag of a to-go order rung into bags, as
+        the takeout station does (docs/bags.md); always there too, empty until a manager ticks one.
         `source` says where they come from: the setting, or `env` (POS_PRINTERS on a hub whose setting is
         still empty, shown so a save keeps them)."""
         settings: SettingStore = app.state.settings
@@ -1978,6 +1993,7 @@ def create_app(
         return {
             "printers": [p.as_setting() for p in seeded],
             "takeout_station": setting["takeout_station"],
+            "bag_stations": setting["bag_stations"],
             "source": "env" if seeded else "none",
         }
 
@@ -1986,10 +2002,13 @@ def create_app(
         """A manager sets the printers for the location. A printer sent without an id is new and gets one;
         the rest keep theirs, since fallbacks name them. The next ticket prints by the new list. A printer sent
         without `tickets` or `groups` (an app not rebuilt since printers could print a ticket a station) keeps
-        what is saved for it, so a save from an old screen does not put the tickets back together."""
+        what is saved for it, so a save from an old screen does not put the tickets back together. The same
+        for `bag_stations`: a call without it keeps the stations that print a ticket for each bag."""
         manager_from(app.state.tokens, authorization)
         settings: SettingStore = app.state.settings
         asked = body.model_dump()
+        if asked["bag_stations"] is None:
+            asked["bag_stations"] = settings.get("printers")["bag_stations"]
         saved = {p.get("id"): p for p in settings.get("printers")["printers"]}
         for printer in asked["printers"]:
             was = saved.get(printer["id"]) or {}

@@ -77,6 +77,7 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops) {
             qty: data['qty'] as int?,
             note: data['note'] as String?,
             seat: data['seat'] as int?,
+            clearSeat: data.containsKey('seat') && data['seat'] == null,
             course: data['course'] as String?,
             clearCourse: data.containsKey('course') && data['course'] == null,
             rank: (data['rank'] as num?)?.toDouble(),
@@ -276,6 +277,7 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
     moves: check?.moves ?? false,
     exempt: check?.exempt,
     exempts: check?.exempts ?? false,
+    bags: check?.bags ?? false,
   );
 }
 

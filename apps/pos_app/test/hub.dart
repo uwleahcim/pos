@@ -6362,6 +6362,12 @@ class Hub {
         case 'set_field' when data.containsKey('bag'):
           // what goes in the bag of a to-go order, answered
           (order['fields'] as Map)['bag'] = data['bag'];
+        case 'set_field' when data.containsKey('bag_names'):
+          // what the bags of a to-go order are called (docs/bags.md); none takes the field's names off
+          order['fields'] = <String, dynamic>{
+            ...(order['fields'] as Map).cast<String, dynamic>(),
+            'bag_names': data['bag_names'],
+          };
         case 'set_field' when data.containsKey('delivery_fee'):
           // what a delivery costs, picked: the hub fills in the band's price
           order['fields'] = <String, dynamic>{

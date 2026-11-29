@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from pos.orders.adjustments import default_rules
 from pos.orders.check import check_for
 from pos.printing.bill import Bill, bill_for, render_bill
+from pos.printing.service import describe
 from pos.sync.oplog import replay
 from pos.tax import massachusetts
 
@@ -46,6 +47,32 @@ def three_seats(*more, **fields):
     ]
     state = replay(ops, "o1")
     return check_for(state, massachusetts(), default_rules()), state.fields
+
+
+def test_a_to_go_orders_check_is_called_by_its_bag():
+    """A to-go order paid a check a bag (docs/bags.md): a dish's seat is its bag there, so the split "by
+    seat" gives a check for each bag, and its bill says which bag and what the bag is called."""
+    ops = [
+        make_op("create", at=0, order_type="takeout", order_no=14, customer_name="Linda", channel="phone"),
+        make_op("add_line", at=1, line_id="L1", item="Tea", qty=1, seat=1, priced=TEA),
+        make_op("add_line", at=2, line_id="L2", item="Duck", qty=1, seat=2, priced=DUCK),
+        make_op("set_field", at=3, bag_names={"2": "Office"}),
+        make_op("set_field", at=9, split=SEAT),
+    ]
+    state = replay(ops, "o1")
+    check = check_for(state, massachusetts(), default_rules())
+    office = paper(bill_for(check, state.fields, at=AT, number=2))
+    assert row("Order #14  Bag 2 (Office)", "7:42 PM") in office
+    assert "One of 2 checks, one for each bag" in office
+    assert row("1  Duck", "20.00") in office and not any("Tea" in line for line in office)
+    # a bag nobody named is its number
+    assert row("Order #14  Bag 1", "7:42 PM") in paper(bill_for(check, state.fields, at=AT, number=1))
+    # and the whole order's bill is the order's, as before
+    whole = paper(bill_for(check, state.fields, at=AT))
+    assert row("Order #14  Linda", "7:42 PM") in whole and not any("for each bag" in line for line in whole)
+    # the print log calls each bill by its bag too, without brackets inside brackets
+    assert describe(bill_for(check, state.fields, at=AT, number=2))["title"] == "Order #14, Bag 2 (Office)"
+    assert describe(bill_for(check, state.fields, at=AT, number=1))["title"] == "Order #14 (Bag 1)"
 
 
 def test_a_checks_bill_lists_its_own_dishes_and_its_part_of_a_shared_one():

@@ -127,6 +127,19 @@ the food, as answered before the order was sent: `ALSO IN THE BAG`, then a large
 slip headed BAG with the answer as it stands; an order still waiting for its time is not on paper, so its
 ticket says the latest answer and no slip prints. See `to-go-question.md`.
 
+**Which dish goes in which bag.** A to-go order rung into bags (`bags.md`) prints this copy as **a ticket
+for each bag**: each headed with its bag's bar, `BAG 1  MOM`, with that bag's dishes alone and "Ticket 2 of
+3, one for each bag" under the bar, and the dishes in no bag last on one headed `ANY BAG`. Every one of
+them says the order's number and name, the allergies and what goes in the bag. The money is the order's,
+with "for the whole order" under a sum that is owed, or the bag's own check ("for this bag's check") when
+the order is paid a check a bag. Dishes of one bag alone print one ticket. A cook's ticket only marks the
+bag after the dish, `[BAG 2]`, unless its station is one the location ticked under **A ticket for each
+bag** (a sushi bar that fills its own trays): that station's dishes print by bag as well, a ticket a bag,
+with no money on them (`bags.md`, "Stations that pack by bag"). Bags changed after the order was sent print
+the takeout station one slip headed `*** BAGS CHANGED ***` with the order by bag as it stands, once the
+bags have stood still for 15 seconds, and such a station one for its own dishes when one of them changed.
+The other cooks hear nothing and no dish is marked changed.
+
 ### Orders sent ahead
 
 An order for later (tonight at seven, Saturday's catering) is sent when it is taken and cooked when its
@@ -223,6 +236,12 @@ ticket lists what is picked in the group; tap it off and the dish prints there w
 - **Test print**: the demo ticket, with the stations' names on it. A printer set to one per station prints
   it once for each ticket it would print, headed as they will be, so the paper shows what was set.
 
+Under the printers, the **To-go orders** card: **Print whole at**, the station a to-go order prints whole
+at for the bag (the takeout station), and **A ticket for each bag**, a chip for each other station. A
+station ticked there packs several dishes together itself (a sushi bar's tray), so its tickets of an order
+rung into bags print by bag, a ticket a bag, as the takeout station's do (`bags.md`, "Stations that pack
+by bag"). None is ticked to start with.
+
 What separate tickets change, and what they do not:
 
 - Each ticket is a job of its own: it is numbered and names the others ("Ticket 2 of 3", "Also at"), and
@@ -231,7 +250,8 @@ What separate tickets change, and what they do not:
 - A dish that prints at two of the printer's stations (cooked at the wok and sent to the takeout counter
   by a **Take out** choice) is on both tickets; on one ticket for all it is said once.
 - The takeout station's ticket of a to-go order is still the whole order, for the bag; the printer's other
-  stations get tickets with their own dishes.
+  stations get tickets with their own dishes. An order rung into several bags gets that copy as a ticket
+  for each bag (`bags.md`).
 - The **first** printer stands in for every station with no printer. Set to one per station, it prints
   each of those on a ticket of its own too, headed with that station's name.
 - Bills, the day's report, pack sheets, prep lists and bag labels are not kitchen tickets and print as
@@ -415,6 +435,9 @@ or bar from the stations its printer prints for now, which is as near as an old 
   `each`. A group keeps the stations still on the printer and is dropped under two; a station in two
   groups is refused. Both are always in what is read, so a screen knows the hub prints either way; a
   printer sent without them (an app not rebuilt yet) keeps what is saved for it.
+  `bag_stations`, beside `takeout_station`, is the list of station codes that print a ticket for each bag
+  of a to-go order rung into bags, as the takeout station does (`bags.md`): each once, never the takeout
+  station, always in what is read, and kept as saved by a call that leaves it out.
   `stations` is the list of station codes the printer prints for (`station`, the first, is still sent and
   still accepted alone, for an app not yet rebuilt). `dialect` is `escpos`, `star` or `auto`; with `auto` the
   hub prints in `detected`, the language `POST /print/identify` or the scan heard, and in ESC/POS while that

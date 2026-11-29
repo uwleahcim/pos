@@ -40,7 +40,9 @@
   take its tickets when it fails, in order; `tickets`, whether one that prints for several stations puts a
   send on `one` ticket or on a ticket for `each` station, and `groups`, the stations that share a ticket all
   the same;
-  and `takeout_station`, the station a to-go order prints whole at (null for none). An empty list leaves the
+  and `takeout_station`, the station a to-go order prints whole at (null for none), and `bag_stations`, the
+  stations that print a ticket for each bag of a to-go order rung into bags, as the takeout station does
+  (`docs/bags.md`: a station that packs several dishes together, a sushi bar). An empty list leaves the
   hub on `POS_PRINTERS`.
 - `table_timers`: the timer ring around each table on the floor map (`pos/floor/plan.py`, `check_timer`):
   whether it is drawn, and for each thing a table can be waiting on (`sat`, `unsent`, `held`, `fired`) after
@@ -197,7 +199,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "desk_phones": {"links": []},
     "faces": {"enabled": False},
     "presence": {"switch": True, "away_seconds": 60},
-    "printers": {"printers": [], "takeout_station": "takeout"},
+    "printers": {"printers": [], "takeout_station": "takeout", "bag_stations": []},
     # Minutes. Seated with no order, or dishes not sent: five to notice, ten is a guest left waiting. A held
     # course: the one before it has had a quarter of an hour. Everything sent: a nudge to look in on the
     # table, never overdue, since the hub does not hear when food reaches it.
@@ -1123,8 +1125,10 @@ def station_groups(raw: Any, stations: list[str]) -> list[list[str]]:
 def clean_printers(data: Mapping[str, Any]) -> dict[str, Any]:
     """The printers as the app may set them, checked: `printers`, a list of `{id, stations, address, dialect,
     detected, fallbacks}` in the order they stand (the first takes whatever has no printer of its own), and
-    `takeout_station`. A printer prints for one station or several (`stations`; `station` alone, as an older
-    app sends it, is a list of one, and what comes back carries both, `station` being the first). Its
+    `takeout_station`, and `bag_stations` (station codes, each once, the takeout station never among them:
+    it prints a ticket for each bag anyway). A printer prints for one station or several (`stations`;
+    `station` alone, as an older app sends it, is a list of one, and what comes back carries both, `station`
+    being the first). Its
     `dialect` is `escpos`, `star` or `auto`: with `auto` the tickets go out in the language the printer was
     found to speak, `detected` (what `POST /print/identify` said of it; ESC/POS until it has been told). A
     printer sent without an id (new on the screen) gets one; ids never change after that, since the other
@@ -1224,7 +1228,11 @@ def clean_printers(data: Mapping[str, Any]) -> dict[str, Any]:
         takeout = None
     elif not isinstance(takeout, str) or not STATION.match(takeout):
         raise ValueError(f"the takeout station is a station code, not {takeout!r}")
-    return {"printers": printers, "takeout_station": takeout}
+    asked = data.get("bag_stations") or []
+    if not isinstance(asked, list) or not all(isinstance(code, str) and STATION.match(code) for code in asked):
+        raise ValueError("the stations that print a ticket for each bag are a list of station codes")
+    bag_stations = [code for code in dict.fromkeys(asked) if code != takeout]
+    return {"printers": printers, "takeout_station": takeout, "bag_stations": bag_stations}
 
 
 def _new_course_id(name: str, taken: set[str]) -> str:

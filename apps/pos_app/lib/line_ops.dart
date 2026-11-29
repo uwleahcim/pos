@@ -85,6 +85,24 @@ LineChange moveChange(Line line, {required String? course, required double rank}
   ]);
 }
 
+/// The operations that put a to-go order's `line` in `bag` (null: in none) at `rank`, after a drag on a
+/// check listed by bag (bags.dart). Within its bag a line just takes its place. Sent to the kitchen or not:
+/// nothing is voided or sent again, the cooks make the dish the same, and the hub tells the takeout station
+/// which bag it goes in now.
+LineChange bagChange(Line line, {required int? bag, required double rank}) {
+  if (!line.isActive) return const LineChange([]);
+  final id = line.lineId;
+  if (line.seat == bag) {
+    if (rank == line.rank) return const LineChange([]);
+    return LineChange([
+      ('set_line', {'line_id': id, 'rank': rank}),
+    ]);
+  }
+  return LineChange([
+    ('set_line', {'line_id': id, 'seat': bag, 'rank': rank}),
+  ]);
+}
+
 /// A new line of `qty` of the dish; [replaces] when it takes the line's place rather than adding to it.
 Map<String, dynamic> _copyOf(Line line, String id, int qty, {required String? course, bool replaces = false}) => {
   'line_id': id,

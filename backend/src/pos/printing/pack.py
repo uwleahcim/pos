@@ -11,6 +11,9 @@ A `PackSheet` is data, like a `Ticket` or a `Bill`: the print service makes one 
 always says the order as the log has it when it prints: a dish added since the tickets went out is on it,
 one taken off is not. The dishes nobody sent to the kitchen stand apart under a black bar, since no ticket
 of them exists and nobody is cooking them.
+
+An order that leaves in several bags (`pos.orders.bags`) lists its dishes under a bar for each bag, with what
+the bag is called: the sheet is what the bags are packed and counted by.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from ..orders.bags import bag_title, by_bag
 from .escpos import Builder
 from .ticket import TEST_WORDS, Money, TicketLine, builder
 
@@ -47,14 +51,17 @@ class PackSheet:
     reprinted_from: str | None = None  # the printer this was for, on the copy a fallback printer gets
     store: str = ""  # which of the restaurant's websites the order came from, where it has several
     test: bool = False  # it came from the account the restaurant tests with: nobody's food
+    # The order leaves in bags somebody put dishes in: what they are called, (number, name) for each that was
+    # given a name; empty when none was, None for an order in no bags. A dish's `seat` is then its bag.
+    bags: tuple[tuple[int, str], ...] | None = None
 
 
 def _many(count: int, one: str, many: str | None = None) -> str:
     return f"{count} {one if count == 1 else many or one + 's'}"
 
 
-def _dish(b: Builder, line: TicketLine) -> None:
-    seat = f" [s{line.seat}]" if line.seat else ""
+def _dish(b: Builder, line: TicketLine, *, under_bar: bool = False) -> None:
+    seat = f" [s{line.seat}]" if line.seat and not under_bar else ""
     b.line(f"[ ] {line.qty} x {line.label}{seat}", big=True)
     if line.header:
         b.line(f"        with {line.header}")
@@ -65,6 +72,20 @@ def _dish(b: Builder, line: TicketLine) -> None:
         b.line(f"        ** {line.note} **", bold=True)
     if line.allergy:
         b.line(f"        ** ALLERGY: {line.allergy} **", bold=True)
+
+
+def _dishes(b: Builder, sheet: PackSheet, lines: tuple[TicketLine, ...]) -> None:
+    """The dishes with a box each: as they come, or for an order in bags under a bar for each bag ("BAG 2
+    OFFICE"), the ones in no bag last under "ANY BAG"."""
+    if sheet.bags is None:
+        for line in lines:
+            _dish(b, line)
+        return
+    names = dict(sheet.bags)
+    for bag, group in by_bag(lines, lambda line: line.seat or None):
+        b.line(bag_title(bag, names), big=True, bold=True, center=True, invert=True)
+        for line in group:
+            _dish(b, line, under_bar=True)
 
 
 def render_pack(sheet: PackSheet, *, dots: int = 576, font: str | None = None, dialect: str = "escpos") -> bytes:
@@ -110,18 +131,18 @@ def render_pack(sheet: PackSheet, *, dots: int = 576, font: str | None = None, d
         for told in sheet.allergies:
             b.line(told, bold=True)
         b.rule()
-    for line in sheet.lines:
-        _dish(b, line)
+    _dishes(b, sheet, sheet.lines)
     if sheet.unsent:
         # No ticket of these is in the kitchen: whoever packs must not wait for them, and somebody must send
         # them or take them off.
         if sheet.lines:
             b.rule()
         b.line("NOT SENT TO THE KITCHEN", bold=True, center=True, invert=True)
-        for line in sheet.unsent:
-            _dish(b, line)
+        _dishes(b, sheet, sheet.unsent)
     b.rule()
-    b.line(f"{_many(sheet.count, 'dish', 'dishes')} to pack", bold=True)
+    bags = {line.seat for line in (*sheet.lines, *sheet.unsent) if line.seat} if sheet.bags is not None else set()
+    into = f" in {_many(len(bags), 'bag')}" if bags else ""
+    b.line(f"{_many(sheet.count, 'dish', 'dishes')} to pack{into}", bold=True)
     if sheet.bag is not None:
         b.line("ALSO IN THE BAG", bold=True)
         for words in sheet.bag or ("NOTHING",):
