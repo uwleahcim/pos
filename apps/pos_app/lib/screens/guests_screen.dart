@@ -8,6 +8,7 @@ import '../sales_report.dart' show Change;
 import 'check_history_screen.dart';
 import 'guest_edit_dialog.dart';
 import 'guest_tag_mark.dart';
+import 'points_by_hand_dialog.dart';
 import 'span_report.dart';
 import 'theme.dart';
 import 'who_paid.dart';
@@ -26,14 +27,19 @@ import 'who_paid.dart';
 /// (`who_paid.dart`). The list says how many such checks wait, and a visit at such a table opens its check's
 /// guests. Where the owner set a rate (docs/points.md), the list says each guest's points too: beside the
 /// guest, as an order to put the list in, and under an open guest with what each visit earned. Until a
-/// rate is set there is no word about points anywhere on it.
+/// rate is set there is no word about points anywhere on it. Where there are points, a manager gives an
+/// open guest points or takes some away, with a reason and their PIN (`points_by_hand_dialog.dart`): the
+/// changes stand under the guest, and the head of the list opens all of them.
 class GuestsScreen extends StatefulWidget {
-  const GuestsScreen({super.key, required this.api, required this.token});
+  const GuestsScreen({super.key, required this.api, required this.token, this.device = ''});
 
   final PosApi api;
 
   /// The manager's session (`POST /admin/session`): every call here carries it.
   final String token;
+
+  /// This terminal, for the one call that takes a PIN and no session: points given or taken by hand.
+  final String device;
 
   @override
   State<GuestsScreen> createState() => _GuestsScreenState();
@@ -197,6 +203,44 @@ class _GuestsScreenState extends State<GuestsScreen> {
   Future<void> _whoPaid(GuestVisit visit) async {
     final said = await showWhoPaid(context, api: widget.api, token: widget.token, orderId: visit.orderId);
     if (said && mounted) _load();
+  }
+
+  /// A manager gives [guest] points or takes some away, with a reason and their PIN. The hub answers with
+  /// the guest as they are now; the list is read again, since its sums moved with them.
+  Future<void> _byHand(Guest guest, HandRules rules) async {
+    final now = await showDialog<GuestDetail>(
+      context: context,
+      builder: (_) => PointsByHandDialog(api: widget.api, device: widget.device, guest: guest, rules: rules),
+    );
+    if (now == null || !mounted) return;
+    final has = now.guest.points;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          key: const ValueKey('guest-points-changed'),
+          content: Text('${guest.called} has ${has > 0 ? pointsWords(has) : 'no points'} now.'),
+        ),
+      );
+    await _load();
+  }
+
+  /// Every change by hand of the year, to read.
+  Future<void> _openByHand() async {
+    final report = _report;
+    if (report == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PointsByHandScreen(
+          api: widget.api,
+          token: widget.token,
+          names: {
+            for (final guest in report.everyone)
+              if (guest.name.isNotEmpty) guest.phone: guest.name,
+          },
+        ),
+      ),
+    );
   }
 
   /// Another list or order: it starts again from its top.
@@ -379,6 +423,21 @@ class _GuestsScreenState extends State<GuestsScreen> {
             strong: true,
             underWide: true,
           ),
+        // what the managers gave and took by hand in the year: a tap reads every change
+        if (report.handRules != null && (report.byHand?.changes ?? 0) > 0)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey('guests-by-hand'),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              icon: const Icon(Icons.edit_note, size: 18),
+              label: Text('By hand: ${report.byHand!.words}'),
+              onPressed: _openByHand,
+            ),
+          ),
         if (report.saysPaid && report.waiting > 0)
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -549,8 +608,14 @@ class _GuestsScreenState extends State<GuestsScreen> {
                   : 'No order from this number yet. They are in the list for the tags they carry.',
               key: ValueKey('guest-since:${listed.phone}'),
               style: small,
-            )
-          else ...[
+            ),
+          // a guest with no visit has no points but the ones a manager gave them
+          if (!guest.ordered && report.handRules != null) ...[
+            if (guest.points > 0)
+              Text(_pointsOf(guest, detail), key: ValueKey('guest-points:${listed.phone}'), style: small),
+            ..._handed(context, listed, guest, detail, report),
+          ],
+          if (guest.ordered) ...[
             Text(
               ['A guest since $since', '${_count(guest.ordersEver, 'order', 'orders')} in all'].join(' · '),
               key: ValueKey('guest-since:${listed.phone}'),
@@ -567,6 +632,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
             ),
             if (report.hasPoints)
               Text(_pointsOf(guest, detail), key: ValueKey('guest-points:${listed.phone}'), style: small),
+            ..._handed(context, listed, guest, detail, report),
             if (guest.favourites.isNotEmpty) ...[
               label('Favourite dishes'),
               for (final dish in guest.favourites)
@@ -638,6 +704,43 @@ class _GuestsScreenState extends State<GuestsScreen> {
         ],
       ),
     );
+  }
+
+  /// Under an open guest's points: the button a manager gives or takes points with, and what managers gave
+  /// and took by hand in the year, the newest first. Nothing where the hub takes no change by hand.
+  List<Widget> _handed(BuildContext context, Guest listed, Guest guest, GuestDetail? detail, GuestsReport report) {
+    final rules = report.handRules;
+    if (rules == null) return const [];
+    return [
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: ValueKey('guest-by-hand:${listed.phone}'),
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+          ),
+          icon: const Icon(Icons.exposure, size: 18),
+          label: const Text('Give or take points'),
+          onPressed: () => _byHand(guest, rules),
+        ),
+      ),
+      for (final change in detail?.pointsChanges ?? const <HandChange>[])
+        ReportLine(
+          key: ValueKey('guest-hand:${listed.phone}:${change.id}'),
+          change.reason,
+          signedPoints(change.points),
+          under: [
+            '${change.given ? 'Given' : 'Taken'} by ${change.by.isEmpty ? 'a manager' : change.by}',
+            _dayWords(DateTime.fromMillisecondsSinceEpoch(change.atMs)),
+            if (change.gone)
+              'they count no more'
+            else if (change.until != null)
+              'they count until ${_dayWords(change.until!)}',
+          ].join(' · '),
+          underWide: true,
+        ),
+    ];
   }
 
   /// What an open guest's line says of their points: how many, and of those the ones that stop counting

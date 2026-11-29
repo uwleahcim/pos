@@ -105,6 +105,7 @@ from ..orders.typed import typed_rows
 from ..orders.voids import void_ops, void_rows
 from ..phones.deskphones import AmiWatcher, AnsweredCalls, watcher_from_env
 from ..phones.recordings import Recordings, default_recording_store, pbx_from_env
+from ..point_changes import PointChanges, default_point_changes
 from ..printing import discover
 from ..printing.bill import SAMPLE, bill_for
 from ..printing.held import default_held
@@ -1005,6 +1006,7 @@ def create_app(
     customers: CustomerNotes | None = None,
     guest_tags: GuestTags | None = None,
     check_guests: CheckGuests | None = None,
+    point_changes: PointChanges | None = None,
     clock: TimeClock | None = None,
     notes: ShiftNotes | None = None,
     waste: WasteLog | None = None,
@@ -1209,6 +1211,8 @@ def create_app(
     app.state.guest_tags = guest_tags if guest_tags is not None else default_guest_tags()
     # Who sat on which check, by phone number: what the guest list counts a seated party's visit from.
     app.state.check_guests = check_guests if check_guests is not None else default_check_guests()
+    # The points a manager gave a guest or took away by hand, with why (docs/points.md, "By hand").
+    app.state.point_changes = point_changes if point_changes is not None else default_point_changes()
     # Desk phones: the links are the manager's setting, read when a phone answers; the watcher needs POS_AMI_HOST.
     app.state.answered = (
         answered

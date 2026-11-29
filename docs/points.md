@@ -16,6 +16,11 @@ Also since 29 November 2026 the bill can say the guest's points (the owner's pic
 how many the guest has, what they are worth and what the check earns. **A switch, off until you turn it
 on.** See "Points on the bill" below.
 
+And since 29 November 2026 a manager can **give a guest points or take some away by hand** (the owner's
+pick "Points given or taken by hand"): for a complaint, a visit rung on the wrong number, a mistake.
+**A manager's PIN and a reason every time, and every change is kept in a list.** See "Points given or
+taken by hand" below.
+
 ## Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points**.
@@ -247,12 +252,85 @@ bill says nothing of points.
 A bill prints whether or not the points can be read: if the hub cannot work them out, the bill comes out
 without the lines.
 
+## Points given or taken by hand
+
+A guest's soup came cold and you want to say sorry with 50 points. A visit was rung on the wrong number.
+Somebody gave points by mistake. A manager puts each of these right by hand, and the POS writes down who
+did it and why.
+
+Hub and app. It is there as soon as a rate was ever set (see "Turning it on" at the top); until then
+there are no points to give or take, and no button.
+
+### Giving or taking
+
+Orders screen › **Location** (manager PIN) › **Guests**. Open the guest, and under their points tap
+**Give or take points**.
+
+1. The box says how many points the guest has now.
+2. Pick **Give** or **Take away**, and type how many. Under the number the box says what they will have
+   after: "They will have 149 points".
+3. Type **why**, or tap one of the reasons under the box and change it if you like: "Sorry for a
+   problem", "A visit that was not counted", "Thank you" for giving; "Rung on the wrong number", "Given
+   by mistake" for taking. **A reason is needed every time**: the button stays grey without one.
+4. Tap **Manager PIN** and type a manager's PIN. The change is made, the list says what the guest has
+   now, and the change stands under them.
+
+### What a change does
+
+- **Points given** count like the points of a check closed today: they last as long as your points last
+  (a year, unless you set fewer days), from the day they were given, and they are spent the same way.
+- **Points taken** come off the guest's oldest points first, the ones that would run out soonest. **No
+  more can be taken than the guest has**: the box says so, and so does the hub if the guest spent some in
+  the meantime. Points taken are not counted as points the guest spent.
+- **One change gives or takes 10,000 points at most**, and at least 1.
+- **It moves a count of points and nothing else.** No check, no bill, no sale and no report changes. A
+  guest who was given points spends them on a check like any others, and that is a discount every
+  report shows, as before.
+- **A change is kept for good.** Nobody can change one or take one out, the owner included. A change
+  made by mistake is put right by the opposite change with its own reason, so the list says both.
+- The guest's count is right at once wherever it shows: in the guest list, beside their name at the
+  table, on the to-go form, on the bill where you turned that on, and when they spend.
+
+### The list of every change
+
+- **Under the guest** (open them in the guest list): each change of the last 12 months, the newest
+  first, with the reason, how many ("+50", "−20"), which manager and what day, and for points given the
+  last day they count ("they count until Nov 15, 2027", or "they count no more").
+- **All of them together**: once anybody's points were changed by hand, the head of the guest list says
+  so in a line, "By hand: 3 changes · 80 given · 20 taken". Tap it for **Points by hand**: every change
+  of the last 12 months, the newest first, with whose points, why, which manager, the day and the time.
+  It is there to read. Nothing on it changes anything.
+
+### Who can
+
+**A manager or the owner, with their own PIN, typed for that one change.** Having Location open is not
+enough: the PIN is asked for again each time, and the change is kept under the name of whoever typed it.
+
+- Somebody you gave the guest list to (Location › Who may do what) can **read** the changes, under a
+  guest and all together. They cannot make one: a server's or a host's PIN is refused in words.
+- A wrong PIN is typed again in the same box. After five wrong PINs in a row on one terminal the hub
+  takes none there for a minute, as at sign-in.
+- The PIN is weighed by the hub, so a change needs a hub in reach.
+
+### Good to know
+
+- **Only a guest of the guest list**: somebody with a visit in the last 12 months, or one who carries a
+  tag. To give points to a guest who has never ordered, tag them first from their reservation or their
+  line of the waitlist (`guest-list.md`); they are then in the list, and their points wait for their
+  first check. A guest whose last visit is older than 12 months and who carries no tag is not in the
+  list: tag them, or wait for their next visit.
+- If the screen hears no answer from the hub, it says so and nothing is lost: tap **Manager PIN** again
+  as the box stands and the change is made once, even if the hub had kept it the first time.
+- Turning the rate off (a rate of nothing) does not take this away: what guests earned is still theirs,
+  and still a manager's to put right.
+
 ## Where the points show
 
 - **In the guest list** (Location › Guests): what all the guests have between them, with the rule in a
   line under it; each guest's points on their row; **Points** as an order to put the list in, the guest
   with the most first. Under an open guest: how many they have, which of them stop counting first and on
-  what day, and beside each visit what it earned or why it earned nothing ("no points until the check is
+  what day, what a manager gave or took by hand, and beside each visit what it earned or why it earned
+  nothing ("no points until the check is
   closed", "its points ran out", "this kind of order earns no points", "catering earns no points",
   "nothing on it earns points", "no points were given that day").
 - **At the table**: on the check of a table, beside the name of each seated party that left a number:
@@ -271,10 +349,10 @@ on a kitchen ticket and are sent nowhere.
 
 ## Good to know
 
-- **Nothing is kept for points.** The hub reads each guest's points off their checks every time, the way
-  the guest list reads what they spent. So a void, a reopened check, a check merged into another and a
-  word about who paid are all in the count the moment they happen, and there is nothing to put right by
-  hand.
+- **Nothing is kept for points but what a manager changed by hand.** The hub reads each guest's points
+  off their checks every time, the way the guest list reads what they spent. So a void, a reopened check,
+  a check merged into another and a word about who paid are all in the count the moment they happen.
+  The changes by hand are the one thing kept, each for good ("Points given or taken by hand" above).
 - **No sale moves by earning.** Earning takes nothing off any check and changes no report. Spending is a
   discount, written on the check like any other and shown wherever discounts are.
 - An order for a later day earns on the day it is for, as it is that day's sale.
@@ -298,7 +376,11 @@ on a kitchen ticket and are sent nowhere.
 - Points that pay for one dish ("a free egg roll for 200 points"): points take money off the check.
 - Carrying the points over when two tables are put together.
 - Points on the screen of a to-go order once it is open (the form says them when the call is taken).
-- Giving or taking points by hand, and wiping everybody's points at once.
+- By hand: a change from the check of a table or from the to-go form (it is made in the guest list); a
+  change by anybody but a manager or the owner, or a power to hand that to others; changing or taking
+  out a change; a most a manager may give in a day; a change for a number that is not in the guest list;
+  printing the list or sending it anywhere; telling the guest about it by text or e-mail.
+- Wiping everybody's points at once.
 - Points for the checks from before the rate was set, and points that never run out.
 - Another rate for some days, hours, dishes or tagged guests; levels ("gold"); a bonus for a first visit
   or a birthday.
@@ -378,3 +460,38 @@ On the bill:
 - App: `PointsRules.onBill` and `bills`, `PointsChange.onBill`, the switch `points-on-bill` in
   `screens/points_dialog.dart`, one line in `setting_search.dart`.
 - Tests: `backend/tests/orders/test_points_on_bill.py`, `apps/pos_app/test/points_on_bill_test.dart`.
+
+By hand:
+
+- `backend/src/pos/point_changes.py`: `PointChange(change_id, phone, points, reason, by, by_id, at_ms)`,
+  `day` is the service day of `at_ms`. `PointChanges` (memory) and `PgPointChanges` (table `point_change`,
+  made on a primary at start and at the first write of a hub that took over; `change_id` is unique, so a
+  change sent twice is kept once): `put`, `get`, `of_phone`, `since`. Nothing updates or deletes a row.
+  `clean_points` and `clean_reason` raise `Refused` with the sentence. It is `app.state.point_changes`
+  (`create_app(point_changes=)`).
+- `pos/orders/points.py`: `HAND_MOST`, `HAND_REASON_MAX`; `Points.about()` says them as `by_hand`
+  (`most`, `reason_max`), which is how a screen knows the hub takes a change. `tally(visits, rules,
+  today, changes)`: points given are a lot of the change's day (`good_until` like a visit's); points
+  taken are drawn like a spend of that day, oldest lot first, and are not added to `spent`.
+- `pos/orders/guests.py`: `guests_report(..., changes=)` counts them in each row, in `tagged` rows and in
+  `totals.points`, and says `points_by_hand` (`changes`, `given`, `taken`) for the year;
+  `guest_report(..., changes=)` says `points_changes`, the newest first, each with `until` and `gone`
+  where it gave.
+- API (`pos/api/guests.py`): `POST /reports/guests/{phone}/points` `{points, reason, pin, device, id}`,
+  with no token: the PIN in the body is the manager's, weighed by `staff.by_pin` like `POST /approvals`
+  (401 `unknown_credential`, 403 `not_allowed` for a role outside `MANAGERS`, 423 `locked`). What is
+  wrong with the change is said before any PIN is weighed (422 `bad_value` with words, 409 `points_off`),
+  so a typo costs no PIN try. 404 `no_guest`; 422 for more taken than the guest has; an `id` kept already
+  answers the guest unchanged; 503 `read_only` on a standby. The guest is read and the change written
+  under `app.state.spending`, the lock a check spends points under, so a change and a spend cannot both
+  count on the same points. It answers the guest read closely and tells the feed topics `reservations`
+  and `waitlist`. `GET /reports/guests/points` (the `guests` power):
+  `changes` of the year, the newest first, cut at `LISTED_MOST` with `more`, and `given`, `taken`.
+  `points_of` (the count every other screen and the bill read) includes the changes.
+- App: `lib/points.dart` (`HandRules`, `HandChange`, `HandTotals`, `HandChanges`, `signedPoints`),
+  `PosApi.changePoints` and `pointsByHand`, `screens/points_by_hand_dialog.dart` (`PointsByHandDialog`,
+  which asks for the PIN with `PinPrompt` and names the change once for as long as the box is not
+  edited; `PointsByHandScreen`), and `_byHand`, `_handed` and the head line in
+  `screens/guests_screen.dart`. Keys: `guest-by-hand:<phone>`, `guest-hand:<phone>:<id>`,
+  `guests-by-hand`, `hand-*`.
+- Tests: `backend/tests/orders/test_points_by_hand.py`, `apps/pos_app/test/points_by_hand_test.dart`.

@@ -38,6 +38,12 @@ On the bill (`on_bill` of the same setting, off until somebody turns it on; `bil
 says how many points the guest who pays has, what they are worth where points can be spent, and what the
 check earns. A count and no number, like the staff's screens; and on the bills of a table that pays on
 several checks, what the checks earn and no count.
+
+By hand (`pos.point_changes`, `POST /reports/guests/{phone}/points`): a manager gives a guest points, or
+takes some away, with a reason. These are the one thing about points that is kept, since no check says them:
+each change is written down with who made it and why, and is never changed or taken out afterwards. In a
+count they stand beside the checks (`tally`, `changes`): points given are earned on the day they were given
+and last as long as a check's; points taken come off like points spent, the oldest first.
 """
 
 from __future__ import annotations
@@ -63,6 +69,10 @@ VERSIONS_KEPT = 60
 VERSIONS_REACH = 400
 """A version that ended more days ago than this governs no check a guest's points are read off."""
 EARLIER_SHOWN = 5
+HAND_MOST = 10_000
+"""The most points one change by hand gives or takes: past any goodwill, and a slip of the finger stops here."""
+HAND_REASON_MAX = 120
+"""The most letters of the reason a change by hand is made for."""
 KINDS = ("dine_in", "takeout", "delivery")
 """The kinds of order a rule turns on or off; a bar tab counts with the tables."""
 OFF = "off"
@@ -326,6 +336,8 @@ class Points:
             "days": self.days,
             "spend": self.spend.about(),
             "on_bill": self.on_bill,
+            # a manager can give a guest points or take some away, and what one change is held to
+            "by_hand": {"most": HAND_MOST, "reason_max": HAND_REASON_MAX},
         }
 
     def setting(self, today: date) -> dict[str, Any]:
@@ -468,14 +480,19 @@ def spent_on(visit: Any) -> int:
     return spent if spent > 0 and getattr(visit, "spender", "") == visit.phone else 0
 
 
-def tally(visits: Iterable[Any], rules: Points, today: date) -> Tally:
+def tally(visits: Iterable[Any], rules: Points, today: date, changes: Iterable[Any] = ()) -> Tally:
     """What these visits of one guest come to in points as of `today`: what each earned on its day, less
     what the guest spent, the oldest points that still counted on the day of the spending first. Points
     spent that no points of that day cover (a check that earned them was voided since) are let go: a count
     is never below nothing. A visit whose day is still to come (an order for next week) earns nothing yet;
-    points spent on it are spent."""
+    points spent on it are spent.
+
+    `changes` are what a manager gave this guest or took from them by hand (`pos.point_changes`: each has
+    its `day` and its `points`, more than nothing given and less than nothing taken). Points given count
+    like a check's of that day, for as long; points taken come off like points spent that day, the oldest
+    first, and are no points the guest spent (`Tally.spent`)."""
     lots: list[list[Any]] = []  # each check's points: its day, the last day they count, how many are left
-    spends: list[tuple[date, int]] = []
+    spends: list[tuple[date, bool, int]] = []  # the day, whether a manager took them, how many
     for visit in visits:
         if visit.day <= today:
             points, _ = rules.made(visit)
@@ -483,10 +500,15 @@ def tally(visits: Iterable[Any], rules: Points, today: date) -> Tally:
                 lots.append([visit.day, rules.good_until(visit.day), points])
         spent = spent_on(visit)
         if spent:
-            spends.append((getattr(visit, "spent_day", None) or visit.day, spent))
+            spends.append((getattr(visit, "spent_day", None) or visit.day, False, spent))
+    for change in changes:
+        if change.points > 0 and change.day <= today:
+            lots.append([change.day, rules.good_until(change.day), change.points])
+        elif change.points < 0:
+            spends.append((change.day, True, -change.points))
     lots.sort(key=lambda lot: lot[0])
     out = Tally()
-    for day, points in sorted(spends):
+    for day, by_hand, points in sorted(spends):
         for lot in lots:
             if lot[0] > day:
                 break
@@ -495,7 +517,8 @@ def tally(visits: Iterable[Any], rules: Points, today: date) -> Tally:
             took = min(lot[2], points)
             lot[2] -= took
             points -= took
-            out.spent += took
+            if not by_hand:
+                out.spent += took
             if not points:
                 break
     for _, until, left in lots:
@@ -557,6 +580,8 @@ __all__ = [
     "DAYS_LEAST",
     "DAYS_MOST",
     "GONE",
+    "HAND_MOST",
+    "HAND_REASON_MAX",
     "KIND",
     "KINDS",
     "NOTHING",

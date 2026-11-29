@@ -340,6 +340,7 @@ class GuestsReport {
     this.waiting = 0,
     this.waitingNet = '0.00',
     this.points,
+    this.byHand,
   });
 
   factory GuestsReport.fromJson(Map<String, dynamic> json) {
@@ -375,6 +376,7 @@ class GuestsReport {
       waiting: waits is Map ? _i(waits['checks']) : 0,
       waitingNet: waits is Map ? _s(waits['net'], '0.00') : '0.00',
       points: json['points'] is Map ? PointsRules.fromJson((json['points'] as Map).cast<String, dynamic>()) : null,
+      byHand: HandTotals.of(json['points_by_hand']),
     );
   }
 
@@ -443,6 +445,14 @@ class GuestsReport {
   /// Whether the list says points at all: a rate was set at some time. Until then there is none to say.
   bool get hasPoints => points?.ever ?? false;
 
+  /// What the managers gave and took by hand in the year (docs/points.md, "By hand"); null from a hub that
+  /// takes no change by hand.
+  final HandTotals? byHand;
+
+  /// What one change by hand is held to, where a manager can make one here: the list says points and the
+  /// hub takes changes. Null where there is no such thing to offer.
+  HandRules? get handRules => hasPoints ? points?.byHand : null;
+
   /// The tags some guest of the list carries: each is a list of its own.
   List<GuestTag> get carried => [
     for (final tag in tags)
@@ -489,6 +499,7 @@ class GuestsReport {
       waiting: waiting,
       waitingNet: waitingNet,
       points: points,
+      byHand: byHand,
     );
   }
 }
@@ -594,6 +605,7 @@ class GuestDetail {
     this.tagsMs,
     this.latest = const [],
     this.pointsNext,
+    this.pointsChanges = const [],
   });
 
   factory GuestDetail.fromJson(Map<String, dynamic> json) => GuestDetail(
@@ -604,6 +616,7 @@ class GuestDetail {
     tagsMs: json['tags_ms'] is num ? _i(json['tags_ms']) : null,
     latest: [for (final row in _rows(json['latest'])) GuestVisit.fromJson(row)],
     pointsNext: PointsNext.of(json['points_next']),
+    pointsChanges: [for (final row in _rows(json['points_changes'])) HandChange.fromJson(row)],
   );
 
   /// The row of the list, with more favourite dishes.
@@ -623,6 +636,9 @@ class GuestDetail {
   /// Of their points, the ones that stop counting first; null where they have none.
   final PointsNext? pointsNext;
 
+  /// What managers gave them or took from them by hand in the year, the newest first.
+  final List<HandChange> pointsChanges;
+
   /// The same reading with the note and the tags as the hub keeps them now.
   GuestDetail withKept(GuestKept now) => GuestDetail(
     guest: guest.kept(note: now.note, tags: now.tags),
@@ -632,6 +648,7 @@ class GuestDetail {
     tagsMs: now.tagsMs,
     latest: latest,
     pointsNext: pointsNext,
+    pointsChanges: pointsChanges,
   );
 }
 

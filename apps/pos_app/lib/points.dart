@@ -7,6 +7,10 @@
 /// Spending: where the owner set what points are worth ([PointsSpend]), the points of the guest whose
 /// number is on a check take money off it, as a discount the hub reckons. [SpendOffer] is what the hub
 /// says can be spent on a check; nobody spends until the owner sets a worth.
+///
+/// By hand: a manager gives a guest points or takes some away, with a reason and their PIN ([HandChange],
+/// what the hub keeps of each; [HandRules], what one change is held to). They are the one thing about
+/// points the hub keeps: every change, for good.
 library;
 
 String _s(Object? value, [String or = '']) => value is String ? value : or;
@@ -280,6 +284,7 @@ class PointsRules {
     this.worthMost = '100',
     this.onBill = false,
     this.bills = false,
+    this.byHand,
   });
 
   factory PointsRules.fromJson(Map<String, dynamic> json) => PointsRules(
@@ -304,6 +309,7 @@ class PointsRules {
     worthMost: _s(json['worth_most'], '100'),
     onBill: json['on_bill'] == true,
     bills: json['on_bill'] is bool,
+    byHand: HandRules.of(json['by_hand']),
   );
 
   /// Somebody earns today: a rate is set.
@@ -353,6 +359,9 @@ class PointsRules {
 
   /// The hub can say points on the bill at all (one older than that says nothing, and is not asked to).
   final bool bills;
+
+  /// What one change by hand to a guest's points is held to; null from a hub that takes none.
+  final HandRules? byHand;
 
   /// One line on the rules for the Location screen and the head of the guest list.
   String get summary {
@@ -450,4 +459,113 @@ class PointsNext {
 
   final int points;
   final DateTime until;
+}
+
+/// What one change by hand to a guest's points is held to, as the hub says it (`by_hand` of the rules).
+class HandRules {
+  const HandRules({this.most = 10000, this.reasonMax = 120});
+
+  static HandRules? of(Object? json) =>
+      json is Map ? HandRules(most: _i(json['most'], 10000), reasonMax: _i(json['reason_max'], 120)) : null;
+
+  /// The most points one change gives or takes.
+  final int most;
+
+  /// The most letters of its reason.
+  final int reasonMax;
+}
+
+/// Points as a change says them: "+50", "−20" (a true minus, so it reads as one beside the plus).
+String signedPoints(int points) => '${points < 0 ? '\u2212' : '+'}${manyWords(points.abs())}';
+
+/// One change a manager made by hand to a guest's points, as the hub keeps it: how many (less than nothing
+/// taken), why, who made it and when. Never changed and never taken out.
+class HandChange {
+  const HandChange({
+    required this.id,
+    required this.phone,
+    required this.points,
+    this.reason = '',
+    this.by = '',
+    this.atMs = 0,
+    this.until,
+    this.gone = false,
+  });
+
+  factory HandChange.fromJson(Map<String, dynamic> json) => HandChange(
+    id: _s(json['id']),
+    phone: _s(json['phone']),
+    points: _i(json['points']),
+    reason: _s(json['reason']),
+    by: _s(json['by']),
+    atMs: _i(json['at_ms']),
+    until: _day(json['until']),
+    gone: json['gone'] == true,
+  );
+
+  final String id;
+
+  /// Whose points: the digits of their number.
+  final String phone;
+  final int points;
+  final String reason;
+
+  /// The manager whose PIN made it.
+  final String by;
+  final int atMs;
+
+  /// For points given, the last day they count (as a check's of that day); null for points taken, and
+  /// from the list of every change, which does not say it.
+  final DateTime? until;
+
+  /// Points given whose last day is past: the change is still said, and counts no more.
+  final bool gone;
+
+  bool get given => points > 0;
+
+  /// "Gave 50 points", "Took 1 point".
+  String get words => '${given ? 'Gave' : 'Took'} ${pointsWords(points.abs())}';
+}
+
+/// What the managers gave and took by hand in the year the guest list reads (`points_by_hand` of the
+/// list): how many changes, and the points of each kind.
+class HandTotals {
+  const HandTotals({this.changes = 0, this.given = 0, this.taken = 0});
+
+  static HandTotals? of(Object? json) =>
+      json is Map ? HandTotals(changes: _i(json['changes']), given: _i(json['given']), taken: _i(json['taken'])) : null;
+
+  final int changes;
+  final int given;
+  final int taken;
+
+  /// "3 changes · 60 given · 20 taken", saying only what there was.
+  String get words => [
+    '${manyWords(changes)} ${changes == 1 ? 'change' : 'changes'}',
+    if (given > 0) '${manyWords(given)} given',
+    if (taken > 0) '${manyWords(taken)} taken',
+  ].join(' · ');
+}
+
+/// Every change by hand of the year (`GET /reports/guests/points`), the newest first.
+class HandChanges {
+  const HandChanges({this.changes = const [], this.given = 0, this.taken = 0, this.more = false});
+
+  factory HandChanges.fromJson(Map<String, dynamic> json) => HandChanges(
+    changes: [
+      if (json['changes'] case final List rows)
+        for (final row in rows)
+          if (row is Map) HandChange.fromJson(row.cast<String, dynamic>()),
+    ],
+    given: _i(json['given']),
+    taken: _i(json['taken']),
+    more: json['more'] == true,
+  );
+
+  final List<HandChange> changes;
+  final int given;
+  final int taken;
+
+  /// The hub cut the list at its newest: there are older changes it did not send.
+  final bool more;
 }

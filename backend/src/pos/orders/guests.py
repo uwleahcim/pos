@@ -371,10 +371,11 @@ def _row(
     today: date,
     favourites: int,
     rules: Points | None = None,
+    changes: Sequence[Any] = (),
 ) -> dict[str, Any]:
     visits = sorted(guest.visits, key=lambda visit: (visit.day, visit.opened_ms, visit.order_id), reverse=True)
     last = visits[0].day
-    counted = tally([*visits, *guest.ahead], rules, today) if rules is not None else None
+    counted = tally([*visits, *guest.ahead], rules, today, changes) if rules is not None else None
     lately = sum(1 for visit in visits if (today - visit.day).days < REGULAR_DAYS)
     lapsed = len(visits) >= REGULAR_VISITS and (today - last).days >= LAPSED_DAYS
     since_ms = min(ever[1] if ever is not None else visits[-1].opened_ms, visits[-1].opened_ms)
@@ -403,9 +404,12 @@ def _row(
     }
 
 
-def _tagged_row(phone: str, name: str, ever: tuple[int, int] | None, note: str, tags: Sequence[str]) -> dict[str, Any]:
+def _tagged_row(
+    phone: str, name: str, ever: tuple[int, int] | None, note: str, tags: Sequence[str], points: int = 0
+) -> dict[str, Any]:
     """The row of a number that carries a tag and has no visit in the year: a guest's row with no visit.
-    `since_ms` and `orders_ever` are of the orders it placed before the year, if it placed any."""
+    `since_ms` and `orders_ever` are of the orders it placed before the year, if it placed any. `points`
+    are the ones a manager gave it by hand: no check of the year earned it any."""
     return {
         "phone": phone,
         "name": name,
@@ -424,9 +428,15 @@ def _tagged_row(phone: str, name: str, ever: tuple[int, int] | None, note: str, 
         "lapsed": False,
         "new": False,
         "favourites": [],
-        "points": 0,
+        "points": points,
         "points_spent": 0,
     }
+
+
+def _by_hand(changes: Iterable[Any], first: date, today: date) -> list[Any]:
+    """Of the changes a manager made to a guest's points by hand (`pos.point_changes`), the ones of the days
+    the list reads, the first first."""
+    return sorted((change for change in changes if first <= change.day <= today), key=lambda change: change.at_ms)
 
 
 def _gather(
@@ -478,6 +488,7 @@ def guests_report(
     tags: Mapping[str, Sequence[str]] | None = None,
     names: Mapping[str, str] | None = None,
     points: Points | None = None,
+    changes: Iterable[Any] = (),
 ) -> dict[str, Any]:
     """The guest list as it stands at `now_ms`: every number with a visit in the days of `window`, the one
     that spent most first. `visits` are at least the visits of those days, `entries` every order that
@@ -488,12 +499,17 @@ def guests_report(
     `waiting` is how many checks of those days have several guests and nobody who pays yet, and what they
     come to: money that counts for no guest until somebody says who paid. With `points` (the rules, read
     off the setting), each guest's row says the points they have, `totals` what all of them have, and the
-    list the rules in force today."""
+    list the rules in force today. `changes` are the points a manager gave or took by hand
+    (`pos.point_changes`): they count in each guest's points, a tagged guest's with no visit too, and
+    `points_by_hand` says how many changes the days of the list saw and what they gave and took."""
     first, today = window(now_ms)
     ever = _ever(entries)
     carried = tags or {}
     called = names or {}
     waiting: dict[str, Decimal] = {}
+    by_hand: dict[str, list[Any]] = {}
+    for change in _by_hand(changes, first, today):
+        by_hand.setdefault(change.phone, []).append(change)
     rows = [
         _row(
             phone,
@@ -505,6 +521,7 @@ def guests_report(
             today=today,
             favourites=FAVOURITES,
             rules=points,
+            changes=by_hand.get(phone, ()),
         )
         for phone, guest in _gather(visits, first, today, waiting).items()
     ]
@@ -514,7 +531,14 @@ def guests_report(
     paid = sum(row["paid"] for row in rows)
     listed = {row["phone"] for row in rows}
     others = [
-        _tagged_row(phone, called.get(phone, ""), ever.get(phone), notes.get(phone, ""), words)
+        _tagged_row(
+            phone,
+            called.get(phone, ""),
+            ever.get(phone),
+            notes.get(phone, ""),
+            words,
+            tally((), points, today, by_hand.get(phone, ())).points if points is not None else 0,
+        )
         for phone, words in carried.items()
         if words and phone not in listed
     ]
@@ -533,10 +557,17 @@ def guests_report(
             "regulars": sum(1 for row in rows if row["regular"]),
             "lapsed": sum(1 for row in rows if row["lapsed"]),
             "new": sum(1 for row in rows if row["new"]),
-            "points": sum(row["points"] for row in rows),
+            # a tagged guest with no visit has no points but the ones given by hand
+            "points": sum(row["points"] for row in (*rows, *others)),
             "points_spent": sum(row["points_spent"] for row in rows),
         },
         "waiting": {"checks": len(waiting), "net": str(sum(waiting.values(), ZERO).quantize(CENT))},
+        # what managers gave and took by hand in those days, of every number (`GET /reports/guests/points`)
+        "points_by_hand": {
+            "changes": sum(len(made) for made in by_hand.values()),
+            "given": sum(change.points for made in by_hand.values() for change in made if change.points > 0),
+            "taken": -sum(change.points for made in by_hand.values() for change in made if change.points < 0),
+        },
     }
 
 
@@ -551,6 +582,7 @@ def guest_report(
     tags: Mapping[str, Any] | None = None,
     name: str = "",
     points: Points | None = None,
+    changes: Iterable[Any] = (),
 ) -> dict[str, Any] | None:
     """One guest read closely: the row of the list with more favourite dishes, their latest visits (each
     with its dishes), who wrote the note about them and when, and who last put their tags on (`tags` is
@@ -559,15 +591,21 @@ def guest_report(
     tagged by, with no visit to show. None for a number with neither. `visits` and `entries` are this
     number's. With `points` (the rules), each visit says what it earned (`points`) or why nothing
     (`points_why`, a word of `pos.orders.points`) and how many points they spent on it (`points_spent`), and
-    `points_next` which of their points stop counting first: how many, and the last day they count."""
+    `points_next` which of their points stop counting first: how many, and the last day they count.
+    `changes` are the points a manager gave this number or took from it by hand (`pos.point_changes`): they
+    count in the guest's points, and `points_changes` lists the ones of those days, the newest first, each
+    with how many (`points`, less than nothing taken), why, who made it and when, and for points given the
+    last day they count (`until`) and whether that day is past (`gone`)."""
     first, today = window(now_ms)
     guest = _gather((visit for visit in visits if visit.phone == phone), first, today).get(phone)
     words = list((tags or {}).get("tags") or ())
     about = str((note or {}).get("note") or "")
     if guest is None and not words:
         return None
+    made = _by_hand((change for change in changes if change.phone == phone), first, today)
     if guest is None:
-        row = _tagged_row(phone, name, _ever(entries).get(phone), about, words)
+        given = tally((), points, today, made).points if points is not None else 0
+        row = _tagged_row(phone, name, _ever(entries).get(phone), about, words, given)
         latest: list[Visit] = []
     else:
         row = _row(
@@ -580,6 +618,7 @@ def guest_report(
             today=today,
             favourites=MORE_FAVOURITES,
             rules=points,
+            changes=made,
         )
         latest = sorted(guest.visits, key=lambda visit: (visit.day, visit.opened_ms, visit.order_id), reverse=True)
     earned = {visit.order_id: points.earned(visit, today) for visit in latest[:LATEST]} if points is not None else {}
@@ -588,7 +627,19 @@ def guest_report(
         **_about(first, today, now_ms, points),
         "guest": row,
         # of their points, the ones that stop counting first: how many, and the last day they count
-        "points_next": tally([*latest, *ahead], points, today).next() if points is not None else None,
+        "points_next": tally([*latest, *ahead], points, today, made).next() if points is not None else None,
+        # what a manager gave or took by hand in those days, the newest first
+        "points_changes": [
+            {
+                **change.as_json(),
+                # points given count like a check's of that day; points taken have no day to run out on
+                "until": points.good_until(change.day).isoformat()
+                if points is not None and change.points > 0
+                else None,
+                "gone": points is not None and change.points > 0 and points.good_until(change.day) < today,
+            }
+            for change in reversed(made)
+        ],
         "note_by": str((note or {}).get("by") or ""),
         "note_ms": (note or {}).get("at_ms") if (note or {}).get("note") else None,
         "tags_by": str((tags or {}).get("by") or ""),
