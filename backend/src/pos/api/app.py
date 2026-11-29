@@ -126,6 +126,7 @@ from ..settings import (
     clean_drive_lookups,
     clean_kitchen_notes,
     clean_live_drive,
+    clean_pin_entry,
     clean_printers,
     clean_quotes,
     clean_rush,
@@ -445,6 +446,12 @@ class SeatsIn(BaseModel):
     """Whether a table's dishes are rung in on seats."""
 
     enabled: bool
+
+
+class PinEntryIn(BaseModel):
+    """Whether a screen sends a PIN the moment its last digit is typed."""
+
+    auto_confirm: bool
 
 
 class VoidReasonIn(BaseModel):
@@ -1793,6 +1800,20 @@ def create_app(
         a dish already on a seat keeps it."""
         manager_from(app.state.tokens, authorization)
         return write_setting("seats", body.model_dump(), clean_seats)
+
+    @app.get("/settings/pin_entry")
+    def read_pin_entry() -> dict[str, Any]:
+        """How a PIN is taken wherever a screen asks for one: `auto_confirm`, on unless a manager turned it
+        off. Any terminal reads it, signed in or not: the sign-in pad follows it too."""
+        settings: SettingStore = app.state.settings
+        return settings.get("pin_entry")
+
+    @app.put("/settings/pin_entry")
+    def write_pin_entry(body: PinEntryIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+        """A manager says whether a PIN is sent the moment its fourth digit is typed (`auto_confirm`), or
+        waits for OK. Every terminal follows at once. Nothing changes in how the hub checks a PIN."""
+        manager_from(app.state.tokens, authorization)
+        return write_setting("pin_entry", body.model_dump(), clean_pin_entry)
 
     @app.get("/settings/table_timers")
     def read_table_timers() -> dict[str, Any]:

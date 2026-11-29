@@ -598,11 +598,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '1111');
-    await tester.tap(find.text('Open the editor'));
     await tester.pumpAndSettle();
     expect(find.text('Only a manager can edit the menu'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, '9999');
-    await tester.tap(find.text('Open the editor'));
     await tester.pumpAndSettle();
     expect(find.text('Menu editor · revision 7'), findsOneWidget);
     expect(find.text('MAINS'), findsOneWidget);

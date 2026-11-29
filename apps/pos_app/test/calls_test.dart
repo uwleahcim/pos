@@ -152,7 +152,6 @@ Future<void> press(WidgetTester tester, String call) async {
 
 Future<void> typePin(WidgetTester tester, String pin) async {
   await tester.enterText(find.byType(TextField).last, pin);
-  await tester.tap(find.widgetWithText(FilledButton, 'Listen'));
   await tester.pumpAndSettle();
 }
 

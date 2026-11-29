@@ -4,6 +4,7 @@ import '../api.dart';
 import '../menu_admin.dart';
 import '../printers.dart';
 import '../settings.dart';
+import 'pin_prompt.dart';
 
 /// The menu editor, for managers: dishes by category on the left, the chosen dish, category or option
 /// group on the right. Edits stay on this screen until Save; the backend checks the whole menu and saves
@@ -2017,7 +2018,7 @@ String _slug(String name) => name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+')
 /// A PIN for a session token (`/admin/session`): the menu editor, the quote times, Location. A manager's
 /// or an owner's always; anyone else's when the location handed their role the [power] the session is for
 /// (docs/roles.md). The hub decides; the box only says whose PIN it takes.
-class ManagerPinDialog extends StatefulWidget {
+class ManagerPinDialog extends StatelessWidget {
   const ManagerPinDialog({
     super.key,
     required this.api,
@@ -2029,7 +2030,7 @@ class ManagerPinDialog extends StatefulWidget {
   });
   final PosApi api;
   final String device;
-  final String action; // the button
+  final String action; // the button, where the location wants one pressed
   final String what; // "Only a manager can <what>"
 
   /// What the session is opened for: the hub refuses a PIN whose owner may not do it. Null for Location,
@@ -2041,64 +2042,29 @@ class ManagerPinDialog extends StatefulWidget {
   final ValueChanged<Set<String>?>? onPowers;
 
   @override
-  State<ManagerPinDialog> createState() => _ManagerPinDialogState();
-}
-
-class _ManagerPinDialogState extends State<ManagerPinDialog> {
-  final _pin = TextEditingController();
-  String? _message;
-  bool _busy = false;
-
-  @override
-  void dispose() {
-    _pin.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    if (_busy || _pin.text.isEmpty) return;
-    setState(() => _busy = true);
-    try {
-      final json = await widget.api.adminSession(device: widget.device, pin: _pin.text, power: widget.power);
-      final holds = json['powers'] as List?;
-      widget.onPowers?.call(holds == null ? null : {...holds.cast<String>()});
-      if (mounted) Navigator.of(context).pop(json['token'] as String);
-    } on ApiException catch (err) {
-      if (!mounted) return;
-      final power = widget.power;
-      final powers = widget.api.powers.value;
-      setState(() {
-        _busy = false;
-        _pin.clear();
-        _message = switch (err.status) {
+  Widget build(BuildContext context) => PinPrompt(
+    api: api,
+    title: api.powers.value.pinTitle(power),
+    action: action,
+    // Asks the hub for the session: the box closes with its token, or says why there is none.
+    send: (pin) async {
+      try {
+        final json = await api.adminSession(device: device, pin: pin, power: power);
+        final holds = json['powers'] as List?;
+        onPowers?.call(holds == null ? null : {...holds.cast<String>()});
+        if (context.mounted) Navigator.of(context).pop(json['token'] as String);
+        return null;
+      } on ApiException catch (err) {
+        final powers = api.powers.value;
+        return switch (err.status) {
           401 => 'Wrong PIN',
           403 when power == null && powers.pinTitle(null) == 'PIN' => 'Nothing under Location is open to this PIN',
-          403 => 'Only ${power == null ? 'a manager' : powers.whose(power)} can ${widget.what}',
+          403 => 'Only ${power == null ? 'a manager' : powers.whose(power!)} can $what',
           423 => 'Too many tries. Wait a minute.',
           _ => err.message,
         };
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.api.powers.value.pinTitle(widget.power)),
-    content: SizedBox(
-      width: 280,
-      child: TextField(
-        controller: _pin,
-        autofocus: true,
-        obscureText: true,
-        keyboardType: TextInputType.number,
-        decoration: InputDecoration(labelText: 'PIN', errorText: _message, errorMaxLines: 3),
-        onSubmitted: (_) => _submit(),
-      ),
-    ),
-    actions: [
-      TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-      FilledButton(onPressed: _busy ? null : _submit, child: Text(widget.action)),
-    ],
+      }
+    },
   );
 }
 

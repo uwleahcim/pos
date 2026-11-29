@@ -127,7 +127,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Manager PIN'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, '9999');
-    await tester.tap(find.widgetWithText(FilledButton, 'Set the rush'));
     await tester.pumpAndSettle();
     expect(find.text('Kitchen is busy'), findsOneWidget);
     for (final minutes in rushChoices) {
@@ -166,7 +165,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('rush-strip')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '9999');
-    await tester.tap(find.widgetWithText(FilledButton, 'Set the rush'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(FilledButton, '+20 min'), findsOneWidget); // the one it is set to
     await tester.tap(find.byKey(const ValueKey('rush:0')));
@@ -192,7 +190,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('rush-strip')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '1111');
-    await tester.tap(find.widgetWithText(FilledButton, 'Set the rush'));
     await tester.pumpAndSettle();
     expect(find.text('Only a manager can add minutes to the quotes'), findsOneWidget);
     expect(t.hub.rushSet, isEmpty);
@@ -348,7 +345,6 @@ void main() {
     await openHome(tester, 'location');
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '9999');
-    await tester.tap(find.widgetWithText(FilledButton, 'Open location settings'));
     await tester.pumpAndSettle();
     await bringUp(tester, 'quote-times');
     expect(
@@ -387,7 +383,6 @@ void main() {
     await openHome(tester, 'location');
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '9999');
-    await tester.tap(find.widgetWithText(FilledButton, 'Open location settings'));
     await tester.pumpAndSettle();
     await bringUp(tester, 'quote-times');
     await tester.tap(find.byKey(const ValueKey('quote-times')));

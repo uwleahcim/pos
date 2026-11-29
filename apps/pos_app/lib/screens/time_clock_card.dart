@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../timeclock.dart';
+import 'pin_prompt.dart';
 
 /// The words of the hub's answer to a PIN typed at the clock, when it is not a person: for the pad and for
 /// the card's own PIN box.
@@ -316,40 +317,23 @@ class TimeClockDialog extends StatefulWidget {
 }
 
 class _TimeClockDialogState extends State<TimeClockDialog> {
-  final _pinBox = TextEditingController();
   String? _pin;
   ClockStand? _stand;
-  String? _message;
-  bool _busy = false;
 
-  @override
-  void dispose() {
-    _pinBox.dispose();
-    super.dispose();
-  }
-
-  Future<void> _open() async {
-    final pin = _pinBox.text.trim();
-    if (_busy || pin.isEmpty) return;
-    setState(() {
-      _busy = true;
-      _message = null;
-    });
+  /// Asks the hub where the PIN's owner stands at the clock: their card takes the box's place, or the box
+  /// says why not.
+  Future<String?> _open(String pin) async {
     try {
       final stand = await widget.api.clockPunch(device: widget.device, pin: pin);
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _pin = pin;
-        _stand = stand;
-      });
+      if (mounted) {
+        setState(() {
+          _pin = pin;
+          _stand = stand;
+        });
+      }
+      return null;
     } on ApiException catch (err) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _pinBox.clear();
-        _message = clockPinRefusal(err);
-      });
+      return clockPinRefusal(err);
     }
   }
 
@@ -357,24 +341,14 @@ class _TimeClockDialogState extends State<TimeClockDialog> {
   Widget build(BuildContext context) {
     final stand = _stand;
     if (stand == null) {
-      return AlertDialog(
-        title: const Text('Time clock'),
-        content: SizedBox(
-          width: 280,
-          child: TextField(
-            key: const ValueKey('clock-pin'),
-            controller: _pinBox,
-            autofocus: true,
-            obscureText: true,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(labelText: 'Your PIN', errorText: _message, errorMaxLines: 3),
-            onSubmitted: (_) => _open(),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-          FilledButton(key: const ValueKey('clock-open'), onPressed: _busy ? null : _open, child: const Text('Open')),
-        ],
+      return PinPrompt(
+        api: widget.api,
+        title: 'Time clock',
+        label: 'Your PIN',
+        action: 'Open',
+        boxKey: const ValueKey('clock-pin'),
+        actionKey: const ValueKey('clock-open'),
+        send: _open,
       );
     }
     return AlertDialog(

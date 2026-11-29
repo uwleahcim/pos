@@ -953,6 +953,51 @@ class PosApi {
     return kept['enabled'] as bool? ?? enabled;
   }
 
+  /// Whether a PIN is sent the moment its last digit is typed, with nothing more to press (auto-confirm,
+  /// docs/location-settings.md), as this app last read it ([readPinAuto]). On until a hub says otherwise: the
+  /// sign-in pad always did, and so does a hub older than the setting. The sign-in pad and every box that
+  /// asks for a PIN follow it.
+  final ValueNotifier<bool> pinAuto = ValueNotifier(true);
+
+  /// Reads the location's word on auto-confirm into [pinAuto] (`GET /settings/pin_entry`, which any screen
+  /// may read: nobody is signed in at the pad). With no backend answering it is the last answer read, so a
+  /// location that turned it off stays off through an outage; with none ever read it stays as it stands.
+  Future<bool> readPinAuto() async {
+    try {
+      pinAuto.value = await pinAutoSetting() ?? true;
+    } on ApiException {
+      // keeps what it has
+    }
+    return pinAuto.value;
+  }
+
+  /// The same as the hub keeps it, for the screen that sets it: null from a hub older than the setting.
+  Future<bool?> pinAutoSetting() async {
+    try {
+      return await _repeated(
+        '/settings/pin_entry',
+        (json) => json['auto_confirm'] as bool? ?? true,
+        remember: 'pin_entry',
+      );
+    } on ApiException catch (err) {
+      if (err.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// A manager (token from [adminSession]) turns auto-confirm on or off for every terminal. [pinAuto]
+  /// follows on this one at once.
+  Future<bool> savePinAuto(String token, {required bool on}) async {
+    final kept = await _withFailover(
+      (base) => _client.put(
+        Uri.parse('$base/settings/pin_entry'),
+        headers: {'content-type': 'application/json', ..._bearer(token)},
+        body: jsonEncode({'auto_confirm': on}),
+      ),
+    );
+    return pinAuto.value = kept['auto_confirm'] as bool? ?? on;
+  }
+
   /// Minutes each channel promises a takeout order, which channels may pay at pickup, the rush a manager
   /// set for tonight and the minutes a big order adds; the last answer read when nothing answers, so an
   /// order taken with no hub is still quoted the location's way (ADR 6).

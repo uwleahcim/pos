@@ -102,7 +102,6 @@ Future<void> dropOn(WidgetTester tester, TestGesture gesture, Offset from, Strin
 
 Future<void> pin(WidgetTester tester, String digits) async {
   await tester.enterText(find.byKey(const ValueKey('approval-pin')), digits);
-  await tester.tap(find.byKey(const ValueKey('approve')));
   await tester.pumpAndSettle();
 }
 

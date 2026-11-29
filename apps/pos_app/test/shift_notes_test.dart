@@ -137,7 +137,6 @@ Future<void> unlock(WidgetTester tester) async {
   await tester.tap(find.byKey(const ValueKey('notes-unlock')));
   await tester.pumpAndSettle();
   await tester.enterText(find.byType(TextField), '9999');
-  await tester.tap(find.text('Change the notes'));
   await tester.pumpAndSettle();
 }
 

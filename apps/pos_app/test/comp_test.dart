@@ -188,7 +188,6 @@ Future<void> holdPrice(WidgetTester tester, String lineId) async {
 
 Future<void> enterPin(WidgetTester tester, String pin) async {
   await tester.enterText(find.byKey(const ValueKey('approval-pin')), pin);
-  await tester.tap(find.byKey(const ValueKey('approve')));
   await tester.pumpAndSettle();
 }
 

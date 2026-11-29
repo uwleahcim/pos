@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 
 from pos.printing.service import Printer, PrintService
-from pos.settings import DEFAULTS, SettingStore, clean_coursing, clean_seats
+from pos.settings import DEFAULTS, SettingStore, clean_coursing, clean_pin_entry, clean_seats
 
 from .orders.test_menu_orders import GTC_QUART, client, payload
 from .printing.fake_printer import FakePrinter, decode
@@ -144,6 +144,36 @@ def test_seats_are_turned_off_by_a_manager_and_a_dish_on_a_seat_keeps_it():
     assert order["fields"]["guests"] == 4
 
     assert c.put("/settings/seats", json={"enabled": True}, headers=auth).json() == {"enabled": True}
+
+
+def test_a_pin_is_sent_on_its_last_digit_until_a_manager_says_otherwise():
+    assert SettingStore().get("pin_entry") == {"auto_confirm": True}  # as the sign-in pad always did
+    assert clean_pin_entry({}) == {"auto_confirm": True}
+    assert clean_pin_entry({"auto_confirm": False}) == {"auto_confirm": False}
+    with pytest.raises(ValueError, match="auto_confirm"):
+        clean_pin_entry({"auto_confirm": "no"})
+
+
+def test_auto_confirm_is_turned_off_by_a_manager_and_read_by_a_screen_nobody_is_signed_in_at():
+    c = client()
+    assert c.get("/settings/pin_entry").json() == {"auto_confirm": True}  # no token: the sign-in pad reads it
+    assert c.put("/settings/pin_entry", json={"auto_confirm": False}).status_code == 401
+    # a server's own sign-in is not a manager's session
+    amy = c.post("/admin/session", json={"device": "t1", "pin": "1111"})
+    assert amy.status_code == 403
+    token = c.post("/admin/session", json={"device": "t1", "pin": "9999"}).json()["token"]
+    auth = {"authorization": f"Bearer {token}"}
+    assert c.put("/settings/pin_entry", json={}, headers=auth).status_code == 422  # on or off has to be said
+    kept = c.put("/settings/pin_entry", json={"auto_confirm": False}, headers=auth)
+    assert kept.json() == {"auto_confirm": False}
+    assert c.get("/settings/pin_entry").json() == {"auto_confirm": False}
+    assert c.get("/settings/seats").json() == DEFAULTS["seats"]  # its own setting: nothing else moved
+
+    # the hub checks a PIN the same either way: the switch is for the screens
+    assert c.post("/signin", json={"device": "t1", "pin": "1111"}).status_code == 200
+    assert c.post("/signin", json={"device": "t1", "pin": "111"}).status_code == 401
+
+    assert c.put("/settings/pin_entry", json={"auto_confirm": True}, headers=auth).json() == {"auto_confirm": True}
 
 
 def test_the_kitchen_ticket_names_the_course_as_the_manager_did():

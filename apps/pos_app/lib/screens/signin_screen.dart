@@ -9,6 +9,7 @@ import '../face_signin.dart';
 import '../live.dart';
 import '../session.dart';
 import '../settings.dart';
+import '../staff_list.dart' show pinLength;
 import '../timeclock.dart';
 import 'compact.dart';
 import 'face_guide.dart';
@@ -19,6 +20,10 @@ import 'time_clock_card.dart';
 /// for an enrolled face (the hub recognises it) and the pad works all the same; a tag held to the terminal's
 /// reader signs in too. The looking itself runs for as long as the app does ([FaceSignIn]); this screen shows
 /// what it says.
+///
+/// With auto-confirm on (the location's choice, `PosApi.pinAuto`, on to start) the PIN is sent the moment its
+/// fourth digit is tapped. Off, an OK button stands under the pad and the PIN waits for it. A wrong PIN
+/// empties the dots either way, and the next try is tapped at once.
 ///
 /// Where the location uses the time clock (docs/time-clock.md) the bar has a Time clock button: the pad then
 /// takes a PIN for the clock instead of signing in, and the person's card, with their punches, takes the
@@ -82,10 +87,27 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
     widget.camera.addListener(_changed);
     if (widget.camera is! NoCamera) _faces.start();
     unawaited(_readClock());
-    // A manager turning the clock on or off at another screen shows here without anybody signing in.
+    // Whether the PIN is sent on its last digit: as this app last heard, and as the hub says now.
+    widget.session.api.pinAuto.addListener(_autoChanged);
+    unawaited(widget.session.api.readPinAuto());
+    // A manager turning the clock or auto-confirm on or off at another screen shows here without anybody
+    // signing in.
     _live = widget.session.api.live.changes.listen((change) {
-      if (change.settings || change.everything) unawaited(_readClock());
+      if (change.settings || change.everything) {
+        unawaited(_readClock());
+        unawaited(widget.session.api.readPinAuto());
+      }
     });
+  }
+
+  bool get _auto => widget.session.api.pinAuto.value;
+
+  /// Auto-confirm was turned on or off at some screen: the OK button goes or comes. A whole PIN that stood
+  /// waiting for OK is sent, as it would have been on its last digit (it has no button left to send it).
+  void _autoChanged() {
+    if (!mounted) return;
+    setState(() {});
+    if (_auto && _pin.length == pinLength) unawaited(_submit());
   }
 
   Future<void> _readClock() async {
@@ -111,6 +133,7 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
   @override
   void dispose() {
     unawaited(_live?.cancel());
+    widget.session.api.pinAuto.removeListener(_autoChanged);
     widget.camera.removeListener(_changed);
     _faces.removeListener(_changed);
     _faces.padDown();
@@ -128,7 +151,7 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
   };
 
   Future<void> _submit() async {
-    if (_pin.length < 4 || _busy) return;
+    if (_pin.length < pinLength || _busy) return;
     if (_clocking) return _submitClock();
     setState(() => _busy = true);
     final message = await widget.session.signInWithPin(widget.settings.device, _pin);
@@ -187,17 +210,19 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
   });
 
   void _tap(String key) {
+    final was = _pin.length;
     setState(() {
       _message = null;
       if (key == 'C') {
         _pin = '';
       } else if (key == '⌫') {
         if (_pin.isNotEmpty) _pin = _pin.substring(0, _pin.length - 1);
-      } else if (_pin.length < 6) {
+      } else if (_pin.length < pinLength) {
         _pin += key;
       }
     });
-    if (_pin.length == 4) _submit();
+    // Auto-confirm: the digit that completes the PIN sends it. Without it the PIN waits for OK.
+    if (_auto && was < pinLength && _pin.length == pinLength) unawaited(_submit());
   }
 
   @override
@@ -205,6 +230,8 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final clockOn = _clock?.enabled ?? false;
+    // On a narrow phone the pad's three keys need the width the card's own margins would take.
+    final narrow = MediaQuery.sizeOf(context).width < 380;
     // what this screen stands as, left alone: its name and its mark, for the way back to it
     final (standsAs, standsIcon) = widget.settings.kitchen
         ? ('Kitchen screen', Icons.soup_kitchen_outlined)
@@ -271,10 +298,10 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
       ),
       body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(narrow ? 12 : 24),
           child: Container(
             constraints: const BoxConstraints(maxWidth: 680),
-            padding: const EdgeInsets.all(28),
+            padding: EdgeInsets.all(narrow ? 12 : 28),
             decoration: BoxDecoration(
               color: scheme.surfaceContainerLowest,
               borderRadius: BorderRadius.circular(24),
@@ -373,7 +400,9 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
                                         ? 'Tap your PIN for the time clock'
                                         : _faces.notice ??
                                               (_faces.state == FaceState.off
-                                                  ? 'Tap your 4-digit staff PIN to unlock'
+                                                  ? (_auto
+                                                        ? 'Tap your 4-digit staff PIN to unlock'
+                                                        : 'Tap your 4-digit staff PIN, then OK')
                                                   : _faces.message ?? 'Look at the camera, or tap your PIN'),
                                     key: const ValueKey('sign-in-hint'),
                                     textAlign: TextAlign.center,
@@ -410,7 +439,7 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.center,
                                       children: [
-                                        for (var i = 0; i < 4; i++)
+                                        for (var i = 0; i < pinLength; i++)
                                           AnimatedContainer(
                                             duration: const Duration(milliseconds: 160),
                                             curve: Curves.easeOutBack,
@@ -521,6 +550,25 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
                                         ),
                                       ),
                                   ],
+                                ),
+                              // Auto-confirm off: the PIN waits for this (as wide as the pad's three keys).
+                              if (!_auto)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(5, 5, 5, 0),
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    height: 52,
+                                    child: FilledButton(
+                                      key: const ValueKey('pin-ok'),
+                                      style: FilledButton.styleFrom(
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                        // (the theme's own type; the button paints it in its own colours)
+                                        textStyle: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                                      ),
+                                      onPressed: _busy || _pin.length < pinLength ? null : _submit,
+                                      child: const Text('OK'),
+                                    ),
+                                  ),
                                 ),
                             ],
                           ),

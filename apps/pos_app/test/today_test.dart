@@ -618,7 +618,7 @@ void main() {
       expect(find.text('Manager PIN'), findsOneWidget);
       t.hub.refuseToday = null;
       t.hub.today = tonight(now: '70.00');
-      await typePin(tester, '9999', 'Open Today');
+      await typePin(tester, '9999');
       expect(t.hub.sessionsFor, ['reports']);
       expect(find.byKey(const ValueKey('today-stopped')), findsNothing);
       expect(said(tester, 'today-pace'), '69.3% ahead of last Monday at this time');
@@ -637,7 +637,7 @@ void main() {
 
       // a PIN that may not see them is turned away at the box, and the screen stays as it was
       await tapKey(tester, 'today-pin');
-      await typePin(tester, '1111', 'Open Today');
+      await typePin(tester, '1111');
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(t.hub.sessionsFor, ['reports']);
       await tester.tap(find.text('Cancel'));
@@ -652,7 +652,7 @@ void main() {
       expect(find.byKey(const ValueKey('today-list')), findsNothing);
       t.hub.refuseToday = null;
       await tapKey(tester, 'today-pin');
-      await typePin(tester, '9999', 'Open Today');
+      await typePin(tester, '9999');
       expect(said(tester, 'today-net'), r'$56.60');
       await stop(tester);
     });
@@ -806,7 +806,7 @@ void main() {
       await openHome(tester, 'today');
       await tester.pumpAndSettle();
       expect(find.text('Manager PIN'), findsOneWidget);
-      await typePin(tester, '9999', 'Open Today');
+      await typePin(tester, '9999');
       expect(t.hub.sessionsFor, ['reports']);
       final screen = tester.widget<TodayScreen>(find.byType(TodayScreen));
       expect((screen.token, screen.by, screen.device), ('tok-admin', 'Mike', 't1'));
@@ -834,9 +834,9 @@ void main() {
       await openHome(tester, 'today');
       await tester.pumpAndSettle();
       // a server's PIN opens nothing; the host's own does, with what a host may do and no more
-      await typePin(tester, '1111', 'Open Today');
+      await typePin(tester, '1111');
       expect(find.byType(TodayScreen), findsNothing);
-      await typePin(tester, '3333', 'Open Today');
+      await typePin(tester, '3333');
       expect(t.hub.sessionsFor, ['reports', 'reports']);
       final screen = tester.widget<TodayScreen>(find.byType(TodayScreen));
       expect(screen.token, 'tok-s4');

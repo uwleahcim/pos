@@ -61,6 +61,8 @@ the menu, and behind their own PIN only the rows they may open. The screen holds
 - **Keys and connections**, on the same card: the hub's keys for the services outside the restaurant (the
   map service, Google Maps, GloriaFood, Apple's push key), typed here where they used to be put on the hub
   in its terminal. A manager's and an owner's only, never handed to another role (see `hub-keys.md`).
+- **Auto-confirm PINs**, on the same card, under Staff and PINs: on or off (on to start). Whether a PIN is
+  taken the moment its fourth digit is typed, or waits for OK (see "Auto-confirm PINs" below).
 - **Course the dishes**: on or off.
 - **The courses**, when on: as many as the kitchen serves, in the order it serves them. Rename, add,
   remove, drag to reorder; the star marks the course a new dish goes to.
@@ -252,6 +254,51 @@ Not touched by the switch: a to-go order and a bar tab that has not sat down (ne
 count), the waitlist and the reservation book. Nothing changes on the hub: the setting is the one it kept
 as `seats`, so a hub that knew "Seat numbers" serves this as it is.
 
+## Auto-confirm PINs
+
+The owner, 2026-11-28: "Anytime a pin is required, enable Auto-confirm unlock like on iPhones", and then:
+"Make it a toggle option". The switch stands under **Staff and PINs**, is on to start, waits for Save like
+the rest of the screen, and is the location's: every screen follows it, the moment it is saved where the
+hub's word of a change reaches the screen, and at the latest the next time the screen asks for a PIN.
+
+A PIN is always four digits (`staff.md`), so the fourth digit is the last.
+
+With it **on**, a PIN is taken the moment its fourth digit is typed, with nothing more to press:
+
+- **The sign-in pad** (and the locked screen, which is the same pad): the fourth digit signs in. So it did
+  before the switch.
+- **The time clock**, on the pad and from inside the POS: the fourth digit opens the person's card.
+- **A manager's approval on a check** (a void of a sent dish, a discount or a comp that asks for one, a
+  tax-exempt check): the fourth digit approves.
+- **A PIN for the back office** (Location, the menu editor, Today, the reports, the rush, the notes for
+  the shift, the contests, a guest's tags, the recorded calls): the fourth digit opens it.
+
+The boxes that ask for a PIN take digits only then, four at most, and have no button beside **Cancel**.
+
+With it **off**, a PIN waits to be confirmed: the pad has an **OK** button under its keys, lit once four
+digits stand, and each box has its button back (**Approve**, **Open**, ...); Enter on a keyboard does the
+same. That is for a house that wants a slip of the finger taken back before it counts: five wrong PINs on
+one device lock its pad for a minute.
+
+Either way **a wrong PIN empties what was typed**, says why ("Wrong PIN", "Only a manager can approve
+this"), and the next try is typed at once: on the pad the dots empty and shake, in a box the keyboard
+stays in the box, also after its button was tapped.
+
+What is not a PIN typed to be let in is left as it was: the PIN a manager gives somebody under Staff and
+PINs is saved with that page's own button, on or off.
+
+A badge reader types a tag's id and Enter into whatever box has the keyboard, far faster than fingers. In
+a box that asks for a PIN none of that is sent, on or off: a badge held to the reader while a manager is
+asked for a PIN is not a wrong PIN. (Before the switch, its Enter sent the id as one.)
+
+With no hub answering, a screen stands the way it last read the switch; one that never read it, and one
+on a hub older than the switch, sends a PIN on its fourth digit, as the pad always did. The hub checks a
+PIN the same either way: the switch changes only when a screen sends it.
+
+A PIN in the hub's own file (`POS_STAFF`) that is not four digits never worked on the sign-in pad. With
+the switch on it does not work in the boxes either; with it off it does, as before. Give that person a PIN
+of four digits (Staff and PINs, or `sudo hubctl staff pin`).
+
 ## Table timers
 
 Every busy table on the floor map wears a countdown on its edge: a ring that starts whole and unwinds as the
@@ -334,6 +381,11 @@ empty. The kitchen ticket, the check on every terminal and the receipt list the 
   `read_only`. The terminal reads it beside the coursing as it opens an order, keeps the last answer for
   when no hub answers, and takes a hub that has no such setting (404) as one whose tables have seats. An
   order line's `seat` is never refused for the setting.
+- `GET /settings/pin_entry` and `PUT /settings/pin_entry` (the manager Bearer token): `{"auto_confirm":
+  true}`, whether a screen sends a PIN on its last digit. The `GET` takes no token: the sign-in pad reads
+  it with nobody signed in. A `PUT` has to say `auto_confirm`; a bad body is 422, a standby hub 503
+  `read_only`. A terminal keeps the last answer for when no hub answers, and takes a hub that has no such
+  setting (404) as one that says true.
 - `GET /settings/table_timers` and `PUT /settings/table_timers` (the manager Bearer token): `{"enabled":
   true, "stages": {"sat": {"warn": 5, "late": 10}, "unsent": {"warn": 5, "late": 10}, "held": {"warn": 15,
   "late": 25}, "fired": {"warn": 25, "late": 0}}}`, whole minutes, 0 for never, at most 1440, `late` after

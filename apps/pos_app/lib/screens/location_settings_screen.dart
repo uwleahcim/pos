@@ -176,6 +176,8 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
   List<_Row> _rows = [];
   String? _defaultKey;
   int _added = 0;
+  bool? _pinAuto; // whether a PIN is sent on its last digit, as the hub has it; null as for the seats below
+  bool? _pinAutoDraft; // as the switch stands on the screen while it waits to be saved
   bool? _seats; // whether a table has seats, as the hub has it; null until it answers, and from an older hub
   bool? _seatsDraft; // as the switch stands on the screen while it waits to be saved
   bool? _shipdayMoves; // whether Shipday moves the checks, as the hub has it; null from a hub older than that
@@ -385,6 +387,12 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
       if (mounted) setState(() => _seats = seats);
     } on ApiException {
       // nothing answered about the seats: the switch says so
+    }
+    try {
+      final auto = await widget.api.pinAutoSetting();
+      if (mounted) setState(() => _pinAuto = auto);
+    } on ApiException {
+      // nothing answered about auto-confirm: the switch says so
     }
     try {
       final shipday = await widget.api.shipdaySetting();
@@ -794,6 +802,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
   // What this screen sets itself, by the names the Save bar calls it. Each waits once it stands differently
   // on the screen than the hub has it, and stops waiting when it is put back as it was.
 
+  static const _pinAutoPart = 'Auto-confirm';
   static const _coursesPart = 'Courses';
   static const _seatsPart = 'Guests';
   static const _shipdayPart = 'Shipday';
@@ -823,6 +832,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     return false;
   }
 
+  bool get _pinAutoWaits => _pinAutoDraft != null && _pinAuto != null && _pinAutoDraft != _pinAuto;
   bool get _seatsWait => _seatsDraft != null && _seats != null && _seatsDraft != _seats;
   bool get _shipdayMovesWaits =>
       _shipdayMovesDraft != null && _shipdayMoves != null && _shipdayMovesDraft != _shipdayMoves;
@@ -836,6 +846,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
 
   /// The parts that wait to be saved, in the order they stand on the screen.
   List<String> get _waiting => [
+    if (_pinAutoWaits) _pinAutoPart,
     if (_coursesWait) _coursesPart,
     if (_seatsWait) _seatsPart,
     if (_shipdayWaits) _shipdayPart,
@@ -916,6 +927,10 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     final api = widget.api;
     final token = widget.token;
     final all =
+        await send(_pinAutoPart, () => api.savePinAuto(token, on: _pinAutoDraft!), (saved) {
+          _pinAuto = saved;
+          _pinAutoDraft = null;
+        }) &&
         await send(_coursesPart, () => api.saveCoursing(token, _coursingEdited), _apply) &&
         await send(_seatsPart, () => api.saveSeats(token, enabled: _seatsDraft!), (saved) {
           _seats = saved;
@@ -1639,6 +1654,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _staffList == null ? null : _staffAndPins,
                   ),
+                  _pinAutoSwitch(),
                   ListTile(
                     key: const ValueKey('powers'),
                     leading: const Icon(Icons.admin_panel_settings_outlined),
@@ -2038,6 +2054,28 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
       ),
     ),
   );
+
+  /// Auto-confirm, under the staff and their PINs: whether the sign-in pad and every box that asks for a PIN
+  /// send it the moment its fourth digit is typed, as an iPhone takes a passcode (on, as the pad always
+  /// did), or wait for OK. It waits for Save, and every screen follows once it is saved. A hub older than
+  /// the setting keeps none: the screens there send a PIN on its last digit.
+  Widget _pinAutoSwitch() {
+    final auto = _pinAutoDraft ?? _pinAuto;
+    return SwitchListTile(
+      key: const ValueKey('pin-auto'),
+      value: auto ?? true,
+      onChanged: auto == null || _saving ? null : (on) => setState(() => _pinAutoDraft = on),
+      secondary: const Icon(Icons.pin_outlined),
+      title: const Text('Auto-confirm PINs'),
+      subtitle: Text(
+        auto == null
+            ? 'The hub has not answered about auto-confirm (an older hub: update it)'
+            : auto
+            ? 'A PIN is taken the moment its fourth digit is typed, with nothing more to tap'
+            : 'A PIN waits for OK after its fourth digit',
+      ),
+    );
+  }
 
   /// Whether a table's guests are counted and its dishes rung in on seats, under the courses: the other half
   /// of how a table's order is taken. On as it always was; off for a house that opens a table with no
