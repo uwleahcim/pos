@@ -141,6 +141,9 @@ ORDER_FIELDS = frozenset(
         # `found` where the hub read it off Shipday's list and nobody at this hub tapped it, {id, number,
         # at_ms, found}. Only the hub writes it.
         "shipday_sent",
+        # What the bags of a to-go order are called (pos.orders.bags), for whichever were given a name:
+        # {"1": "Mom", "2": "Office"}. Which bag a dish goes in is on its line: a to-go order's `seat`.
+        "bag_names",
     }
 )
 ALLERGY_NOTE_MAX = 80
@@ -154,7 +157,9 @@ KITCHEN_FIELDS = frozenset({"qty", "seat", "course", "note"})
 """The line fields the kitchen cares about. Changing the quantity, seat or note of a line it has marks the
 line modified; a line not sent yet counts as a late addition while its course has already gone. A line's
 `rank` (its place on the check) is not one, and neither is the course of a line already sent: a dish the
-kitchen has can be arranged freely on the check and keeps its place on the ticket it went out on."""
+kitchen has can be arranged freely on the check and keeps its place on the ticket it went out on. Nor is the
+`seat` of a to-go order's dish, which is the bag it leaves in (`pos.orders.bags`): it is cooked the same
+whichever bag that is, and whoever packs the bags is told on a slip of their own."""
 
 
 class ClockDriftError(ValueError):
@@ -345,11 +350,16 @@ def is_tab(fields: Mapping[str, Any]) -> bool:
     return fields.get("tab") is True and eaten_in and not fields.get("table")
 
 
+def is_to_go(fields: Mapping[str, Any]) -> bool:
+    """Whether an order with these fields leaves in a bag: a counter, phone, online, delivery or catering
+    order, anything that is not eaten in."""
+    return str(fields.get("order_type") or "dine_in") != "dine_in"
+
+
 def is_delivery(fields: Mapping[str, Any]) -> bool:
     """Whether an order with these fields is brought to the customer (docs/delivery.md): a to-go order whose
     `handover` is delivery, with the `address` it goes to. A table's check never is, whatever it carries."""
-    to_go = str(fields.get("order_type") or "dine_in") != "dine_in"
-    return to_go and fields.get("handover") == "delivery"
+    return is_to_go(fields) and fields.get("handover") == "delivery"
 
 
 @dataclass
@@ -552,9 +562,10 @@ def apply(state: OrderState, op: Op) -> None:
         if line.fired_at is None:
             # not sent yet: it is a late addition while it sits under a course that has already gone
             line.modified_after_fire = state._fired_before(line.course)
-        elif (KITCHEN_FIELDS - {"course"}) & data.keys():
+        elif (KITCHEN_FIELDS - {"course"} - ({"seat"} if is_to_go(state.fields) else set())) & data.keys():
             # the kitchen is cooking it: a new quantity, seat or note is a change it hears about; a new
-            # course on the check is not (Mike, 2026-11-02): the dish stays on the ticket it went out on
+            # course on the check is not (Mike, 2026-11-02): the dish stays on the ticket it went out on.
+            # Nor is another bag for a to-go order's dish (its `seat`): the cooks make it the same
             line.modified_after_fire = True
 
     elif kind == "void_line":

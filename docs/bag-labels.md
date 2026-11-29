@@ -46,7 +46,11 @@ From the top, each line only when the order has it:
 What a label does **not** say: the phone number, the address, the note for the driver, the money, and any
 dish. The shelf is where other customers stand. Where a delivery goes is on the bill that travels with the
 bag (`delivery.md`), and what is in the order is on the takeout station's ticket and the pack sheet
-(`catering.md`). Nobody tells the POS which dish went into which bag, so no label lists one.
+(`catering.md`). No label lists a dish.
+
+**An order rung into bags** (`bags.md`): the box says how many bags its dishes were rung into and that
+number stands filled. Asked for by that number, each label also says what its bag is called, large, under
+`BAG 2 OF 3`: `OFFICE`. A bag nobody named, and labels asked for by any other number, are as above.
 
 All the labels of one asking are one print job, each cut off the next. The printer's bell does not ring.
 

@@ -194,8 +194,9 @@ class Line {
   /// Shown from this device's own operations; the backend has not confirmed it yet.
   final bool pending;
 
-  /// The same line with some fields changed; [clearCourse] takes the course off and [clearChecks] puts the
-  /// dish back where the split places it. [kitchen] is the kitchen's word as it stands now.
+  /// The same line with some fields changed; [clearCourse] takes the course off, [clearSeat] the seat (a
+  /// to-go order's dish out of its bag) and [clearChecks] puts the dish back where the split places it.
+  /// [kitchen] is the kitchen's word as it stands now.
   Line copyWith({
     String? status,
     bool? fired,
@@ -204,6 +205,7 @@ class Line {
     int? qty,
     String? note,
     int? seat,
+    bool clearSeat = false,
     String? course,
     bool clearCourse = false,
     double? rank,
@@ -215,7 +217,7 @@ class Line {
     item: item,
     qty: qty ?? this.qty,
     status: status ?? this.status,
-    seat: seat ?? this.seat,
+    seat: clearSeat ? null : seat ?? this.seat,
     course: clearCourse ? null : course ?? this.course,
     note: note ?? this.note,
     rank: rank ?? this.rank,

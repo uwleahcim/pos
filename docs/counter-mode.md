@@ -69,6 +69,8 @@ Once the kitchen has the order, **Ready** marks it ready (the hub texts the cust
 channel where a table order shows its table. The takeout counter's copy, the one for the bag, also says
 `PAID` or `NOT PAID  $45.20` under the name (see `printing.md`). An order that leaves in several bags gets
 a slip for each from **Labels**, beside its total: `#42  LINDA`, `BAG 2 OF 3` (see `bag-labels.md`).
+**Bags** on the order's bar says which dish goes in which bag, and what a bag is called, for the customer
+whose one order goes to two places (see `bags.md`).
 
 One row of chips above the list sorts the to-go orders by stage, each chip with its count:
 

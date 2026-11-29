@@ -41,6 +41,11 @@ Each step is a dict:
 - `charge`: `name`, `kind`, `value`; `charge_removed`: `name`;
 - `paid`: `method`, `amount`, `tendered`, `check`, `note`;
 - `allergy`: `seat`, `allergens` (by name), `note`; `allergy_cleared`: `seat`;
+- a to-go order has bags where a table has seats (pos.orders.bags), and its steps say so: `added` and
+  `moved_in` say `bag` (and no `seat`), a `changed` says `{field: bag, was, now}`, and `allergy` and
+  `allergy_cleared` say `bag` for an allergy told for one bag;
+- `bag_names` (a bag of a to-go order was named, renamed or lost its name): `was`, `now`, each the names by
+  bag, `{"1": "Mom"}`;
 - `tax_exempt` (a manager marked the check exempt from sales tax): `organisation`, `certificate`;
   `tax_exempt_removed`: `organisation`;
 - `bag` (what goes in the bag with a to-go order was answered): `items`, each `{name, qty}` (none: nothing
@@ -69,10 +74,12 @@ from typing import Any
 from ..shipday.follow import FIELD as SHIPDAY
 from ..shipday.follow import READY_FIELD as SHIPDAY_READY
 from ..shipday.follow import SENT_FIELD as SHIPDAY_SENT
-from ..sync.oplog import LINE_FIELDS, Line, Op, OrderState, apply, is_delivery
+from ..sync.oplog import LINE_FIELDS, Line, Op, OrderState, apply, is_delivery, is_to_go
 from .adjustments import PricingRules
 from .bag import FIELD as BAG
 from .bag import bag_of
+from .bags import FIELD as BAG_NAMES
+from .bags import bag_names
 from .check import POINTS, POINTS_NAME, shown_modifiers
 from .delivery_fee import FIELD as FEE
 from .delivery_fee import fee_of
@@ -260,6 +267,14 @@ def history(
                     if answer is not None and answer != stood:
                         items = [{"name": item["name"], "qty": item["qty"]} for item in answer["items"]]
                         step("bag", items=items, changed=stood is not None)
+                elif name == BAG_NAMES:
+                    named, stood_names = bag_names({BAG_NAMES: now}), bag_names({BAG_NAMES: was})
+                    if named != stood_names:
+                        step(
+                            "bag_names",
+                            was={str(bag): said for bag, said in stood_names.items()},
+                            now={str(bag): said for bag, said in named.items()},
+                        )
                 elif name == FEE:
                     picked, stood = fee_of({FEE: now}), fee_of({FEE: was})
                     if picked != stood:
@@ -291,7 +306,8 @@ def history(
                 "dish": dish_name(added),
                 "options": _options(added),
                 "qty": added.qty,
-                "seat": added.seat,
+                # a to-go order's dish is in a bag where a table's is on a seat
+                **({"seat": None, "bag": added.seat} if is_to_go(state.fields) else {"seat": added.seat}),
                 "course": course_name(added.course),
                 "note": added.note,
                 "unit_price": str((added.priced or {}).get("unit_price") or ""),
@@ -323,6 +339,8 @@ def history(
             for change in changes:
                 if change["field"] == "course":
                     change["was"], change["now"] = course_name(change["was"]), course_name(change["now"])
+                elif change["field"] == "seat" and is_to_go(state.fields):
+                    change["field"] = "bag"  # a to-go order's dish changed bags
             if changes:
                 step("changed", line_id=line.line_id, dish=dish_name(line), changes=changes)
 
@@ -429,11 +447,13 @@ def history(
             now_allergy = state.allergies.get(seat_key)
             if now_allergy == had_allergy:
                 continue
+            # told for one bag of a to-go order, where a table's is told for a seat
+            where = {"seat": None, "bag": seat_key or None} if is_to_go(state.fields) else {"seat": seat_key or None}
             if now_allergy is None:
-                step("allergy_cleared", seat=seat_key or None)
+                step("allergy_cleared", **where)
             else:
                 names = [(allergens or {}).get(code, code) for code in now_allergy["allergens"]]
-                step("allergy", seat=seat_key or None, allergens=names, note=now_allergy["note"])
+                step("allergy", **where, allergens=names, note=now_allergy["note"])
 
     return steps
 

@@ -179,6 +179,10 @@ merges after any disconnect.
   prints a slip for each at the takeout station's printer: the number and the name, BAG 2 OF 3, DELIVERY,
   when it is due; no phone number, no address, no dish; nothing prints by itself and nothing is written on
   the order): `docs/bag-labels.md`
+- Bags (one to-go order that leaves in several bags: Bags on the order's bar, each dish rung into its bag
+  the way a table's dish is rung in on a seat, a bag named when somebody wants; the check, the takeout
+  station's ticket, the pack sheet and the labels say which dish goes in which bag; one order, one total,
+  one payment): `docs/bags.md`
 - One-tap notes to the kitchen (the words typed on a dish again and again, as buttons over the dish's note:
   Rush, Split for 2; a manager keeps the list; the ticket prints them as it prints a typed note):
   `docs/kitchen-notes.md`

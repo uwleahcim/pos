@@ -782,7 +782,7 @@ class _LineRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (line.seat != null || named || (pass && line.cooks.isNotEmpty))
+              if (line.seat != null || line.bag != null || named || (pass && line.cooks.isNotEmpty))
                 Padding(
                   padding: const EdgeInsets.only(left: 6, top: 2),
                   child: Column(
@@ -815,6 +815,13 @@ class _LineRow extends StatelessWidget {
                         ),
                       if (line.seat != null)
                         Text('Seat ${line.seat}', style: theme.textTheme.bodySmall?.copyWith(color: faint)),
+                      // a to-go dish says the bag it goes in, where a table's says its seat
+                      if (line.bagWords case final words?)
+                        Text(
+                          words,
+                          key: ValueKey('kitchen-bag:${line.lineId}'),
+                          style: theme.textTheme.bodySmall?.copyWith(color: faint, fontWeight: FontWeight.w700),
+                        ),
                     ],
                   ),
                 ),

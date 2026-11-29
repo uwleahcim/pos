@@ -201,6 +201,25 @@ String _split(Object? split) {
   };
 }
 
+/// What changed in the names of a to-go order's bags, a line for each bag: named, renamed, or its name
+/// taken off.
+List<String> _bagNames(Object? was, Object? now) {
+  Map<int, String> read(Object? names) => {
+    if (names is Map)
+      for (final entry in names.entries) ?int.tryParse('${entry.key}'): _text(entry.value),
+  };
+  final before = read(was), after = read(now);
+  return [
+    for (final bag in {...before.keys, ...after.keys}.toList()..sort())
+      if ((before[bag] ?? '') != (after[bag] ?? ''))
+        (before[bag] ?? '').isEmpty
+            ? 'Bag $bag named ${after[bag]}'
+            : (after[bag] ?? '').isEmpty
+            ? 'Name taken off bag $bag (it was ${before[bag]})'
+            : 'Bag $bag renamed from ${before[bag]} to ${after[bag]}',
+  ];
+}
+
 String _checksOf(Object? checks) {
   final list = [
     if (checks is List)
@@ -222,6 +241,13 @@ String _lineChange(Map<String, dynamic> change, String Function(int ms) time) {
           : now == null
           ? 'Taken off seat ${_text(was)}'
           : 'Seat ${_text(was)} to seat ${_text(now)}',
+    // a to-go order's dish is in a bag where a table's is on a seat (docs/bags.md)
+    'bag' =>
+      was == null
+          ? 'Put in bag ${_text(now)}'
+          : now == null
+          ? 'Taken out of bag ${_text(was)}'
+          : 'Bag ${_text(was)} to bag ${_text(now)}',
     'course' =>
       _text(was).isEmpty
           ? 'Course set to ${_text(now)}'
@@ -336,6 +362,12 @@ StepWords wordsOf(HistoryStep step, {required String Function(int ms) time}) {
       );
     case 'merged':
       return (title: 'Made one with ${_otherCheck(said)}', under: const ['Its dishes went to that check']);
+    case 'bag_names':
+      // what the bags of a to-go order are called (docs/bags.md): one bag named says so itself
+      final changes = _bagNames(said['was'], said['now']);
+      return changes.length == 1
+          ? (title: changes.single, under: const <String>[])
+          : (title: 'Bags named', under: changes);
     case 'field':
       final was = _text(said['was']), now = _text(said['now']);
       return switch (said['field']) {
@@ -374,6 +406,7 @@ StepWords wordsOf(HistoryStep step, {required String Function(int ms) time}) {
           if (options.isNotEmpty) options.join(', '),
           [
             if (said['seat'] != null) 'seat ${_text(said['seat'])}',
+            if (said['bag'] != null) 'bag ${_text(said['bag'])}',
             if (_text(said['course']).isNotEmpty) _text(said['course']),
             if (price.isNotEmpty) '${dollars(price)}${(_n(said['qty']) ?? 1) == 1 ? '' : ' each'}',
           ].join(' · '),
@@ -504,7 +537,11 @@ StepWords wordsOf(HistoryStep step, {required String Function(int ms) time}) {
         ],
       );
     case 'allergy' || 'allergy_cleared':
-      final where = said['seat'] == null ? 'for the whole table' : 'at seat ${_text(said['seat'])}';
+      final where = said['bag'] != null
+          ? 'for bag ${_text(said['bag'])}'
+          : said['seat'] == null
+          ? 'for the whole table'
+          : 'at seat ${_text(said['seat'])}';
       if (step.what == 'allergy_cleared') return (title: 'Allergy $where cleared', under: const []);
       final allergens = [
         if (said['allergens'] is List)

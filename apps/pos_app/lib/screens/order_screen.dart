@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../allergies.dart';
 import '../api.dart';
 import '../bag.dart';
+import '../bags.dart';
 import '../call_player.dart';
 import '../calls.dart';
 import '../check_order.dart';
@@ -144,6 +145,8 @@ class _OrderScreenState extends State<OrderScreen> {
   late final _reader = Paced(const Duration(milliseconds: 250), _fetch);
   StreamSubscription<LiveChange>? _live;
   int? _seat; // null: for the table, shared
+  int? _bag; // the bag the next dish of a to-go order goes in (docs/bags.md); null: the first, once it has bags
+  int _bagsOpened = 0; // the bags opened on this screen: one with nothing in it yet is known here alone
   List<Allergen>? _allergens; // what the menu names; null until read, and on a hub older than allergies
   Map<String, String> _allergenNames = const {};
   final _warned = <String>{}; // the dishes whose allergy mark this screen has already said
@@ -727,7 +730,114 @@ class _OrderScreenState extends State<OrderScreen> {
     };
   }
 
-  Future<void> _add(ChosenLine line) => _append('add_line', _lineData(line, seat: _seat, course: _course));
+  /// A dish rung in: on the seat picked at a table, in the bag picked on a to-go order that leaves in bags.
+  Future<void> _add(ChosenLine line) {
+    final order = _order;
+    final seat = order != null && order.isTakeout ? _bagNow(order) : _seat;
+    return _append('add_line', _lineData(line, seat: seat, course: _course));
+  }
+
+  /// How many bags a to-go order has on this screen (docs/bags.md): the ones that hold a dish or were given
+  /// a name, and the ones opened here that hold nothing yet. None for an order in no bags, and for a table.
+  int _bags(Order? order) => order == null || !takesBags(order) ? 0 : math.max(bagsOn(order), _bagsOpened);
+
+  /// The bag the next dish goes in: the one picked, the first until one is; null for an order in no bags.
+  int? _bagNow(Order order) {
+    final bags = _bags(order);
+    return bags == 0 ? null : (_bag ?? 1).clamp(1, bags);
+  }
+
+  /// "Bags" on a to-go order's bar: the order leaves in more than one. It gets two bags to start; what was
+  /// rung in so far is in the first, and the next dish goes in the second (the first, with nothing rung in).
+  /// It stays one order: one number, one total, one payment.
+  Future<void> _startBags(Order order) async {
+    final loose = [
+      for (final line in order.activeLines)
+        if (bagOf(line) == null) line,
+    ];
+    setState(() {
+      _bagsOpened = 2;
+      _bag = loose.isEmpty ? 1 : 2;
+    });
+    if (loose.isEmpty) return;
+    await _appendAll([
+      for (final line in loose) ('set_line', {'line_id': line.lineId, 'seat': 1}),
+    ]);
+  }
+
+  /// A bag's chip tapped: the next dish goes in it. Tapped again, it asks what the bag is called.
+  void _pickBag(Order order, int bag) {
+    if (_bagNow(order) == bag) {
+      unawaited(_nameBag(order, bag));
+    } else {
+      setState(() => _bag = bag);
+    }
+  }
+
+  /// + on the bags: one more, and the next dish goes in it.
+  void _addBag(Order order) {
+    final bags = _bags(order);
+    if (bags >= bagsMost) {
+      _say('An order leaves in $bagsMost bags at most.');
+      return;
+    }
+    setState(() {
+      _bagsOpened = bags + 1;
+      _bag = bags + 1;
+    });
+  }
+
+  /// − on the bags: the last bag goes, once nothing is in it, and its name with it. With two bags or fewer
+  /// the order is in no bags again: its dishes stay on it, in none.
+  Future<void> _removeBag(Order order) async {
+    final bags = _bags(order);
+    if (bags == 0) return;
+    final names = bagNamesOf(order.fields);
+    final left = bags == 1 ? 0 : dishesIn(order, bags);
+    if (left > 0) {
+      _say(
+        '${bagLabel(bags, names)} still has ${left == 1 ? 'a dish' : '$left dishes'}. '
+        'Move ${left == 1 ? 'it' : 'them'} to another bag first.',
+      );
+      return;
+    }
+    final none = bags <= 2; // one bag is no bags
+    final kept = {
+      for (final entry in names.entries)
+        if (!none && entry.key < bags) entry.key: entry.value,
+    };
+    setState(() {
+      _bagsOpened = none ? 0 : bags - 1;
+      _bag = none ? null : math.min(_bag ?? 1, bags - 1);
+    });
+    final ops = <(String, Map<String, dynamic>)>[
+      if (none)
+        for (final line in order.activeLines)
+          if (line.seat != null) ('set_line', {'line_id': line.lineId, 'seat': null}),
+      if (kept.length != names.length) ('set_field', {bagNamesField: bagNamesToField(kept)}),
+    ];
+    if (ops.isNotEmpty) await _appendAll(ops);
+  }
+
+  /// What a bag is called ("Mom", "Office"): asked for when its heading on the check is tapped, or its chip
+  /// a second time. Optional: a bag without a name is its number. The tickets and the labels say it.
+  Future<void> _nameBag(Order order, int bag) async {
+    if (!order.isOpen) return;
+    final said = await showDialog<String>(
+      context: context,
+      builder: (_) => _BagNameDialog(bag: bag, name: bagNamesOf(order.fields)[bag] ?? ''),
+    );
+    if (said == null || !mounted) return;
+    final names = {...bagNamesOf((_order ?? order).fields)}; // as it stands now: another bag may have been named
+    final name = said.trim().split(RegExp(r'\s+')).join(' ');
+    if (name == (names[bag] ?? '')) return;
+    if (name.isEmpty) {
+      names.remove(bag);
+    } else {
+      names[bag] = name;
+    }
+    await _append('set_field', {bagNamesField: bagNamesToField(names)});
+  }
 
   /// The check's whole history, for a manager (docs/check-history.md): every step, who did it, at which
   /// screen and when. Anyone may ask; the hub tells it to the PIN of a manager, or of someone the location
@@ -1322,7 +1432,7 @@ class _OrderScreenState extends State<OrderScreen> {
     final whose = '${number == null ? '' : '#$number'} ${oneLine(order.customerName)}'.trim();
     final bags = await showDialog<int>(
       context: context,
-      builder: (_) => BagLabelsDialog(whose: whose),
+      builder: (_) => BagLabelsDialog(whose: whose, inBags: bagsPacked(order)),
     );
     if (bags == null || !mounted) return;
     setState(() => _labelling = true);
@@ -1681,9 +1791,14 @@ class _OrderScreenState extends State<OrderScreen> {
   /// Lines dragged on the check: to another place in a course, or under another course. A dish the kitchen
   /// already has moves like any other and keeps its place on the ticket it went out on: nothing is voided.
   Future<void> _move(Drop drop) async {
+    // on a to-go order in bags the check is listed by bag, and a dish let go under a bag's heading is in it
+    final bagged = _bags(_order) > 0;
     final ops = [
       for (var i = 0; i < drop.lines.length; i++)
-        ...moveChange(drop.lines[i], course: drop.course, rank: drop.ranks[i]).ops,
+        if (bagged)
+          ...bagChange(drop.lines[i], bag: int.tryParse(drop.course ?? ''), rank: drop.ranks[i]).ops
+        else
+          ...moveChange(drop.lines[i], course: drop.course, rank: drop.ranks[i]).ops,
     ];
     if (ops.isEmpty) return;
     await _appendAll(ops);
@@ -1887,10 +2002,28 @@ class _OrderScreenState extends State<OrderScreen> {
     final leavingChip = order == null || !open || order.isCatering || !_asksHowItLeaves(order)
         ? null
         : _LeavingChip(delivery: order.isDelivery, onTap: () => _changeWhen(order));
+    // the bags of a to-go order (docs/bags.md), on a hub that knows of them: "Bags" until it leaves in
+    // several, then a chip for each. An order already in bags shows them whatever the hub last said.
+    final bags = _bags(order);
+    final bagNames = order == null || bags == 0 ? const <int, String>{} : bagNamesOf(order.fields);
+    final bagChips = order == null || !open || !takesBags(order) || (bags == 0 && !(check?.bags ?? false))
+        ? null
+        : _BagChips(
+            bags: bags,
+            bag: _bagNow(order),
+            names: bagNames,
+            onStart: () => _startBags(order),
+            onBag: (bag) => _pickBag(order, bag),
+            onAdd: () => _addBag(order),
+            onRemove: () => _removeBag(order),
+          );
     final ticket = _TicketPanel(
       order: order,
       check: check,
       open: open,
+      bags: bags,
+      bagNames: bagNames,
+      onNameBag: order == null || !open ? null : (bag) => _nameBag(order, bag),
       allergenNames: _allergenNames,
       coursing: widget.coursing,
       seats: widget.seats,
@@ -1930,7 +2063,7 @@ class _OrderScreenState extends State<OrderScreen> {
               // a table's seats and courses (the courses alone where the location counts no guests and has
               // no seats); a to-go order has neither, and its bar is the Allergy chip and how it leaves
               // (Pickup or Delivery); a bar tab has courses and no seats yet, and the way to a table instead
-              if (order?.isTakeout != true || allergyChip != null || leavingChip != null)
+              if (order?.isTakeout != true || allergyChip != null || leavingChip != null || bagChips != null)
                 _SeatCourseBar(
                   seated: order?.isTakeout != true,
                   bySeat: widget.seats,
@@ -1938,6 +2071,7 @@ class _OrderScreenState extends State<OrderScreen> {
                   allergy: allergyChip,
                   guest: guestChip,
                   leaving: leavingChip,
+                  bags: bagChips,
                   allergic: {for (final a in told) a.seat ?? 0},
                   seats: seats,
                   seat: _seat,
@@ -2117,6 +2251,9 @@ class _TicketPanel extends StatefulWidget {
     required this.open,
     required this.coursing,
     this.seats = true,
+    this.bags = 0,
+    this.bagNames = const {},
+    this.onNameBag,
     required this.lastAdded,
     required this.now,
     required this.zhNameOf,
@@ -2146,6 +2283,15 @@ class _TicketPanel extends StatefulWidget {
   /// Whether a table has seats here: each dish then says its seat, or "table". Off, only a dish that is on a
   /// seat all the same says so.
   final bool seats;
+
+  /// How many bags a to-go order leaves in (docs/bags.md), and what the named ones are called: the check
+  /// then lists its dishes under a heading for each bag in place of the courses, and a dish dragged under
+  /// another heading changes bags. 0 for an order in no bags and for a table's check.
+  final int bags;
+  final Map<int, String> bagNames;
+
+  /// A bag's heading tapped: asks what the bag is called. Null on a closed check.
+  final ValueChanged<int>? onNameBag;
   final String? lastAdded;
 
   /// Takes money on the order: the Pay button on what is due. Null where there is none.
@@ -2334,7 +2480,11 @@ class _TicketPanelState extends State<_TicketPanel> {
       });
     }
     final check = widget.check;
-    final rows = _built = _rows ?? checkRows(order, widget.coursing);
+    final rows = _built =
+        _rows ??
+        (widget.bags > 0
+            ? bagRows(order, bags: widget.bags, names: widget.bagNames)
+            : checkRows(order, widget.coursing));
     _placed = placedOn(order);
     final checks = checksOf(order);
     return Material(
@@ -2358,6 +2508,18 @@ class _TicketPanelState extends State<_TicketPanel> {
                 targets: open ? (inHand) => _lotTargets(inHand, moves: check?.moves ?? false) : null,
                 onTarget: (target, lines) => unawaited(widget.onLot(target, lines)),
                 rowBuilder: (context, i, row, drag) => switch (row) {
+                  // a bag's heading: tapped, it asks what the bag is called (not the one over the dishes
+                  // in no bag, and not while a dish is in hand: it is being carried here)
+                  CourseRow(:final name, :final state, :final sentMs, :final int bag) => _CourseHeader(
+                    key: ValueKey('bag-row:$bag'),
+                    id: 'bag:$bag',
+                    name: name,
+                    state: state,
+                    sentMs: sentMs,
+                    minute: open ? _minute : null,
+                    onName: bag == 0 || drag != null || widget.onNameBag == null ? null : () => widget.onNameBag!(bag),
+                    named: widget.bagNames.containsKey(bag),
+                  ),
                   CourseRow(:final id, :final name, :final state, :final sentMs) => _CourseHeader(
                     key: ValueKey('course-row:$id'),
                     id: id,
@@ -2463,6 +2625,7 @@ class _TicketPanelState extends State<_TicketPanel> {
         if (d.lineId == line.lineId) d,
     ];
     final changeable = widget.open && line.isActive;
+    final toGo = widget.order != null && takesBags(widget.order!); // its dish is in a bag, not on a seat
     final held = drag != null; // a dish is in hand
     final isLatest = line.lineId == widget.lastAdded;
     Widget holdable(Widget child) => changeable && !held
@@ -2568,9 +2731,11 @@ class _TicketPanelState extends State<_TicketPanel> {
                             fontFeatures: PosTheme.tabular,
                           ),
                         ),
-                        if (widget.seats || line.seat != null)
+                        // (under a bag's heading a dish says no seat: its bag is over it; a dish taken off
+                        // a to-go order that is in no bags any more says the bag it was in)
+                        if (widget.bags == 0 && (widget.seats || line.seat != null))
                           Text(
-                            line.seat == null ? 'table' : 'seat ${line.seat}',
+                            line.seat == null ? 'table' : '${toGo ? 'bag' : 'seat'} ${line.seat}',
                             style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
                           ),
                       ],
@@ -2866,12 +3031,26 @@ class _QtyDialogState extends State<_QtyDialog> {
 /// line can be dragged there). Once the kitchen has dishes of it, it says when the first of them went,
 /// before the state: "sent 18:42", and on an open check ([minute], the time it is now) how long ago.
 class _CourseHeader extends StatelessWidget {
-  const _CourseHeader({super.key, this.id = '', required this.name, required this.state, this.sentMs, this.minute});
+  const _CourseHeader({
+    super.key,
+    this.id = '',
+    required this.name,
+    required this.state,
+    this.sentMs,
+    this.minute,
+    this.onName,
+    this.named = false,
+  });
   final String id;
   final String name;
   final String state;
   final int? sentMs;
   final ValueListenable<int>? minute;
+
+  /// For a bag's heading on a to-go order (docs/bags.md): a tap asks what the bag is called. A pencil
+  /// beside the name says so; [named] is whether it has a name already.
+  final VoidCallback? onName;
+  final bool named;
 
   @override
   Widget build(BuildContext context) {
@@ -2893,7 +3072,7 @@ class _CourseHeader extends StatelessWidget {
         fontFeatures: PosTheme.tabular,
       ),
     );
-    return Container(
+    final header = Container(
       decoration: BoxDecoration(
         color: posColors.checkHeader,
         border: Border.symmetric(horizontal: BorderSide(color: theme.colorScheme.outlineVariant, width: 0.7)),
@@ -2917,6 +3096,14 @@ class _CourseHeader extends StatelessWidget {
                     color: empty ? theme.colorScheme.onSurfaceVariant : null,
                   ),
                 ),
+                // a bag's heading takes a name: the pencil says a tap gives it one
+                if (onName != null)
+                  Icon(
+                    Icons.edit_outlined,
+                    size: 14,
+                    color: theme.colorScheme.onSurfaceVariant,
+                    semanticLabel: named ? 'rename the bag' : 'name the bag',
+                  ),
                 if (sentMs != null && !empty)
                   if (minute != null)
                     ValueListenableBuilder<int>(
@@ -2955,14 +3142,20 @@ class _CourseHeader extends StatelessWidget {
         ],
       ),
     );
+    if (onName == null) return header;
+    return Tooltip(
+      message: named ? 'Change what this bag is called' : 'Give this bag a name',
+      waitDuration: const Duration(seconds: 1),
+      child: InkWell(onTap: onName, child: header),
+    );
   }
 }
 
 /// Which seat and course the next dish goes to, and the seats at the table: + adds one, − takes the last
 /// one away once nothing is on it. With coursing off ([courses] empty) the row is the seats alone. The
 /// Allergy chip leads the row, where a phone shows it without scrolling, and a seat with an allergy noted
-/// carries a warning mark. A to-go order has no seats ([seated] false): its bar is that chip and the one
-/// that says how it leaves ([leaving]). Where the location turned **Guests and seats** off ([bySeat] false)
+/// carries a warning mark. A to-go order has no seats ([seated] false): its bar is that chip, the one that
+/// says how it leaves ([leaving]) and its bags ([bags]). Where the location turned **Guests and seats** off ([bySeat] false)
 /// nothing stands in the seats' place, not the party's size either: every dish is the table's, the bar is
 /// "Allergy", "Guest" and the courses, and with nothing else to hold it is one line on every screen.
 class _SeatCourseBar extends StatelessWidget {
@@ -2973,6 +3166,7 @@ class _SeatCourseBar extends StatelessWidget {
     this.allergy,
     this.guest,
     this.leaving,
+    this.bags,
     this.allergic = const {},
     required this.seats,
     required this.seat,
@@ -3003,6 +3197,9 @@ class _SeatCourseBar extends StatelessWidget {
 
   /// Pickup or Delivery, on a to-go order whose hub knows of deliveries (docs/delivery.md).
   final Widget? leaving;
+
+  /// The bags of a to-go order (docs/bags.md): "Bags", or a chip for each bag it leaves in. After [leaving].
+  final Widget? bags;
 
   /// The seats with an allergy noted (0: the table).
   final Set<int> allergic;
@@ -3048,7 +3245,12 @@ class _SeatCourseBar extends StatelessWidget {
     // their line, so a table of six still has its last seat and the two round buttons in reach.
     final guestBelow = guest != null && !oneLine && onSeatTab == null;
     final seatChips = !seated
-        ? [if (allergy != null) Padding(padding: const EdgeInsets.only(right: 10), child: allergy), ?leaving]
+        ? [
+            if (allergy != null) Padding(padding: const EdgeInsets.only(right: 10), child: allergy),
+            // the bags before how it leaves: a phone shows them without scrolling the bar
+            if (bags != null) Padding(padding: const EdgeInsets.only(right: 10), child: bags),
+            ?leaving,
+          ]
         : onSeatTab != null
         ? [
             Padding(
@@ -3208,6 +3410,143 @@ class _LeavingChip extends StatelessWidget {
       tooltip: delivery ? 'Change where it goes, or make it a pickup' : 'Make it a delivery',
       visualDensity: VisualDensity.compact,
       onPressed: onTap,
+    );
+  }
+}
+
+/// The bags of a to-go order on its bar (docs/bags.md). An order in no bags has "Bags": a tap and it leaves
+/// in two. Then a chip for each bag, with its name when it has one ("2 · Office"): the filled one is where
+/// the next dish goes, a tap picks another, and a tap on the filled one asks what the bag is called. + adds a
+/// bag, − takes the last one away once nothing is in it.
+class _BagChips extends StatelessWidget {
+  const _BagChips({
+    required this.bags,
+    required this.bag,
+    required this.names,
+    required this.onStart,
+    required this.onBag,
+    required this.onAdd,
+    required this.onRemove,
+  });
+
+  /// How many bags the order has; 0 while it is in none.
+  final int bags;
+
+  /// The bag the next dish goes in.
+  final int? bag;
+  final Map<int, String> names;
+  final VoidCallback onStart;
+  final ValueChanged<int> onBag;
+  final VoidCallback onAdd;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    if (bags == 0) {
+      return ActionChip(
+        key: const ValueKey('bags-chip'),
+        avatar: const Icon(Icons.local_mall_outlined, size: 18),
+        label: const Text('Bags'),
+        tooltip: 'The order leaves in more than one bag: say which dish goes in which',
+        visualDensity: VisualDensity.compact,
+        onPressed: onStart,
+      );
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // a phone has no room for the word: the sign of a bag stands for it
+        if (compact(context))
+          const Padding(
+            padding: EdgeInsets.only(right: 6),
+            child: Icon(Icons.local_mall_outlined, size: 18, semanticLabel: 'Bag'),
+          )
+        else
+          const Text('Bag  '),
+        for (var i = 1; i <= bags; i++)
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: ChoiceChip(
+              key: ValueKey('bag-chip:$i'),
+              label: Text(names[i] == null ? '$i' : '$i · ${names[i]}'),
+              tooltip: bag == i ? 'Dishes go in this bag. Tap again to name it' : 'Ring the next dishes into bag $i',
+              selected: bag == i,
+              onSelected: (_) => onBag(i),
+              visualDensity: VisualDensity.compact,
+            ),
+          ),
+        // + before −: one more bag is asked for more often than one fewer, and a phone shows it without
+        // scrolling the bar
+        IconButton(
+          key: const ValueKey('bag-add'),
+          tooltip: 'Add a bag',
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.add_circle_outline),
+          onPressed: onAdd,
+        ),
+        IconButton(
+          key: const ValueKey('bag-remove'),
+          tooltip: bags <= 2 ? 'No bags: one order as it comes' : 'Remove bag $bags',
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.remove_circle_outline),
+          onPressed: onRemove,
+        ),
+      ],
+    );
+  }
+}
+
+/// What a bag of a to-go order is called (docs/bags.md): "Mom", "Office". Optional, a line of at most
+/// [bagNameMax] letters. Save hands the name back; "No name" hands back nothing, which takes the name off.
+class _BagNameDialog extends StatefulWidget {
+  const _BagNameDialog({required this.bag, required this.name});
+
+  final int bag;
+  final String name;
+
+  @override
+  State<_BagNameDialog> createState() => _BagNameDialogState();
+}
+
+class _BagNameDialogState extends State<_BagNameDialog> {
+  late final _text = TextEditingController(text: widget.name)
+    ..selection = TextSelection(baseOffset: 0, extentOffset: widget.name.length);
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _save() => Navigator.of(context).pop(_text.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Name bag ${widget.bag}'),
+      content: TextField(
+        key: const ValueKey('bag-name-field'),
+        controller: _text,
+        autofocus: true,
+        maxLength: bagNameMax,
+        textCapitalization: TextCapitalization.words,
+        decoration: const InputDecoration(
+          hintText: 'Mom, Office',
+          helperText: 'Prints on the tickets and on the bag\'s label',
+          helperMaxLines: 2,
+        ),
+        onSubmitted: (_) => _save(),
+      ),
+      actions: [
+        if (widget.name.isNotEmpty)
+          TextButton(
+            key: const ValueKey('bag-name-clear'),
+            onPressed: () => Navigator.of(context).pop(''),
+            child: const Text('No name'),
+          ),
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        FilledButton(key: const ValueKey('bag-name-save'), onPressed: _save, child: const Text('Save')),
+      ],
     );
   }
 }

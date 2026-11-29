@@ -60,7 +60,12 @@ Map<String, dynamic> chen({
       'event_note': 'Side door',
     },
   },
-  'lines': {'L1': line('Pu Pu Platter', fired: sent)..['qty'] = 2},
+  // a to-go order has no seats: a seat on its dish would be the bag it goes in (docs/bags.md)
+  'lines': {
+    'L1': line('Pu Pu Platter', fired: sent)
+      ..['qty'] = 2
+      ..remove('seat'),
+  },
   'fired': sent ? {'': '2026-11-16T18:00:00'} : <String, dynamic>{},
   'payments': payments,
   'due': ?due,

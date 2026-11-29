@@ -567,6 +567,12 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   ),
   const SettingEntry(
     'printers',
+    'A ticket for each bag',
+    spot: Spot.key('bag-stations'),
+    also: 'bags to-go sushi tray platter groups items packs station separate tickets',
+  ),
+  const SettingEntry(
+    'printers',
     'Language',
     spot: Spot.words('Language'),
     also: 'printer language auto esc pos star epson garbled',

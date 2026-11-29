@@ -666,6 +666,7 @@ void everything(Hub hub) {
         },
       ],
       'takeout_station': 'takeout',
+      'bag_stations': <String>[],
       'source': 'settings',
     }
     ..stations = {
