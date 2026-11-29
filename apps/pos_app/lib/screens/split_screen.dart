@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../bags.dart';
 import '../dish_names.dart';
 import '../local_order.dart';
 import '../menu.dart';
@@ -27,6 +28,9 @@ class SplitView {
 ///
 /// Where the location's tables have no seats ([bySeat] false) there are two ways at the top, Evenly and One
 /// check: By seat is left out, unless dishes are on seats all the same (rung in before the switch).
+///
+/// A to-go order has no seats; one whose dishes were rung into bags (docs/bags.md) has **By bag** in By
+/// seat's place: a check for each bag, for the customer who wants each bag paid apart.
 class SplitScreen extends StatefulWidget {
   const SplitScreen({
     super.key,
@@ -106,6 +110,8 @@ class _SplitScreenState extends State<SplitScreen> {
         // the checks to show: the split's, or the one check every dish is on
         final numbers = placed.isSplit ? placed.numbers : [placed.numbers.firstOrNull ?? 1];
         final seated = !order.isTakeout && order.activeLines.any((l) => l.seat != null);
+        // a to-go order whose dishes were rung into bags (docs/bags.md): a check for each bag, in one tap
+        final bagged = bagsOn(order) > 0 && order.activeLines.any((l) => bagOf(l) != null);
         final count = checksOf(order);
         return Scaffold(
           appBar: AppBar(
@@ -131,6 +137,19 @@ class _SplitScreenState extends State<SplitScreen> {
                           icon: Icons.event_seat_outlined,
                           chosen: mode.by == 'seat' && placed.isSplit,
                           onTap: open && seated ? () => _send(bySeatOps(order)) : null,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    if (bagged) ...[
+                      Expanded(
+                        child: _Way(
+                          key: const ValueKey('split-by-bag'),
+                          label: 'By bag',
+                          icon: Icons.local_mall_outlined,
+                          chosen: mode.by == 'seat' && placed.isSplit,
+                          // a bag is a to-go dish's seat: the hub places the dishes the same way
+                          onTap: open ? () => _send(bySeatOps(order)) : null,
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -319,7 +338,7 @@ class _SplitScreenState extends State<SplitScreen> {
     ];
     final picked = _picked.contains(line.lineId);
     final words = [
-      if (line.seat != null) 'seat ${line.seat}',
+      if (line.seat != null) view.order.isTakeout ? 'bag ${line.seat}' : 'seat ${line.seat}',
       if (others.isNotEmpty)
         '1/${on.length}${priced == null ? '' : ' of ${priced.total}'}, shared with check${others.length == 1 ? '' : 's'} '
             '${others.join(', ')}',

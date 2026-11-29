@@ -90,6 +90,7 @@ from ..online.wayin import WayIn, wayin_from_env
 from ..orders.adjustments import APPROVAL_TTL, PricingRules, load_rules
 from ..orders.ahead import orders_ahead
 from ..orders.bag import bag_ops
+from ..orders.bags import names_ops
 from ..orders.callers import last_order, phone_digits
 from ..orders.check import POINTS, charge_snapshot, check_for
 from ..orders.counts import count_ops
@@ -1400,6 +1401,9 @@ def create_app(
         fresh, refused_exemptions = exempt_ops(app.state.tokens, store, fresh, may)
         # what goes in the bag with a to-go order: the answer is tidied, or left out when it cannot be read
         fresh, refused_bags = bag_ops(fresh)
+        # what the bags of a to-go order are called: tidied the same way
+        fresh, refused_names = names_ops(fresh)
+        refused_bags += refused_names
         # what a delivery costs: a screen names the band, the hub fills in what that band costs here now
         fresh, refused_fees = fee_ops(lambda: app.state.settings.get("delivery_fee"), fresh)
         refused += refused_exemptions + refused_bags + refused_fees
@@ -1610,8 +1614,10 @@ def create_app(
         if state is None:
             raise HTTPException(404, "no such order")
         # `moves`: this hub can pass a dish from one check to another (pos.orders.moves), so a screen may offer it;
-        # `exempts`: it can mark a check tax exempt (pos.orders.exempt)
-        return polled({**check_for(state, app.state.taxes, app.state.pricing), "moves": True, "exempts": True})
+        # `exempts`: it can mark a check tax exempt (pos.orders.exempt); `bags`: it knows the bags of a to-go
+        # order (pos.orders.bags), so a screen may put dishes in them
+        said = {"moves": True, "exempts": True, "bags": True}
+        return polled({**check_for(state, app.state.taxes, app.state.pricing), **said})
 
     @app.post("/orders/{order_id}/bill", status_code=202)
     def print_bill(order_id: str, body: PrintBillIn | None = None) -> dict[str, Any]:

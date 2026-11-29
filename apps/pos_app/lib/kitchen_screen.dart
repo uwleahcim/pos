@@ -20,6 +20,8 @@ class KitchenLine {
     this.depths = const [],
     this.note = '',
     this.seat,
+    this.bag,
+    this.bagName = '',
     this.header = '',
     this.allergy = '',
     this.isVoid = false,
@@ -28,7 +30,8 @@ class KitchenLine {
     this.cooks = const [],
   });
 
-  factory KitchenLine.fromJson(Map<String, dynamic> json) => KitchenLine(
+  /// [bagNames] is what the bags of the line's order are called, by number in words, as its ticket says.
+  factory KitchenLine.fromJson(Map<String, dynamic> json, {Map<String, String> bagNames = const {}}) => KitchenLine(
     lineId: json['line_id'] as String? ?? '',
     stations: [for (final station in json['stations'] as List? ?? const []) station.toString()],
     made: [for (final station in json['made'] as List? ?? const []) station.toString()],
@@ -38,6 +41,8 @@ class KitchenLine {
     depths: [for (final depth in json['depths'] as List? ?? const []) (depth as num).toInt()],
     note: json['note'] as String? ?? '',
     seat: (json['seat'] as num?)?.toInt(),
+    bag: (json['bag'] as num?)?.toInt(),
+    bagName: bagNames['${json['bag']}'] ?? '',
     header: json['header'] as String? ?? '',
     allergy: json['allergy'] as String? ?? '',
     isVoid: json['void'] == true,
@@ -69,6 +74,14 @@ class KitchenLine {
   final List<int> depths;
   final String note;
   final int? seat;
+
+  /// The bag it goes in, on a to-go order that leaves in bags (docs/bags.md), and what that bag is called
+  /// when somebody named it. A to-go dish has no seat.
+  final int? bag;
+  final String bagName;
+
+  /// "Bag 2", "Bag 2 · Office"; null for a dish in no bag.
+  String? get bagWords => bag == null ? null : (bagName.isEmpty ? 'Bag $bag' : 'Bag $bag · $bagName');
 
   /// The combination this is a part of ("Pu Pu Platter"), when it is one.
   final String header;
@@ -111,6 +124,8 @@ class KitchenLine {
       depths: depths,
       note: note,
       seat: seat,
+      bag: bag,
+      bagName: bagName,
       header: header,
       allergy: allergy,
       isVoid: isVoid,
@@ -167,7 +182,13 @@ class KitchenTicket {
     alsoAt: [for (final station in json['also_at'] as List? ?? const []) station.toString()],
     lines: [
       for (final line in json['lines'] as List? ?? const [])
-        KitchenLine.fromJson((line as Map).cast<String, dynamic>()),
+        KitchenLine.fromJson(
+          (line as Map).cast<String, dynamic>(),
+          bagNames: {
+            if (json['bag_names'] case final Map names)
+              for (final entry in names.entries) '${entry.key}': '${entry.value}',
+          },
+        ),
     ],
     doneMs: (json['done_ms'] as num?)?.toInt(),
   );

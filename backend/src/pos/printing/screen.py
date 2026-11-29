@@ -32,6 +32,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
+from ..orders.bags import bag_names
 from ..sync.oplog import Line, OrderState
 from .service import (
     SOON_MS,
@@ -105,7 +106,8 @@ def kitchen_screen(
     of the restaurant's websites says which, where it has several (`store`), and `test` when it came from the
     account the restaurant only tests with.
     A line is a dish as the paper ticket words it (`qty`, `label`, `modifiers` with their `depths`, `note`,
-    `seat`, `header`, `allergy`), the order line it stands for (`line_id`), the stations of this screen that
+    `seat`, or for a to-go order's dish that was put in a bag its `bag`, with the bags' names on the ticket
+    as `bag_names`; `header`, `allergy`), the order line it stands for (`line_id`), the stations of this screen that
     make it (`stations`: what a `done` names) and the ones of them that said it is made (`made`), and whether
     it is `done` (all of them did), a `void`, or `changed` after it was sent. `warn` and `late` are the
     minutes after which a ticket turns amber and red.
@@ -197,7 +199,9 @@ def kitchen_screen(
                             "modifiers": list(said.modifiers),
                             "depths": list(said.depths),
                             "note": said.note,
-                            "seat": said.seat,
+                            # a to-go order has bags where a table has seats (pos.orders.bags)
+                            "seat": None if to_go else said.seat,
+                            **({"bag": said.seat} if to_go and said.seat else {}),
                             "header": said.header or "",
                             "allergy": said.allergy,
                             "void": void,
@@ -233,6 +237,8 @@ def kitchen_screen(
                 "note": order_note(state),
                 "also_at": list(others),
                 "lines": rows,
+                # what the bags of a to-go order are called, for the ones that were given a name
+                **({"bag_names": {str(bag): name for bag, name in bag_names(fields).items()}} if to_go else {}),
                 # an order from one of the restaurant's websites: which, where it has several (`store`), and
                 # that it came from the account it tests with (`test`): nobody is to make it
                 **({"store": store} if store else {}),

@@ -1084,6 +1084,7 @@ class Check {
     this.moves = false,
     this.exempt,
     this.exempts = false,
+    this.bags = false,
   });
 
   factory Check.fromJson(Map<String, dynamic> json) => Check(
@@ -1115,6 +1116,7 @@ class Check {
     moves: json['moves'] == true,
     exempt: TaxExempt.of(json['tax_exempt']),
     exempts: json['exempts'] == true,
+    bags: json['bags'] == true,
   );
 
   final List<CheckLine> lines;
@@ -1153,6 +1155,10 @@ class Check {
 
   /// Whether the hub can mark a check tax exempt: one older than that cannot, and the screen does not offer it.
   final bool exempts;
+
+  /// Whether the hub knows the bags of a to-go order (bags.dart): one older than that keeps no names for
+  /// them and prints a bag as a seat, so the screen then offers no Bags.
+  final bool bags;
 
   CheckPart? part(int number) {
     for (final p in parts) {

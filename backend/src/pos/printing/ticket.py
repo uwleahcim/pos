@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
+from ..orders.bags import bag_title, by_bag
 from .escpos import Builder
 from .script import ScriptBuilder
 from .star import StarBuilder
@@ -43,7 +44,7 @@ class TicketLine:
     modifiers: tuple[str, ...] = ()  # e.g. ("加辣", "糙米", "加虾")
     depths: tuple[int, ...] = ()  # how far in each of `modifiers` prints: 1 is a choice on the choice above it
     note: str = ""
-    seat: int | None = None
+    seat: int | None = None  # a table's dish: its seat; a to-go order's: the bag it leaves in (`Ticket.bags`)
     void: bool = False
     changed: bool = False  # modified after the course was fired
     header: str | None = None  # the dish this one is part of, when it is a combo's or a lunch special's choice
@@ -66,8 +67,9 @@ class Ticket:
     station: str  # "Wok"
     # new | modify | void | reprint | allergy (an allergy told or changed after its dishes were sent) | moved
     # (dishes already sent now go to another table than the one on their ticket: `was_at`) | bag (what goes in
-    # the bag of a to-go order changed after it was sent: no dishes, the answer alone) | notice (no order at
-    # all: something a person has to look at, in `words`)
+    # the bag of a to-go order changed after it was sent: no dishes, the answer alone) | bags (which bag the
+    # dishes of a to-go order go in changed after it was sent: the dishes on paper, by bag as they stand) |
+    # notice (no order at all: something a person has to look at, in `words`)
     kind: str
     order_id: str
     ticket_no: int
@@ -104,6 +106,13 @@ class Ticket:
     # only tests with, so nobody is to make it (docs/online-orders.md, "Several accounts").
     store: str = ""
     test: bool = False
+    # A to-go order that leaves in bags somebody put dishes in (`pos.orders.bags`): what its bags are called,
+    # (number, name) for each that was given a name; empty when none was, None for any other order. A dish's
+    # `seat` is then its bag, and "[BAG 2]" stands after it where a table's dish says "[s2]".
+    bags: tuple[tuple[int, str], ...] | None = None
+    # The copy the bags are packed from (the takeout station's): its dishes stand under a bar for each bag,
+    # "BAG 2  OFFICE", the ones in no bag last under "ANY BAG".
+    by_bag: bool = False
 
 
 TEST_WORDS = ("TEST ORDER", "DO NOT MAKE")
@@ -120,7 +129,8 @@ def render(
     """The print job for one ticket (`dialect` escpos or star). Deterministic for the same inputs."""
     b = builder(dialect, dots=dots, font=font)
     if beep:
-        b.beep(3 if ticket.kind in ("modify", "void", "allergy", "moved", "bag", "notice") or ticket.late else 1)
+        loud = ("modify", "void", "allergy", "moved", "bag", "bags", "notice")
+        b.beep(3 if ticket.kind in loud or ticket.late else 1)
     header = {
         "new": ticket.station,
         "modify": f"*** MODIFY *** {ticket.station}",
@@ -129,6 +139,7 @@ def render(
         "allergy": f"*** ALLERGY *** {ticket.station}",
         "moved": f"*** MOVED *** {ticket.station}",
         "bag": f"*** BAG *** {ticket.station}",
+        "bags": f"*** BAGS CHANGED *** {ticket.station}",
         "notice": f"*** LOOK *** {ticket.station}",
     }
     if ticket.late:
@@ -226,10 +237,20 @@ def render(
         b.line(f"NOW TABLE {ticket.table}".upper(), big=True, bold=True, center=True, invert=True)
         b.line("These dishes go to the new table:")
         b.rule()
-    for line in ticket.lines:
+    if ticket.kind == "bags":
+        # The ticket the bags are being packed from says otherwise: this is the order by bag as it stands.
+        b.line("Pack the bags by this list:")
+        b.rule()
+    bagged = ticket.bags is not None  # a to-go order in bags: a dish's `seat` is its bag
+    under_bars = bagged and ticket.by_bag
+    names = dict(ticket.bags or ())
+    for bag, line in _in_order(ticket.lines, by_bags=under_bars):
+        if bag is not _SAME:
+            # A bar for each bag, as big as a dish: whoever packs reads which bag before what goes in it.
+            b.line(bag_title(bag, names), big=True, bold=True, center=True, invert=True)
         # A void is printed white on black, the dish and its choices, so nobody cooks it by mistake.
         prefix = "VOID " if line.void else ("CHG  " if line.changed else "")
-        seat = f" [s{line.seat}]" if line.seat else ""
+        seat = "" if not line.seat or under_bars else f" [BAG {line.seat}]" if bagged else f" [s{line.seat}]"
         inv = line.void
         b.line(f"{prefix}{line.qty} x {line.label}{seat}", big=True, bold=line.void or line.changed, invert=inv)
         if line.header:
@@ -254,6 +275,23 @@ def render(
     b.line(f"{ticket.order_id[-8:]}  {ticket.at.strftime('%Y-%m-%d %H:%M:%S')}")
     b.feed(2).cut()
     return bytes(b)
+
+
+_SAME = object()
+"""In `_in_order`: this dish stands under the same bar as the one before it."""
+
+
+def _in_order(lines: tuple[TicketLine, ...], *, by_bags: bool) -> list[tuple[object, TicketLine]]:
+    """The dishes in the order a ticket prints them, each with the bag whose bar goes over it: a bag's number
+    (None: in no bag) over the first dish of each bag, `_SAME` over the rest. Without `by_bags` they print as
+    they come and no bar goes over any."""
+    if not by_bags:
+        return [(_SAME, line) for line in lines]
+    return [
+        (bag if i == 0 else _SAME, line)
+        for bag, group in by_bag(lines, lambda line: line.seat or None)
+        for i, line in enumerate(group)
+    ]
 
 
 def drawer_kick(*, pin: int = 0, dialect: str = "escpos") -> bytes:

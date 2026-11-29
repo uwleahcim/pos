@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../api.dart';
@@ -8,13 +10,17 @@ import 'theme.dart';
 /// there at once, and More shows the rest, up to the most the hub prints at one asking. It pops with the
 /// number, or with nothing when nobody picks one.
 class BagLabelsDialog extends StatefulWidget {
-  const BagLabelsDialog({super.key, required this.whose, this.most = PosApi.bagsMost});
+  const BagLabelsDialog({super.key, required this.whose, this.most = PosApi.bagsMost, this.inBags = 0});
 
   /// Whose bags they are, as the labels say it: "#12 Chen". Empty for an order with no number and no name.
   final String whose;
 
   /// The most bags one asking prints labels for.
   final int most;
+
+  /// How many bags the order's dishes were rung into (docs/bags.md); 0 for an order in no bags. That number
+  /// stands out among the others, and the labels asked for by it are each for their bag, with its name.
+  final int inBags;
 
   /// The numbers that stand there before More is tapped.
   static const first = 12;
@@ -29,20 +35,22 @@ class BagLabelsDialog extends StatefulWidget {
 }
 
 class _BagLabelsDialogState extends State<BagLabelsDialog> {
-  late int _shown = widget.most < BagLabelsDialog.first ? widget.most : BagLabelsDialog.first;
+  // the numbers most orders go into, and as far as the order's own number when it was rung into more
+  late int _shown = math.min(widget.most, math.max(BagLabelsDialog.first, widget.inBags));
 
   Widget _number(BuildContext context, int bags) {
-    return FilledButton.tonal(
-      key: ValueKey('bags:$bags'),
-      onPressed: () => Navigator.of(context).pop(bags),
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 52),
-        padding: EdgeInsets.zero,
-        textStyle: Theme.of(context).textTheme.titleMedium
-            ?.copyWith(fontWeight: FontWeight.w700, fontFeatures: PosTheme.tabular),
-      ),
-      child: Text('$bags', semanticsLabel: bags == 1 ? '1 bag' : '$bags bags'),
+    final style = FilledButton.styleFrom(
+      minimumSize: const Size(0, 52),
+      padding: EdgeInsets.zero,
+      textStyle: Theme.of(context).textTheme.titleMedium
+          ?.copyWith(fontWeight: FontWeight.w700, fontFeatures: PosTheme.tabular),
     );
+    final label = Text('$bags', semanticsLabel: bags == 1 ? '1 bag' : '$bags bags');
+    void pick() => Navigator.of(context).pop(bags);
+    // the number of bags the order was rung into is filled: the one tap that names each bag on its label
+    return bags == widget.inBags
+        ? FilledButton(key: ValueKey('bags:$bags'), onPressed: pick, style: style, child: label)
+        : FilledButton.tonal(key: ValueKey('bags:$bags'), onPressed: pick, style: style, child: label);
   }
 
   @override
@@ -71,7 +79,11 @@ class _BagLabelsDialogState extends State<BagLabelsDialog> {
                 style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
             Text(
-              'A label prints for each bag.',
+              widget.inBags > 0
+                  ? 'A label prints for each bag. This order was rung into ${widget.inBags}: '
+                        'with ${widget.inBags} labels, each says which bag it is for.'
+                  : 'A label prints for each bag.',
+              key: const ValueKey('bag-labels-hint'),
               style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 12),

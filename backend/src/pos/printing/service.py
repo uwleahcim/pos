@@ -53,6 +53,8 @@ from typing import Any
 from .. import localtime
 from ..orders.bag import FIELD as BAG
 from ..orders.bag import bag_lines, bag_of
+from ..orders.bags import FIELD as BAG_NAMES
+from ..orders.bags import bag_names, bag_number, bags_of, in_bags
 from ..sync.hlc import wall_clock_ms
 from ..sync.oplog import Line, Op, OrderState, is_delivery, replay
 from .bill import Bill, render_bill
@@ -77,6 +79,10 @@ DEFAULT_LEAD_MINUTES = 15
 
 SOON_MS = 60_000
 """An order whose ticket is due within this is cooked now: nothing is held for under a minute."""
+
+BAGS_SETTLE_MS = 15_000
+"""How long the hub waits after the bags of a sent order last changed before it prints the slip that says
+them: dishes are moved from bag to bag one at a time, and the takeout station gets one slip for all of it."""
 
 
 @dataclass(frozen=True)
@@ -349,12 +355,56 @@ def allergy_words(told: Mapping[str, Any], names: Mapping[str, str]) -> str:
 
 def allergy_lines(state: OrderState, names: Mapping[str, str]) -> tuple[str, ...]:
     """The allergies told on the order, one a line, the whole table's first ("Table: Peanuts", "Seat 2:
-    Sesame"; "Tab:" on a bar tab, "Order:" on any other order with no table)."""
+    Sesame"; "Tab:" on a bar tab, "Order:" on any other order with no table). A to-go order has bags where a
+    table has seats (`pos.orders.bags`): "Bag 2: Sesame"."""
     whole = "Table" if state.fields.get("table") else "Tab" if state.is_tab else "Order"
+    part = "Bag" if is_to_go(state) else "Seat"
     return tuple(
-        f"{f'Seat {told["seat"]}' if told.get('seat') else whole}: {allergy_words(told, names)}"
+        f"{f'{part} {told["seat"]}' if told.get('seat') else whole}: {allergy_words(told, names)}"
         for told in state.allergy_list()
     )
+
+
+def bags_on_paper(state: OrderState, lines: Iterable[Line] = ()) -> tuple[tuple[int, str], ...] | None:
+    """What a paper of this order says of its bags (`Ticket.bags`): the names of the bags that were given
+    one, by number, when it is a to-go order with a dish in a bag (one of `lines`, the dishes on the paper,
+    counts too: a void of the only dish that was in one). None for any other order: a seat is a seat there."""
+    if not is_to_go(state):
+        return None
+    if not in_bags(state) and not any(bag_number(line) is not None for line in lines):
+        return None
+    return tuple(sorted(bag_names(state.fields).items()))
+
+
+def bags_said(state: OrderState, waiting: frozenset[str] = frozenset()) -> dict[str, tuple[int | None, str]]:
+    """What the takeout station's paper says of an order's bags: for each dish the kitchen has, the bag it
+    goes in and what that bag is called. Not the dishes of `waiting`, sent ahead of their time, whose ticket
+    has not printed. Nothing for a table's order: a seat is a seat there."""
+    if not is_to_go(state):
+        return {}
+    names = bag_names(state.fields)
+    return {
+        line.line_id: (bag, names.get(bag, "") if bag is not None else "")
+        for line in state.lines.values()
+        if line.active and line.fired_at is not None and line.line_id not in waiting
+        for bag in [bag_number(line)]
+    }
+
+
+def bags_differ(was: Mapping[str, tuple[int | None, str]], now: Mapping[str, tuple[int | None, str]]) -> bool:
+    """Whether a dish that was on paper goes in another bag now, or in one called something else. A dish
+    sent since is no change (its own ticket says its bag), and neither is one taken off (its void does)."""
+    return any(line_id in was and was[line_id] != said for line_id, said in now.items())
+
+
+def bag_changes(before: OrderState, after: OrderState, waiting: frozenset[str] = frozenset()) -> bool:
+    """Whether the bags of a to-go order changed for dishes whose ticket is already printed: one of them went
+    to another bag, into one or out of one, or a bag that holds some of them was named, renamed or lost its
+    name. A dish sent just now is no change: its own ticket says its bag. Neither is one of `waiting`, the
+    dishes sent ahead of their time whose ticket has not printed."""
+    if after.status == "void":
+        return False
+    return bags_differ(bags_said(before, waiting), bags_said(after, waiting))
 
 
 def order_note(state: OrderState) -> str:
@@ -397,7 +447,8 @@ def ticket_for(
     is not for dishes sent or voided (`allergy`: an allergy told after `sent` had gone to the kitchen;
     `moved`: `sent` went to the kitchen for table `was_at`, or for the bar tab called `was_tab`, and now goes
     to this order's table; `bag`: what goes in the bag changed after the order was sent, a slip with no
-    dishes on it)."""
+    dishes on it; `bags`: the bags of `sent`, dishes the kitchen has, changed, a slip that lists them by
+    bag)."""
     names = allergens or {}
     by_seat = {told["seat"]: allergy_words(told, names) for told in state.allergy_list() if told.get("seat")}
     lines = [
@@ -436,6 +487,7 @@ def ticket_for(
         note=order_note(state),
         store=online_store(state)[0],
         test=online_store(state)[1],
+        bags=bags_on_paper(state, [*(voided or ()), *sent]),
     )
 
 
@@ -651,6 +703,8 @@ class PrintService:
         self._late_after_ms = late_after_ms
         self._tickets = itertools.count(1)
         self._lock = threading.Lock()
+        # order -> when its BAGS CHANGED slip prints, its key, and what the paper said of the bags before
+        self._bags_due: dict[str, tuple[int, str, dict[str, tuple[int | None, str]]]] = {}
         self.course_names: Callable[[], Mapping[str, str]] | None = None
         """Course id -> name as the manager set it (the API wires the coursing setting in); a ticket prints
         the name, or the id of a course that is no longer on the list."""
@@ -780,6 +834,12 @@ class PrintService:
         answer changes after the order went to the kitchen, that station gets a slip headed BAG with the
         answer as it stands (`bag_slip`).
 
+        A to-go order can leave in several bags (`pos.orders.bags`): the takeout station's ticket lists its
+        dishes under a bar for each. When a dish the kitchen has changes bags, or a bag changes names, that
+        station gets a slip headed BAGS CHANGED with those dishes by bag as they stand (`bags_slip`); the
+        cooks get nothing, since they make the dish the same. The slip prints once the bags have not changed
+        for `BAGS_SETTLE_MS` (`release_due`), one for however many dishes were moved.
+
         An order sent ahead of its time prints nothing here: its dishes are put on hold (`_hold`) and print
         as one ticket a station when the time comes (`release_due`), with the allergies, the money and the bag
         as they stand then. A dish taken off while it waits was never on paper, so no void prints for it."""
@@ -837,6 +897,25 @@ class PrintService:
                 if any(on_paper):
                     key = next(op for op in batch if op.kind in ("create", "set_field") and BAG in op.data)
                     jobs.extend(self.bag_slip(after, key=f"{key.op_id}:bag"))
+            if bag_changes(before, after, waiting):
+                # A dish the kitchen has changed bags, or its bag changed names: the bags are being packed
+                # from a ticket that says otherwise. The cooks hear nothing: they make it the same. The slip
+                # waits until the bags have stood still a moment, so moving five dishes prints one
+                key = next(
+                    op
+                    for op in batch
+                    if op.kind == "set_line" or (op.kind in ("create", "set_field") and BAG_NAMES in op.data)
+                )
+                if self.state_of is None:  # nothing to read the order from later: it prints now
+                    jobs.extend(self.bags_slip(after, key=f"{key.op_id}:bags", waiting=waiting))
+                else:
+                    with self._lock:
+                        # what the paper said before the first of the changes that wait: bags put back as
+                        # they were before the slip is due print nothing
+                        said = bags_said(before, waiting)
+                        pending = self._bags_due.get(order_id)
+                        was = {**said, **pending[2]} if pending is not None else said
+                        self._bags_due[order_id] = (now + BAGS_SETTLE_MS, key.op_id, was)
             if self.ticket_words().get("moved"):
                 for was_at, lines in table_changes(before, after, self._now()):
                     slip = f"{batch[0].op_id}:moved:{was_at}"
@@ -938,11 +1017,14 @@ class PrintService:
         it now. The hub's loop calls it every few seconds (`start_retrying`), and so does a relay asking for
         work, so a ticket that was due while the hub was off prints as soon as it is back. An order voided
         whole prints nothing; one that was closed prints all the same, since closing a check does not cancel
-        the food. An order whose time was moved since it was put on hold waits for the new one."""
+        the food. An order whose time was moved since it was put on hold waits for the new one.
+
+        It also prints the slips that say an order's bags changed after it was sent, once they have stood
+        still for a moment (`_bags_settled`)."""
         if self.state_of is None or not self.printers:
             return []
-        jobs: list[PrintJob] = []
         now = self._now()
+        jobs: list[PrintJob] = self._bags_settled(now)
         for due in self.held.due(now + SOON_MS):
             with self._holding:
                 held = self.held.get(due.order_id)  # as it stands now: a batch may have changed it meanwhile
@@ -962,6 +1044,28 @@ class PrintService:
                         key = f"{held.parts[0].key}:pack"
                         jobs.extend(self._pack_with(state, held.lines, key=key, skip=skips))
                     self.held.drop(held.order_id)
+        return jobs
+
+    def _bags_settled(self, now: int) -> list[PrintJob]:
+        """The BAGS CHANGED slips of the orders whose bags changed after they were sent and have stood still
+        since (`BAGS_SETTLE_MS`): each from the order as the log has it now. An order voided, handed over or
+        gone out with its driver in the meantime gets none: nobody is packing it."""
+        with self._lock:
+            due = [(order_id, key, was) for order_id, (at, key, was) in self._bags_due.items() if at <= now]
+            for order_id, _, _ in due:
+                del self._bags_due[order_id]
+        jobs: list[PrintJob] = []
+        for order_id, key, was in due:
+            state = self.state_of(order_id) if self.state_of is not None else None
+            if state is None or state.status == "void" or state.fields.get("stage") in ("out", "picked_up"):
+                continue
+            try:
+                held = self.held.get(order_id)
+            except Exception:  # noqa: BLE001 - what waits cannot be read: the slip lists every sent dish
+                held = None
+            waiting = held.lines if held is not None else frozenset()
+            if bags_differ(was, bags_said(state, waiting)):  # not when they were put back as they were
+                jobs.extend(self.bags_slip(state, key=f"{key}:bags", waiting=waiting))
         return jobs
 
     def not_yet(self) -> Callable[[OrderState], frozenset[str]]:
@@ -1020,6 +1124,7 @@ class PrintService:
             at=_local(self._now()) or datetime.now(),
             store=online_store(state)[0],
             test=online_store(state)[1],
+            bags=bags_on_paper(state),
         )
 
     def print_pack(
@@ -1036,10 +1141,14 @@ class PrintService:
     def bag_labels(self, state: OrderState, bags: int) -> BagLabels | None:
         """The labels for the bags of a to-go order (`pos.printing.labels`), `bags` of them: the number and
         the name its ticket is headed with, that it is a delivery, and when it is due. None for a table's
-        order and for an order with no dish on it: there is nothing to bag."""
+        order and for an order with no dish on it: there is nothing to bag. Where the order's dishes were
+        put in bags (`pos.orders.bags`) and a label is asked for each of them, a label says what its bag is
+        called."""
         if not is_to_go(state) or not any(line.active for line in state.lines.values()):
             return None
         fields = state.fields
+        held = bags_of(state)
+        each = bool(held) and bags == held[-1]  # a label for each bag the dishes were put in
         return BagLabels(
             order_id=state.order_id,
             bags=bags,
@@ -1048,6 +1157,7 @@ class PrintService:
             delivery=is_delivery(fields),
             promised=_when(fields.get("promised_at")),
             at=datetime.fromtimestamp(self._now() / 1000),
+            names=tuple(sorted(bag_names(fields).items())) if each else (),
         )
 
     def print_labels(
@@ -1140,6 +1250,9 @@ class PrintService:
             ticket = replace(ticket, at=printed_at)
             if ticket.course in courses:
                 ticket = replace(ticket, course=courses[ticket.course])
+            if routes.whole is not None:
+                # the copy the bags are packed from: its dishes under a bar for each bag
+                ticket = replace(ticket, by_bag=True)
             if routes.whole is not None and kind is None:
                 # the copy that goes in the bag: where the money stands, and what else the customer wants in it
                 ticket = replace(ticket, money=money, bag=bag)
@@ -1180,6 +1293,39 @@ class PrintService:
             if ticket is None:
                 continue
             ticket = replace(ticket, bag=self.bag(state), allergies=())  # the dishes' business, not the bag's
+            job_id = self._job_id(key, printer, routes)
+            jobs.append(self.queue(ticket, printer, job_id=job_id, printers=printers, stations=routes.named or None))
+        return jobs
+
+    def bags_slip(self, state: OrderState, *, key: str, waiting: frozenset[str] = frozenset()) -> list[PrintJob]:
+        """The slip the takeout station gets when the bags of a to-go order change after it was sent: the
+        order as its ticket was headed, and every dish the kitchen has under the bag it goes in now, with what
+        each bag is called. The ticket the bags are packed from was printed with the old ones. `waiting` is
+        the dishes sent ahead of their time whose ticket has not printed: that one will say their bags."""
+        lines = [
+            replace(line, modified_after_fire=False)  # nothing about the dish changed: its bag did
+            for line in state.ordered_lines()
+            if line.active and line.fired_at is not None and line.line_id not in waiting
+        ]
+        if not lines:
+            return []
+        printers = self.printers
+        allergens = self.allergen_names()
+        jobs = []
+        for printer, routes in self.routing(printers, to_go=True):
+            if routes.whole is None:
+                continue
+            with self._lock:
+                ticket_no = next(self._tickets)
+            head = self.head(printer, routes.named)
+            ticket = ticket_for(
+                state, lines, station=head, ticket_no=ticket_no, routes=routes, allergens=allergens, kind="bags"
+            )
+            if ticket is None:
+                continue
+            at = datetime.fromtimestamp(self._now() / 1000)
+            # which bag is what this slip says; the bars are there even when the last dish left its bag
+            ticket = replace(ticket, at=at, by_bag=True, bags=ticket.bags or (), course=None)
             job_id = self._job_id(key, printer, routes)
             jobs.append(self.queue(ticket, printer, job_id=job_id, printers=printers, stations=routes.named or None))
         return jobs

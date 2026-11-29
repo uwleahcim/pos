@@ -127,6 +127,12 @@ the food, as answered before the order was sent: `ALSO IN THE BAG`, then a large
 slip headed BAG with the answer as it stands; an order still waiting for its time is not on paper, so its
 ticket says the latest answer and no slip prints. See `to-go-question.md`.
 
+**Which dish goes in which bag.** A to-go order rung into bags (`bags.md`) prints its dishes on this copy
+under a bar for each bag, `BAG 1  MOM`, with `ANY BAG` over the dishes in none; a cook's ticket only marks
+the bag after the dish, `[BAG 2]`. Bags changed after the order was sent print the takeout station, and it
+alone, one slip headed `*** BAGS CHANGED ***` with the order by bag as it stands, once the bags have stood
+still for 15 seconds. The cooks hear nothing and no dish is marked changed.
+
 ### Orders sent ahead
 
 An order for later (tonight at seven, Saturday's catering) is sent when it is taken and cooked when its
