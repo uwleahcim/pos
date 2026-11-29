@@ -959,7 +959,8 @@ void main() {
     testWidgets('the list lies over the form and moves none of it; it goes with the box when the form scrolls', (
       tester,
     ) async {
-      final t = await pumpForm(tester, fees: Hub.mapFees, size: const Size(390, 640));
+      // (a screen short enough that the details scroll the address box out of sight)
+      final t = await pumpForm(tester, fees: Hub.mapFees, size: const Size(390, 560));
       t.hub.addressLists = Hub.elmLists;
       await tapKey(tester, 'channel:phone');
       await tapKey(tester, 'handover:delivery');
