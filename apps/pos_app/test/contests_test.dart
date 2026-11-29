@@ -400,7 +400,6 @@ void main() {
       expect(words(tester, 'contest-mine:mai-tai-month'), 'You are not in this one');
       await tapKey(tester, 'contests-unlock');
       await tester.enterText(find.byType(TextField), '9999');
-      await tester.tap(find.text('Open the contests'));
       await tester.pumpAndSettle();
       expect(t.hub.sessionsFor.last, 'settings');
       expect(find.byKey(const ValueKey('contest-rows:mai-tai-month')), findsOneWidget);

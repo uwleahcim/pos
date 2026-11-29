@@ -20,6 +20,20 @@ class BurstDetector {
   /// most likely still typing.
   bool midBurst = false;
 
+  /// How many of a tag's characters came in a row at the reader's pace, the one fed last among them.
+  int get run => _buffer.length;
+
+  /// Whether the keys fed so far are already as many as a tag's shortest id, at the reader's pace: fingers
+  /// do not type that fast, so a reader is typing.
+  bool get reading => run >= minLength;
+
+  /// Forgets the keys fed so far: what comes next starts over.
+  void reset() {
+    _buffer.clear();
+    _last = null;
+    midBurst = false;
+  }
+
   static final _tagChar = RegExp(r'^[A-Za-z0-9]$');
   static final _separator = RegExp(r'^[ :\-]$'); // some readers type the id in groups
 

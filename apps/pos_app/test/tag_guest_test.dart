@@ -24,10 +24,9 @@ Future<void> tapKey(WidgetTester tester, String name) async {
   await tester.pumpAndSettle();
 }
 
-/// The PIN typed into the box that asks for it, and its button pressed.
+/// The PIN typed into the box that asks for it: its fourth digit sends it (auto-confirm, as a location starts).
 Future<void> typePin(WidgetTester tester, String pin) async {
   await tester.enterText(find.byType(TextField).last, pin);
-  await tester.tap(find.widgetWithText(FilledButton, 'Tag the guest'));
   await tester.pumpAndSettle();
 }
 

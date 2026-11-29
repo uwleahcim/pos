@@ -34,7 +34,6 @@ Future<Terminal> pumpLocation(WidgetTester tester, {void Function(Hub hub)? setU
   await openHome(tester, 'location');
   await tester.pumpAndSettle();
   await tester.enterText(find.byType(TextField).last, '9999');
-  await tester.tap(find.widgetWithText(FilledButton, 'Open location settings'));
   await tester.pumpAndSettle();
   return t;
 }

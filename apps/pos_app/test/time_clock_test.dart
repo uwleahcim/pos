@@ -601,11 +601,11 @@ void main() {
       expect(find.text('Your PIN'), findsOneWidget);
 
       await tester.enterText(find.byKey(const ValueKey('clock-pin')), '0000');
-      await tapKey(tester, 'clock-open');
+      await tester.pumpAndSettle();
       expect(find.text('Wrong PIN'), findsOneWidget);
 
       await tester.enterText(find.byKey(const ValueKey('clock-pin')), '2222');
-      await tapKey(tester, 'clock-open');
+      await tester.pumpAndSettle();
       expect(find.text('Ben'), findsOneWidget); // whoever typed the PIN, not whoever is signed in
       await tapKey(tester, 'clock-in');
       expect(said(tester), 'Clocked in at 4:02 PM');

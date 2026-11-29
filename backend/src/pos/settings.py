@@ -15,6 +15,10 @@
   could say). Off, the order screen offers no seats: every dish is the table's, a table's allergy is the
   table's, and a check is not split by seat. The party's size stays on the order either way. Nothing is
   refused for it: a dish already on a seat keeps it, on the check and on its ticket.
+- `pin_entry`: how a PIN is taken wherever a screen asks for one (`auto_confirm`, on to start, as the sign-in
+  pad always did): on, a screen sends the PIN the moment its fourth digit is typed, with nothing more to
+  press; off, it waits for OK or Enter. The screens alone follow it: the hub checks a PIN the same either
+  way, and counts a wrong one the same.
 - `shipday`: whether what Shipday says of a delivery moves its check on the POS (`moves_checks`, on to start:
   the restaurant's choice, `pos/shipday/follow.py`). Off, the hub still reads Shipday and shows it, and
   every check is moved by hand as before. And whether a delivery's check marked Ready on the POS tells
@@ -183,6 +187,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "coursing": {"enabled": True, "default": "1", "courses": STANDARD_COURSES},
     # On, as before a location could say: turning seats off is for a house that rings dishes for the table.
     "seats": {"enabled": True},
+    # On, as the sign-in pad always sent a PIN on its fourth digit: off is for a house that wants an OK first.
+    "pin_entry": {"auto_confirm": True},
     # Both on: the restaurant chose that Shipday moves the check, and that a check marked Ready tells
     # Shipday its delivery is ready for pickup (2026-11-28). Nothing happens without a key.
     # The pickup name and address are what Shipday is told of the restaurant with a delivery the POS sends
@@ -460,6 +466,15 @@ def clean_seats(data: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(enabled, bool):
         raise ValueError("enabled must be true or false")
     return {"enabled": enabled}
+
+
+def clean_pin_entry(data: Mapping[str, Any]) -> dict[str, Any]:
+    """How a PIN is taken, as the app may set it, checked: `auto_confirm`, whether a screen sends a PIN on
+    its last digit. Raises ValueError on a bad value."""
+    auto_confirm = data.get("auto_confirm", DEFAULTS["pin_entry"]["auto_confirm"])
+    if not isinstance(auto_confirm, bool):
+        raise ValueError("auto_confirm must be true or false")
+    return {"auto_confirm": auto_confirm}
 
 
 def clean_voids(data: Mapping[str, Any]) -> dict[str, Any]:

@@ -32,7 +32,9 @@ manager.
 
 ## The rules the hub keeps
 
-- **A PIN is four digits**, since the sign-in pad sends what was typed on the fourth.
+- **A PIN is four digits**, since the sign-in pad sends what was typed on the fourth. (So does every box
+  that asks for a PIN, while the location keeps **Auto-confirm PINs** on, the switch under the Staff and
+  PINs row of Location: `location-settings.md`, "Auto-confirm PINs". Off, a PIN waits for OK.)
 - **Nobody else's PIN.** A PIN two people had would sign the wrong one in. The hub refuses it without
   saying whose it is.
 - **A name of 1 to 40 characters, and nobody else's**, capitals aside: two people called Amy could not be

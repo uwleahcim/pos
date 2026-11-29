@@ -131,9 +131,9 @@ Future<Terminal> pumpMenu(WidgetTester tester, String role, {void Function(Hub h
   return t;
 }
 
-Future<void> typePin(WidgetTester tester, String pin, String button) async {
+/// A PIN typed into the box that asks for one: its fourth digit sends it (auto-confirm, as a location starts).
+Future<void> typePin(WidgetTester tester, String pin) async {
   await tester.enterText(find.byType(TextField).last, pin);
-  await tester.tap(find.widgetWithText(FilledButton, button));
   await tester.pumpAndSettle();
 }
 
@@ -565,9 +565,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('PIN'), findsWidgets);
       expect(find.text('Manager PIN'), findsNothing);
-      await typePin(tester, '1111', 'Set the rush'); // Amy, a server
+      await typePin(tester, '1111'); // Amy, a server
       expect(find.text('Only a manager or a host can add minutes to the quotes'), findsOneWidget);
-      await typePin(tester, '3333', 'Set the rush'); // Holly, a host
+      await typePin(tester, '3333'); // Holly, a host
       expect(find.byType(RushSheet), findsOneWidget);
       expect(t.hub.sessionsFor, ['rush', 'rush']);
       expect(t.hub.pins, ['1111', '3333']);
@@ -579,9 +579,9 @@ void main() {
       await openHome(tester, 'location');
       await tester.pumpAndSettle();
       expect(find.text('Manager PIN'), findsNothing);
-      await typePin(tester, '1111', 'Open location settings'); // Amy has nothing there
+      await typePin(tester, '1111'); // Amy has nothing there
       expect(find.text('Nothing under Location is open to this PIN'), findsOneWidget);
-      await typePin(tester, '3333', 'Open location settings');
+      await typePin(tester, '3333');
       expect(find.byType(LocationSettingsScreen), findsOneWidget);
       expect(tester.widget<LocationSettingsScreen>(find.byType(LocationSettingsScreen)).holds, {
         'assign_tables',
@@ -600,7 +600,7 @@ void main() {
       await pumpMenu(tester, 'host', hub: (hub) => hub.powers!['reports'] = ['host']);
       await openHome(tester, 'location');
       await tester.pumpAndSettle();
-      await typePin(tester, '9999', 'Open location settings');
+      await typePin(tester, '9999');
       expect(find.text('Location settings'), findsOneWidget);
       await bringUp(tester, 'powers'); // under the reports, of which Today is one more
       expect(find.byKey(const ValueKey('powers')), findsOneWidget);
@@ -613,9 +613,9 @@ void main() {
       await openHome(tester, 'location');
       await tester.pumpAndSettle();
       expect(find.text('Manager PIN'), findsOneWidget);
-      await typePin(tester, '1111', 'Open location settings');
+      await typePin(tester, '1111');
       expect(find.text('Only a manager can change location settings'), findsOneWidget);
-      await typePin(tester, '9999', 'Open location settings');
+      await typePin(tester, '9999');
       expect(tester.widget<LocationSettingsScreen>(find.byType(LocationSettingsScreen)).holds, isNull);
       await bringUp(tester, 'quote-times');
       expect(find.byKey(const ValueKey('quote-times')), findsOneWidget);
@@ -708,9 +708,9 @@ void main() {
       final (t, got) = await pumpApproval(tester);
       expect(find.text('Manager PIN'), findsOneWidget);
       expect(find.text('Voiding Duck (Kitchen error) needs a manager.'), findsOneWidget);
-      await typePin(tester, '2222', 'Approve');
+      await typePin(tester, '2222');
       expect(find.text('Only a manager can approve this'), findsOneWidget);
-      await typePin(tester, '9999', 'Approve');
+      await typePin(tester, '9999');
       expect(got, ['tok-o1']);
       expect(t.hub.purposes, ['void', 'void']);
     });
@@ -719,9 +719,9 @@ void main() {
       final (t, got) = await pumpApproval(tester, hub: (hub) => hub.powers!['void'] = ['bartender']);
       expect(find.text('Manager PIN'), findsNothing);
       expect(find.text('Voiding Duck (Kitchen error) needs a manager or a bartender.'), findsOneWidget);
-      await typePin(tester, '1111', 'Approve'); // Amy, a server
+      await typePin(tester, '1111'); // Amy, a server
       expect(find.text('Only a manager or a bartender can approve this'), findsOneWidget);
-      await typePin(tester, '2222', 'Approve'); // Ben, a bartender
+      await typePin(tester, '2222'); // Ben, a bartender
       expect(got, ['tok-o1']);
       expect(t.hub.pins, ['1111', '2222']);
     });
@@ -748,9 +748,9 @@ void main() {
       t.hub.powers!['notes'] = ['host'];
       await pump();
       await tapKey(tester, 'notes-unlock');
-      await typePin(tester, '1111', 'Change the notes'); // Amy was not handed them
+      await typePin(tester, '1111'); // Amy was not handed them
       expect(find.text('Only a manager or a host can write or change the notes'), findsOneWidget);
-      await typePin(tester, '3333', 'Change the notes');
+      await typePin(tester, '3333');
       expect(find.byKey(const ValueKey('note-write')), findsOneWidget);
       expect(t.hub.sessionsFor, ['notes', 'notes']);
     });

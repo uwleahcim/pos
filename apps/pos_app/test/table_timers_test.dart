@@ -341,7 +341,6 @@ void main() {
     await openHome(tester, 'location');
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '9999');
-    await tester.tap(find.widgetWithText(FilledButton, 'Open location settings'));
     await tester.pumpAndSettle();
     await bringUp(tester, 'table-timers');
     expect(find.text('Seated 5/10 · Not sent 5/10 · Held 15/25 · All sent 25/– min'), findsOneWidget);
@@ -401,7 +400,6 @@ void main() {
     await openHome(tester, 'location');
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '9999');
-    await tester.tap(find.widgetWithText(FilledButton, 'Open location settings'));
     await tester.pumpAndSettle();
     await bringUp(tester, 'table-timers');
     expect(find.textContaining('The hub has not answered about table timers'), findsOneWidget);

@@ -168,6 +168,12 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   ),
   const SettingEntry('staff-list', 'Add a person', spot: Spot.key('staff-add'), also: 'new employee hire staff'),
   const SettingEntry(
+    'pin-auto',
+    'Auto-confirm PINs',
+    about: 'Whether a PIN is taken on its fourth digit, or waits for OK',
+    also: 'pin pad passcode code enter ok confirm unlock sign in automatic last digit',
+  ),
+  const SettingEntry(
     'powers',
     'Who may do what',
     about: 'What each role may do, besides the managers and the owners',

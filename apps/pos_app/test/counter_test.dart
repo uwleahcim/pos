@@ -664,11 +664,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Manager PIN'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, '1111');
-    await tester.tap(find.widgetWithText(FilledButton, 'Open location settings'));
     await tester.pumpAndSettle();
     expect(find.text('Only a manager can change location settings'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, '9999');
-    await tester.tap(find.widgetWithText(FilledButton, 'Open location settings'));
     await tester.pumpAndSettle();
     expect(t.hub.pins, ['1111', '9999']);
     expect(find.text('Location settings'), findsOneWidget);

@@ -7,8 +7,12 @@ import 'package:flutter/foundation.dart';
 
 import 'hub_keys.dart' show keyDay;
 
-/// A PIN as the hub takes one: four digits. The sign-in pad sends what was typed on the fourth.
+/// A PIN as the hub takes one: four digits. With auto-confirm on (the location's choice, on to start) the
+/// sign-in pad and every box that asks for a PIN send what was typed on the fourth.
 final pinPattern = RegExp(r'^[0-9]{4}$');
+
+/// How many digits a PIN has.
+const pinLength = 4;
 
 /// One person of a role, as their line on the list says it: "Server".
 String roleName(String role) => switch (role) {

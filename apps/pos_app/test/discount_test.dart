@@ -134,7 +134,8 @@ Future<(List<Map<String, dynamic>>, List<String>)> pump(WidgetTester tester) asy
         case '/approvals':
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           pins.add(body['pin'] as String);
-          expect(body['order_id'], 'o1');
+          // (said as an answer, not with `expect`: the PIN's last digit sends this while the test is typing)
+          if (body['order_id'] != 'o1') return json({'detail': 'an approval for another order'}, 400);
           if (body['pin'] != '9999') {
             return json({
               'detail': {'error': 'not_allowed', 'role': 'server'},
@@ -174,7 +175,6 @@ Future<void> openSheet(WidgetTester tester) async {
 
 Future<void> enterPin(WidgetTester tester, String pin) async {
   await tester.enterText(find.byKey(const ValueKey('approval-pin')), pin);
-  await tester.tap(find.byKey(const ValueKey('approve')));
   await tester.pumpAndSettle();
 }
 

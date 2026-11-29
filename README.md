@@ -109,6 +109,10 @@ merges after any disconnect.
   later says its own time): `docs/time-sent.md`
 - Locking an idle screen (minutes per device, off to start; the sign-in pad comes over what was open and
   nothing is closed): `docs/idle-lock.md`
+- Auto-confirm PINs (a PIN is taken on its fourth digit wherever one is asked for, as an iPhone takes a
+  passcode: the sign-in pad, the time clock, a manager's approval, the back office; a switch under
+  Location, on to start; off, a PIN waits for OK; a wrong PIN empties what was typed for the next try):
+  `docs/location-settings.md`, "Auto-confirm PINs"
 - Back to sign-in after sending (a switch per device, for a screen several people share: leaving a check
   after a send signs out): `docs/sign-in-after-sending.md`
 - The screen a device opens on (the floor map or the list of checks, picked per device: the host stand on the

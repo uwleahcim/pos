@@ -4,6 +4,7 @@ import '../api.dart';
 import '../face_signin.dart';
 import '../menu.dart';
 import '../pricing.dart';
+import 'pin_prompt.dart';
 
 /// A discount on the check or on one dish, from the location's fixed list of reasons (architecture section
 /// 9): pick the reason, how much (a percentage, an amount or a comp) and what it is on. The hub's rules say
@@ -335,10 +336,6 @@ class ApprovalDialog extends StatefulWidget {
 }
 
 class _ApprovalDialogState extends State<ApprovalDialog> {
-  final _pin = TextEditingController();
-  String? _message;
-  bool _busy = false;
-
   @override
   void initState() {
     super.initState();
@@ -348,62 +345,38 @@ class _ApprovalDialogState extends State<ApprovalDialog> {
   @override
   void dispose() {
     FaceSignIn.release();
-    _pin.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (_busy || _pin.text.isEmpty) return;
-    setState(() => _busy = true);
+  /// Asks the hub for the approval: the box closes with it, or says why there is none.
+  Future<String?> _send(String pin) async {
     try {
       final json = await widget.api.approve(
         device: widget.device,
-        pin: _pin.text,
+        pin: pin,
         orderId: widget.orderId,
         purpose: widget.purpose,
       );
       if (mounted) Navigator.of(context).pop(json['approval'] as String);
+      return null;
     } on ApiException catch (err) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _pin.clear();
-        _message = switch (err.status) {
-          401 => 'Wrong PIN',
-          403 => 'Only ${widget.api.powers.value.whose(widget.purpose)} can approve this',
-          423 => 'Too many tries. Wait a minute.',
-          _ => err.message,
-        };
-      });
+      return switch (err.status) {
+        401 => 'Wrong PIN',
+        403 => 'Only ${widget.api.powers.value.whose(widget.purpose)} can approve this',
+        423 => 'Too many tries. Wait a minute.',
+        _ => err.message,
+      };
     }
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.api.powers.value.pinTitle(widget.purpose)),
-    content: SizedBox(
-      width: 280,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('${widget.what} needs ${widget.api.powers.value.whose(widget.purpose)}.'),
-          const SizedBox(height: 10),
-          TextField(
-            key: const ValueKey('approval-pin'),
-            controller: _pin,
-            autofocus: true,
-            obscureText: true,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(labelText: 'PIN', errorText: _message, errorMaxLines: 3),
-            onSubmitted: (_) => _submit(),
-          ),
-        ],
-      ),
-    ),
-    actions: [
-      TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-      FilledButton(key: const ValueKey('approve'), onPressed: _busy ? null : _submit, child: const Text('Approve')),
-    ],
+  Widget build(BuildContext context) => PinPrompt(
+    api: widget.api,
+    title: widget.api.powers.value.pinTitle(widget.purpose),
+    about: '${widget.what} needs ${widget.api.powers.value.whose(widget.purpose)}.',
+    action: 'Approve',
+    boxKey: const ValueKey('approval-pin'),
+    actionKey: const ValueKey('approve'),
+    send: _send,
   );
 }

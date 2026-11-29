@@ -346,6 +346,7 @@ LOCKED = [
     ("put", "/settings/voids", DEFAULTS["voids"]),
     ("put", "/settings/time_clock", {"enabled": True}),
     ("put", "/settings/powers", {"roles": {}}),
+    ("put", "/settings/pin_entry", {"auto_confirm": True}),
     ("put", "/settings/contests", {"contests": []}),
     ("get", "/admin/staff", None),
     ("post", "/print/discover", {}),

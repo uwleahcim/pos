@@ -94,6 +94,11 @@ class Hub {
   bool? seats = true;
   String? seatsAuth;
 
+  /// Whether a PIN is sent on its last digit (`GET/PUT /settings/pin_entry`); null is a hub older than the
+  /// setting, which answers as it does for anything it has no word for. [pinAutoAuth] is who last set it.
+  bool? pinAuto = true;
+  String? pinAutoAuth;
+
   /// Whether what Shipday says of a delivery moves its check (`GET/PUT /settings/shipday`, docs/shipday.md);
   /// null is a hub older than that, which answers 404. [shipdayMovesAuth] is who last set it. The picture
   /// `GET /shipday` gives says the same once it is set here.
@@ -5337,6 +5342,13 @@ class Hub {
           seats = (jsonDecode(request.body) as Map<String, dynamic>)['enabled'] as bool;
         }
         return json({'enabled': seats});
+      case '/settings/pin_entry':
+        if (pinAuto == null) return json({'detail': 'Not Found'}, 404);
+        if (request.method == 'PUT') {
+          pinAutoAuth = request.headers['authorization'];
+          pinAuto = (jsonDecode(request.body) as Map<String, dynamic>)['auto_confirm'] as bool;
+        }
+        return json({'auto_confirm': pinAuto});
       case '/settings/shipday':
         if (shipdayMoves == null) return json({'detail': 'Not Found'}, 404);
         if (request.method == 'PUT') {

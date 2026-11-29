@@ -200,7 +200,6 @@ Future<Terminal> pumpOrder(WidgetTester tester, {Size size = const Size(1100, 80
 
 Future<void> typePin(WidgetTester tester, String pin) async {
   await tester.enterText(find.byType(TextField).last, pin);
-  await tester.tap(find.text('Show the history'));
   await tester.pumpAndSettle();
 }
 
