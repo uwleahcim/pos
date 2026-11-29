@@ -16,6 +16,7 @@ Tap **To go**. The order screen is up at once, with the menu ready to ring in.
 Across the top of the order, under its title, is one line:
 
 - **Name** and **Phone**: two boxes. Type in either at any time. Both may stay empty.
+- **When it is for**: **ASAP**, a few times from now, and **Later** (see "When it is for" below).
 - **The arrow** at the end of the line opens the rest of the details, and closes them again. They lie over
   the top of the check and the menu while they are open, and nothing else on the screen is blocked: a dish
   can still be tapped beside them.
@@ -30,7 +31,7 @@ Under the arrow is everything the old form asked, and it works as it did there:
   is by phone.
 - **Pickup** or **Delivery**, with the address, the note for the driver and the delivery fee
   (`delivery.md`).
-- **For later**, with the day and the time; a catering order's guests and its note (`catering.md`).
+- On a catering order, its day and time, its guests and its note (`catering.md`).
 
 **Nothing has a Save button.** A box is kept when it is left, when Enter is pressed in it, when the details
 are closed, and when the order is left or sent. A chip (the channel, Pickup or Delivery, a delivery fee)
@@ -65,10 +66,52 @@ of the screen says which:
 - A **delivery** taken here with no address: "Type the address it goes to."
 - A **delivery** where the location charges a fee and none is picked: "Pick the delivery fee." (or "Type
   the delivery fee." for a custom fee with no amount).
-- An order **for later**, or a catering order, with no time: "Pick the time it is for." A time that has
-  passed on an order the hub already keeps for later says "That time has passed."
+- An order for **Later**, or a catering order, with no time: "Pick the time it is for." A time that has
+  passed on an order the hub already keeps for later says "That time has passed." For these the arrow
+  stays shut: the day and the time come out on the line itself, under the buttons (a catering order's are
+  under the arrow, with the rest of its event).
 
 Dishes can be rung in all the while. An order that came in from the website is sent as it came.
+
+## When it is for
+
+Since 29 November 2026 a to-go order says when it is for with **buttons on the order itself** (the owner:
+"instead of a for later toggle, provide ASAP, 15 minutes, 30 minutes, 1 hours, and later. The preset times
+can edited in settings", and "make that information visible in the order screen instead of hiding in the
+drop down menu"). The **For later** switch under the arrow is gone.
+
+The buttons are on the order's line, beside the name and the number on a wide screen and under them on a
+narrower one, with a few words after them that say what the order is promised:
+
+- **ASAP** is how every order starts: ready as soon as the kitchen can, by the quote of its channel
+  ("Ready in about 15 min", "There in about 45 min" for a delivery, with the rush and the traffic said as
+  before).
+- **15 min**, **30 min**, **1 hr**: the customer wants it that long from now. The order is for that
+  minute, exactly as if the time had been picked by hand: the title and the list say the time, and the
+  kitchen's ticket prints ahead of it by the channel's quote ("For 18:45: the ticket prints 15 min
+  before"). A time sooner than the quote is said so ("For 18:20: sooner than the 20 min quote") and its
+  ticket prints as the order is sent.
+- **Later** is for any other time, today or another day. The day (**Today**, **Tomorrow**, **Another
+  day**) and the time come out under the buttons. Once the time is picked they fold away again and the
+  button itself says them ("19:30", "tomorrow 12:30"); tap it to bring the day and the time back and
+  change them.
+
+The lit button is the one that holds. A tap on another changes the order at once, with no Save: **ASAP**
+takes a named time off again, a time button counts from the moment it is tapped. An order that is opened
+again says its time on the last button, whichever button first named it.
+
+Which times are offered is the location's to say: **Location** › **Quote times** › **Time buttons** (a
+manager's PIN). Four boxes hold minutes from now, 1 to 1440; an empty box is one button fewer, and all four
+empty leave **ASAP** and **Later** alone. They start as 15, 30 and 60. The buttons read "45 min", "1 hr",
+"1 hr 30".
+
+- **Once the kitchen has an order for now**, its time stays: the buttons are grey. An order for later that
+  was sent ahead keeps its time buttons and **Later**, to move its time; it cannot become ASAP.
+- **A catering order** always names its day and time, so it has neither ASAP nor time buttons: one button
+  on the line says its day and time ("Pick its day and time" until then) and opens the details, where
+  they are picked with the rest of its event.
+- **The strip over the line** that says "For 19:30" is still there, with the pack sheet's button. A tap
+  on it brings the buttons and the day and the time out (the details, for a delivery or a catering order).
 
 ## On a phone
 
@@ -78,7 +121,11 @@ the name and the number as they stand, or faintly "Name" and "Phone" while they 
 - **A tap on the name or on the number** turns the row into the two boxes with the cursor in the one that
   was tapped. When the boxes are left (Enter, or a tap elsewhere) they fold back into the slim row, which
   now says what was typed.
-- **The arrow** opens the rest of the details with the boxes over them.
+- **When it is for is the third thing the row says**: "ASAP", or the time ("18:45", "Mon 12:30"), or
+  "Time?" in red for an order for Later with no time yet. A tap on it brings the buttons out under the
+  row, over the top of the menu. A pick puts them back: **ASAP**, a time button, or the time of day picked
+  for **Later**. So does a second tap on the word, or a tap anywhere else on the screen.
+- **The arrow** opens the rest of the details with the boxes over them and the buttons at their top.
 
 (The owner, 29 November 2026: "for mobile displays that don't have a lot of room, have relevant fields be
 hidden or just barely readable/visible and expand and editable when clicked on".) A screen 600 points wide
@@ -126,18 +173,28 @@ bartender or a manager (the check counts the table's seats); a host picks whose 
 
 ## Installing
 
-1. `sudo hubctl update` on the hub, first. The hub learns to keep the email address.
+1. `sudo hubctl update` on the hub, first. The hub learns to keep the email address, and the location's
+   time buttons.
 2. Rebuild the app on every device.
 
-An updated app on a hub that was not updated works as described, without the Email box. An old app on an
-updated hub still shows its pop-ups.
+An updated app on a hub that was not updated works as described, without the Email box, and with the
+usual three time buttons (15 min, 30 min, 1 hr) and no boxes to change them. An old app on an updated hub
+still shows its pop-ups and its For later switch.
 
 ## For whoever works on the code
 
 - `lib/screens/order_details.dart`: `OrderDetails` wraps the check and the menu of an open to-go order or
   bar tab (`OrderScreen.build`). Its state is public, `OrderDetailsState`: `flush()` writes what was typed
   (the order screen calls it before every operation and as it is left), `unfinished` is what a send still
-  misses, `open()` and `editName()` are what the chips and the title of the order screen call.
+  misses, `open()` and `editName()` are what the chips and the title of the order screen call,
+  `showMissing()` is what a refused send calls and `editWhen()` what the strip that says the time calls.
+- **When it is for** is `_when` (the buttons, keys `when:asap`, `when:<minutes>`, `when:later`,
+  `when:catering`; the words `takeout-quote`) and `_whenPicker` (the day and the time). They are in the
+  line where there is the room, and on a phone in what lies over the screen under it (`build`), brought
+  out by `takeout-when-line`. A time button writes what a picked time writes: `for_later: true` and
+  `promised_at`. The location's minutes are `Quotes.presets` (`lib/takeout.dart`), `presets` in the hub's
+  `quotes` setting (`clean_presets`, `backend/src/pos/settings.py`); `Quotes.takesPresets` says whether
+  the hub keeps them.
 - **A new order is a draft**: `OrderScreen(opening: {...})` holds the fields the order would be created
   with and creates nothing. `_appendAll` leads the first batch with `create`; `_left` creates a draft that
   is worth keeping (`_worthKeeping`), and `SeatTab` always does. Whatever starts a to-go order or a tab
@@ -150,8 +207,8 @@ updated hub still shows its pop-ups.
 - Seating: `_askSeating` in `lib/screens/orders_screen.dart` answers at once for whoever takes tables, and
   shows `_GuestsDialog` for a host and for a held table (`give: true`).
 - Tests: `test/details.dart` has what a test needs to drive the details (`newToGo`, `openDetails`,
-  `closeDetails`, `leaveOrder`, `ringDish`, `missing`, `written`); `test/order_details_test.dart` is the
-  behaviour above.
+  `closeDetails`, `pickWhen`, `whenLit`, `leaveOrder`, `ringDish`, `missing`, `written`);
+  `test/order_details_test.dart` is the behaviour above.
 
 ## Not built
 

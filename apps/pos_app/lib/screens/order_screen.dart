@@ -1338,14 +1338,15 @@ class _OrderScreenState extends State<OrderScreen> {
   /// Whether a to-go order can go to the kitchen as its details stand (docs/order-details.md): nothing is
   /// asked before an order opens, so what the kitchen and the driver cannot do without is asked for here,
   /// as it is sent. What was typed is kept first; then a delivery with no address or no fee picked, or an
-  /// order for later with no time, is not sent: its details open, and the screen says what they miss.
+  /// order for later with no time, is not sent: its details show where that is said, and the screen says
+  /// what they miss.
   bool _detailsDone() {
     final details = _details.currentState;
     if (details == null) return true;
     details.flush();
     final missing = details.unfinished;
     if (missing == null) return true;
-    details.open();
+    details.showMissing();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(key: const ValueKey('details-needed'), content: Text(missing)));
@@ -2473,7 +2474,7 @@ class _OrderScreenState extends State<OrderScreen> {
             if (order != null && order.isTakeout && ((order.forLater && order.promisedAt != null) || order.isDelivery))
               _WhenStrip(
                 order: order,
-                onTap: open ? () => _details.currentState?.open() : null,
+                onTap: open ? () => _details.currentState?.editWhen() : null,
                 onPack: order.activeLines.isEmpty || _packing ? null : _printPack,
               ),
             Expanded(

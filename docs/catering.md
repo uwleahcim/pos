@@ -16,8 +16,8 @@ no form comes up before it). Among them is one more channel beside Counter and P
 With Catering picked, the details ask for:
 
 - **The day and the time it is for.** Today, Tomorrow, or **Another day**, which opens a calendar (up to a
-  year ahead). Then the time. A catering order always names its time, so the "For later" switch is not
-  asked.
+  year ahead). Then the time. A catering order always names its time, so it has no **ASAP** and no time
+  buttons: one button on the order's line says its day and time and opens these details.
 - **Guests**: how many it feeds.
 - **Pickup** or **Delivery**. For a delivery, the address (already filled in when the number had an order
   delivered before, `delivery.md`).
@@ -26,14 +26,15 @@ With Catering picked, the details ask for:
 Only the time must be filled in, and only before the order is sent. The dishes are rung in from the menu
 as on any order, before or after.
 
-Any other to-go order can be for a later day too: turn **For later** on, and the same three day buttons
-are there.
+Any other to-go order can be for a later day too: tap **Later** on the order's line, and the same three
+day buttons come out under it (`order-details.md`, "When it is for").
 
 ## The order's screen
 
 An order for later has a line under its bar: **For Sat 21 Nov 12:00**, and on a catering order the guests,
 pickup or delivery, the address and the note. Tap the line to change any of it: the day, the time, or the
-event's details. The check's history keeps who changed what.
+event's details. (On a pickup order that is not catering the tap brings out the buttons that say when it
+is for, with its day and time.) The check's history keeps who changed what.
 
 At the right end of that line is the button that prints the order's **pack sheet** (see below): the
 ticked list on a phone, the same with the words **Pack sheet** on a wide screen.

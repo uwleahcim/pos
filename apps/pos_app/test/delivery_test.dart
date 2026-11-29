@@ -449,7 +449,7 @@ void main() {
       await tapKey(tester, 'channel:phone');
       await tapKey(tester, 'handover:delivery');
       await enterAddress(tester, elm);
-      await tapKey(tester, 'takeout-later');
+      await tapKey(tester, 'when:later');
       await tapKey(tester, 'day:tomorrow');
       await tapKey(tester, 'takeout-time');
       await tester.tap(find.text('OK'));
@@ -621,8 +621,8 @@ void main() {
       final t = await pumpOrder(tester, order(later: true));
       expect(find.text('For $eventDay 12:00'), findsOneWidget);
       await tapKey(tester, 'when-strip');
-      expect(detailsOpen(tester), isTrue);
-      expect(key('day:today'), findsOneWidget); // its day and time, and how it leaves
+      expect(key('day:today'), findsOneWidget); // its day and time, on the line under its buttons
+      await openDetails(tester); // and how it leaves, under the arrow
       expect(key('delivery-fields'), findsOneWidget);
       await tapKey(tester, 'handover:delivery');
       await enterAddress(tester, elm);

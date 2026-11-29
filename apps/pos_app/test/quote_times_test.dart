@@ -229,9 +229,9 @@ void main() {
     await tester.pumpAndSettle();
     await openDetails(tester);
     await tester.enterText(find.byKey(const ValueKey('takeout-name')), 'Linda');
-    await tester.tap(find.byKey(const ValueKey('takeout-later')));
+    await tester.tap(find.byKey(const ValueKey('when:later')));
     await tester.pumpAndSettle();
-    expect(find.text('Prints ahead of its time by the quote (35 min tonight)'), findsOneWidget);
+    expect(find.text('The ticket prints 35 min before its time'), findsOneWidget); // the quote and the rush
 
     await tester.tap(find.text('Tomorrow'));
     await tester.pumpAndSettle();
@@ -245,7 +245,8 @@ void main() {
     await tester.tap(find.text('PM'));
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
-    expect(find.text('Prints ahead of its time by the quote'), findsOneWidget); // tomorrow is not tonight
+    // tomorrow is not tonight
+    expect(find.text('For tomorrow 18:30: the ticket prints 15 min before'), findsOneWidget);
 
     await leaveOrder(tester);
     await tester.pumpAndSettle();
@@ -393,6 +394,62 @@ void main() {
     expect(find.byKey(const ValueKey('quote:counter')), findsOneWidget);
     expect(find.text('Big orders'), findsNothing);
     expect(find.byKey(const ValueKey('big-dishes')), findsNothing);
+    // nor the time buttons of a to-go order, which it would not keep: the order has the usual three
+    expect(find.text('Time buttons'), findsNothing);
+    expect(find.byKey(const ValueKey('preset:0')), findsNothing);
+    await stop(tester);
+  });
+
+  testWidgets('a manager sets the time buttons of a to-go order with the quote times: up to four, or none', (
+    tester,
+  ) async {
+    final t = await pumpOrders(
+      tester,
+      const [],
+      before: (hub) async => hub.quotes = {
+        ...quotesNow(),
+        'presets': [15, 30, 60],
+      },
+    );
+    await openHome(tester, 'location');
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '9999');
+    await tester.pumpAndSettle();
+    await bringUp(tester, 'quote-times');
+    await tester.tap(find.byKey(const ValueKey('quote-times')));
+    await tester.pumpAndSettle();
+    expect(find.text('Time buttons'), findsOneWidget);
+    String box(int i) => tester.widget<TextField>(find.byKey(ValueKey('preset:$i'))).controller!.text;
+    expect([for (var i = 0; i < Quotes.presetsMax; i++) box(i)], ['15', '30', '60', '']);
+
+    // no minutes at all is not a time from now
+    await tester.enterText(find.byKey(const ValueKey('preset:3')), '0');
+    await tester.tap(find.byKey(const ValueKey('quotes-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('A time button is 1 to 1440 minutes from now, or empty for none'), findsOneWidget);
+    expect(t.hub.quotesAuth, isNull);
+
+    // typed in any order, one of them twice, a box emptied: kept soonest first, each once
+    await tester.enterText(find.byKey(const ValueKey('preset:0')), '45');
+    await tester.enterText(find.byKey(const ValueKey('preset:1')), '');
+    await tester.enterText(find.byKey(const ValueKey('preset:2')), '10');
+    await tester.enterText(find.byKey(const ValueKey('preset:3')), '45');
+    await tester.tap(find.byKey(const ValueKey('quotes-save')));
+    await tester.pumpAndSettle();
+    expect(t.hub.quotesAuth, 'Bearer tok-admin');
+    expect(t.hub.quotes['presets'], [10, 45]);
+    expect((t.hub.quotes['minutes'] as Map)['counter'], 15);
+    expect(find.text('Quote times saved'), findsOneWidget);
+
+    // every box emptied: ASAP and Later alone
+    await tester.tap(find.byKey(const ValueKey('quote-times')));
+    await tester.pumpAndSettle();
+    expect([for (var i = 0; i < Quotes.presetsMax; i++) box(i)], ['10', '45', '', '']);
+    await tester.enterText(find.byKey(const ValueKey('preset:0')), '');
+    await tester.enterText(find.byKey(const ValueKey('preset:1')), '');
+    await tester.tap(find.byKey(const ValueKey('quotes-save')));
+    await tester.pumpAndSettle();
+    expect(t.hub.quotes['presets'], isEmpty);
     await stop(tester);
   });
 

@@ -4,8 +4,9 @@ import '../api.dart';
 import '../takeout.dart';
 
 /// The quote times a manager sets by hand per channel until kitchen pacing quotes them (architecture
-/// section 12, "Quote times"), which channels may pay at pickup, and how many more minutes a big order is
-/// promised. Saved on the hub for every terminal. Tonight's rush is not set here: it is a button on the
+/// section 12, "Quote times"), which channels may pay at pickup, how many more minutes a big order is
+/// promised, and the time buttons a to-go order offers between ASAP and Later (docs/order-details.md,
+/// "When it is for"). Saved on the hub for every terminal. Tonight's rush is not set here: it is a button on the
 /// orders screen, and saving this leaves it as it is.
 class QuotesDialog extends StatefulWidget {
   const QuotesDialog({super.key, required this.api, required this.token, required this.quotes});
@@ -28,6 +29,11 @@ class _QuotesDialogState extends State<QuotesDialog> {
   late final Set<String> _payAtPickup = {...widget.quotes.payAtPickup};
   late final _bigDishes = TextEditingController(text: _shown(widget.quotes.bigDishes));
   late final _bigMinutes = TextEditingController(text: _shown(widget.quotes.bigMinutes));
+  // the time buttons of a to-go order, a box each; an empty box is no button
+  late final _presets = [
+    for (var i = 0; i < Quotes.presetsMax; i++)
+      TextEditingController(text: i < widget.quotes.presets.length ? '${widget.quotes.presets[i]}' : ''),
+  ];
 
   static String _shown(int n) => n > 0 ? '$n' : '';
   String? _message;
@@ -40,6 +46,9 @@ class _QuotesDialogState extends State<QuotesDialog> {
     }
     _bigDishes.dispose();
     _bigMinutes.dispose();
+    for (final c in _presets) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -60,6 +69,18 @@ class _QuotesDialogState extends State<QuotesDialog> {
       setState(() => _message = 'For big orders, fill in both the dishes and the minutes, or leave both empty');
       return;
     }
+    // The time buttons: each once, the soonest first, whatever order they were typed in.
+    final presets = <int>{};
+    for (final box in _presets) {
+      final typed = box.text.trim();
+      if (typed.isEmpty) continue;
+      final n = int.tryParse(typed);
+      if (n == null || n < 1 || n > 24 * 60) {
+        setState(() => _message = 'A time button is 1 to 1440 minutes from now, or empty for none');
+        return;
+      }
+      presets.add(n);
+    }
     setState(() {
       _busy = true;
       _message = null;
@@ -73,6 +94,8 @@ class _QuotesDialogState extends State<QuotesDialog> {
           bigDishes: dishes,
           bigMinutes: more,
           takesBigOrders: widget.quotes.takesBigOrders,
+          presets: presets.toList()..sort(),
+          takesPresets: widget.quotes.takesPresets,
         ),
       );
       if (mounted) Navigator.of(context).pop(saved);
@@ -197,6 +220,33 @@ class _QuotesDialogState extends State<QuotesDialog> {
                         decoration: const InputDecoration(labelText: 'Add', suffixText: 'min', isDense: true),
                       ),
                     ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (widget.quotes.takesPresets) ...[
+                const Divider(height: 16),
+                Text('Time buttons', style: theme.textTheme.titleSmall),
+                const SizedBox(height: 2),
+                Text(
+                  'A to-go order offers these times from now, between ASAP and Later. Leave a box empty for '
+                  'one button fewer.',
+                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    for (final (i, box) in _presets.indexed) ...[
+                      if (i > 0) const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          key: ValueKey('preset:$i'),
+                          controller: box,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(hintText: 'min', isDense: true),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 8),

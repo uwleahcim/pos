@@ -429,7 +429,7 @@ asked until somebody changes that.
 
 - **On the form.** Tap **Delivery** and type the address, as always. Under what the map said of the
   distance there is a second line, **With traffic now: 14 min**, with the words Google Maps beside it. The
-  line by the For later switch then reads "There in about 39 min, with traffic": 25 for the kitchen and 14
+  words after the buttons that say when it is for then read "There in about 39 min, with traffic": 25 for the kitchen and 14
   on the road. Until the address is typed and answered it says the minutes set for Delivery.
 - **The fee does not go by it.** The price is picked by the distance, or by the usual drive where the
   prices go by minutes: "3.2 mi · 9 min drive" picks the same price on a Friday at six as on a Tuesday at
@@ -441,7 +441,7 @@ asked until somebody changes that.
   traffic (busy kitchen: +10)".
 - **An order for later is not asked about.** The time the customer named is the time at their door, and
   the roads at this minute say nothing of then. The kitchen starts the minutes set for Delivery before it,
-  as before. A catering order likewise. (Switch For later off again and the form asks then.)
+  as before. A catering order likewise. (Tap **ASAP** again and the form asks then.)
 - **A returning customer is asked about too.** Their distance is theirs from last time ("as last time"),
   and the drive is new every time. So with live traffic on, Google is asked once for each delivery for now.
 - **On the order.** A pickup for now that is made a delivery (Pickup or delivery) is promised the same

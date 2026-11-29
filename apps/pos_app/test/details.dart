@@ -22,9 +22,28 @@ Future<void> openDetails(WidgetTester tester) async {
   if (!detailsOpen(tester)) await _tap(tester, 'details-more');
 }
 
-/// Closes them by the arrow, which keeps what was typed in them.
+/// Closes them by the arrow, which keeps what was typed in them. A phone's buttons of when it is for lie
+/// over the top of the menu while they are out: the word on the line that brought them out puts them back.
 Future<void> closeDetails(WidgetTester tester) async {
   if (detailsOpen(tester)) await _tap(tester, 'details-more');
+  if (find.byKey(const ValueKey('order-details-when')).evaluate().isNotEmpty) await _tap(tester, 'takeout-when-line');
+}
+
+/// Says when the order is for by one of its buttons on the line: `asap`, the minutes of a time button
+/// (`30`), or `later`. On a phone the buttons come out from under the slim line first.
+Future<void> pickWhen(WidgetTester tester, String id) async {
+  if (find.byKey(ValueKey('when:$id')).evaluate().isEmpty) await _tap(tester, 'takeout-when-line');
+  await _tap(tester, 'when:$id');
+}
+
+/// Which of those buttons is lit: `asap`, a time button's minutes, or `later`; null where there are none
+/// on the screen (a phone's slim line, a catering order, a bar tab).
+String? whenLit(WidgetTester tester) {
+  for (final chip in tester.widgetList<ChoiceChip>(find.byType(ChoiceChip))) {
+    final key = chip.key;
+    if (key is ValueKey<String> && key.value.startsWith('when:') && chip.selected) return key.value.substring(5);
+  }
+  return null;
 }
 
 /// A new to-go order with its details open: **To go** on the list of checks, then the arrow on the order.
