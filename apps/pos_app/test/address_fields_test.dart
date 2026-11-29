@@ -7,10 +7,11 @@ import 'package:pos_app/address_parts.dart';
 import 'package:pos_app/screens/address_fields.dart';
 
 import 'address_list_test.dart' show inBox, lines, type;
-import 'catering_test.dart' show dataOf, enabled, tapKey;
+import 'catering_test.dart' show tapKey;
 import 'delivery_distance_test.dart' show said;
 import 'delivery_fee_test.dart' show carried, delivery, pumpForm, pumpOrder;
 import 'delivery_test.dart' show addressBoxes, addressOn, addressParts, created, elm, key, label, typed;
+import 'details.dart';
 import 'hub.dart';
 
 /// A delivery's address in its parts (docs/delivery.md, "The address in its parts"): five boxes where
@@ -492,7 +493,7 @@ void main() {
       final t = await pumpDelivery(tester);
       expect(addressParts(tester), ['', '', '', 'MA', '']);
       expect(key('address-needed'), findsOneWidget);
-      expect(enabled(tester, 'takeout-start'), isFalse);
+      expect(missing(tester), isNotNull);
       await enter(tester, street, '9 Main St');
       await enter(tester, unit, '2');
       await enter(tester, city, 'Woburn');
@@ -501,7 +502,7 @@ void main() {
       await pressEnter(tester, city);
       expect([for (final ask in t.hub.distanceAsks) ask['address']], ['9 Main St #2, Woburn, MA']);
       expect(said(tester, 'fee-lookup-found'), '1.6 mi · 5 min drive');
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['address'], '9 Main St #2, Woburn, MA');
       await stop(tester);
     });
@@ -516,7 +517,7 @@ void main() {
       ]);
       expect([for (final ask in t.hub.distanceAsks) ask['address']], ['12 Elm Street, Medford, MA 02155']);
       expect(said(tester, 'fee-lookup-found'), '3.2 mi · 9 min drive');
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['address'], '12 Elm Street, Medford, MA 02155');
       expect(t.hub.distanceAsks, hasLength(1));
       await stop(tester);
@@ -553,8 +554,8 @@ void main() {
       expect(addressParts(tester), ['12 Elm St', '', 'Winchester', '', '']);
       await tester.enterText(key('event-note'), 'Leave it with the neighbour');
       await tester.pumpAndSettle();
-      await tapKey(tester, 'when-save');
-      final sent = dataOf(t.hub, 'set_field', 'o1');
+      await closeDetails(tester);
+      final sent = written(t.hub.opsFor('o1'));
       expect(sent['address'] ?? elm, elm);
       await stop(tester);
     });
@@ -564,8 +565,8 @@ void main() {
       await tapKey(tester, 'when-strip');
       await enter(tester, unit, '3B');
       expect(addressOn(tester), '12 Elm St #3B, Winchester');
-      await tapKey(tester, 'when-save');
-      expect(dataOf(t.hub, 'set_field', 'o1')['address'], '12 Elm St #3B, Winchester');
+      await closeDetails(tester);
+      expect(written(t.hub.opsFor('o1'))['address'], '12 Elm St #3B, Winchester');
       await stop(tester);
     });
   });

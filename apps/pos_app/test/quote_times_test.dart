@@ -5,6 +5,7 @@ import 'package:pos_app/screens/rush.dart';
 import 'package:pos_app/takeout.dart';
 
 import 'counter_test.dart';
+import 'details.dart';
 import 'hub.dart' show homeIds, openHome;
 import 'location_rows.dart';
 
@@ -143,16 +144,17 @@ void main() {
     expect(find.text('until ${clockTime(t.hub.rushUntil)}'), findsOneWidget);
     expect(find.text('New to-go orders are quoted 20 minutes longer on every screen, until closing.'), findsOneWidget);
 
-    // The next to-go order is quoted the channel's minutes and the rush, and the form says why.
+    // The next to-go order is quoted the channel's minutes and the rush, and its details say why.
     await tester.tap(find.text('To go'));
     await tester.pumpAndSettle();
+    await openDetails(tester);
     expect(find.text('Ready in about 35 min (busy kitchen: +20)'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('takeout-name')), 'Linda');
     await tester.tap(find.byKey(const ValueKey('channel:phone')));
     await tester.pumpAndSettle();
     expect(find.text('Ready in about 40 min (busy kitchen: +20)'), findsOneWidget);
     final before = DateTime.now();
-    await tester.tap(find.byKey(const ValueKey('takeout-start')));
+    await leaveOrder(tester);
     await tester.pumpAndSettle();
     final data = t.hub.sent.single.$2['data'] as Map<String, dynamic>;
     expect((data['quoted_minutes'], data.containsKey('for_later')), (40, false));
@@ -160,8 +162,6 @@ void main() {
     expect(promisedAt.difference(before).inMinutes, inInclusiveRange(39, 40));
 
     // Back on the checks, the strip is the way to change it: Off, and the usual quote is back.
-    await tester.pageBack();
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('rush-strip')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '9999');
@@ -174,6 +174,7 @@ void main() {
     expect(find.text('The rush is off. New orders get the usual quote.'), findsOneWidget);
     await tester.tap(find.text('To go'));
     await tester.pumpAndSettle();
+    await openDetails(tester);
     expect(find.text('Ready in about 15 min'), findsOneWidget);
     await stop(tester);
   });
@@ -206,6 +207,7 @@ void main() {
     expect(find.byKey(const ValueKey('rush-strip')), findsNothing);
     await tester.tap(find.text('To go'));
     await tester.pumpAndSettle();
+    await openDetails(tester);
     expect(find.text('Ready in about 15 min'), findsOneWidget);
     await stop(tester);
 
@@ -225,6 +227,7 @@ void main() {
     final t = await pumpOrders(tester, const [], before: (hub) async => hub.quotes = quotesNow(rush: 20));
     await tester.tap(find.text('To go'));
     await tester.pumpAndSettle();
+    await openDetails(tester);
     await tester.enterText(find.byKey(const ValueKey('takeout-name')), 'Linda');
     await tester.tap(find.byKey(const ValueKey('takeout-later')));
     await tester.pumpAndSettle();
@@ -244,7 +247,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Prints ahead of its time by the quote'), findsOneWidget); // tomorrow is not tonight
 
-    await tester.tap(find.byKey(const ValueKey('takeout-start')));
+    await leaveOrder(tester);
     await tester.pumpAndSettle();
     final data = t.hub.sent.single.$2['data'] as Map<String, dynamic>;
     expect((data['quoted_minutes'], data['for_later']), (15, true));

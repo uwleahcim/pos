@@ -1782,8 +1782,10 @@ def create_app(
         settings: SettingStore = app.state.settings
         rush = rush_now(settings.get("rush"), int(time.time() * 1000))
         # `delivers`: this hub marks an order that is brought to the customer on its tickets and its bill
-        # (docs/delivery.md), so a form may offer Delivery on any to-go order
-        return {**settings.get("quotes"), "rush": rush, "delivers": True}
+        # (docs/delivery.md), so a form may offer Delivery on any to-go order.
+        # `emails`: it keeps the email address typed on a to-go order (docs/order-details.md), so the
+        # order's details may ask for one.
+        return {**settings.get("quotes"), "rush": rush, "delivers": True, "emails": True}
 
     @app.get("/settings/quotes")
     def read_quotes() -> dict[str, Any]:

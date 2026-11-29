@@ -10,9 +10,10 @@ import 'package:pos_app/screens/fee_lookup.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/screens/theme.dart';
 
-import 'catering_test.dart' show dataOf, enabled, kinds, tapKey;
+import 'catering_test.dart' show kinds, tapKey;
 import 'delivery_fee_test.dart' show carried, delivery, offered, picked, pumpForm, pumpOrder, websiteFee;
 import 'delivery_test.dart' show addressOn, created, elm, enterAddress, key, linda, lindaDigits, typeNumber, typed;
+import 'details.dart';
 import 'hub.dart';
 import 'location_rows.dart';
 
@@ -214,8 +215,8 @@ void main() {
       expect(said(tester, 'fee-lookup-found'), '3.2 mi · 9 min drive');
       expect((picked(tester, '4.5'), picked(tester, '2')), (true, false));
       expect(key('fee-needed'), findsNothing);
-      expect(enabled(tester, 'takeout-start'), isTrue);
-      await tapKey(tester, 'takeout-start');
+      expect(missing(tester), isNull);
+      await leaveOrder(tester);
       expect(created(t.hub)['delivery_fee'], {'up_to': '4.5', 'measured': mapKept});
       await stop(tester);
     });
@@ -226,7 +227,7 @@ void main() {
       expect(picked(tester, '4.5'), isTrue);
       await tapKey(tester, 'fee:2'); // a regular
       expect((picked(tester, '2'), picked(tester, '4.5')), (true, false));
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['delivery_fee'], {'up_to': '2', 'measured': mapKept});
       await stop(tester);
     });
@@ -259,7 +260,7 @@ void main() {
       await typeAddress(tester, main9);
       expect(said(tester, 'fee-lookup-found'), '1.1 mi · 4 min drive');
       expect((picked(tester, 'none'), picked(tester, '2')), (true, false));
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['delivery_fee'], {
         'up_to': null,
         'measured': {'miles': '1.1', 'minutes': 4, ...Hub.mapMark},
@@ -296,7 +297,7 @@ void main() {
       await stop(tester);
     });
 
-    testWidgets('a form closed with the address still in its box asks nothing on the way out', (tester) async {
+    testWidgets('an order left with the address still in its box asks nothing on the way out', (tester) async {
       final t = await pumpForm(tester, fees: Hub.mapFees);
       await tester.enterText(key('takeout-name'), 'Linda');
       await tapKey(tester, 'channel:phone');
@@ -306,10 +307,12 @@ void main() {
       await enterAddress(tester, elm);
       await tester.pump();
       expect(t.hub.distanceAsks, isEmpty); // not while it is being typed
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(find.text('To-go order'), findsNothing);
-      expect(t.hub.distanceAsks, isEmpty);
+      await leaveOrder(tester);
+      expect(find.byKey(const ValueKey('order-details')), findsNothing);
+      expect(t.hub.distanceAsks, isEmpty); // its answer would have no screen to go to
+      // the address is kept all the same; the fee is asked for when the order is sent
+      final data = created(t.hub);
+      expect((data['handover'], data['address'], data.containsKey('delivery_fee')), ('delivery', elm, false));
       await stop(tester);
     });
 
@@ -318,7 +321,7 @@ void main() {
       await lindaTo(tester, elm);
       expect(key('fee-picker'), findsNothing);
       expect(t.hub.distanceAsks, isEmpty);
-      expect(enabled(tester, 'takeout-start'), isTrue);
+      expect(missing(tester), isNull);
       await stop(tester);
     });
 
@@ -337,7 +340,7 @@ void main() {
       expect([for (final ask in t.hub.distanceAsks) ask['address']], [elm, main9]);
       expect(said(tester, 'fee-lookup-found'), '1.1 mi · 4 min drive');
       expect((picked(tester, '2'), picked(tester, '4.5')), (true, false));
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['delivery_fee'], {
         'up_to': '2',
         'measured': {'miles': '1.1', 'minutes': 4, ...Hub.mapMark},
@@ -354,9 +357,9 @@ void main() {
         for (final band in ['2', '4.5', '8', 'none']) picked(tester, band),
       ], everyElement(isFalse));
       expect(key('fee-needed'), findsOneWidget);
-      expect(enabled(tester, 'takeout-start'), isFalse);
+      expect(missing(tester), isNotNull);
       await tapKey(tester, 'fee:8');
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['delivery_fee'], {
         'up_to': '8',
         'measured': {'miles': '9.3', 'minutes': 21, ...Hub.mapMark},
@@ -369,14 +372,14 @@ void main() {
       t.hub.refuseDistance = 'unreachable';
       await lindaTo(tester, elm);
       expect(said(tester, 'fee-lookup-problem'), 'The map service is not answering. Pick the fee by hand.');
-      expect(enabled(tester, 'takeout-start'), isFalse);
+      expect(missing(tester), isNotNull);
       await tapKey(tester, 'fee:4.5');
-      expect(enabled(tester, 'takeout-start'), isTrue);
+      expect(missing(tester), isNull);
       t.hub.refuseDistance = null;
       await tapKey(tester, 'fee-lookup'); // "Try again"
       expect(t.hub.distanceAsks.length, 2);
       expect(said(tester, 'fee-lookup-found'), '3.2 mi · 9 min drive');
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['delivery_fee'], {'up_to': '4.5', 'measured': mapKept});
       await stop(tester);
     });
@@ -386,7 +389,7 @@ void main() {
       await lindaTo(tester, '1 Nowhere');
       expect(said(tester, 'fee-lookup-problem'), contains('could not find that address'));
       await tapKey(tester, 'fee:2');
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['delivery_fee'], {'up_to': '2'});
       await stop(tester);
     });
@@ -404,7 +407,7 @@ void main() {
         {'address': elm, 'phone': '7815550101'},
       ]);
       expect(picked(tester, '4.5'), isTrue);
-      expect(enabled(tester, 'takeout-start'), isTrue);
+      expect(missing(tester), isNull);
       await stop(tester);
     });
 
@@ -465,7 +468,7 @@ void main() {
       await typeAddress(tester, nextDoor);
       expect(said(tester, 'fee-lookup-found'), '0.26 mi · 1 min drive');
       expect((picked(tester, '0.25'), picked(tester, '0.5')), (false, true));
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['delivery_fee'], {
         'up_to': '0.5',
         'measured': {'miles': '0.26', 'minutes': 1, ...Hub.mapMark},
@@ -545,7 +548,7 @@ void main() {
       expect(t.hub.distanceAsks, [
         {'address': elm, 'phone': lindaDigits},
       ]);
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       // the figures go on this order too, so the next one finds them on her newest
       expect(created(t.hub)['delivery_fee'], {'up_to': '4.5', 'measured': mapKept});
       await stop(tester);
@@ -581,7 +584,7 @@ void main() {
       expect(said(tester, 'fee-lookup-found'), '1.8 mi · 6 min drive');
       expect(key('fee-lookup-again'), findsNothing); // it is the map's own answer now
       expect((picked(tester, '2'), picked(tester, '4.5')), (true, false));
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['delivery_fee'], {
         'up_to': '2',
         'measured': {'miles': '1.8', 'minutes': 6, ...Hub.mapMark},
@@ -651,8 +654,8 @@ void main() {
       await tapKey(tester, 'fee-lookup-again');
       expect(t.hub.distanceAsks.last, {'address': elm, 'phone': lindaDigits, 'fresh': true});
       expect(said(tester, 'fee-lookup-found'), '3.2 mi · 9 min drive');
-      await tapKey(tester, 'when-save');
-      expect(dataOf(t.hub, 'set_field', 'o1')['delivery_fee'], {'up_to': '4.5', 'measured': mapKept});
+      await closeDetails(tester);
+      expect(written(t.hub.opsFor('o1'))['delivery_fee'], {'up_to': '4.5', 'measured': mapKept});
       await stop(tester);
     });
   });
@@ -712,7 +715,7 @@ void main() {
       final found = tester.getRect(key('fee-lookup-found')), credit = tester.getRect(key('fee-lookup-credit'));
       expect(credit.left, greaterThan(found.right));
       expect(credit.center.dy, inInclusiveRange(found.top, found.bottom));
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       // the price is on the order, and the figures are not
       expect(created(t.hub)['delivery_fee'], {'up_to': '2'});
       await stop(tester);
@@ -723,7 +726,7 @@ void main() {
       await lindaTo(tester, elm);
       expect(said(tester, 'fee-lookup-found'), '3.2 mi · 9 min drive');
       expect(key('fee-lookup-credit'), findsNothing);
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['delivery_fee'], {'up_to': '4.5', 'measured': mapKept});
       await stop(tester);
     });
@@ -754,7 +757,7 @@ void main() {
       await typeAddress(tester, newbuild);
       expect(said(tester, 'fee-lookup-credit'), 'Google Maps');
       expect((picked(tester, 'none'), picked(tester, '2')), (true, false));
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['delivery_fee'], {'up_to': null});
       await stop(tester);
     });
@@ -827,8 +830,8 @@ void main() {
       expect(said(tester, 'fee-lookup-found'), '1.6 mi · 5 min drive');
       expect(said(tester, 'fee-lookup-credit'), 'Google Maps');
       expect(picked(tester, '2'), isTrue);
-      await tapKey(tester, 'when-save');
-      final data = dataOf(t.hub, 'set_field', 'o1');
+      await closeDetails(tester);
+      final data = written(t.hub.opsFor('o1'));
       expect(data['address'], newbuild);
       expect(data['delivery_fee'], {'up_to': '2'});
       await stop(tester);
@@ -842,7 +845,7 @@ void main() {
       expect(key('fee-picker'), findsOneWidget);
       expect(t.hub.distanceAsks, isEmpty);
       expect(key('fee-lookup'), findsOneWidget); // but it can be asked
-      await tapKey(tester, 'when-save');
+      await closeDetails(tester);
       expect(kinds(t.hub, 'o1'), isEmpty);
       await stop(tester);
     });
@@ -854,8 +857,8 @@ void main() {
       expect([for (final ask in t.hub.distanceAsks) ask['address']], [main9]);
       expect(said(tester, 'fee-lookup-found'), '1.1 mi · 4 min drive');
       expect(picked(tester, '2'), isTrue);
-      await tapKey(tester, 'when-save');
-      final data = dataOf(t.hub, 'set_field', 'o1');
+      await closeDetails(tester);
+      final data = written(t.hub.opsFor('o1'));
       expect(data['address'], main9);
       expect(data['delivery_fee'], {
         'up_to': '2',
@@ -873,8 +876,8 @@ void main() {
       await typeAddress(tester, main9); // the customer rang: it goes somewhere else
       expect(said(tester, 'fee-lookup-found'), '1.1 mi · 4 min drive');
       expect((picked(tester, 'kept'), picked(tester, '2')), (true, false));
-      await tapKey(tester, 'when-save');
-      final data = dataOf(t.hub, 'set_field', 'o1');
+      await closeDetails(tester);
+      final data = written(t.hub.opsFor('o1'));
       expect((data['address'], data.containsKey('delivery_fee')), (main9, false));
       await stop(tester);
     });
@@ -886,7 +889,7 @@ void main() {
       expect([for (final ask in t.hub.distanceAsks) ask['address']], [elm]);
       expect(said(tester, 'fee-lookup-found'), '3.2 mi · 9 min drive');
       expect(picked(tester, '4.5'), isTrue);
-      await tapKey(tester, 'when-save');
+      await closeDetails(tester);
       expect(kinds(t.hub, 'o1'), isEmpty); // the fee it had is the one the map says
       await stop(tester);
     });
@@ -898,8 +901,8 @@ void main() {
       expect(t.hub.distanceAsks, isEmpty); // nowhere to go yet
       await typeAddress(tester, elm);
       expect(picked(tester, '4.5'), isTrue);
-      await tapKey(tester, 'when-save');
-      expect(dataOf(t.hub, 'set_field', 'o1')['delivery_fee'], {'up_to': '4.5', 'measured': mapKept});
+      await closeDetails(tester);
+      expect(written(t.hub.opsFor('o1'))['delivery_fee'], {'up_to': '4.5', 'measured': mapKept});
       await stop(tester);
     });
 

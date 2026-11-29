@@ -73,6 +73,11 @@ mixin DropsList<T extends StatefulWidget> on State<T>, WidgetsBindingObserver {
   /// Runs out once the keyboard stands where it was going: see [didChangeMetrics].
   Timer? _stands;
 
+  /// The list opened while its box was not in the form's sight yet (the form was still scrolling the box
+  /// in, as it does for a box that takes the keyboard at its lower edge), so there was no list to make
+  /// room for: [bringUp] is owed once the list is drawn.
+  bool _owed = false;
+
   /// The least the list is given, however little room there is: a line and a half, so there is a list.
   static const _least = 72.0;
 
@@ -140,6 +145,7 @@ mixin DropsList<T extends StatefulWidget> on State<T>, WidgetsBindingObserver {
 
   /// There is no list any more.
   void hideList() {
+    _owed = false;
     if (mounted && _floats.isShowing) _floats.hide();
   }
 
@@ -149,7 +155,9 @@ mixin DropsList<T extends StatefulWidget> on State<T>, WidgetsBindingObserver {
   /// there is room, so what is being typed can be read. The rest of the list is a scroll away, in the list
   /// itself. Call it once the list is drawn.
   void bringUp() {
-    if (!mounted || listLines == 0 || !rolls.hasClients) return;
+    if (!mounted || listLines == 0) return;
+    _owed = !rolls.hasClients; // not drawn yet: asked again when it is
+    if (_owed) return;
     final box = context.findRenderObject();
     final position = _form?.position;
     if (box == null || position == null) return;
@@ -252,6 +260,7 @@ mixin DropsList<T extends StatefulWidget> on State<T>, WidgetsBindingObserver {
     final view = MediaQueryData.fromView(View.of(context));
     final screen = view.padding.deflateRect(view.viewInsets.deflateRect(Offset.zero & about.overlaySize));
     _room = screen.bottom - stands.bottom - _edge;
+    if (_owed) WidgetsBinding.instance.addPostFrameCallback((_) => bringUp());
     // a list wider than its box stays on the screen: it goes left by what would stand off the right edge
     final wide = math.max(box.width, listMinWidth);
     final off = wide > box.width ? math.min(0.0, screen.right - _edge - (stands.left + wide)) : 0.0;

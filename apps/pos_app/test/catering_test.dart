@@ -13,6 +13,7 @@ import 'package:pos_app/session.dart';
 import 'package:pos_app/takeout.dart';
 import 'package:pos_app/to_go_stages.dart';
 
+import 'details.dart';
 import 'hub.dart';
 
 /// Catering orders and the orders ahead (docs/catering.md): a to-go order for any later day, what its event
@@ -393,6 +394,7 @@ void main() {
       final t = await pumpOrders(tester, const []);
       await tester.tap(find.text('To go'));
       await tester.pumpAndSettle();
+      await openDetails(tester);
       await tester.enterText(find.byKey(const ValueKey('takeout-name')), 'Chen');
       await tester.enterText(find.byKey(const ValueKey('takeout-phone')), '781 555 0101');
       expect(find.byKey(const ValueKey('event-fields')), findsNothing);
@@ -401,19 +403,19 @@ void main() {
       expect(find.byKey(const ValueKey('takeout-later')), findsNothing);
       expect(said(tester, 'takeout-quote'), 'The kitchen gets its ticket 60 min before its time.');
       expect(find.text('Pick the time it is for.'), findsOneWidget);
-      expect(enabled(tester, 'takeout-start'), isFalse);
+      expect(missing(tester), isNotNull);
 
       await pickDay(tester, eventAt);
       expect(find.text(eventDay), findsOneWidget); // the chip says the day picked
       await pickTime(tester, '12', '00', 'PM');
-      expect(enabled(tester, 'takeout-start'), isTrue); // the event's details are not required
+      expect(missing(tester), isNull); // the event's details are not required
 
       await tester.enterText(find.byKey(const ValueKey('event-guests')), '30');
       expect(find.byKey(const ValueKey('event-address')), findsNothing); // a pickup has no address
       await tapKey(tester, 'handover:delivery');
       await tester.enterText(find.byKey(const ValueKey('event-address')), ' 12 Main St,  Winchester ');
       await tester.enterText(find.byKey(const ValueKey('event-note')), 'Side door');
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
 
       final (_, create) = t.hub.sent.single;
       final data = create['data'] as Map<String, dynamic>;
@@ -432,11 +434,12 @@ void main() {
       final t = await pumpOrders(tester, const []);
       await tester.tap(find.text('To go'));
       await tester.pumpAndSettle();
+      await openDetails(tester);
       await tester.enterText(find.byKey(const ValueKey('takeout-name')), 'Park');
       await tapKey(tester, 'channel:catering');
       await tapKey(tester, 'day:tomorrow');
       await pickTime(tester, '6', '30', 'PM');
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       final data = t.hub.sent.single.$2['data'] as Map<String, dynamic>;
       expect((data['channel'], data['handover'], data['for_later']), ('catering', 'pickup', true));
       for (final field in ['event_guests', 'address', 'event_note']) {
@@ -452,13 +455,14 @@ void main() {
       final t = await pumpOrders(tester, const []);
       await tester.tap(find.text('To go'));
       await tester.pumpAndSettle();
+      await openDetails(tester);
       await tester.enterText(find.byKey(const ValueKey('takeout-name')), 'Linda');
       await tapKey(tester, 'channel:phone');
       await tapKey(tester, 'takeout-later');
       expect(find.byKey(const ValueKey('event-fields')), findsNothing);
       await pickDay(tester, eventAt);
       await pickTime(tester, '12', '00', 'PM');
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       final data = t.hub.sent.single.$2['data'] as Map<String, dynamic>;
       expect((data['channel'], data['for_later'], data['quoted_minutes']), ('phone', true, 20));
       expect(data['promised_at'], eventAt.millisecondsSinceEpoch);
@@ -604,24 +608,24 @@ void main() {
         findsOneWidget,
       );
       await tapKey(tester, 'when-strip');
-      expect(find.text('The event'), findsOneWidget);
+      expect(detailsOpen(tester), isTrue);
       expect(tester.widget<TextField>(find.byKey(const ValueKey('event-guests'))).controller!.text, '30');
       // the address in its parts: the street in its box, the town in its own
       String box(String name) => tester.widget<TextField>(find.byKey(ValueKey(name))).controller!.text;
       expect((box('event-address'), box('event-address:city')), ('12 Main St', 'Winchester'));
 
       // saved as it stands: nothing is written
-      await tapKey(tester, 'when-save');
+      await closeDetails(tester);
       expect(t.hub.opsFor('c1'), isEmpty);
 
       await tapKey(tester, 'when-strip');
       await tester.enterText(find.byKey(const ValueKey('event-guests')), '40');
       await tapKey(tester, 'handover:pickup');
       expect(find.byKey(const ValueKey('event-address')), findsNothing);
-      await tapKey(tester, 'when-save');
+      await closeDetails(tester);
       // only what changed, with who changed it
       expect(kinds(t.hub), ['set_field']);
-      expect(dataOf(t.hub, 'set_field'), {
+      expect(written(t.hub.opsFor('c1')), {
         'event_guests': 40,
         'handover': 'pickup',
         'address': '',
@@ -637,12 +641,12 @@ void main() {
       final t = await pumpOrder(tester, chen(channel: 'phone'));
       expect(find.text('For $eventDay 12:00'), findsOneWidget); // no event on a phone order
       await tapKey(tester, 'when-strip');
-      expect(find.text('When it is for'), findsOneWidget);
+      expect(detailsOpen(tester), isTrue);
       expect(find.byKey(const ValueKey('event-fields')), findsNothing);
       await tapKey(tester, 'day:tomorrow');
       await pickTime(tester, '1', '15', 'PM');
-      await tapKey(tester, 'when-save');
-      final data = dataOf(t.hub, 'set_field');
+      await closeDetails(tester);
+      final data = written(t.hub.opsFor('c1'));
       expect(data.keys.toSet(), {'promised_at', 'by', 'by_id'});
       final promised = DateTime.fromMillisecondsSinceEpoch(data['promised_at'] as int);
       final tomorrow = DateTime(_today.year, _today.month, _today.day + 1);
@@ -653,7 +657,7 @@ void main() {
       await tapKey(tester, 'day:today');
       await pickTime(tester, '12', '00', 'AM');
       expect(find.byKey(const ValueKey('when-past')), findsOneWidget);
-      expect(enabled(tester, 'when-save'), isFalse);
+      expect(missing(tester), isNotNull);
       await stop(tester);
     });
 
@@ -665,7 +669,7 @@ void main() {
       );
       expect(find.byKey(const ValueKey('when-strip')), findsOneWidget);
       await tapKey(tester, 'when-strip');
-      expect(find.text('The event'), findsNothing);
+      expect(detailsOpen(tester), isFalse);
       expect(t.hub.opsFor('c1'), isEmpty);
       await stop(tester);
     });
@@ -677,7 +681,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('when-strip')), findsOneWidget);
       await tapKey(tester, 'when-strip');
-      expect(find.text('The event'), findsOneWidget);
+      expect(detailsOpen(tester), isTrue);
       expect(tester.takeException(), isNull);
       await stop(tester);
     });
@@ -729,7 +733,7 @@ void main() {
       expect(kinds(t.hub), ['pay', 'set_field', 'close']);
       final pay = dataOf(t.hub, 'pay');
       expect((pay['method'], pay['amount'], pay['tendered'], pay['by']), ('cash', '45.01', '50.00', 'Mike'));
-      expect(dataOf(t.hub, 'set_field'), {'stage': 'picked_up'});
+      expect(written(t.hub.opsFor('c1')), {'stage': 'picked_up'});
       expect(find.text('Change \$4.99'), findsOneWidget);
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();

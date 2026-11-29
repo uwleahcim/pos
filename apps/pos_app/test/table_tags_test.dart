@@ -18,7 +18,7 @@ import 'customers_test.dart' show tagsIn;
 import 'hub.dart';
 import 'table_moves_test.dart' show checkAt;
 import 'table_servers_test.dart' show amy;
-import 'waitlist_test.dart' show key, pumpFloorWith, seatFromList, tapKey;
+import 'waitlist_test.dart' show key, pumpFloorWith, seatFromList;
 
 /// At the table (the Toast comparison, 2026-11-24): a party the host seats from its reservation or from the
 /// waitlist is known at its table. The table's check says, in the strip under the bar, whose table it is,
@@ -585,7 +585,6 @@ void main() {
       await seatFromList(tester, 'p1'); // Garcia, who left the number 781 555 0102
       await tester.tap(find.text('A8'));
       await tester.pumpAndSettle();
-      await tapKey(tester, 'seat');
       expect(find.byType(OrderScreen), findsOneWidget);
       final seated = t.hub.parties!.firstWhere((p) => p['id'] == 'p1');
       expect(t.hub.seatedAsks, contains(seated['order_id']));
@@ -604,7 +603,6 @@ void main() {
       await seatFromList(tester, 'p2'); // Chen, party of 4, "High chair", no number
       await tester.tap(find.text('A8'));
       await tester.pumpAndSettle();
-      await tapKey(tester, 'seat');
       expect(find.byType(OrderScreen), findsOneWidget);
       expect((said(tester, 'seated-name:0'), said(tester, 'seated-note:0')), ('Chen', 'High chair'));
       await stop(tester);

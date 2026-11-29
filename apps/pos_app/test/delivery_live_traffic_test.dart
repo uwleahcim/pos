@@ -7,11 +7,12 @@ import 'package:pos_app/screens/live_drive_dialog.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/takeout.dart';
 
-import 'catering_test.dart' show dataOf, enabled, tapKey;
+import 'catering_test.dart' show enabled, tapKey;
 import 'delivery_distance_test.dart' show lindaTo, main9, mapKept, mapSaid, newbuild, oak, said, typeAddress;
 import 'delivery_fee_test.dart' show carried, delivery, picked, pumpForm, pumpOrder;
 import 'delivery_test.dart'
     show created, elm, enterAddress, key, linda, lindaDigits, order, soon, stand, typeNumber, typed;
+import 'details.dart';
 import 'hub.dart';
 import 'location_rows.dart';
 
@@ -125,7 +126,7 @@ void main() {
       expect(name.center.dy, inInclusiveRange(figure.top, figure.bottom));
       // the fee goes by the miles, as ever
       expect((picked(tester, '4.5'), picked(tester, '2')), (true, false));
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       final made = created(t.hub);
       expect((made['quoted_minutes'], promisedIn(made)), (39, 39));
       // and nothing of the drive is written down
@@ -151,7 +152,7 @@ void main() {
       await lindaTo(tester, elm);
       expect(said(tester, 'fee-lookup-now'), 'With traffic now: 14 min');
       expect((picked(tester, '10'), picked(tester, '20')), (true, false)); // nine minutes on a usual day
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['delivery_fee'], {'up_to': '10', 'measured': mapKept});
       await stop(tester);
     });
@@ -168,7 +169,7 @@ void main() {
       expect(key('fee-lookup-problem'), findsNothing);
       expect(said(tester, 'takeout-quote'), 'There in about 45 min');
       expect(picked(tester, '4.5'), isTrue);
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['quoted_minutes'], 45);
       await stop(tester);
     });
@@ -240,10 +241,10 @@ void main() {
         'rush': {'minutes': 10, 'until': DateTime.now().add(const Duration(hours: 4)).millisecondsSinceEpoch},
       };
       await pumpOrdersOn(tester, t);
-      await tapKey(tester, 'to-go');
+      await newToGo(tester);
       await lindaTo(tester, elm);
       expect(said(tester, 'takeout-quote'), 'There in about 49 min, with traffic (busy kitchen: +10)');
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['quoted_minutes'], 49);
       await stop(tester);
     });
@@ -278,7 +279,7 @@ void main() {
       expect(said(tester, 'fee-lookup-credit'), 'Google Maps');
       expect(key('fee-lookup-now-credit'), findsNothing);
       expect(said(tester, 'takeout-quote'), 'There in about 31 min, with traffic');
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       // neither of its figures is written down
       expect(created(t.hub)['delivery_fee'], {'up_to': '2'});
       expect(created(t.hub)['quoted_minutes'], 31);
@@ -295,7 +296,7 @@ void main() {
       await typeAddress(tester, elm);
       expect(picked(tester, 'none'), isTrue);
       expect(said(tester, 'takeout-quote'), 'There in about 39 min, with traffic');
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect((created(t.hub)['delivery_fee'] as Map)['up_to'], isNull);
       expect(created(t.hub)['quoted_minutes'], 39);
       await stop(tester);
@@ -310,7 +311,7 @@ void main() {
         ]);
         expect(key('fee-lookup-now'), findsNothing);
         expect(said(tester, 'takeout-quote'), 'There in about 45 min');
-        await tapKey(tester, 'takeout-start');
+        await leaveOrder(tester);
         expect(created(t.hub)['quoted_minutes'], 45);
         await stop(tester);
       }
@@ -345,14 +346,15 @@ void main() {
       ]);
       expect(said(tester, 'fee-lookup-now'), 'With traffic now: 14 min');
       expect(said(tester, 'fee-lookup-now-credit'), 'Google Maps');
-      await tapKey(tester, 'when-save');
-      final data = dataOf(t.hub, 'set_field', 'o1');
+      await closeDetails(tester);
+      final data = written(t.hub.opsFor('o1'));
       // the kitchen and the drive, 39, in place of the phone's twenty
       final at = soon.millisecondsSinceEpoch + 19 * 60000;
       expect((data['quoted_minutes'], data['promised_at']), (39, at));
       expect(data['delivery_fee'], {'up_to': '4.5', 'measured': mapKept});
       expect(jsonEncode(data), isNot(anyOf(contains('drive'), contains('Google'))));
-      expect(said(tester, 'leaving-said-words'), 'Now a delivery: there about ${clockTime(at)}.');
+      // said twice, as it happened: a delivery from the tap, and by the roads once it had where it goes
+      expect(said(tester, 'leaving-said-words'), 'With the traffic now: there about ${clockTime(at)}.');
       await stop(tester);
     });
 
@@ -363,8 +365,8 @@ void main() {
       await tapKey(tester, 'handover:delivery');
       await typeAddress(tester, elm);
       expect(key('fee-lookup-now'), findsNothing);
-      await tapKey(tester, 'when-save');
-      final data = dataOf(t.hub, 'set_field', 'o1');
+      await closeDetails(tester);
+      final data = written(t.hub.opsFor('o1'));
       expect((data['quoted_minutes'], data['promised_at']), (45, soon.millisecondsSinceEpoch + 25 * 60000));
       await stop(tester);
     });
@@ -379,8 +381,8 @@ void main() {
         {'address': main9, 'phone': lindaDigits},
       ]);
       expect(key('fee-lookup-now'), findsNothing);
-      await tapKey(tester, 'when-save');
-      final data = dataOf(t.hub, 'set_field', 'o1');
+      await closeDetails(tester);
+      final data = written(t.hub.opsFor('o1'));
       expect(data.containsKey('quoted_minutes') || data.containsKey('promised_at'), isFalse);
       await stop(tester);
     });
@@ -394,8 +396,8 @@ void main() {
         {'address': elm, 'phone': lindaDigits},
       ]);
       expect(key('fee-lookup-now'), findsNothing);
-      await tapKey(tester, 'when-save');
-      expect(dataOf(t.hub, 'set_field', 'o1')['quoted_minutes'], 45);
+      await closeDetails(tester);
+      expect(written(t.hub.opsFor('o1'))['quoted_minutes'], 45);
       await stop(tester);
     });
 
@@ -407,8 +409,8 @@ void main() {
       expect(asks(t), [
         {'address': elm, 'phone': lindaDigits},
       ]);
-      await tapKey(tester, 'when-save');
-      expect(dataOf(t.hub, 'set_field', 'o1')['quoted_minutes'], 45);
+      await closeDetails(tester);
+      expect(written(t.hub.opsFor('o1'))['quoted_minutes'], 45);
       await stop(tester);
     });
   });

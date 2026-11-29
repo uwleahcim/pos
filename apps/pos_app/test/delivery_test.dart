@@ -15,7 +15,8 @@ import 'package:pos_app/session.dart';
 import 'package:pos_app/takeout.dart';
 import 'package:pos_app/to_go_stages.dart';
 
-import 'catering_test.dart' show dataOf, enabled, eventAt, eventDay, kinds, platters, said, tapKey;
+import 'catering_test.dart' show eventAt, eventDay, kinds, platters, said, tapKey;
+import 'details.dart';
 import 'hub.dart';
 
 /// An order that is brought to the customer (docs/delivery.md): the to-go form asks Pickup or Delivery and
@@ -105,7 +106,8 @@ Future<Terminal> pumpForm(
   }
   await pumpOrdersOn(tester, t);
   await tapKey(tester, 'to-go');
-  expect(find.text('To-go order'), findsOneWidget);
+  expect(find.byKey(const ValueKey('order-details')), findsOneWidget);
+  await openDetails(tester);
   return t;
 }
 
@@ -358,24 +360,22 @@ void main() {
       expect(key('event-address'), findsNothing); // a pickup has no address, and no note for a driver
       expect(key('event-note'), findsNothing);
       expect(said(tester, 'takeout-quote'), 'Ready in about 20 min');
-      expect(label(tester, 'takeout-phone'), 'Phone (for the ready text)');
-      expect(enabled(tester, 'takeout-start'), isTrue);
+      expect(missing(tester), isNull);
 
       await tapKey(tester, 'handover:delivery');
       expect(said(tester, 'takeout-quote'), 'There in about 45 min'); // the cooking and the drive
-      expect(label(tester, 'takeout-phone'), 'Phone (for the driver to call)');
       expect(label(tester, 'event-note'), 'Note for the driver');
       expect(key('address-needed'), findsOneWidget);
-      expect(enabled(tester, 'takeout-start'), isFalse);
+      expect(missing(tester), isNotNull);
 
       await tester.enterText(key('event-address'), '  12 Elm St,   Winchester ');
       await tester.pumpAndSettle();
       expect(key('address-needed'), findsNothing);
-      expect(enabled(tester, 'takeout-start'), isTrue);
+      expect(missing(tester), isNull);
       await tester.enterText(key('event-note'), bell);
       await tester.enterText(key('takeout-phone'), '781 555 0101');
       final before = DateTime.now();
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
 
       final data = created(t.hub);
       expect((data['order_type'], data['channel'], data['customer_name']), ('takeout', 'phone', 'Linda'));
@@ -398,7 +398,7 @@ void main() {
       await tester.enterText(key('event-note'), bell);
       await tapKey(tester, 'handover:pickup');
       expect(said(tester, 'takeout-quote'), 'Ready in about 20 min');
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       final data = created(t.hub);
       expect(data['quoted_minutes'], 20);
       for (final field in ['event_guests', 'handover', 'address', 'event_note']) {
@@ -416,8 +416,8 @@ void main() {
       await tapKey(tester, 'handover:delivery');
       expect((addressOn(tester), typed(tester, 'event-note')), (elm, bell));
       expect(key('address-needed'), findsNothing);
-      expect(enabled(tester, 'takeout-start'), isTrue);
-      await tapKey(tester, 'takeout-start');
+      expect(missing(tester), isNull);
+      await leaveOrder(tester);
       final data = created(t.hub);
       expect((data['handover'], data['address'], data['event_note']), ('delivery', elm, bell));
       await stop(tester);
@@ -431,14 +431,14 @@ void main() {
       // the number was somebody else's after all: Linda's street is not theirs
       await typeNumber(tester, '781 555 0199');
       expect((addressOn(tester), typed(tester, 'event-note')), ('', ''));
-      expect(enabled(tester, 'takeout-start'), isFalse);
+      expect(missing(tester), isNotNull);
       // an address somebody typed stays, whoever the number turns out to be
       await enterAddress(tester, '4 Oak Rd, Woburn');
       await typeNumber(tester, '781 555 0101');
       expect(addressOn(tester), '4 Oak Rd, Woburn');
       expect(typed(tester, 'event-note'), bell); // nobody typed a note: hers is offered
       await tester.enterText(key('takeout-name'), 'Linda');
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['address'], '4 Oak Rd, Woburn');
       await stop(tester);
     });
@@ -454,7 +454,7 @@ void main() {
       await tapKey(tester, 'takeout-time');
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       final data = created(t.hub);
       expect((data['for_later'], data['quoted_minutes'], data['handover']), (true, 45, 'delivery'));
       await stop(tester);
@@ -484,7 +484,7 @@ void main() {
       await typeNumber(tester, '781 555 0101');
       expect(key('delivery-fields'), findsNothing);
       expect(key('handover:delivery'), findsNothing);
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       final data = created(t.hub);
       for (final field in ['handover', 'address', 'event_note']) {
         expect(data.containsKey(field), isFalse, reason: field);
@@ -542,19 +542,19 @@ void main() {
       expect(find.widgetWithText(ActionChip, 'Pickup'), findsOneWidget);
       expect(key('when-strip'), findsNothing); // nothing to say of an order that is picked up now
       await tapKey(tester, 'leaving-chip');
-      expect(find.text('Pickup or delivery'), findsOneWidget);
+      expect(detailsOpen(tester), isTrue);
       expect(key('day:today'), findsNothing); // its time is not the customer's to name here
       expect(key('event-guests'), findsNothing);
       await tapKey(tester, 'handover:delivery');
       expect(key('address-needed'), findsOneWidget);
-      expect(enabled(tester, 'when-save'), isFalse);
+      expect(missing(tester), isNotNull);
       await enterAddress(tester, elm);
       await tester.enterText(key('event-note'), bell);
       await tester.pumpAndSettle();
-      await tapKey(tester, 'when-save');
+      await closeDetails(tester);
 
       final at = soon.millisecondsSinceEpoch + 25 * 60000;
-      expect(dataOf(t.hub, 'set_field', 'o1'), {
+      expect(written(t.hub.opsFor('o1')), {
         'handover': 'delivery',
         'address': elm,
         'event_note': bell,
@@ -572,13 +572,13 @@ void main() {
       expect(find.widgetWithText(ActionChip, 'Delivery'), findsOneWidget);
       expect(find.text('Delivery · $elm · $bell'), findsOneWidget);
       await tapKey(tester, 'when-strip');
-      expect(find.text('Pickup or delivery'), findsOneWidget);
+      expect(detailsOpen(tester), isTrue);
       expect((addressOn(tester), typed(tester, 'event-note')), (elm, bell));
       await tapKey(tester, 'handover:pickup');
       expect(key('event-address'), findsNothing);
-      await tapKey(tester, 'when-save');
+      await closeDetails(tester);
       final at = soon.millisecondsSinceEpoch - 25 * 60000;
-      expect(dataOf(t.hub, 'set_field', 'o1'), {
+      expect(written(t.hub.opsFor('o1')), {
         'handover': 'pickup',
         'address': '',
         'event_note': '',
@@ -595,12 +595,12 @@ void main() {
       final t = await pumpOrder(tester, order(delivery: true));
       await tapKey(tester, 'leaving-chip');
       await enterAddress(tester, '4 Oak Rd, Woburn');
-      await tapKey(tester, 'when-save');
-      expect(dataOf(t.hub, 'set_field', 'o1'), {'address': '4 Oak Rd, Woburn', 'by': 'Amy', 'by_id': 's1'});
+      await closeDetails(tester);
+      expect(written(t.hub.opsFor('o1')), {'address': '4 Oak Rd, Woburn', 'by': 'Amy', 'by_id': 's1'});
       expect(key('leaving-said'), findsNothing);
       // and saved as it was: nothing at all
       await tapKey(tester, 'leaving-chip');
-      await tapKey(tester, 'when-save');
+      await closeDetails(tester);
       expect(kinds(t.hub, 'o1'), ['set_field']);
       await stop(tester);
     });
@@ -611,8 +611,8 @@ void main() {
       await tapKey(tester, 'handover:delivery');
       await enterAddress(tester, elm);
       await tester.pumpAndSettle();
-      await tapKey(tester, 'when-save');
-      expect(dataOf(t.hub, 'set_field', 'o1'), {'handover': 'delivery', 'address': elm, 'by': 'Amy', 'by_id': 's1'});
+      await closeDetails(tester);
+      expect(written(t.hub.opsFor('o1')), {'handover': 'delivery', 'address': elm, 'by': 'Amy', 'by_id': 's1'});
       expect(key('leaving-said'), findsNothing);
       await stop(tester);
     });
@@ -621,14 +621,14 @@ void main() {
       final t = await pumpOrder(tester, order(later: true));
       expect(find.text('For $eventDay 12:00'), findsOneWidget);
       await tapKey(tester, 'when-strip');
-      expect(find.text('When it is for'), findsOneWidget);
+      expect(detailsOpen(tester), isTrue);
       expect(key('day:today'), findsOneWidget); // its day and time, and how it leaves
       expect(key('delivery-fields'), findsOneWidget);
       await tapKey(tester, 'handover:delivery');
       await enterAddress(tester, elm);
       await tester.pumpAndSettle();
-      await tapKey(tester, 'when-save');
-      expect(dataOf(t.hub, 'set_field', 'o1'), {
+      await closeDetails(tester);
+      expect(written(t.hub.opsFor('o1')), {
         'handover': 'delivery',
         'address': elm,
         'quoted_minutes': 45,
@@ -667,7 +667,7 @@ void main() {
       expect(find.text('Delivery · $elm · $bell'), findsOneWidget);
       expect(key('leaving-chip'), findsNothing);
       await tapKey(tester, 'when-strip');
-      expect(find.text('Pickup or delivery'), findsNothing);
+      expect(detailsOpen(tester), isFalse);
       expect(t.hub.opsFor('o1'), isEmpty);
       await stop(tester);
     });
@@ -678,7 +678,7 @@ void main() {
       expect(key('when-strip'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tapKey(tester, 'when-strip');
-      expect(find.text('Pickup or delivery'), findsOneWidget);
+      expect(detailsOpen(tester), isTrue);
       expect(tester.takeException(), isNull);
       await stop(tester);
     });

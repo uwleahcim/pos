@@ -6,6 +6,7 @@ import 'package:pos_app/screens/booking_dialog.dart';
 import 'package:pos_app/screens/reservations_screen.dart';
 import 'package:pos_app/session.dart';
 
+import 'details.dart';
 import 'hub.dart';
 import 'phone_test.dart' show FakeStack, active;
 import 'table_moves_test.dart' show floorThatMoves;
@@ -89,13 +90,15 @@ void main() {
     phone.answer();
     stack.events!.callAccepted('c1');
     await tester.pumpAndSettle();
-    expect(find.text('To-go order'), findsOneWidget);
+    expect(find.byKey(const ValueKey('order-details')), findsOneWidget);
+    await openDetails(tester);
   }
 
   /// The form as the To go button opens it, with nobody on the phone.
   Future<void> openForm(WidgetTester tester) async {
     await tapKey(tester, 'to-go'); // its words name a caller while one is on the phone, or just off it
-    expect(find.text('To-go order'), findsOneWidget);
+    expect(find.byKey(const ValueKey('order-details')), findsOneWidget);
+    await openDetails(tester);
   }
 
   group('what the hub says of who calls', () {
@@ -156,7 +159,7 @@ void main() {
       await tapKey(tester, 'takeout-book');
 
       // the to-go form is gone and the reservation form is up, filled in
-      expect(find.text('To-go order'), findsNothing);
+      expect(find.byKey(const ValueKey('order-details')), findsNothing);
       expect(find.byType(BookingDialog), findsOneWidget);
       expect(typed(tester, 'booking-name'), 'Dana Whitfield');
       expect(typed(tester, 'booking-phone'), '781 555 0142');
@@ -206,7 +209,7 @@ void main() {
       await tester.tap(find.descendant(of: find.byType(BookingDialog), matching: find.text('Cancel')));
       await tester.pumpAndSettle();
       expect(find.byType(BookingDialog), findsNothing);
-      expect(find.text('To-go order'), findsNothing);
+      expect(find.byKey(const ValueKey('order-details')), findsNothing);
       expect(key('call-booking'), findsNothing);
       expect(t.hub.bookPosts, isEmpty);
       await stop(tester);
@@ -278,7 +281,7 @@ void main() {
       await tester.enterText(key('takeout-name'), 'Chen');
       await tester.pump();
       expect(says(tester, 'caller-table-what:b1'), 'Table A8 booked · 4 guests');
-      expect(key('takeout-start'), findsOneWidget); // and the order can be started as ever
+      expect(missing(tester), isNull); // and the order can be taken as ever
       await stop(tester);
     });
 
@@ -286,7 +289,7 @@ void main() {
       final t = await pump(tester);
       await pickUp(tester);
       await tapKey(tester, 'caller-table-open:b1');
-      expect(find.text('To-go order'), findsNothing);
+      expect(find.byKey(const ValueKey('order-details')), findsNothing);
       expect(find.byType(ReservationsScreen), findsOneWidget);
       expect(t.hub.bookAsks.last, tue);
       expect(says(tester, 'book-count'), startsWith('Tomorrow, Tue 17 Nov'));
@@ -366,12 +369,12 @@ void main() {
       expect(tester.widget(key('takeout-book')), isA<IconButton>());
       expect(find.byTooltip('Book a table'), findsOneWidget);
       expect(find.text('Book a table'), findsNothing);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
+      await leaveOrder(tester);
 
       tester.view.physicalSize = const Size(820, 1100);
       await tester.pumpAndSettle();
       await tapKey(tester, 'to-go');
+      await openDetails(tester);
       expect(find.widgetWithText(TextButton, 'Book a table'), findsOneWidget);
       await stop(tester);
     });

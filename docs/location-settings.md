@@ -213,7 +213,8 @@ course without seats, seat without courses, do both or neither. It is on to star
 guest number/seats should be invisible. Basically with seats/guests off, opening does not ask for number
 of guests. In the order there is no display of number of guest either.")
 
-With it **on**, opening a table asks how many guests, and the bar above the menu offers **Table** and a chip
+With it **on**, a table's check counts its guests (as many as the table has seats when a server opens it,
+`order-details.md`; a host says how many), and the bar above the menu offers **Table** and a chip
 for each seat, with **−** and **+** to take the last seat away or add one; the seats are the party's size.
 Each dish on the check says its seat, or "table"; an allergy is the table's or a seat's; a check can be split
 **By seat**; the kitchen ticket marks a seat's dish `[s2]`.

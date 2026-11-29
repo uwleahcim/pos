@@ -20,6 +20,17 @@ behind Google once its free lookups are used up.
 Nothing else here is about money: there is no tip yet, and a delivery is a sale like any other, counted in
 every report as a to-go order is.
 
+**Where "the form" is, since 29 November 2026.** A to-go order opens with nothing asked
+(`order-details.md`), so there is no form before the order and no dialog on it. Everything this guide calls
+the to-go form, or the order's own dialog, is now the order's **details**: the boxes under the arrow at the
+end of the line with the name and the number, which the chip that says how the order leaves opens too. They
+ask the same things in the same order, and they have no Start and no Save: a box is kept when it is left, a
+chip at the tap, the rest when the details close or the order is sent. What "Start waits" for below is now
+asked when the order is **sent**: a delivery with no address, or with no fee where one is charged, is not
+sent, and the details open and say which. The code names in the last sections of this guide that end in
+`Dialog`, and `TakeoutRequest`, `_startOrder` and `_changeWhen`, are gone: `OrderDetails`
+(`lib/screens/order_details.dart`) holds what they did.
+
 (Orders that come from a delivery app are something else: they arrive on their own channel, in a later
 phase.)
 
@@ -259,8 +270,8 @@ settings").
   past 8 mi" of a long list. Tap it and a box, **Custom fee**, opens under the choices with the keyboard
   in it. Type the dollars and cents ("12" or "12.50"). Once it is an amount, the button is headed by it
   like a price: "$12.50, Past 8 mi".
-- **The order cannot start on half of one.** Until an amount is typed the form says "Type the delivery
-  fee." and Start waits. Nothing, zero and "12.345" are no amount, and the box says so; the most is
+- **The order cannot be sent on half of one.** Until an amount is typed the details say "Type the delivery
+  fee." and Send waits. Nothing, zero and "12.345" are no amount, and the box says so; the most is
   $999.99. For no charge at all, tap **No fee**: that is what it is for.
 - **Where the hub looks the distance up, a far address asks for it by itself.** "9.3 mi · 21 min drive:
   further than the prices reach", the custom fee is picked, and the box waits for the amount. The keyboard
@@ -1299,7 +1310,7 @@ that stayed as it was has a step of its own ("Shipday says it was delivered").
 ## An app on an older hub
 
 Delivery is offered only when the hub says it marks deliveries on its papers. An app rebuilt before the
-hub was updated shows the to-go form as it was, with no Pickup or Delivery. Update the hub first.
+hub was updated shows a to-go order's details with no Pickup or Delivery. Update the hub first.
 
 Drivers likewise: an app on a hub from before drivers has no **Out** step and no **Deliveries** in the
 menu (that hub's staff list names nobody who delivers), a delivery goes from Ready to Delivered as it did,

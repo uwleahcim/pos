@@ -35,6 +35,7 @@ import '../floor.dart';
 import '../moves.dart';
 import '../online_orders.dart';
 import '../split.dart';
+import '../reservations.dart' show Booking;
 import '../takeout.dart';
 import '../to_go_stages.dart';
 import '../voids.dart';
@@ -47,19 +48,18 @@ import 'check_list.dart';
 import 'comp_menu.dart';
 import 'compact.dart';
 import 'discount_sheet.dart';
-import 'event_fields.dart';
 import 'guest_number_dialog.dart';
 import 'guest_tag_mark.dart';
 import 'lot_comp_dialog.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'menu_panel.dart';
 import 'online_strip.dart';
+import 'order_details.dart';
 import 'pay_dialog.dart';
 import 'ready_mark.dart';
 import 'spend_points_dialog.dart';
 import 'split_screen.dart';
 import 'status_bar.dart';
-import 'tab_dialog.dart';
 import 'table_moves.dart';
 import 'tax_exempt_dialog.dart';
 import 'texts_screen.dart';
@@ -92,12 +92,28 @@ class OrderScreen extends StatefulWidget {
     this.phone,
     this.now,
     this.callPlayer,
+    this.opening,
+    this.quotes,
+    this.onStarted,
   });
 
   final PosApi api;
   final Outbox outbox;
   final PhotoQueue photos;
   final String orderId;
+
+  /// A to-go order or a bar tab that opens with nothing asked first (docs/order-details.md): the fields it
+  /// is opened with once something is put on it. Until then no hub and no outbox has it: an order that is
+  /// left with nothing rung in and nothing said of its customer never was one, and took no number. Null
+  /// for an order that exists.
+  final Map<String, dynamic>? opening;
+
+  /// The quote times as whoever opened the order read them, so a new order is quoted from its first
+  /// moment; the screen reads them itself otherwise.
+  final Quotes? quotes;
+
+  /// The order was opened: its `create` is on its way ([opening]).
+  final VoidCallback? onStarted;
 
   /// What plays a recorded call (docs/call-recordings.md): the device's speaker, unless a test stands in.
   final CallPlayer Function()? callPlayer;
@@ -164,7 +180,16 @@ class _OrderScreenState extends State<OrderScreen> {
   TableGuests _table = TableGuests.none; // the parties the host seated on this check, and their tags
   bool _tableAsked = false; // they were asked for, once it was known that this is a table's check
   int _ticks = 0; // of the timer: the table's guests are asked for again every fifteenth
-  Quotes? _quotes; // read once for a to-go order: a big order is promised later, settled as it is sent
+  // The fields a new order opens with, until something is put on it (OrderScreen.opening); null from then on.
+  late Map<String, dynamic>? _opening = widget.opening == null ? null : {...widget.opening!};
+  // and those fields as nobody at this screen said them: what it was opened with, and what the hub filled in
+  late Map<String, dynamic> _openingAsCame = {...?widget.opening};
+  DriveNow? _openingDrive; // the drive as the roads are, where a new delivery for now is promised by it
+  int _quotedAt = DateTime.now().minute; // the minute the title of such an order was last worked out in
+  final _details = GlobalKey<OrderDetailsState>(); // the name, the number and the rest, on the order
+  bool _flushing = false; // what was typed in the details is being written
+  final _splitKey = GlobalKey(); // the check and the menu keep their state when the details come over them
+  late Quotes? _quotes = widget.quotes; // for a to-go order: a big order is promised later, settled as it is sent
   bool _quotesAsked = false;
   DeliveryFees? _fees; // what a delivery costs here, read once for a to-go order; null where none is charged
   bool _feesAsked = false;
@@ -187,6 +212,8 @@ class _OrderScreenState extends State<OrderScreen> {
       if (++_ticks % 15 == 0) unawaited(_readTable());
       // a dish that has waited too long to still be at the pass leaves the Ready strip by itself
       if (_readyShown != _readyLines(_order).length) setState(() {});
+      // an order nothing is written of yet is quoted from this minute: the time in its title moves with it
+      if (_opening != null && DateTime.now().minute != _quotedAt) setState(() => _quotedAt = DateTime.now().minute);
     });
     _live = widget.api.live.changes.listen((change) {
       if (change.touches(widget.orderId)) _reader();
@@ -207,6 +234,12 @@ class _OrderScreenState extends State<OrderScreen> {
     if (fresh != null) unawaited(_readQuotes(fresh));
     if (fresh != null) unawaited(_readFees(fresh));
     if (fresh != null) unawaited(_readTable()); // a party seated a moment ago: its check is open at once
+    // an order nothing is written of yet is never read from a hub: what its caller's number says is asked now
+    if (fresh != null && _opening != null) {
+      unawaited(_readCustomer(fresh));
+      unawaited(_readTexts(fresh));
+      if (fresh.isTakeout) unawaited(_bagQuestion());
+    }
   }
 
   /// What a delivery costs here, once, for a to-go order: the buttons of "Pickup or delivery". Nothing
@@ -323,6 +356,10 @@ class _OrderScreenState extends State<OrderScreen> {
     unawaited(_live?.cancel());
     _reader.cancel();
     widget.outbox.removeListener(_onOutbox);
+    // taken off the screen without being left (nobody tapped back): what was said of a new order is kept
+    if (_opening case final opening? when _worthKeeping(opening)) {
+      unawaited(widget.outbox.addAll(widget.orderId, [('create', _opened(opening))]));
+    }
     widget.api.showing.close(widget.orderId);
     _changes.dispose();
     super.dispose();
@@ -343,6 +380,7 @@ class _OrderScreenState extends State<OrderScreen> {
 
   Future<void> _fetch() async {
     _poll.asked();
+    if (_opening != null) return; // nothing is written of it yet: no hub has it to read
     final mark = widget.outbox.readMark;
     try {
       final order = await widget.api.order(widget.orderId);
@@ -559,11 +597,120 @@ class _OrderScreenState extends State<OrderScreen> {
     ];
   }
 
-  /// The order as it stands on this screen: the last read plus this device's operations not yet in it.
+  /// The order as it stands on this screen: the last read plus this device's operations not yet in it. An
+  /// order that opened with nothing asked and has nothing on it yet is what it would be opened with.
   Order? get _order {
+    if (_opening case final opening?) {
+      // quoted as it would be if it were opened this minute: the time in its title is the one to tell
+      final quote = opening['order_type'] == 'takeout' ? _quoted(opening, drive: _openingDrive) : null;
+      return withLocalOps(Order.empty(widget.orderId), [
+        {
+          'kind': 'create',
+          'data': {...opening, ...?quote},
+        },
+      ]);
+    }
     final local = widget.outbox.localOps(widget.orderId);
     final base = _read ?? (local.isEmpty ? null : Order.empty(widget.orderId));
     return base == null ? null : withLocalOps(base, local);
+  }
+
+  /// What a to-go order with these fields is quoted when it is quoted afresh, at this minute: the channel's
+  /// minutes, or Delivery's for one that is brought to the customer, and the rush; and for an order for now
+  /// the time that makes. One the customer named a time for keeps it, and is told how long before it the
+  /// kitchen starts.
+  Map<String, dynamic> _quoted(Map<String, dynamic> fields, {DriveNow? drive}) {
+    final quotes = _quotes ?? const Quotes();
+    final now = DateTime.now();
+    final at = fields['promised_at'];
+    final promised = fields['for_later'] == true && at is int ? DateTime.fromMillisecondsSinceEpoch(at) : null;
+    final minutes = quotes.minutesFor(
+      fields['channel']?.toString() ?? 'counter',
+      at: now,
+      promised: promised,
+      delivery: fields['handover'] == 'delivery', // brought to them: the cooking and the drive
+      drive: drive,
+    );
+    return {
+      'quoted_minutes': minutes,
+      if (promised == null) 'promised_at': now.add(Duration(minutes: minutes)).millisecondsSinceEpoch,
+    };
+  }
+
+  /// The fields a new order is opened with, as they are sent: quoted from this minute if it is a to-go
+  /// order, and saying only what was filled in. An order the customer comes for says nothing of how it
+  /// leaves.
+  Map<String, dynamic> _opened(Map<String, dynamic> opening) {
+    // it is whoever puts the first thing on it who opens it: somebody else may have signed in since
+    final fields = {...opening, 'server': ?_staffName, 'server_id': ?_staffId};
+    if (fields['order_type'] == 'takeout') fields.addAll(_quoted(fields, drive: _openingDrive));
+    if (fields['for_later'] != true) fields.remove('for_later');
+    if (fields['channel'] != 'catering' && fields['handover'] != 'delivery') {
+      for (final key in const ['event_guests', 'handover', 'address', 'event_note', 'delivery_fee']) {
+        fields.remove(key);
+      }
+    } else if (fields['handover'] != 'delivery') {
+      fields.remove('delivery_fee');
+    }
+    fields.removeWhere((key, value) => value == null || value == '');
+    return fields;
+  }
+
+  /// Whether a new order nothing is rung in on is kept when its screen is left: somebody said something of
+  /// its customer (a name, a number, where it goes, when it is for). One that was only looked at is not.
+  bool _worthKeeping(Map<String, dynamic> opening) {
+    final was = _openingAsCame;
+    Object? said(Map<String, dynamic> fields, String key) => switch (fields[key]) {
+      null || '' || false => null,
+      final String text => text.trim().isEmpty ? null : text.trim(),
+      final value => value.toString(),
+    };
+    const customers = [
+      'customer_name',
+      'phone',
+      'email',
+      'address',
+      'event_note',
+      'event_guests',
+      'for_later',
+      'delivery_fee',
+    ];
+    return customers.any((key) => said(opening, key) != said(was, key)) ||
+        (opening['handover'] == 'delivery') != (was['handover'] == 'delivery');
+  }
+
+  /// Fields written on the order from its details: the name, the number, the channel, the language, and
+  /// whether the customer named its time. An order nothing is written of yet takes them into what it opens
+  /// with. While the kitchen has no ticket, an order whose channel changed, or that became one for later or
+  /// one for now, is quoted afresh.
+  void _setDetails(Map<String, dynamic> changed, {Set<String> auto = const {}}) {
+    final order = _order;
+    if (order == null || changed.isEmpty) return;
+    void customer() {
+      final now = _order;
+      if (!mounted || now == null) return;
+      unawaited(_readCustomer(now)); // their note, tags and points, without the wait
+      unawaited(_readTexts(now));
+    }
+
+    final opening = _opening;
+    if (opening != null) {
+      final fields = {...opening, ...changed};
+      // the name the hub knows a caller by is nobody's word: an order that says no more is not kept for it
+      _openingAsCame = {..._openingAsCame, for (final key in auto) key: changed[key]};
+      setState(() => _opening = fields);
+      customer();
+      return;
+    }
+    final fields = {...changed};
+    if (order.isTakeout && !order.isFired && (changed.containsKey('channel') || changed.containsKey('for_later'))) {
+      fields.addAll(_quoted({...order.fields, ...changed}));
+    }
+    unawaited(
+      _appendAll([
+        ('set_field', {...fields, 'by': ?_staffName, 'by_id': ?_staffId}),
+      ]).then((_) => customer()),
+    );
   }
 
   /// A dish the hub marks as containing what its seat cannot have is said aloud once, when the mark first
@@ -674,8 +821,23 @@ class _OrderScreenState extends State<OrderScreen> {
   /// Operations that belong together go in one batch, so the kitchen gets one ticket for a change. A dish
   /// taken off, or fewer of one kept, says who did it: nothing is asked for an unsent dish, and the hub's
   /// report of dishes taken off before sending names the person (a void of a sent dish already does).
+  ///
+  /// What was typed in the order's details and not kept yet is written first, so a dish never reaches the
+  /// kitchen ahead of the name typed before it. And an order that opened with nothing asked is opened now,
+  /// ahead of what is put on it: its `create` leads the batch.
   Future<void> _appendAll(List<(String, Map<String, dynamic>)> asked) async {
+    if (!_flushing) {
+      _flushing = true;
+      try {
+        _details.currentState?.flush();
+      } finally {
+        _flushing = false;
+      }
+    }
+    final opening = _opening;
+    _opening = null;
     final ops = [
+      if (opening != null) ('create', _opened(opening)),
       for (final (kind, data) in asked)
         if (kind == 'void_line' || (kind == 'set_line' && data.containsKey('qty')))
           (
@@ -689,7 +851,12 @@ class _OrderScreenState extends State<OrderScreen> {
         else
           (kind, data),
     ];
+    if (ops.isEmpty) return;
     final ids = await widget.outbox.addAll(widget.orderId, ops);
+    if (opening != null) {
+      unawaited(widget.photos.capture('create', opId: ids.first));
+      widget.onStarted?.call();
+    }
     final i = ops.indexWhere((op) => _photoOf(op) != null);
     if (i >= 0) unawaited(widget.photos.capture(_photoOf(ops[i])!, opId: ids[i]));
   }
@@ -1068,8 +1235,7 @@ class _OrderScreenState extends State<OrderScreen> {
   /// the order leaves, and a tap opens that again ("No fee" is among its buttons).
   Future<void> _removeCharge(CheckCharge charge) async {
     if (charge.isDeliveryFee) {
-      final order = _order;
-      if (order != null) await _changeWhen(order);
+      _details.currentState?.open();
       return;
     }
     String? approval;
@@ -1107,24 +1273,25 @@ class _OrderScreenState extends State<OrderScreen> {
   /// device that goes back to sign-in, the person is signed out: once the screen is on its way out, since
   /// signing out closes whatever is open and the navigator is busy with this very leaving.
   void _left(bool didPop, [Object? result]) {
+    if (!didPop) return;
+    // What was typed in the details and not kept yet is written. An order nothing was put on is opened
+    // all the same once something was said of its customer; one that was only looked at never was an
+    // order, and neither was a call that turned out to be about a table. A tab on its way to a table is
+    // one, whatever is on it: the table takes its check.
+    _details.currentState?.flush(leaving: true);
+    final opening = _opening;
+    if (opening != null &&
+        (result is SeatTab || (result is! BookForCaller && result is! Booking && _worthKeeping(opening)))) {
+      unawaited(_appendAll(const []));
+    }
     // left to seat a tab: the person is still at it, and is signed out once it sat down ([SeatTab])
-    if (!didPop || result is SeatTab || !_signsOutOnLeaving) return;
+    if (result is SeatTab || !_signsOutOnLeaving) return;
     final session = widget.session;
     unawaited(Future.microtask(() => session?.signOut()));
   }
 
   /// "Seat at a table" on a bar tab: this screen closes, and the floor map comes up for the table.
   void _seatTab(Order order) => Navigator.of(context).pop(SeatTab(order, thenSignOut: _signsOutOnLeaving));
-
-  /// The name on a bar tab, changed: the title tapped. The check's history keeps who changed it.
-  Future<void> _renameTab(Order order) async {
-    final name = await showDialog<String>(
-      context: context,
-      builder: (_) => TabDialog(name: order.customerName.trim()),
-    );
-    if (name == null || name == order.customerName || !mounted) return;
-    await _append('set_field', {'customer_name': name, 'by': ?_staffName, 'by_id': ?_staffId});
-  }
 
   /// The to-go question as the location set it (docs/to-go-question.md), read once for this screen. Null
   /// from a hub older than the question, and while nothing answers and nothing was saved: nothing is asked
@@ -1168,12 +1335,31 @@ class _OrderScreenState extends State<OrderScreen> {
     if (mounted && order.isFired) _say('The takeout printer gets a slip about it.');
   }
 
+  /// Whether a to-go order can go to the kitchen as its details stand (docs/order-details.md): nothing is
+  /// asked before an order opens, so what the kitchen and the driver cannot do without is asked for here,
+  /// as it is sent. What was typed is kept first; then a delivery with no address or no fee picked, or an
+  /// order for later with no time, is not sent: its details open, and the screen says what they miss.
+  bool _detailsDone() {
+    final details = _details.currentState;
+    if (details == null) return true;
+    details.flush();
+    final missing = details.unfinished;
+    if (missing == null) return true;
+    details.open();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(key: const ValueKey('details-needed'), content: Text(missing)));
+    return false;
+  }
+
   /// A to-go order with nothing due goes to the kitchen: its time is settled first if it is a big one.
-  Future<void> _sendToGo(Order order) async {
+  Future<void> _sendToGo(Order asked) async {
+    if (!_detailsDone()) return;
+    final order = _order ?? asked; // with what its details just said
     if (!await _askBag(order)) return;
     _sentHere = true;
     await _appendAll([
-      ..._settleQuote(order),
+      ..._settleQuote(_order ?? order),
       ('fire', {'course': '*'}),
     ]);
     if (mounted) Navigator.of(context).pop();
@@ -1182,7 +1368,9 @@ class _OrderScreenState extends State<OrderScreen> {
   /// Counter mode (architecture section 12): the check is paid before the kitchen sees it, the change shows,
   /// and the screen goes back for the next customer. Where the location lets the channel pay at pickup (a
   /// phone order), the order can go to the kitchen unpaid and the ready text says so.
-  Future<void> _payAndSend(Order order, Check check) async {
+  Future<void> _payAndSend(Order asked, Check check) async {
+    if (!_detailsDone()) return;
+    final order = _order ?? asked; // with what its details just said
     if (!await _askBag(order, action: 'Next')) return;
     if (!mounted) return;
     var payAtPickup = false;
@@ -1261,9 +1449,25 @@ class _OrderScreenState extends State<OrderScreen> {
   bool _asksHowItLeaves(Order order) =>
       order.isTakeout && (order.isCatering || order.isDelivery || (_quotes?.delivers ?? false));
 
-  /// How a to-go order leaves, changed on the order: picked up or delivered, where to and the note for the
-  /// driver (docs/delivery.md); of an order for later its day and time too, and on a catering order what
-  /// its event needs. Only what was changed is written, each change with who made it.
+  /// Whether an order the hub has would be promised by the roads as they are (docs/delivery.md, "Live
+  /// traffic") if it became a delivery, or if a delivery nobody said the address of were told it. Only an
+  /// order whose time would move by it is asked about: every asking is paid for.
+  bool _liveFor(Order order) {
+    final had = order.event;
+    return (_fees?.live ?? false) &&
+        _asksHowItLeaves(order) &&
+        (!had.delivered || had.address.isEmpty) &&
+        !order.isCatering &&
+        !_namedTime(order) &&
+        order.promisedAt != null &&
+        (!order.isFired || waitsForItsTime(order, DateTime.now())) &&
+        order.quotedMinutes > 0;
+  }
+
+  /// How a to-go order leaves, said in its details: picked up or delivered, where to and the note for the
+  /// driver (docs/delivery.md), and on a catering order what its event needs. Only what was changed is
+  /// written, each change with who made it. An order nothing is written of yet takes it into what it opens
+  /// with, and is quoted by it.
   ///
   /// An order that becomes a delivery, or stops being one, before the kitchen has its ticket is quoted
   /// again by what the two quotes differ: one for now is promised that much later (or sooner), and one the
@@ -1272,47 +1476,34 @@ class _OrderScreenState extends State<OrderScreen> {
   ///
   /// Where live traffic is on (docs/delivery.md, "Live traffic"), a pickup for now that becomes a delivery
   /// is quoted the minutes the kitchen needs and the drive as it is at this minute, when the hub could
-  /// say. A delivery whose address is changed keeps the time it was promised.
-  Future<void> _changeWhen(Order order) async {
+  /// say; and so is a delivery that was said before its address, once it has one. A delivery whose address
+  /// is changed keeps the time it was promised.
+  void _applyLeaving(Leaving asked) {
+    final order = _order;
+    if (order == null) return;
+    final opening = _opening;
+    if (opening != null) {
+      final fields = {
+        ...opening,
+        ...asked.event.toFields(),
+        // what the delivery costs: the band alone, and the hub fills in the amount
+        if (asked.fee case final fee?) 'delivery_fee': FeePick.field(fee, measured: asked.measured),
+      };
+      setState(() {
+        _opening = fields;
+        _openingDrive = asked.drive;
+      });
+      return;
+    }
+    final had = order.event;
     final promised = order.promisedAt;
-    final named = order.forLater && promised != null;
-    final asks = _asksHowItLeaves(order);
-    if (!named && !asks) return;
-    final had = asks ? order.event : null;
     final waits = !order.isFired || waitsForItsTime(order, DateTime.now());
-    // only an order whose time would move by it is asked about: every asking is paid for
-    final live =
-        (_fees?.live ?? false) &&
-        had != null &&
-        !had.delivered &&
-        !order.isCatering &&
-        !_namedTime(order) &&
-        promised != null &&
-        waits &&
-        order.quotedMinutes > 0;
-    final asked = await showDialog<WhenAndEvent>(
-      context: context,
-      builder: (_) => WhenDialog(
-        promised: named ? DateTime.fromMillisecondsSinceEpoch(promised) : null,
-        event: had,
-        catering: order.isCatering,
-        fees: _fees,
-        fee: order.deliveryFee,
-        distance: (_fees?.looksUp ?? false)
-            ? (address, {fresh = false, now = false}) =>
-                  widget.api.deliveryDistance(address, phone: order.phone, fresh: fresh, now: now)
-            : null,
-        live: live,
-        addresses: (typed) => widget.api.suggestAddresses(typed, phone: order.phone),
-        wholeAddress: widget.api.wholeAddress,
-      ),
-    );
-    if (asked == null || !mounted) return;
-    final was = had?.toFields() ?? const <String, dynamic>{};
-    final now = asked.event?.toFields() ?? const <String, dynamic>{};
-    final to = asked.promised?.millisecondsSinceEpoch;
+    final live = _liveFor(order);
+    final was = had.toFields();
+    final now = asked.event.toFields();
     final changed = <String, dynamic>{
-      if (to != null && to != promised) 'promised_at': to,
+      // an order that became a catering order says how it leaves, though it is the pickup it started as
+      if (order.isCatering && order.fields['handover'] == null) 'handover': asked.event.handover,
       for (final MapEntry(:key, :value) in now.entries)
         if (value != was[key]) key: value,
       // what the delivery costs, when another band (or none) was picked: the hub fills in the amount
@@ -1320,17 +1511,20 @@ class _OrderScreenState extends State<OrderScreen> {
     };
     if (changed.isEmpty) return;
     String? said;
-    final brought = asked.event?.delivered ?? false;
+    final brought = asked.event.delivered;
     final quotes = _quotes ?? const Quotes();
-    if (had != null && brought != had.delivered && !order.isCatering && waits && order.quotedMinutes > 0) {
-      final drive = live && brought ? asked.drive : null; // the roads as they are, where that was asked
+    final drive = live && brought ? asked.drive : null; // the roads as they are, where that was asked
+    // a delivery that was said before its address: where the roads say how long the drive is now, it is
+    // promised by them from here on
+    final placed = brought && had.delivered && had.address.isEmpty && asked.event.address.isNotEmpty && drive != null;
+    if ((brought != had.delivered || placed) && !order.isCatering && waits && order.quotedMinutes > 0) {
       final by =
           (drive?.promise ?? quotes.baseFor(order.channel, delivery: brought)) -
           quotes.baseFor(order.channel, delivery: had.delivered);
       final quoted = order.quotedMinutes + by;
       if (by != 0 && quoted > 0) {
         changed['quoted_minutes'] = quoted;
-        final how = brought ? 'Now a delivery' : 'Now a pickup';
+        final how = placed ? 'With the traffic now' : (brought ? 'Now a delivery' : 'Now a pickup');
         if (_namedTime(order) || promised == null) {
           final sooner = by > 0 ? '$by minutes sooner' : '${-by} minutes later';
           said = '$how: the kitchen starts it $sooner.';
@@ -1341,15 +1535,62 @@ class _OrderScreenState extends State<OrderScreen> {
         }
       }
     }
-    await _append('set_field', {...changed, 'by': ?_staffName, 'by_id': ?_staffId});
-    if (said != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          key: const ValueKey('leaving-said'),
-          content: Text(said, key: const ValueKey('leaving-said-words')),
-        ),
-      );
+    unawaited(_append('set_field', {...changed, 'by': ?_staffName, 'by_id': ?_staffId}));
+    if (said != null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            key: const ValueKey('leaving-said'),
+            content: Text(said, key: const ValueKey('leaving-said-words')),
+          ),
+        );
     }
+  }
+
+  /// **Same again** on one of the customer's past orders, in the details: its dishes go on this order as
+  /// the menu sells them today, each to the course (or the bag) a dish rung in by hand would go to. The
+  /// operator is told which prices moved and which dishes were left off, while the customer is still on
+  /// the call.
+  Future<void> _sameAgain(String past) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final lines = <(String, Map<String, dynamic>)>[];
+    String said;
+    var long = true;
+    try {
+      final again = await widget.api.again(past);
+      final order = _order;
+      final bag = order != null && order.isTakeout ? _bagNow(order) : null;
+      for (final line in again.lines) {
+        lines.add((
+          'add_line',
+          {
+            'line_id': widget.outbox.newId(),
+            'item': line.item,
+            'qty': line.qty,
+            'seat': ?bag,
+            'course': ?_course,
+            'by': ?_staffName,
+            'by_id': ?_staffId,
+            if (line.note.isNotEmpty) 'note': line.note,
+            'request': line.request,
+          },
+        ));
+      }
+      said = again.said;
+      long = again.needsTelling || again.lines.isEmpty;
+    } on ApiException {
+      said = 'The past order could not be read. Nothing was added.';
+    }
+    if (!mounted) return;
+    if (lines.isNotEmpty) await _appendAll(lines);
+    messenger.showSnackBar(
+      SnackBar(
+        key: const ValueKey('again-said'),
+        duration: Duration(seconds: long ? 10 : 4),
+        content: Text(said),
+      ),
+    );
   }
 
   void _say(String message) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
@@ -2001,7 +2242,7 @@ class _OrderScreenState extends State<OrderScreen> {
     // line under the bar, with the rest of its event)
     final leavingChip = order == null || !open || order.isCatering || !_asksHowItLeaves(order)
         ? null
-        : _LeavingChip(delivery: order.isDelivery, onTap: () => _changeWhen(order));
+        : _LeavingChip(delivery: order.isDelivery, onTap: () => _details.currentState?.open());
     // the bags of a to-go order (docs/bags.md), on a hub that knows of them: "Bags" until it leaves in
     // several, then a chip for each. An order already in bags shows them whatever the hub last said.
     final bags = _bags(order);
@@ -2103,6 +2344,40 @@ class _OrderScreenState extends State<OrderScreen> {
               ],
             ),
           );
+    // The check and the menu. They keep their place in the tree when the details come to stand over them.
+    final split = KeyedSubtree(
+      key: _splitKey,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 720) {
+            // Mac and iPad: the check on the left, the menu on the right.
+            return Row(
+              children: [
+                SizedBox(width: constraints.maxWidth * 0.38, child: ticket),
+                const VerticalDivider(width: 1),
+                Expanded(child: menu),
+              ],
+            );
+          }
+          // iPhone: the check and the menu as two tabs.
+          return DefaultTabController(
+            length: 2,
+            initialIndex: 1,
+            child: Column(
+              children: [
+                TabBar(
+                  tabs: [
+                    Tab(text: 'Check ${check == null ? '' : '\$${check.total}'}'),
+                    const Tab(text: 'Menu'),
+                  ],
+                ),
+                Expanded(child: TabBarView(children: [ticket, menu])),
+              ],
+            ),
+          );
+        },
+      ),
+    );
     // Leaving is noticed whichever way it happens, for a device that goes back to sign-in after sending.
     return PopScope(
       onPopInvokedWithResult: (didPop, result) => _left(didPop, result),
@@ -2110,10 +2385,10 @@ class _OrderScreenState extends State<OrderScreen> {
         appBar: AppBar(
           // The title held opens the check's history: a phone's bar has no room for one more button, and
           // would cut the check's name short to fit one.
-          // A bar tab's title tapped changes the name on it.
+          // A bar tab's title tapped puts the cursor in the name under it.
           title: GestureDetector(
             key: const ValueKey('order-title'),
-            onTap: order != null && open && order.isTab ? () => _renameTab(order) : null,
+            onTap: order != null && open && order.isTab ? () => _details.currentState?.editName() : null,
             onLongPress: order == null ? null : _history,
             child: Text(
               order == null
@@ -2198,40 +2473,37 @@ class _OrderScreenState extends State<OrderScreen> {
             if (order != null && order.isTakeout && ((order.forLater && order.promisedAt != null) || order.isDelivery))
               _WhenStrip(
                 order: order,
-                onTap: open ? () => _changeWhen(order) : null,
+                onTap: open ? () => _details.currentState?.open() : null,
                 onPack: order.activeLines.isEmpty || _packing ? null : _printPack,
               ),
             Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  if (constraints.maxWidth >= 720) {
-                    // Mac and iPad: the check on the left, the menu on the right.
-                    return Row(
-                      children: [
-                        SizedBox(width: constraints.maxWidth * 0.38, child: ticket),
-                        const VerticalDivider(width: 1),
-                        Expanded(child: menu),
-                      ],
-                    );
-                  }
-                  // iPhone: the check and the menu as two tabs.
-                  return DefaultTabController(
-                    length: 2,
-                    initialIndex: 1,
-                    child: Column(
-                      children: [
-                        TabBar(
-                          tabs: [
-                            Tab(text: 'Check ${check == null ? '' : '\$${check.total}'}'),
-                            const Tab(text: 'Menu'),
-                          ],
-                        ),
-                        Expanded(child: TabBarView(children: [ticket, menu])),
-                      ],
-                    ),
-                  );
-                },
-              ),
+              // a to-go order and a bar tab carry their details over the check and the menu: the name, the
+              // number and the rest are said there, at any time (docs/order-details.md)
+              child: order != null && open && (order.isTakeout || order.isTab)
+                  ? OrderDetails(
+                      key: _details,
+                      order: order,
+                      api: widget.api,
+                      quotes: _quotes ?? const Quotes(),
+                      fees: _fees,
+                      fresh: _opening != null,
+                      live: _liveFor(order),
+                      readyAt: _readyAt(order),
+                      by: _staffName,
+                      onFields: _setDetails,
+                      onLeaving: order.isTab ? null : _applyLeaving,
+                      onAgain: (past) => unawaited(_sameAgain(past)),
+                      // the call is about a table and not about food, while nothing is rung in
+                      onBook: order.activeLines.isEmpty ? (who) => Navigator.of(context).pop(who) : null,
+                      onBooking: (booking) => Navigator.of(context).pop(booking),
+                      onCustomer: () {
+                        _noteFor = null; // the note was changed: the strip over the check reads it again
+                        final now = _order;
+                        if (now != null) unawaited(_readCustomer(now));
+                      },
+                      child: split,
+                    )
+                  : split,
             ),
           ],
         ),

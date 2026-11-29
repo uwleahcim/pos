@@ -276,6 +276,7 @@ def test_a_to_go_order_says_its_stages_its_promise_and_who_it_is_for():
     h.to_go("o1", at(17), name="Lee", phone="781 555 0101", promised_at=at(17, 30), quoted_minutes=30)
     h.op("o1", "set_field", at(17, 2), promised_at=at(17, 45), quoted_minutes=45, by="Amy", by_id="s1")
     h.op("o1", "set_field", at(17, 3), customer_name="Lee Wong")
+    h.op("o1", "set_field", at(17, 4), email="lee@example.com")
     h.op("o1", "set_field", at(17, 40), stage="ready")
     h.op("o1", "set_field", at(17, 50), stage="picked_up")
     told = steps(h)
@@ -292,6 +293,7 @@ def test_a_to_go_order_says_its_stages_its_promise_and_who_it_is_for():
         ("promised", None, at(17, 30), at(17, 45)),
         ("quoted", None, 30, 45),
         ("field", "customer_name", "Lee", "Lee Wong"),
+        ("field", "email", None, "lee@example.com"),  # typed in the order's details, like the name
         ("stage", None, "new", "ready"),  # the hub starts a to-go order at "new"
         ("stage", None, "ready", "picked_up"),
     ]

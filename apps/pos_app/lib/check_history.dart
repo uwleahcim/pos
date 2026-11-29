@@ -280,6 +280,7 @@ StepWords wordsOf(HistoryStep step, {required String Function(int ms) time}) {
             if (kind != 'dine_in') kindLabel(kind),
             if (_text(fields['customer_name']).isNotEmpty) _text(fields['customer_name']),
             if (_text(fields['phone']).isNotEmpty) _text(fields['phone']),
+            if (_text(fields['email']).isNotEmpty) _text(fields['email']),
             if (_text(fields['channel']).isNotEmpty) 'taken by ${channelLabel(_text(fields['channel'])).toLowerCase()}',
             if (guests != null) '$guests ${guests == 1 ? 'guest' : 'guests'}',
             if (_text(fields['server']).isNotEmpty) 'server ${_text(fields['server'])}',
@@ -373,6 +374,7 @@ StepWords wordsOf(HistoryStep step, {required String Function(int ms) time}) {
       return switch (said['field']) {
         'customer_name' => (title: _changed('Name', was, now), under: const <String>[]),
         'phone' => (title: _changed('Phone', was, now), under: const <String>[]),
+        'email' => (title: _changed('Email', was, now), under: const <String>[]),
         'note' => (title: _changed('Note', was, now), under: const <String>[]),
         'order_type' => (
           title: 'Made ${_orderKind(now)} order',

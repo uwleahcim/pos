@@ -16,10 +16,11 @@ import 'package:pos_app/screens/tap_focus.dart';
 import 'package:pos_app/screens/text_arrows.dart';
 import 'package:pos_app/screens/theme.dart';
 
-import 'catering_test.dart' show dataOf, tapKey;
+import 'catering_test.dart' show tapKey;
 import 'delivery_distance_test.dart' show main9, mapKept, said;
 import 'delivery_fee_test.dart' show carried, delivery, picked, pumpForm, pumpOrder, websiteFee;
 import 'delivery_test.dart' show addressOn, created, elm, key, lindaDigits, typeNumber, typed;
+import 'details.dart';
 import 'hub.dart';
 import 'location_rows.dart';
 
@@ -889,7 +890,7 @@ void main() {
       expect([for (final ask in t.hub.distanceAsks) ask['address']], [elm]);
       expect(said(tester, 'fee-lookup-found'), '3.2 mi · 9 min drive');
       expect(picked(tester, '4.5'), isTrue);
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['address'], elm);
       expect(created(t.hub)['delivery_fee'], {'up_to': '4.5', 'measured': mapKept});
       expect(t.hub.distanceAsks, hasLength(1));
@@ -980,7 +981,7 @@ void main() {
       expect(tester.getRect(key('address-list')).top, list.top - 30);
       expect(lines(tester), hasLength(4));
       // with the box scrolled out of sight its list is not left hanging, and it is back with the box
-      form.jumpTo(form.minScrollExtent);
+      form.jumpTo(form.maxScrollExtent);
       await tester.pump();
       expect(key('address-list'), findsNothing);
       form.jumpTo(start + moved);
@@ -1009,7 +1010,7 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.next);
       await tester.pumpAndSettle();
       expect((picked(tester, 'none'), picked(tester, '4.5')), (true, false));
-      await tapKey(tester, 'takeout-start');
+      await leaveOrder(tester);
       expect(created(t.hub)['delivery_fee'], {'up_to': null, 'measured': mapKept});
       await stop(tester);
     });
@@ -1045,8 +1046,8 @@ void main() {
       await tapKey(tester, 'address-suggestion:0');
       expect(addressOn(tester), '4 Oak Rd, Woburn');
       expect([for (final ask in t.hub.distanceAsks) ask['address']], ['4 Oak Rd, Woburn']);
-      await tapKey(tester, 'when-save');
-      expect(dataOf(t.hub, 'set_field', 'o1')['address'], '4 Oak Rd, Woburn');
+      await closeDetails(tester);
+      expect(written(t.hub.opsFor('o1'))['address'], '4 Oak Rd, Woburn');
       await stop(tester);
     });
 
@@ -1063,8 +1064,8 @@ void main() {
       await tapKey(tester, 'address-suggestion:0');
       expect(said(tester, 'fee-lookup-found'), '1.1 mi · 4 min drive');
       expect((picked(tester, '2'), picked(tester, 'none')), (true, false));
-      await tapKey(tester, 'when-save');
-      final data = dataOf(t.hub, 'set_field', 'o1');
+      await closeDetails(tester);
+      final data = written(t.hub.opsFor('o1'));
       expect(data['address'], main9);
       expect(data['delivery_fee'], {
         'up_to': '2',
@@ -1083,8 +1084,8 @@ void main() {
       await tapKey(tester, 'address-suggestion:0');
       expect(said(tester, 'fee-lookup-found'), '1.1 mi · 4 min drive'); // it says how far, and a tap picks
       expect((picked(tester, 'kept'), picked(tester, '2')), (true, false));
-      await tapKey(tester, 'when-save');
-      final data = dataOf(t.hub, 'set_field', 'o1');
+      await closeDetails(tester);
+      final data = written(t.hub.opsFor('o1'));
       expect((data['address'], data.containsKey('delivery_fee')), (main9, false));
       await stop(tester);
     });

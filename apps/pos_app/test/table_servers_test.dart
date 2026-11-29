@@ -117,14 +117,13 @@ void main() {
 
     await tester.tap(find.text('A8'));
     await tester.pumpAndSettle();
-    expect(find.text('Seat A8'), findsOneWidget);
-    expect(find.text('Server'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('seat')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    // nothing is asked, of whose it is or of how many they are (docs/order-details.md): the table is
+    // hers from the tap, counting as many guests as it has seats
+    expect(find.text('Seat A8'), findsNothing);
+    expect(find.byKey(const ValueKey('seat')), findsNothing);
 
     final (_, data) = sentOne(t.hub, 'create');
-    expect((data['table'], data['server'], data['server_id']), ('A8', 'Amy', 's1'));
+    expect((data['table'], data['guests'], data['server'], data['server_id']), ('A8', 4, 'Amy', 's1'));
     expect(data.containsKey('by'), isFalse);
     expect(find.byType(OrderScreen), findsOneWidget); // and she is in her check
     await stop(tester);
@@ -163,11 +162,12 @@ void main() {
     await stop(tester);
   });
 
-  testWidgets('a manager who seats a party starts on their own name, and can give the table away', (tester) async {
+  testWidgets('a manager who holds a free table down gives it away: the box starts on his own name', (tester) async {
     final t = await pumpFloor(tester, mike);
-    await tester.tap(find.text('A8'));
+    await tester.longPress(find.text('A8'));
     await tester.pumpAndSettle();
-    // his own name is picked: Seat alone makes the table his, as it always did
+    expect(find.text('Seat A8'), findsOneWidget);
+    // his own name is picked: Seat alone makes the table his
     expect(
       find.descendant(of: find.byKey(const ValueKey('server:s3')), matching: find.byIcon(Icons.check_circle)),
       findsOneWidget,
@@ -183,13 +183,11 @@ void main() {
     await stop(tester);
   });
 
-  testWidgets('a manager who seats a party for himself is taken into the check', (tester) async {
+  testWidgets('a manager who taps a free table is asked nothing and is taken into his check', (tester) async {
     final t = await pumpFloor(tester, mike);
     await tester.tap(find.text('A8'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('seat')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const ValueKey('seat')), findsNothing);
     final (_, data) = sentOne(t.hub, 'create');
     expect((data['server'], data['server_id']), ('Mike', 's3'));
     expect(data.containsKey('by'), isFalse);
@@ -244,9 +242,7 @@ void main() {
     await tester.tap(find.text('A8'));
     await tester.pumpAndSettle();
     expect(find.text('Server'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('seat')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const ValueKey('seat')), findsNothing); // nobody to pick from: nothing to ask
     final (_, data) = sentOne(t.hub, 'create');
     expect((data['server'], data['server_id']), ('Holly', 's4'));
     await stop(tester);

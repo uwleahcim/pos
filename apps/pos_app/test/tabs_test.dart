@@ -9,6 +9,7 @@ import 'package:pos_app/screens/to_go_chips.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/to_go_stages.dart';
 
+import 'details.dart';
 import 'hub.dart';
 import 'table_moves_test.dart' show byAmy, byHolly, byMike, checkAt, floorThatMoves, sentTo;
 import 'table_servers_test.dart' show amy, holly, mike, sentOne, serverTag, showRoom;
@@ -185,54 +186,64 @@ void main() {
     expect(nameless.title, contains('came over from a bar tab'));
   });
 
-  testWidgets('Tab asks for the name and opens a check with no table, rung in like a table\'s', (tester) async {
+  testWidgets('Tab asks nothing and opens a check with no table: its name is typed on it, and it is rung in like '
+      'a table\'s', (tester) async {
     final t = await terminal(tester);
     t.session.staff = ben;
     await pumpOrdersOn(tester, t);
     await tapKey(tester, 'new-tab');
-    expect(find.text('Open a tab'), findsOneWidget);
-    // a tab is found again by its name: there is none without one
-    expect(tester.widget<FilledButton>(find.byKey(const ValueKey('tab-open'))).onPressed, isNull);
-    await tester.enterText(find.byKey(const ValueKey('tab-name')), '   ');
-    await tester.pump();
-    expect(tester.widget<FilledButton>(find.byKey(const ValueKey('tab-open'))).onPressed, isNull);
-    await tester.enterText(find.byKey(const ValueKey('tab-name')), '  Linda   Wu ');
-    await tester.pump();
-    await tapKey(tester, 'tab-open');
-
-    final (_, data) = sentOne(t.hub, 'create');
-    expect(data, {
-      'order_type': 'dine_in',
-      'tab': true,
-      'customer_name': 'Linda Wu',
-      'server': 'Ben',
-      'server_id': 's2',
-    });
-    // he is in the tab: the name at the top, the courses, and the way to a table where a table has its seats
+    // he is in the tab at once (docs/order-details.md), and nothing is opened before something is said
+    // of it or rung in on it
+    expect(find.text('Open a tab'), findsNothing);
     expect(find.byType(OrderScreen), findsOneWidget);
+    expect(find.text('A tab'), findsOneWidget);
+    expect(t.hub.sent, isEmpty);
+    await tester.enterText(find.byKey(const ValueKey('tab-name')), '  Linda   Wu ');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    // the name at the top, the courses, and the way to a table where a table has its seats
     expect(find.text("Linda Wu's tab"), findsOneWidget);
     expect(find.byKey(const ValueKey('seat-tab')), findsOneWidget);
     expect(find.text('Seat  '), findsNothing);
     expect(find.text('Course  '), findsOneWidget);
     expect(find.byTooltip('Fire'), findsOneWidget); // sent in rounds, and paid at the end
     expect(find.text('Pay & send'), findsNothing);
+
+    await ringDish(tester);
+    final (id, create) = t.hub.sent.first;
+    expect(create['kind'], 'create');
+    expect(create['data'], {
+      'order_type': 'dine_in',
+      'tab': true,
+      'customer_name': 'Linda Wu',
+      'server': 'Ben',
+      'server_id': 's2',
+    });
+    expect([for (final op in t.hub.opsFor(id)) op['kind']], ['create', 'add_line']);
     await stop(tester);
   });
 
-  testWidgets('the name can be given up, and nothing is opened', (tester) async {
+  testWidgets('a tab left with nothing on it is no tab; one that was named is kept, and so is one with a drink', (
+    tester,
+  ) async {
     final t = await pumpOrders(tester, []);
     await tapKey(tester, 'new-tab');
-    await tester.enterText(find.byKey(const ValueKey('tab-name')), 'Linda');
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
+    await leaveOrder(tester);
     expect(t.hub.sent, isEmpty);
     expect(find.byType(OrderScreen), findsNothing);
-    // the keyboard's own Done opens it too
+    // a name typed and nothing rung in yet: the tab is there to come back to
     await tapKey(tester, 'new-tab');
     await tester.enterText(find.byKey(const ValueKey('tab-name')), 'Kim');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await leaveOrder(tester);
     expect(sentOne(t.hub, 'create').$2['customer_name'], 'Kim');
+    // no name is needed at all: it can be typed when the party pays
+    t.hub.sent.clear();
+    await tapKey(tester, 'new-tab');
+    await ringDish(tester);
+    final (_, data) = sentOne(t.hub, 'create');
+    expect((data['tab'], data.containsKey('customer_name')), (true, false));
+    expect(find.text('A tab'), findsOneWidget);
     await stop(tester);
   });
 
@@ -311,17 +322,15 @@ void main() {
 
     await tester.tap(find.text('A8'));
     await tester.pumpAndSettle();
-    expect(find.text("Seat Linda's tab at A8"), findsOneWidget);
-    expect(find.text('Server'), findsNothing); // a server takes the table she seats
-    await tester.tap(find.widgetWithText(ActionChip, '2'));
-    await tester.pump();
-    await tapKey(tester, 'seat');
+    // nothing is asked: a server takes the table she seats, and the check counts the table's seats
+    expect(find.text("Seat Linda's tab at A8"), findsNothing);
+    expect(find.byKey(const ValueKey('seat')), findsNothing);
 
     expect(sentTo(t.hub), [
       [
         'b1',
         'set_field',
-        {'table': 'A8', 'guests': 2, 'server': 'Amy', 'server_id': 's1', ...byAmy},
+        {'table': 'A8', 'guests': 4, 'server': 'Amy', 'server_id': 's1', ...byAmy},
       ],
     ]);
     expect(t.hub.sent.map((s) => s.$2['kind']), isNot(contains('void_line'))); // nothing rung in again
@@ -356,14 +365,13 @@ void main() {
     final t = await pumpSeating(tester, ben);
     await tester.tap(find.text('A8'));
     await tester.pumpAndSettle();
-    await tapKey(tester, 'seat');
     final (_, data) = sentOne(t.hub, 'set_field');
     expect((data['table'], data['server'], data['server_id']), ('A8', 'Ben', 's2'));
     await stop(tester);
   });
 
   testWidgets('seating can be called off, by Cancel or by going back to the list', (tester) async {
-    final t = await pumpSeating(tester, amy);
+    final t = await pumpSeating(tester, holly);
     await tapKey(tester, 'move-cancel');
     expect(seatingBar(), findsNothing);
     // the floor map is the floor map again: a tap on a free table seats a party
@@ -378,7 +386,7 @@ void main() {
     await tester.pumpAndSettle();
     await tapKey(tester, 'seat-tab');
     expect(seatingBar(), findsOneWidget);
-    // the question given up leaves the tab in hand for another table
+    // the host's question given up leaves the tab in hand for another table
     await tester.tap(find.text('A8'));
     await tester.pumpAndSettle();
     await cancelDialog(tester);
@@ -488,11 +496,12 @@ void main() {
     await tester.tap(find.text('Linda · tab'));
     await tester.pumpAndSettle();
     await tapKey(tester, 'order-title');
-    expect(find.text('Name on the tab'), findsNWidgets(2)); // the title, and the field's own label
-    expect(tester.widget<TextField>(find.byKey(const ValueKey('tab-name'))).controller!.text, 'Linda');
+    // no box comes up: the cursor is in the name on the tab itself
+    expect(find.byType(AlertDialog), findsNothing);
+    final box = tester.widget<TextField>(find.byKey(const ValueKey('tab-name')));
+    expect((box.controller!.text, box.focusNode!.hasFocus), ('Linda', true));
     await tester.enterText(find.byKey(const ValueKey('tab-name')), 'Linda W');
-    await tester.pump();
-    await tester.tap(find.text('Save'));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(sentTo(t.hub), [
       [
@@ -527,7 +536,6 @@ void main() {
     expect(seatingBar(), findsOneWidget);
     await tester.tap(find.text('A8'));
     await tester.pumpAndSettle();
-    await tapKey(tester, 'seat');
     expect(sentTo(t.hub).map((op) => op[1]), ['fire', 'set_field']);
     expect(t.session.signedIn, isFalse);
     await stop(tester);

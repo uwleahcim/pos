@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/phone.dart';
 
 import 'counter_test.dart';
+import 'details.dart';
 import 'phone_test.dart';
 
 /// The caller's number into a to-go order: while a call is on, and for a while after it, the orders screen's
@@ -21,16 +22,15 @@ void main() {
     stack.events!.registered();
   });
 
-  /// A call answered here, and the form it opens for the caller (the number opened no order today) put away,
-  /// so these tests see the To go button at work.
+  /// A call answered here, and the order it opens for the caller (the number opened no order today) left
+  /// with nothing on it, so these tests see the To go button at work.
   Future<void> onCall(WidgetTester tester, {String? name}) async {
     stack.events!.incomingCall('c1', number: '+17815551234', name: name);
     stack.events!.callAccepted('c1');
     await tester.pumpAndSettle();
-    expect(find.text('To-go order'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(find.text('To-go order'), findsNothing);
+    expect(find.byKey(const ValueKey('order-details')), findsOneWidget);
+    await leaveOrder(tester);
+    expect(find.byKey(const ValueKey('order-details')), findsNothing);
   }
 
   testWidgets('while a call is on, To go names the caller and starts the order with the number', (tester) async {
@@ -41,21 +41,25 @@ void main() {
 
     await tester.tap(find.text('To go · 781 555 1234'));
     await tester.pumpAndSettle();
-    expect(find.text('To-go order'), findsOneWidget);
+    expect(find.byKey(const ValueKey('order-details')), findsOneWidget);
+    await openDetails(tester);
     expect(tester.widget<TextField>(find.byKey(const ValueKey('takeout-name'))).controller!.text, 'Linda Chen');
     expect(tester.widget<TextField>(find.byKey(const ValueKey('takeout-phone'))).controller!.text, '781 555 1234');
     expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('channel:phone'))).selected, isTrue);
     expect(find.text('Ready in about 20 min'), findsOneWidget); // the phone channel's quote
 
-    await tester.tap(find.byKey(const ValueKey('takeout-start')));
-    await tester.pumpAndSettle();
-    final (_, create) = t.hub.sent.single;
+    // An order nobody put anything on, or said anything of, is no order: the caller's number alone does
+    // not open one. The first dish does, with the number, the channel and the caller-ID name.
+    expect(t.hub.sent, isEmpty);
+    await ringDish(tester);
+    final (_, create) = t.hub.sent.first;
+    expect(create['kind'], 'create');
     final data = create['data'] as Map<String, dynamic>;
     expect(
       (data['order_type'], data['channel'], data['customer_name'], data['phone']),
       ('takeout', 'phone', 'Linda Chen', '781 555 1234'),
     );
-    expect(find.textContaining('#… Linda Chen'), findsOneWidget); // the check is open
+    expect(find.textContaining('Linda Chen'), findsWidgets); // the check is open
     await stop(tester);
   });
 
@@ -73,13 +77,15 @@ void main() {
     await onCall(tester);
     phone.startOrder(); // what the strip's button does, through main.dart
     await tester.pumpAndSettle();
-    expect(find.text('To-go order'), findsOneWidget);
+    expect(find.byKey(const ValueKey('order-details')), findsOneWidget);
+    await openDetails(tester);
     expect(tester.widget<TextField>(find.byKey(const ValueKey('takeout-phone'))).controller!.text, '781 555 1234');
     expect(tester.widget<TextField>(find.byKey(const ValueKey('takeout-name'))).controller!.text, '');
     // a second tap while the form is open does not stack a second form
     phone.startOrder();
     await tester.pumpAndSettle();
-    expect(find.text('To-go order'), findsOneWidget);
+    expect(find.byKey(const ValueKey('order-details')), findsOneWidget);
+    await openDetails(tester);
     await stop(tester);
   });
 
@@ -120,7 +126,7 @@ void main() {
       await pickUp(tester);
       expect(t.hub.lastOrderAsked, ['+17815551234']); // the hub matches the digits, the app sends what the PBX said
       expect(find.textContaining('#12 Linda'), findsOneWidget); // the check is open
-      expect(find.text('To-go order'), findsNothing); // no form
+      expect(t.hub.sent, isEmpty); // the order the number has, not a new one
       await stop(tester);
     });
 
@@ -128,7 +134,8 @@ void main() {
       final t = await pumpOrders(tester, const [], phone: phone);
       await pickUp(tester);
       expect(t.hub.lastOrderAsked, ['+17815551234']);
-      expect(find.text('To-go order'), findsOneWidget);
+      expect(find.byKey(const ValueKey('order-details')), findsOneWidget);
+      await openDetails(tester);
       expect(tester.widget<TextField>(find.byKey(const ValueKey('takeout-name'))).controller!.text, 'Linda Chen');
       expect(tester.widget<TextField>(find.byKey(const ValueKey('takeout-phone'))).controller!.text, '781 555 1234');
       expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('channel:phone'))).selected, isTrue);
@@ -139,7 +146,8 @@ void main() {
       final t = await pumpOrders(tester, const [], phone: phone);
       t.hub.lastOrderDown = true;
       await pickUp(tester);
-      expect(find.text('To-go order'), findsOneWidget);
+      expect(find.byKey(const ValueKey('order-details')), findsOneWidget);
+      await openDetails(tester);
       expect(tester.widget<TextField>(find.byKey(const ValueKey('takeout-phone'))).controller!.text, '781 555 1234');
       await stop(tester);
     });
@@ -148,7 +156,8 @@ void main() {
       final t = await pumpOrders(tester, const [], phone: phone);
       await pickUp(tester, number: null);
       expect(t.hub.lastOrderAsked, isEmpty);
-      expect(find.text('To-go order'), findsOneWidget);
+      expect(find.byKey(const ValueKey('order-details')), findsOneWidget);
+      await openDetails(tester);
       expect(tester.widget<TextField>(find.byKey(const ValueKey('takeout-phone'))).controller!.text, '');
       await stop(tester);
     });
@@ -160,7 +169,7 @@ void main() {
       stack.events!.callEnded('c1', 'Answered elsewhere');
       await tester.pumpAndSettle();
       expect(t.hub.lastOrderAsked, isEmpty);
-      expect(find.text('To-go order'), findsNothing);
+      expect(find.byKey(const ValueKey('order-details')), findsNothing);
       await stop(tester);
     });
   });
