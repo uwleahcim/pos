@@ -1277,10 +1277,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           from: from,
           to: to,
           blocked: blocked,
-          note: moving != null && moving.any(hasCheckDiscount)
-              ? 'The discount on ${from.label}\'s whole check stays behind. '
-                    'Put it on ${to.label}\'s check again if it should count.'
-              : null,
+          note: moving == null ? null : staysBehind(moving, whose: '${from.label}\'s whole check', to: to.label),
         ),
       );
       if (landing == null || !mounted) return; // still moving: another table can be tapped
@@ -1606,10 +1603,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           tab.tabLabel,
           to: to,
           blocked: blocked,
-          note: moving != null && hasCheckDiscount(moving)
-              ? 'The discount on the whole tab stays behind. '
-                    'Put it on ${to.label}\'s check again if it should count.'
-              : null,
+          note: moving == null ? null : staysBehind([moving], whose: 'the whole tab', to: to.label),
         ),
       );
       if (landing == null || !mounted) return; // still seating: another table can be tapped

@@ -8,6 +8,10 @@
 /// number is on a check take money off it, as a discount the hub reckons. [SpendOffer] is what the hub
 /// says can be spent on a check; nobody spends until the owner sets a worth.
 ///
+/// A dish for points: the owner lists dishes and what one of each costs in points ([PointsReward]), and a
+/// guest trades that many for one of the dish on their check, as a discount on that dish the hub reckons.
+/// [RewardOffers] is what the hub says can be traded on a check; nobody trades until the owner lists a dish.
+///
 /// By hand: a manager gives a guest points or takes some away, with a reason and their PIN ([HandChange],
 /// what the hub keeps of each; [HandRules], what one change is held to). They are the one thing about
 /// points the hub keeps: every change, for good.
@@ -108,9 +112,182 @@ class PointsSpend {
   final bool pin;
 }
 
+/// A dish a guest can trade points for, as the owner listed it (the `rewards` of the hub's rules): the
+/// dish, the one size of it that is meant or any size, and what one of it costs in points.
+class PointsReward {
+  const PointsReward({
+    required this.item,
+    required this.points,
+    this.variant = '',
+    this.name = '',
+    this.size = '',
+    this.gone = false,
+    this.barred = false,
+  });
+
+  /// Null for a row that names no dish.
+  static PointsReward? of(Object? json) {
+    if (json is! Map || json['item'] is! String || (json['item'] as String).isEmpty) return null;
+    return PointsReward(
+      item: json['item'] as String,
+      points: _i(json['points']),
+      variant: _s(json['variant']),
+      name: _s(json['name']),
+      size: _s(json['size']),
+      gone: json['gone'] == true,
+      barred: json['barred'] == true,
+    );
+  }
+
+  /// The menu's code for the dish, and the id of the one size meant (empty: any size).
+  final String item;
+  final String variant;
+
+  /// What one of it costs.
+  final int points;
+
+  /// What the menu calls the dish and the size.
+  final String name;
+  final String size;
+
+  /// The dish left the menu since it was listed: nobody can ring it in, so nobody trades for it.
+  final bool gone;
+
+  /// An alcoholic drink while points pay for none: on the list, and not to be had.
+  final bool barred;
+
+  /// What a check and the hub call this reward: its size's id, or its dish's code for any size.
+  String get id => variant.isEmpty ? item : variant;
+
+  /// "Spring roll", "General Tso's Chicken (Quart)".
+  String get words => size.isEmpty ? name : '$name ($size)';
+
+  PointsReward costing(int points) =>
+      PointsReward(item: item, points: points, variant: variant, name: name, size: size, gone: gone, barred: barred);
+
+  /// As a save sends it: the hub says the names.
+  Map<String, dynamic> toJson() => {'item': item, if (variant.isNotEmpty) 'variant': variant, 'points': points};
+}
+
+/// A dish on a check that can be had for points now: which reward and which line, what the dish was rung
+/// as, what it costs in points, what one of it takes off, and how many points the guest is short of it.
+class RewardLine {
+  const RewardLine({
+    required this.reward,
+    required this.lineId,
+    this.name = '',
+    this.points = 0,
+    this.amount = '0.00',
+    this.short = 0,
+  });
+
+  static RewardLine? of(Object? json) {
+    if (json is! Map || json['reward'] is! String || json['line_id'] is! String) return null;
+    return RewardLine(
+      reward: json['reward'] as String,
+      lineId: json['line_id'] as String,
+      name: _s(json['name']),
+      points: _i(json['points']),
+      amount: _s(json['amount'], '0.00'),
+      short: _i(json['short']),
+    );
+  }
+
+  final String reward;
+  final String lineId;
+  final String name;
+  final int points;
+  final String amount;
+  final int short;
+
+  /// The guest has the points for it.
+  bool get can => short <= 0;
+}
+
+/// What the hub says of dishes for points on a check (the `rewards` of `GET /orders/{id}/points`): whether
+/// the owner listed any, the dishes of this check that can be traded now, the ones had for points already,
+/// what the list offers, and why none can be traded where none can for the whole check.
+class RewardOffers {
+  const RewardOffers({
+    this.on = false,
+    this.pin = true,
+    this.listed = const [],
+    this.points,
+    this.lines = const [],
+    this.had = const [],
+    this.why = 'no_rewards',
+  });
+
+  /// A hub older than dishes for points says nothing of them: off.
+  factory RewardOffers.fromJson(Object? json) {
+    if (json is! Map) return const RewardOffers();
+    return RewardOffers(
+      on: json['on'] == true,
+      pin: json['pin'] != false,
+      listed: [
+        if (json['listed'] case final List rows)
+          for (final row in rows)
+            if (row is Map)
+              PointsReward(
+                item: _s(row['id']),
+                points: _i(row['points']),
+                name: _s(row['name']),
+                size: _s(row['size']),
+              ),
+      ],
+      points: json['points'] is num ? (json['points'] as num).toInt() : null,
+      lines: [
+        if (json['lines'] case final List rows)
+          for (final row in rows) ?RewardLine.of(row),
+      ],
+      had: [
+        if (json['had'] case final List rows)
+          for (final row in rows) ?RewardLine.of(row),
+      ],
+      why: _s(json['why'], 'no_rewards'),
+    );
+  }
+
+  /// The owner listed a dish: until then no screen says anything of dishes for points.
+  final bool on;
+
+  /// Whether a trade asks for a manager's PIN: the same switch as spending.
+  final bool pin;
+
+  /// The dishes to be had here, in the owner's order.
+  final List<PointsReward> listed;
+
+  /// How many points the guest whose number is on the check has; null with no number on it.
+  final int? points;
+
+  /// The dishes on this check that can be traded now, and the ones had for points already.
+  final List<RewardLine> lines;
+  final List<RewardLine> had;
+
+  /// Why none can be traded for the whole check ("no_rewards", "closed", "no_guest"); empty otherwise.
+  final String why;
+
+  /// Why no dish can be traded, in words; null where the check has one to trade, or the list is empty.
+  String? get whyWords => switch (why) {
+    _ when !on => null,
+    'closed' => 'This check is closed. Reopen it to trade points for a dish.',
+    'no_guest' => "No guest's number is on this check. Type it first, then trade their points.",
+    _ when lines.isEmpty => 'No dish on this check can be had for points${had.isEmpty ? '' : ' any more'}.',
+    _ => null,
+  };
+
+  /// "Spring roll 60 points · General Tso's Chicken (Quart) 90 points", the first few and how many more.
+  String listedWords({int most = 4}) {
+    final shown = [for (final one in listed.take(most)) '${one.words} ${pointsWords(one.points)}'];
+    final more = listed.length - shown.length;
+    return [...shown, if (more > 0) 'and $more more'].join(' · ');
+  }
+}
+
 /// What the hub says can be spent on a check (`GET /orders/{id}/points`): the rules, the points of the
 /// guest whose number is on the check, the most that fits the check now, what is spent on it already, and
-/// why nothing can be where nothing can.
+/// why nothing can be where nothing can; and the same for the dishes that can be had for points
+/// ([rewards]).
 class SpendOffer {
   const SpendOffer({
     this.spend = const PointsSpend(),
@@ -122,6 +299,7 @@ class SpendOffer {
     this.spentPoints = 0,
     this.spentAmount = '0.00',
     this.why = 'off',
+    this.rewards = const RewardOffers(),
   });
 
   factory SpendOffer.fromJson(Map<String, dynamic> json) {
@@ -137,10 +315,18 @@ class SpendOffer {
       spentPoints: _i(spent?['points']),
       spentAmount: _s(spent?['amount'], '0.00'),
       why: _s(json['why'], 'off'),
+      rewards: RewardOffers.fromJson(json['rewards']),
     );
   }
 
   final PointsSpend spend;
+
+  /// The dishes that can be had for points on this check.
+  final RewardOffers rewards;
+
+  /// Points can be used on a check here at all, as money or for a dish: until then nothing on a check
+  /// says they can.
+  bool get any => spend.on || rewards.on;
 
   /// A phone number is on the check: there is a guest whose points could be spent.
   final bool guest;
@@ -286,6 +472,10 @@ class PointsRules {
     this.bills = false,
     this.askNumber = false,
     this.asks = false,
+    this.rewards = const [],
+    this.trades = false,
+    this.rewardsMost = 30,
+    this.rewardPointsMost = 100000,
     this.byHand,
   });
 
@@ -313,6 +503,13 @@ class PointsRules {
     bills: json['on_bill'] is bool,
     askNumber: json['ask_number'] == true,
     asks: json['ask_number'] is bool,
+    rewards: [
+      if (json['rewards'] case final List rows)
+        for (final row in rows) ?PointsReward.of(row),
+    ],
+    trades: json['rewards'] is List,
+    rewardsMost: _i(json['rewards_most'], 30),
+    rewardPointsMost: _i(json['reward_points_most'], 100000),
     byHand: HandRules.of(json['by_hand']),
   );
 
@@ -371,6 +568,20 @@ class PointsRules {
   /// The hub can ask for a number on the bill at all (one older than that says nothing, and is not asked to).
   final bool asks;
 
+  /// The dishes a guest can trade points for, in the owner's order. None until the owner lists one.
+  final List<PointsReward> rewards;
+
+  /// The hub knows of dishes for points at all (one older than that says nothing, and is not asked to).
+  final bool trades;
+
+  /// What a list of them is held to: how many dishes, and the most points one costs.
+  final int rewardsMost;
+  final int rewardPointsMost;
+
+  /// "1 dish for points", "3 dishes for points"; null where none is listed.
+  String? get rewardsWords =>
+      rewards.isEmpty ? null : '${rewards.length} ${rewards.length == 1 ? 'dish' : 'dishes'} for points';
+
   /// What one change by hand to a guest's points is held to; null from a hub that takes none.
   final HandRules? byHand;
 
@@ -387,6 +598,7 @@ class PointsRules {
             ? 'Off: nobody earns now. Points earned before still count for ${lastWords(days)} from their day'
             : 'Off: nobody earns points until you set how many a dollar earns',
         if (ever && spend.on) ?spending,
+        if (ever) ?rewardsWords,
         if (ever && onBill) 'on the bill',
       ].join(' · ');
     }
@@ -396,6 +608,7 @@ class PointsRules {
       if (except.isNotEmpty) except,
       'points last ${lastWords(days)}',
       ?spending,
+      ?rewardsWords,
       if (onBill) 'on the bill',
       // only where somebody earns: a check that would earn nothing is asked for nothing
       if (askNumber) 'bills ask for a number',
@@ -407,7 +620,9 @@ class PointsRules {
 /// for a hub that knows of spending, what points are worth when spent ([worth]; null leaves all three as
 /// they are), whether they take money off alcoholic drinks, and whether spending asks for a manager's PIN.
 /// For a hub that can say points on the bill, whether it does ([onBill]; null leaves it as it is), and
-/// for one that can ask for a number there, whether it does ([askNumber]; null leaves it as it is).
+/// for one that can ask for a number there, whether it does ([askNumber]; null leaves it as it is). For
+/// one that knows of dishes for points, the whole list of them where it changed ([rewards]; null leaves
+/// it as it is).
 class PointsChange {
   const PointsChange({
     required this.perDollar,
@@ -422,6 +637,7 @@ class PointsChange {
     this.spendPin = true,
     this.onBill,
     this.askNumber,
+    this.rewards,
   });
 
   final String perDollar;
@@ -436,6 +652,7 @@ class PointsChange {
   final bool spendPin;
   final bool? onBill;
   final bool? askNumber;
+  final List<PointsReward>? rewards;
 
   Map<String, dynamic> toJson() => {
     'per_dollar': perDollar,
@@ -448,6 +665,7 @@ class PointsChange {
     if (worth != null) ...{'worth': worth, 'spend_alcohol': spendAlcohol, 'spend_pin': spendPin},
     'on_bill': ?onBill,
     'ask_number': ?askNumber,
+    if (rewards != null) 'rewards': [for (final reward in rewards!) reward.toJson()],
   };
 }
 

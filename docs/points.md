@@ -25,6 +25,11 @@ And since 29 November 2026 the bill can **ask a guest with no number for one** (
 a number on the bill"): the bill of a check with no guest on it says what the check would earn. **A switch
 of its own, off until you turn it on.** See "Asking for a number on the bill" below.
 
+And since 29 November 2026 a guest can trade points for **a dish you choose** (the owner's pick "A free
+dish for points"): 150 points for spring rolls, say. It is a discount on that dish, which every report
+shows. **Nobody trades until you list a dish**, and no alcoholic drink is listed unless you said points
+pay for those. See "A free dish for points" below.
+
 ## Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points**.
@@ -161,7 +166,8 @@ the check already.
 
 ### Whose points, and how they are counted
 
-- **The points of the number on the check, and of nobody else.** One spending of points on a check.
+- **The points of the number on the check, and of nobody else.** One spending of points as money on a
+  check (a dish had for points is counted apart: "A free dish for points" below).
 - **Oldest points first.** What a guest spends comes off the points that run out soonest.
 - **Never below nothing.** A guest cannot spend more than they have, and has no debt.
 - **Held while the check is open, settled when it is closed.** While the check is open the points that
@@ -195,6 +201,111 @@ the check already.
 Whoever has the check open, with a hub in reach (like every discount, it needs the hub). With the PIN
 switch on, a manager too: the same people who may approve a discount. The history of the check says who
 put the points on and who approved it, and the adjustments report lists it by person.
+
+## A free dish for points
+
+A guest trades points for one of a dish **you chose**: 150 points for spring rolls, 400 for a quart of
+General Tso's. The dish is rung in at its price like any other and the points take that price off it, as
+a **discount called Points on that dish**. So it is on the bill, in the check's history and in every
+report as a discount, and **no sale is hidden by it**: the dish is sold, and the points are what came
+off, like a coupon.
+
+**Nobody trades a point until you list a dish.** It needs no "What 100 points take off": you can have
+dishes for points and no money off, money off and no dishes, or both.
+
+### Listing the dishes
+
+Orders screen › **Location** (manager PIN) › **Points**, under **A free dish for points**:
+
+1. **Add a dish**, and find it by typing its name.
+2. A dish with several sizes asks which: **one size** (a pint, say) or **any size, for the same points**.
+3. Type **what it costs in points**: a whole number from 1 to 100,000.
+4. **Save.** Nothing counts before Save, and Cancel leaves the list as it was.
+
+To change what a dish costs, type over its points. The **x** beside a dish takes it off the list. An empty
+list is how it starts, and is off.
+
+- **Up to 30 dishes.**
+- **No alcoholic drink** unless **Points pay for alcoholic drinks** (the switch above the list) is on.
+  With it off, a drink is refused in words when you save. Turn the switch off later and a drink already
+  listed stays on the list, marked, and nobody can trade for it until the switch is on again; to change
+  the list meanwhile, take the drink off it first. Whether a reward may be an alcoholic drink is for your
+  licence and your town to say; nothing here is legal advice.
+- A dish cannot be listed twice, nor for any size and for one size at once.
+- **A dish that left the menu** stays on the list, marked "Not on the menu any more". Nobody can ring it
+  in, so nobody trades for it, and it stops no save. Take it off when you like.
+- **What a dish costs counts for the trades made from then on.** A trade already on a check keeps the
+  points it was made for.
+
+The Points row under Location says how many dishes are listed ("2 dishes for points").
+
+### On a check
+
+1. **The dish is on the check**, rung in as always, and **the guest's number is on the check** (as for
+   spending points: "On a check" above).
+2. **Discount › Spend points.** Under **A free dish**, the box lists the dishes on this check that are on
+   your list, each with what it costs in points and what comes off. A dish the guest is short of says by
+   how many, and cannot be tapped.
+3. **Trade**, beside the dish.
+4. **A manager puts in their PIN**, where you ask for one (the same switch as for spending points).
+5. The check gets a row **Points** under that dish with what came off, how many points, and who approved
+   it. The guest's count beside their name goes down at once.
+
+**A tap on the Points row takes it off again**, and the points are the guest's again.
+
+Where the check has no dish of your list on it, the box says so and says what can be had ("To be had: Egg
+roll 60 points · ..."), so whoever has the check can tell the guest. Where nothing can be traded at all,
+the box says why: no number on the check, or a closed check.
+
+### What a trade is
+
+- **One trade is one of the dish.** Three spring rolls rung in on one line and one trade: one is free,
+  two are paid for. To give another, ring it in on a line of its own.
+- **With the choices it was rung with.** A dish with paid extras is free with its extras.
+- **The points are a fixed number**, the ones you typed, whatever the dish costs in money. A guest who is
+  short cannot trade, and nothing is traded for part of a dish.
+- **Each dish on a check is traded for once.** Several dishes on one check can each be traded for, as far
+  as the guest's points go.
+- **Beside money off.** A check can have a dish for points and points spent as money on it too. The dish
+  comes off first, and the money of the points pays for what is left.
+- **After another discount on the dish**, the trade takes off what is left of one of it: with 20% off the
+  dish already, the points pay the other 80%. The cost in points is the same. A dish that is comped has
+  nothing left to trade for; comp a dish after the trade and the trade takes nothing off and holds no
+  points.
+- **Less tax, and the check earns on what is left**, as for any discount ("What the points take off"
+  above). How rewards are to be taxed is a question for your accountant; nothing here is tax advice.
+
+### When the points come back
+
+The points of a trade are off the guest's count while the trade is on the check, and spent for good when
+the check is closed. They are the guest's again:
+
+- when the **Points row is taken off**;
+- when the **dish is voided** or taken off the check (a dish that is only changed, a note added say,
+  keeps its trade);
+- when the **check is voided**;
+- when the **dish goes to another check**, or two tables are put together. The trade **stays behind**,
+  and the screen says so. On the check the dish is on now, trade again if that guest's number is on it.
+
+The number stays on a check that trades its points, as on one that spends them: changing it is refused,
+in words, until the Points row is taken off.
+
+### Where it shows
+
+- **On the check**: the row "Points · on Spring roll · 60 points".
+- **On the bill**: "Points" with what came off, under the dish, and again in the discounts as "Points,
+  Spring roll". No number, and not whose points.
+- **In the check's history**: "Traded 60 points for Spring roll: $3.25 off", with who and which manager,
+  and "Took the points back off Spring roll: 60 points are the guest's again".
+- **In the reports**: the day's report, the sales report and the adjustments report count it with the
+  discounts, under the name Points, with the manager who approved it. The dish is in the sales at its
+  price.
+- **In the guest list**: the points traded are in what the guest spent in points.
+
+### Who can trade
+
+Whoever has the check open, with a hub in reach. With the PIN switch on, a manager too: the same people
+who may approve a discount.
 
 ## Points on the bill
 
@@ -438,6 +549,9 @@ kitchen ticket and are sent nowhere.
 - Spending likewise: an app on a hub from before spending shows no "Spend points" and the Points dialog
   says the hub cannot spend yet. A device that is not rebuilt cannot spend, and shows a Points row
   somebody else put on as the discount it is.
+- A dish for points likewise: an app on a hub from before it has no list under Location and offers no
+  trade. A device that is not rebuilt cannot trade, and shows a trade somebody else made as the discount
+  on the dish it is.
 
 ## Not built
 
@@ -451,7 +565,10 @@ kitchen ticket and are sent nowhere.
 - Spending a seated party's points without typing their number, and spending on a closed check (reopen
   it first).
 - A least number of points to spend, steps of points ("100 at a time"), or a most per check or per day.
-- Points that pay for one dish ("a free egg roll for 200 points"): points take money off the check.
+- A dish for points: a dish put on the check by the trade (it is rung in first, then traded for); a free
+  dish from a category or "any appetizer" (each dish is listed by itself); two of a dish in one trade; a
+  cost that changes by day or hour, or for tagged guests; a list of rewards printed on the bill or shown
+  to the guest; a most per check or per day; a trade on a closed check (reopen it first).
 - Carrying the points over when two tables are put together.
 - Points on the screen of a to-go order once it is open (the form says them when the call is taken).
 - By hand: a change from the check of a table or from the to-go form (it is made in the guest list); a
@@ -521,6 +638,44 @@ Spending:
   hub that says `spend`), `screens/spend_points_dialog.dart`, the chip in `screens/discount_sheet.dart`,
   `_spendPoints` in `screens/order_screen.dart`, `guests_report.dart`, `check_history.dart`.
 - Tests: `backend/tests/orders/test_spend_points.py`, `apps/pos_app/test/spend_points_test.dart`.
+
+A dish for points:
+
+- `backend/src/pos/orders/rewards.py`. The list is the setting `points.rewards`: `[{item, variant, points,
+  name, size}]`, absent until somebody lists a dish (`pos.orders.points` `Reward`, `Points.rewards`,
+  `Points.reward(id)`; `REWARDS_MOST`, `REWARD_POINTS_MOST`). A reward's id is its `variant`, or its
+  `item` where it is for any size. `listed(asked, defs, alcohol=, kept=)` weighs a manager's list against
+  the menu and raises `ValueError` with the sentence; `named(rewards, defs, alcohol=)` is the list as a
+  screen shows it, with `gone` and `barred`.
+- A trade is a `discount` operation with the reason `points` that names a `reward`: a screen sends
+  `{discount_id, reason: "points", reward, line_id, applied_by, approval?}`. `spend_ops`
+  (`pos.orders.spend`) hands it to `trade(...)` under the same lock as a spend, and the hub fills in
+  `kind: "amount"`, `value` (the price of one of the dish as it was rung), `points` (the cost), `guest`
+  and `approved_by`. `Discount.reward` (`pos.sync.oplog`) keeps the id. Refusals are
+  `invalid_adjustment` with a code: `no_such_reward`, `not_that_dish`, `alcohol`, `had`, `nothing`,
+  `closed`, `no_guest`, `not_enough`, `needs_approval`, `bad_request`; and `stays` for a trade a screen
+  tries to carry to another check (`adjust_ops` in `api/app.py`).
+- `pos/orders/check.py`: a line discount with `reward` takes at most one dish's part of what is left on
+  its line, and holds its whole cost in points while it takes anything off (`_points_held`), none once it
+  takes nothing. The row carries `reward`. `spent_here` and the "one spending" rule look at check
+  discounts only, so a trade and a spend stand on one check; `spend_ops` counts the points one batch
+  takes (`taken`) so two operations in one go cannot both pass on the same points.
+- API (`pos/api/guests.py`): `PUT /settings/points` also takes `rewards` (the whole list, each
+  `{item, variant?, points}`; 422 `bad_value` with words); `GET /settings/points` says `rewards` (each
+  with `id`, `name`, `size`, `gone`, `barred`), `rewards_most` and `reward_points_most`, which is how a
+  screen knows the hub trades. `GET /orders/{id}/points` says `rewards`: `on`, `pin`, `listed`, `points`,
+  `lines` (`reward`, `line_id`, `name`, `points`, `amount`, `short`), `had` (`discount_id`, `reward`,
+  `line_id`, `name`, `points`, `amount`) and `why`. A history step `discount` or `discount_removed` of a
+  trade carries `dish` and `points`.
+- App: `lib/points.dart` (`PointsReward`, `RewardLine`, `RewardOffers`, `SpendOffer.rewards` and `any`,
+  `PointsRules.rewards` and `trades`, `PointsChange.rewards`, sent only where the list changed), the
+  section in `screens/points_dialog.dart` (keys `points-rewards`, `points-reward:<id>`,
+  `points-reward-cost:<id>`, `points-reward-remove:<id>`, `points-reward-add`), the dishes in
+  `screens/spend_points_dialog.dart` (`spend-dish:<line>`, `spend-dish-go:<line>`; it pops a
+  `RewardLine` for a trade and a number for money), `_spendPoints` in `screens/order_screen.dart`,
+  `Order.traded` in `api.dart`, `hasTrade` and `staysBehind` in `moves.dart`, `check_history.dart`, two
+  lines in `setting_search.dart`.
+- Tests: `backend/tests/orders/test_rewards.py`, `apps/pos_app/test/dish_for_points_test.dart`.
 
 On the bill:
 

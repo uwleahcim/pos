@@ -116,6 +116,25 @@ String? cannotMerge(Order from) {
 /// total and does not go along when its dishes join another check.
 bool hasCheckDiscount(Order order) => order.discounts.any((d) => d.lineId == null);
 
+/// Whether a guest's points were traded for one of these dishes of [order] (every dish of it where none
+/// are named). The trade stays behind when its dish goes to another check, and the points are the guest's
+/// again (docs/points.md, "A free dish for points"): the guest of that check may trade for it there.
+bool hasTrade(Order order, [Iterable<Line>? lines]) => order.traded.any((on) {
+  final now = order.currentLine(on);
+  return lines == null ? order.activeLines.any((line) => line.lineId == now) : lines.any((l) => l.lineId == now);
+});
+
+/// What is said before the dishes of [moving] join the check at [to]: what stays behind. [whose] is the
+/// check they leave ("A7's whole check", "the whole tab"). Null where everything goes along.
+String? staysBehind(Iterable<Order> moving, {required String whose, required String to}) {
+  final said = [
+    if (moving.any(hasCheckDiscount))
+      'The discount on $whose stays behind. Put it on $to\'s check again if it should count.',
+    if (moving.any(hasTrade)) 'Points traded for a dish stay behind too: they are the guest\'s again.',
+  ];
+  return said.isEmpty ? null : said.join(' ');
+}
+
 /// The check [from] is emptied into [onto]: every dish goes over (the guests who came sit after the ones
 /// already there, see [seatShift]), the guests add up, the allergies told at [from] are told at [onto] (a
 /// seat's on its new seat; the table's joins the other table's), and [from] is closed, empty, saying where

@@ -1055,8 +1055,9 @@ class _OrderScreenState extends State<OrderScreen> {
         existing: check?.discounts ?? const [],
         // offered by a hub that knows of it, on a check that pays its tax now
         taxExempt: (check?.exempts ?? false) && check?.exempt == null,
-        // offered once the owner set what points are worth: until then nothing here says points
-        points: points?.spend.on ?? false,
+        // offered once the owner set what points are worth, or listed a dish to be had for them: until
+        // then nothing here says points
+        points: points?.any ?? false,
         pointsPin: points?.spend.pin ?? true,
       ),
     );
@@ -1086,7 +1087,7 @@ class _OrderScreenState extends State<OrderScreen> {
       return;
     }
     final order = _order;
-    final points = await showDialog<int>(
+    final picked = await showDialog<Object>(
       context: context,
       builder: (_) => SpendPointsDialog(
         offer: offer!,
@@ -1094,7 +1095,27 @@ class _OrderScreenState extends State<OrderScreen> {
         guest: order == null ? '' : (order.isTab ? _customerName : order.customerName.trim()),
       ),
     );
-    if (points == null || !mounted) return;
+    if (picked == null || !mounted) return;
+    if (picked is RewardLine) {
+      // a dish for points (docs/points.md, "A free dish for points"): the screen says which reward and
+      // which dish, and the hub says the rest
+      String? approval;
+      if (offer.rewards.pin) {
+        approval = await _approve('Trading points for a dish');
+        if (approval == null) return;
+      }
+      await _append('discount', {
+        'discount_id': widget.outbox.newId(),
+        'reason': 'points',
+        'reward': picked.reward,
+        'line_id': picked.lineId,
+        'applied_by': ?_staffName,
+        'approval': ?approval,
+      });
+      return;
+    }
+    if (picked is! int) return;
+    final points = picked;
     String? approval;
     if (offer.spend.pin) {
       approval = await _approve('Spending points');
@@ -1926,10 +1947,19 @@ class _OrderScreenState extends State<OrderScreen> {
       newId: widget.outbox.newId,
       by: widget.session?.staff,
     );
+    // points traded for a dish stay behind when it moves: said, so nobody takes the dish for free
+    final traded = hasTrade(order, lines);
     for (final (orderId, batch) in ops) {
       await widget.outbox.addAll(orderId, batch);
     }
-    if (mounted) _say('$what moved to table ${table.label}');
+    if (mounted) {
+      _say(
+        traded
+            ? '$what moved to table ${table.label}. The points traded for a dish stayed behind: they are the '
+                  'guest\'s again.'
+            : '$what moved to table ${table.label}',
+      );
+    }
   }
 
   /// Voids the lot. The dishes the kitchen has take the operator's word, once for all of them; the ones it

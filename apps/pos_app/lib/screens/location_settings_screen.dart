@@ -1117,7 +1117,13 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     // a save that turned what the bill says on or off says that; any other says who earns
     final bill = saved.onBill != was.onBill;
     final ask = saved.askNumber != was.askNumber;
-    final words = bill && ask
+    String listed(PointsRules rules) => rules.rewards.map((one) => '${one.id}:${one.points}').join(',');
+    final dishes = listed(saved) != listed(was);
+    final words = dishes && !bill && !ask
+        ? (saved.rewards.isEmpty
+              ? 'Points saved: no dish can be had for points'
+              : 'Points saved: ${saved.rewardsWords}')
+        : bill && ask
         ? 'Points saved: the next bill printed goes by them'
         : bill
         ? (saved.onBill

@@ -55,6 +55,9 @@ it has several):
   other table's. The kitchen hears of them as of any allergy told on a check (see
   [allergies.md](allergies.md)).
 - **A comp or a discount on a dish** goes with the dish, with the name of the manager who approved it.
+- **Points traded for a dish** stay behind and are the guest's again: they were the points of the number
+  on that check (`points.md`, "A free dish for points"). The screen says so; trade again on the joined
+  check if that guest's number is on it.
 - **A discount on the whole check** stays behind: it was given on that check's own total. The question says
   so before you choose; put it on the joined check again if it should count.
 - The emptied check is closed with nothing on it and keeps a note of where its dishes went.
@@ -154,7 +157,9 @@ it left (`bar-tabs.md`).
   (`counts.py`) leave moved lines alone. A carried `add_line` is not priced again.
 - A discount goes along as `discount` with `from: {order_id, discount_id}`; the hub copies the reason, kind,
   value and approval from the source, once, and only onto the line that came from the discounted dish
-  (`_came_along` in `api/app.py`).
+  (`_came_along` in `api/app.py`). A discount of the reason `points` is not carried: the hub refuses it
+  with the code `stays`. The app sends none (a trade is not among `Order.discounts`) and says so
+  (`staysBehind` and `hasTrade` in `lib/moves.dart`).
 - Merging is those operations for every dish, then `set_field {guests}` and `allergy` on the taking check,
   and `set_field {merged_into}` and `close` on the emptied one. `merged_into` is an order field. When the
   hub takes that `set_field`, the parties seated on the emptied check are put on the check the log says

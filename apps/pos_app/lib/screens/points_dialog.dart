@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
+import '../menu.dart';
 import '../points.dart';
+import 'dish_finder.dart';
 
 /// The rules of the points, as a manager sets them for the location (docs/points.md): how many points a
 /// dollar earns, what earns, and how long points last. Saved on the hub. Nobody earns until a rate is set
@@ -14,6 +16,10 @@ import '../points.dart';
 /// Under them, for a hub that knows of spending: what points are worth when a guest spends them (the
 /// dollars 100 points take off a check; empty or 0 is off, as it is until somebody sets it), whether they
 /// take money off alcoholic drinks (off), and whether spending asks for a manager's PIN (on).
+///
+/// Then, for a hub that knows of dishes for points: the dishes a guest can trade points for, each with
+/// what one of it costs (none until somebody lists one; a dish is picked from the menu, and its size
+/// where it has several). The two switches of spending count for a trade too.
 ///
 /// And last, for a hub that can say points on the bill: whether the guest's bill says them (off until
 /// somebody turns it on).
@@ -32,6 +38,14 @@ class PointsDialog extends StatefulWidget {
   State<PointsDialog> createState() => _PointsDialogState();
 }
 
+/// One dish of the list as the dialog holds it: the dish, and the box its cost is typed in.
+class _RewardRow {
+  _RewardRow(this.reward) : cost = TextEditingController(text: reward.points > 0 ? '${reward.points}' : '');
+
+  final PointsReward reward;
+  final TextEditingController cost;
+}
+
 class _PointsDialogState extends State<PointsDialog> {
   late final _rate = TextEditingController(text: widget.rules.on ? widget.rules.earning.perDollar : '');
   late final _days = TextEditingController(text: '${widget.rules.days}');
@@ -45,6 +59,8 @@ class _PointsDialogState extends State<PointsDialog> {
   late bool _spendPin = widget.rules.spend.pin;
   late bool _onBill = widget.rules.onBill;
   late bool _askNumber = widget.rules.askNumber;
+  late final List<_RewardRow> _rewards = [for (final reward in widget.rules.rewards) _RewardRow(reward)];
+  String? _rewardMessage;
   String? _message;
   bool _busy = false;
 
@@ -53,7 +69,87 @@ class _PointsDialogState extends State<PointsDialog> {
     _rate.dispose();
     _days.dispose();
     _worth.dispose();
+    for (final row in _rewards) {
+      row.cost.dispose();
+    }
     super.dispose();
+  }
+
+  /// What a dish costs as typed: a whole number of points from 1; null for what is none.
+  int? _cost(_RewardRow row) {
+    final points = int.tryParse(row.cost.text.trim());
+    return points != null && points > 0 && points <= widget.rules.rewardPointsMost ? points : null;
+  }
+
+  bool get _rewardsBad => _rewards.any((row) => _cost(row) == null);
+
+  /// The list as it would be saved, where it is not the list the hub has: null leaves the hub's alone.
+  List<PointsReward>? get _rewardsChanged {
+    if (!widget.rules.trades || _rewardsBad) return null;
+    final now = [for (final row in _rewards) row.reward.costing(_cost(row)!)];
+    String said(PointsReward one) => '${one.item}|${one.variant}|${one.points}';
+    final same = now.map(said).join(',') == widget.rules.rewards.map(said).join(',');
+    return same ? null : now;
+  }
+
+  /// A dish is picked from the menu, and its size where it has several: any size, or one of them.
+  Future<void> _addReward() async {
+    setState(() => _rewardMessage = null);
+    final picked = await showDialog<MenuEntry>(
+      context: context,
+      builder: (_) => DishFinderDialog(api: widget.api, title: 'Which dish for points?'),
+    );
+    if (picked == null || !mounted) return;
+    var variant = picked.variants.length == 1 ? picked.variants.first.variantId : '';
+    var size = '';
+    if (picked.variants.length > 1) {
+      final chosen = await showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: Text(picked.name),
+          children: [
+            SimpleDialogOption(
+              key: const ValueKey('reward-size:any'),
+              onPressed: () => Navigator.of(context).pop(''),
+              child: const Text('Any size, for the same points'),
+            ),
+            for (final one in picked.variants)
+              SimpleDialogOption(
+                key: ValueKey('reward-size:${one.variantId}'),
+                onPressed: () => Navigator.of(context).pop(one.variantId),
+                child: Text('${one.name.isEmpty ? one.variantId : one.name} · \$${one.price}'),
+              ),
+          ],
+        ),
+      );
+      if (chosen == null || !mounted) return;
+      variant = chosen;
+      size = picked.variants.where((one) => one.variantId == chosen).firstOrNull?.name ?? '';
+    }
+    final there = _rewards.where((row) {
+      final had = row.reward;
+      return had.item == picked.item && (had.variant.isEmpty || variant.isEmpty || had.variant == variant);
+    }).firstOrNull;
+    if (there != null) {
+      setState(() => _rewardMessage = '${there.reward.words} is on the list already.');
+      return;
+    }
+    setState(() {
+      _message = null;
+      _rewards.add(
+        _RewardRow(PointsReward(item: picked.item, points: 0, variant: variant, name: picked.name, size: size)),
+      );
+    });
+  }
+
+  void _removeReward(_RewardRow row) {
+    setState(() {
+      _message = null;
+      _rewardMessage = null;
+      _rewards.remove(row);
+    });
+    // after the frame that takes its box off the screen
+    WidgetsBinding.instance.addPostFrameCallback((_) => row.cost.dispose());
   }
 
   /// The rate as typed: an empty box is 0, which is off.
@@ -81,7 +177,7 @@ class _PointsDialogState extends State<PointsDialog> {
 
   Future<void> _save() async {
     final rate = _typedRate, days = _typedDays, worth = _typedWorth;
-    if (rate == null || days == null || worth == null || _nothingEarns) return;
+    if (rate == null || days == null || worth == null || _nothingEarns || _rewardsBad) return;
     setState(() {
       _busy = true;
       _message = null;
@@ -105,6 +201,8 @@ class _PointsDialogState extends State<PointsDialog> {
           onBill: widget.rules.bills ? _onBill : null,
           // nor one older than asking for a number there
           askNumber: widget.rules.asks ? _askNumber : null,
+          // the dishes for points go as one list, and only where it is not the list the hub has
+          rewards: _rewardsChanged,
         ),
       );
       if (mounted) Navigator.of(context).pop(saved);
@@ -307,6 +405,124 @@ class _PointsDialogState extends State<PointsDialog> {
                   style: quiet,
                 ),
               ],
+              if (rules.trades) ...[
+                const SizedBox(height: 14),
+                Text(
+                  'A free dish for points',
+                  key: const ValueKey('points-rewards'),
+                  style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'A guest trades points for one of a dish you list here, such as 150 points for spring rolls. '
+                  'It goes on the check as a discount called Points on that dish: on the bill, in the check\'s '
+                  'history and in every report, and no sale is hidden. Nobody trades until you list a dish.',
+                  key: const ValueKey('points-rewards-says'),
+                  style: quiet,
+                ),
+                if (_rewards.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      'No dish is listed: nobody trades points for one.',
+                      key: const ValueKey('points-rewards-none'),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ),
+                for (final row in _rewards)
+                  Padding(
+                    key: ValueKey('points-reward:${row.reward.id}'),
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(row.reward.words, style: theme.textTheme.bodyMedium),
+                              if (row.reward.gone)
+                                Text('Not on the menu any more: nobody can trade for it', style: quiet)
+                              else if (row.reward.barred && !_spendAlcohol)
+                                Text('An alcoholic drink: not while points pay for none', style: quiet),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 92,
+                          child: TextField(
+                            key: ValueKey('points-reward-cost:${row.reward.id}'),
+                            controller: row.cost,
+                            // a dish just picked is waiting for its cost
+                            autofocus: row.cost.text.isEmpty,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(6),
+                            ],
+                            textAlign: TextAlign.end,
+                            decoration: InputDecoration(
+                              labelText: 'Points',
+                              isDense: true,
+                              border: const OutlineInputBorder(),
+                              enabledBorder: _cost(row) == null
+                                  ? OutlineInputBorder(borderSide: BorderSide(color: scheme.error))
+                                  : null,
+                            ),
+                            onChanged: (_) => setState(() => _message = null),
+                          ),
+                        ),
+                        IconButton(
+                          key: ValueKey('points-reward-remove:${row.reward.id}'),
+                          tooltip: 'Take ${row.reward.words} off the list',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.close),
+                          onPressed: () => _removeReward(row),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (_rewardsBad)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      'Say what each dish costs: a whole number of points, from 1 to '
+                      '${manyWords(rules.rewardPointsMost)}.',
+                      key: const ValueKey('points-reward-bad'),
+                      style: TextStyle(color: scheme.error),
+                    ),
+                  ),
+                if (_rewardMessage != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      _rewardMessage!,
+                      key: const ValueKey('points-reward-problem'),
+                      style: TextStyle(color: scheme.error),
+                    ),
+                  ),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('points-reward-add'),
+                    onPressed: _rewards.length >= rules.rewardsMost ? null : _addReward,
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Add a dish'),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  [
+                    if (_rewards.length >= rules.rewardsMost) 'A list has ${rules.rewardsMost} dishes at the most.',
+                    'One trade is one of the dish, with the choices it was rung with. The two switches above '
+                        'count here too: no alcoholic drink unless points pay for those, and a manager\'s PIN '
+                        'where spending asks for one. What a dish costs counts for the trades made from now.',
+                  ].join(' '),
+                  key: const ValueKey('points-rewards-how'),
+                  style: quiet,
+                ),
+              ],
               if (rules.bills) ...[
                 const SizedBox(height: 14),
                 Text(
@@ -353,7 +569,8 @@ class _PointsDialogState extends State<PointsDialog> {
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         FilledButton(
           key: const ValueKey('points-save'),
-          onPressed: _busy || _typedRate == null || _typedDays == null || _typedWorth == null || _nothingEarns
+          onPressed:
+              _busy || _typedRate == null || _typedDays == null || _typedWorth == null || _nothingEarns || _rewardsBad
               ? null
               : _save,
           child: const Text('Save'),

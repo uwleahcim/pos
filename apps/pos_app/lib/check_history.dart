@@ -491,7 +491,13 @@ StepWords wordsOf(HistoryStep step, {required String Function(int ms) time}) {
       // a guest's points spent (docs/points.md): how many, and what they took off then
       final points = said['points'] is num ? (said['points'] as num).toInt() : 0;
       if (points > 0) {
-        return (title: 'Spent ${pointsWords(points)}: ${dollars(value)} off the check', under: const []);
+        // on a dish, they were traded for it (docs/points.md, "A free dish for points")
+        return (
+          title: _text(said['dish']).isEmpty
+              ? 'Spent ${pointsWords(points)}: ${dollars(value)} off the check'
+              : 'Traded ${pointsWords(points)} for $on: ${dollars(value)} off',
+          under: const [],
+        );
       }
       final off = switch (said['kind']) {
         'comp' => 'Comped $on',
@@ -510,7 +516,12 @@ StepWords wordsOf(HistoryStep step, {required String Function(int ms) time}) {
       final on = _text(said['dish']).isEmpty ? 'the whole check' : _text(said['dish']);
       final points = said['points'] is num ? (said['points'] as num).toInt() : 0;
       if (points > 0) {
-        return (title: 'Took the points back off: ${pointsWords(points)} are the guest\'s again', under: const []);
+        return (
+          title: _text(said['dish']).isEmpty
+              ? 'Took the points back off: ${pointsWords(points)} are the guest\'s again'
+              : 'Took the points back off $on: ${pointsWords(points)} are the guest\'s again',
+          under: const [],
+        );
       }
       return (
         title: 'Took the discount back off $on',

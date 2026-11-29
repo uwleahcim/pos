@@ -154,6 +154,7 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops) {
     payments: payments,
     allergies: allergies..sort((a, b) => (a.seat ?? 0).compareTo(b.seat ?? 0)),
     discounts: order.discounts,
+    traded: order.traded,
     openedMs: order.openedMs,
     due: due,
     seated: order.seated,
