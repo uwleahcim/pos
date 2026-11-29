@@ -22,8 +22,17 @@ changed today moves no points already earned. How long points last is one figure
 A check earns once it is closed: an open one is still being rung, and says so. Points are whole: what a
 check earns is rounded down.
 
-Nothing here takes anything off a check, a bill or a sale: points are a count beside the guest list.
-Spending them is not part of this.
+Spending (`Spend`, the `spend` of the same setting; `pos.orders.spend` puts it on a check): where the owner
+set what points are worth (`worth`, the dollars 100 points take off; 0, as it is until somebody sets it, is
+off: nobody spends), the points of the guest whose number is on a check take money off it as a discount,
+which every report shows as one. Nothing comes off alcoholic drinks unless the owner said so (`alcohol`),
+and a manager's PIN is asked for unless the owner said otherwise (`pin`).
+
+Nothing is kept for spending either. A guest's count is read off their checks each time (`tally`): what
+their closed checks earned, less what the discounts on their checks spent, the oldest points first, so the
+ones that run out soonest go first. Points spent follow what the discount takes off now: a check that was
+voided, a discount that was taken off or a dish that left the check give the points back by themselves. A
+count never goes below nothing.
 """
 
 from __future__ import annotations
@@ -31,12 +40,16 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import ROUND_FLOOR, Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation
 from typing import Any
 
-from .day import ZERO
+ZERO = Decimal(0)
 
 PER_DOLLAR_MOST = Decimal(100)
+WORTH_MOST = Decimal(100)
+"""The most 100 points can be worth, in dollars: a dollar a point."""
+CENT = Decimal("0.01")
+HUNDRED = Decimal(100)
 DAYS_LEAST = 30
 DAYS_MOST = 365
 """How long points last at most: the days the guest list reads (`pos.orders.guests.LOOK_BACK_DAYS`)."""
@@ -146,11 +159,81 @@ def _rule(held: Any) -> Rule | None:
 
 
 @dataclass(frozen=True)
+class Spend:
+    """What points are worth when they are spent, and how. Not kept in versions: a discount that spends
+    points carries the worth it was given at (`pos.orders.spend`), so a change moves no check already rung."""
+
+    worth: Decimal = ZERO  # the dollars 100 points take off a check; 0 is off
+    alcohol: bool = False  # whether points take money off alcoholic drinks too
+    pin: bool = True  # whether spending asks for a manager's PIN
+    by: str = ""
+    since: date | None = None  # the day it was last saved
+
+    @property
+    def on(self) -> bool:
+        return self.worth > ZERO
+
+    def about(self) -> dict[str, Any]:
+        return {"on": self.on, "worth": rate_text(self.worth), "alcohol": self.alcohol, "pin": self.pin}
+
+    def stored(self) -> dict[str, Any]:
+        return {
+            "worth": rate_text(self.worth),
+            "alcohol": self.alcohol,
+            "pin": self.pin,
+            "by": self.by,
+            "since": self.since.isoformat() if self.since is not None else None,
+        }
+
+    def amount_of(self, points: int) -> Decimal:
+        """What so many points take off, in dollars: rounded down to the cent."""
+        return money_of(points, self.worth)
+
+    def points_for(self, amount: Decimal) -> int:
+        """The fewest points that take `amount` off."""
+        return points_for(amount, self.worth)
+
+
+def money_of(points: int, worth: Decimal) -> Decimal:
+    """What `points` take off where 100 of them are worth `worth` dollars, rounded down to the cent."""
+    if points <= 0 or worth <= ZERO:
+        return ZERO
+    return (Decimal(points) * worth / HUNDRED).quantize(CENT, rounding=ROUND_FLOOR)
+
+
+def points_for(amount: Decimal, worth: Decimal) -> int:
+    """The fewest points that take `amount` off where 100 of them are worth `worth` dollars."""
+    if amount <= ZERO or worth <= ZERO:
+        return 0
+    return int((amount * HUNDRED / worth).to_integral_value(rounding=ROUND_CEILING))
+
+
+def _spend(held: Any) -> Spend:
+    """The stored `spend`, read with care: anything in it that cannot be read is as if it was never set."""
+    if not isinstance(held, Mapping):
+        return Spend()
+    worth = _rate(held.get("worth", "0"))
+    try:
+        since = date.fromisoformat(str(held.get("since") or ""))
+    except ValueError:
+        since = None
+    return Spend(
+        worth=worth if worth is not None and worth <= WORTH_MOST else ZERO,
+        alcohol=held.get("alcohol") is True,
+        pin=held.get("pin") is not False,
+        by=" ".join(str(held.get("by") or "").split())[:120],
+        since=since,
+    )
+
+
+@dataclass(frozen=True)
 class Points:
-    """The rules as they stand: every version, the oldest first, and how long points last."""
+    """The rules as they stand: every version, the oldest first, how long points last, and what they are
+    worth when spent."""
 
     rules: tuple[Rule, ...] = ()
     days: int = DAYS_MOST
+    spend: Spend = Spend()
 
     @classmethod
     def of(cls, setting: Mapping[str, Any] | None) -> Points:
@@ -163,10 +246,13 @@ class Points:
         days = (setting or {}).get("days")
         if isinstance(days, bool) or not isinstance(days, int) or not DAYS_LEAST <= days <= DAYS_MOST:
             days = DAYS_MOST
-        return cls(tuple(rules), days)
+        return cls(tuple(rules), days, _spend((setting or {}).get("spend")))
 
     def stored(self) -> dict[str, Any]:
-        return {"rules": [rule.stored() for rule in self.rules], "days": self.days}
+        stored: dict[str, Any] = {"rules": [rule.stored() for rule in self.rules], "days": self.days}
+        if self.spend.since is not None:  # as it always was until somebody sets what points are worth
+            stored["spend"] = self.spend.stored()
+        return stored
 
     def on(self, day: date) -> Rule | None:
         """The rules in force on a day: the newest version that began by then. None before the first."""
@@ -193,6 +279,14 @@ class Points:
     def earned(self, visit: Any, today: date) -> tuple[int, str]:
         """What this visit (`pos.orders.guests.Visit`) earns its guest as of `today`, and why nothing when
         it is nothing (one of the words at the head of this file; empty when it earns)."""
+        points, why = self.made(visit)
+        if points and not self.counts(visit.day, today):
+            return 0, GONE
+        return points, why
+
+    def made(self, visit: Any) -> tuple[int, str]:
+        """What this visit earned its guest on its day, whether or not those points still count, and why
+        nothing when it is nothing."""
         rule = self.on(visit.day)
         if rule is None or not rule.on:
             return 0, OFF
@@ -208,16 +302,15 @@ class Points:
         points = int((max(base, ZERO) * rule.per_dollar).to_integral_value(rounding=ROUND_FLOOR))
         if points <= 0:
             return 0, NOTHING
-        if not self.counts(visit.day, today):
-            return 0, GONE
         return points, ""
 
     def about(self, today: date) -> dict[str, Any]:
         """The rules in force today, for whoever reads a guest's points: whether anybody earns (`on`),
-        whether there can be points at all (`ever`), what earns, and how long points last."""
+        whether there can be points at all (`ever`), what earns, how long points last, and what they are
+        worth when spent (`spend`: `on`, `worth`, `alcohol`, `pin`)."""
         rule = self.on(today)
         now = rule if rule is not None else Rule(today)
-        return {"on": now.on, "ever": self.ever, **now.earning(), "days": self.days}
+        return {"on": now.on, "ever": self.ever, **now.earning(), "days": self.days, "spend": self.spend.about()}
 
     def setting(self, today: date) -> dict[str, Any]:
         """The setting as Location › Points reads it: the rules in force today, since when (`from`) and who
@@ -241,12 +334,19 @@ class Points:
             "per_dollar_most": rate_text(PER_DOLLAR_MOST),
             "days_least": DAYS_LEAST,
             "days_most": DAYS_MOST,
+            # who last set what points are worth and when, and what a save of it is held to
+            "spend_by": self.spend.by,
+            "spend_since": self.spend.since.isoformat() if self.spend.since is not None else None,
+            "worth_most": rate_text(WORTH_MOST),
         }
 
     def saved(self, data: Mapping[str, Any], *, today: date, by: str = "") -> Points:
         """The rules after a manager saved `data` today: `per_dollar`, what earns and `days`, each left out
         staying as it is. What earns counts from today: a version of its own, in place of one saved earlier
-        today, and none at all when nothing about earning changed. Raises ValueError on a bad value."""
+        today, and none at all when nothing about earning changed. `worth`, `spend_alcohol` and `spend_pin`
+        are what points are worth when spent and how (`Spend`), each left out staying as it is too; they
+        count from now, for the points spent from now. Raises ValueError on a bad value."""
+        spend = self._spend_saved(data, today=today, by=by)
         now = self.on(today)
         was = now if now is not None else Rule(today)
         rate = was.per_dollar
@@ -279,7 +379,30 @@ class Points:
                 rules.append(wanted)
         elif not wanted.same_as(before):
             rules.append(wanted)
-        return Points(_pruned(rules, today), days)
+        return Points(_pruned(rules, today), days, spend)
+
+    def _spend_saved(self, data: Mapping[str, Any], *, today: date, by: str) -> Spend:
+        """What points are worth after this save: as it was where nothing about it was said or changed."""
+        was = self.spend
+        worth = was.worth
+        if data.get("worth") is not None:
+            read = _rate(data["worth"])
+            if read is None or read > WORTH_MOST:
+                raise ValueError(
+                    f"what 100 points are worth is an amount from 0 to {rate_text(WORTH_MOST)} dollars; 0 is off"
+                )
+            worth = read
+        switches: dict[str, bool] = {}
+        for name, said in (("alcohol", "spend_alcohol"), ("pin", "spend_pin")):
+            value = data.get(said)
+            if value is None:
+                value = getattr(was, name)
+            if not isinstance(value, bool):
+                raise ValueError(f"{said} is true or false")
+            switches[name] = value
+        if (worth, switches["alcohol"], switches["pin"]) == (was.worth, was.alcohol, was.pin):
+            return was
+        return Spend(worth=worth, by=" ".join(by.split())[:120], since=today, **switches)
 
 
 def _pruned(rules: Sequence[Rule], today: date) -> tuple[Rule, ...]:
@@ -295,11 +418,13 @@ def _pruned(rules: Sequence[Rule], today: date) -> tuple[Rule, ...]:
 
 @dataclass
 class Tally:
-    """A guest's points as they stand: how many, and of those the ones that stop counting first."""
+    """A guest's points as they stand: how many, of those the ones that stop counting first, and how many
+    they spent of the ones they earned."""
 
     points: int = 0
     next_day: date | None = None  # the last day the oldest of them count
     next_points: int = 0
+    spent: int = 0
 
     def add(self, points: int, until: date) -> None:
         if points <= 0:
@@ -316,12 +441,46 @@ class Tally:
         return {"points": self.next_points, "until": self.next_day.isoformat()}
 
 
+def spent_on(visit: Any) -> int:
+    """The points this guest spent on this visit: what the discount that spends points takes off its check
+    now, in points (`pos.orders.guests.Visit.spent`), where it is the points of this guest's number."""
+    spent = getattr(visit, "spent", 0)
+    return spent if spent > 0 and getattr(visit, "spender", "") == visit.phone else 0
+
+
 def tally(visits: Iterable[Any], rules: Points, today: date) -> Tally:
-    """What these visits of one guest come to in points as of `today`."""
-    out = Tally()
+    """What these visits of one guest come to in points as of `today`: what each earned on its day, less
+    what the guest spent, the oldest points that still counted on the day of the spending first. Points
+    spent that no points of that day cover (a check that earned them was voided since) are let go: a count
+    is never below nothing. A visit whose day is still to come (an order for next week) earns nothing yet;
+    points spent on it are spent."""
+    lots: list[list[Any]] = []  # each check's points: its day, the last day they count, how many are left
+    spends: list[tuple[date, int]] = []
     for visit in visits:
-        points, _ = rules.earned(visit, today)
-        out.add(points, rules.good_until(visit.day))
+        if visit.day <= today:
+            points, _ = rules.made(visit)
+            if points > 0:
+                lots.append([visit.day, rules.good_until(visit.day), points])
+        spent = spent_on(visit)
+        if spent:
+            spends.append((getattr(visit, "spent_day", None) or visit.day, spent))
+    lots.sort(key=lambda lot: lot[0])
+    out = Tally()
+    for day, points in sorted(spends):
+        for lot in lots:
+            if lot[0] > day:
+                break
+            if lot[1] < day or not lot[2]:
+                continue
+            took = min(lot[2], points)
+            lot[2] -= took
+            points -= took
+            out.spent += took
+            if not points:
+                break
+    for _, until, left in lots:
+        if until >= today:
+            out.add(left, until)
     return out
 
 
@@ -338,9 +497,14 @@ __all__ = [
     "OTHER",
     "PER_DOLLAR_MOST",
     "WAITS",
+    "WORTH_MOST",
     "Points",
     "Rule",
+    "Spend",
     "Tally",
+    "money_of",
+    "points_for",
     "rate_text",
+    "spent_on",
     "tally",
 ]

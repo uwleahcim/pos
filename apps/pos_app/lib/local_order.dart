@@ -219,6 +219,9 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
     var amount = switch (d.kind) {
       'comp' => base,
       'percent' => _percentOf(base, d.value),
+      // a guest's points: what the hub last said they take off (it leaves the alcoholic drinks out, and
+      // what the points cost is its to say), until it says again
+      _ when d.spendsPoints => cents(d.amount),
       _ => cents(d.value),
     };
     amount = amount.clamp(0, base);

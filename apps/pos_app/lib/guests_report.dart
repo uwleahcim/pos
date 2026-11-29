@@ -68,6 +68,7 @@ class Guest {
     this.isNew = false,
     this.favourites = const [],
     this.points = 0,
+    this.pointsSpent = 0,
   });
 
   factory Guest.fromJson(Map<String, dynamic> json) => Guest(
@@ -89,6 +90,7 @@ class Guest {
     isNew: json['new'] == true,
     favourites: [for (final row in _rows(json['favourites'])) GuestDish.fromJson(row)],
     points: _i(json['points']),
+    pointsSpent: _i(json['points_spent']),
   );
 
   /// The number's digits: what tells one guest from another.
@@ -144,6 +146,10 @@ class Guest {
   /// points.
   final int points;
 
+  /// Of the points they earned in the year, how many they spent on checks since (docs/points.md,
+  /// "Spending points"). They are off [points] already. 0 from a hub older than spending.
+  final int pointsSpent;
+
   num get money => double.tryParse(spent) ?? 0;
 
   /// "paid 3 of 5": said only of a guest who was at a table somebody else paid, or nobody was said to.
@@ -185,6 +191,7 @@ class Guest {
     isNew: isNew,
     favourites: favourites,
     points: points,
+    pointsSpent: pointsSpent,
   );
 }
 
@@ -279,6 +286,7 @@ class GuestTotals {
     this.lapsed = 0,
     this.fresh = 0,
     this.points = 0,
+    this.pointsSpent = 0,
   });
 
   factory GuestTotals.fromJson(Map<String, dynamic> json) => GuestTotals(
@@ -290,6 +298,7 @@ class GuestTotals {
     lapsed: _i(json['lapsed']),
     fresh: _i(json['new']),
     points: _i(json['points']),
+    pointsSpent: _i(json['points_spent']),
   );
 
   final int guests;
@@ -304,6 +313,9 @@ class GuestTotals {
 
   /// The points all the guests have between them.
   final int points;
+
+  /// And the points they spent on checks between them.
+  final int pointsSpent;
 }
 
 class GuestsReport {
@@ -497,6 +509,7 @@ class GuestVisit {
     this.table = '',
     this.points = 0,
     this.pointsWhy = '',
+    this.pointsSpent = 0,
   });
 
   factory GuestVisit.fromJson(Map<String, dynamic> json) => GuestVisit(
@@ -513,6 +526,7 @@ class GuestVisit {
     table: _s(json['table']),
     points: _i(json['points']),
     pointsWhy: _s(json['points_why']),
+    pointsSpent: _i(json['points_spent']),
   );
 
   final String orderId;
@@ -546,8 +560,14 @@ class GuestVisit {
   final int points;
   final String pointsWhy;
 
+  /// The points the guest spent on this visit's check, as it stands (docs/points.md, "Spending points").
+  final int pointsSpent;
+
   /// What the visit says of points: "13 points", or why it has none; null where there is nothing to add.
   String? get pointsSaid => points > 0 ? pointsWords(points) : whyNoPoints(pointsWhy);
+
+  /// "spent 50 points", where the guest spent points on it; null where they spent none.
+  String? get spentSaid => pointsSpent > 0 ? 'spent ${pointsWords(pointsSpent)}' : null;
 
   /// Whether the check had other guests too, so that who paid it can be said (and said otherwise).
   bool get shared => guests > 1;

@@ -11,7 +11,9 @@ import 'pin_prompt.dart';
 /// what each reason allows and whether a manager must put in a PIN first; the sheet shows those limits and
 /// hands back an [Adjustment] for the screen to send, after the PIN when one is needed. Service charges
 /// staff may put on themselves are offered at the bottom, and under them marking the whole check exempt
-/// from sales tax ([taxExempt]; the screen asks for whom, then for the manager's PIN).
+/// from sales tax ([taxExempt]; the screen asks for whom, then for the manager's PIN). Where the owner set
+/// what points are worth, "Spend points" is offered under the reasons ([points]; the screen asks how many,
+/// docs/points.md): points are no reason of the list, and the hub alone says what they take off.
 class DiscountSheet extends StatefulWidget {
   const DiscountSheet({
     super.key,
@@ -19,10 +21,15 @@ class DiscountSheet extends StatefulWidget {
     required this.lines,
     this.existing = const [],
     this.taxExempt = false,
+    this.points = false,
+    this.pointsPin = true,
   });
 
   /// What "Tax exempt" hands back: the screen asks who the check is for and for the manager's PIN.
   static const exemptOp = 'tax_exempt';
+
+  /// What "Spend points" hands back: the screen asks how many of the guest's points.
+  static const pointsOp = 'spend_points';
 
   final PricingRules rules;
   final List<CheckLine> lines;
@@ -30,6 +37,11 @@ class DiscountSheet extends StatefulWidget {
 
   /// Whether to offer "Tax exempt": the hub knows of it and the check pays its tax now.
   final bool taxExempt;
+
+  /// Whether to offer "Spend points": the owner set what points are worth. [pointsPin] says a manager's
+  /// PIN is asked for, so the chip carries the lock the reasons that need one carry.
+  final bool points;
+  final bool pointsPin;
 
   @override
   State<DiscountSheet> createState() => _DiscountSheetState();
@@ -230,6 +242,24 @@ class _DiscountSheetState extends State<DiscountSheet> {
                       style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                   ),
+              ],
+              if (widget.points) ...[
+                const SizedBox(height: 18),
+                Text("The guest's points", style: theme.textTheme.labelLarge),
+                const SizedBox(height: 6),
+                ActionChip(
+                  key: const ValueKey('spend-points-chip'),
+                  avatar: Icon(widget.pointsPin ? Icons.lock_outline : Icons.stars_outlined, size: 16),
+                  label: const Text('Spend points'),
+                  onPressed: () => Navigator.of(context).pop(
+                    Adjustment(
+                      op: DiscountSheet.pointsOp,
+                      data: const {},
+                      needsManager: widget.pointsPin,
+                      label: 'Spending points',
+                    ),
+                  ),
+                ),
               ],
               if (widget.rules.manualCharges.isNotEmpty) ...[
                 const SizedBox(height: 18),

@@ -624,6 +624,140 @@ class Hub {
     'since': '2026-11-01',
   };
 
+  /// The same, with points that can be spent: 100 of them take $10.00 off, nothing off alcoholic drinks, a
+  /// manager's PIN to spend, set by Mike on the tenth. A hub that says no `spend` is one from before spending.
+  static Map<String, dynamic> get pointsSpent => {
+    ...pointsOn,
+    'spend': {'on': true, 'worth': '10', 'alcohol': false, 'pin': true},
+    'spend_by': 'Mike',
+    'spend_since': '2026-11-10',
+    'worth_most': '100',
+  };
+
+  /// The same on a hub that can spend points where nobody set what they are worth yet.
+  static Map<String, dynamic> get pointsUnspent => {
+    ...pointsOn,
+    'spend': {'on': false, 'worth': '0', 'alcohol': false, 'pin': true},
+    'spend_by': '',
+    'spend_since': null,
+    'worth_most': '100',
+  };
+
+  /// What a hub answers about spending points on a check (`GET /orders/{id}/points`): by default Linda's 240
+  /// points, 100 of them worth $10.00, on a check that takes up to 175 of them ($17.45), with a manager's PIN.
+  static Map<String, dynamic> spendable({
+    bool on = true,
+    String worth = '10',
+    bool alcohol = false,
+    bool pin = true,
+    bool guest = true,
+    int? points = 240,
+    int most = 175,
+    String amount = '17.45',
+    String why = '',
+    Map<String, dynamic>? spent,
+  }) => {
+    'on': on,
+    'worth': worth,
+    'alcohol': alcohol,
+    'pin': pin,
+    'guest': guest,
+    'points': points,
+    'most': {'points': most, 'amount': amount},
+    'spent': spent,
+    'why': why,
+  };
+
+  /// What it says of spending points on a check (docs/points.md, "Spending points"); null is a hub from
+  /// before spending (404). [spendAsks] are the checks asked about. A `discount` that spends points is
+  /// judged as the real hub judges it, in small: [refuseSpend] refuses the next whatever it carries (a code
+  /// and the hub's words), and one without a manager's approval is refused where the offer asks for a PIN.
+  /// Otherwise the points go on the [check] it serves as a row called Points (what they take off at the
+  /// offer's worth, never more than the most the offer says), the offer says they are spent, and the guest
+  /// at the check's number in [customers] has that many fewer. Taking the row off undoes all three.
+  Map<String, dynamic>? spendOffer;
+  final spendAsks = <String>[];
+  (String, String)? refuseSpend;
+  (Map<String, dynamic>? check, Map<String, dynamic> offer)? _beforeSpend;
+
+  List<Map<String, dynamic>> _spend(String orderId, List<Map<String, dynamic>> ops) {
+    final refused = <Map<String, dynamic>>[];
+    final order = orders.where((o) => o['order_id'] == orderId).firstOrNull;
+    final known = customers[phoneDigits((order?['fields'] as Map?)?['phone']?.toString())];
+    for (final op in ops) {
+      final offer = spendOffer;
+      if (offer == null) return refused;
+      final data = (op['data'] as Map).cast<String, dynamic>();
+      final spent = offer['spent'] as Map?;
+      if (op['kind'] == 'remove_discount') {
+        final before = _beforeSpend;
+        if (spent == null || before == null || spent['discount_id'] != data['discount_id']) continue;
+        check = before.$1;
+        spendOffer = before.$2;
+        _beforeSpend = null;
+        if (known?['points'] is int) known!['points'] = (known['points'] as int) + (spent['points'] as int);
+        continue;
+      }
+      if (op['kind'] != 'discount' || data['reason'] != 'points') continue;
+      final problem =
+          refuseSpend ??
+          (offer['pin'] == true && data['approval'] != 'tok-$orderId'
+              ? ('needs_approval', "Spending points needs a manager's PIN.")
+              : null);
+      if (problem != null) {
+        refused.add({
+          'op_id': op['op_id'],
+          'error': 'invalid_adjustment',
+          'problems': [
+            {'code': problem.$1, 'message': problem.$2},
+          ],
+        });
+        continue;
+      }
+      // what they take off, in cents: the worth of that many, held to the most this check takes
+      final most = offer['most'] as Map;
+      final worth = (double.parse('${offer['worth']}') * 100).round(); // cents a hundred points take off
+      final cents = min((data['points'] as int) * worth ~/ 100, (double.parse('${most['amount']}') * 100).round());
+      final points = (cents * 100 / worth).ceil();
+      final amount = (cents / 100).toStringAsFixed(2);
+      final now = check ?? {'lines': [], 'subtotal': '0.00', 'tax_rate_pct': '7.00', 'tax': '0.00', 'total': '0.00'};
+      final off = (double.parse('${now['discount_total'] ?? 0}') * 100).round() + cents;
+      final taxed = (double.parse('${now['subtotal']}') * 100).round() - off;
+      final tax = (taxed * double.parse('${now['tax_rate_pct']}') / 100).round();
+      _beforeSpend = (check, offer);
+      check = {
+        ...now,
+        'discounts': [
+          ...?(now['discounts'] as List?),
+          {
+            'discount_id': data['discount_id'],
+            'reason': 'points',
+            'name': 'Points',
+            'kind': 'amount',
+            'value': amount,
+            'line_id': null,
+            'amount': amount,
+            'points': points,
+            'applied_by': data['applied_by'],
+            if (data['approval'] != null) 'approved_by': {'staff_id': 's3', 'name': 'Mike'},
+          },
+        ],
+        'discount_total': (off / 100).toStringAsFixed(2),
+        'tax': (tax / 100).toStringAsFixed(2),
+        'total': ((taxed + tax) / 100).toStringAsFixed(2),
+      };
+      spendOffer = {
+        ...offer,
+        'points': offer['points'] is int ? (offer['points'] as int) - points : offer['points'],
+        'most': {'points': 0, 'amount': '0.00'},
+        'spent': {'discount_id': data['discount_id'], 'points': points, 'amount': amount},
+        'why': 'spent',
+      };
+      if (known?['points'] is int) known!['points'] = (known['points'] as int) - points;
+    }
+    return refused;
+  }
+
   Future<http.Response> _points(http.Request request) async {
     final had = points;
     if (had == null) return json({'detail': 'Not Found'}, 404);
@@ -647,6 +781,17 @@ class Hub {
         if (body.containsKey(name)) name: body[name],
       'on': on,
       'ever': was || on,
+      // what points are worth when spent, on a hub that knows of spending: kept as sent, by whoever saved
+      if (had['spend'] case final Map spent when ['worth', 'spend_alcohol', 'spend_pin'].any(body.containsKey)) ...{
+        'spend': {
+          'worth': '${body['worth'] ?? spent['worth']}',
+          'alcohol': body['spend_alcohol'] ?? spent['alcohol'],
+          'pin': body['spend_pin'] ?? spent['pin'],
+          'on': (double.tryParse('${body['worth'] ?? spent['worth']}') ?? 0) > 0,
+        },
+        'spend_by': pointsKeeper,
+        'spend_since': pointsToday,
+      },
       if (changed && (was || on)) ...{
         'from': pointsToday,
         'by': pointsKeeper,
@@ -3615,6 +3760,7 @@ class Hub {
   static final _tableTags = RegExp(r'^/orders/([^/]+)/tags$');
   static final _seatedOn = RegExp(r'^/orders/([^/]+)/seated$');
   static final _payerOf = RegExp(r'^/orders/([^/]+)/payer$');
+  static final _spendOn = RegExp(r'^/orders/([^/]+)/points$');
 
   /// Who sits on the check [id], as the hub answers it.
   Map<String, dynamic> _whoSits(String id) {
@@ -4652,6 +4798,12 @@ class Hub {
       tagAsks.add(digits);
       return json({'phone': digits, 'tags': ringTags![digits] ?? const <String>[]});
     }
+    final spendOn = _spendOn.firstMatch(path);
+    if (spendOn != null) {
+      if (spendOffer == null) return json({'detail': 'Not Found'}, 404);
+      spendAsks.add(spendOn.group(1)!);
+      return json({'order_id': spendOn.group(1), ...spendOffer!});
+    }
     final whoSits = _seatedOn.firstMatch(path);
     if (whoSits != null) {
       if (!seatedCall || (bookings == null && parties == null)) return json({'detail': 'Not Found'}, 404);
@@ -4827,6 +4979,7 @@ class Hub {
       _moveOnFloor(id, ops);
       final refused = [
         ..._exempt(id, ops),
+        ..._spend(id, ops),
         if (refuseMarks != null)
           for (final op in ops)
             if (op['kind'] == 'done')

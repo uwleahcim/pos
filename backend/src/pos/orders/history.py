@@ -73,7 +73,7 @@ from ..sync.oplog import LINE_FIELDS, Line, Op, OrderState, apply, is_delivery
 from .adjustments import PricingRules
 from .bag import FIELD as BAG
 from .bag import bag_of
-from .check import shown_modifiers
+from .check import POINTS, POINTS_NAME, shown_modifiers
 from .delivery_fee import FIELD as FEE
 from .delivery_fee import fee_of
 from .exempt import FIELD as EXEMPT
@@ -383,6 +383,8 @@ def history(
                     dish=dish_name(on) if on is not None else None,
                     note=made.note,
                     carried=made.carried_from is not None,
+                    # one that spends a guest's points: how many it was given (pos.orders.spend)
+                    **({"points": made.points} if made.points else {}),
                 )
 
         elif kind == "remove_discount":
@@ -392,6 +394,7 @@ def history(
                     "discount_removed",
                     name=_discount_name(rules, discount.reason),
                     dish=dish_name(on) if on is not None else None,
+                    **({"points": discount.points} if discount.points else {}),
                 )
 
         elif kind == "charge":
@@ -436,6 +439,8 @@ def history(
 
 
 def _discount_name(rules: PricingRules | None, reason: str) -> str:
+    if reason == POINTS:
+        return POINTS_NAME  # a guest's points: no reason of the location's list (pos.orders.spend)
     if rules is not None and reason in rules.discounts:
         return rules.discounts[reason].name
     return reason

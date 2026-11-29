@@ -631,7 +631,7 @@ void everything(Hub hub) {
     ..liveDrive = Hub.liveOn
     ..driveLookups = Hub.driveLookupsUsual
     ..addressList = Hub.addressListOff
-    ..points = Hub.pointsOn
+    ..points = Hub.pointsSpent
     ..bag = Hub.standardBag
     ..kitchenNotes = Hub.standardKitchenNotes
     ..voids = {

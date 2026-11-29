@@ -17,6 +17,8 @@ A check of several guests that nobody was said to have paid waits here, and a ma
 afterwards ([Who paid, said afterwards](#who-paid-said-afterwards)).
 Since 25 November 2026, where the owner set a rate, the list says each guest's **points** too: what the
 guest who pays a check earns on it (`points.md`). Until a rate is set the list says nothing about points.
+Since 29 November 2026, where the owner set what points are worth, it says what the guests **spent** of
+them too (`points.md`, "Spending points").
 It grows out of the customers the to-go form already remembers by their number (`customers.md`): nothing
 is typed in for the list itself.
 
@@ -248,6 +250,8 @@ That makes the check this guest's visit, and where a rate is set they earn point
   this list or on the to-go form, unless no other order of theirs has one.
 - **While the check is open.** A closed check says its guest and has no button: reopen it to type the
   number or change it. The points follow at once either way, as they are read off the checks.
+- **A check that spends the guest's points keeps their number.** Changing it or taking it off is refused,
+  in words, until the Points row is taken off the check (`points.md`, "Spending points").
 - **Anybody who has the check open** can type it, as anybody can ring a dish in. The check's history
   says who typed it and when, and who changed it or took it off.
 - **It goes on the check itself**, the way a to-go order carries its number. So it is kept with no hub
@@ -255,6 +259,7 @@ That makes the check this guest's visit, and where a rate is set they earn point
   are put together.
 - **What it does not do.**
   - It moves no money: no sale, no bill and no report changes. Only this list and the points count it.
+    (Spending that guest's points is a step of its own, with its own row on the check.)
   - It prints nowhere: the bill of a table says the table, and the kitchen ticket too.
   - **No text is ever sent to it.** Texts go to to-go orders. A table's check and a bar tab send none,
     whatever is on them.
@@ -581,7 +586,7 @@ place, a number that **carries a tag** is listed even with no order in the 12 mo
   reopening it; typing it from the floor map or the list of checks; a tab's guest under a name of
   their own.
 - For the guests of a check: sharing a check's money out between its guests; who at the table ate what;
-  spending a guest's points (earning and showing them is `points.md`); counting
+  spending a seated party's points without typing their number on the check (`points.md`); counting
   a party that was seated before the hub was updated, other than today's and yesterday's; a party's visit
   in what the to-go form says of a caller ("12 orders since Mar 2025" still counts the orders that carry
   the number).

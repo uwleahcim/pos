@@ -1567,6 +1567,19 @@ class PosApi {
     ),
   );
 
+  /// What the hub says can be spent of a guest's points on this check (docs/points.md, "Spending points";
+  /// `GET /orders/{id}/points`): whether spending is on, the points of the guest whose number is on the
+  /// check, the most that fits the check now, and why nothing can be spent where nothing can. Null from a
+  /// hub older than spending, or one that does not know the check yet.
+  Future<SpendOffer?> spendable(String orderId) async {
+    try {
+      return SpendOffer.fromJson(await _get('/orders/$orderId/points'));
+    } on ApiException catch (err) {
+      if (err.status == 404 || err.status == 405) return null;
+      rethrow;
+    }
+  }
+
   /// The one-tap notes as this terminal last read them, for a dish's sheet opened before the hub answers
   /// again: the buttons are there at once.
   List<String> kitchenNotesKnown = const [];

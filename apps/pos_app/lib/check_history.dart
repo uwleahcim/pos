@@ -1,6 +1,7 @@
 import 'day_report.dart' show dollars, kindLabel;
 import 'delivery_fee.dart';
 import 'online_orders.dart' show paidAs, paidOnlineNote;
+import 'points.dart' show pointsWords;
 import 'takeout.dart' show EventDetails, channelLabel, handoverLabel, stageLabel;
 import 'voids.dart' show checkName;
 
@@ -452,6 +453,11 @@ StepWords wordsOf(HistoryStep step, {required String Function(int ms) time}) {
     case 'discount':
       final on = _text(said['dish']).isEmpty ? 'the whole check' : _text(said['dish']);
       final value = _text(said['value']);
+      // a guest's points spent (docs/points.md): how many, and what they took off then
+      final points = said['points'] is num ? (said['points'] as num).toInt() : 0;
+      if (points > 0) {
+        return (title: 'Spent ${pointsWords(points)}: ${dollars(value)} off the check', under: const []);
+      }
       final off = switch (said['kind']) {
         'comp' => 'Comped $on',
         'percent' => '$value% off $on',
@@ -467,6 +473,10 @@ StepWords wordsOf(HistoryStep step, {required String Function(int ms) time}) {
       );
     case 'discount_removed':
       final on = _text(said['dish']).isEmpty ? 'the whole check' : _text(said['dish']);
+      final points = said['points'] is num ? (said['points'] as num).toInt() : 0;
+      if (points > 0) {
+        return (title: 'Took the points back off: ${pointsWords(points)} are the guest\'s again', under: const []);
+      }
       return (
         title: 'Took the discount back off $on',
         under: [if (_text(said['name']).isNotEmpty) _text(said['name'])],
