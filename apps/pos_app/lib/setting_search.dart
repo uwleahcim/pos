@@ -119,8 +119,8 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   const SettingEntry(
     'guests-report',
     'Guests',
-    about: 'Phone customers: visits, what they spent, favourites',
-    also: 'report customers regulars guest list tags',
+    about: 'Phone customers: visits, what they spent, favourites; a manager gives or takes points by hand',
+    also: 'report customers regulars guest list tags give take points by hand adjust complaint',
   ),
   const SettingEntry(
     'waste-report',

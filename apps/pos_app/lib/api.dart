@@ -2715,6 +2715,43 @@ class PosApi {
     await _get('/reports/guests/${phoneDigits(phone)}', headers: _bearer(token), timeout: const Duration(seconds: 30)),
   );
 
+  /// A manager gives the guest at this number points ([points] more than nothing) or takes some away
+  /// (less), by hand, with why (docs/points.md, "By hand"). [pin] is the manager's, typed for this one
+  /// change at this [device]: no session stands in for it, and the hub keeps the change under their name.
+  /// [id] is this screen's name for the change, so one the hub was sent twice is made once. The answer is
+  /// the guest read closely, as the list has them now. 401 for a PIN nobody has, 403 for one that is no
+  /// manager's, 423 after too many tries, and for what cannot be done the hub's own sentence.
+  Future<GuestDetail> changePoints(
+    String phone, {
+    required int points,
+    required String reason,
+    required String pin,
+    required String device,
+    required String id,
+  }) async => GuestDetail.fromJson(
+    await _post('/reports/guests/${phoneDigits(phone)}/points', {
+      'points': points,
+      'reason': reason,
+      'pin': pin,
+      'device': device,
+      'id': id,
+    }, timeout: const Duration(seconds: 30)),
+  );
+
+  /// Every change the managers made to a guest's points by hand in the year the guest list reads, the
+  /// newest first (token of whoever may read the guest list). Null from a hub that takes none.
+  Future<HandChanges?> pointsByHand(String token) async {
+    try {
+      return HandChanges.fromJson(
+        await _get('/reports/guests/points', headers: _bearer(token), timeout: const Duration(seconds: 30)),
+      );
+    } on ApiException catch (err) {
+      // an older hub takes "points" for a guest's number, and has no such guest
+      if (err.status == 404 || err.status == 405) return null;
+      rethrow;
+    }
+  }
+
   /// The checks of the year that wait for who paid (token of whoever may read the guest list): several
   /// guests sat on them and nobody said which of them pays, so their money counts for no guest. The newest
   /// first, each with its guests (docs/guest-list.md, "Who paid, said afterwards").

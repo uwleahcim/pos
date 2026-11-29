@@ -1196,6 +1196,142 @@ class Hub {
   int? refuseTagBox;
   bool tagBoxDown = false;
 
+  /// Points given or taken by hand (docs/points.md, "By hand"). [handChanges] is every change the hub
+  /// keeps, the first first, each as the real hub says one; null is a hub from before them, which takes
+  /// "points" for a guest's number and has no such guest. `POST /reports/guests/<digits>/points` makes one
+  /// as the real hub does. Every call is in [handPosts], the number with what was sent. The PIN is weighed
+  /// against [people] and kept in [pins]: a manager's makes the change, anybody else's is `not_allowed`, one
+  /// nobody has is 401, and while [handLocked] is set the terminal is locked whatever was typed. A number
+  /// the list has no guest for is `no_guest`; more taken than the guest has is refused in the hub's words;
+  /// an `id` it has kept already changes nothing. A change moves the guest's points in their row of [guests]
+  /// and in [guestDetails], stands first among their `points_changes`, and counts in `points_by_hand` and
+  /// the `totals` of the list; it is kept under the name the PIN is, at [clockNow]. [refuseHand] answers
+  /// with that status, code and sentence before any PIN is weighed, and [handDown] fails the call as if no
+  /// hub answered. `GET /reports/guests/points` lists them, the newest first: [handListAsks] counts the
+  /// asks, [handListAuth] is the token of the last, [refuseHandList] answers with a status instead, and
+  /// [handMore] says the hub cut the list at its newest.
+  List<Map<String, dynamic>>? handChanges;
+  final handPosts = <(String, Map<String, dynamic>)>[];
+  bool handLocked = false;
+  (int, String, String)? refuseHand;
+  bool handDown = false;
+  int handListAsks = 0;
+  String? handListAuth;
+  int? refuseHandList;
+  bool handMore = false;
+
+  /// What a hub that takes changes by hand says with the rules of the points.
+  static const byHand = {'most': 10000, 'reason_max': 120};
+
+  /// One change as the real hub keeps it.
+  static Map<String, dynamic> handChange(
+    String id,
+    String phone,
+    int points,
+    String reason, {
+    String by = 'Mike',
+    required int atMs,
+  }) => {
+    'id': id,
+    'phone': phone,
+    'points': points,
+    'reason': reason,
+    'by': by,
+    'at_ms': atMs,
+    'day': DateTime.fromMillisecondsSinceEpoch(atMs).toIso8601String().substring(0, 10),
+  };
+
+  http.Response _handList(http.Request request) {
+    handListAuth = request.headers['authorization'];
+    if (refuseHandList != null) {
+      return json({
+        'detail': {'error': refuseHandList == 403 ? 'not_allowed' : 'sign_in', 'message': salesRefusal},
+      }, refuseHandList!);
+    }
+    handListAsks++;
+    final kept = handChanges!;
+    return json({
+      'first': '2025-11-17',
+      'last': '2026-11-16',
+      'now_ms': clockNow,
+      'changes': kept.reversed.toList(),
+      'more': handMore,
+      'given': kept.fold<int>(0, (sum, one) => sum + ((one['points'] as int) > 0 ? one['points'] as int : 0)),
+      'taken': kept.fold<int>(0, (sum, one) => sum + ((one['points'] as int) < 0 ? -(one['points'] as int) : 0)),
+      ...byHand,
+    });
+  }
+
+  http.Response _byHand(http.Request request, String phone) {
+    final sent = jsonDecode(request.body) as Map<String, dynamic>;
+    handPosts.add((phone, sent));
+    if (handDown) throw const SocketException('down');
+    http.Response no(int status, Map<String, dynamic> detail) => json({'detail': detail}, status);
+    if (refuseHand case (final status, final code, final words)?) return no(status, {'error': code, 'message': words});
+    pins.add(sent['pin'] as String? ?? '');
+    if (handLocked) return no(423, {'error': 'locked', 'seconds': 60});
+    final who = people[sent['pin']];
+    if (who == null) return no(401, {'error': 'unknown_credential'});
+    if (who.$3 != 'manager' && who.$3 != 'owner') {
+      return no(403, {'error': 'not_allowed', 'role': who.$3, 'power': 'points'});
+    }
+    final rows = [
+      ...(guests?['guests'] as List? ?? const []).cast<Map<String, dynamic>>(),
+      if (guests?['tagged'] is List) ...(guests!['tagged'] as List).cast<Map<String, dynamic>>(),
+    ];
+    final listed = rows.where((row) => row['phone'] == phone).firstOrNull;
+    final detail = guestDetails[phone];
+    final closely = detail?['guest'] as Map?;
+    if (listed == null && closely == null) {
+      return no(404, {'error': 'no_guest', 'message': 'No visit from this number in the last year.'});
+    }
+    final kept = handChanges!;
+    if (kept.any((one) => one['id'] == sent['id'])) return json(detail ?? {'guest': listed});
+    final points = sent['points'] as int;
+    final has = (closely ?? listed!)['points'] as int? ?? 0;
+    if (points < 0 && -points > has) {
+      final name = (closely ?? listed!)['name'] as String? ?? '';
+      final called = name.isEmpty ? 'This guest' : name;
+      return no(422, {
+        'error': 'bad_value',
+        'message': has <= 0
+            ? '$called has no points to take.'
+            : '$called has $has point${has == 1 ? '' : 's'}: no more than that can be taken.',
+      });
+    }
+    final change = handChange(
+      sent['id'] as String,
+      phone,
+      points,
+      sent['reason'] as String,
+      by: who.$2,
+      atMs: clockNow,
+    );
+    kept.add(change);
+    for (final Map row in [?listed, ?closely]) {
+      row['points'] = has + points;
+    }
+    if (detail != null) {
+      detail['points_changes'] = [
+        {...change, if (points > 0) 'until': '2027-11-15', 'gone': false},
+        ...?(detail['points_changes'] as List?),
+      ];
+    }
+    final all = guests;
+    if (all != null) {
+      final was = all['points_by_hand'] as Map? ?? const {};
+      all['points_by_hand'] = {
+        'changes': (was['changes'] as int? ?? 0) + 1,
+        'given': (was['given'] as int? ?? 0) + (points > 0 ? points : 0),
+        'taken': (was['taken'] as int? ?? 0) + (points < 0 ? -points : 0),
+      };
+      if (all['totals'] case final Map totals when totals['points'] is int) {
+        all['totals'] = {...totals, 'points': (totals['points'] as int) + points};
+      }
+    }
+    return json(detail ?? {'guest': listed});
+  }
+
   http.Response _tagBox(http.Request request) {
     if (tagBoxDown) throw const SocketException('down');
     final digits = phoneDigits(request.url.queryParameters['phone']);
@@ -5290,6 +5426,12 @@ class Hub {
     }
     if (path == '/reports/guests/tags' && request.method == 'GET' && tagBox && guests != null) {
       return _tagBox(request);
+    }
+    if (handChanges != null && guests != null) {
+      if (path == '/reports/guests/points' && request.method == 'GET') return _handList(request);
+      if (request.method == 'POST' && path.startsWith('/reports/guests/') && path.endsWith('/points')) {
+        return _byHand(request, path.substring('/reports/guests/'.length, path.length - '/points'.length));
+      }
     }
     if (path.startsWith('/reports/guests/')) {
       if (guests == null) return json({'detail': 'Not Found'}, 404);
