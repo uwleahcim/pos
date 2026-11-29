@@ -91,6 +91,14 @@
   visit's `points` or `points_why`, and `points_next`. For the staff's screens, `points` on a party of
   `GET /orders/{id}/seated` and on `GET /customers/lookup`: how many the guest has, or null where no rate
   was ever set or the party left no number. A count and no more: nothing is taken off any check by it.
+- Spending points (`pos.orders.spend`): `PUT /settings/points` also takes `worth` (the dollars 100 points
+  take off a check; 0, as it is until somebody sets it, is off), `spend_alcohol` (whether points take money
+  off alcoholic drinks; off unless turned on) and `spend_pin` (whether spending asks for a manager's PIN;
+  on unless turned off); `GET /settings/points` says them under `spend`, with who set them and when.
+  `GET /orders/{order_id}/points` (no token) is what a screen asks before it offers to spend points on a
+  check: the rules, how many points the guest whose number is on the check has, the most that can be spent
+  on it now and what that takes off, what is spent on it already, and why nothing can be where nothing
+  can. A count, as the calls above; the spending itself is a `discount` operation the hub judges.
 
 Reading changes nothing and nothing is written down. What each order comes to as a visit is remembered in
 memory while its log stays as it was (`pos.orders.guests.VisitMemo`): the first reading after the hub
@@ -128,6 +136,7 @@ from ..orders.guests import (
     window,
 )
 from ..orders.points import Points, tally
+from ..orders.spend import can_spend
 from ..sync.oplog import phone_digits
 from ..sync.pgstore import ReadOnlyError as SettingsReadOnly
 from .auth import holder_from, manager_from
@@ -294,7 +303,9 @@ class PaidIn(BaseModel):
 
 class PointsIn(BaseModel):
     """The rules of the points as a manager sets them (`pos.orders.points`): how many a dollar earns (0 is
-    off), what earns, and how many days points last. One left out stays as it is."""
+    off), what earns, and how many days points last; and what they are worth when spent (`worth`, 0 is
+    off), whether they take money off alcoholic drinks and whether spending asks for a manager's PIN. One
+    left out stays as it is."""
 
     per_dollar: str | float | None = Field(None, description="points a dollar, 0 to 100; 0 is off")
     dine_in: bool | None = None
@@ -303,6 +314,9 @@ class PointsIn(BaseModel):
     catering: bool | None = None
     alcohol: bool | None = None
     days: int | None = None
+    worth: str | float | None = Field(None, description="the dollars 100 points take off, 0 to 100; 0 is off")
+    spend_alcohol: bool | None = None
+    spend_pin: bool | None = None
 
 
 class GuestIn(BaseModel):
@@ -362,7 +376,8 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         seated = app.state.check_guests.on({guest.order_id for guest in mine}) if mine else []
         first, today = window(now_ms)
         visits = everybody(store.index(phone=digits), seated, now_ms)
-        return tally((v for v in visits if v.phone == digits and first <= v.day <= today), held, today).points
+        # an order for a day still to come earns nothing yet, but points spent on it are spent (`tally`)
+        return tally((v for v in visits if v.phone == digits and first <= v.day), held, today).points
 
     app.state.points_of = points_of
 
@@ -377,8 +392,9 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
     def write_points(body: PointsIn, authorization: str | None = Header(None)) -> dict[str, Any]:
         """A manager sets the rules of the points. What earns counts from today (the day of service that is
         running): the checks of earlier days keep what they earned under the rules of their day. How long
-        points last is one figure for all of them. It writes the setting and nothing else: no check, bill,
-        sale or report moves by it."""
+        points last is one figure for all of them. What points are worth when spent counts for the points
+        spent from now: a discount that already spends points keeps what it took off. It writes the setting
+        and nothing else: no check, bill, sale or report moves by it."""
         grant = manager_from(app.state.tokens, authorization)
         today = localtime.service_day_of(app.state.store.now_ms())
         try:
@@ -392,6 +408,21 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         _log.info("the rules of the points were set by %s", grant.staff_id)
         app.state.feed.changed("settings")
         return rules().setting(today)
+
+    @app.get("/orders/{order_id}/points")
+    def read_spendable(order_id: str) -> dict[str, Any]:
+        """What a screen asks before it offers to spend points on this check (`pos.orders.spend`): whether
+        spending is `on`, what 100 points are `worth`, whether drinks count (`alcohol`) and a manager's PIN
+        is asked for (`pin`); whether the check carries a number (`guest`) and how many `points` that guest
+        has; the `most` that can be spent on it now, in `points` and the `amount` they take off (after
+        every other discount, and nothing of the alcoholic drinks unless they count); what is `spent` on it
+        already; and `why` nothing can be spent where nothing can. For whoever has the check open, as its
+        guests are: a count and no number. It changes nothing: spending is a `discount` operation."""
+        store = app.state.store
+        return {
+            "order_id": order_id,
+            **can_spend(store.view(order_id), app.state.taxes, app.state.pricing, rules().spend, points_of),
+        }
 
     @app.get("/reports/guests")
     def read_guests(authorization: str | None = Header(None)) -> dict[str, Any]:

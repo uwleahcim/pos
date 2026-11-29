@@ -46,7 +46,10 @@ it was tagged by. It is counted in no total and no tag's `guests`: those are of 
 Where the owner set a rate, the guest who pays a check earns points on it (`pos.orders.points`,
 docs/points.md): each guest's row says how many they have (`points`), the list what they all have, and a
 guest read closely what each visit earned, or why it earned nothing, and which of their points stop
-counting first. They are read off the visits, like everything here: nothing is kept for them.
+counting first. They are read off the visits, like everything here: nothing is kept for them. Points a
+guest spent on a check (`pos.orders.spend`) are off their count, and said beside it (`points_spent`, on
+their row and on the visit they were spent on); the money they took off is a discount of that check, so it
+is out of `spent` and of every sales figure as any discount is.
 
 What one order comes to as a visit (`Visit`, from `visit_of`) is remembered in the hub's memory while its
 log stays as it was (`VisitMemo`), as the sales are: a year of orders with a number is read from the log
@@ -70,7 +73,7 @@ from ..sync.oplog import OrderEntry, OrderState, phone_digits
 from ..tax import TaxProfile
 from .adjustments import PricingRules
 from .day import TAB, ZERO
-from .points import Points, tally
+from .points import Points, spent_on, tally
 from .sales import CENT, OrderMemo, _each, _same, sale_of
 
 LOOK_BACK_DAYS = 365
@@ -106,6 +109,9 @@ class Visit(NamedTuple):
     closed: bool = False  # the check is closed: an open one is still being rung, and earns no points yet
     alcohol: Decimal = ZERO  # of `net`, what its alcoholic drinks come to (`pos.orders.points`)
     catering: bool = False  # a catering order
+    spent: int = 0  # the points spent on the check as it stands (`pos.orders.spend`),
+    spender: str = ""  # the digits of the number whose points they are: the one typed on the check,
+    spent_day: date | None = None  # and the day of service they were put on
 
 
 def visit_of(state: OrderState, taxes: TaxProfile, rules: PricingRules | None, one: Any = _same) -> Visit | None:
@@ -148,6 +154,9 @@ def _visit(state: OrderState, taxes: TaxProfile, rules: PricingRules | None, one
         closed=state.status == "closed",
         alcohol=sale.alcohol,
         catering=state.fields.get("channel") == "catering",
+        spent=sale.spent,
+        spender=sale.spender,
+        spent_day=localtime.service_day_of(sale.spent_ms) if sale.spent and sale.spent_ms is not None else None,
     )
 
 
@@ -307,6 +316,8 @@ class _Guest:
         self.spent = ZERO
         self.paid = 0  # how many of the visits they paid
         self.dishes: dict[tuple[str | None, str], int] = {}
+        # orders for a day still to come that spend their points: no visits yet, but the points are spent
+        self.ahead: list[Visit] = []
 
     def add(self, visit: Visit) -> None:
         self.visits.append(visit)
@@ -363,6 +374,7 @@ def _row(
 ) -> dict[str, Any]:
     visits = sorted(guest.visits, key=lambda visit: (visit.day, visit.opened_ms, visit.order_id), reverse=True)
     last = visits[0].day
+    counted = tally([*visits, *guest.ahead], rules, today) if rules is not None else None
     lately = sum(1 for visit in visits if (today - visit.day).days < REGULAR_DAYS)
     lapsed = len(visits) >= REGULAR_VISITS and (today - last).days >= LAPSED_DAYS
     since_ms = min(ever[1] if ever is not None else visits[-1].opened_ms, visits[-1].opened_ms)
@@ -385,7 +397,9 @@ def _row(
         "lapsed": lapsed,
         "new": (today - localtime.service_day_of(since_ms)).days < NEW_DAYS,
         "favourites": _favourites(guest.dishes, defs, favourites),
-        "points": tally(visits, rules, today).points if rules is not None else 0,
+        "points": counted.points if counted is not None else 0,
+        # of the points they earned in the year, how many they spent on checks since
+        "points_spent": counted.spent if counted is not None else 0,
     }
 
 
@@ -411,6 +425,7 @@ def _tagged_row(phone: str, name: str, ever: tuple[int, int] | None, note: str, 
         "new": False,
         "favourites": [],
         "points": 0,
+        "points_spent": 0,
     }
 
 
@@ -420,11 +435,17 @@ def _gather(
     """The visits of those days by guest. `waiting` is filled with the checks among them that wait for
     who paid, each once, with what it comes to."""
     guests: dict[str, _Guest] = {}
+    ahead: list[Visit] = []
     for visit in visits:
         if first <= visit.day <= today:
             guests.setdefault(visit.phone, _Guest()).add(visit)
             if visit.waits and waiting is not None:
                 waiting[visit.order_id] = visit.net
+        elif visit.day > today and spent_on(visit):
+            ahead.append(visit)
+    for visit in ahead:  # points spent on an order for a day still to come are spent now
+        if visit.phone in guests:
+            guests[visit.phone].ahead.append(visit)
     return guests
 
 
@@ -513,6 +534,7 @@ def guests_report(
             "lapsed": sum(1 for row in rows if row["lapsed"]),
             "new": sum(1 for row in rows if row["new"]),
             "points": sum(row["points"] for row in rows),
+            "points_spent": sum(row["points_spent"] for row in rows),
         },
         "waiting": {"checks": len(waiting), "net": str(sum(waiting.values(), ZERO).quantize(CENT))},
     }
@@ -536,8 +558,8 @@ def guest_report(
     `window` that carries a tag is read too: the row it has among the `tagged`, under the `name` it was
     tagged by, with no visit to show. None for a number with neither. `visits` and `entries` are this
     number's. With `points` (the rules), each visit says what it earned (`points`) or why nothing
-    (`points_why`, a word of `pos.orders.points`), and `points_next` which of their points stop counting
-    first: how many, and the last day they count."""
+    (`points_why`, a word of `pos.orders.points`) and how many points they spent on it (`points_spent`), and
+    `points_next` which of their points stop counting first: how many, and the last day they count."""
     first, today = window(now_ms)
     guest = _gather((visit for visit in visits if visit.phone == phone), first, today).get(phone)
     words = list((tags or {}).get("tags") or ())
@@ -561,11 +583,12 @@ def guest_report(
         )
         latest = sorted(guest.visits, key=lambda visit: (visit.day, visit.opened_ms, visit.order_id), reverse=True)
     earned = {visit.order_id: points.earned(visit, today) for visit in latest[:LATEST]} if points is not None else {}
+    ahead = guest.ahead if guest is not None else []
     return {
         **_about(first, today, now_ms, points),
         "guest": row,
         # of their points, the ones that stop counting first: how many, and the last day they count
-        "points_next": tally(latest, points, today).next() if points is not None else None,
+        "points_next": tally([*latest, *ahead], points, today).next() if points is not None else None,
         "note_by": str((note or {}).get("by") or ""),
         "note_ms": (note or {}).get("at_ms") if (note or {}).get("note") else None,
         "tags_by": str((tags or {}).get("by") or ""),
@@ -588,6 +611,8 @@ def guest_report(
                 # what the visit earned them, and why nothing where it earned nothing (`pos.orders.points`)
                 "points": earned.get(visit.order_id, (0, ""))[0],
                 "points_why": earned.get(visit.order_id, (0, ""))[1],
+                # the points they spent on it, as its check stands (`pos.orders.spend`)
+                "points_spent": spent_on(visit),
                 "dishes": _favourites({(item, name): qty for item, name, qty in visit.dishes}, defs, len(visit.dishes)),
             }
             for visit in latest[:LATEST]

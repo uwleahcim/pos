@@ -374,8 +374,8 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   const SettingEntry(
     'points',
     'Points',
-    about: 'What the guest who pays a check earns on it',
-    also: 'loyalty rewards earn program',
+    about: 'What the guest who pays a check earns on it, and what points take off a check',
+    also: 'loyalty rewards earn spend redeem program',
   ),
   const SettingEntry('points', 'Points a dollar', spot: Spot.key('points-rate'), also: 'rate earn how many'),
   const SettingEntry('points', 'Tables and bar tabs', spot: Spot.key('points-dine-in'), also: 'what earns dine in'),
@@ -393,6 +393,24 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
     'Points last (days)',
     spot: Spot.key('points-days'),
     also: 'expire expiry how long run out',
+  ),
+  const SettingEntry(
+    'points',
+    'What 100 points take off',
+    spot: Spot.key('points-worth'),
+    also: 'spend redeem worth value dollars discount reward',
+  ),
+  const SettingEntry(
+    'points',
+    'Points pay for alcoholic drinks',
+    spot: Spot.key('points-spend-alcohol'),
+    also: 'spend redeem alcohol liquor beer wine bar',
+  ),
+  const SettingEntry(
+    'points',
+    'A manager\'s PIN to spend points',
+    spot: Spot.key('points-spend-pin'),
+    also: 'spend redeem approve approval who may',
   ),
 
   // the floor

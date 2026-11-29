@@ -357,7 +357,7 @@ void main() {
       expect(find.byType(PointsDialog), findsOneWidget);
       expect(said(tester, 'points-says'), contains('The guest who pays a check earns points on it'));
       expect(said(tester, 'points-says'), contains('before tax, charges and tips, less comps and discounts'));
-      expect(said(tester, 'points-says'), contains('they cannot be spent yet'));
+      expect(said(tester, 'points-says'), contains('this hub cannot spend them yet (update it)'));
       // off: the box is empty, and says what to type
       expect(box(tester, 'points-rate').controller!.text, '');
       expect(box(tester, 'points-rate').decoration!.helperText, 'Off: nobody earns. Set 1 for one point a dollar');

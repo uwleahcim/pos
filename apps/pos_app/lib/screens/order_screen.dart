@@ -55,6 +55,7 @@ import 'menu_panel.dart';
 import 'online_strip.dart';
 import 'pay_dialog.dart';
 import 'ready_mark.dart';
+import 'spend_points_dialog.dart';
 import 'split_screen.dart';
 import 'status_bar.dart';
 import 'tab_dialog.dart';
@@ -150,6 +151,7 @@ class _OrderScreenState extends State<OrderScreen> {
   List<String> _customerTags = const []; // and the tags a manager put on them in the guest list
   String? _noteFor; // the number's digits it was read for
   int? _customerPoints; // and the points they have, where the owner set a rate (docs/points.md)
+  String _pointsSpent = ''; // the points spent on the check as last read: a change reads the count again
   String _customerName = ''; // and the name the hub knows them by: who a bar tab's number is of
   OrderCalls _calls = OrderCalls.none; // the recorded calls with this order's number (docs/call-recordings.md)
   String? _callsFor; // the number's digits they were read for
@@ -355,6 +357,15 @@ class _OrderScreenState extends State<OrderScreen> {
         _changes.tell();
         _sayAllergic(order, quiet: first);
         _sayIfBig(); // another screen may have added the dishes that make it one
+        // points spent on the check, or taken off it again: the guest has another count now
+        final spent = [
+          for (final d in check.discounts)
+            if (d.spendsPoints) '${d.discountId}:${d.points}',
+        ].join(',');
+        if (spent != _pointsSpent) {
+          _pointsSpent = spent;
+          if (!first) _noteFor = null;
+        }
         unawaited(_readCustomer(order));
         unawaited(_readCalls(order));
         unawaited(_readTexts(order));
@@ -748,8 +759,11 @@ class _OrderScreenState extends State<OrderScreen> {
       return;
     }
     final PricingRules rules;
+    SpendOffer? points;
     try {
       rules = await widget.api.pricingRules();
+      // whether a guest's points can be spent here, where the hub knows of spending at all
+      points = await widget.api.spendable(widget.orderId);
     } on ApiException catch (err) {
       _say(err.message);
       return;
@@ -764,10 +778,58 @@ class _OrderScreenState extends State<OrderScreen> {
         existing: check?.discounts ?? const [],
         // offered by a hub that knows of it, on a check that pays its tax now
         taxExempt: (check?.exempts ?? false) && check?.exempt == null,
+        // offered once the owner set what points are worth: until then nothing here says points
+        points: points?.spend.on ?? false,
+        pointsPin: points?.spend.pin ?? true,
       ),
     );
     if (choice == null || !mounted) return;
     await _apply(choice);
+  }
+
+  /// A guest's points spent on the check (docs/points.md, "Spending points"): the hub says whose points
+  /// (the number on the check), how many they have and the most this check takes; the box asks how many;
+  /// a manager's PIN where the owner wants one; and the hub says what they take off, as a discount called
+  /// Points. Where nothing can be spent the box says why.
+  Future<void> _spendPoints() async {
+    if (!widget.api.connection.value.isOnline) {
+      _say('Spending points needs a hub or the cloud, and none answers now.');
+      return;
+    }
+    final SpendOffer? offer;
+    try {
+      offer = await widget.api.spendable(widget.orderId);
+    } on ApiException catch (err) {
+      _say(err.message);
+      return;
+    }
+    if (!mounted) return;
+    if (offer == null) {
+      _say('This hub cannot spend points yet: update it.');
+      return;
+    }
+    final order = _order;
+    final points = await showDialog<int>(
+      context: context,
+      builder: (_) => SpendPointsDialog(
+        offer: offer!,
+        // a table's check and a to-go order say the name typed for them; a tab the name the hub knows
+        guest: order == null ? '' : (order.isTab ? _customerName : order.customerName.trim()),
+      ),
+    );
+    if (points == null || !mounted) return;
+    String? approval;
+    if (offer.spend.pin) {
+      approval = await _approve('Spending points');
+      if (approval == null) return;
+    }
+    await _append('discount', {
+      'discount_id': widget.outbox.newId(),
+      'reason': 'points',
+      'points': points,
+      'applied_by': ?_staffName,
+      'approval': ?approval,
+    });
   }
 
   /// A comp on one dish, from a hold on its price: the menu at the price offers the reasons the rules allow
@@ -806,6 +868,7 @@ class _OrderScreenState extends State<OrderScreen> {
   Future<void> _apply(Adjustment choice) async {
     if (choice.op == 'remove_discount') return _append(choice.op, choice.data);
     if (choice.op == DiscountSheet.exemptOp) return _markExempt();
+    if (choice.op == DiscountSheet.pointsOp) return _spendPoints();
     String? approval;
     if (choice.needsManager) {
       approval = await _approve(choice.label);
@@ -3717,10 +3780,15 @@ String _paymentLabel(Payment p) => [
   if (p.pending) 'sending',
 ].join(' · ');
 
-/// "Manager comp · on Peking Duck · Mike approved".
+/// "Manager comp · on Peking Duck · Mike approved"; for a guest's points, "Points · 50 points · Mike approved".
 String _discountLabel(CheckDiscount d, Check check) {
   final on = d.lineId == null ? null : check.line(d.lineId!)?.name;
-  return [d.name, if (on != null) 'on $on', if (d.approvedBy != null) '${d.approvedBy} approved'].join(' · ');
+  return [
+    d.name,
+    if (on != null) 'on $on',
+    if (d.spendsPoints && d.points != null) pointsWords(d.points!),
+    if (d.approvedBy != null) '${d.approvedBy} approved',
+  ].join(' · ');
 }
 
 /// 7.00 -> 7, 6.25 -> 6.25.

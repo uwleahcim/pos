@@ -91,12 +91,15 @@ from ..orders.adjustments import APPROVAL_TTL, PricingRules, load_rules
 from ..orders.ahead import orders_ahead
 from ..orders.bag import bag_ops
 from ..orders.callers import last_order, phone_digits
-from ..orders.check import charge_snapshot, check_for
+from ..orders.check import POINTS, charge_snapshot, check_for
 from ..orders.counts import count_ops
 from ..orders.delivery_fee import band_for, fee_ops
 from ..orders.exempt import exempt_ops
 from ..orders.moves import carried, carry_ops
 from ..orders.numbers import OrderNumbers
+from ..orders.points import Points
+from ..orders.spend import held as spending
+from ..orders.spend import is_spend, spend_ops
 from ..orders.taken_off import by_check, taken_off_rows
 from ..orders.typed import typed_rows
 from ..orders.voids import void_ops, void_rows
@@ -819,7 +822,10 @@ def adjust_ops(
     states: dict[str, OrderState] = {}  # order -> its state, with this batch's line operations so far
     earlier: dict[str, list[Op]] = {}  # this batch's line operations on orders whose state is not loaded yet
     for op in ops:
-        if op.kind not in ADJUSTMENTS:
+        # a guest's points (pos.orders.spend) were judged and filled in before this, by the rules of the
+        # points and not the location's list of reasons: they go through as they are, and count for no
+        # stacking, as any other operation that is none of these
+        if op.kind not in ADJUSTMENTS or is_spend(op):
             out.append(op)
             if op.order_id in states:
                 apply(states[op.order_id], op)
@@ -846,7 +852,7 @@ def adjust_ops(
             active[op.order_id] = {
                 d.discount_id: {"reason": d.reason, "line_id": _current(state, d.line_id)}
                 for d in state.discounts.values()
-                if d.active and _standing(state, d.line_id)
+                if d.active and d.reason != POINTS and _standing(state, d.line_id)
             }
         state = states[op.order_id]
         live = active[op.order_id]
@@ -1078,6 +1084,7 @@ def create_app(
     app.state.menu = menu if menu is not None else default_menu()
     app.state.taxes = taxes if taxes is not None else load_profile()
     app.state.pricing = pricing if pricing is not None else load_rules()
+    app.state.spending = threading.Lock()  # held while a guest's points are read and spent (pos.orders.spend)
     app.state.floor = floor if floor is not None else load_floor()
     app.state.store = store if store is not None else default_store()
     # The staff: the list a manager keeps in the app once anything was changed there, and until then the
@@ -1398,12 +1405,24 @@ def create_app(
         refused += refused_exemptions + refused_bags + refused_fees
         # The numbers left on counted dishes: weighed, stored and taken off as one step, so two screens cannot
         # both sell the last one. While no dish has a number nothing is held and nothing is read.
-        with app.state.menu.counting():
+        # A guest's points are read and spent as one step too, so two screens cannot both spend them.
+        with app.state.menu.counting(), spending(app.state.spending, fresh):
             fresh, refused_counts, taken = count_ops(app.state.menu, store, fresh)
+            # a guest's points on a check: the hub says what they take off, by the rules of the points
+            fresh, refused_points = spend_ops(
+                lambda: Points.of(app.state.settings.get("points")),
+                lambda phone: app.state.points_of(phone),
+                app.state.taxes,
+                app.state.pricing,
+                app.state.tokens,
+                store,
+                fresh,
+                may,
+            )
             fresh, refused_adjustments = adjust_ops(app.state.pricing, app.state.tokens, store, fresh, may)
             fresh, refused_payments = pay_ops(fresh)
             fresh = number_orders(app.state.numbers, fresh)
-            refused += refused_voids + refused_counts + refused_adjustments + refused_payments
+            refused += refused_voids + refused_counts + refused_points + refused_adjustments + refused_payments
             try:
                 accepted = store.append(fresh)
             except ClockDriftError as err:

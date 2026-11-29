@@ -242,15 +242,21 @@ class _GuestsScreenState extends State<GuestsScreen> {
 
   /// The rules the points were earned by, for the line under their sum: "1 point a dollar · they last a
   /// year", or that nobody earns now.
-  static String _pointsRule(PointsRules rules) => [
+  static String _pointsRule(PointsRules rules, [int spent = 0]) => [
     rules.on ? rateWords(rules.earning.perDollar) : 'nobody earns now',
     'they last ${lastWords(rules.days)}',
+    // what they are worth when spent, once the owner set it, and what the guests spent of them
+    if (rules.spend.on) worthWords(rules.spend.worth),
+    if (spent > 0) '${pointsWords(spent)} spent',
   ].join(' · ');
 
   /// What the foot of the list says about points, where the list says points.
-  static String _pointsNote(PointsRules rules) =>
-      ' Points are earned by the guest who pays a check, once it is closed, at the rate of its day; a '
-      'check\'s points count for ${lastWords(rules.days)} from its day.';
+  static String _pointsNote(PointsRules rules) => [
+    ' Points are earned by the guest who pays a check, once it is closed, at the rate of its day; a '
+        'check\'s points count for ${lastWords(rules.days)} from its day.',
+    if (rules.spend.on)
+      'Points a guest spent are off their count; the money they took off is a discount on that check.',
+  ].join(' ');
 
   /// What a list means, in the hub's own numbers.
   String _meaning(GuestsReport report) => switch (_list) {
@@ -369,7 +375,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
             key: const ValueKey('guests-points'),
             'Their points',
             _many(totals.points),
-            under: _pointsRule(report.points!),
+            under: _pointsRule(report.points!, totals.pointsSpent),
             strong: true,
             underWide: true,
           ),
@@ -608,6 +614,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
                   under: [
                     if (visit.dishWords.isNotEmpty) visit.dishWords,
                     if (report.hasPoints) ?visit.pointsSaid,
+                    if (report.hasPoints) ?visit.spentSaid,
                   ].join(' · '),
                   underWide: true,
                 ),
@@ -636,13 +643,14 @@ class _GuestsScreenState extends State<GuestsScreen> {
   /// What an open guest's line says of their points: how many, and of those the ones that stop counting
   /// first with their last day.
   String _pointsOf(Guest guest, GuestDetail? detail) {
-    if (guest.points <= 0) return 'No points now';
+    final spent = guest.pointsSpent > 0 ? ' · ${_many(guest.pointsSpent)} spent' : '';
+    if (guest.points <= 0) return 'No points now$spent';
     final next = detail?.pointsNext;
-    if (next == null) return pointsWords(guest.points);
+    if (next == null) return '${pointsWords(guest.points)}$spent';
     final until = _dayWords(next.until); // with its year when that is not this one
     return next.points >= guest.points
-        ? '${pointsWords(guest.points)} · they count until $until'
-        : '${pointsWords(guest.points)} · ${_many(next.points)} of them count until $until';
+        ? '${pointsWords(guest.points)} · they count until $until$spent'
+        : '${pointsWords(guest.points)} · ${_many(next.points)} of them count until $until$spent';
   }
 
   Widget _guest(BuildContext context, Guest guest, int rank, GuestsReport report) {

@@ -47,6 +47,7 @@ KINDS = frozenset(
         "reopen",
         "void_order",  # data: reason?
         "discount",  # data: discount_id, reason, kind (percent|amount|comp), value?, line_id?, note?, applied_by?
+        # (one that spends points, reason "points": points, worth, guest, not_on, all the hub's: pos.orders.spend)
         "remove_discount",  # data: discount_id
         "charge",  # data: charge_id, code (a charge rule), + the rule's snapshot the hub fills in
         "remove_charge",  # data: charge_id (a rule's code takes off the automatic charge it applies)
@@ -252,6 +253,14 @@ class Discount:
     # For a discount that came along with its dish from another check: `order_id`, `discount_id` there.
     carried_from: dict[str, Any] | None = None
     stamp: HLC | None = None
+    # For a discount that spends a guest's points (`pos.orders.spend`; the hub writes all four): how many
+    # points it spends at the most, what 100 points were worth then (dollars), the digits of the number
+    # whose points they are (it counts while that number is the one on the check), and the tax classes it
+    # takes nothing off (alcoholic drinks, unless the owner said they count).
+    points: int = 0
+    worth: str = ""
+    guest: str = ""
+    not_on: tuple[str, ...] = ()
 
     def as_json(self) -> dict[str, Any]:
         return {
@@ -265,6 +274,9 @@ class Discount:
             "active": self.active,
             # only on a discount that came from another check: every other reads as it always did
             **({} if self.carried_from is None else {"from": self.carried_from}),
+            # only on one that spends points: how many at the most. Whose they are is not said here: it is
+            # the number on the check
+            **({"points": self.points} if self.points else {}),
         }
 
 
@@ -650,6 +662,10 @@ def apply(state: OrderState, op: Op) -> None:
                 approved_by=data.get("approved_by"),
                 carried_from=_other(data.get("from"), id_field="discount_id"),
                 stamp=op.hlc,
+                points=_whole(data.get("points")),
+                worth=str(data.get("worth") or ""),
+                guest=phone_digits(data.get("guest")) if data.get("guest") else "",
+                not_on=tuple(str(c) for c in data["not_on"]) if isinstance(data.get("not_on"), list) else (),
             )
 
     elif kind == "remove_discount":
@@ -712,6 +728,11 @@ def _who(op: Op) -> dict[str, Any]:
         "device": op.device,
         "at_ms": op.hlc.wall_ms,
     }
+
+
+def _whole(value: Any) -> int:
+    """A count as an operation says it: a whole number above nothing, else 0."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
 
 
 def _other(value: Any, *also: str, id_field: str = "line_id") -> dict[str, Any] | None:

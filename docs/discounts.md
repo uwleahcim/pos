@@ -28,6 +28,11 @@ Tap **Discount** on an open check.
    "Approve a discount or a comp" under Location › Who may do what (`roles.md`); the box then says whose
    PIN it takes.
 
+Under the reasons, **Spend points** takes money off the check for the points of the guest whose number is
+on it (`points.md`, "Spending points"). It is offered once the owner set what points are worth. Points are
+no reason of the list: the hub alone says what they take off, they come off last, and they neither stack
+with another discount nor stop one. The row is called **Points**, and a tap takes it off like any other.
+
 At the foot of the sheet, under "Sales tax", **Tax exempt** marks the whole check exempt from sales tax for
 an organisation with a certificate, with a manager's PIN (`tax-exempt.md`).
 
@@ -109,7 +114,9 @@ It is one batch of `discount` operations, one for each dish, each with its own `
 
 Line discounts, then check discounts spread over the lines in proportion (so each line's tax base is right;
 the odd cent lands on the largest line), then charges on the discounted subtotal, then tax on whatever each
-class taxes. A comp takes the whole line and its tax with it.
+class taxes. A comp takes the whole line and its tax with it. A guest's points (`points.md`) are a check
+discount that comes off after every other one, whenever it was put on, and off the dishes points pay for
+only (nothing off alcoholic drinks unless the owner said so).
 
 ## The rules file
 
@@ -121,7 +128,8 @@ will edit these in phase 2.
 
 `GET /reports/adjustments?since=<ms>` lists every discount and charge on the orders active since then, with
 totals by reason, by who applied them and by who approved them, and how many discounts were taken off
-again. The audit photo for each one is in `/events/photos` under the operation's id.
+again. The audit photo for each one is in `/events/photos` under the operation's id. Points a guest spent
+are among them, under the reason `points` and the name Points.
 
 The same call lists the dishes voided after the kitchen had them, and the app shows both to a manager under
 Location › **Voids and comps report**: see `voids.md`.

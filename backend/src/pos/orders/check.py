@@ -5,7 +5,8 @@ is always reflected. Lines carry the price they were sold at (`priced`, set by t
 added); a line without one (the phase 0 demo screen) counts as zero and is flagged.
 
 Order of operations (architecture section 9): line discounts, then check discounts spread over the lines
-in proportion, then charges on the discounted subtotal (and a delivery's fee, pos.orders.delivery_fee), then
+in proportion (a guest's points last of them, and off the dishes points pay for only: pos.orders.spend),
+then charges on the discounted subtotal (and a delivery's fee, pos.orders.delivery_fee), then
 tax on whatever each class taxes. A check a
 manager marked tax exempt (pos.orders.exempt) is charged no tax: `tax_exempt` says for whom, and how much
 tax that was.
@@ -21,7 +22,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from ..sync.oplog import Discount, OrderState
+from ..sync.oplog import Discount, OrderState, phone_digits
 from ..tax import TaxableLine, TaxProfile
 from .adjustments import ChargeRule, PricingRules
 from .delivery_fee import CHARGE_ID as FEE_ID
@@ -29,6 +30,7 @@ from .delivery_fee import CHARGE_NAME as FEE_NAME
 from .delivery_fee import TAX_CLASS as FEE_TAX_CLASS
 from .delivery_fee import fee_charged
 from .exempt import exemption_of
+from .points import points_for
 from .split import split_checks, split_of
 
 ZERO = Decimal(0)
@@ -36,6 +38,10 @@ CENT = Decimal("0.01")
 UNTAXED = "untaxed"
 """The tax class of a charge that is never taxed, whatever the location's tax profile says of the classes it
 knows: a row that only evens a check with what a customer was charged somewhere else (pos.online.place)."""
+POINTS = "points"
+"""The reason of a discount that spends a guest's points (pos.orders.spend). It is no reason of the
+location's list: the hub alone puts it on a check, and the rules of the points say how."""
+POINTS_NAME = "Points"
 
 
 def cents(value: Decimal) -> Decimal:
@@ -93,32 +99,51 @@ def check_for(
     # a dish follows the dish through its edits (each one voids the line and adds the changed one), and comes
     # off the check with the dish when it is removed or voided with nothing in its place: no row, nothing
     # off the total. The log keeps the discount as it was approved either way.
+    #
+    # A guest's points (`POINTS`) come off last, whenever they were put on, so a percentage is a percentage
+    # of the dishes and the points pay what is left; off the dishes they pay for only (`not_on`: nothing off
+    # alcoholic drinks unless the owner said so); and while the number whose points they are is the one on
+    # the check: with another number on it, or none, they are no row and take nothing, so the points are
+    # that guest's again. (The hub does not let a screen change the number of a check that spends points,
+    # `pos.orders.spend`; this is for a number that changed where no hub judged it.)
     discount_rows: list[dict[str, Any]] = []
     taken: list[dict[str, Decimal]] = []  # beside each row: what it took off each line
     discount_total = ZERO
-    active = sorted((d for d in state.discounts.values() if d.active), key=lambda d: (d.line_id is None, d.stamp or ""))
+    active = sorted(
+        (d for d in state.discounts.values() if d.active),
+        key=lambda d: (d.line_id is None, d.reason == POINTS, d.stamp is not None, d.stamp),
+    )
+    guest = phone_digits(state.fields.get("phone"))
     for discount in active:
         line_id = None if discount.line_id is None else state.current_line(discount.line_id)
         if line_id is not None and line_id not in net:
             continue  # its dish is off the check
-        amount = _discount_amount(discount, net, line_id)
-        if line_id is not None:
-            if amount > ZERO:
-                net[line_id] -= amount
-                for row in lines:
-                    if row["line_id"] == line_id:
-                        row["discount"] = str(Decimal(row["discount"]) + amount)
-            taken.append({line_id: amount})
+        if discount.guest and discount.guest != guest:
+            continue  # the points of a guest who is not on the check any more
+        if line_id is None and discount.not_on:
+            # off the dishes it may come off: their part of the check is what there is to take from
+            part = {lid: worth for lid, worth in net.items() if tax_classes[lid] not in discount.not_on}
+            amount = _discount_amount(discount, part, None)
+            taken.append(_spread(amount, part))
+            net.update(part)
         else:
-            taken.append(_spread(amount, net))
+            amount = _discount_amount(discount, net, line_id)
+            if line_id is not None:
+                if amount > ZERO:
+                    net[line_id] -= amount
+                    for row in lines:
+                        if row["line_id"] == line_id:
+                            row["discount"] = str(Decimal(row["discount"]) + amount)
+                taken.append({line_id: amount})
+            else:
+                taken.append(_spread(amount, net))
         discount_total += amount
+        named = rules.discounts[discount.reason].name if discount.reason in rules.discounts else discount.reason
         discount_rows.append(
             {
                 "discount_id": discount.discount_id,
                 "reason": discount.reason,
-                "name": rules.discounts[discount.reason].name
-                if discount.reason in rules.discounts
-                else discount.reason,
+                "name": POINTS_NAME if discount.reason == POINTS else named,
                 "kind": discount.kind,
                 "value": discount.value,
                 "line_id": line_id,
@@ -126,9 +151,13 @@ def check_for(
                 "amount": str(amount),
                 "applied_by": discount.applied_by,
                 "approved_by": discount.approved_by,
+                # only on one that spends points: how many of the guest's points it holds as the check stands
+                **({"points": _points_held(discount, amount, state.status)} if discount.reason == POINTS else {}),
             }
         )
     discounted = sum(net.values(), ZERO)
+    for row in lines:  # what each dish is worth after everything that came off it and its part of the check's
+        row["net"] = str(net[row["line_id"]])
 
     # Charges on the discounted subtotal: the rules' automatic ones unless taken off, plus the ones staff put on.
     charge_rows: list[dict[str, Any]] = []
@@ -280,6 +309,24 @@ def _discount_amount(discount: Discount, net: dict[str, Decimal], line_id: str |
     return min(max(amount, ZERO), base)
 
 
+def _points_held(discount: Discount, amount: Decimal, status: str) -> int:
+    """How many of the guest's points a discount that spends points holds, taking `amount` off.
+
+    While the check is open: every point it was given, whatever it takes off now. A dish that leaves the
+    check frees no point, or the points could be spent on another check and then again here, when the dish
+    is rung in again. To free them somebody takes the discount off.
+
+    Once the check is closed (or voided): the fewest that pay what it took off at the worth it was given
+    at, and never more than it was given. The rest are the guest's again, so no point pays for nothing."""
+    if status == "open":
+        return discount.points
+    try:
+        worth = Decimal(discount.worth or "0")
+    except ArithmeticError:
+        return 0
+    return min(discount.points, points_for(amount, worth))
+
+
 def _spread(amount: Decimal, net: dict[str, Decimal]) -> dict[str, Decimal]:
     """Takes a check discount off every line in proportion to what it is worth, so each line's tax base is
     right; the odd cent lands on the largest line. Returns what came off each line."""
@@ -330,4 +377,4 @@ def charge_snapshot(rule: ChargeRule) -> dict[str, Any]:
     }
 
 
-__all__ = ["UNTAXED", "charge_snapshot", "check_for"]
+__all__ = ["POINTS", "POINTS_NAME", "UNTAXED", "charge_snapshot", "check_for"]

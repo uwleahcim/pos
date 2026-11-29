@@ -5,8 +5,12 @@ are counted and shown to the staff and in the guest list. **Nobody earns a point
 many a dollar earns**, and until then no screen says a word about points.
 
 Since 25 November 2026 (the Toast comparison; the owner's pick "Points for the guest who pays"). Hub and
-app. This is earning and showing. **Spending points is not built**: nothing here takes anything off a
-check, a bill or a sale.
+app.
+
+Since 29 November 2026 points can be **spent** too (the owner's pick "Spend points on a check"): a guest's
+points take money off their check, as a discount every report shows. **Nobody spends a point until a
+manager sets what points are worth**, and nothing comes off alcoholic drinks unless you say so. See
+"Spending points" below.
 
 ## Turning it on
 
@@ -81,6 +85,104 @@ last month, and lowering it takes none away.
   before with their days (the five latest).
 - Checks from **before a rate was first set earn nothing**. Counting starts the day you turn it on.
 
+## Spending points
+
+A guest's points take money off their check. It is a **discount called Points**: a row of its own on the
+check and on the bill, in the check's history with who put it on and who approved it, and in the day's
+report, the sales report and the adjustments report under that name. **No sale is hidden by it**: the
+dishes are sold at their price and the points are what came off, like a coupon.
+
+### Turning it on
+
+Orders screen › **Location** (manager PIN) › **Points**, further down, under **Spending points**:
+
+- **What 100 points take off**, in dollars: from 0 to 100, to the cent. 5 means 100 points take $5.00 off,
+  so a point is five cents. **0, or an empty box, is off**, and that is how it starts. Under the box it
+  says what a guest gets back: at 1 point a dollar and $5.00 for 100 points, a guest who spends $100.00
+  earns 100 points worth $5.00, which is 5% back.
+- **Points pay for alcoholic drinks**: **off to start**. Off, points take nothing off the drinks on a
+  check and pay for the food on it. On, they pay for drinks like food. Whether a reward may pay for
+  alcoholic drinks is for your licence and your town to say; nothing here is legal advice.
+- **A manager's PIN to spend points**: **on to start**. On, whoever may approve a discount puts in their
+  PIN each time points are spent. Off, anybody with the check open can spend a guest's points. It is on
+  to start because a number is typed on a check by whoever has it open, their own included.
+
+What you set counts for the points spent from then on. A check that already spends points keeps what they
+took off.
+
+### On a check
+
+1. **The guest's number is on the check.** A to-go order, a delivery and a catering order carry their
+   customer's number. At a table or on a bar tab, type it with **Guest** (`guest-list.md`, "A walk-in's
+   number"). That goes for a party the host seated too: their name is on the check, their number is not,
+   and nobody's points are spent on the word of a name alone.
+2. **Discount › Spend points.** The box says whose points they are, how many the guest has, what 100 are
+   worth, and the most this check takes. It starts at the most; type fewer to spend fewer.
+3. **A manager puts in their PIN**, where you ask for one.
+4. The check gets a row **Points** with what came off, how many points, and who approved it. The guest's
+   count beside their name goes down at once.
+
+**A tap on the Points row takes it off again**, and the points are the guest's again. To spend another
+amount, take it off and spend again.
+
+Where nothing can be spent, the box says why: no number on the check, a guest with no points, a check with
+nothing on it that points pay for (drinks alone, where drinks are left out), a closed check, or points on
+the check already.
+
+### What the points take off
+
+- **So many dollars for 100 points**, rounded down to the cent: at $5.00 for 100 points, 50 points take
+  $2.50 off and 7 points take 35 cents off.
+- **Never more than the check takes.** Points pay for what is left of the dishes after every other
+  discount, and for nothing of the alcoholic drinks unless you said they count. A guest with 500 points
+  on a $17.45 check spends the 349 that pay it, and keeps the rest. No point is spent on nothing.
+- **Points come off last.** Any other discount may be on the check with them, and neither stops the
+  other: a 20% reward is 20% of the dishes, and the points pay what is left.
+- **Not tax, not a delivery fee, not a gratuity, not a tip.** Points pay for dishes.
+- **Less tax.** A discount makes the taxed amount smaller, and so do points: the tax is reckoned on what
+  is left after them, as for any discount on this system. How rewards are to be taxed is a question for
+  your accountant; nothing here is tax advice.
+- **The check earns on what is left.** A $17.45 check with $5.00 of points on it earns points on $12.45
+  once it is closed.
+- A table that pays on several checks: the points come off the dishes, so each check carries its part.
+
+### Whose points, and how they are counted
+
+- **The points of the number on the check, and of nobody else.** One spending of points on a check.
+- **Oldest points first.** What a guest spends comes off the points that run out soonest.
+- **Never below nothing.** A guest cannot spend more than they have, and has no debt.
+- **Held while the check is open, settled when it is closed.** While the check is open the points that
+  were put on it stay off the guest's count, even when a dish leaves the check and the points take less
+  off than they did. When the check is closed, the points that paid what came off are spent and any
+  others are the guest's again. (Were they free the moment a dish left, the same points could be spent on
+  another check and then again here.)
+- **The number stays on a check that spends its points.** Changing the number or taking it off is
+  refused, in words, until the points are taken off. Then it changes like any other.
+- **The points come back** when the Points row is taken off, when the check is voided, and when two
+  tables are put together (the points on the check that is emptied; spend them again on the one that is
+  kept).
+- Points spent on an order for a later day are off the guest's count from the moment they are spent.
+- Nothing is kept: a guest's points are what their checks earned less what the Points discounts on their
+  checks spend, read each time. There is nothing to put right by hand.
+
+### Where it shows
+
+- **On the check and the bill**: the row Points, with what came off.
+- **In the check's history**: "Spent 50 points: $5.00 off the check", with who and which manager, and
+  "Took the points back off" when it is taken off.
+- **In the reports**: the day's report, the sales report and the adjustments report count it with the
+  discounts, under the name Points.
+- **In the guest list**: under the guests' points, what 100 points are worth and how many points the
+  guests spent in the year; under an open guest, what they spent, and beside a visit "spent 50 points".
+  The money the guest list says a guest spent is after the points, as after any discount.
+- **Under Location**: the Points row says what 100 points take off.
+
+### Who can spend
+
+Whoever has the check open, with a hub in reach (like every discount, it needs the hub). With the PIN
+switch on, a manager too: the same people who may approve a discount. The history of the check says who
+put the points on and who approved it, and the adjustments report lists it by person.
+
 ## Where the points show
 
 - **In the guest list** (Location › Guests): what all the guests have between them, with the rule in a
@@ -108,19 +210,27 @@ Points are not printed on a bill or a kitchen ticket and are sent nowhere.
   the guest list reads what they spent. So a void, a reopened check, a check merged into another and a
   word about who paid are all in the count the moment they happen, and there is nothing to put right by
   hand.
-- **No sale moves.** Points take nothing off any check and change no report. The one thing written is the
-  setting.
+- **No sale moves by earning.** Earning takes nothing off any check and changes no report. Spending is a
+  discount, written on the check like any other and shown wherever discounts are.
 - An order for a later day earns on the day it is for, as it is that day's sale.
 - When two tables are put together, the guests of both are guests of the check that is kept, and the
   points go to the one who pays it.
 - A device that is not rebuilt shows no points and works as before. A hub that is not updated answers
   nothing about points: the row under Location says so, and no screen says points.
+- Spending likewise: an app on a hub from before spending shows no "Spend points" and the Points dialog
+  says the hub cannot spend yet. A device that is not rebuilt cannot spend, and shows a Points row
+  somebody else put on as the discount it is.
 
 ## Not built
 
-- **Spending points**: taking money off a check for them. It is the next piece, on the owner's word.
-- Points printed on the bill, or told to the guest by text or e-mail. A guest asks, and whoever has the
-  check or the form reads it off.
+- Points printed on the bill (the bill says what the points took off, not how many the guest has left),
+  or told to the guest by text or e-mail. A guest asks, and whoever has the check or the form reads it
+  off.
+- Spending a seated party's points without typing their number, and spending on a closed check (reopen
+  it first).
+- A least number of points to spend, steps of points ("100 at a time"), or a most per check or per day.
+- Points that pay for one dish ("a free egg roll for 200 points"): points take money off the check.
+- Carrying the points over when two tables are put together.
 - Points on the screen of a to-go order once it is open (the form says them when the call is taken).
 - Giving or taking points by hand, and wiping everybody's points at once.
 - Points for the checks from before the rate was set, and points that never run out.
@@ -152,3 +262,36 @@ Points are not printed on a bill or a kitchen ticket and are sent nowhere.
   `seated.dart` and the strip in `screens/order_screen.dart`, `customers.dart` and the card in
   `screens/orders_screen.dart`.
 - Tests: `backend/tests/orders/test_points.py`, `apps/pos_app/test/points_test.dart`.
+
+Spending:
+
+- `backend/src/pos/orders/spend.py`. A spend is a `discount` operation with the reason `points`
+  (`pos.orders.check.POINTS`); a screen sends `{discount_id, reason: "points", points, applied_by,
+  approval?}` and nothing about money. `spend_ops` runs in `POST /orders/{id}/ops` before `adjust_ops`,
+  under `app.state.spending` (a lock held from reading the guest's points until the discount is stored),
+  and fills in `kind: "amount"`, `value`, `points` (the fewest that pay it), `worth`, `guest` (the digits
+  of the number) and `not_on` (tax classes points take nothing off). Refusals are `invalid_adjustment`
+  with a code: `off`, `closed`, `no_guest`, `spent`, `bad_value`, `needs_approval`, `no_points`,
+  `not_enough`, `nothing`; and `spends_points` for a `set_field` that would change the number of a check
+  that spends points.
+- `pos/orders/check.py`: a discount with `guest` counts only while that number is on the check; points
+  sort last whatever their stamp; `not_on` limits the lines they are spread over; the row is named
+  "Points" and carries `points` (every point it was given while the check is open, the fewest that pay
+  what it took off once it is closed: `_points_held`). Every line row has `net`.
+- `pos/orders/points.py`: `Spend` (`worth`, `alcohol`, `pin`, `by`, `since`), `money_of`, `points_for`;
+  `tally(visits, rules, today)` is the ledger: lots earned (day, last day, points) less the spends
+  (`Visit.spent` where `Visit.spender` is the visit's own number), oldest lot that still counted on the
+  day of the spend first, never below nothing. `Sale.spent`, `spender` and `spent_ms` come from the
+  check's Points row (`pos/orders/sales.py`).
+- Setting: `points.spend = {"worth", "alcohol", "pin", "by", "since"}`, absent until somebody sets it.
+  Not versioned: each discount carries the worth it was given at.
+- API: `PUT /settings/points` also takes `worth`, `spend_alcohol`, `spend_pin`; `GET /settings/points`
+  says `spend` (`on`, `worth`, `alcohol`, `pin`), `spend_by`, `spend_since`, `worth_most`.
+  `GET /orders/{id}/points` (no token): `on`, `worth`, `alcohol`, `pin`, `guest`, `points`, `most`
+  (`points`, `amount`), `spent` (`discount_id`, `points`, `amount`) and `why`. `GET /reports/guests`:
+  `points_spent` on each guest and in the totals; `GET /reports/guests/{phone}`: `points_spent` on each
+  visit. A history step `discount` or `discount_removed` carries `points`.
+- App: `lib/points.dart` (`PointsSpend`, `SpendOffer`), `screens/points_dialog.dart` (the section, for a
+  hub that says `spend`), `screens/spend_points_dialog.dart`, the chip in `screens/discount_sheet.dart`,
+  `_spendPoints` in `screens/order_screen.dart`, `guests_report.dart`, `check_history.dart`.
+- Tests: `backend/tests/orders/test_spend_points.py`, `apps/pos_app/test/spend_points_test.dart`.

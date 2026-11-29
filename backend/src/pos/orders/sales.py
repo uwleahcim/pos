@@ -50,7 +50,7 @@ from ..menu.defs import Definitions
 from ..sync.oplog import OrderEntry, OrderState, is_tab
 from ..tax import TaxProfile
 from .adjustments import PricingRules
-from .check import _money, check_for
+from .check import POINTS, _money, check_for
 from .day import METHODS, PAID_AS, ZERO, _guests, _Menu, _most_first, _Tally, how_paid, kind_of, order_day
 from .voids import void_rows
 
@@ -169,6 +169,12 @@ class Sale:
     voids: tuple[tuple[int, Decimal], ...] = ()  # each void of a sent dish: when, and what it was worth
     voided: Decimal = ZERO  # a check voided whole: what its dishes came to
     alcohol: Decimal = ZERO  # of gross less off, what its alcoholic drinks come to (the lines taxed as alcohol)
+    # A guest's points spent on it (pos.orders.spend): how many as the check stands, the digits of the
+    # number whose points they are, and when they were put on. The money they take off is in `off` and in
+    # `discounts`, as every discount's is.
+    spent: int = 0
+    spender: str = ""
+    spent_ms: int | None = None
 
 
 def sale_of(
@@ -227,6 +233,13 @@ def sale_of(
         sold = lines.setdefault(key, [ZERO, 0])
         sold[0] += Decimal(row["total"])
         sold[1] += row["qty"]
+    spent, spender, spent_ms = 0, "", None
+    for row in check["discounts"]:
+        if row["reason"] == POINTS and row.get("points"):
+            put_on = state.discounts[row["discount_id"]]
+            spent += row["points"]
+            spender = intern(put_on.guest)
+            spent_ms = put_on.stamp.wall_ms if put_on.stamp is not None else spent_ms
     stood = None
     at_table = kind == "dine_in" and not is_tab(state.fields)  # a tab emptied onto a table's check sat nowhere
     if at_table and state.status == "closed" and state.closed_at is not None and state.first is not None:
@@ -249,6 +262,9 @@ def sale_of(
         lines=tuple(Sold(*key[:3], amount, qty, *key[3:]) for key, (amount, qty) in lines.items()),
         voids=voids,
         alcohol=class_net(check, ALCOHOL_CLASS),
+        spent=spent,
+        spender=spender,
+        spent_ms=spent_ms,
     )
 
 
@@ -259,7 +275,14 @@ ALCOHOL_CLASS = "alcohol"
 def class_net(check: Mapping[str, Any], tax_class: str) -> Decimal:
     """What the lines of one tax class come to on a check after discounts: each line less what came off the
     line itself, and less its share of what came off the whole check, by what it is worth (as the check
-    spreads such a discount for the tax). Nothing for a check with no line of that class."""
+    spreads such a discount for the tax). Nothing for a check with no line of that class.
+
+    A check says what each of its lines is worth after all of that (`net`): those are added up, so a
+    discount that comes off some dishes only (a guest's points, which take nothing off the drinks) counts
+    where it came off. A check that does not say it is reckoned by shares."""
+    rows = check["lines"]
+    if rows and all("net" in row for row in rows):
+        return max(sum((Decimal(row["net"]) for row in rows if row.get("tax_class") == tax_class), ZERO), ZERO)
     mine = whole = on_lines = ZERO
     for row in check["lines"]:
         off = Decimal(row["discount"])

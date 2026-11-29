@@ -801,6 +801,7 @@ class CheckDiscount {
     this.note = '',
     this.appliedBy = '',
     this.approvedBy,
+    this.points,
   });
 
   factory CheckDiscount.fromJson(Map<String, dynamic> json) => CheckDiscount(
@@ -814,6 +815,7 @@ class CheckDiscount {
     note: json['note'] as String? ?? '',
     appliedBy: json['applied_by'] as String? ?? '',
     approvedBy: (json['approved_by'] as Map?)?['name'] as String?,
+    points: json['points'] is num ? (json['points'] as num).toInt() : null,
   );
 
   final String discountId;
@@ -826,6 +828,13 @@ class CheckDiscount {
   final String note;
   final String appliedBy;
   final String? approvedBy;
+
+  /// Set on a discount that spends a guest's points (docs/points.md): how many it spends as the check
+  /// stands. Null on every other discount.
+  final int? points;
+
+  /// It spends a guest's points: the hub alone says what it takes off.
+  bool get spendsPoints => reason == 'points';
 
   /// The same discount worked out again: its amount on the lines as they are now, and, after an edit, on
   /// the line that took its line's place.
@@ -840,6 +849,7 @@ class CheckDiscount {
     note: note,
     appliedBy: appliedBy,
     approvedBy: approvedBy,
+    points: points,
   );
 }
 

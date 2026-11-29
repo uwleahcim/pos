@@ -9,8 +9,11 @@ import '../points.dart';
 /// here, and a rate of 0 turns earning off again.
 ///
 /// What earns counts from the day it is saved: a check of an earlier day keeps what it earned, so the
-/// dialog says since when the rules it shows have counted. Nothing here takes anything off a check, and
-/// points cannot be spent yet.
+/// dialog says since when the rules it shows have counted.
+///
+/// Under them, for a hub that knows of spending: what points are worth when a guest spends them (the
+/// dollars 100 points take off a check; empty or 0 is off, as it is until somebody sets it), whether they
+/// take money off alcoholic drinks (off), and whether spending asks for a manager's PIN (on).
 class PointsDialog extends StatefulWidget {
   const PointsDialog({super.key, required this.api, required this.token, required this.rules});
 
@@ -34,6 +37,9 @@ class _PointsDialogState extends State<PointsDialog> {
   late bool _delivery = widget.rules.earning.delivery;
   late bool _catering = widget.rules.earning.catering;
   late bool _alcohol = widget.rules.earning.alcohol;
+  late final _worth = TextEditingController(text: widget.rules.spend.on ? widget.rules.spend.worth : '');
+  late bool _spendAlcohol = widget.rules.spend.alcohol;
+  late bool _spendPin = widget.rules.spend.pin;
   String? _message;
   bool _busy = false;
 
@@ -41,6 +47,7 @@ class _PointsDialogState extends State<PointsDialog> {
   void dispose() {
     _rate.dispose();
     _days.dispose();
+    _worth.dispose();
     super.dispose();
   }
 
@@ -58,12 +65,18 @@ class _PointsDialogState extends State<PointsDialog> {
   String? get _daysProblem =>
       _typedDays == null ? 'From ${widget.rules.daysLeast} to ${widget.rules.daysMost} days' : null;
 
+  /// What 100 points take off, as typed: an empty box is 0, which is off.
+  String? get _typedWorth => _worth.text.trim().isEmpty ? '0' : rateTyped(_worth.text, most: widget.rules.worthMost);
+
+  String? get _worthProblem =>
+      _typedWorth == null ? 'An amount from 0 to ${widget.rules.worthMost} dollars, like 5 or 2.50' : null;
+
   /// A rate with no kind of order to earn it is no rule: the hub says so too.
   bool get _nothingEarns => rateOf(_typedRate ?? '0') > 0 && !_dineIn && !_takeout && !_delivery;
 
   Future<void> _save() async {
-    final rate = _typedRate, days = _typedDays;
-    if (rate == null || days == null || _nothingEarns) return;
+    final rate = _typedRate, days = _typedDays, worth = _typedWorth;
+    if (rate == null || days == null || worth == null || _nothingEarns) return;
     setState(() {
       _busy = true;
       _message = null;
@@ -79,6 +92,10 @@ class _PointsDialogState extends State<PointsDialog> {
           catering: _catering,
           alcohol: _alcohol,
           days: days,
+          // a hub older than spending is not told of it
+          worth: widget.rules.spends ? worth : null,
+          spendAlcohol: _spendAlcohol,
+          spendPin: _spendPin,
         ),
       );
       if (mounted) Navigator.of(context).pop(saved);
@@ -104,6 +121,8 @@ class _PointsDialogState extends State<PointsDialog> {
     final earns = rate != null && rateOf(rate) > 0;
     // $20.00 of food at this rate, so the figure means something before it is saved
     final sample = earns ? (rateOf(rate) * 20).floor() : 0;
+    final worth = _typedWorth;
+    final spends = worth != null && rateOf(worth) > 0;
 
     Widget earnsOn(String key, String title, bool value, ValueChanged<bool> onChanged, {String? subtitle}) =>
         SwitchListTile(
@@ -127,9 +146,13 @@ class _PointsDialogState extends State<PointsDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'The guest who pays a check earns points on it, once the check is closed: so many a dollar of '
-                'what it came to before tax, charges and tips, less comps and discounts. Points are counted '
-                'and shown; they cannot be spent yet.',
+                [
+                  'The guest who pays a check earns points on it, once the check is closed: so many a dollar of '
+                      'what it came to before tax, charges and tips, less comps and discounts.',
+                  rules.spends
+                      ? 'Further down: what points are worth when a guest spends them.'
+                      : 'Points are counted and shown; this hub cannot spend them yet (update it).',
+                ].join(' '),
                 key: const ValueKey('points-says'),
                 style: theme.textTheme.bodyMedium,
               ),
@@ -207,6 +230,74 @@ class _PointsDialogState extends State<PointsDialog> {
                   key: ValueKey('points-earlier:${was.from.toIso8601String().substring(0, 10)}'),
                   style: quiet,
                 ),
+              if (rules.spends) ...[
+                const SizedBox(height: 14),
+                Text(
+                  'Spending points',
+                  key: const ValueKey('points-spending'),
+                  style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  "The points of the guest whose number is on a check take money off it, as a discount called "
+                  'Points: it is on the bill, in the check\'s history and in every report, and no sale is hidden. '
+                  'Nobody spends until you set what points are worth.',
+                  key: const ValueKey('points-spend-says'),
+                  style: quiet,
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  key: const ValueKey('points-worth'),
+                  controller: _worth,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.]'))],
+                  decoration: InputDecoration(
+                    labelText: 'What 100 points take off',
+                    prefixText: '\$ ',
+                    hintText: '0',
+                    border: const OutlineInputBorder(),
+                    errorText: _worthProblem,
+                    helperText: !spends
+                        ? 'Off: points cannot be spent. Set 5 and 100 points take \$5.00 off'
+                        : earns
+                        ? 'A guest who spends \$100.00 earns ${pointsWords((rateOf(rate) * 100).floor())}, '
+                              'worth ${pointsMoney((rateOf(rate) * 100).floor(), worth)}: '
+                              '${backPercent(rate, worth)}% back'
+                        : worthWords(worth),
+                    helperMaxLines: 3,
+                  ),
+                  onChanged: (_) => setState(() => _message = null),
+                ),
+                earnsOn(
+                  'spend-alcohol',
+                  'Points pay for alcoholic drinks',
+                  _spendAlcohol,
+                  (on) => _spendAlcohol = on,
+                  subtitle: _spendAlcohol
+                      ? 'Points take money off drinks like food'
+                      : 'Off: points take nothing off the drinks on a check',
+                ),
+                earnsOn(
+                  'spend-pin',
+                  "A manager's PIN to spend points",
+                  _spendPin,
+                  (on) => _spendPin = on,
+                  subtitle: _spendPin
+                      ? 'Whoever may approve a discount puts in their PIN each time'
+                      : "Off: anybody with the check open can spend a guest's points",
+                ),
+                Text(
+                  [
+                    'What points are worth counts for the points spent from now: a check that already spends '
+                        'points keeps what they took off.',
+                    if (rules.spendSince != null)
+                      'Last set ${local.formatShortDate(rules.spendSince!)}'
+                          '${rules.spendBy.isEmpty ? '' : ' (${rules.spendBy})'}.',
+                  ].join(' '),
+                  key: const ValueKey('points-spend-since'),
+                  style: quiet,
+                ),
+              ],
               if (_message != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -224,7 +315,9 @@ class _PointsDialogState extends State<PointsDialog> {
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         FilledButton(
           key: const ValueKey('points-save'),
-          onPressed: _busy || _typedRate == null || _typedDays == null || _nothingEarns ? null : _save,
+          onPressed: _busy || _typedRate == null || _typedDays == null || _typedWorth == null || _nothingEarns
+              ? null
+              : _save,
           child: const Text('Save'),
         ),
       ],
