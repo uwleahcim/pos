@@ -626,6 +626,7 @@ void everything(Hub hub) {
     ..quotes = {
       ...hub.quotes,
       'big_orders': {'dishes': 8, 'minutes': 10},
+      'presets': [15, 30, 60],
     }
     ..deliveryFees = Hub.customMapFees
     ..liveDrive = Hub.liveOn

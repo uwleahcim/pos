@@ -20,9 +20,10 @@ none of it has a Save button.
    +20)"). A catering order asks for its day and time and what its event needs (`catering.md`).
 3. **Pickup or Delivery.** Pickup unless you say otherwise. A delivery asks where to and has a note for
    the driver, and is quoted Delivery's minutes ("There in about 45 min"): see `delivery.md`.
-4. **For later.** Today, tomorrow or another day off a calendar, and a time. The kitchen ticket prints
-   ahead of that time by the channel's quote, so the kitchen sees the order when it is time to cook it,
-   not when it was taken.
+4. **When it is for.** Buttons on the order's line, not under the arrow: **ASAP**, **15 min**, **30
+   min**, **1 hr** from now, or **Later** for today, tomorrow or another day off a calendar, and a time
+   (`order-details.md`, "When it is for"). The kitchen ticket prints ahead of a named time by the
+   channel's quote, so the kitchen sees the order when it is time to cook it, not when it was taken.
 
 A delivery with no address or no fee, and an order for later with no time, are asked for those when the
 order is sent, not before (`order-details.md`, "What is still asked, and when").
@@ -140,6 +141,13 @@ line changes the rush the same way (it asks for a manager's PIN, whoever taps). 
 - An order for later takes the rush only when its time falls inside the rush's night; then its ticket
   prints that much sooner, and its time stays the one the customer named.
 - With no hub in reach the screens keep the rush they last read.
+
+### Time buttons
+
+Under **Location** › **Quote times** › **Time buttons** a manager says which times from now a to-go order
+offers between **ASAP** and **Later**: four boxes of minutes, 1 to 1440 each. They start as 15, 30 and 60.
+An empty box is one button fewer; all four empty leave ASAP and Later alone. The hub keeps them with the
+quotes (`presets`), sorted and each once, for every terminal. What a button does is in `order-details.md`.
 
 ### Big orders
 

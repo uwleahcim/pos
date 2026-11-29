@@ -420,6 +420,11 @@ class QuotesIn(BaseModel):
     big_orders: dict[str, int] | None = Field(
         None, description="dishes and minutes; left out (an app from before the rule) keeps what is stored"
     )
+    presets: list[int] | None = Field(
+        None,
+        description="the time buttons of a to-go order, minutes from now; left out (an app from before "
+        "them) keeps what is stored",
+    )
 
 
 class RushIn(BaseModel):
@@ -1800,7 +1805,8 @@ def create_app(
     @app.get("/settings/quotes")
     def read_quotes() -> dict[str, Any]:
         """Minutes each channel promises a takeout order, which channels may pay at pickup, the minutes a big
-        order adds (`big_orders`), and `rush`: the minutes a manager added to every new quote for tonight,
+        order adds (`big_orders`), the time buttons a to-go order offers between ASAP and Later (`presets`,
+        minutes from now), and `rush`: the minutes a manager added to every new quote for tonight,
         with when that ends and who set it; null while there is none. `delivers` is true: an order taken by
         hand may be a delivery (it is quoted the minutes of `delivery`), and this hub prints it as one."""
         return quotes_now()
@@ -1810,8 +1816,10 @@ def create_app(
         """A manager sets the quote times by hand; kitchen pacing takes over in phase 2."""
         manager_from(app.state.tokens, authorization)
         data = body.model_dump()
-        if data["big_orders"] is None:
-            data["big_orders"] = app.state.settings.get("quotes")["big_orders"]
+        stored = app.state.settings.get("quotes")
+        for key in ("big_orders", "presets"):
+            if data[key] is None:
+                data[key] = stored[key]
         write_setting("quotes", data, clean_quotes)
         return quotes_now()
 

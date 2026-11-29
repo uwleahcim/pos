@@ -4,7 +4,10 @@
   set by hand until kitchen pacing quotes them in phase 2) and which channels may pay at pickup instead of
   before the kitchen sees the order (counter mode pays first). `big_orders`: an order of `dishes` dishes or
   more is promised `minutes` later than the channel's quote (0 for either: no such rule). The terminal
-  settles that as the order is first sent, when it knows how big the order is.
+  settles that as the order is first sent, when it knows how big the order is. `presets`: the times from
+  now, in minutes, a to-go order offers as buttons between ASAP and Later (15, 30 and 60 to start, the
+  restaurant's choice; none: ASAP and Later alone). The terminals alone read them: a button names the
+  order's time (`for_later`, `promised_at`) like a time picked by hand.
 - `rush`: the kitchen is behind tonight. `minutes` is added to every quote made from now on, on every
   terminal, until `until` (the end of the night, `pos.localtime.night_end`), so a rush set at seven is not
   still on the next morning. `by` is the manager who set it. `GET /settings/quotes` carries it while it runs.
@@ -172,6 +175,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "minutes": {"counter": 15, "phone": 20, "online": 25, "delivery": 45, "catering": 60},
         "pay_at_pickup": ["phone"],
         "big_orders": {"dishes": 0, "minutes": 0},
+        "presets": [15, 30, 60],
     },
     "rush": {"minutes": 0, "until": 0, "by": ""},
     # Who the hosts put in tonight's turn for a table, or took out of it (pos/floor/turn.py): the words of
@@ -284,6 +288,9 @@ RUSH_MAX = 120
 """The most minutes a rush can add to a quote: past two hours the kitchen is closed, not busy."""
 BIG_ORDER_DISHES_MAX = 500
 BIG_ORDER_MINUTES_MAX = 240
+PRESETS_MAX = 4
+"""The most time buttons a to-go order offers between ASAP and Later: a phone's row holds no more."""
+PRESET_MINUTES_MAX = 24 * 60
 AWAY_MAX = 3600
 TIMER_MAX = 24 * 60
 """The longest a table timer can be set to, in minutes."""
@@ -358,7 +365,24 @@ def clean_quotes(data: Mapping[str, Any]) -> dict[str, Any]:
         "dishes": _whole(big.get("dishes", 0), "the dishes that make a big order", BIG_ORDER_DISHES_MAX),
         "minutes": _whole(big.get("minutes", 0), "the minutes a big order adds", BIG_ORDER_MINUTES_MAX),
     }
+    out["presets"] = clean_presets(data.get("presets", DEFAULTS["quotes"]["presets"]))
     return out
+
+
+def clean_presets(presets: Any) -> list[int]:
+    """The time buttons of a to-go order, checked: whole minutes from now, each once, the soonest first.
+    Raises ValueError on a bad value."""
+    if not isinstance(presets, list | tuple):
+        raise ValueError("presets must list minutes")
+    out: set[int] = set()
+    for value in presets:
+        minutes = _whole(value, "the minutes of a time button", PRESET_MINUTES_MAX)
+        if minutes == 0:
+            raise ValueError("a time button is 1 minute to a day from now")
+        out.add(minutes)
+    if len(out) > PRESETS_MAX:
+        raise ValueError(f"at most {PRESETS_MAX} time buttons")
+    return sorted(out)
 
 
 def clean_rush(data: Mapping[str, Any]) -> dict[str, Any]:

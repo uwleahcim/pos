@@ -194,7 +194,7 @@ void main() {
       final t = await pumpForm(tester, fees: Hub.liveFees);
       await tester.enterText(key('takeout-name'), 'Linda');
       await tapKey(tester, 'channel:phone');
-      await tapKey(tester, 'takeout-later');
+      await tapKey(tester, 'when:later');
       await tapKey(tester, 'handover:delivery');
       await typeAddress(tester, elm);
       expect(asks(t), [
@@ -203,17 +203,16 @@ void main() {
       expect(key('fee-lookup-now'), findsNothing);
       expect(picked(tester, '4.5'), isTrue);
       // for now after all
-      await tester.ensureVisible(key('takeout-later'));
-      await tapKey(tester, 'takeout-later');
+      await tapKey(tester, 'when:asap');
       expect(asks(t), [
         {'address': elm},
         {'address': elm, 'now': true},
       ]);
       expect(said(tester, 'takeout-quote'), 'There in about 39 min, with traffic');
       // and for later again: what was asked is enough
-      await tapKey(tester, 'takeout-later');
+      await tapKey(tester, 'when:later');
       expect(asks(t).length, 2);
-      expect(said(tester, 'takeout-quote'), 'Prints ahead of its time by the quote');
+      expect(said(tester, 'takeout-quote'), 'The ticket prints 45 min before its time');
       await stop(tester);
     });
 
@@ -389,7 +388,7 @@ void main() {
 
     testWidgets('an order for later made a delivery is not asked about the roads', (tester) async {
       final t = await pumpOrder(tester, order(later: true), fees: Hub.liveFees);
-      await tapKey(tester, 'when-strip');
+      await openDetails(tester);
       await tapKey(tester, 'handover:delivery');
       await typeAddress(tester, elm);
       expect(asks(t), [

@@ -69,8 +69,8 @@ the menu, and behind their own PIN only the rows they may open. The screen holds
 - **Guests and seats**, on the same card, under the courses: on or off (on to start, as every table was
   counted and had seats before a location could say; see "Guests and seats" below).
 - **Quote times**: the minutes per channel, which channels may pay at pickup, how long before its time a
-  catering order's ticket prints, and how many more minutes an order of so many dishes takes (see
-  `counter-mode.md`). Tonight's rush is not here: it is the flame on
+  catering order's ticket prints, the time buttons of a to-go order (15 min, 30 min, 1 hr to start), and
+  how many more minutes an order of so many dishes takes (see `counter-mode.md`). Tonight's rush is not here: it is the flame on
   the orders screen, because it is set in the middle of service.
 - **To-go question**, on the same card: whether a to-go order is asked what goes in the bag before it is
   sent (on to start), the question's words and the things it offers, eight at most (see

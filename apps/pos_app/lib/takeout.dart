@@ -39,6 +39,8 @@ class Quotes {
     this.takesBigOrders = false,
     this.delivers = false,
     this.emails = false,
+    this.presets = standardPresets,
+    this.takesPresets = false,
   });
 
   factory Quotes.fromJson(Map<String, dynamic> json) {
@@ -55,8 +57,21 @@ class Quotes {
       takesBigOrders: json.containsKey('big_orders'),
       delivers: json['delivers'] == true,
       emails: json['emails'] == true,
+      presets: json['presets'] is List
+          ? [
+              for (final minutes in json['presets'] as List)
+                if (minutes is num && minutes > 0) minutes.toInt(),
+            ]
+          : standardPresets,
+      takesPresets: json['presets'] is List,
     );
   }
+
+  /// The time buttons a to-go order offers until a manager sets them: 15 minutes, 30 minutes, an hour.
+  static const standardPresets = [15, 30, 60];
+
+  /// The most of them a location keeps: a phone's row holds no more.
+  static const presetsMax = 4;
 
   final Map<String, int> minutes;
   final List<String> payAtPickup;
@@ -81,6 +96,15 @@ class Quotes {
   /// Whether the hub that answered keeps the email address typed on a to-go order (docs/order-details.md).
   /// One older than that would drop it without a word, so the order's details ask for none.
   final bool emails;
+
+  /// The times from now, in minutes, a to-go order offers as buttons between **ASAP** and **Later**
+  /// (docs/order-details.md, "When it is for"), the soonest first. A manager sets them with the quote times.
+  final List<int> presets;
+
+  /// Whether the hub that answered keeps those buttons. One older than them is shown the standard ones,
+  /// which work on any hub (a button names the order's time, as a time picked by hand does), and a manager
+  /// is offered none to change.
+  final bool takesPresets;
 
   /// The channel's own minutes, as a manager set them. For catering they are how long before its time the
   /// kitchen gets the ticket; a hub from before catering had a lead of its own says nothing, and the hour
@@ -126,7 +150,15 @@ class Quotes {
     'minutes': minutes,
     'pay_at_pickup': payAtPickup,
     if (takesBigOrders) 'big_orders': {'dishes': bigDishes, 'minutes': bigMinutes},
+    if (takesPresets) 'presets': presets,
   };
+}
+
+/// A time button of a to-go order in words: "15 min", "1 hr", "1 hr 30", "2 hr".
+String presetLabel(int minutes) {
+  if (minutes < 60) return '$minutes min';
+  final rest = minutes % 60;
+  return rest == 0 ? '${minutes ~/ 60} hr' : '${minutes ~/ 60} hr $rest';
 }
 
 /// How long before it must start cooking an order for later is marked on the list of checks.
@@ -300,6 +332,13 @@ String dayAhead(DateTime day, DateTime now) {
 String whenFor(int ms, DateTime now) {
   final day = dayAhead(DateTime.fromMillisecondsSinceEpoch(ms), now);
   return day == 'today' ? clockTime(ms) : '$day ${clockTime(ms)}';
+}
+
+/// The same in the fewest letters, for a line with little room: "18:05" today, "Sat 18:05" any other day.
+String whenShort(int ms, DateTime now) {
+  final at = DateTime.fromMillisecondsSinceEpoch(ms);
+  final today = at.year == now.year && at.month == now.month && at.day == now.day;
+  return today ? clockTime(ms) : '${_weekdays[at.weekday - 1]} ${clockTime(ms)}';
 }
 
 /// A to-go order's stage in words. One that was brought to the customer ([delivery]) was not picked up.
