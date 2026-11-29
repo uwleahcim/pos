@@ -95,6 +95,7 @@ class _PrintersScreenState extends State<PrintersScreen> {
   String? _loadError;
   List<_PrinterRow> _rows = [];
   String? _takeout;
+  List<String>? _bagStations; // the stations that print a ticket for each bag; null on a hub that cannot
   bool _busy = false;
   String? _message;
   bool _scanning = false;
@@ -118,7 +119,19 @@ class _PrintersScreenState extends State<PrintersScreen> {
         },
     ],
     'takeout': _takeout,
+    'bags': _bagsKept,
   });
+
+  /// The stations that print a ticket for each bag as Save sends them: in the order the stations stand, and
+  /// never the takeout station, which prints one for each bag anyway.
+  List<String>? get _bagsKept {
+    final ticked = _bagStations;
+    if (ticked == null) return null;
+    return [
+      for (final s in _stationChoices)
+        if (ticked.contains(s.code) && s.code != _takeout) s.code,
+    ];
+  }
 
   @override
   void initState() {
@@ -184,6 +197,7 @@ class _PrintersScreenState extends State<PrintersScreen> {
       if (same != null) _absorb(row, same);
     }
     _takeout = settings.takeoutStation;
+    _bagStations = settings.bagStations == null ? null : [...settings.bagStations!];
   }
 
   /// An id no printer here has: p1, p2, ... (the hub keeps whatever it is given).
@@ -291,7 +305,11 @@ class _PrintersScreenState extends State<PrintersScreen> {
     try {
       final saved = await widget.api.savePrinterSettings(
         widget.token,
-        PrinterSettings(printers: [for (final row in _rows) row.config], takeoutStation: _takeout),
+        PrinterSettings(
+          printers: [for (final row in _rows) row.config],
+          takeoutStation: _takeout,
+          bagStations: _bagsKept,
+        ),
       );
       if (!mounted) return;
       setState(() {
@@ -486,7 +504,7 @@ class _PrintersScreenState extends State<PrintersScreen> {
   List<StationInfo> get _stationChoices {
     final known = _stations?.stations ?? const <StationInfo>[];
     final extra = <StationInfo>[
-      for (final code in {for (final r in _rows) ...r.stations, ?_takeout})
+      for (final code in {for (final r in _rows) ...r.stations, ?_takeout, ...?_bagStations})
         if (code.isNotEmpty && !known.any((s) => s.code == code)) StationInfo(code: code, name: code, known: false),
     ];
     return [...known, ...extra];
@@ -741,6 +759,32 @@ class _PrintersScreenState extends State<PrintersScreen> {
               ],
               onChanged: (v) => setState(() => _takeout = v),
             ),
+            if (_bagStations case final ticked?) ...[
+              const SizedBox(height: 16),
+              Text('A ticket for each bag', style: theme.textTheme.titleSmall),
+              const SizedBox(height: 4),
+              Text(
+                'An order rung into bags prints a ticket for each bag at the station above. Tick the stations '
+                "that pack several dishes together (a sushi bar's trays) to print one for each bag there too.",
+                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                key: const ValueKey('bag-stations'),
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final s in choices)
+                    if (s.code != _takeout)
+                      FilterChip(
+                        key: ValueKey('bag-station:${s.code}'),
+                        label: Text(s.name),
+                        selected: ticked.contains(s.code),
+                        onSelected: (on) => setState(() => on ? ticked.add(s.code) : ticked.remove(s.code)),
+                      ),
+                ],
+              ),
+            ],
           ],
         ),
       ),

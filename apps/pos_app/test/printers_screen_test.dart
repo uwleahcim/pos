@@ -643,4 +643,100 @@ void main() {
     await tester.pumpAndSettle();
     expect(t.hub.printers['takeout_station'], isNull);
   });
+
+  group('a ticket for each bag (docs/bags.md)', () {
+    /// A wok, a sushi bar and the takeout station, with the sushi bar printing a ticket for each bag when
+    /// [bags] says so; null is a hub that cannot.
+    void sushi(Hub hub, {List<String>? bags = const ['sushi']}) {
+      hub.printers = {
+        'printers': [
+          {'id': 'p1', 'station': 'wok1', 'address': '172.19.1.162', 'dialect': 'escpos', 'fallbacks': []},
+        ],
+        'takeout_station': 'takeout',
+        'bag_stations': ?bags,
+        'source': 'settings',
+      };
+      hub.stations = {
+        'stations': [
+          station('wok1', 'Wok 1', dishes: 3, printer: 'p1'),
+          station('sushi', 'Sushi Bar', dishes: 9),
+          station('takeout', 'Takeout', takeout: true),
+        ],
+        'missing': ['sushi', 'takeout'],
+        'takeout_station': 'takeout',
+      };
+    }
+
+    FilterChip chip(WidgetTester tester, String code) =>
+        tester.widget<FilterChip>(find.byKey(ValueKey('bag-station:$code')));
+
+    testWidgets('the stations that pack by bag are ticked under the takeout station, and saved', (tester) async {
+      final t = await pumpPrinters(tester, sushi);
+      expect(find.text('A ticket for each bag'), findsOneWidget);
+      expect(chip(tester, 'sushi').selected, isTrue);
+      expect(chip(tester, 'wok1').selected, isFalse);
+      // the takeout station prints one for each bag anyway: it is not a choice
+      expect(find.byKey(const ValueKey('bag-station:takeout')), findsNothing);
+      // nothing waits to be saved until one is ticked
+      expect(find.byKey(const ValueKey('printers-save')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('bag-station:wok1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('printers-save')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('printers-save')));
+      await tester.pumpAndSettle();
+      expect(t.hub.printers['bag_stations'], ['wok1', 'sushi']); // in the order the stations stand
+      expect(chip(tester, 'wok1').selected, isTrue);
+      await tester.tap(find.byKey(const ValueKey('bag-station:sushi')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('printers-save')));
+      await tester.pumpAndSettle();
+      expect(t.hub.printers['bag_stations'], ['wok1']);
+    });
+
+    testWidgets('a station that becomes the takeout station is ticked no more', (tester) async {
+      final t = await pumpPrinters(tester, sushi);
+      await tester.tap(find.byKey(const ValueKey('takeout-station')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sushi Bar').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('bag-station:sushi')), findsNothing);
+      expect(find.byKey(const ValueKey('bag-station:takeout')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('printers-save')));
+      await tester.pumpAndSettle();
+      expect(t.hub.printers['takeout_station'], 'sushi');
+      expect(t.hub.printers['bag_stations'], isEmpty);
+    });
+
+    testWidgets('a hub that cannot print a ticket for each bag there shows no choice and is sent none', (tester) async {
+      final t = await pumpPrinters(tester, (hub) => sushi(hub, bags: null));
+      expect(find.byKey(const ValueKey('bag-stations')), findsNothing);
+      expect(find.text('A ticket for each bag'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('takeout-station')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Nowhere else').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('printers-save')));
+      await tester.pumpAndSettle();
+      expect(t.hub.printers.containsKey('bag_stations'), isFalse);
+    });
+
+    testWidgets('on a phone the stations wrap under the words, with nothing cut off', (tester) async {
+      final t = await terminal(tester);
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(390, 2400);
+      addTearDown(tester.view.reset);
+      sushi(t.hub);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PrintersScreen(api: t.api, token: 'tok-admin', addresses: const ['172.19.1.44']),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final card = tester.getRect(find.byKey(const ValueKey('bag-stations')));
+      expect(card.left >= 0 && card.right <= 390, isTrue);
+      expect(tester.getRect(find.byKey(const ValueKey('bag-station:sushi'))).right <= 390, isTrue);
+    });
+  });
 }

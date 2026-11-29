@@ -414,10 +414,16 @@ def bags_said(state: OrderState, waiting: frozenset[str] = frozenset()) -> dict[
     }
 
 
+def bags_moved(was: Mapping[str, tuple[int | None, str]], now: Mapping[str, tuple[int | None, str]]) -> frozenset[str]:
+    """The dishes that were on paper and go in another bag now, or in one called something else, by line id.
+    A dish sent since is no change (its own ticket says its bag), and neither is one taken off (its void
+    does)."""
+    return frozenset(line_id for line_id, said in now.items() if line_id in was and was[line_id] != said)
+
+
 def bags_differ(was: Mapping[str, tuple[int | None, str]], now: Mapping[str, tuple[int | None, str]]) -> bool:
-    """Whether a dish that was on paper goes in another bag now, or in one called something else. A dish
-    sent since is no change (its own ticket says its bag), and neither is one taken off (its void does)."""
-    return any(line_id in was and was[line_id] != said for line_id, said in now.items())
+    """Whether a dish that was on paper goes in another bag now, or in one called something else."""
+    return bool(bags_moved(was, now))
 
 
 def bag_changes(before: OrderState, after: OrderState, waiting: frozenset[str] = frozenset()) -> bool:
@@ -746,6 +752,10 @@ class PrintService:
         kitchen's (`places`). Until it is wired in, every station is the kitchen's."""
         self.takeout_station: Callable[[], str | None] = lambda: None
         """The station a to-go order prints whole at, besides its lines' own stations; None for none."""
+        self.bag_stations: Callable[[], Iterable[str]] = lambda: ()
+        """The stations that print a ticket for each bag of a to-go order rung into bags, as the takeout
+        station does: a station that packs several dishes together itself (a sushi bar's tray) must know
+        which go in which bag. None until the API wires the location's setting in."""
         self.allergen_names: Callable[[], Mapping[str, str]] = dict
         """Allergen code -> name as the menu has it (`peanut` -> `Peanuts`), for the allergies on a ticket; a
         code the menu does not name prints as it is."""
@@ -867,8 +877,10 @@ class PrintService:
         A to-go order can leave in several bags (`pos.orders.bags`): the takeout station's ticket lists its
         dishes under a bar for each. When a dish the kitchen has changes bags, or a bag changes names, that
         station gets a slip headed BAGS CHANGED with those dishes by bag as they stand (`bags_slip`); the
-        cooks get nothing, since they make the dish the same. The slip prints once the bags have not changed
-        for `BAGS_SETTLE_MS` (`release_due`), one for however many dishes were moved.
+        cooks get nothing, since they make the dish the same. A station the location lists as one that packs
+        dishes together itself (`bag_stations`, a sushi bar) prints a ticket for each bag as the takeout
+        station does, with its own dishes, and gets the slip when one of them changes bags. The slip prints once
+        the bags have not changed for `BAGS_SETTLE_MS` (`release_due`), one for however many dishes were moved.
 
         An order sent ahead of its time prints nothing here: its dishes are put on hold (`_hold`) and print
         as one ticket a station when the time comes (`release_due`), with the allergies, the money and the bag
@@ -929,7 +941,8 @@ class PrintService:
                     jobs.extend(self.bag_slip(after, key=f"{key.op_id}:bag"))
             if bag_changes(before, after, waiting):
                 # A dish the kitchen has changed bags, or its bag changed names: the bags are being packed
-                # from a ticket that says otherwise. The cooks hear nothing: they make it the same. The slip
+                # from a ticket that says otherwise. The cooks hear nothing: they make it the same (but for a
+                # station that packs by bag itself, `bag_stations`, when the dish is its own). The slip
                 # waits until the bags have stood still a moment, so moving five dishes prints one
                 key = next(
                     op
@@ -937,7 +950,8 @@ class PrintService:
                     if op.kind == "set_line" or (op.kind in ("create", "set_field") and BAG_NAMES in op.data)
                 )
                 if self.state_of is None:  # nothing to read the order from later: it prints now
-                    jobs.extend(self.bags_slip(after, key=f"{key.op_id}:bags", waiting=waiting))
+                    moved = bags_moved(bags_said(before, waiting), bags_said(after, waiting))
+                    jobs.extend(self.bags_slip(after, key=f"{key.op_id}:bags", waiting=waiting, moved=moved))
                 else:
                     with self._lock:
                         # what the paper said before the first of the changes that wait: bags put back as
@@ -1094,8 +1108,9 @@ class PrintService:
             except Exception:  # noqa: BLE001 - what waits cannot be read: the slip lists every sent dish
                 held = None
             waiting = held.lines if held is not None else frozenset()
-            if bags_differ(was, bags_said(state, waiting)):  # not when they were put back as they were
-                jobs.extend(self.bags_slip(state, key=f"{key}:bags", waiting=waiting))
+            moved = bags_moved(was, bags_said(state, waiting))
+            if moved:  # not when they were put back as they were
+                jobs.extend(self.bags_slip(state, key=f"{key}:bags", waiting=waiting, moved=moved))
         return jobs
 
     def not_yet(self) -> Callable[[OrderState], frozenset[str]]:
@@ -1259,9 +1274,10 @@ class PrintService:
         words = self.ticket_words() if kind is None else {}  # a notice is no send: nothing new is cooking
         money = self.money(state) if kind is None else None
         bag = self.bag(state) if kind is None else None
-        made: list[tuple[Printer, Takes, Ticket, tuple[str, ...]]] = []
+        made: list[tuple[Printer, Takes, Ticket, tuple[str, ...], bool]] = []
         cooked_at = [k.get("station") for line in (*voided, *sent) for k in (line.priced or {}).get("kitchen") or ()]
-        for printer, routes in self.routing(printers, to_go=is_to_go(state), skip=skip, cooked=cooked_at):
+        to_go = is_to_go(state)
+        for printer, routes in self.routing(printers, to_go=to_go, skip=skip, cooked=cooked_at):
             ticket = ticket_for(
                 state,
                 sent,
@@ -1280,39 +1296,62 @@ class PrintService:
             ticket = replace(ticket, at=printed_at)
             if ticket.course in courses:
                 ticket = replace(ticket, course=courses[ticket.course])
-            if routes.whole is not None:
-                # the copy the bags are packed from: its dishes under a bar for each bag
+            # The copy the bags are packed from, and the ticket of a station that packs dishes together itself
+            # (`bag_stations`): their dishes stand under a bar for each bag.
+            by_bags = routes.whole is not None or (to_go and self.packs_by_bag(routes, [*voided, *sent]))
+            if by_bags:
                 ticket = replace(ticket, by_bag=True)
             if routes.whole is not None and kind is None:
                 # the copy that goes in the bag: where the money stands, and what else the customer wants in it
                 ticket = replace(ticket, money=money, bag=bag)
-            made.append((printer, routes, ticket, self.cooking(printer, routes, [*voided, *sent])))
-        cooks = sum(1 for *_, cooked in made if cooked)
+            made.append((printer, routes, ticket, self.cooking(printer, routes, [*voided, *sent]), by_bags))
+        cooks = sum(1 for _, _, _, cooked, _ in made if cooked)
         jobs, nth = [], 0
         own: Any = _UNREAD  # each bag's own money, read once and only for an order that prints a ticket a bag
-        for printer, routes, ticket, cooked in made:
+        for printer, routes, ticket, cooked, by_bags in made:
             nth += bool(cooked)
             if words.get("numbered") and cooked and cooks > 1:
                 ticket = replace(ticket, part=(nth, cooks))
             if words.get("also_at"):
-                others = dict.fromkeys(name for *_, there in made for name in there if name not in cooked)
+                others = dict.fromkeys(name for _, _, _, there, _ in made for name in there if name not in cooked)
                 ticket = replace(ticket, also_at=tuple(others))
             made_at = self.made_at(printer, routes, [*voided, *sent])
             job_id = self._job_id(key, printer, routes)
             # A to-go order in several bags: the copy the bags are packed from is a ticket for each bag, a
-            # paper of its own that goes with its bag. (A notice lists the dishes again on one paper.)
-            papers = bag_tickets(ticket) if routes.whole is not None and kind is None else [ticket]
+            # paper of its own that goes with its bag, and so is the ticket of a station that packs dishes
+            # together itself. (A notice lists the dishes again on one paper.)
+            papers = bag_tickets(ticket) if by_bags and kind is None else [ticket]
             for one in papers:
                 if one.one_bag is None:
                     jobs.append(self.queue(one, printer, job_id=job_id, printers=printers, stations=made_at))
                     continue
                 bag = one.lines[0].seat or None
-                if own is _UNREAD:
-                    own = self.bags_money(state) if money is not None else None
-                one = replace(one, money=bag_money(money, own, bag))
+                if routes.whole is not None:  # the money is said where the bag is handed over, and only there
+                    if own is _UNREAD:
+                        own = self.bags_money(state) if money is not None else None
+                    one = replace(one, money=bag_money(money, own, bag))
+                else:
+                    # A cook's ticket cut by bag counts its bags under the bar ("Ticket 1 of 2, one for each
+                    # bag"): the count of stations cooking ("Ticket 2 of 3") would be a second count on one
+                    # paper, read as the same. It still names the other stations ("Also at").
+                    one = replace(one, part=None)
                 mine = f"{job_id}:bag{bag or 0}"
                 jobs.append(self.queue(one, printer, job_id=mine, printers=printers, stations=made_at))
         return jobs
+
+    def packs_by_bag(self, takes: Takes, lines: Iterable[Line]) -> bool:
+        """Whether a ticket that takes these lines is one a station packs bags from itself: one of the dishes
+        it lists is made, on this ticket, at a station the location says prints a ticket for each bag
+        (`bag_stations`). A ticket for several stations (a group, or a printer that prints one for all) is such
+        a ticket as soon as one of them has a dish on it."""
+        stations = frozenset(self.bag_stations())
+        if not stations:
+            return False
+        return any(
+            k.get("station") in stations and takes.cooks(k.get("station"))
+            for line in lines
+            for k in (line.priced or {}).get("kitchen") or ()
+        )
 
     def bags_money(self, state: OrderState) -> dict[int, Money] | None:
         """What each bag's own ticket says about the money when the order is paid a check a bag (a split "by
@@ -1356,11 +1395,22 @@ class PrintService:
             jobs.append(self.queue(ticket, printer, job_id=job_id, printers=printers, stations=routes.named or None))
         return jobs
 
-    def bags_slip(self, state: OrderState, *, key: str, waiting: frozenset[str] = frozenset()) -> list[PrintJob]:
+    def bags_slip(
+        self,
+        state: OrderState,
+        *,
+        key: str,
+        waiting: frozenset[str] = frozenset(),
+        moved: frozenset[str] = frozenset(),
+    ) -> list[PrintJob]:
         """The slip the takeout station gets when the bags of a to-go order change after it was sent: the
         order as its ticket was headed, and every dish the kitchen has under the bag it goes in now, with what
         each bag is called. The ticket the bags are packed from was printed with the old ones. `waiting` is
-        the dishes sent ahead of their time whose ticket has not printed: that one will say their bags."""
+        the dishes sent ahead of their time whose ticket has not printed: that one will say their bags.
+
+        A station that packs dishes together itself (`bag_stations`) printed a ticket for each bag too, so it
+        gets the slip as well, with its own dishes by bag, when one of the dishes that changed (`moved`, by
+        line id) is its own. The other cooks hear nothing."""
         lines = [
             replace(line, modified_after_fire=False)  # nothing about the dish changed: its bag did
             for line in state.ordered_lines()
@@ -1370,9 +1420,11 @@ class PrintService:
             return []
         printers = self.printers
         allergens = self.allergen_names()
+        changed = [line for line in lines if line.line_id in moved]
+        cooked_at = [k.get("station") for line in lines for k in (line.priced or {}).get("kitchen") or ()]
         jobs = []
-        for printer, routes in self.routing(printers, to_go=True):
-            if routes.whole is None:
+        for printer, routes in self.routing(printers, to_go=True, cooked=cooked_at):
+            if routes.whole is None and not self.packs_by_bag(routes, changed):
                 continue
             with self._lock:
                 ticket_no = next(self._tickets)

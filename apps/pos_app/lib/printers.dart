@@ -158,23 +158,37 @@ class PrinterConfig {
 /// its own), the station a to-go order prints whole at, and where they came from: `settings`, `env` (the
 /// hub's POS_PRINTERS, shown until a manager saves) or `none`.
 class PrinterSettings {
-  const PrinterSettings({this.printers = const [], this.takeoutStation = 'takeout', this.source = 'settings'});
+  const PrinterSettings({
+    this.printers = const [],
+    this.takeoutStation = 'takeout',
+    this.bagStations,
+    this.source = 'settings',
+  });
 
   factory PrinterSettings.fromJson(Map<String, dynamic> json) => PrinterSettings(
     printers: [
       for (final p in json['printers'] as List? ?? const []) PrinterConfig.fromJson((p as Map).cast<String, dynamic>()),
     ],
     takeoutStation: json['takeout_station'] as String?,
+    bagStations: json['bag_stations'] is List
+        ? [for (final code in json['bag_stations'] as List) code as String]
+        : null,
     source: json['source'] as String? ?? 'settings',
   );
 
   final List<PrinterConfig> printers;
   final String? takeoutStation;
+
+  /// The stations that print a ticket for each bag of a to-go order rung into bags, as the takeout station
+  /// does (docs/bags.md): a station that packs several dishes together itself, like a sushi bar. Null from a
+  /// hub older than that, which is sent none and keeps none.
+  final List<String>? bagStations;
   final String source;
 
   Map<String, dynamic> toJson() => {
     'printers': [for (final p in printers) p.toJson()],
     'takeout_station': takeoutStation,
+    'bag_stations': ?bagStations,
   };
 }
 

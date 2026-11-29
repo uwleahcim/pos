@@ -94,6 +94,7 @@ def test_the_setting_names_each_printer_and_checks_its_fallbacks():
             },
         ],
         "takeout_station": None,
+        "bag_stations": [],  # the stations that print a ticket for each bag (test_bag_stations.py)
     }
     printers = printers_from_setting(cleaned)
     assert printers == [

@@ -133,9 +133,12 @@ for each bag**: each headed with its bag's bar, `BAG 1  MOM`, with that bag's di
 them says the order's number and name, the allergies and what goes in the bag. The money is the order's,
 with "for the whole order" under a sum that is owed, or the bag's own check ("for this bag's check") when
 the order is paid a check a bag. Dishes of one bag alone print one ticket. A cook's ticket only marks the
-bag after the dish, `[BAG 2]`. Bags changed after the order was sent print the takeout station, and it
-alone, one slip headed `*** BAGS CHANGED ***` with the order by bag as it stands, once the bags have stood
-still for 15 seconds. The cooks hear nothing and no dish is marked changed.
+bag after the dish, `[BAG 2]`, unless its station is one the location ticked under **A ticket for each
+bag** (a sushi bar that fills its own trays): that station's dishes print by bag as well, a ticket a bag,
+with no money on them (`bags.md`, "Stations that pack by bag"). Bags changed after the order was sent print
+the takeout station one slip headed `*** BAGS CHANGED ***` with the order by bag as it stands, once the
+bags have stood still for 15 seconds, and such a station one for its own dishes when one of them changed.
+The other cooks hear nothing and no dish is marked changed.
 
 ### Orders sent ahead
 
@@ -232,6 +235,12 @@ ticket lists what is picked in the group; tap it off and the dish prints there w
   until one of them is taken out. The hub refuses such a save too.
 - **Test print**: the demo ticket, with the stations' names on it. A printer set to one per station prints
   it once for each ticket it would print, headed as they will be, so the paper shows what was set.
+
+Under the printers, the **To-go orders** card: **Print whole at**, the station a to-go order prints whole
+at for the bag (the takeout station), and **A ticket for each bag**, a chip for each other station. A
+station ticked there packs several dishes together itself (a sushi bar's tray), so its tickets of an order
+rung into bags print by bag, a ticket a bag, as the takeout station's do (`bags.md`, "Stations that pack
+by bag"). None is ticked to start with.
 
 What separate tickets change, and what they do not:
 
@@ -426,6 +435,9 @@ or bar from the stations its printer prints for now, which is as near as an old 
   `each`. A group keeps the stations still on the printer and is dropped under two; a station in two
   groups is refused. Both are always in what is read, so a screen knows the hub prints either way; a
   printer sent without them (an app not rebuilt yet) keeps what is saved for it.
+  `bag_stations`, beside `takeout_station`, is the list of station codes that print a ticket for each bag
+  of a to-go order rung into bags, as the takeout station does (`bags.md`): each once, never the takeout
+  station, always in what is read, and kept as saved by a call that leaves it out.
   `stations` is the list of station codes the printer prints for (`station`, the first, is still sent and
   still accepted alone, for an app not yet rebuilt). `dialect` is `escpos`, `star` or `auto`; with `auto` the
   hub prints in `detected`, the language `POST /print/identify` or the scan heard, and in ESC/POS while that

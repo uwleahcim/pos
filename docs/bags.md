@@ -12,6 +12,8 @@ The owner, 2026-11-29: "sometimes people want to place an order but want multipl
 to different places"; "I wouldn't consider it two separate orders"; "its more like assigning orders to
 coursing or people"; "allow optional labeling of bag with like name". And later that day: "When there are
 multiple bags, allow splitting checks by bags. Also, for multiple bags print separate tickets for each bag."
+Asked whether at the takeout station only or at every station: "Takeout station only", and "Also at any
+station the groups items (for us it is just the sushi station)".
 
 ## Ringing an order into bags
 
@@ -75,6 +77,8 @@ own.
   See "A ticket for each bag" below.
 - **The cooks' tickets** stay one a station, keep their dishes as they come and mark the bag after a dish:
   `1 x Lo Mein [BAG 2]`. A cook makes it the same whichever bag it leaves in.
+- **A station that packs dishes together itself** (a sushi bar fills its own trays) prints a ticket for each
+  bag too, once the location says it is one. See "Stations that pack by bag" below.
 - **The pack sheet** (`catering.md`) lists its dishes by bag too, and counts them: "7 dishes to pack in 3
   bags".
 - **The labels** (`bag-labels.md`): asked for by the number of bags the dishes were rung into, each label
@@ -106,14 +110,42 @@ dish goes in which bag"). For an order in several bags it comes out as one ticke
   (Office)", "#42 Linda, any bag". Each can be reprinted by itself.
 - **One paper for the whole order** stays one paper: the notice of an allergy told late and the
   `*** BAGS CHANGED ***` slip list the order by bag under bars, and the pack sheet does too.
-- A location with **no takeout station** prints none of this: the cooks' tickets mark the bag and no more.
+- A location with **no takeout station** prints none of this at a packing counter: the cooks' tickets mark
+  the bag and no more, but for the stations below.
 - An order in one bag, or in none, prints the takeout station's one ticket as before.
+
+### Stations that pack by bag
+
+A wok cook hands over one box a dish, and the takeout counter sorts the boxes into bags. A sushi bar puts
+several rolls in one tray, so it is the sushi bar that must know which rolls go in which bag. A station
+like that prints a ticket for each bag too.
+
+**Location settings › Printers**, on the **To-go orders** card under the takeout station: **A ticket for
+each bag**, with a chip for each station. Tick the stations that pack several dishes together, **Save**.
+None is ticked to start with. The takeout station has no chip: it prints a ticket for each bag anyway.
+
+- **Its tickets of a to-go order in bags** list its own dishes under a bar for each bag, in place of the
+  mark after a dish. Dishes of several bags come out as a ticket a bag, each with "Ticket 1 of 2, one for
+  each bag" under the bar; its dishes in no bag on one headed `ANY BAG`; dishes of one bag alone on one
+  ticket.
+- **It is still a cook's ticket**: its own dishes and no others, naming the other stations like any cook's
+  ("Also at: Wok 1"), and it says nothing of the money or of what else goes in the bag. Those are said
+  where the bag is handed over. Cut by bag, it leaves off the count of stations cooking ("Ticket 2 of 3"):
+  the line under the bar counts its bags, and two counts on one paper would be read as one.
+- **Bags changed after the order was sent**: the station gets the `*** BAGS CHANGED ***` slip too, with its
+  own dishes by bag, when one of the dishes that changed is its own. A wok dish that changes bags tells the
+  takeout station alone.
+- **A ticket it shares with other stations** (one printer set to one ticket for all, or a group) is cut by
+  bag as soon as one of its dishes is on it, the other stations' dishes with it.
+- A table's order prints there as it always did: a dish is on a seat. So does a to-go order in no bags.
+- Each ticket is a paper of its own in the print log, as the takeout station's are.
 
 ### Bags changed after the order was sent
 
-The bags are being packed from a ticket that says otherwise. So the **takeout station alone** gets a slip
+The bags are being packed from a ticket that says otherwise. So the **takeout station** gets a slip
 headed `*** BAGS CHANGED ***` with the whole order by bag as it stands: "Pack the bags by this list". The
-cooks get nothing, no dish is marked changed, and nothing is cooked twice.
+cooks get nothing, no dish is marked changed, and nothing is cooked twice. (A station that packs by bag
+itself gets one for its own dishes: see above.)
 
 - The slip waits until the bags have stood still for **15 seconds**, so moving five dishes prints one slip,
   not five.
@@ -147,6 +179,9 @@ the button.
 A ticket for each bag is cut where the tickets are made (`PrintService.send`): `bag_tickets` in
 `pos.printing.ticket` makes one `Ticket` a bag out of the takeout station's (`Ticket.one_bag`), each queued
 as a job of its own, `<the ticket's job id>:bag<N>` (`:bag0` for the dishes in no bag), so a ticket sent
-twice still prints once. `bag_money` says what each says of the money. A check a bag is the hub's split
+twice still prints once. `bag_money` says what each says of the money. The stations that pack by bag are
+`bag_stations` of the printers setting (`GET`/`PUT /settings/printers`, a list of station codes; a call
+without it keeps what is saved), read by `PrintService.packs_by_bag`; the app's chips are on
+`_takeoutCard` in `lib/screens/printers_screen.dart` and show only when the hub answers the list. A check a bag is the hub's split
 "by seat" (`pos.orders.split`), nothing new; `bill_for` and the Split screen only call such a check by its
 bag.
