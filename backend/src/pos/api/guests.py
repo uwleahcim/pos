@@ -99,6 +99,12 @@
   check: the rules, how many points the guest whose number is on the check has, the most that can be spent
   on it now and what that takes off, what is spent on it already, and why nothing can be where nothing
   can. A count, as the calls above; the spending itself is a `discount` operation the hub judges.
+- Points on the bill: `PUT /settings/points` also takes `on_bill` (whether the guest's bill says their
+  points; off until somebody turns it on) and `GET /settings/points` says it. Where it is on, the bill of
+  a check says how many points the guest who pays it has, what they are worth where points can be spent,
+  and what the check earns (`bill_points` below, the words of `pos.orders.points.bill_words`): a count and
+  no number; the bills of a table that pays on several checks say what the checks earn and no count. A
+  hub from before it sends no `on_bill`.
 
 Reading changes nothing and nothing is written down. What each order comes to as a visit is remembered in
 memory while its log stays as it was (`pos.orders.guests.VisitMemo`): the first reading after the hub
@@ -111,7 +117,8 @@ and `waitlist`), since both show a guest's tags; the feed says that something ch
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from decimal import Decimal
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Query
@@ -125,19 +132,22 @@ from ..customers import ReadOnlyError as NotesReadOnly
 from ..guest_tags import TAG_MAX, TAGS_MOST, clean_name, clean_tags, offered, tags_together
 from ..guest_tags import ReadOnlyError as TagsReadOnly
 from ..identity.tokens import Grant
+from ..orders.check import POINTS
 from ..orders.guests import (
     CheckMemo,
     VisitMemo,
+    check_of,
     checks_paid_by,
     guest_report,
     guests_report,
     in_window,
+    payer_of,
     shared_out,
     window,
 )
-from ..orders.points import Points, tally
+from ..orders.points import Points, bill_words, tally
 from ..orders.spend import can_spend
-from ..sync.oplog import phone_digits
+from ..sync.oplog import OrderState, is_tab, phone_digits
 from ..sync.pgstore import ReadOnlyError as SettingsReadOnly
 from .auth import holder_from, manager_from
 
@@ -317,6 +327,7 @@ class PointsIn(BaseModel):
     worth: str | float | None = Field(None, description="the dollars 100 points take off, 0 to 100; 0 is off")
     spend_alcohol: bool | None = None
     spend_pin: bool | None = None
+    on_bill: bool | None = Field(None, description="whether the guest's bill says their points")
 
 
 class GuestIn(BaseModel):
@@ -380,6 +391,61 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         return tally((v for v in visits if v.phone == digits and first <= v.day), held, today).points
 
     app.state.points_of = points_of
+
+    def bill_points(state: OrderState, check: Mapping[str, Any]) -> tuple[str, ...]:
+        """What the bill of this order says about points (`pos.orders.points.bill_words`), where the
+        location's bills say them: how many the guest who pays the check has, what they are worth where
+        points can be spent, and what the check earns. Nothing where the switch is off, no rate was ever
+        set, the order was voided, or nobody is known to pay it.
+
+        The guest is the one the check's money counts for, as the guest list has it (`payer_of`): the one
+        somebody said pays, else the number typed on the check, else the only party seated on it. They are
+        named as the check names them (a bar tab's name is the tab's, so it names nobody). A table that
+        pays on several checks, by dish or evenly, hands a bill to each of several people, and only one of
+        them is the guest: those bills say what the checks earn and for whom, and no count."""
+        held = rules()
+        if not held.on_bill or not held.ever or state.status == "void":
+            return ()
+        typed = phone_digits(state.fields.get("phone"))
+        typed = typed if len(typed) >= SHORTEST else ""
+        seated = app.state.check_guests.on({state.order_id})
+        guests = list(dict.fromkeys([*([typed] if typed else []), *(guest.phone for guest in seated)]))
+        payer = payer_of(typed, guests, next((guest.phone for guest in seated if guest.pays), ""))
+        if not payer:
+            return ()
+        if payer == typed:
+            name = "" if is_tab(state.fields) else state.fields.get("customer_name")
+        else:
+            name = next((guest.name for guest in seated if guest.phone == payer), "")
+        visit = check_of(state, app.state.taxes, app.state.pricing)
+        # what the check comes to in points once it is closed, for the guest who pays it
+        earns = held.made(visit._replace(phone=payer, paid=True, closed=True))[0] if visit is not None else 0
+        apart = len(check.get("checks") or ()) > 1
+        where = (
+            "at this table" if state.fields.get("table") else "on this tab" if is_tab(state.fields) else "on this order"
+        )
+        return bill_words(
+            name=" ".join(str(name or "").split())[:40],
+            has=points_of(payer) or 0,
+            worth=held.spend.worth if held.spend.on else Decimal(0),
+            left=any(row.get("reason") == POINTS for row in check.get("discounts") or ()),
+            earns=earns,
+            closed=state.status == "closed",
+            several=where if apart else "",
+        )
+
+    def bill_points_sample() -> tuple[str, ...]:
+        """What the sample bill says about points (`pos.printing.bill.SAMPLE`: $33.85 of food after its
+        comp), by the rules as they stand; nothing where the bills do not say points."""
+        held = rules()
+        if not held.on_bill or not held.ever:
+            return ()
+        rule = held.on(localtime.service_day_of(app.state.store.now_ms()))
+        earns = int(Decimal("33.85") * rule.per_dollar) if rule is not None and rule.on else 0
+        return bill_words(has=240, worth=held.spend.worth if held.spend.on else Decimal(0), earns=earns)
+
+    app.state.bill_points = bill_points
+    app.state.bill_points_sample = bill_points_sample
 
     @app.get("/settings/points")
     def read_points() -> dict[str, Any]:

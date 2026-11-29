@@ -161,7 +161,9 @@ merges after any disconnect.
   the table beside a seated guest and on the to-go form; where the owner set what points are worth, the
   points of the guest whose number is on a check take money off it, as a discount called Points that the
   bill, the check's history and every report show, with a manager's PIN unless the owner says otherwise
-  and nothing off alcoholic drinks unless the owner says so): `docs/points.md`
+  and nothing off alcoholic drinks unless the owner says so; and where the owner turned it on, the bill
+  says how many points the guest who pays has, what they are worth and what the check earns):
+  `docs/points.md`
 - Contests for the staff (a manager sets one up: the most sales, or the most of a dish or a category, over
   some days, for the roles that take part; the hub adds the board up from the checks; each person sees their
   own place and who is in front, and every number only where the manager says so; it changes no sale and no
