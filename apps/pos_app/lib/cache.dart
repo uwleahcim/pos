@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -16,6 +17,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// every write (and did, once per dish, every time an order opened, before 2026-11-12). The dishes of a
 /// menu revision are saved together ([saveItems]), and the revision is kept, so they are read from a backend
 /// once per revision per device, not once per screen.
+///
+/// Saving is best effort. A disk that takes no write (full, read-only) costs the saved copy, never the read
+/// it was a copy of: no save throws for it, the last copy that was saved stays the one read back, and the
+/// next save is tried as if nothing had happened ([trouble] says what the disk said).
 class ReadCache {
   ReadCache._(this.folder, this._now);
 
@@ -41,11 +46,18 @@ class ReadCache {
   final Map<String, DateTime> _at = {}; // what is saved, and when
   final Map<String, int> _itemsRevision = {}; // channel:locale -> the menu revision whose dishes are all saved
   final Map<String, String> _memory = {}; // the in-memory answers, as their JSON text
-  Future<void> _writes = Future.value(); // index writes, one after another
+  final Set<String> _unsaved = {}; // in-memory answers the disk refused: written again though unchanged
+  Future<void>? _writes; // the index write in hand: the next one waits for it, whether or not it failed
+  int _parts = 0; // names the files being written apart
   DateTime _indexAt = DateTime.fromMillisecondsSinceEpoch(0); // when the index was last written
+
+  /// What the disk answered to the last write, when it refused it; null once a write works again.
+  String? get trouble => _trouble;
+  String? _trouble;
 
   Future<void> _open() async {
     await folder.create(recursive: true);
+    await _clearPartial();
     try {
       final index = jsonDecode(await _file(_indexName).readAsString()) as Map<String, dynamic>;
       for (final MapEntry(key: name, value: at) in (index['saved'] as Map<String, dynamic>? ?? const {}).entries) {
@@ -99,12 +111,16 @@ class ReadCache {
   Future<void> put(String name, Map<String, dynamic> json) async {
     final text = jsonEncode(json);
     if (inMemory.contains(name)) {
-      if (_memory[name] == text) return;
+      if (_memory[name] == text && !_unsaved.contains(name)) return;
       _memory[name] = text;
     }
-    await _write(fileName(name), text);
+    if (!await _saved(() => _write(fileName(name), text))) {
+      if (inMemory.contains(name)) _unsaved.add(name);
+      return;
+    }
+    _unsaved.remove(name);
     _at[name] = _now();
-    await _saveIndex();
+    await _saved(_saveIndex);
   }
 
   /// Saves an answer as the JSON text it came as from a backend, so the menu (a couple of hundred kilobytes)
@@ -112,9 +128,9 @@ class ReadCache {
   /// it. For the answers kept in memory use [put].
   Future<void> putText(String name, String text) async {
     assert(!inMemory.contains(name), 'put() keeps $name in memory');
-    await _write(fileName(name), text);
+    if (!await _saved(() => _write(fileName(name), text))) return;
     _at[name] = _now();
-    await _saveIndex();
+    await _saved(_saveIndex);
   }
 
   /// How long the index may run behind the times in memory: see [touch].
@@ -128,17 +144,18 @@ class ReadCache {
     if (!_at.containsKey(name)) return;
     final now = _now();
     _at[name] = now;
-    if (now.difference(_indexAt).abs() >= indexEvery) await _saveIndex();
+    if (now.difference(_indexAt).abs() >= indexEvery) await _saved(_saveIndex);
   }
 
   /// Every dish of a menu at `revision`, already as JSON text (encoded off the UI thread), under the names
   /// [PosApi] reads them back by. Dishes saved for that menu and language before, and no longer on it, go.
-  Future<void> saveItems(
+  /// False when the disk refused: the revision is then not kept, so the dishes are asked for again.
+  Future<bool> saveItems(
     Map<String, String> encoded, {
     required int revision,
     String channel = 'pos',
     String locale = 'en',
-  }) async {
+  }) => _saved(() async {
     final stale = [
       for (final name in names('item:'))
         if (name.endsWith(':$locale') && !encoded.containsKey(name)) name,
@@ -156,7 +173,7 @@ class ReadCache {
     }
     _itemsRevision['$channel:$locale'] = revision;
     await _saveIndex();
-  }
+  });
 
   /// The menu revision whose dishes are all saved for this channel and language, or null for none yet.
   int? itemsRevision({String channel = 'pos', String locale = 'en'}) => _itemsRevision['$channel:$locale'];
@@ -215,12 +232,49 @@ class ReadCache {
     }
   }
 
-  /// Written beside the file it replaces, then moved over it, so a crash leaves the old answer or none.
+  /// Written beside the file it replaces, on the disk before it is moved over it, so a crash or a power cut
+  /// leaves the old answer or the new one whole. Each write has a file of its own to write to: two saves of
+  /// one answer at once (two screens reading the floor) used to share one, and one of them failed.
   Future<void> _write(String fileName, String text) async {
     final file = _file(fileName);
-    final partial = File('${file.path}.part');
-    await partial.writeAsString(text);
-    await partial.rename(file.path);
+    final partial = File('${file.path}.${_parts++}$_partial');
+    try {
+      await partial.writeAsString(text, flush: true);
+      await partial.rename(file.path);
+    } on FileSystemException {
+      try {
+        await partial.delete();
+      } on FileSystemException {
+        // never made, or the disk will not even take that
+      }
+      rethrow;
+    }
+  }
+
+  static const _partial = '.part';
+
+  /// Removes what a write cut short left (the app was closed, the power went): nothing reads those files.
+  Future<void> _clearPartial() async {
+    try {
+      await for (final entry in folder.list()) {
+        if (entry is File && entry.path.endsWith(_partial)) await entry.delete();
+      }
+    } on FileSystemException {
+      // they are in nobody's way
+    }
+  }
+
+  /// Runs a save; false, with [trouble] set, when the disk refused it.
+  Future<bool> _saved(Future<void> Function() save) async {
+    try {
+      await save();
+      _trouble = null;
+      return true;
+    } on FileSystemException catch (err) {
+      _trouble = err.osError?.message ?? err.message;
+      debugPrint('read cache: $err');
+      return false;
+    }
   }
 
   Future<void> _delete(String name) async {
@@ -232,18 +286,32 @@ class ReadCache {
   }
 
   /// An answer that is not there after all (its file gone, or not written whole) is dropped from the index.
-  Future<void> _forget(String name) {
+  Future<void> _forget(String name) async {
     _at.remove(name);
     _memory.remove(name);
-    return _saveIndex();
+    await _saved(_saveIndex);
   }
 
-  Future<void> _saveIndex() {
-    final text = jsonEncode({
-      'saved': {for (final MapEntry(key: name, value: at) in _at.entries) name: at.millisecondsSinceEpoch},
-      'items_revision': _itemsRevision,
-    });
+  /// Writes the index as it stands when its turn comes, after the index write in hand. One that failed is
+  /// not in the way of the next: the chain used to keep the first error and answer it to every save after,
+  /// so one refused write stopped every read that wanted its copy kept until the app was started again.
+  Future<void> _saveIndex() async {
+    final before = _writes;
+    final mine = Completer<void>();
+    _writes = mine.future;
     _indexAt = _now();
-    return _writes = _writes.then((_) => _write(_indexName, text));
+    try {
+      if (before != null) await before;
+      await _write(
+        _indexName,
+        jsonEncode({
+          'saved': {for (final MapEntry(key: name, value: at) in _at.entries) name: at.millisecondsSinceEpoch},
+          'items_revision': _itemsRevision,
+        }),
+      );
+    } finally {
+      if (identical(_writes, mine.future)) _writes = null;
+      mine.complete();
+    }
   }
 }

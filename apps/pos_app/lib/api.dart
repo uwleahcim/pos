@@ -2996,8 +2996,9 @@ class PosApi {
       throw ApiException('unreadable answer: $err');
     }
     final (revision, items) = split;
-    await cache.saveItems(items, revision: revision, channel: channel, locale: locale);
-    return items.length;
+    // A disk that takes no write: none kept, and the next load asks again.
+    final kept = await cache.saveItems(items, revision: revision, channel: channel, locale: locale);
+    return kept ? items.length : 0;
   }
 
   static String _itemName(String itemId, String? entryId, String locale) => 'item:$itemId|${entryId ?? ''}:$locale';
