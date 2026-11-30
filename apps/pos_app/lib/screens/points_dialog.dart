@@ -23,6 +23,10 @@ import 'dish_finder.dart';
 ///
 /// And last, for a hub that can say points on the bill: whether the guest's bill says them (off until
 /// somebody turns it on).
+///
+/// Beside the rate, for a hub that knows of it: the points a number that is new earns with its first paid
+/// check, once (empty or 0 is none, as it is until somebody sets one). It is part of what earns, so it
+/// counts from the day it is saved like the rate.
 class PointsDialog extends StatefulWidget {
   const PointsDialog({super.key, required this.api, required this.token, required this.rules});
 
@@ -49,6 +53,9 @@ class _RewardRow {
 class _PointsDialogState extends State<PointsDialog> {
   late final _rate = TextEditingController(text: widget.rules.on ? widget.rules.earning.perDollar : '');
   late final _days = TextEditingController(text: '${widget.rules.days}');
+  late final _first = TextEditingController(
+    text: widget.rules.earning.firstVisit > 0 ? '${widget.rules.earning.firstVisit}' : '',
+  );
   late bool _dineIn = widget.rules.earning.dineIn;
   late bool _takeout = widget.rules.earning.takeout;
   late bool _delivery = widget.rules.earning.delivery;
@@ -69,6 +76,7 @@ class _PointsDialogState extends State<PointsDialog> {
   void dispose() {
     _rate.dispose();
     _days.dispose();
+    _first.dispose();
     _worth.dispose();
     for (final row in _rewards) {
       row.cost.dispose();
@@ -167,6 +175,16 @@ class _PointsDialogState extends State<PointsDialog> {
   String? get _daysProblem =>
       _typedDays == null ? 'From ${widget.rules.daysLeast} to ${widget.rules.daysMost} days' : null;
 
+  /// The bonus for a first visit as typed: an empty box is 0, which is none.
+  int? get _typedFirst {
+    if (_first.text.trim().isEmpty) return 0;
+    final points = int.tryParse(_first.text.trim());
+    return points != null && points >= 0 && points <= widget.rules.firstVisitMost ? points : null;
+  }
+
+  String? get _firstProblem =>
+      _typedFirst == null ? 'A whole number of points, from 0 to ${manyWords(widget.rules.firstVisitMost)}' : null;
+
   /// What 100 points take off, as typed: an empty box is 0, which is off.
   String? get _typedWorth => _worth.text.trim().isEmpty ? '0' : rateTyped(_worth.text, most: widget.rules.worthMost);
 
@@ -177,8 +195,8 @@ class _PointsDialogState extends State<PointsDialog> {
   bool get _nothingEarns => rateOf(_typedRate ?? '0') > 0 && !_dineIn && !_takeout && !_delivery;
 
   Future<void> _save() async {
-    final rate = _typedRate, days = _typedDays, worth = _typedWorth;
-    if (rate == null || days == null || worth == null || _nothingEarns || _rewardsBad) return;
+    final rate = _typedRate, days = _typedDays, worth = _typedWorth, first = _typedFirst;
+    if (rate == null || days == null || worth == null || first == null || _nothingEarns || _rewardsBad) return;
     setState(() {
       _busy = true;
       _message = null;
@@ -206,6 +224,8 @@ class _PointsDialogState extends State<PointsDialog> {
           rewards: _rewardsChanged,
           // and a hub older than dishes on the bill is not told of those
           rewardsOnBill: widget.rules.namesDishes ? _rewardsOnBill : null,
+          // nor one older than the bonus for a first visit of that
+          firstVisit: widget.rules.welcomes ? first : null,
         ),
       );
       if (mounted) Navigator.of(context).pop(saved);
@@ -233,6 +253,7 @@ class _PointsDialogState extends State<PointsDialog> {
     final sample = earns ? (rateOf(rate) * 20).floor() : 0;
     final worth = _typedWorth;
     final spends = worth != null && rateOf(worth) > 0;
+    final first = _typedFirst;
 
     Widget earnsOn(String key, String title, bool value, ValueChanged<bool> onChanged, {String? subtitle}) =>
         SwitchListTile(
@@ -305,6 +326,31 @@ class _PointsDialogState extends State<PointsDialog> {
                   key: const ValueKey('points-nothing-earns'),
                   style: TextStyle(color: scheme.error),
                 ),
+              if (rules.welcomes) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  key: const ValueKey('points-first-visit'),
+                  controller: _first,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+                  decoration: InputDecoration(
+                    labelText: 'Points for a first visit',
+                    hintText: '0',
+                    border: const OutlineInputBorder(),
+                    errorText: _firstProblem,
+                    helperText: first == null
+                        ? null
+                        : first == 0
+                        ? 'Off: no bonus. Set 50 and a new number earns 50 points with its first paid check'
+                        : !earns
+                        ? 'Not given while the points a dollar are 0: a bonus goes with a check that can earn'
+                        : 'A number that is new earns ${pointsWords(first)} with its first paid check, once'
+                              '${spends ? ': worth ${pointsMoney(first, worth)}' : ''}',
+                    helperMaxLines: 3, // whole on a small phone with large type
+                  ),
+                  onChanged: (_) => setState(() => _message = null),
+                ),
+              ],
               const SizedBox(height: 10),
               TextField(
                 key: const ValueKey('points-days'),
@@ -316,7 +362,7 @@ class _PointsDialogState extends State<PointsDialog> {
                   border: const OutlineInputBorder(),
                   errorText: _daysProblem,
                   helperText: 'From the day of the check. ${rules.daysMost} at most: the guest list reads a year',
-                  helperMaxLines: 2,
+                  helperMaxLines: 3, // whole on a small phone with large type
                 ),
                 onChanged: (_) => setState(() => _message = null),
               ),
@@ -328,6 +374,11 @@ class _PointsDialogState extends State<PointsDialog> {
                         '${rules.by.isEmpty ? '' : ' (${rules.by})'}.',
                   'What you change about earning counts from today: a check of an earlier day keeps what it '
                       'earned. How long points last is one figure for all of them.',
+                  // who is new, once there is a bonus to give: the rules read no longer for who sets none
+                  if (rules.welcomes && first != null && first > 0)
+                    'A number is new when it was on no check of an earlier day, typed or seated: a guest who '
+                        'was here before you set a bonus gets none. A check of alcoholic drinks alone carries no '
+                        'bonus unless you said drinks earn.',
                   if (rules.ever) 'Setting the points a dollar to 0 stops earning; points earned before still count.',
                 ].join(' '),
                 key: const ValueKey('points-since'),
@@ -336,7 +387,7 @@ class _PointsDialogState extends State<PointsDialog> {
               for (final was in rules.earlier)
                 Text(
                   '${local.formatShortDate(was.from)} to ${local.formatShortDate(was.until)}: '
-                  '${was.earning.earns ? rateWords(was.earning.perDollar) : 'off'}',
+                  '${[was.earning.earns ? rateWords(was.earning.perDollar) : 'off', ?was.earning.firstVisitWords].join(', ')}',
                   key: ValueKey('points-earlier:${was.from.toIso8601String().substring(0, 10)}'),
                   style: quiet,
                 ),
@@ -586,7 +637,13 @@ class _PointsDialogState extends State<PointsDialog> {
         FilledButton(
           key: const ValueKey('points-save'),
           onPressed:
-              _busy || _typedRate == null || _typedDays == null || _typedWorth == null || _nothingEarns || _rewardsBad
+              _busy ||
+                  _typedRate == null ||
+                  _typedDays == null ||
+                  _typedWorth == null ||
+                  _typedFirst == null ||
+                  _nothingEarns ||
+                  _rewardsBad
               ? null
               : _save,
           child: const Text('Save'),

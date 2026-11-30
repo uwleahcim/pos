@@ -435,6 +435,12 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   ),
   const SettingEntry(
     'points',
+    'Points for a first visit',
+    spot: Spot.key('points-first-visit'),
+    also: 'bonus welcome new guest customer first time number sign up join once gift',
+  ),
+  const SettingEntry(
+    'points',
     'Free dishes on the bill',
     spot: Spot.key('points-rewards-on-bill'),
     also: 'print receipt reward free dish for points how many more guest can have redeem',

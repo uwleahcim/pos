@@ -411,11 +411,21 @@ def the_same_way(guests_kept: CheckGuests) -> None:
     assert guests_kept.follow("t-1", "t-2") == 1 and guests_kept.follow("t-1", "t-2") == 0
     assert guests_kept.follow("t-2", "t-2") == 0 and guests_kept.follow("t-2", "") == 0
     assert [g.name for g in guests_kept.on(["t-2"])] == ["Linda P.", "Omar", "Priya"]
-    # put back; and what is older than the guest list reads is let go when somebody is noted
+    # put back
     assert guests_kept.drop("waitlist", "p2") is True and guests_kept.drop("waitlist", "p2") is False
+    # the first time each number sat down, a number once, the first first
+    guests_kept.put(guest_of("reservation", "b2", "t-3", LINDA, "Linda P.", 120))
+    assert [(g.name, g.at_ms, g.order_id) for g in guests_kept.firsts()] == [
+        ("Linda P.", 100, "t-2"),
+        ("Omar", 250, "t-2"),
+    ]
+    # what is older than the guest list reads is let go when somebody is noted, but for the first time a
+    # number sat down: that says the number is not new (a bonus for a first visit), however long ago it was
     late = KEEP_DAYS * DAY_MS + 150
     guests_kept.put(guest_of("check", "t-9", "t-8", NOVAK, "Novak", late))
-    assert [g.name for g in guests_kept.since(0)] == ["Omar", "Novak"]  # Linda sat down too long ago
+    assert [(g.name, g.at_ms) for g in guests_kept.since(0)] == [("Linda P.", 100), ("Omar", 250), ("Novak", late)]
+    assert [g.name for g in guests_kept.firsts()] == ["Linda P.", "Omar", "Novak"]
+    assert [g.order_id for g in guests_kept.of_phone(LINDA)] == ["t-2"]  # her later table of long ago is gone
 
 
 def test_who_sat_on_which_check_is_noted_and_let_go():
@@ -439,9 +449,11 @@ def test_it_is_kept_in_postgresql_the_same_way():
     again = PgCheckGuests(DSN)  # after a restart
     try:
         assert [(g.source, g.source_id, g.order_id, g.phone, g.name) for g in again.since(0)] == [
+            ("reservation", "b1", "t-2", LINDA, "Linda P."),  # the first time she sat down, kept for good
             ("waitlist", "p1", "t-2", OMAR, "Omar"),
             ("check", "t-9", "t-8", NOVAK, "Novak"),
         ]
+        assert [g.name for g in again.firsts()] == ["Linda P.", "Omar", "Novak"]
         # a hub that took over from one that ran before the guests were kept makes the table at the first note
         with psycopg.connect(DSN) as conn:
             conn.execute("DROP TABLE check_guest")

@@ -22,13 +22,14 @@ The bill reads, from the top:
   and **DUE**, or **PAID IN FULL**. A check nobody has paid on says nothing about paying.
 - **The guest's points**, where you turned that on (Location › Points › Points on the bill; off to
   start): how many the guest who pays has, what they are worth and what the check earns, as words in the
-  middle of the paper (`points.md`, "Points on the bill"). Under them, where you turned that on
+  middle of the paper (`points.md`, "Points on the bill"), with the bonus of a guest's first check
+  where you set one (`points.md`, "Points for a first visit"). Under them, where you turned that on
   (Location › Points › Free dishes on the bill; off to start): the dishes of your list the guest's
   points already get, or how many more points the nearest one takes (`points.md`, "Free dishes on the
   bill"). On the bill of a check with no guest on it,
   where you turned that on instead (Location › Points › Ask for a number on the bill; off to start):
-  what the check would earn, and the asking for a phone number (`points.md`, "Asking for a number on the
-  bill").
+  what the check would earn, what a first visit would earn beside it where you set that, and the asking
+  for a phone number (`points.md`, "Asking for a number on the bill").
 - **The closing lines** the manager typed ("Thank you!").
 
 Only the right-hand column adds up. A choice's own price and a comp on a dish are words under the dish,

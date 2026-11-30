@@ -172,7 +172,10 @@ table), and the hub notes whose check it is.
   no number. So no bill, no kitchen ticket, no sale and no report other than this list changes.
 - **For 400 days**: the year this list reads and a month to spare. The reservation book forgets a name
   and number 30 days after the day, and the waitlist the night after. This list reads a year, so what it
-  counts a seated party's visit from is kept that long, and then let go.
+  counts a seated party's visit from is kept that long, and then let go. **One line of each number is
+  kept for good: the first time it sat down**, with the name, the check and the day. It is what says a
+  guest was here before, so that the points for a first visit are given once (`points.md`, "Points for
+  a first visit"). This list reads a year all the same.
 - **Who pays** is kept there too, beside the party it was said of, with who said it.
 - The names and numbers are read by this list alone, behind the manager's PIN. The check is told who
   pays and whether a party left a number, and never the number. The floor map and the list of checks are
@@ -210,7 +213,8 @@ afterwards. Since 24 November 2026.
   the check pays again.
 - **For as long as the list reads the visit**: a year. The reservation book forgets a party 30 days
   after the day and the waitlist the night after, and the strip on the check is gone with them. This
-  screen does not ask them: it reads what the hub noted of who sat on the check, which is kept 400 days.
+  screen does not ask them: it reads what the hub noted of who sat on the check, which is kept 400 days
+  (and the first time a number sat down for good).
 - **Who may say it**: whoever may open this list, with the manager's PIN. The hub keeps the name behind
   the PIN with the word, and the check's line says it. A word said with a tap on the check says the name
   of whoever tapped.
@@ -741,8 +745,9 @@ place, a number that **carries a tag** is listed even with no order in the 12 mo
   each `(source, source_id)`: `reservation` and `waitlist` by the booking's or the party's id, `check` by
   the id of a check that was merged in (its typed number). `CheckGuests` (memory) and `PgCheckGuests`
   (table `check_guest`) on `app.state.check_guests`: `put` (noted, or moved when it was noted before;
-  rows older than `KEEP_DAYS = 400` are let go), `drop`, `follow(emptied, kept)`, `on(order_ids)`,
-  `of_phone(phone)`, `since(at_ms)`. It is written in three places, all in
+  rows older than `KEEP_DAYS = 400` are let go, except the first row of each number, which says for good
+  that the number was here: `points.md`, "Points for a first visit"), `drop`, `follow(emptied, kept)`,
+  `on(order_ids)`, `of_phone(phone)`, `since(at_ms)`, `firsts()`. It is written in three places, all in
   `backend/src/pos/api/guests.py`: `note_guest(state, source, row)`, which the `done` of
   `api/reservations.py` and of `api/waitlist.py` call after every change (seated on a check with a number
   of seven digits or more: `put`; anything else: `drop`); `note_seated(state)`, once when the hub starts

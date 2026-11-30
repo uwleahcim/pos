@@ -19,9 +19,12 @@ stays while the party sits on that check, and goes when the party is put back, i
 or its check is merged into another (the check that is kept has its own word, or waits for one).
 
 The book keeps a reservation's name and number for thirty days and the waitlist a party's for a night; the
-guest list reads a year. So what is noted here is kept longer than either, `KEEP_DAYS`, and no longer: it is
-what the guest list counts a visit from, and nothing else reads it. It is on the hub only, it is on no
-check, no bill and no kitchen ticket, and nothing sends it out. Whoever may read the guest list (`guests` in
+guest list reads a year. So what is noted here is kept longer than either, `KEEP_DAYS`, and no longer, but
+for one line a number: the first time it sat down (`firsts`). That one is kept for good, as the orders that
+carry a number are, because it is what says a number is not new: a bonus for a first visit
+(`pos.orders.points`) goes to a number once, and a hub that forgot who sat down would give it again. What
+is noted here is what the guest list counts a visit from, and nothing else reads it. It is on the hub only,
+it is on no check, no bill and no kitchen ticket, and nothing sends it out. Whoever may read the guest list (`guests` in
 the table of powers) reads what it comes to there; no other call hands a number out of it.
 """
 
@@ -36,7 +39,8 @@ from typing import Any
 from .guest_tags import NAME_MAX, clean_name
 
 KEEP_DAYS = 400
-"""How long a guest of a check is kept: the year the guest list reads, and a month to spare."""
+"""How long a guest of a check is kept: the year the guest list reads, and a month to spare. The first time
+a number sat down is kept past that (`firsts`)."""
 SOURCES = ("reservation", "waitlist", "check")
 
 _DAY_MS = 24 * 60 * 60 * 1000
@@ -71,7 +75,8 @@ class CheckGuests:
     def put(self, guest: CheckGuest) -> None:
         """This party, or this merged check's number, sits on this check: noted, or noted afresh when it
         was noted before (a party sits on one check). Noted afresh on the check it sat on, it pays as it
-        did; on another check, nobody said so yet. What is older than `KEEP_DAYS` is let go."""
+        did; on another check, nobody said so yet. What is older than `KEEP_DAYS` is let go, but for the
+        first time each number sat down."""
         with self._lock:
             was = self._guests.get((guest.source, guest.source_id))
             same = was is not None and was.order_id == guest.order_id
@@ -79,8 +84,20 @@ class CheckGuests:
                 guest, pays=was.pays if same else False, pays_by=was.pays_by if same else ""
             )
             before = guest.at_ms - KEEP_DAYS * _DAY_MS
-            for key in [key for key, kept in self._guests.items() if kept.at_ms < before]:
-                del self._guests[key]
+            old = [key for key, kept in self._guests.items() if kept.at_ms < before]
+            if old:
+                first = {(kept.source, kept.source_id) for kept in self._firsts()}
+                for key in old:
+                    if key not in first:
+                        del self._guests[key]
+
+    def _firsts(self) -> list[CheckGuest]:
+        first: dict[str, CheckGuest] = {}
+        for guest in self._guests.values():
+            was = first.get(guest.phone)
+            if was is None or _when(guest) < _when(was):
+                first[guest.phone] = guest
+        return _in_order(first.values())
 
     def drop(self, source: str, source_id: str) -> bool:
         """The party was put back in the book or on the list: it is no guest of a check. True when it was."""
@@ -132,9 +149,19 @@ class CheckGuests:
         with self._lock:
             return _in_order(guest for guest in self._guests.values() if guest.at_ms >= at_ms)
 
+    def firsts(self) -> list[CheckGuest]:
+        """The first time each number sat down on a check, however long ago, a number once, the first
+        first: what says a number is not new (`pos.orders.guests.seen_on`)."""
+        with self._lock:
+            return self._firsts()
+
+
+def _when(guest: CheckGuest) -> tuple[int, str, str]:
+    return (guest.at_ms, guest.source, guest.source_id)
+
 
 def _in_order(guests: Iterable[CheckGuest]) -> list[CheckGuest]:
-    return sorted(guests, key=lambda guest: (guest.at_ms, guest.source, guest.source_id))
+    return sorted(guests, key=_when)
 
 
 SCHEMA = """
@@ -230,7 +257,18 @@ class PgCheckGuests(CheckGuests):
             """,
             (guest.source, guest.source_id, guest.order_id, guest.phone, guest.name, guest.at_ms),
         )
-        self._write("DELETE FROM check_guest WHERE at_ms < %s", (guest.at_ms - KEEP_DAYS * _DAY_MS,))
+        # what is older than `KEEP_DAYS` goes, but for the first time each number sat down
+        self._write(
+            """
+            DELETE FROM check_guest AS old
+             WHERE old.at_ms < %s
+               AND EXISTS (SELECT 1 FROM check_guest AS first
+                            WHERE first.phone = old.phone
+                              AND (first.at_ms, first.source, first.source_id)
+                                < (old.at_ms, old.source, old.source_id))
+            """,
+            (guest.at_ms - KEEP_DAYS * _DAY_MS,),
+        )
 
     def drop(self, source: str, source_id: str) -> bool:
         gone = self._write("DELETE FROM check_guest WHERE source = %s AND source_id = %s", (source, source_id))
@@ -273,6 +311,15 @@ class PgCheckGuests(CheckGuests):
 
     def since(self, at_ms: int) -> list[CheckGuest]:
         return self._read("at_ms >= %s", (at_ms,))
+
+    def firsts(self) -> list[CheckGuest]:
+        return self._read(
+            """NOT EXISTS (SELECT 1 FROM check_guest AS first
+                            WHERE first.phone = check_guest.phone
+                              AND (first.at_ms, first.source, first.source_id)
+                                < (check_guest.at_ms, check_guest.source, check_guest.source_id))""",
+            (),
+        )
 
 
 def _kept(row: Sequence[Any]) -> CheckGuest:

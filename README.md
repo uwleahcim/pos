@@ -161,7 +161,9 @@ merges after any disconnect.
   `docs/guest-list.md`
 - Points (the guest who pays a check earns points on it, so many a dollar of what it came to before tax,
   less comps and discounts, once the check is closed; the rate, what earns and how long points last are
-  the owner's settings under Location, and nobody earns until a rate is set; shown in the guest list, at
+  the owner's settings under Location, and nobody earns until a rate is set; a number that is new earns
+  a bonus the owner sets with its first paid check, once, and none until a number is set; shown in the
+  guest list, at
   the table beside a seated guest and on the to-go form; where the owner set what points are worth, the
   points of the guest whose number is on a check take money off it, as a discount called Points that the
   bill, the check's history and every report show, with a manager's PIN unless the owner says otherwise

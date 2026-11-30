@@ -387,6 +387,7 @@ class PointsEarning {
     this.delivery = true,
     this.catering = true,
     this.alcohol = false,
+    this.firstVisit = 0,
   });
 
   factory PointsEarning.fromJson(Map<String, dynamic> json) => PointsEarning(
@@ -396,6 +397,7 @@ class PointsEarning {
     delivery: json['delivery'] != false,
     catering: json['catering'] != false,
     alcohol: json['alcohol'] == true,
+    firstVisit: _i(json['first_visit']),
   );
 
   /// How many points a dollar earns, in the hub's own words ("1.5"); "0" is off.
@@ -410,7 +412,14 @@ class PointsEarning {
   /// Whether alcoholic drinks earn. Off unless the owner turned it on.
   final bool alcohol;
 
+  /// The points a number that is new earns beside what its first check earns, once (docs/points.md,
+  /// "Points for a first visit"). 0, as it is until the owner sets one, is none.
+  final int firstVisit;
+
   bool get earns => rateOf(perDollar) > 0;
+
+  /// "50 points for a first visit"; null where no bonus is set, or nobody earns so none is given.
+  String? get firstVisitWords => earns && firstVisit > 0 ? '${pointsWords(firstVisit)} for a first visit' : null;
 
   /// What does not earn, for one line: "no points on to-go orders, catering or alcoholic drinks". Empty
   /// when everything earns.
@@ -478,6 +487,8 @@ class PointsRules {
     this.rewardPointsMost = 100000,
     this.rewardsOnBill = false,
     this.namesDishes = false,
+    this.welcomes = false,
+    this.firstVisitMost = 10000,
     this.byHand,
   });
 
@@ -514,6 +525,8 @@ class PointsRules {
     rewardPointsMost: _i(json['reward_points_most'], 100000),
     rewardsOnBill: json['rewards_on_bill'] == true,
     namesDishes: json['rewards_on_bill'] is bool,
+    welcomes: json['first_visit'] is int,
+    firstVisitMost: _i(json['first_visit_most'], 10000),
     byHand: HandRules.of(json['by_hand']),
   );
 
@@ -589,6 +602,13 @@ class PointsRules {
   /// The hub can name dishes on the bill at all (one older than that says nothing, and is not asked to).
   final bool namesDishes;
 
+  /// The hub knows of a bonus for a first visit at all (one older than that says nothing, and is not asked
+  /// to save one). The bonus itself is part of what earns: `earning.firstVisit`.
+  final bool welcomes;
+
+  /// The most points a first visit can earn.
+  final int firstVisitMost;
+
   /// "1 dish for points", "3 dishes for points"; null where none is listed.
   String? get rewardsWords =>
       rewards.isEmpty ? null : '${rewards.length} ${rewards.length == 1 ? 'dish' : 'dishes'} for points';
@@ -618,6 +638,7 @@ class PointsRules {
     return [
       'The guest who pays earns ${rateWords(earning.perDollar)}',
       if (except.isNotEmpty) except,
+      ?earning.firstVisitWords,
       'points last ${lastWords(days)}',
       ?spending,
       ?rewardsWords,
@@ -637,7 +658,8 @@ class PointsRules {
 /// for one that can ask for a number there, whether it does ([askNumber]; null leaves it as it is). For
 /// one that knows of dishes for points, the whole list of them where it changed ([rewards]; null leaves
 /// it as it is). For one that can name those dishes on the bill, whether it does ([rewardsOnBill]; null
-/// leaves it as it is).
+/// leaves it as it is). For one that knows of a bonus for a first visit, how many points it is
+/// ([firstVisit], 0 for none; null leaves it as it is).
 class PointsChange {
   const PointsChange({
     required this.perDollar,
@@ -654,6 +676,7 @@ class PointsChange {
     this.askNumber,
     this.rewards,
     this.rewardsOnBill,
+    this.firstVisit,
   });
 
   final String perDollar;
@@ -670,6 +693,7 @@ class PointsChange {
   final bool? askNumber;
   final List<PointsReward>? rewards;
   final bool? rewardsOnBill;
+  final int? firstVisit;
 
   Map<String, dynamic> toJson() => {
     'per_dollar': perDollar,
@@ -684,6 +708,7 @@ class PointsChange {
     'ask_number': ?askNumber,
     if (rewards != null) 'rewards': [for (final reward in rewards!) reward.toJson()],
     'rewards_on_bill': ?rewardsOnBill,
+    'first_visit': ?firstVisit,
   };
 }
 
