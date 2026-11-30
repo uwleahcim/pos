@@ -108,12 +108,20 @@ def test_a_small_file_that_unfolds_into_a_huge_picture_is_not_unfolded(monkeypat
     assert len(bomb) < api_faces.MAX_FRAME and 6000 * 5000 > FRAME_PIXELS, "small enough to get past its weight"
     with pytest.raises(ValueError, match="pixels"):
         load_rgb(bomb)
+    # and a small picture whose first bytes only claim to be enormous (60,000 by 60,000) is believed, and refused
+    liar = bytearray(jpeg_of((200, 30, 30)))
+    at = liar.index(b"\xff\xc0") + 5  # the frame header: marker, length, precision, then height and width
+    liar[at : at + 4] = (60_000).to_bytes(2, "big") * 2
+    with pytest.raises(ValueError, match="pixels"):
+        load_rgb(bytes(liar))
     api, svc, _ = face_client()
     seen: list[Any] = []
     monkeypatch.setattr(svc.engine, "faces", lambda rgb, **more: seen.append(rgb.shape) or [])
     answer = api.post("/signin/face", json={"device": "mac1", "jpeg_b64": b64(bomb)})
     assert (answer.status_code, answer.json()["detail"]["error"]) == (413, "too_large")
-    assert seen == [], "it never reached the engine"
+    claimed = api.post("/signin/face", json={"device": "mac1", "jpeg_b64": b64(bytes(liar))})
+    assert (claimed.status_code, claimed.json()["detail"]["error"]) == (413, "too_large")
+    assert seen == [], "neither reached the engine"
     broken = api.post("/signin/face", json={"device": "mac1", "jpeg_b64": b64(b"\xff\xd8 not a picture at all")})
     assert (broken.status_code, broken.json()["detail"]["error"]) == (422, "not_jpeg")
     assert Image.MAX_IMAGE_PIXELS is not None and Image.MAX_IMAGE_PIXELS <= 24_000_000, "and Pillow's own net"

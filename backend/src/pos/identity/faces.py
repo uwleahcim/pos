@@ -124,8 +124,11 @@ class Engine(Protocol):
 
 
 Image.MAX_IMAGE_PIXELS = 4 * FRAME_PIXELS
-"""Pillow's own net, for every picture this program opens: one that says it is more than this is not opened
-(Pillow's own most is ninety million pixels, a quarter of a gigabyte once unfolded)."""
+"""Pillow's own net, for every picture this program opens: one that says it is more than twice this is not
+opened at all (Pillow's own most is ninety million pixels, a quarter of a gigabyte once unfolded)."""
+warnings.filterwarnings("ignore", category=Image.DecompressionBombWarning)
+# Between this and twice this Pillow only warns. `measured` turns those away itself, so the warning says
+# nothing new; it is silenced here once, for every thread, and not around each open.
 
 
 class TooManyPixels(ValueError):
@@ -136,11 +139,11 @@ def measured(jpeg: bytes) -> tuple[int, int]:
     """The picture's width and height as its first bytes say them; nothing of it is unfolded for that.
     Raises `TooManyPixels` for more than `FRAME_PIXELS`, and ValueError for what is no picture at all."""
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(io.BytesIO(jpeg)) as image:
-                width, height = image.size
+        with Image.open(io.BytesIO(jpeg)) as image:
+            width, height = image.size
     except (Image.DecompressionBombError, Image.DecompressionBombWarning) as err:
+        # more than twice Pillow's most is not even opened; the warning for less comes as an error only
+        # where the program was started with warnings as errors
         raise TooManyPixels("the picture has too many pixels") from err
     except (OSError, SyntaxError, ValueError) as err:
         raise ValueError("not a picture") from err
