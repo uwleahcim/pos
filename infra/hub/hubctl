@@ -259,9 +259,8 @@ case "${1:-status}" in
     curl -fsS http://127.0.0.1:8000/phones/status 2> /dev/null | jq -r 'if .configured then "\(.host) \(if .connected then "connected" else "NOT connected: \(.last_error // "")" end); \(.answers) answers, \(.pops) opened on a screen, \(.links) phones linked" else "not linked (hubctl pbx link)" end' || echo "unknown"
     printf 'push: '
     curl -fsS http://127.0.0.1:8000/push/status 2> /dev/null | jq -r 'if .configured then "key \(.key_id); \(.devices.voip + .devices.alert) tokens; \(.pushes.ring) rings, \(.pushes.pop) pick-ups" + (if .marks_error then "; TROUBLE marking the PBX: \(.marks_error)" else "" end) else "no Apple key (hubctl push apple)" end' || echo "unknown"
-    printf 'time: '
-    chronyc tracking 2> /dev/null | awk -F': *' '/^(Stratum|System time)/ {printf "%s %s; ", $1, $2}'
-    echo
+    clock=$(chronyc tracking 2> /dev/null | awk -F': *' '/^(Stratum|System time)/ {printf "%s %s; ", $1, $2}' || true)
+    echo "time: ${clock:-unknown (chronyc does not answer: systemctl status chrony)}"
     echo "disk: $(df -h / | awk 'NR == 2 {print $4 " free of " $2}')"
     newest=$(backup_files | head -n 1)
     printf 'backup: %s; ' "$(if [[ -n "$newest" ]]; then echo "the newest is $(basename "$newest")"; else echo "none yet (hubctl backup)"; fi)"
