@@ -469,10 +469,8 @@ async def use_keys(app: FastAPI, names: Iterable[str] | None = None) -> None:
         app.state.feed.changed("online")  # the screens say whether the hub takes pushes
     if PUSH_APPLE in wanted:
         relay: PushRelay = app.state.relay
-        fresh = await run_in_threadpool(sender_for, keys)
-        old, relay.sender = relay.sender, fresh
-        if old is not None:
-            await old.close()
+        # the sender before is closed once the pushes it is in the middle of are through
+        await relay.use(await run_in_threadpool(sender_for, keys))
     if TEXTS in wanted:
         await run_in_threadpool(use_texts, app)
     if names is None or TEXTS_WAY in wanted:

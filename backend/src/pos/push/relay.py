@@ -24,10 +24,14 @@ from typing import Any
 
 from ..phones.ami import AMIClient, AMIError, Message
 from ..phones.deskphones import CallTracker, extension_of
+from ..sync.pgstore import ReadOnlyError
 from .apns import ApnsSender, SendResult
 from .devices import PushDevice, PushDevices
 
 log = logging.getLogger("pos.push")
+
+#: How long a sender that is being replaced is given to finish the pushes it is in the middle of.
+PATIENCE_SECONDS = 15.0
 
 _LOCAL = re.compile(r"^Local/([^@/]+)@")
 FAMILY = "POSPUSH"
@@ -62,7 +66,9 @@ def _numeric(extension: str) -> tuple[int, str]:
 
 
 class PushRelay:
-    """Fed every manager event by the watcher; pushes go out on the watcher's loop, never in its way."""
+    """Fed every manager event by the watcher; pushes go out on the watcher's loop, never in its way: the
+    registry of phones is in the database and is read and written on a thread, and Apple is asked for every
+    phone of a push at once."""
 
     def __init__(
         self,
@@ -71,8 +77,10 @@ class PushRelay:
         *,
         clock: Callable[[], float] = time.time,
         again: float = 45.0,
+        patience: float = PATIENCE_SECONDS,
     ) -> None:
         self.devices, self.sender, self._clock, self._again = devices, sender, clock, again
+        self._patience = patience
         self._recent: dict[tuple[str, str], float] = {}  # (linkedid, extension): when it was last pushed for
         self._client: AMIClient | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -82,6 +90,7 @@ class PushRelay:
         self._hook_seen_ms: int | None = None
         self._pushes = {"ring": 0, "pop": 0, "test": 0}
         self._tasks: set[asyncio.Task[Any]] = set()
+        self._flying: set[tuple[ApnsSender, asyncio.Future[None]]] = set()  # the pushes on their way, by sender
 
     @property
     def configured(self) -> bool:
@@ -107,10 +116,26 @@ class PushRelay:
         }
 
     async def close(self) -> None:
-        for task in list(self._tasks):
+        """The hub stops: what is on its way is stopped, and then Apple is let go of."""
+        tasks = list(self._tasks)
+        for task in tasks:
             task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
         if self.sender is not None:
             await self.sender.close()
+
+    async def use(self, sender: ApnsSender | None) -> None:
+        """Apple's key changed: what is pushed from now on goes with this sender. The one before is closed
+        once the pushes it was in the middle of are through (a ring among them, maybe), or after
+        `patience` seconds."""
+        old, self.sender = self.sender, sender
+        if old is None:
+            return
+        flying = [landed for with_, landed in self._flying if with_ is old]
+        if flying:
+            await asyncio.wait(flying, timeout=self._patience)
+        await old.close()
 
     async def drain(self) -> None:
         """Waits for every push on its way (tests)."""
@@ -133,7 +158,12 @@ class PushRelay:
         client = self._client
         if client is None:
             return
-        wanted = sorted(self.devices.extensions("voip"), key=_numeric)
+        try:
+            wanted = sorted(await asyncio.to_thread(self.devices.extensions, "voip"), key=_numeric)
+        except Exception as err:  # noqa: BLE001 - the database is away: the marks stay as they are
+            self._marks_error = f"the registered phones could not be read ({type(err).__name__})"
+            log.warning("could not mark the push extensions on the PBX: %s", self._marks_error)
+            return
         try:
             try:
                 await client.send("DBDelTree", Family=FAMILY)
@@ -182,10 +212,7 @@ class PushRelay:
         self._forget(now)
         if (linkedid, extension) in self._recent:
             return
-        targets = self.devices.for_extension(extension, "voip")
-        if not targets:
-            return
-        self._recent[(linkedid, extension)] = now
+        self._recent[(linkedid, extension)] = now  # before the registry is read: one look per ring
         call = tracker.state(linkedid)
         payload = {
             "kind": "ring",
@@ -196,15 +223,30 @@ class PushRelay:
             "dialed": call.get("dialed", ""),
             "at": int(now * 1000),
         }
+        self._spawn(self._ring_out(linkedid, extension, now, payload))
+
+    async def _ring_out(self, linkedid: str, extension: str, at: float, payload: dict[str, Any]) -> None:
+        targets = await self._registered(self.devices.for_extension, extension, "voip")
+        if not targets:
+            # nobody registered for it, or the registry could not be read: the next pass asks again
+            if self._recent.get((linkedid, extension)) == at:
+                del self._recent[(linkedid, extension)]
+            return
         self._pushes["ring"] += 1
-        self._spawn(self._send_all(targets, payload, kind="voip", expiration=0, what=f"ring {extension} ({linkedid})"))
+        await self._send_all(targets, payload, kind="voip", expiration=0, what=f"ring {extension} ({linkedid})")
+
+    async def _registered(self, read: Callable[[str, str], list[PushDevice]], who: str, kind: str) -> list[PushDevice]:
+        """The tokens to push to, read on a thread; none when the registry cannot be read (and the log says
+        so): a push that cannot go out must not end the watching of the PBX."""
+        try:
+            return await asyncio.to_thread(read, who, kind)
+        except Exception as err:  # noqa: BLE001
+            log.warning("the registered phones could not be read (%s): no push for %s", type(err).__name__, who)
+            return []
 
     def pop(self, pop: dict[str, Any]) -> None:
         """A desk phone linked to a screen picked up: that screen's notification, with the caller; the app
         opens the order from the hub when the notification is tapped, as it does when it is awake."""
-        targets = self.devices.for_device(pop["device"], "alert")
-        if not targets:
-            return
         number, name = pop.get("number") or "", pop.get("name") or ""
         who = " · ".join(part for part in (pretty_number(number), name) if part) or "a call"
         payload = {
@@ -221,22 +263,26 @@ class PushRelay:
             "number": number,
             "name": name,
         }
+        self._spawn(self._pop_out(pop["device"], pop["id"], payload))
+
+    async def _pop_out(self, device: str, call: str, payload: dict[str, Any]) -> None:
+        targets = await self._registered(self.devices.for_device, device, "alert")
+        if not targets:
+            return
         self._pushes["pop"] += 1
-        self._spawn(
-            self._send_all(
-                targets,
-                payload,
-                kind="alert",
-                expiration=int(self._clock()) + 60,
-                collapse_id=pop["id"],
-                what=f"pop for {pop['device']} ({pop['id']})",
-            )
+        await self._send_all(
+            targets,
+            payload,
+            kind="alert",
+            expiration=int(self._clock()) + 60,
+            collapse_id=call,
+            what=f"pop for {device} ({call})",
         )
 
     async def test(self, device: str, kind: str = "alert") -> dict[str, Any]:
         """A push to a screen by hand (`hubctl push test`, the app's Test button): a notification, or with
         `voip` a test call the phone shows and ends by itself."""
-        targets = self.devices.for_device(device, kind)
+        targets = await asyncio.to_thread(self.devices.for_device, device, kind)
         now_ms = int(self._clock() * 1000)
         if kind == "voip":
             payload: dict[str, Any] = {
@@ -287,35 +333,64 @@ class PushRelay:
         if sender is None:
             log.info("no Apple key on this hub: not pushing %s", what)
             return []
-        results: list[dict[str, Any]] = []
-        for target in targets:
-            result = await sender.send(
-                target.token, payload, kind=kind, env=target.env, collapse_id=collapse_id, expiration=expiration
+        landed: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        self._flying.add((sender, landed))
+        try:
+            # all of them at once: a phone Apple is slow about does not keep the others of the call waiting
+            return list(
+                await asyncio.gather(
+                    *(
+                        self._send_one(sender, target, payload, kind, expiration, collapse_id, what)
+                        for target in targets
+                    )
+                )
             )
-            self._settle(target, result)
-            results.append(
-                {
-                    "device": target.device,
-                    "platform": target.platform,
-                    "kind": target.kind,
-                    "ok": result.ok,
-                    "env": result.env,
-                    "reason": result.reason,
-                }
-            )
-            if result.ok:
-                log.info("pushed %s to %s (%s, %s)", what, target.device, target.platform, result.env)
-            else:
-                log.warning("push %s to %s failed: %s %s", what, target.device, result.status, result.reason)
-        return results
+        finally:
+            self._flying.discard((sender, landed))
+            landed.set_result(None)
 
-    def _settle(self, target: PushDevice, result: SendResult) -> None:
-        if result.ok and result.env and result.env != target.env:
-            self.devices.set_env(target.token, result.env)
-        elif result.gone:
-            self.devices.remove(target.token)
-            log.info("forgot %s's %s token: Apple says %s", target.device, target.kind, result.reason)
-            self.marks_changed()
+    async def _send_one(
+        self,
+        sender: ApnsSender,
+        target: PushDevice,
+        payload: dict[str, Any],
+        kind: str,
+        expiration: int,
+        collapse_id: str | None,
+        what: str,
+    ) -> dict[str, Any]:
+        result = await sender.send(
+            target.token, payload, kind=kind, env=target.env, collapse_id=collapse_id, expiration=expiration
+        )
+        await self._settle(target, result)
+        if result.ok:
+            log.info("pushed %s to %s (%s, %s)", what, target.device, target.platform, result.env)
+        else:
+            log.warning("push %s to %s failed: %s %s", what, target.device, result.status, result.reason)
+        return {
+            "device": target.device,
+            "platform": target.platform,
+            "kind": target.kind,
+            "ok": result.ok,
+            "env": result.env,
+            "reason": result.reason,
+        }
+
+    async def _settle(self, target: PushDevice, result: SendResult) -> None:
+        """What Apple's answer says of the token is written down: where it lives, or that it is gone."""
+        try:
+            if result.ok and result.env and result.env != target.env:
+                await asyncio.to_thread(self.devices.set_env, target.token, result.env)
+            elif result.gone:
+                await asyncio.to_thread(self.devices.remove, target.token)
+                log.info("forgot %s's %s token: Apple says %s", target.device, target.kind, result.reason)
+                self.marks_changed()
+        except ReadOnlyError:
+            pass  # the standby hub writes nothing: the hub that can will hear the same from Apple
+        except Exception as err:  # noqa: BLE001 - the database is away: Apple says it again at the next push
+            log.warning(
+                "what Apple said of %s's token could not be written down (%s)", target.device, type(err).__name__
+            )
 
     def _spawn(self, coro: Coroutine[Any, Any, Any]) -> None:
         loop = asyncio.get_running_loop()

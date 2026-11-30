@@ -776,3 +776,31 @@ def test_keys_survive_in_postgres_sealed():
             again.close()
     finally:
         store.close()
+
+
+def test_a_new_apple_key_lets_the_pushes_on_their_way_with_the_old_one_finish():
+    """Audit of 2026-11-29, 4.3: the old sender was closed the moment the new key was in force, and the pushes
+    it was in the middle of (a call ringing, maybe) were cut off with it."""
+    from pos.push.devices import PushDevice
+    from tests.phones.test_deskphones import until
+    from tests.push.test_relay import IPAD_ALERT, SlowSender
+
+    api, keys = wired()
+    relay: PushRelay = api.app.state.relay
+    relay.devices.put(PushDevice(IPAD_ALERT, "ipad1", "ios", "alert"))
+    keys.set(PUSH_APPLE, {"key": p8(), "key_id": "ABC123DEFG", "team_id": "N46M58VZD4"}, by="Mike")
+
+    async def go():
+        old = SlowSender(IPAD_ALERT)
+        relay.sender = old  # type: ignore[assignment]
+        testing = asyncio.create_task(relay.test("ipad1"))
+        await until(lambda: old.sent)
+        changing = asyncio.create_task(use_keys(api.app, [PUSH_APPLE]))
+        await until(lambda: relay.sender is not old)
+        assert "closed" not in old.said
+        old.go.set()
+        await changing
+        assert (await testing)["sent"] == 1 and old.said == ["sent cc", "closed"]
+        await relay.close()
+
+    asyncio.run(go())

@@ -457,3 +457,213 @@ def test_time_passes_for_the_relays_memory_of_rings():
         assert relay.status()["pushes"]["ring"] == 2
 
     run(go)
+
+
+# --- audit of 2026-11-29, 4.3 ---------------------------------------------------------------------------------------
+
+
+class SlowSender(FakeSender):
+    """Apple taking its time with the tokens named in `slow`: their push waits until `go` is set."""
+
+    def __init__(self, *slow: str) -> None:
+        super().__init__()
+        self.slow = set(slow)
+        self.go = asyncio.Event()
+        self.said: list[str] = []  # what happened, in order
+
+    async def send(self, token, payload, **how) -> SendResult:
+        result = await super().send(token, payload, **how)
+        if token in self.slow:
+            try:
+                await self.go.wait()
+            except asyncio.CancelledError:
+                self.said.append(f"stopped {token[:2]}")
+                raise
+        self.said.append(f"sent {token[:2]}")
+        return result
+
+    async def close(self) -> None:
+        self.said.append("closed")
+        await super().close()
+
+
+class Watched(PushDevices):
+    """The registry, saying on which thread it was read; `away` is its database being away."""
+
+    def __init__(self) -> None:
+        super().__init__(clock=lambda: NOW)
+        self.read_on: list[threading.Thread] = []
+        self.away = False
+
+    def all(self) -> list[PushDevice]:
+        self.read_on.append(threading.current_thread())
+        if self.away:
+            raise RuntimeError("the database went away")
+        return super().all()
+
+
+class Pbx:
+    """A logged-in manager connection that takes every action."""
+
+    def __init__(self) -> None:
+        self.actions: list[str] = []
+
+    async def send(self, action: str, **fields: str):
+        self.actions.append(action)
+        return {"Response": "Success"}, []
+
+
+def test_one_slow_phone_does_not_keep_the_others_waiting():
+    """Apple was asked for one phone after the other: a token it took ten seconds over kept every other
+    phone of that call silent for as long."""
+    devices = registry()
+    devices.put(PushDevice("dd" * 8, "iphone2", "ios", "voip", "302"))
+    sender = SlowSender(IPHONE_VOIP)
+    relay = PushRelay(devices, sender, clock=lambda: NOW)  # type: ignore[arg-type]
+
+    async def go():
+        relay.feed(dial_begin(TRUNK, "PJSIP/302-00000067"), CallTracker(clock=lambda: NOW))
+        await until(lambda: sender.said == ["sent dd"])  # the other phone has its push; the slow one still waits
+        sender.go.set()
+        await relay.drain()
+        assert sender.said == ["sent dd", "sent aa"]
+
+    run(go)
+
+
+def test_the_registry_is_not_read_on_the_servers_loop():
+    """It is in the database: a ring, a pick-up, a test push and the PBX's marks each read it, and a slow
+    database held up every screen meanwhile."""
+    devices = Watched()
+    for device in registry().all():
+        devices.put(device)
+    relay = PushRelay(devices, FakeSender(), clock=lambda: NOW)  # type: ignore[arg-type]
+
+    async def go():
+        relay.feed(dial_begin(TRUNK, "PJSIP/302-00000067"), CallTracker(clock=lambda: NOW))
+        relay.pop(pop())
+        await relay.drain()
+        assert (await relay.test("ipad1"))["sent"] == 1
+        await relay.connected(Pbx())  # type: ignore[arg-type]
+        assert relay.marks == ["302"]
+        return threading.current_thread()
+
+    loop_thread = run(go)
+    assert len(devices.read_on) >= 4 and loop_thread not in devices.read_on
+
+
+def test_a_registry_that_cannot_be_written_stops_no_push():
+    """On the standby hub nothing can be forgotten: the push to the next phone goes all the same."""
+    from pos.sync.pgstore import ReadOnlyError
+
+    class Standby(PushDevices):
+        def remove(self, token: str) -> bool:
+            raise ReadOnlyError("this database is a standby")
+
+    devices = Standby(clock=lambda: NOW)
+    devices.put(PushDevice(IPAD_ALERT, "ipad1", "ios", "alert"))
+    devices.put(PushDevice("dd" * 8, "ipad1", "ios", "alert"))
+    sender = FakeSender()
+    sender.answers[IPAD_ALERT] = (False, 410, "Unregistered", "production")
+    relay = PushRelay(devices, sender, clock=lambda: NOW)  # type: ignore[arg-type]
+
+    async def go():
+        result = await relay.test("ipad1")
+        assert (result["tokens"], result["sent"]) == (2, 1)
+        assert sorted(sent["token"] for sent in sender.sent) == sorted([IPAD_ALERT, "dd" * 8])
+
+    run(go)
+
+
+def test_a_registry_that_cannot_be_read_is_no_push_now_and_the_next_ring_is_tried():
+    devices = Watched()
+    for device in registry().all():
+        devices.put(device)
+    sender = FakeSender()
+    relay = PushRelay(devices, sender, clock=lambda: NOW)  # type: ignore[arg-type]
+    tracker = CallTracker(clock=lambda: NOW)
+
+    async def go():
+        devices.away = True
+        relay.feed(dial_begin(TRUNK, "PJSIP/302-00000067"), tracker)  # nothing raises: the watcher goes on
+        relay.pop(pop())
+        await relay.drain()
+        assert sender.sent == []
+        devices.away = False
+        relay.feed(dial_begin(TRUNK, "PJSIP/302-00000067"), tracker)  # the ring group's next pass, the same call
+        await relay.drain()
+        assert [sent["token"] for sent in sender.sent] == [IPHONE_VOIP]
+
+    run(go)
+
+
+def test_the_marks_are_left_as_they_are_when_the_registry_cannot_be_read():
+    devices = Watched()
+    for device in registry().all():
+        devices.put(device)
+    relay = PushRelay(devices, FakeSender(), clock=lambda: NOW)  # type: ignore[arg-type]
+
+    async def go():
+        pbx = Pbx()
+        await relay.connected(pbx)  # type: ignore[arg-type]
+        assert relay.marks == ["302"] and relay.status()["marks_error"] is None
+        devices.away = True
+        pbx.actions.clear()
+        await relay.sync_marks()  # nothing raises, and nothing is wiped on the PBX
+        assert pbx.actions == [] and relay.marks == ["302"]
+        devices.away = False
+        assert relay.status()["marks_error"] == "the registered phones could not be read (RuntimeError)"
+        await relay.sync_marks()
+        assert relay.status()["marks_error"] is None
+
+    run(go)
+
+
+def test_closing_the_relay_stops_its_pushes_before_it_lets_go_of_apple():
+    sender = SlowSender(IPHONE_VOIP)
+    relay = PushRelay(registry(), sender, clock=lambda: NOW)  # type: ignore[arg-type]
+
+    async def go():
+        relay.feed(dial_begin(TRUNK, "PJSIP/302-00000067"), CallTracker(clock=lambda: NOW))
+        await until(lambda: sender.sent)
+        await relay.close()
+        assert sender.said == ["stopped aa", "closed"]
+
+    run(go)
+
+
+def test_a_new_apple_key_waits_for_the_pushes_on_their_way_with_the_old_one():
+    """The old sender was closed the moment the new key was in force, and with it the pushes it was sending."""
+    old, new = SlowSender(IPAD_ALERT), FakeSender()
+    relay = PushRelay(registry(), old, clock=lambda: NOW)  # type: ignore[arg-type]
+
+    async def go():
+        testing = asyncio.create_task(relay.test("ipad1"))  # by hand, and so not one of the relay's own tasks
+        relay.feed(dial_begin(TRUNK, "PJSIP/302-00000067"), CallTracker(clock=lambda: NOW))
+        await until(lambda: len(old.sent) == 2)
+        changing = asyncio.create_task(relay.use(new))  # type: ignore[arg-type]
+        await until(lambda: relay.sender is new)
+        relay.pop(pop())  # what starts now goes with the new key
+        await until(lambda: new.sent)
+        assert "closed" not in old.said and not changing.done()
+        old.go.set()
+        await changing
+        assert (await testing)["sent"] == 1
+        assert old.said == ["sent aa", "sent cc", "closed"] and old.closed
+        assert [sent["token"] for sent in new.sent] == [IPAD_ALERT] and not new.closed
+
+    run(go)
+
+
+def test_a_new_apple_key_does_not_wait_for_ever():
+    old = SlowSender(IPHONE_VOIP)
+    relay = PushRelay(registry(), old, clock=lambda: NOW, patience=0.02)  # type: ignore[arg-type]
+
+    async def go():
+        relay.feed(dial_begin(TRUNK, "PJSIP/302-00000067"), CallTracker(clock=lambda: NOW))
+        await until(lambda: old.sent)
+        await relay.use(None)
+        assert old.closed and relay.sender is None
+        await relay.close()
+
+    run(go)
