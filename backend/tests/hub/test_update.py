@@ -1,0 +1,245 @@
+"""`hubctl update` and `hubctl rollback`: a backup first, the source fetched as whoever owns the clone, the
+version that ran kept to go back to, and an update that leaves the API down undone by itself
+(docs/hub-operations.md, "Updating", "Going back")."""
+
+from __future__ import annotations
+
+from .rig import REPO
+
+OLD, NEW = "1111111111111111111111111111111111111111", "2222222222222222222222222222222222222222"
+
+
+def an_update_waits(hub, *, built: bool = True) -> None:
+    """A hub on OLD whose clone is one pull behind: the pull brings NEW, and the build makes another image."""
+    hub.rule("git", has=["rev-parse", "HEAD"], out=NEW + "\n")
+    hub.rule("git", has=["rev-parse", "HEAD"], out=OLD + "\n", times=1)
+    now = "sha256:new\n" if built else "sha256:old\n"
+    hub.rule("docker", has=["image", "inspect"], like="pos-backend:local", out=now)
+    hub.rule("docker", has=["image", "inspect"], like="pos-backend:local", out="sha256:old\n", times=1)
+
+
+def at(lines: list[str], *words: str) -> int:
+    return next(i for i, line in enumerate(lines) if all(word in line for word in words))
+
+
+def test_an_update_backs_up_fetches_builds_starts_and_waits_for_the_api(hub):
+    an_update_waits(hub)
+    done = hub.hubctl("update")
+    assert done.returncode == 0, done.stderr + done.stdout
+    order = hub.asked()
+    steps = [
+        at(order, "docker", "pg_dump"),
+        at(order, "git", "pull --ff-only"),
+        at(order, "docker build"),
+        at(order, "docker", "up -d --remove-orphans"),
+        at(order, "curl", "127.0.0.1:8000/health"),
+    ]
+    assert steps == sorted(steps)
+    assert len(hub.backup_files()) == 1
+    assert (hub.root / "usr/local/bin/hubctl").read_text() == (REPO / "infra/hub/hubctl").read_text()
+    assert "hubctl rollback" in done.stdout
+
+
+def test_the_backup_made_first_must_be_whole_or_nothing_is_updated(hub):
+    an_update_waits(hub)
+    hub.rule("docker", has=["exec", "pg_dump"], code=1)
+    done = hub.hubctl("update")
+    assert done.returncode != 0 and "Nothing was updated" in done.stderr and "--no-backup" in done.stderr
+    assert hub.asked("git", "pull") == [] and hub.asked("docker", "build") == []
+
+
+def test_with_the_database_down_on_purpose_an_update_can_go_without_the_backup(hub):
+    an_update_waits(hub)
+    hub.rule("docker", has=["exec", "pg_dump"], code=1)
+    done = hub.hubctl("update", "--no-backup")
+    assert done.returncode == 0, done.stderr
+    assert hub.asked("docker", "pg_dump") == [] and len(hub.asked("docker", "build")) == 1
+
+
+def test_the_source_is_fetched_as_whoever_owns_the_clone(hub):
+    """Before, `sudo hubctl update` pulled as root: with root's own keys for GitHub or none, and leaving files
+    in the owner's clone that the owner could no longer write."""
+    an_update_waits(hub)
+    hub.rule("stat", has=["-c", "%U"], out="mike\n")
+    hub.rule("getent", has=["passwd", "mike"], out="mike:x:1000:1000:Mike:/home/mike:/bin/bash\n")
+    assert hub.hubctl("update").returncode == 0
+    (pull,) = hub.asked("runuser", "pull")
+    assert pull == f"runuser -u mike -- env HOME=/home/mike git -C {REPO} pull --ff-only"
+    (as_git,) = hub.calls("git", "pull")
+    assert as_git["umask"] == 0o022  # a clone's files are made as a clone's files are, not as the hub's secrets
+    # what earlier updates left in the clone as root's is the owner's again, before the owner pulls
+    order = hub.asked()
+    assert at(order, "chown -R -h --from=root mike:", str(REPO)) < at(order, "runuser", "pull")
+
+
+def test_where_the_owner_cannot_fetch_root_does_as_before(hub):
+    """A hub set up with root's own key for GitHub goes on updating."""
+    an_update_waits(hub)
+    hub.rule("stat", has=["-c", "%U"], out="mike\n")
+    hub.rule("getent", has=["passwd", "mike"], out="mike:x:1000:1000:Mike:/home/mike:/bin/bash\n")
+    hub.rule("git", has=["pull"], code=128, err="git@github.com: Permission denied (publickey).\n", times=1)
+    done = hub.hubctl("update")
+    assert done.returncode == 0, done.stderr
+    pulls = hub.asked("git", "pull")
+    assert len(pulls) == 2 and f"-c safe.directory={REPO}" in pulls[1]
+    assert "as root" in done.stdout + done.stderr
+    assert len(hub.asked("chown", "--from=root")) == 2  # and what root's pull left is given back again
+
+
+def test_a_clone_of_roots_is_fetched_by_root(hub):
+    an_update_waits(hub)
+    hub.rule("stat", has=["-c", "%U"], out="root\n")
+    assert hub.hubctl("update").returncode == 0
+    assert hub.asked("runuser") == [] and len(hub.asked("git", "pull")) == 1
+
+
+def test_a_source_that_cannot_be_fetched_changes_nothing(hub):
+    an_update_waits(hub)
+    hub.rule("git", has=["pull"], code=1, err="fatal: Not possible to fast-forward, aborting.\n")
+    done = hub.hubctl("update")
+    assert done.returncode != 0 and "Nothing was updated" in done.stderr
+    assert hub.asked("docker", "build") == [] and hub.asked("docker", "up") == []
+    assert not (hub.root / "usr/local/bin/hubctl").exists()
+
+
+def test_the_version_that_ran_is_kept_to_go_back_to(hub):
+    an_update_waits(hub)
+    assert hub.hubctl("update").returncode == 0
+    assert hub.asked("docker", "tag") == ["docker tag sha256:old pos-backend:previous"]
+    assert (hub.home / "previous-commit").read_text().strip() == OLD
+    order = hub.asked()
+    assert at(order, "docker build") < at(order, "docker tag") < at(order, "docker", "up -d")
+
+
+def test_an_update_that_built_nothing_new_keeps_the_way_back_it_had(hub):
+    """`hubctl update` twice in a row: the second must not make "the version before" the one that runs."""
+    an_update_waits(hub, built=False)
+    (hub.home / "previous-commit").write_text("0000000\n")
+    assert hub.hubctl("update").returncode == 0
+    assert hub.asked("docker", "tag") == []
+    assert (hub.home / "previous-commit").read_text() == "0000000\n"
+
+
+def test_a_build_that_fails_leaves_the_hub_as_it_was(hub):
+    an_update_waits(hub)
+    hub.rule("docker", has=["build"], code=1, err="ERROR: failed to solve\n")
+    done = hub.hubctl("update")
+    assert done.returncode != 0 and "Nothing was updated" in done.stderr
+    assert hub.asked("docker", "up") == [] and hub.asked("docker", "tag") == []
+    assert hub.asked("git", "reset") == [f"git -C {REPO} reset --keep {OLD}"]  # the source is back where it was
+
+
+def test_an_api_that_does_not_come_up_is_put_back_to_the_version_before(hub):
+    an_update_waits(hub)
+    hub.rule("curl", like=r"127\.0\.0\.1:8000/health", code=7, times=3)  # down for the new one, up for the old
+    done = hub.hubctl("update", POS_HEALTH_WAIT="3")
+    assert done.returncode != 0
+    assert "went back" in done.stderr
+    order = hub.asked()
+    back = at(order, "docker tag pos-backend:previous pos-backend:local")
+    assert at(order, "docker tag sha256:old pos-backend:previous") < back
+    assert at(order, "git", f"reset --keep {OLD}") > back
+    assert len(hub.asked("docker", "up", "--remove-orphans")) == 2
+    assert "hubctl logs api" in done.stderr
+
+
+def test_an_api_that_stays_down_after_going_back_is_said_plainly(hub):
+    an_update_waits(hub)
+    hub.rule("curl", like=r"127\.0\.0\.1:8000/health", code=7)
+    done = hub.hubctl("update", POS_HEALTH_WAIT="2")
+    assert done.returncode != 0 and "NOT up" in done.stderr
+
+
+def test_rollback_goes_back_and_again_goes_forward(hub):
+    hub.rule("git", has=["rev-parse", "HEAD"], out=NEW + "\n")
+    hub.rule("docker", has=["image", "inspect"], like="pos-backend:local", out="sha256:new\n")
+    hub.rule("docker", has=["image", "inspect"], like="pos-backend:previous", out="sha256:old\n")
+    (hub.home / "previous-commit").write_text(OLD + "\n")
+    done = hub.hubctl("rollback")
+    assert done.returncode == 0, done.stderr
+    assert hub.asked("docker", "tag") == [
+        "docker tag pos-backend:previous pos-backend:local",
+        "docker tag sha256:new pos-backend:previous",
+    ]
+    assert hub.asked("git", "reset") == [f"git -C {REPO} reset --keep {OLD}"]
+    assert (hub.home / "previous-commit").read_text().strip() == NEW  # so that a second rollback goes forward
+    assert len(hub.asked("docker", "up", "--remove-orphans")) == 1
+    assert "database" in done.stdout  # says that the database stays as it is, and where the backup is
+
+
+def test_rollback_with_nothing_to_go_back_to_says_so(hub):
+    hub.rule("docker", has=["image", "inspect"], like="pos-backend:previous", code=1, err="No such image\n")
+    done = hub.hubctl("rollback")
+    assert done.returncode != 0 and "nothing to go back to" in done.stderr
+    assert hub.asked("docker", "tag") == [] and hub.asked("docker", "up") == []
+
+
+def test_a_hub_whose_folders_docker_made_gets_them_as_the_apis_own(hub):
+    """A folder the compose file mounts and nobody made is made by Docker, as root's and open to read."""
+    an_update_waits(hub)
+    assert hub.hubctl("update").returncode == 0
+    made = hub.asked("install", "-d")
+    for folder in ("apns", "pbx", "pbx-recordings"):
+        assert f"install -d -m 0700 -o 10001 -g 10001 {hub.home}/{folder}" in made
+
+
+def test_an_update_never_starts_with_a_hubctl_that_does_not_read(hub, tmp_path):
+    """The hubctl that comes with the source takes over half way; one that bash cannot read must not."""
+    an_update_waits(hub)
+    clone = tmp_path / "clone"
+    (clone / "infra/hub").mkdir(parents=True)
+    (clone / "infra/hub/hubctl").write_text("#!/usr/bin/env bash\nif then fi (\n")
+    (hub.home / "src").unlink()
+    (hub.home / "src").symlink_to(clone)
+    done = hub.hubctl("update")
+    assert done.returncode != 0 and "Nothing was updated" in done.stderr
+    assert hub.asked("docker", "build") == [] and not (hub.root / "usr/local/bin/hubctl").exists()
+
+
+def a_linked_pbx(hub, *, known: bool) -> None:
+    hub.env_file.write_text(hub.env_file.read_text() + "COMPOSE_PROFILES=pbx\nPOS_PBX_SSH=root@pbx.example.org\n")
+    (hub.home / "pbx").mkdir()
+    (hub.home / "pbx" / "id_ed25519").write_text("PRIVATE\n")
+    if known:
+        (hub.home / "pbx" / "known_hosts").write_text("pbx.example.org ssh-ed25519 AAAA\n")
+
+
+def test_a_hub_linked_long_ago_meets_the_pbx_once_so_its_tunnel_knows_it(hub):
+    """The tunnel no longer takes whatever host key it is shown as it starts. A hub with none on file gets
+    the one the PBX shows now, once, at the update that brings the stricter tunnel."""
+    an_update_waits(hub)
+    a_linked_pbx(hub, known=False)
+    hub.a_pbx()
+    assert hub.hubctl("update").returncode == 0
+    (met,) = hub.asked("ssh")
+    known = hub.home / "pbx" / "known_hosts"
+    assert f"UserKnownHostsFile={known}" in met and "StrictHostKeyChecking=accept-new" in met and "BatchMode=yes" in met
+    assert met.endswith("root@pbx.example.org true")
+    assert known.read_text() != ""
+    assert f"chown 10001:10001 {known}" in hub.asked("chown")
+    order = hub.asked()
+    assert at(order, "ssh", "accept-new") < at(order, "docker", "up -d")
+
+
+def test_a_hub_that_knows_its_pbx_asks_it_nothing(hub):
+    an_update_waits(hub)
+    a_linked_pbx(hub, known=True)
+    assert hub.hubctl("update").returncode == 0
+    assert hub.asked("ssh") == []
+    assert (hub.home / "pbx" / "known_hosts").read_text() == "pbx.example.org ssh-ed25519 AAAA\n"
+
+
+def test_a_hub_with_no_phones_asks_nobody(hub):
+    an_update_waits(hub)
+    assert hub.hubctl("update").returncode == 0
+    assert hub.asked("ssh") == []
+
+
+def test_status_says_how_the_backups_stand(hub):
+    hub.rule("systemctl", has=["is-enabled"], code=1)
+    said = hub.hubctl("status").stdout
+    assert "backup: none yet (hubctl backup); none by itself (hubctl backup nightly on)" in said
+    hub.a_backup("pos-20261129-034100.sql.gz")
+    hub.rule("systemctl", has=["is-enabled"], code=0)
+    said = hub.hubctl("status").stdout
+    assert "backup: the newest is pos-20261129-034100.sql.gz; one every night" in said

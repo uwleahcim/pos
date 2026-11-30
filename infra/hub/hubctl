@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
 # hubctl: everyday commands for a POS hub.
-#   hubctl status | logs [service] | update | restart | psql | backup | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink|recordings link|status|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>]
+#   hubctl status | logs [service] | update [--no-backup] | rollback | restart | psql | backup [list|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink|recordings link|status|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>]
+# How a hub is kept (backups, an update and the way back from one, the firewall): docs/hub-operations.md.
 set -euo pipefail
-POS_HOME=/opt/pos
+# Whatever this writes is root's alone unless it says otherwise: the file of the hub's keys, a backup of every
+# order and every customer.
+umask 077
+# A hub's own files are under / on a hub. The tests of this script (backend/tests/hub) name another root, and
+# are then not the hub: they need no sudo, and reach nothing of the machine's.
+POS_SYSROOT=${POS_SYSROOT:-}
+POS_HOME=$POS_SYSROOT/opt/pos
+POS_BACKUPS=$POS_SYSROOT/var/backups/pos
 POS_UID=10001 # the backend image's own user, which the pbx tunnel runs as
 
 # The secrets in /opt/pos are root's, so run as root.
-if [[ $EUID -ne 0 ]]; then
+if [[ $EUID -ne 0 && -z "$POS_SYSROOT" ]]; then
   exec sudo "$0" "$@"
 fi
 
@@ -19,29 +27,217 @@ compose() {
 # way in for pushes used to have profiles of their own (`push`, `tunnel`); they run all the time now, idle
 # until the hub has their keys, and what is left of those two names in the file means nothing.
 profiles() {
-  sed -nE 's/^COMPOSE_PROFILES=//p' "$POS_HOME/.env" 2> /dev/null | tail -n 1
+  env_get COMPOSE_PROFILES
 }
 profile_on() {
   local now
   now=$(profiles)
   case ",$now," in *",$1,"*) return 0 ;; esac
-  sed -i -E '/^COMPOSE_PROFILES=/d' "$POS_HOME/.env"
-  printf 'COMPOSE_PROFILES=%s\n' "${now:+$now,}$1" >> "$POS_HOME/.env"
+  env_set COMPOSE_PROFILES "${now:+$now,}$1"
 }
 profile_off() {
   local now left
   now=$(profiles)
   left=$(tr ',' '\n' <<< "$now" | grep -vxF -e "$1" -e '' | paste -sd, - || true)
-  sed -i -E '/^COMPOSE_PROFILES=/d' "$POS_HOME/.env"
-  [[ -z "$left" ]] || printf 'COMPOSE_PROFILES=%s\n' "$left" >> "$POS_HOME/.env"
+  env_unset COMPOSE_PROFILES
+  [[ -z "$left" ]] || env_set COMPOSE_PROFILES "$left"
+}
+
+# /opt/pos/.env is read by Docker Compose: one NAME=value a line. A value with anything in it that Compose takes
+# for its own (a $, a quote, a #, a space) is written between double quotes, with a \ before each \, " and $:
+# Compose reads that back as the value and nothing else. Before, a secret was written as it was typed, and one
+# with a $ in it reached the API with a piece missing ("pa$word" as "pa").
+env_get() { # NAME's value as Compose reads it; nothing when it is not there
+  local raw
+  raw=$(sed -nE "s/^$1=//p" "$POS_HOME/.env" 2> /dev/null | tail -n 1)
+  case "$raw" in
+    \"*\") raw=$(sed -E 's/\\(.)/\1/g' <<< "${raw:1:${#raw}-2}") ;;
+    \'*\')
+      raw=${raw:1:${#raw}-2}
+      raw=${raw//\\\'/\'}
+      ;;
+  esac
+  printf '%s' "$raw"
+}
+env_unset() {
+  local name
+  for name in "$@"; do sed -i -E "/^$name=/d" "$POS_HOME/.env"; done
+}
+env_set() { # NAME value: in place of whatever the file said of NAME
+  local name=$1 value=$2
+  if [[ "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
+    echo "a value in $POS_HOME/.env is one line; nothing changed" >&2
+    return 1
+  fi
+  if [[ ! "$value" =~ ^[A-Za-z0-9_.,:/@%+=-]*$ ]]; then
+    value=${value//\\/\\\\}
+    value=${value//\"/\\\"}
+    value=${value//\$/\\\$}
+    value="\"$value\""
+  fi
+  env_unset "$name"
+  printf '%s=%s\n' "$name" "$value" >> "$POS_HOME/.env"
 }
 
 # A key told to the hub here, from its terminal, is the one in force from then on: what a manager typed for
 # it in the app (Location, Keys and connections; docs/hub-keys.md) is taken off the hub. Of the two ways
 # the one used last wins. Nothing happens on a hub from before the app held keys.
+# (The name goes to the database beside the statement, as a variable of psql's, never pasted into it.)
 app_key_off() {
-  compose exec -T db psql -U pos -d pos -qc "DELETE FROM hub_key WHERE name = '$1'" > /dev/null 2>&1 || true
+  compose exec -T db psql -U pos -d pos -q -v name="$1" > /dev/null 2>&1 <<< "DELETE FROM hub_key WHERE name = :'name'" || true
 }
+
+# --- the clone the hub is built from (/opt/pos/src), and the version before -------------------------------------
+# git runs there as whoever owns the clone, with their own settings and keys for GitHub. Before, hubctl (which
+# is root) pulled as root: with root's keys or none, and leaving files in the clone that its owner could no
+# longer write. A clone's files are made as a clone's are (umask 022), not as the hub's secrets.
+src_owner() {
+  stat -c %U "$(readlink -f "$POS_HOME/src")" 2> /dev/null || echo root
+}
+src_git() {
+  local real owner home
+  real=$(readlink -f "$POS_HOME/src")
+  owner=$(src_owner)
+  if [[ "$owner" == root || "$owner" == UNKNOWN ]]; then
+    (umask 022 && git -C "$real" "$@")
+  else
+    home=$(getent passwd "$owner" | cut -d: -f6)
+    (umask 022 && runuser -u "$owner" -- env HOME="${home:-/}" git -C "$real" "$@")
+  fi
+}
+src_given_back() { # what a pull as root left in somebody's clone as root's is theirs again
+  local real owner
+  real=$(readlink -f "$POS_HOME/src")
+  owner=$(src_owner)
+  [[ "$owner" == root || "$owner" == UNKNOWN ]] || chown -R -h --from=root "$owner:" "$real" 2> /dev/null || true
+}
+src_pull() {
+  local real owner
+  real=$(readlink -f "$POS_HOME/src")
+  owner=$(src_owner)
+  src_given_back
+  src_git pull --ff-only && return 0
+  [[ "$owner" != root && "$owner" != UNKNOWN ]] || return 1
+  # A hub set up with root's own key for GitHub: root fetches, as hubctl did before.
+  echo "As $owner the source could not be fetched (above); trying as root, as hubctl did before."
+  (umask 022 && git -C "$real" -c safe.directory="$real" pull --ff-only) || return 1
+  src_given_back
+}
+src_back() { # the source where it was before this update, with its hubctl; quietly where there is nothing to do
+  [[ -n "${POS_WAS_COMMIT:-}" ]] || return 0
+  src_git reset --keep "$POS_WAS_COMMIT" > /dev/null || {
+    echo "(The source in $POS_HOME/src could not be put back to ${POS_WAS_COMMIT:0:7}: it has changes of its own?)" >&2
+    return 0
+  }
+  [[ ! -x "$POS_SYSROOT/usr/local/bin/hubctl" ]] || install -m 0755 "$POS_HOME/src/infra/hub/hubctl" "$POS_SYSROOT/usr/local/bin/hubctl"
+}
+# Back to pos-backend:previous and the source it was built from, and what ran takes its place as "previous":
+# a second time goes forward again. The database is not touched.
+roll_back() {
+  local commit now now_commit
+  commit=$(head -n 1 "$POS_HOME/previous-commit" 2> /dev/null || true)
+  now=$(docker image inspect -f '{{.Id}}' pos-backend:local 2> /dev/null || true)
+  now_commit=$(src_git rev-parse HEAD 2> /dev/null || true)
+  docker tag pos-backend:previous pos-backend:local
+  [[ -z "$now" ]] || docker tag "$now" pos-backend:previous
+  if [[ "$commit" =~ ^[0-9a-f]{7,64}$ ]]; then
+    if src_git reset --keep "$commit" > /dev/null; then
+      printf '%s\n' "$now_commit" > "$POS_HOME/previous-commit"
+      install -m 0755 "$POS_HOME/src/infra/hub/hubctl" "$POS_SYSROOT/usr/local/bin/hubctl"
+    else
+      echo "(The source in $POS_HOME/src could not be put back to ${commit:0:7}: it has changes of its own? The hub runs" >&2
+      echo "the earlier program with the newer settings of its services.)" >&2
+    fi
+  fi
+  compose up -d --remove-orphans || true
+}
+
+# The folders of /opt/pos that the services read keys from. One that nobody made is made by Docker as it mounts
+# it: root's, and open to every user of the hub to look into. They are the API's own user's, and nobody else's.
+hub_folders() {
+  local name
+  for name in apns pbx pbx-recordings; do
+    install -d -m 0700 -o "$POS_UID" -g "$POS_UID" "$POS_HOME/$name"
+  done
+}
+
+# The tunnel to the PBX (the `pbx` service) knows the PBX by the host key in /opt/pos/pbx/known_hosts and by
+# nothing else: it no longer takes whatever key the machine at that address shows it when it starts.
+# `hubctl pbx link` puts the key there. A hub linked long ago may have none; it meets the PBX once here, as its
+# tunnel did at every start until now, and the file is the tunnel's own user's to read.
+pbx_known() {
+  local target dir="$POS_HOME/pbx"
+  case ",$(profiles)," in *,pbx,*) ;; *) return 0 ;; esac
+  target=$(env_get POS_PBX_SSH)
+  if [[ ! -s "$dir/known_hosts" && -n "$target" && -f "$dir/id_ed25519" ]]; then
+    echo "Meeting the PBX once, so that the tunnel knows it from now on..."
+    ssh -i "$dir/id_ed25519" -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new \
+      -o UserKnownHostsFile="$dir/known_hosts" "$target" true < /dev/null > /dev/null 2>&1 || true
+    [[ -s "$dir/known_hosts" ]] \
+      || echo "=> The PBX did not answer, so the tunnel does not know it: the phones stay unlinked until hubctl pbx link $target" >&2
+  fi
+  [[ ! -e "$dir/known_hosts" ]] || chown "$POS_UID:$POS_UID" "$dir/known_hosts"
+}
+
+# --- backups (docs/hub-operations.md) -------------------------------------------------------------------------------
+# A backup is one file, pos-<day>-<time>.sql.gz: the whole database as pg_dump writes it. It is written beside
+# its name (.tmp) and takes the name only once it is whole, so nothing that carries a backup's name is half a
+# one: before, a dump that failed half way left what had come out so far as that night's backup.
+backup_files() { # the hub's backups, newest first (the name is the moment)
+  [[ -d "$POS_BACKUPS" ]] || return 0
+  find "$POS_BACKUPS" -maxdepth 1 -type f -name 'pos-[0-9]*-[0-9]*.sql.gz' | sort -r
+}
+backup_whole() { # a file that unpacks, and ends as pg_dump ends a dump
+  gzip -t "$1" 2> /dev/null || return 1
+  # (not grep -q: it stops reading at the line, and what still writes to it then fails the whole pipe)
+  # (the last lines, not the last line: pg_dump has since put a line of its own after its "complete")
+  [[ $(gzip -dc "$1" | tail -n 20 | grep -c '^-- PostgreSQL database dump complete') -ge 1 ]]
+}
+backup_prune() { # a backup goes when it is older than the days kept AND not among that many newest
+  local keep file n=0
+  keep=$(env_get POS_BACKUPS_KEEP)
+  [[ "$keep" =~ ^[1-9][0-9]{0,3}$ ]] || keep=14
+  while IFS= read -r file; do
+    n=$((n + 1))
+    if ((n > keep)) && [[ -n "$(find "$file" -mtime "+$((keep - 1))")" ]]; then rm -f "$file"; fi
+  done < <(backup_files)
+  # what a backup that was cut off left behind; a day old, so never the one another hubctl is writing now
+  find "$POS_BACKUPS" -maxdepth 1 -type f -name 'pos-*.sql.gz.tmp' -mmin +1440 -delete
+}
+backup_write() { # writes one and prints its name; says why and fails when the database could not be read whole
+  local file tmp
+  install -d -m 0700 "$POS_BACKUPS"
+  # an older hubctl made the folder as any folder is made, and its files readable by every user of the hub
+  chmod 0700 "$POS_BACKUPS"
+  find "$POS_BACKUPS" -maxdepth 1 -type f -name 'pos-*.sql.gz' -perm /077 -exec chmod 0600 {} +
+  file="$POS_BACKUPS/pos-$(date +%Y%m%d-%H%M%S).sql.gz"
+  tmp="$file.tmp"
+  if compose exec -T db pg_dump -U pos pos | gzip > "$tmp" && backup_whole "$tmp"; then
+    sync "$tmp" 2> /dev/null || true
+    mv -f "$tmp" "$file"
+  else
+    rm -f "$tmp"
+    echo "The database could not be read whole, so no backup was made (hubctl status and hubctl logs db say more)." >&2
+    return 1
+  fi
+  printf '%s\n' "$file"
+}
+backup_make() { # a backup, and the old ones that have had their days go
+  backup_write || return 1
+  backup_prune
+}
+
+# Waits for the API to say it is up: at once when it is, and no longer than POS_HEALTH_WAIT seconds (120 unless
+# the caller's environment says otherwise). A hub's API is up within a few seconds of its start.
+api_up() {
+  local n
+  for ((n = 0; n < ${POS_HEALTH_WAIT:-120}; n++)); do
+    if curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:8000/health 2> /dev/null; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
 
 case "${1:-status}" in
   status)
@@ -58,6 +254,9 @@ case "${1:-status}" in
     chronyc tracking 2> /dev/null | awk -F': *' '/^(Stratum|System time)/ {printf "%s %s; ", $1, $2}'
     echo
     echo "disk: $(df -h / | awk 'NR == 2 {print $4 " free of " $2}')"
+    newest=$(backup_files | head -n 1)
+    printf 'backup: %s; ' "$(if [[ -n "$newest" ]]; then echo "the newest is $(basename "$newest")"; else echo "none yet (hubctl backup)"; fi)"
+    if systemctl is-enabled --quiet pos-backup.timer 2> /dev/null; then echo "one every night"; else echo "none by itself (hubctl backup nightly on)"; fi
     if command -v sensors > /dev/null; then sensors 2> /dev/null | grep -iE 'package|core 0|temp1' | head -2; fi
     ;;
   logs)
@@ -65,20 +264,113 @@ case "${1:-status}" in
     compose logs -f --tail=200 "$@"
     ;;
   update)
-    git -C "$POS_HOME/src" pull --ff-only
-    install -m 0755 "$POS_HOME/src/infra/hub/hubctl" /usr/local/bin/hubctl
-    # Cloudflare's tunnel program is built into the image, from Cloudflare's own as it is today: a build
-    # goes by the copy the hub already has, so the current one is fetched first. Where Cloudflare's registry
-    # cannot be reached the hub's copy does (a first build has none, and says so itself).
+    # hubctl update               a backup of the database, the new source, the image built from it, the hub started on
+    #                             it; waits for the API to say it is up, and goes back by itself to the version before
+    #                             when it does not (docs/hub-operations.md, "Updating")
+    # hubctl update --no-backup   the same without the backup (for a hub whose database is down on purpose)
+    shift
+    finish="" backup=yes
+    for arg in "$@"; do
+      case "$arg" in
+        --no-backup) backup="" ;;
+        --finish) finish=yes ;; # hubctl's own: the second half, run by the hubctl that came with the source
+        *) echo "usage: hubctl update [--no-backup]" >&2; exit 2 ;;
+      esac
+    done
+    if [[ -z "$finish" ]]; then
+      if [[ -n "$backup" ]]; then
+        saved=$(backup_make) || {
+          echo "Nothing was updated: an update starts with a backup of the database, and that could not be made." >&2
+          echo "(With the database down on purpose: hubctl update --no-backup)" >&2
+          exit 1
+        }
+        echo "The database was backed up first: $saved"
+      fi
+      # what runs now, to go back to
+      POS_WAS_COMMIT=$(src_git rev-parse HEAD 2> /dev/null || true)
+      POS_WAS_IMAGE=$(docker image inspect -f '{{.Id}}' pos-backend:local 2> /dev/null || true)
+      export POS_WAS_COMMIT POS_WAS_IMAGE
+      src_pull || { echo "Nothing was updated: the new source could not be fetched (above). The hub runs on as it was." >&2; exit 1; }
+      # The hubctl that came with the source does the rest, so that what a version needs done at an update is
+      # done at the update that brings it. Never one that bash cannot read.
+      if ! bash -n "$POS_HOME/src/infra/hub/hubctl" 2> /dev/null; then
+        src_back
+        echo "Nothing was updated: the hubctl that came with the new source cannot be read. The hub runs on as it was." >&2
+        exit 1
+      fi
+      install -m 0755 "$POS_HOME/src/infra/hub/hubctl" "$POS_SYSROOT/usr/local/bin/hubctl"
+      exec "$POS_SYSROOT/usr/local/bin/hubctl" update --finish
+    fi
+    was_commit=${POS_WAS_COMMIT:-} was_image=${POS_WAS_IMAGE:-}
+    hub_folders
+    pbx_known
+    # Cloudflare's tunnel program is built into the image, at the version backend/Dockerfile names.
     # POS_TUNNEL_IMAGE in /opt/pos/.env names another one (cloudflare/cloudflared:<version>) to stay on.
     build_args=()
-    tunnel_image=$(sed -nE 's/^POS_TUNNEL_IMAGE=//p' "$POS_HOME/.env" 2> /dev/null | tail -n 1)
+    tunnel_image=$(env_get POS_TUNNEL_IMAGE)
     [[ -z "$tunnel_image" ]] || build_args+=(--build-arg "CLOUDFLARED_IMAGE=$tunnel_image")
-    docker pull -q "${tunnel_image:-cloudflare/cloudflared:latest}" > /dev/null \
-      || echo "Could not look for a newer tunnel program at Cloudflare; building with the one this hub has." >&2
-    docker build "${build_args[@]}" -t pos-backend:local "$POS_HOME/src/backend"
-    compose up -d --remove-orphans
-    compose ps
+    if ! (umask 022 && docker build "${build_args[@]}" -t pos-backend:local "$POS_HOME/src/backend"); then
+      src_back
+      echo "Nothing was updated: the new version did not build (above). The hub runs on as it was." >&2
+      exit 1
+    fi
+    # The version that ran is kept as pos-backend:previous, with the commit it was built from. Only when this
+    # build made another one: an update that brought nothing must not make "the one before" the one that runs.
+    now_image=$(docker image inspect -f '{{.Id}}' pos-backend:local 2> /dev/null || true)
+    changed=""
+    if [[ -n "$was_image" && "$was_image" != "$now_image" ]]; then
+      docker tag "$was_image" pos-backend:previous
+      printf '%s\n' "$was_commit" > "$POS_HOME/previous-commit"
+      changed=yes
+    fi
+    compose up -d --remove-orphans || true # what did not start shows below, as an API that is not up
+    docker network rm pos_default > /dev/null 2>&1 || true # the one network of before, once nothing is on it
+    if api_up; then
+      compose ps
+      now_commit=$(src_git rev-parse HEAD 2> /dev/null || true)
+      if [[ -n "$changed" ]]; then
+        echo "Updated (${was_commit:0:7} to ${now_commit:0:7}), and the API is up. The version before is kept: hubctl rollback goes back to it."
+      else
+        echo "Nothing new to build; the API is up."
+      fi
+      systemctl is-enabled --quiet pos-backup.timer 2> /dev/null \
+        || echo "This hub makes no backup by itself. hubctl backup nightly on makes one every night."
+      exit 0
+    fi
+    if [[ -z "$changed" ]]; then
+      echo "The API is NOT up, and this update changed nothing that could be undone. hubctl status says how the" >&2
+      echo "hub stands; hubctl logs api says why." >&2
+      exit 1
+    fi
+    echo "The API did not come up on the new version. Going back to the version before..." >&2
+    compose logs --no-log-prefix --tail 30 api 2> /dev/null | sed 's/^/  | /' >&2 || true
+    roll_back
+    if api_up; then
+      echo "The hub went back to the version before (${was_commit:0:7}) and its API is up. The new one's last words are" >&2
+      echo "above; hubctl logs api has more. The database is as it is now: nothing written was lost." >&2
+    else
+      echo "The hub went back to the version before, and its API is NOT up either. hubctl status says how the hub" >&2
+      echo "stands; hubctl logs api says why. The backup made before the update: hubctl backup list." >&2
+    fi
+    exit 1
+    ;;
+  rollback)
+    # hubctl rollback   back to the version that ran before the last update: its image, and the source it was built
+    #                   from. The database stays as it is. A second rollback goes forward again
+    docker image inspect -f '{{.Id}}' pos-backend:previous > /dev/null 2>&1 \
+      || { echo "There is nothing to go back to: this hub has kept no version from before an update yet." >&2; exit 1; }
+    roll_back
+    if api_up; then
+      compose ps
+      echo "The hub runs the version from before the last update, and its API is up. (hubctl rollback again goes"
+      echo "forward to the one it left; hubctl update fetches and builds the newest.)"
+      echo "The database stays as it is: nothing written was lost. Should the earlier version not work with it, the"
+      echo "backup made before the update is in hubctl backup list, and hubctl restore puts one back."
+    else
+      echo "The hub is back on the version from before the last update, but its API is NOT up. hubctl status says" >&2
+      echo "how the hub stands; hubctl logs api says why." >&2
+      exit 1
+    fi
     ;;
   restart) compose restart ;;
   psql) compose exec db psql -U pos -d pos ;;
@@ -86,8 +378,7 @@ case "${1:-status}" in
     # hubctl printers kitchen=172.19.1.162/escpos,bar=172.19.1.14/star   (empty string clears)
     # Only a seed: the printers a manager saves in the app (Location settings > Printers) win once saved.
     [[ $# -ge 2 ]] || { echo "usage: hubctl printers name=host[:port][/escpos|star],..." >&2; exit 2; }
-    sed -i -E '/^POS_PRINTERS=/d' "$POS_HOME/.env"
-    printf 'POS_PRINTERS=%s\n' "$2" >> "$POS_HOME/.env"
+    env_set POS_PRINTERS "$2"
     compose up -d api
     echo "POS_PRINTERS=$2"
     ;;
@@ -120,9 +411,6 @@ case "${1:-status}" in
         ssh-keygen -q -t ed25519 -N '' -C "pos-$(hostname)" -f "$pbx_dir/id_ed25519"
         chown "$POS_UID:$POS_UID" "$pbx_dir/id_ed25519" "$pbx_dir/id_ed25519.pub"
       fi
-    }
-    unset_env() {
-      for name in "$@"; do sed -i -E "/^$name=/d" "$POS_HOME/.env"; done
     }
     # To the PBX as the tunnel goes: the hub's key, and the PBX's host key kept where the tunnel reads it. A
     # caller that only looks (status) sets pbx_wait (seconds to wait for the PBX) and pbx_meet=yes (a PBX the
@@ -185,7 +473,7 @@ case "${1:-status}" in
       fi
       # what the key may do there, asked of a PBX the hub already knows (never a first meeting from here)
       local target
-      target=$(sed -nE 's/^POS_PBX_SSH=//p' "$POS_HOME/.env" 2> /dev/null | tail -n 1)
+      target=$(env_get POS_PBX_SSH)
       if [[ -n "$target" && -f "$pbx_dir/id_ed25519" && -s "$pbx_dir/known_hosts" ]]; then
         case "$(pbx_wait=5 pbx_meet=yes pbx_holds "$target")" in
           limited) echo "key: on the PBX it may open the tunnel and nothing else" ;;
@@ -245,9 +533,9 @@ case "${1:-status}" in
       recordings)
         case "${3:-status}" in
           link)
-            target=${4:-$(sed -nE 's/^POS_PBX_SSH=//p' "$POS_HOME/.env" 2> /dev/null | tail -n 1)}
+            target=${4:-$(env_get POS_PBX_SSH)}
             [[ -n "$target" ]] || { echo "Which PBX? hubctl pbx recordings link user@pbx-host (or hubctl pbx link first: the same PBX is used)" >&2; exit 2; }
-            [[ "$target" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "the PBX is named user@host" >&2; exit 2; }
+            [[ "$target" =~ ^[A-Za-z0-9._][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*$ && "$target" != *$'\n'* ]] || { echo "the PBX is named user@host" >&2; exit 2; }
             install -d -m 0700 -o "$POS_UID" -g "$POS_UID" "$rec_dir"
             if [[ ! -f "$rec_dir/id_ed25519" ]]; then
               ssh-keygen -q -t ed25519 -N '' -C "pos-recordings-$(hostname)" -f "$rec_dir/id_ed25519"
@@ -275,8 +563,7 @@ case "${1:-status}" in
             about=$(rec_ssh "$target" about 2>&1) \
               || { echo "The programs are on the PBX, but the PBX refuses the hub's recordings key; the hub was not linked. What it said:" >&2; echo "$about" >&2; exit 1; }
             chown "$POS_UID:$POS_UID" "$rec_dir/known_hosts"
-            unset_env POS_PBX_RECORDINGS
-            printf 'POS_PBX_RECORDINGS=%s\n' "$target" >> "$POS_HOME/.env"
+            env_set POS_PBX_RECORDINGS "$target"
             compose up -d api
             echo "The PBX answers the hub's recordings key. Waiting for the hub to look at the recordings..."
             for _ in $(seq 1 60); do
@@ -295,7 +582,7 @@ case "${1:-status}" in
             rec_status
             ;;
           unlink)
-            unset_env POS_PBX_RECORDINGS
+            env_unset POS_PBX_RECORDINGS
             compose up -d api
             echo "The hub no longer reads the PBX's call recordings. Nothing on the PBX was touched: the recordings are"
             echo "all there. To take the hub's part off the PBX too, by hand, on the PBX: first undo the stereo step if"
@@ -321,6 +608,11 @@ case "${1:-status}" in
         ;;
       link)
         [[ $# -ge 3 ]] || { echo "usage: hubctl pbx link user@pbx-host [ami-user]" >&2; exit 2; }
+        # What is typed here goes to ssh and into the hub's file of settings: a name and a host, and no more.
+        [[ "$3" =~ ^[A-Za-z0-9._][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*$ && "$3" != *$'\n'* ]] \
+          || { echo "the PBX is named user@host (root@pbx.example.org); nothing changed" >&2; exit 2; }
+        [[ "${4:-pos}" =~ ^[A-Za-z0-9._][A-Za-z0-9._-]*$ && "${4:-pos}" != *$'\n'* ]] \
+          || { echo "the AMI user is a plain name (letters, digits, dots, dashes), as FreePBX shows it; nothing changed" >&2; exit 2; }
         pbx_key
         holds=$(pbx_holds "$3")
         if [[ "$holds" == refused ]]; then
@@ -337,18 +629,19 @@ case "${1:-status}" in
         fi
         if [[ "$holds" == loose ]]; then pbx_loose; else echo "On the PBX the key may open the tunnel and nothing else."; fi
         chown "$POS_UID:$POS_UID" "$pbx_dir/known_hosts" 2> /dev/null || true
-        saved=$(sed -nE 's/^POS_AMI_SECRET=//p' "$POS_HOME/.env" 2> /dev/null | tail -n 1)
+        saved=$(env_get POS_AMI_SECRET)
         keeps=""
         [[ -z "$saved" ]] || keeps="; Enter keeps the saved one"
         read -rsp "Secret of the AMI user ${4:-pos} (FreePBX > Settings > Asterisk Manager Users$keeps): " secret
         echo
         secret=${secret:-$saved}
         [[ -n "$secret" ]] || { echo "no secret given; nothing changed" >&2; exit 2; }
-        unset_env POS_PBX_SSH POS_AMI_HOST POS_AMI_PORT POS_AMI_USER POS_AMI_SECRET POS_AMI_TLS
-        (
-          umask 077
-          printf 'POS_PBX_SSH=%s\nPOS_AMI_HOST=pbx\nPOS_AMI_USER=%s\nPOS_AMI_SECRET=%s\n' "$3" "${4:-pos}" "$secret" >> "$POS_HOME/.env"
-        )
+        env_unset POS_AMI_PORT POS_AMI_TLS
+        env_set POS_PBX_SSH "$3"
+        env_set POS_AMI_HOST pbx
+        env_set POS_AMI_USER "${4:-pos}"
+        env_set POS_AMI_SECRET "$secret"
+        unset secret saved
         profile_on pbx
         compose up -d --force-recreate pbx # a fresh start, not the tail of a restart loop
         compose up -d api
@@ -372,7 +665,7 @@ case "${1:-status}" in
         compose exec -T api sh -c 'exec python -m pos.phones.deskphones --host "$POS_AMI_HOST" --port "$POS_AMI_PORT" --user "$POS_AMI_USER" --secret-env POS_AMI_SECRET'
         ;;
       unlink)
-        unset_env POS_PBX_SSH POS_AMI_HOST POS_AMI_PORT POS_AMI_USER POS_AMI_SECRET POS_AMI_TLS
+        env_unset POS_PBX_SSH POS_AMI_HOST POS_AMI_PORT POS_AMI_USER POS_AMI_SECRET POS_AMI_TLS
         profile_off pbx
         compose --profile pbx stop pbx 2> /dev/null || true
         compose --profile pbx rm -f pbx 2> /dev/null || true
@@ -391,9 +684,6 @@ case "${1:-status}" in
     # hubctl push test <device> [alert|voip]                              a notification (or a test call) to that screen, by the name it shows in its status
     # hubctl push forget                                                  removes the key and the ids: no more pushes
     apns_dir="$POS_HOME/apns"
-    unset_env() {
-      for name in "$@"; do sed -i -E "/^$name=/d" "$POS_HOME/.env"; done
-    }
     push_status() {
       curl -fsS http://127.0.0.1:8000/push/status 2> /dev/null | jq -r '
         (if .configured then "key: \(.key_id), team \(.team_id), bundle \(.bundle); \(.sent) sent, \(.failed) failed" + (if .last_error then " (last: \(.last_error))" else "" end) else "key: none (hubctl push apple AuthKey_KEYID.p8 <key-id> <team-id>)" end),
@@ -409,11 +699,14 @@ case "${1:-status}" in
         grep -q 'PRIVATE KEY' "$3" || { echo "$3 is not a .p8 key: no PRIVATE KEY in it" >&2; exit 2; }
         [[ "$4" =~ ^[A-Z0-9]{10}$ ]] || { echo "the key id is the ten letters and digits in the file's name, AuthKey_<key id>.p8, not '$4'" >&2; exit 2; }
         [[ "$5" =~ ^[A-Z0-9]{10}$ ]] || { echo "the team id is ten letters and digits (Membership details in the Apple developer account), not '$5'" >&2; exit 2; }
+        [[ -z "${6:-}" || "$6" =~ ^[A-Za-z0-9][A-Za-z0-9.-]{0,154}$ ]] || { echo "the bundle id is the app's own name at Apple (letters, digits, dots and dashes, as in org.chinasky.posApp), not '$6'" >&2; exit 2; }
         install -d -m 0700 -o "$POS_UID" -g "$POS_UID" "$apns_dir"
         install -m 0400 -o "$POS_UID" -g "$POS_UID" "$3" "$apns_dir/AuthKey_$4.p8"
-        unset_env POS_APNS_KEY POS_APNS_KEY_ID POS_APNS_TEAM_ID POS_APNS_BUNDLE_ID
-        printf 'POS_APNS_KEY=/apns/AuthKey_%s.p8\nPOS_APNS_KEY_ID=%s\nPOS_APNS_TEAM_ID=%s\n' "$4" "$4" "$5" >> "$POS_HOME/.env"
-        if [[ -n "${6:-}" ]]; then printf 'POS_APNS_BUNDLE_ID=%s\n' "$6" >> "$POS_HOME/.env"; fi
+        env_unset POS_APNS_BUNDLE_ID
+        env_set POS_APNS_KEY "/apns/AuthKey_$4.p8"
+        env_set POS_APNS_KEY_ID "$4"
+        env_set POS_APNS_TEAM_ID "$5"
+        if [[ -n "${6:-}" ]]; then env_set POS_APNS_BUNDLE_ID "$6"; fi
         app_key_off push_apple
         compose up -d api
         echo "The key is on the hub. Waiting for the API to pick it up..."
@@ -431,12 +724,14 @@ case "${1:-status}" in
         push_status
         ;;
       test)
-        [[ $# -ge 3 ]] || { echo "usage: hubctl push test <device> [alert|voip]" >&2; exit 2; }
-        curl -fsS -X POST -H 'content-type: application/json' -d "{\"device\":\"$3\",\"kind\":\"${4:-alert}\"}" http://127.0.0.1:8000/push/test \
+        [[ $# -ge 3 && "${4:-alert}" =~ ^(alert|voip)$ ]] || { echo "usage: hubctl push test <device> [alert|voip]" >&2; exit 2; }
+        # (jq writes the JSON: a screen's name is whatever its owner called it, quotes and all)
+        jq -n --arg device "$3" --arg kind "${4:-alert}" '{device: $device, kind: $kind}' \
+          | curl -fsS -X POST -H 'content-type: application/json' -d @- http://127.0.0.1:8000/push/test \
           | jq -r 'if .configured | not then "no Apple key on this hub (hubctl push apple)" elif .tokens == 0 then "\(.device) has registered no \(.kind) token on this hub: open the app on it (for voip, turn the phone on in the app)" else (.results[] | "\(.device) \(.platform) \(.kind): " + (if .ok then "sent (\(.env))" else "FAILED: \(.reason)" end)) end'
         ;;
       forget)
-        unset_env POS_APNS_KEY POS_APNS_KEY_ID POS_APNS_TEAM_ID POS_APNS_BUNDLE_ID
+        env_unset POS_APNS_KEY POS_APNS_KEY_ID POS_APNS_TEAM_ID POS_APNS_BUNDLE_ID
         rm -rf "$apns_dir"
         app_key_off push_apple
         compose up -d --force-recreate api
@@ -465,9 +760,6 @@ case "${1:-status}" in
     #                                or azure in its place asks that one alone; Mapbox's and Azure Maps' keys are typed in the app)
     # hubctl maps forget             removes the first service's key
     # hubctl maps forget google      removes Google's key
-    unset_env() {
-      for name in "$@"; do sed -i -E "/^$name=/d" "$POS_HOME/.env"; done
-    }
     read_key() { # $1: whose key is asked for; the key is left in $key
       read -rsp "$1 (it is not shown as you paste it): " key
       echo
@@ -504,8 +796,8 @@ case "${1:-status}" in
     case "${2:-status}" in
       key)
         read_key "The map service's API key"
-        unset_env POS_MAPS POS_MAPS_KEY
-        printf 'POS_MAPS=geocodio\nPOS_MAPS_KEY=%s\n' "$key" >> "$POS_HOME/.env"
+        env_set POS_MAPS geocodio
+        env_set POS_MAPS_KEY "$key"
         unset key
         app_key_off maps
         compose up -d api
@@ -520,8 +812,7 @@ case "${1:-status}" in
         ;;
       google)
         read_key "The Google Maps Platform API key"
-        unset_env POS_MAPS_GOOGLE_KEY
-        printf 'POS_MAPS_GOOGLE_KEY=%s\n' "$key" >> "$POS_HOME/.env"
+        env_set POS_MAPS_GOOGLE_KEY "$key"
         unset key
         app_key_off maps_google
         compose up -d api
@@ -550,7 +841,7 @@ case "${1:-status}" in
         ;;
       forget)
         if [[ "${3:-}" == google ]]; then
-          unset_env POS_MAPS_GOOGLE_KEY
+          env_unset POS_MAPS_GOOGLE_KEY
           app_key_off maps_google
           compose up -d --force-recreate api
           echo "Google's key is gone from the hub. (The key itself is deleted in the Google Cloud console.)"
@@ -558,7 +849,7 @@ case "${1:-status}" in
           echo 'usage: hubctl maps forget [google]' >&2
           exit 2
         else
-          unset_env POS_MAPS POS_MAPS_KEY
+          env_unset POS_MAPS POS_MAPS_KEY
           app_key_off maps
           compose up -d --force-recreate api
           if [[ "$(curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:8000/maps/status 2> /dev/null | jq -r '.configured' 2> /dev/null || true)" == true ]]; then
@@ -596,12 +887,6 @@ case "${1:-status}" in
     # hubctl online tunnel token     puts a Cloudflare Tunnel's token on the hub (asked for and not shown) and starts the tunnel
     # hubctl online tunnel status    the tunnel as it stands, and its last words
     # hubctl online tunnel forget    stops the tunnel and removes its token
-    unset_env() {
-      for name in "$@"; do sed -i -E "/^$name=/d" "$POS_HOME/.env"; done
-    }
-    env_of() {
-      sed -nE "s/^$1=//p" "$POS_HOME/.env" 2> /dev/null | tail -n 1
-    }
     state_of() { # one of the hub's optional services as it stands: running, restarting, exited, or "not set up"
       local cid
       cid=$(compose ps -aq "$1" 2> /dev/null | head -n 1 || true)
@@ -635,7 +920,7 @@ case "${1:-status}" in
     }
     push_test() { # through the door on the hub, or with an address through the whole way in from outside
       local key answer code url=${1:-}
-      key=$(env_of POS_GLORIAFOOD_PUSH_KEY)
+      key=$(env_get POS_GLORIAFOOD_PUSH_KEY)
       if [[ -z "$key" ]]; then
         if [[ "$(curl -fsS http://127.0.0.1:8000/online/status 2> /dev/null | jq -r '.push.configured' 2> /dev/null || true)" == true ]]; then
           echo "the key for pushes was typed in the app, and the hub's terminal does not have it. Try it there: Location, Keys and connections, Try it."
@@ -705,8 +990,7 @@ case "${1:-status}" in
         key=${key//[[:space:]]/}
         [[ -n "$key" ]] || { echo "no key given; nothing changed" >&2; exit 2; }
         [[ "$key" =~ ^[A-Za-z0-9._~+/=-]{8,200}$ ]] || { echo "that does not look like a key (letters and digits, 8 or more, no spaces); nothing changed" >&2; exit 2; }
-        unset_env POS_GLORIAFOOD_KEY
-        printf 'POS_GLORIAFOOD_KEY=%s\n' "$key" >> "$POS_HOME/.env"
+        env_set POS_GLORIAFOOD_KEY "$key"
         unset key
         app_key_off online
         compose up -d api
@@ -735,11 +1019,11 @@ case "${1:-status}" in
         curl -sS "http://127.0.0.1:8000/online/orders/$3" | jq 'if (.detail | type) == "object" then .detail.message else . end'
         ;;
       forget)
-        unset_env POS_GLORIAFOOD_KEY
+        env_unset POS_GLORIAFOOD_KEY
         app_key_off online
         compose up -d --force-recreate api
         echo "The key is gone from the hub: it asks GloriaFood for nothing. The orders already on the POS stay as they are. (The key itself is removed in GloriaFood's admin.)"
-        [[ -z "$(env_of POS_GLORIAFOOD_PUSH_KEY)" ]] || echo "Pushes are still taken (hubctl online push forget stops them), and nothing brings an order whose push is lost."
+        [[ -z "$(env_get POS_GLORIAFOOD_PUSH_KEY)" ]] || echo "Pushes are still taken (hubctl online push forget stops them), and nothing brings an order whose push is lost."
         ;;
       push)
         case "${3:-}" in
@@ -755,11 +1039,7 @@ case "${1:-status}" in
               made=yes
             fi
             [[ "$key" =~ ^[A-Za-z0-9._~+/=-]{16,200}$ ]] || { echo "that does not look like a key (letters and digits, 16 or more, no spaces); nothing changed" >&2; exit 2; }
-            unset_env POS_GLORIAFOOD_PUSH_KEY
-            (
-              umask 077
-              printf 'POS_GLORIAFOOD_PUSH_KEY=%s\n' "$key" >> "$POS_HOME/.env"
-            )
+            env_set POS_GLORIAFOOD_PUSH_KEY "$key"
             app_key_off online_push
             compose up -d api door
             if [[ -n "$made" ]]; then
@@ -791,14 +1071,14 @@ case "${1:-status}" in
             push_test "${4:-}"
             ;;
           forget)
-            unset_env POS_GLORIAFOOD_PUSH_KEY POS_TUNNEL_TOKEN
+            env_unset POS_GLORIAFOOD_PUSH_KEY POS_TUNNEL_TOKEN
             app_key_off online_push
             app_key_off online_tunnel
             profile_off tunnel
             profile_off push
             compose up -d api door tunnel
             echo "The key for pushes is gone from the hub, and the tunnel's token with it: within the minute the door is shut and the tunnel stopped, and every push is turned away."
-            if [[ -n "$(env_of POS_GLORIAFOOD_KEY)" ]]; then echo "The hub still asks GloriaFood every minute, so orders keep arriving."; fi
+            if [[ -n "$(env_get POS_GLORIAFOOD_KEY)" ]]; then echo "The hub still asks GloriaFood every minute, so orders keep arriving."; fi
             echo "(Remove the push integration in GloriaFood's admin too, and the tunnel in Cloudflare's.)"
             ;;
           *)
@@ -810,7 +1090,7 @@ case "${1:-status}" in
       tunnel)
         case "${3:-status}" in
           token)
-            if [[ -z "$(env_of POS_GLORIAFOOD_PUSH_KEY)" && "$(curl -fsS http://127.0.0.1:8000/online/status 2> /dev/null | jq -r '.push.configured' 2> /dev/null || true)" != true ]]; then
+            if [[ -z "$(env_get POS_GLORIAFOOD_PUSH_KEY)" && "$(curl -fsS http://127.0.0.1:8000/online/status 2> /dev/null | jq -r '.push.configured' 2> /dev/null || true)" != true ]]; then
               echo "First the key for pushes (hubctl online push key, or in the app): the tunnel leads to the door, and the door is shut without it." >&2
               exit 2
             fi
@@ -818,11 +1098,7 @@ case "${1:-status}" in
             echo
             token=${token//[[:space:]]/}
             [[ "$token" =~ ^[A-Za-z0-9_=+/-]{40,4000}$ ]] || { echo "that does not look like a tunnel's token (one long run of letters and digits, usually starting with eyJ); nothing changed" >&2; exit 2; }
-            unset_env POS_TUNNEL_TOKEN
-            (
-              umask 077
-              printf 'POS_TUNNEL_TOKEN=%s\n' "$token" >> "$POS_HOME/.env"
-            )
+            env_set POS_TUNNEL_TOKEN "$token"
             unset token
             app_key_off online_tunnel
             compose up -d api door tunnel
@@ -843,7 +1119,7 @@ case "${1:-status}" in
             tunnel_status
             ;;
           forget)
-            unset_env POS_TUNNEL_TOKEN
+            env_unset POS_TUNNEL_TOKEN
             app_key_off online_tunnel
             profile_off tunnel
             compose up -d api tunnel
@@ -893,13 +1169,190 @@ case "${1:-status}" in
     esac
     ;;
   backup)
-    mkdir -p /var/backups/pos
-    file="/var/backups/pos/pos-$(date +%Y%m%d-%H%M%S).sql.gz"
-    compose exec -T db pg_dump -U pos pos | gzip > "$file"
-    echo "$file"
+    # hubctl backup               the database into /var/backups/pos, root's alone; prints the file's name. Backups older
+    #                             than the days kept go (POS_BACKUPS_KEEP in /opt/pos/.env, 14 unless set), never the newest
+    # hubctl backup list          the backups there are, newest first
+    # hubctl backup nightly on    one every night at about 3:40, from then on (a systemd timer); off stops it; status
+    case "${2:-make}" in
+      make)
+        backup_make
+        ;;
+      list)
+        shown=""
+        while IFS= read -r file; do
+          printf '%s  %s  %s\n' "$(basename "$file")" "$(date -r "$file" '+%Y-%m-%d %H:%M')" "$(du -h "$file" | cut -f1)"
+          shown=yes
+        done < <(backup_files)
+        [[ -n "$shown" ]] || echo "no backup yet in $POS_BACKUPS (hubctl backup makes one; hubctl backup nightly on makes one every night)"
+        ;;
+      nightly)
+        units=$POS_SYSROOT/etc/systemd/system
+        case "${3:-status}" in
+          on)
+            install -m 0644 /dev/stdin "$units/pos-backup.service" << 'UNIT'
+[Unit]
+Description=POS hub: the night's backup of the database (hubctl backup)
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/hubctl backup
+Nice=10
+UNIT
+            install -m 0644 /dev/stdin "$units/pos-backup.timer" << 'UNIT'
+[Unit]
+Description=POS hub: a backup of the database every night
+
+[Timer]
+OnCalendar=*-*-* 03:40:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+            systemctl daemon-reload
+            systemctl enable --now pos-backup.timer
+            echo "From now on the hub backs its database up every night at about 3:40 (or when it is next on), into"
+            echo "$POS_BACKUPS. They are on this hub only: docs/hub-operations.md says how to keep a copy somewhere else."
+            ;;
+          off)
+            systemctl disable --now pos-backup.timer 2> /dev/null || true
+            rm -f "$units/pos-backup.service" "$units/pos-backup.timer"
+            systemctl daemon-reload
+            echo "No more nightly backups. The ones in $POS_BACKUPS stay."
+            ;;
+          status)
+            if systemctl is-enabled --quiet pos-backup.timer 2> /dev/null; then
+              echo "nightly backup: on (every night at about 3:40)"
+              if systemctl is-failed --quiet pos-backup.service 2> /dev/null; then
+                echo "  => the last night's backup FAILED: journalctl -u pos-backup says why; hubctl backup tries one now"
+              fi
+            else
+              echo "nightly backup: off (hubctl backup nightly on)"
+            fi
+            newest=$(backup_files | head -n 1)
+            if [[ -n "$newest" ]]; then
+              echo "newest backup: $(basename "$newest"), $(date -r "$newest" '+%Y-%m-%d %H:%M')"
+            else
+              echo "newest backup: none yet"
+            fi
+            ;;
+          *)
+            echo "usage: hubctl backup nightly on|off|status" >&2
+            exit 2
+            ;;
+        esac
+        ;;
+      *)
+        echo "usage: hubctl backup [list | nightly on|off|status]" >&2
+        exit 2
+        ;;
+    esac
+    ;;
+  restore)
+    # hubctl restore <file> | latest   puts the hub's database back to a backup: everything written since is gone from
+    #                                  the POS. Asks first (--yes does not). The backup is loaded beside the database in
+    #                                  use and takes its place only once it is in whole; what the hub had is backed up
+    #                                  first and also kept beside it, as the database pos_before_restore
+    # hubctl restore undo              puts back what the hub had before the last restore
+    shift
+    yes="" what=""
+    for arg in "$@"; do
+      case "$arg" in
+        --yes) yes=yes ;;
+        -*) what="" && break ;;
+        *) if [[ -z "$what" ]]; then what=$arg; else what="" && break; fi ;;
+      esac
+    done
+    [[ -n "$what" ]] || { echo "usage: hubctl restore <backup file> | latest | undo [--yes]" >&2; exit 2; }
+    db_sql() { # one line to the database's own program, in the database that is never the hub's
+      compose exec -T -e PGOPTIONS=--client-min-messages=warning db psql -U pos -d postgres -v ON_ERROR_STOP=1 -q -t -A -c "$1"
+    }
+    db_alone() { # nobody else in the hub's databases: one cannot be renamed under somebody
+      db_sql "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('pos', 'pos_restore', 'pos_before_restore') AND pid <> pg_backend_pid()" > /dev/null
+    }
+    sure() { # $1: what is asked. Only a typed yes is a yes: Enter alone, or nobody at the terminal, is a no
+      local answer=""
+      [[ -z "$yes" ]] || return 0
+      read -r -p "$1 [y/N] " answer || true
+      [[ "$answer" =~ ^[Yy] ]]
+    }
+    exchange() { # $1 takes the place of the hub's database, which is set aside as $2; both at once or neither
+      db_sql "DROP DATABASE IF EXISTS \"$2\" WITH (FORCE)" \
+        && db_sql "ALTER DATABASE \"pos\" RENAME TO \"$2\"; ALTER DATABASE \"$1\" RENAME TO \"pos\""
+    }
+    if [[ "$what" == undo ]]; then
+      [[ "$(db_sql "SELECT 1 FROM pg_database WHERE datname = 'pos_before_restore'" || true)" == 1 ]] \
+        || { echo "There is nothing to put back: no restore was made on this hub, or it was undone already." >&2; exit 1; }
+      sure "Put back the database the hub had before the last restore? What was written since is set aside." \
+        || { echo "Nothing was changed." >&2; exit 1; }
+      compose stop api
+      db_alone
+      if ! exchange pos_before_restore pos_undone; then
+        compose up -d api
+        echo "The database could not be exchanged. Nothing was changed: the hub runs on as it was." >&2
+        exit 1
+      fi
+      compose up -d api
+      api_up || { echo "The database the hub had is back, but the API is not up yet: hubctl status, hubctl logs api." >&2; exit 1; }
+      echo "The hub runs on the database it had before the restore. What the restore had put there is set aside as"
+      echo "the database pos_undone, until the next restore."
+      exit 0
+    fi
+    file=$what
+    if [[ "$what" == latest ]]; then file=$(backup_files | head -n 1); fi
+    if [[ -n "$file" && ! -f "$file" && -f "$POS_BACKUPS/$file" ]]; then file="$POS_BACKUPS/$file"; fi
+    if [[ -z "$file" || ! -f "$file" ]] || ! backup_whole "$file"; then
+      echo "${file:-No backup in $POS_BACKUPS} is not a whole backup of the hub's database (hubctl backup list). Nothing was changed." >&2
+      exit 1
+    fi
+    sure "Put the hub back to $(basename "$file") of $(date -r "$file" '+%Y-%m-%d %H:%M')? Every order and change since then will be gone from the POS." \
+      || { echo "Nothing was changed." >&2; exit 1; }
+    # What the hub has now, first. (Written without letting old backups go: the one being put back may be old.)
+    if safety=$(backup_write); then
+      echo "What the hub has now was backed up first: $safety"
+    else
+      echo "What the hub has now could not be backed up first; it is kept beside the backup all the same."
+    fi
+    echo "Loading $(basename "$file") beside the database in use..."
+    loaded=""
+    if db_sql 'DROP DATABASE IF EXISTS "pos_restore" WITH (FORCE)' && db_sql 'CREATE DATABASE "pos_restore" OWNER pos'; then
+      if gzip -dc "$file" | compose exec -T db psql -U pos -d pos_restore -v ON_ERROR_STOP=1 -q --single-transaction > /dev/null; then
+        loaded=yes
+      fi
+    fi
+    if [[ -z "$loaded" ]]; then
+      db_sql 'DROP DATABASE IF EXISTS "pos_restore" WITH (FORCE)' > /dev/null 2>&1 || true
+      echo "The backup did not load into the database. Nothing was changed: the hub runs on as it was." >&2
+      exit 1
+    fi
+    echo "It is in whole. Exchanging it for the database in use (the POS stops answering for a moment)..."
+    compose stop api
+    db_alone
+    if ! exchange pos_restore pos_before_restore; then
+      compose up -d api
+      echo "The database could not be exchanged. Nothing was changed: the hub runs on as it was." >&2
+      exit 1
+    fi
+    compose up -d api
+    if api_up; then
+      echo "The hub runs on $(basename "$file")."
+      echo "What it had before is kept beside it, as the database pos_before_restore, until the next restore:"
+      echo "hubctl restore undo puts it back."
+    else
+      compose stop api
+      db_alone
+      exchange pos_before_restore pos_restore_failed || true
+      compose up -d api
+      echo "The API did not come up on the backup, so the database the hub had was put back (the backup is set aside" >&2
+      echo "as the database pos_restore_failed). hubctl status says how the hub stands; hubctl logs api says why." >&2
+      exit 1
+    fi
     ;;
   *)
-    echo "usage: hubctl status | logs [service] | update | restart | psql | backup | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>]" >&2
+    echo "usage: hubctl status | logs [service] | update [--no-backup] | rollback | restart | psql | backup [list|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>]" >&2
     exit 2
     ;;
 esac
