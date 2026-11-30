@@ -1,9 +1,9 @@
 """The conversations by text on the wire (docs/text-inbox.md). The rules live in `pos.texts`; these are the calls.
 
-Who may: the roles that hold the power `texts` at this location (docs/roles.md). Staff have no token: a
-screen passes who is signed in (`staff_id`), as it does for the notes and for their display settings, and
-the hub looks up that person's role. 404 `unknown_staff` for an id the hub does not know, 403 `not_allowed`
-for a role without the power.
+Who may: the roles that hold the power `texts` at this location (docs/roles.md). Who asks is whoever signed
+in at the screen, by the token of their sign-in and not by `staff_id` (`pos.api.auth.acting`), and the hub
+looks up that person's role. 401 `signed_out` with nobody signed in, 403 `not_allowed` for a role without
+the power.
 
 - `GET /texts?staff_id=&q=&limit=`: the conversations, the one with the newest text first, each with
   `phone` (+17815550142), `digits` (as the orders keep the number), `name`, `unread`, `stopped_ms` and its
@@ -43,7 +43,9 @@ its path carries the hub's word for Twilio.
 
 - `POST /twilio/{word}/text` and `POST /twilio/{word}/status`: a text came, or something became of one. The
   hub takes the text's name from the call (`MessageSid`) and nothing else, answers Twilio at once with
-  "nothing to send back", and then asks Twilio for that text (`Listener.hear`).
+  "nothing to send back", and then asks Twilio for that text (`Listener.hear`). With an account that is
+  used with its Auth Token the call must carry Twilio's signature (`X-Twilio-Signature`,
+  `pos.online.twilio_way.signed`): 403 without it, and Twilio is asked nothing.
 - `GET /twilio/{word}/media/{text}/{n}/{until}/{mark}`: Twilio fetches a picture the staff are sending. The
   address is good for an hour and only as the hub made it.
 """
@@ -60,8 +62,8 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from ..identity.powers import holds
-from ..identity.staff import Directory, Staff
-from ..online.twilio_way import CALL_MOST, TWIML, Knocks, TwilioWay, same
+from ..identity.staff import Staff
+from ..online.twilio_way import CALL_MOST, TWIML, Knocks, TwilioWay, same, signed
 from ..texts import (
     BODY_MAX,
     OWN,
@@ -76,7 +78,7 @@ from ..texts import (
     number_of,
 )
 from ..twilio import SERVICE_SID, TEXT_SID, TwilioMessenger
-from .auth import powers_of
+from .auth import acting, powers_of
 
 POWER = "texts"
 SHOWN = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif"})
@@ -110,10 +112,9 @@ def add_texts(app: FastAPI) -> None:
         return messenger if isinstance(messenger, TwilioMessenger) else None
 
     def reader(staff_id: str) -> Staff:
-        directory: Directory = app.state.staff
-        person = directory.get(staff_id)
-        if person is None:
-            raise HTTPException(404, {"error": "unknown_staff", "message": "Nobody here has this id."})
+        """Who reads or writes: whoever signed in at the screen (`pos.api.auth.acting`), when their role
+        may."""
+        person = acting(app.state, staff_id)
         if not holds(powers_of(app.state), person.role, POWER):
             raise HTTPException(403, {"error": "not_allowed", "role": person.role, "power": POWER})
         return person
@@ -200,6 +201,10 @@ def add_texts(app: FastAPI) -> None:
         if body.pictures and out is None:
             message = "A picture needs the hub's way in from the internet: Location, Keys and connections."
             raise HTTPException(409, {"error": "no_way", "message": message})
+        # Weighed as the letters they come as, before any is decoded: each four letters are three bytes,
+        # give or take two at a picture's end (docs/security.md, "How much the hub takes").
+        if sum(len(typed) // 4 * 3 - 2 for typed in body.pictures) > SEND_BYTES:
+            raise refused(Refused("too_big", "Those pictures are too big together for one text."))
         try:
             pictures = [base64.b64decode(typed, validate=True) for typed in body.pictures]
         except (binascii.Error, ValueError):
@@ -279,8 +284,27 @@ def add_texts(app: FastAPI) -> None:
         secret: dict[str, str] | None = app.state.way_secret
         return secret if secret and same(word, secret["key"]) else None
 
-    async def called(word: str, request: Request, background: BackgroundTasks) -> Response:
+    def from_twilio(what: str, fields: list[tuple[str, str]], given: str | None) -> bool:
+        """Whether a call about a text is Twilio's own, by the signature it puts on its calls. That can be
+        checked with an account that is used with its Auth Token: the call must then be signed for this
+        hub's own address for that call and for exactly what it carries. An account that is used with an
+        API key cannot check it, and goes on as before: nothing of a call is believed but a text's name."""
+        messenger = twilio()
+        if messenger is None or messenger.config.key_sid:
+            return True
+        found = way()
+        if found is None:
+            return False  # the hub has no name on the internet: no address of its own was signed
+        url = found.text_url if what == "text" else found.status_url
+        return signed(messenger.config.secret, url, fields, given)
+
+    async def called(word: str, what: str, request: Request, background: BackgroundTasks) -> Response:
+        knocks: Knocks = app.state.way_knocks
         if held(word) is None:
+            # A try of the hub's own way in from outside carries a word made for that one call where the
+            # hub's word would be, so that the hub's word goes nowhere (`pos.online.wayin`).
+            if what == "text" and app.state.way_secret and knocks.came(word):
+                return Response(TWIML, media_type="text/xml")
             return Response(status_code=404)
         said = request.headers.get("content-length", "")
         if said.isdigit() and int(said) > CALL_MOST:
@@ -288,12 +312,14 @@ def add_texts(app: FastAPI) -> None:
         raw = await request.body()
         if len(raw) > CALL_MOST:
             return Response(status_code=413)
-        form = dict(parse_qsl(raw.decode("utf-8", "replace"), keep_blank_values=True))
+        fields = parse_qsl(raw.decode("utf-8", "replace"), keep_blank_values=True)
+        form = dict(fields)
         knock = form.get("Knock")
-        if knock:
-            knocks: Knocks = app.state.way_knocks
-            knocks.came(knock)  # the hub's own try of the way in: nothing is asked of Twilio for it
+        if knock and knocks.came(knock):
+            # the hub's own try of the way in, at its door: nothing is asked of Twilio for it
             return Response(TWIML, media_type="text/xml")
+        if not from_twilio(what, fields, request.headers.get("x-twilio-signature")):
+            return Response(status_code=403)
         sid = form.get("MessageSid") or form.get("SmsSid") or ""
         if TEXT_SID.fullmatch(sid):
             listener: Listener = app.state.text_listener
@@ -305,16 +331,20 @@ def add_texts(app: FastAPI) -> None:
     @app.post("/twilio/{word}/text", include_in_schema=False)
     async def twilio_says_a_text_came(word: str, request: Request, background: BackgroundTasks) -> Response:
         """Twilio's call the moment a text comes to the restaurant's number."""
-        return await called(word, request, background)
+        return await called(word, "text", request, background)
 
     @app.post("/twilio/{word}/status", include_in_schema=False)
     async def twilio_says_what_became(word: str, request: Request, background: BackgroundTasks) -> Response:
         """Twilio's call when a text the restaurant sent was sent on, delivered, read or not delivered."""
-        return await called(word, request, background)
+        return await called(word, "status", request, background)
 
-    @app.get("/twilio/{word}/media/{text_id}/{n}/{until}/{mark}", include_in_schema=False)
-    def twilio_fetches_a_picture(word: str, text_id: str, n: int, until: int, mark: str) -> Response:
-        """A picture of a text the staff are sending, for Twilio, which was given this address for it."""
+    @app.api_route(
+        "/twilio/{word}/media/{text_id}/{n}/{until}/{mark}", methods=["GET", "HEAD"], include_in_schema=False
+    )
+    def twilio_fetches_a_picture(word: str, text_id: str, n: int, until: int, mark: str, request: Request) -> Response:
+        """A picture of a text the staff are sending, for Twilio, which was given this address for it.
+        Twilio asks with `HEAD` first: that is answered with what the picture is and how much it weighs,
+        and the picture itself is not sent."""
         secret = held(word)
         if secret is None or not TwilioWay("", secret["key"], secret["seal"]).good(text_id, n, until, mark, clock()):
             return Response(status_code=404)
@@ -322,4 +352,6 @@ def add_texts(app: FastAPI) -> None:
         if kept is None:
             return Response(status_code=404)
         headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+        if request.method == "HEAD":
+            return Response(b"", media_type=kept[0], headers={**headers, "Content-Length": str(len(kept[1]))})
         return Response(kept[1], media_type=kept[0], headers=headers)

@@ -160,7 +160,7 @@ def test_who_says_it_and_what_cannot_be_said():
     assert say(h, "t-1", linda, staff_id="s1").status_code == 200
     assert say(h, "t-1", linda, staff_id=HOLLY["staff_id"]).status_code == 200
     nobody = say(h, "t-1", novak, staff_id="s99")
-    assert nobody.status_code == 404 and nobody.json()["detail"]["error"] == "unknown_staff"
+    assert nobody.status_code == 401 and nobody.json()["detail"]["error"] == "signed_out"
     # a party that left no number cannot be the one: it is no guest of the list
     none = say(h, "t-1", f"reservation:{wu['id']}")
     assert none.status_code == 409 and none.json()["detail"]["error"] == "no_number"

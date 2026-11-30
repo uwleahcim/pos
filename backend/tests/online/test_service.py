@@ -382,7 +382,8 @@ def test_an_order_for_later_prints_when_its_time_comes():
 
 def test_a_dish_with_a_number_left_is_counted_down_and_an_order_is_never_refused_for_it():
     hub = Hub()
-    left = hub.client.post("/menu/86", json={"target_id": "L01:regular", "status": "available", "remaining": 3})
+    count = {"target_id": "L01:regular", "status": "available", "remaining": 3, "by": "Mike"}
+    left = hub.client.post("/menu/86", json=count)
     assert left.status_code == 200, left.text
     hub.accept(order(301, [row(*CHICKEN)]))
     (dish,) = hub.client.get("/menu/86").json()["items"]

@@ -11,13 +11,14 @@ import 'theme.dart';
 /// by who took them off and by check, the one longest on its check first. For today, the last 7 days or the
 /// last 30. One column, so it reads the same on a phone.
 class AdjustmentsScreen extends StatefulWidget {
-  const AdjustmentsScreen({super.key, required this.api, this.token, this.now = DateTime.now});
+  const AdjustmentsScreen({super.key, required this.api, required this.token, this.now = DateTime.now});
 
   final PosApi api;
 
-  /// The manager's session, where the screen was opened with one: a tap on a void or on a dish taken off
-  /// then opens the history of its check (docs/check-history.md).
-  final String? token;
+  /// The session the report is read with (a manager's, or of whoever holds `reports`): the hub answers
+  /// nobody else. A tap on a void or on a dish taken off opens the history of its check with it too
+  /// (docs/check-history.md).
+  final String token;
 
   /// The time on this device, to count the days back from.
   final DateTime Function() now;
@@ -50,17 +51,17 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
     final ask = ++_asked;
     setState(() => _error = null);
     try {
-      final report = await widget.api.adjustmentsReport(sinceMs: _sinceMs);
+      final report = await widget.api.adjustmentsReport(widget.token, sinceMs: _sinceMs);
       if (mounted && ask == _asked) setState(() => _report = report);
     } on ApiException catch (err) {
       if (mounted && ask == _asked) setState(() => _error = err.message);
     }
   }
 
-  /// What a tap on a row does: the history of its check, where a manager opened this screen.
+  /// What a tap on a row does: the history of its check.
   VoidCallback? _history(String orderId) {
     final token = widget.token;
-    if (token == null || orderId.isEmpty) return null;
+    if (orderId.isEmpty) return null;
     return () => Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => CheckHistoryScreen(api: widget.api, token: token, orderId: orderId),
@@ -116,7 +117,7 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
             _Totals('By manager', report.voidsByApprover, blank: 'No manager'),
             const SizedBox(height: 6),
             Text(
-              widget.token == null ? 'Each void' : "Each void (tap one for its check's history)",
+              "Each void (tap one for its check's history)",
               style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
             ),
             for (final (i, v) in report.voids.indexed)

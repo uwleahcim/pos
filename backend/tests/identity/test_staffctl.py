@@ -42,7 +42,9 @@ def test_the_list_says_who_is_on_the_staff_and_where_the_list_is_kept():
         "  s3  Mike  manager    PIN from POS_STAFF",
         "A new PIN for somebody: hubctl staff pin <id or name>",
     ]
-    assert "DEMO staff" in run(StaffList(own=own(), source="demo"), "list")[1]
+    # a hub that names nobody: on a demo the guide's PINs sign in, on any other they do not (test_demo_pins.py)
+    assert "DEMO staff" in run(StaffList(own=own(), source="demo"), "list", environ={"POS_DEMO": "1"})[1]
+    assert "sign nobody in" in run(StaffList(own=own(), source="demo"), "list")[1]
     staff.add("Kim", "server", "4827", by=MIKE)
     code, said = run(staff, "list", environ={"POS_STAFF": "s1:Amy:server:1111"})
     lines = said.splitlines()

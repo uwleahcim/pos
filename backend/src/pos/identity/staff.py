@@ -1,6 +1,7 @@
 """Staff sign-in: a list of staff with PINs, checked by the backend, never by the app.
 
-PINs are stored as salted hashes. Five wrong tries on one device lock that device's PIN pad for a minute.
+PINs are stored as salted hashes. Five wrong tries on one device lock that device's PIN pad for a minute, and
+the address they came from and everybody together are counted too (`pos.identity.lockout`).
 Tags and face signatures plug into the same `Directory`.
 
 Who is on the list: what a manager keeps in the app (Location, Staff and PINs; `pos.identity.staff_list`,
@@ -21,12 +22,27 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from .lockout import DEVICE, Attempt, Misses
+from .lockout import Locked as Locked  # where everything that checks a PIN has always found it
 from .powers import ALWAYS, HANDED, holds
 
 log = logging.getLogger(__name__)
 
-LOCK_AFTER = 5
-LOCK_SECONDS = 60.0
+LOCK_AFTER = DEVICE.tries
+LOCK_SECONDS = DEVICE.lock
+
+DEMO_PINS = {"s1": "1111", "s2": "2222", "s3": "9999", "s4": "3333"}
+"""The demo staff's PINs, by id. They are printed in this repository's guides, so on a hub that named no
+staff of its own anybody who had read them was a manager. They sign in only on a hub told it is a demo
+(`demo_allowed`), and nobody is given one of them as a new PIN on any other (docs/staff.md, "The demo PINs")."""
+_DEMO_STAFF = (("s1", "Amy", "server"), ("s2", "Ben", "bartender"), ("s3", "Mike", "manager"), ("s4", "Holly", "host"))
+
+
+def demo_allowed(environ: Mapping[str, str] | None = None) -> bool:
+    """Whether this hub was told it is a demo: `POS_DEMO=1` in its own file (/opt/pos/.env), for a bench, a
+    show or the tests. Nothing in the app and nothing a screen sends turns it on."""
+    said = (os.environ if environ is None else environ).get("POS_DEMO") or ""
+    return said.strip().lower() in ("1", "true", "yes", "on")
 
 
 @dataclass(frozen=True)
@@ -47,8 +63,11 @@ class Staff:
         return hmac.compare_digest(self.pin_hash, hash_pin(pin, self.pin_salt))
 
 
+PIN_HASH_ITERATIONS = 50_000
+
+
 def hash_pin(pin: str, salt: str) -> str:
-    return hashlib.pbkdf2_hmac("sha256", pin.encode(), salt.encode(), 50_000).hex()
+    return hashlib.pbkdf2_hmac("sha256", pin.encode(), salt.encode(), PIN_HASH_ITERATIONS).hex()
 
 
 @dataclass
@@ -61,12 +80,6 @@ class SignIn:
     at: float
 
 
-class Locked(Exception):
-    def __init__(self, seconds_left: float) -> None:
-        super().__init__(f"locked for {seconds_left:.0f} s")
-        self.seconds_left = seconds_left
-
-
 class Directory:
     """The staff of one location and the sign-in checks against it."""
 
@@ -74,7 +87,7 @@ class Directory:
         self._staff = {s.staff_id: s for s in staff}
         self._gone: dict[str, str] = {}
         self._clock = clock
-        self._failures: dict[str, list[float]] = {}
+        self._misses = Misses(clock)
 
     def __len__(self) -> int:
         return len(self._staff)
@@ -101,15 +114,22 @@ class Directory:
         """Every staff member, as listed: the back office shows them by name."""
         return list(self._staff.values())
 
-    def by_pin(self, pin: str, *, device: str) -> SignIn | None:
-        """The staff member whose PIN this is, or None. Raises Locked after too many misses on `device`."""
-        self._check_lock(device)
-        for staff in self._staff.values():
-            if staff.pin_matches(pin):
-                self._failures.pop(device, None)
-                return SignIn(staff.staff_id, staff.name, staff.role, "pin", device, self._clock())
-        self._failures.setdefault(device, []).append(self._clock())
-        return None
+    def by_pin(self, pin: str, *, device: str, address: str | None = None) -> SignIn | None:
+        """The staff member whose PIN this is, or None. Raises Locked after too many misses on `device`, from
+        `address` (where the call came from, as the hub saw it: a caller picks its device's name and not
+        this) or by everybody together (`pos.identity.lockout`)."""
+        with self._misses.trying(device, address) as attempt:
+            for staff in self._staff.values():
+                if staff.pin_matches(pin):
+                    attempt.right()
+                    return SignIn(staff.staff_id, staff.name, staff.role, "pin", device, self._clock())
+            attempt.missed()
+            return None
+
+    def trying_tag(self, device: str, address: str | None = None) -> Attempt:
+        """One try at a badge's number, to be used as `with` (`pos.identity.lockout.Misses.trying`): wrong
+        ones are counted like wrong PINs, apart from them. `pos.identity.tags.sign_in_by_tag` is the try."""
+        return self._misses.trying(device, address, of="tag")
 
     def by_tag(self, tag_uid: str, *, device: str) -> SignIn | None:
         for staff in self._staff.values():
@@ -125,17 +145,11 @@ class Directory:
             return None
         return SignIn(staff.staff_id, staff.name, staff.role, method, device, self._clock())
 
-    def _check_lock(self, device: str) -> None:
-        now = self._clock()
-        recent = [t for t in self._failures.get(device, []) if now - t < LOCK_SECONDS]
-        self._failures[device] = recent
-        if len(recent) >= LOCK_AFTER:
-            raise Locked(LOCK_SECONDS - (now - recent[-1]))
-
 
 def staff_from_env() -> tuple[list[Staff], str]:
     """The hub's own staff, and where they are from: `hub` for the list in `POS_STAFF`, `demo` for the demo
-    staff, which signs in when the hub names nobody.
+    staff, which are the people of a hub that names nobody. Whether their PINs from the guide sign them in is
+    not decided here (`demo_allowed`, `pos.identity.staff_list.StaffList.in_force`).
 
     `POS_STAFF` is `id:name:role:pin,...` in the environment, never in the repo (on a hub, a line in
     /opt/pos/.env). The list is the whole staff: whoever is not in it cannot sign in.
@@ -163,14 +177,9 @@ def staff_from_env() -> tuple[list[Staff], str]:
             log.warning("POS_STAFF names no manager and no owner: nobody can approve a void or open Location")
         return list(staff.values()), "hub"
     if spec and spec.strip():
-        log.warning("POS_STAFF names nobody the hub can read: the demo staff signs in")
-    # Their PINs are in the guide, so they keep nobody out: the screen says so while one is in use (docs/staff.md).
-    return [
-        Staff.with_pin("s1", "Amy", "server", "1111"),
-        Staff.with_pin("s2", "Ben", "bartender", "2222"),
-        Staff.with_pin("s3", "Mike", "manager", "9999"),
-        Staff.with_pin("s4", "Holly", "host", "3333"),
-    ], "demo"
+        log.warning("POS_STAFF names nobody the hub can read: the staff are the demo staff")
+    # Their PINs are in the guide, so they keep nobody out: they sign in on a demo hub alone (docs/staff.md).
+    return [Staff.with_pin(staff_id, name, role, DEMO_PINS[staff_id]) for staff_id, name, role in _DEMO_STAFF], "demo"
 
 
 def demo_directory() -> Directory:

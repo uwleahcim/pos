@@ -168,7 +168,8 @@ def test_a_hub_seeds_an_empty_database_once_and_picks_up_edits(store):
 
     client = TestClient(create_app(OpStore(), menu=hub))
     assert client.get("/menu").json()["revision"] == rev
-    client.post("/menu/86", json={"target_id": "GTC:quart", "status": "sold_out", "by": "amy"})
+    marked = client.post("/menu/86", json={"target_id": "GTC:quart", "status": "sold_out", "by": "Amy"})
+    assert marked.status_code == 200  # by somebody signed in (docs/security.md, "Who is acting")
     assert MenuService(store=store).engine.status_of("GTC:quart") == "sold_out"  # survives a restart
 
     edited = store.load()

@@ -101,6 +101,9 @@ void main() {
       expect(tried(open, out('tunnel_down', 502)).words, contains('cannot get to the push door (502)'));
       expect(tried(open, out('elsewhere', 200)).words, contains('but not from this hub'));
       expect(tried(open, out('late')).words, contains('did not answer in time'));
+      final inside = tried(open, out('inside'));
+      expect(inside.bad, isTrue);
+      expect(inside.words, contains('leads to an address inside a building, not on the internet'));
     });
   });
 

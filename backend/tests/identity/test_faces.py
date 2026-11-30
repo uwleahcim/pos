@@ -471,6 +471,9 @@ def test_api_status_sign_in_and_the_audit_photo():
     second = api.post("/signin/face", json=frame).json()
     assert second["signed_in"]["name"] == "Amy" and second["signed_in"]["method"] == "face"
     assert second["signed_in"]["preferences"]["text_scale"] == 1.3, "the display settings come along, as with a PIN"
+    grant = api.app.state.tokens.verify(second["signed_in"]["token"])
+    assert (grant.staff_id, grant.scope) == ("s1", "staff"), "and the token that says who is at the screen"
+    assert second["signed_in"]["expires"] == grant.expires
     kept = photos.recent(1)
     assert len(kept) == 1 and (kept[0].event, kept[0].staff_id, kept[0].device) == ("sign_in", "s1", "mac1")
     assert kept[0].jpeg == jpeg_of(RED), "the frame that signed her in is the sign-in's audit photo"

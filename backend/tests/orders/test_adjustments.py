@@ -18,7 +18,7 @@ from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore, replay
 from pos.tax import massachusetts
 
-from ..conftest import T0, make_op, own_dishes
+from ..conftest import T0, make_op, office, own_dishes
 
 TEA = {"unit_price": "10.00", "tax_class": "prepared_food", "name": "Tea"}
 DUCK = {"unit_price": "20.00", "tax_class": "prepared_food", "name": "Duck"}
@@ -236,7 +236,7 @@ def test_a_comp_needs_a_manager_on_the_spot_who_is_named_on_the_check():
 
     r = c.post("/orders/o1/ops", json=[payload("g", "discount", 6, **forged, approval=granted["approval"])]).json()
     assert r["accepted"] == ["g"] and r["refused"] == []
-    stored = next(op for op in c.get("/ops").json()["ops"] if op["op_id"] == "g")["data"]
+    stored = next(op for op in c.get("/ops", headers=office(c)).json()["ops"] if op["op_id"] == "g")["data"]
     assert "approval" not in stored and stored["approved_by"] == {"staff_id": "s3", "name": "Mike"}
     check = c.get("/orders/o1/check").json()
     assert check["lines"][0]["discount"] == "10.00" and check["discount_total"] == "10.00"
@@ -372,7 +372,7 @@ def test_the_report_says_who_took_what_off_and_why():
         ],
     )
 
-    report = c.get("/reports/adjustments").json()
+    report = c.get("/reports/adjustments", headers=office(c)).json()
     assert [(d["order_id"], d["discount_id"], d["amount"]) for d in report["discounts"]] == [
         ("o1", "D1", "20.00"),
         ("o2", "D4", "2.00"),
@@ -383,7 +383,7 @@ def test_the_report_says_who_took_what_off_and_why():
     assert report["by_approver"] == [{"key": "Mike", "amount": "20.00"}, {"key": "", "amount": "2.00"}]
     assert [(x["order_id"], x["charge_id"]) for x in report["charges"]] == [("o2", "auto_gratuity")]
     assert report["charge_total"] == "5.04"  # 18% of 28.00
-    assert c.get("/reports/adjustments", params={"since": T0 + 8}).json()["discounts"] == []
+    assert c.get("/reports/adjustments", params={"since": T0 + 8}, headers=office(c)).json()["discounts"] == []
 
 
 # --- a comp follows an edited line; the check lists each choice with what it adds -----------------------

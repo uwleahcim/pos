@@ -137,11 +137,11 @@ def test_one_line_is_kept_about_a_customer():
     assert saved.status_code == 200 and saved.json() == {"phone": "7815550101", "note": "no MSG, side door", "max": 120}
     assert card(c, "781.555.0101")["note"] == "no MSG, side door"
     # a note alone makes the number known: it can be written before the first order
-    c.put("/customers/7815550155", json={"note": "calls ahead for 12"})
+    c.put("/customers/7815550155", json={"note": "calls ahead for 12", "by": "Amy"})
     ahead = card(c, "781 555 0155")
     assert ahead["known"] and ahead["orders"] == 0 and ahead["note"] == "calls ahead for 12"
     # an empty one takes it off
-    c.put("/customers/7815550155", json={"note": " "})
+    c.put("/customers/7815550155", json={"note": " ", "by": "Amy"})
     assert card(c, "781 555 0155")["known"] is False
     assert c.put("/customers/12", json={"note": "x"}).status_code == 422
     assert clean_note("x" * 300) == "x" * NOTE_MAX and clean_note(None) == ""

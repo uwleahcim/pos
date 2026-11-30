@@ -279,7 +279,7 @@ def test_each_person_sees_their_own_number_and_who_is_in_front():
     for other in (holly, mike):
         assert (other["takes_part"], other["me"], other["front"], other["standings"]) == (False, None, ["Amy"], None)
         assert "total" not in other and "others" not in other
-    assert h.c.get("/contests", params={"staff_id": "s99"}).status_code == 404
+    assert h.c.get("/contests", params={"staff_id": "s99"}).status_code == 401  # nobody signed in
     assert h.c.get("/contests").status_code == 422
 
 

@@ -2445,6 +2445,16 @@ class Hub {
     onStaff('s4', 'Holly', 'host'),
   ];
   String staffSource = 'hub';
+
+  /// What this hub says of a PIN from the guide typed at the sign-in pad, where it takes none of those and
+  /// somebody is still left with only that (401 `demo_pin`; docs/staff.md, "The demo PINs"). Null: a PIN
+  /// nobody has is a wrong PIN, whichever it is.
+  String? guidePinsOff;
+
+  /// Whether this hub takes the PINs from the guide (`demo` in what `GET /hub/staff` answers): false on a
+  /// hub as it is installed, where somebody with only that PIN cannot sign in. Null is a hub from before it
+  /// said so, which took them.
+  bool? staffDemo;
   List<String> staffRoles = ['server', 'bartender', 'host', 'cashier', 'kitchen', 'driver', 'manager', 'owner'];
   final staffAdded = <Map<String, dynamic>>[];
   final staffChanged = <(String, Map<String, dynamic>)>[];
@@ -2503,6 +2513,7 @@ class Hub {
     'source': staffSource,
     'roles': staffRoles,
     'demo_pins': staffKept!.where((person) => (person['pin'] as Map)['from'] == 'demo').length,
+    'demo': ?staffDemo,
   };
 
   http.Response _staff(http.Request request) {
@@ -3699,6 +3710,14 @@ class Hub {
   Map<String, Map<String, dynamic>>? histories = {};
   final historyAsks = <String>[];
   String? historyAuth;
+
+  /// The token the report of voids and comps (`GET /reports/adjustments`) and a step's picture
+  /// (`GET /events/photos/<id>`) were last asked with. Neither is answered without one (401 `sign_in`).
+  String? reportAuth;
+  String? photoAuth;
+  static const _signIn = {
+    'detail': {'error': 'sign_in', 'message': 'sign in with a manager PIN'},
+  };
   int? refuseHistory;
   final eventPhotos = <String, List<int>>{};
 
@@ -4064,6 +4083,9 @@ class Hub {
   /// Tags: whose each id is (`POST /signin` with `tag_uid`), the ids a manager gave people, and the id
   /// another person already has (a 409 on giving it again).
   Map<String, Map<String, dynamic>> tags = {};
+
+  /// While set, the hub has locked tag sign-in for so many seconds (too many wrong tags): 423 `locked`.
+  int? tagsLockedFor;
   final tagged = <(String, String)>[]; // (staff id, tag id) per PUT
   final tagsForgotten = <String>[];
   String? tagTakenBy;
@@ -5317,6 +5339,11 @@ class Hub {
       final body = jsonDecode(request.body) as Map;
       final tagUid = body['tag_uid'] as String?;
       if (tagUid != null) {
+        if (tagsLockedFor != null) {
+          return json({
+            'detail': {'error': 'locked', 'seconds': tagsLockedFor},
+          }, 423);
+        }
         final owner = tags[tagUid.toUpperCase()];
         if (owner == null) {
           return json({
@@ -5327,6 +5354,11 @@ class Hub {
       }
       final pin = body['pin'];
       pins.add(pin as String? ?? '');
+      if (guidePinsOff != null && const ['2222', '3333', '9999'].contains(pin)) {
+        return json({
+          'detail': {'error': 'demo_pin', 'message': guidePinsOff},
+        }, 401);
+      }
       if (pin != '1111') {
         return json({
           'detail': {'error': 'unknown_credential'},
@@ -5665,6 +5697,8 @@ class Hub {
       }, 404);
     }
     if (_photo.hasMatch(path) && request.method == 'GET') {
+      photoAuth = request.headers['authorization'];
+      if (photoAuth == null) return json(_signIn, 401); // as the hub: a session of whoever holds `history`
       final picture = eventPhotos[_photo.firstMatch(path)!.group(1)!];
       return picture == null ? json({'detail': 'no such photo'}, 404) : http.Response.bytes(picture, 200);
     }
@@ -6241,7 +6275,10 @@ class Hub {
           'limits': {'reasons': 12, 'reason': 24},
         });
       case '/reports/adjustments':
-        return report == null ? json({'detail': 'Not Found'}, 404) : json(report!);
+        if (report == null) return json({'detail': 'Not Found'}, 404);
+        reportAuth = request.headers['authorization'];
+        if (reportAuth == null) return json(_signIn, 401); // as the hub: a session of whoever holds `reports`
+        return json(report!);
       case '/settings/desk_phones':
         if (request.method == 'PUT') {
           deskPhonesAuth = request.headers['authorization'];

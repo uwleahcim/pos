@@ -36,9 +36,9 @@
   `pushes_refused`: orders come only by the asking while pushes are turned away), `since_ms`, the `reason`
   and whether it is `urgent` (no order is reaching the POS).
 - `POST /online/seen` (`{"by": "Mike"}`): somebody looked at the ones to look at. Nothing of them changes:
-  they stay listed, and are no longer `new` on any screen. Answers with the status after it. Like a
-  screen's operations it takes no token: it changes no order, no money and no setting anybody chose. 503
-  `read_only` on a hub that cannot write.
+  they stay listed, and are no longer `new` on any screen. Answers with the status after it. Who looked
+  is whoever signed in at the screen (`pos.api.auth.acting_name`), whatever `by` says: 401 `signed_out`
+  with nobody signed in. 503 `read_only` on a hub that cannot write.
 - `POST /online/fetch`: asks GloriaFood now, as the hub does every minute by itself, and answers with what
   that round did (`asked`, `came`, `known`: here already, `placed`, `booked`, `kept`, `failed`), whether
   GloriaFood `answered` (every account, where there are several: `accounts` then says each, with its
@@ -90,6 +90,7 @@ from ..reservations import WEBSITE, Refused, Reservations
 from ..sync.hlc import Clock
 from ..sync.oplog import is_delivery
 from ..sync.pgstore import ReadOnlyError
+from .auth import acting_name
 
 log = logging.getLogger("pos.online")
 
@@ -336,7 +337,8 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
     @app.post("/online/seen")
     def online_seen(body: SeenIn) -> dict[str, Any]:
         """Somebody looked at the online orders to look at: from now on they are new on no screen."""
-        looked = {"at_ms": online.now_ms(), "by": " ".join(body.by.split())}
+        by = acting_name(app.state, body.by) or ""  # whoever signed in at the screen
+        looked = {"at_ms": online.now_ms(), "by": " ".join(by.split())}
         try:
             app.state.settings.put(SEEN, looked)
         except ReadOnlyError as err:

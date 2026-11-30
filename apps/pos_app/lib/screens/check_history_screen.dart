@@ -61,7 +61,7 @@ class _CheckHistoryScreenState extends State<CheckHistoryScreen> {
     }
   }
 
-  Future<Uint8List?> _photo(String id) => _photos.putIfAbsent(id, () => widget.api.eventPhoto(id));
+  Future<Uint8List?> _photo(String id) => _photos.putIfAbsent(id, () => widget.api.eventPhoto(widget.token, id));
 
   String _time(int ms) => TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(ms)).format(context);
 

@@ -12,6 +12,7 @@ import binascii
 import json
 import logging
 import os
+import re
 import threading
 import time
 from collections.abc import AsyncIterator, Callable, Mapping, Set
@@ -19,14 +20,15 @@ from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.types import Receive, Scope, Send
 
 from .. import localtime
 from ..addresses import Suggester, default_asked, order_of, suggester_from_env
@@ -58,6 +60,7 @@ from ..floor import (
 from ..guest_display import Showing
 from ..guest_tags import GuestTags, default_guest_tags
 from ..identity.faces import FaceEngine, FaceSignIn, default_face_store
+from ..identity.photos import MAX_BYTES as PHOTO_BYTES
 from ..identity.photos import EventPhoto, PhotoStore
 from ..identity.powers import ALWAYS, May, clean_powers, holds, standard, table
 from ..identity.preferences import PreferenceStore
@@ -159,7 +162,7 @@ from ..twilio import TwilioMessenger
 from ..waitlist import Waitlist, default_wait_store
 from ..waste import WasteLog, default_waste_store
 from .addresses import add_address_list
-from .auth import holder_from, manager_from, powers_of
+from .auth import Caller, acting, acting_name, address_of, holder_from, manager_from, powers_of, sign_in_token
 from .calls import add_calls
 from .conditional import ConditionalGet
 from .contests import add_contests
@@ -179,9 +182,11 @@ from .keys import (
     sender_for,
     texts_for,
     texts_way,
+    watch_door,
     watch_keys,
 )
 from .kitchen import add_kitchen
+from .limits import OPS_MOST, BodyCap
 from .menu_admin import add_menu_admin
 from .notes import add_shift_notes
 from .online import add_online_orders
@@ -204,6 +209,84 @@ if TYPE_CHECKING:
 from ..sync.pgstore import ReadOnlyError
 
 log = logging.getLogger(__name__)
+
+_ORIGIN = re.compile(r"^https?://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$")
+
+
+def allowed_origins(environ: Mapping[str, str] | None = None) -> list[str]:
+    """The websites a browser may let call this hub: the ones `POS_ALLOWED_ORIGINS` in the hub's own file
+    names (`https://tools.example,http://localhost:5173`), and no other. The apps are not web pages and need
+    none of this, so the line is empty on a restaurant's hub, and then a page open in somebody's browser on
+    the restaurant's network cannot read or change anything here through that browser.
+
+    An entry is an origin as a browser sends one: scheme, host and maybe a port. Everything else is left out
+    and said in the log: `*` above all, which is what this line replaces (docs/security.md, "Other
+    websites")."""
+    line = (os.environ if environ is None else environ).get("POS_ALLOWED_ORIGINS") or ""
+    named: list[str] = []
+    for entry in line.split(","):
+        origin = entry.strip().lower().rstrip("/")
+        if not origin:
+            continue
+        if not _ORIGIN.fullmatch(origin):
+            log.warning("POS_ALLOWED_ORIGINS: an entry is left out (https://host or http://host:port, one each)")
+            continue
+        if origin not in named:
+            named.append(origin)
+    return named
+
+
+async def few_enough(request: Request) -> None:
+    """Refuses (413 `too_many`) a batch of more operations than one call carries, before any of them is
+    looked at (`POST /orders/{id}/ops` depends on it, and what a call depends on comes before its body is
+    checked). A list of things that are no operations is answered with a line for every field each of them
+    lacks: 400,000 `{}`, 1.2 MB to send, cost the hub half a minute and two gigabytes to refuse one by one."""
+    try:
+        sent = await request.json()  # the framework's own copy when it is JSON: read and parsed once
+    except ValueError:
+        return  # no JSON at all: the framework says so
+    if isinstance(sent, list) and len(sent) > OPS_MOST:
+        message = f"One call carries at most {OPS_MOST} operations."
+        raise HTTPException(413, {"error": "too_many", "most": OPS_MOST, "message": message})
+
+
+BUSY = {"error": "busy", "message": "Too many screens are listening."}
+
+
+class Live(StreamingResponse):
+    """The change feed's answer (`GET /live`): a stream that takes its place among the hub's streams as it
+    starts and gives it back when it ends.
+
+    Whether there is a place is settled in the same breath as the place is taken (`ChangeFeed.admit`), so
+    screens that all ask at once get no more streams than the hub holds: the one too many is answered 503
+    `busy` here, where nothing was sent yet. And the place is given back in a `finally` around the whole
+    answer, not in the stream's own: a screen that is gone before the first line never starts the stream."""
+
+    # Not kept by anything on the way, and not held back by a proxy that buffers (nginx reads the last).
+    UNKEPT = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
+
+    def __init__(self, feed: ChangeFeed, hello: Mapping[str, Any]) -> None:
+        super().__init__(iter(()), media_type="text/event-stream", headers=dict(self.UNKEPT))
+        self._feed, self._hello = feed, hello
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        screen = self._feed.admit()
+        if screen is None:
+            await JSONResponse({"detail": BUSY}, 503)(scope, receive, send)
+            return
+        self.body_iterator = self._feed.stream(self._hello, screen)
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._feed.leave(screen)
+
+
+DEMO_PIN = (
+    "That PIN is from the guide, and this hub does not take those. Ask a manager for a PIN of your own. "
+    "If no manager can sign in: at the hub, run sudo hubctl staff pin <a manager's name>."
+)
+"""What the sign-in pad is told when a PIN from the guide is typed on a hub that is no demo, while somebody
+is still left with only that (docs/staff.md, "The demo PINs")."""
 
 
 class OpIn(BaseModel):
@@ -341,13 +424,17 @@ class PreferencesIn(BaseModel):
     my_tables: bool | None = Field(None, description="the floor map picks out this person's own tables")
 
 
+PHOTO_LETTERS = -(-PHOTO_BYTES // 3) * 4
+"""The most letters a screen's picture has as it comes (base64 of the most it may weigh)."""
+
+
 class PhotoIn(BaseModel):
-    photo_id: str
-    device: str
-    event: str
+    photo_id: str = Field(max_length=200)
+    device: str = Field(max_length=200)
+    event: str = Field(max_length=200)
     jpeg_b64: str
-    op_id: str | None = None
-    staff_id: str | None = None
+    op_id: str | None = Field(None, max_length=200)
+    staff_id: str | None = Field(None, max_length=200)
     taken_at: float | None = None
 
 
@@ -708,13 +795,21 @@ class DiscoverIn(BaseModel):
     """Where to look for printers: the addresses the terminal has (its own and the hub's) name the subnets,
     with any given outright; the hub adds its printers' and its own."""
 
-    addresses: list[str] = Field(default_factory=list)
-    subnets: list[str] = Field(default_factory=list)
+    addresses: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=64)
+    subnets: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=discover.MAX_SUBNETS)
     port: int = Field(9100, ge=1, le=65535)
 
 
 class IdentifyIn(BaseModel):
-    address: str
+    address: str = Field(max_length=64)
+
+
+NOT_A_PRINTER = (
+    "A printer's address is a number on the restaurant's own network, like 192.168.1.50, "
+    "on port 9100 unless the printer was set to another from 9100 to 9109."
+)
+"""What a search for printers is told when it is sent somewhere else (docs/security.md, "Where the hub can be
+sent")."""
 
 
 PAYMENT_METHODS = frozenset({"cash", "elsewhere", "card"})
@@ -1176,6 +1271,9 @@ def create_app(
             app.state.asks_shipday = True
         # A key typed on the location's other hub, or taken back with hubctl, is found within the minute.
         watching = asyncio.create_task(watch_keys(app)) if keys is None else None
+        # The push door answers a push without the key by itself: it is asked every minute what it turned
+        # away, so that the status can say so. Only where the API is serving.
+        hearing = asyncio.create_task(watch_door(app)) if online is None else None
         # So is a change of the staff: made on the other hub, or a PIN set with `hubctl staff pin`.
         watching_staff = asyncio.create_task(watch_staff(app)) if staff is None and staff_list is None else None
         unhook = end_on_stop(app.state.feed)
@@ -1185,6 +1283,8 @@ def create_app(
             unhook()
             if watching is not None:
                 watching.cancel()
+            if hearing is not None:
+                hearing.cancel()
             if watching_staff is not None:
                 watching_staff.cancel()
             if pbx is not None:
@@ -1215,14 +1315,25 @@ def create_app(
     else:
         own, source = staff_from_env()
         app.state.staff_list = StaffList(default_staff_store(), own=own, source=source)
-        app.state.staff = Directory(own)
+        # as they sign in before the list was read: the guide's PINs are no PINs here, whether the read
+        # that follows goes through or not
+        app.state.staff = Directory(app.state.staff_list.own())
     try:
         use_staff(app, sweep=False)
         if staff is None and app.state.staff_list.source() == "app" and (os.environ.get("POS_STAFF") or "").strip():
             log.warning("staff: the list is kept in the app; POS_STAFF in the hub's file is not read any more")
+        left = app.state.staff_list.without_pin()
+        if left:
+            log.warning(
+                "staff: %d of the staff have only the PIN from the guide, which signs nobody in on this hub. "
+                "Give a manager a PIN at the hub (sudo hubctl staff pin <name>), and they give the rest theirs "
+                "in the app (Location, Staff and PINs). For a demo: POS_DEMO=1 in /opt/pos/.env.",
+                len(left),
+            )
     except Exception as err:  # noqa: BLE001 - the hub starts with its own list, and looks again within the minute
         log.warning("staff: the list could not be read at the start (%s)", type(err).__name__)
-        app.state.staff_mark = ""
+        # no mark at all: a list that holds nobody has the mark "", and that one is to be put in force too
+        app.state.staff_mark = None
     app.state.photos = photos if photos is not None else PhotoStore()
     app.state.preferences = preferences if preferences is not None else default_preferences()
     app.state.tokens = tokens if tokens is not None else Tokens()
@@ -1443,10 +1554,14 @@ def create_app(
             except Exception:  # noqa: BLE001 - a hub starts whatever its printing does
                 pass
         app.state.printing.start_retrying()
-    # Phase 0: the Flutter web build runs from another origin; phase 1 narrows this to the apps' origins.
-    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+    # Which websites a browser may let call the hub: none, unless the hub's own file names them. The apps are
+    # no web pages (macOS, iOS, Android), so nothing of theirs asks.
+    websites = allowed_origins()
+    if websites:
+        app.add_middleware(CORSMiddleware, allow_origins=websites, allow_methods=["*"], allow_headers=["*"])
     # A read that is the same as the one a screen already has is answered 304, with no body (see the module).
     app.add_middleware(ConditionalGet)
+    app.add_middleware(Caller)  # who is at the screen, for the calls made in a person's name (pos.api.auth)
     # Every dish's choices at once (`/menu/items`) is over ten megabytes of JSON for this menu and a couple of
     # hundred kilobytes compressed (the same rolls over and over); the menu itself a couple of hundred kilobytes.
     # A client that accepts gzip (the app does) gets it compressed; one that does not gets it as before. Level
@@ -1454,6 +1569,8 @@ def create_app(
     # levels cost the hub four times the work for a twentieth off the size (7.5 ms against 1.9 ms for forty
     # checks, measured 2026-11-12).
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
+    # The first thing a call meets: it is weighed before anything of it is read (pos.api.limits).
+    app.add_middleware(BodyCap)
 
     @app.get("/health")
     def health() -> dict[str, Any]:
@@ -1477,6 +1594,10 @@ def create_app(
         `settings`) whenever something does, and a comment line every `heartbeat` seconds otherwise. The
         screen reads what changed with the calls it always used, and reads everything once on `hello` (and
         on a `changed` with `everything`). See `pos.api.feed`."""
+        if app.state.feed.full:
+            # As many screens hold it open as a location could have: this one asks as it did before the feed.
+            # Said early here to save the reads below; the place itself is taken when the stream starts (`Live`).
+            raise HTTPException(503, BUSY)
         if device:
             app.state.devices.heard(device)
         store = app.state.store
@@ -1486,18 +1607,13 @@ def create_app(
             "role": getattr(store, "role", "memory"),
             "node": os.environ.get("POS_NODE", ""),
         }
-        return StreamingResponse(
-            app.state.feed.stream(hello),
-            media_type="text/event-stream",
-            # Not kept by anything on the way, and not held back by a proxy that buffers (nginx reads the last).
-            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
-        )
+        return Live(app.state.feed, hello)
 
     def may(role: str, power: str) -> bool:
         """Whether a role holds a power at this location now (`pos/identity/powers.py`)."""
         return holds(powers_of(app.state), role, power)
 
-    @app.post("/orders/{order_id}/ops", status_code=202)
+    @app.post("/orders/{order_id}/ops", status_code=202, dependencies=[Depends(few_enough)])
     def append_ops(order_id: str, ops: list[OpIn]) -> dict[str, Any]:
         store: OpStore | PgOpStore = app.state.store
         for op in ops:
@@ -1730,7 +1846,8 @@ def create_app(
         note = clean_note(body.note)
         store: OpStore | PgOpStore = app.state.store
         try:
-            kept = app.state.customers.put(digits, note, by=(body.by or "").strip(), at_ms=store.now_ms())
+            by = acting_name(app.state, body.by) or ""  # whoever signed in at the screen
+            kept = app.state.customers.put(digits, note, by=by.strip(), at_ms=store.now_ms())
         except NotesReadOnly as err:
             # A standby hub: the terminal moves to the next address, as for an order.
             raise HTTPException(503, {"error": "read_only"}) from err
@@ -1854,12 +1971,13 @@ def create_app(
         """A host's word on tonight's turn for a table: `server_id` is in it (`on`) or out of it. Whoever gives
         tables out says it (`assign_tables`: 403 `not_allowed` from anybody else), of somebody who takes them
         (422 `no_tables` for putting in one who does not; anybody can be taken out). 404 `unknown_staff` for
-        an id the hub does not know. Staff have no token: the screen passes who is signed in, as it does when
-        a party is sat. The word holds until the night is over or another is said, and the time clock's later
-        word counts over it (`pos.floor.turn`). Answers with the `turn` as it stands now."""
+        a server the hub does not know. Who says it is whoever signed in at the screen, by the token of their
+        sign-in and not by `staff_id` (`pos.api.auth.acting`): 401 `signed_out` with nobody signed in. The
+        word holds until the night is over or another is said, and the time clock's later word counts over it
+        (`pos.floor.turn`). Answers with the `turn` as it stands now."""
         directory: Directory = app.state.staff
-        host, server = directory.get(body.staff_id), directory.get(body.server_id)
-        if host is None or server is None:
+        host, server = acting(app.state, body.staff_id), directory.get(body.server_id)
+        if server is None:
             raise HTTPException(404, {"error": "unknown_staff", "message": "Nobody here has this id."})
         powers = powers_of(app.state)
         if not holds(powers, host.role, "assign_tables"):
@@ -2656,8 +2774,10 @@ def create_app(
     # Counter mode and takeout: the texts that went out -----------------------------------------------------
 
     @app.get("/messages")
-    def read_messages(limit: int = Query(50, ge=1, le=500)) -> dict[str, Any]:
-        """The texts this backend sent (or would have: the log messenger keeps them), newest first."""
+    def read_messages(limit: int = Query(50, ge=1, le=500), authorization: str | None = Header(None)) -> dict[str, Any]:
+        """The texts this backend sent (or would have: the log messenger keeps them), newest first. They name
+        customers and their numbers: a manager's session reads them, and nobody else's."""
+        manager_from(app.state.tokens, authorization)
         messenger = app.state.messenger
         sent = list(reversed(messenger.sent)) if isinstance(messenger, LogMessenger) else []
         return {"messages": [m.as_json() for m in sent[:limit]], "provider": type(messenger).__name__}
@@ -2670,7 +2790,7 @@ def create_app(
         return rules.as_json()
 
     @app.post("/approvals")
-    def approve(body: ApprovalIn) -> dict[str, Any]:
+    def approve(body: ApprovalIn, request: Request) -> dict[str, Any]:
         """A PIN on the spot for one thing on one order: a discount or a charge (`adjust`), the void of a sent
         dish (`void`), marking the check tax exempt (`exempt`). A manager's or an owner's always, and that of
         anyone whose role the location handed that power to (`GET /settings/powers`); 403 `not_allowed` for
@@ -2678,7 +2798,7 @@ def create_app(
         hub records who it was, never the token."""
         directory: Directory = app.state.staff
         try:
-            found = directory.by_pin(body.pin, device=body.device)
+            found = directory.by_pin(body.pin, device=body.device, address=address_of(request))
         except Locked as err:
             raise HTTPException(423, {"error": "locked", "seconds": round(err.seconds_left)}) from err
         if found is None:
@@ -2699,9 +2819,11 @@ def create_app(
     @app.get("/reports/adjustments")
     def report_adjustments(
         since: int = Query(0, ge=0, description="orders active since this wall-clock ms"),
+        authorization: str | None = Header(None),
     ) -> dict[str, Any]:
         """Every discount and charge on the orders, with totals by reason, by who applied it and by who
         approved it: the manager's look at what came off the register and why (architecture section 9).
+        Read with the session of whoever holds `reports` (401 `sign_in`, 403 `not_allowed`).
         Discounts taken off again are counted, not valued. `voids` lists every dish voided after the kitchen
         had it (since `since`, whatever the age of its order), oldest first, with the same three totals:
         by reason, by who voided and by who approved. `taken_off` lists every dish taken off a check before
@@ -2712,6 +2834,7 @@ def create_app(
         sold at a typed price (an off-menu dish, a market price; rung in since `since`, oldest first): what
         it was called, for how much, who rang it in, on which check; added up by who rang it in. One voided
         since is marked and counts for nothing here."""
+        holder_from(app.state, authorization, "reports")
         store: OpStore | PgOpStore = app.state.store
         discounts: list[dict[str, Any]] = []
         charges: list[dict[str, Any]] = []
@@ -2829,13 +2952,14 @@ def create_app(
         one sold takes it down, one removed or voided gives it back, at zero the dish is sold out, and the
         count clears when the night is over. Setting it again starts from the new number; `available`
         without it takes the count off."""
+        by = acting_name(app.state, body.by)  # whoever signed in at the screen
         menu: MenuService = app.state.menu
         if body.target_id not in menu.defs.variants and body.target_id not in menu.defs.options:
             raise HTTPException(404, {"error": "unknown_id", "id": body.target_id})
         if body.remaining is not None and (body.status != "available" or body.target_id not in menu.defs.variants):
             # a number left is for a dish that is on sale; a choice that is only a word has none
             raise HTTPException(422, {"error": "bad_count", "id": body.target_id})
-        menu.set_availability(body.target_id, body.status, reason=body.reason, by=body.by, remaining=body.remaining)
+        menu.set_availability(body.target_id, body.status, reason=body.reason, by=by, remaining=body.remaining)
         return {"items": menu.eighty_sixed()}
 
     @app.post("/menu/price")
@@ -2853,26 +2977,44 @@ def create_app(
             raise HTTPException(404, {"error": "unknown_id", "id": str(err)}) from err
 
     @app.get("/ops")
-    def pull_ops(since: int = Query(0, ge=0), limit: int = Query(500, ge=1, le=5000)) -> dict[str, Any]:
+    def pull_ops(
+        since: int = Query(0, ge=0),
+        limit: int = Query(500, ge=1, le=5000),
+        authorization: str | None = Header(None),
+    ) -> dict[str, Any]:
+        """The log as it was written, operation by operation, from a cursor on: every order, with the names,
+        numbers and addresses on them. A manager's or an owner's session only (`POST /admin/session`): no
+        screen reads this (the hubs copy the log through the database, a screen reads orders), it is there
+        for a person checking a failover drill or looking into a fault."""
+        manager_from(app.state.tokens, authorization)
         store: OpStore | PgOpStore = app.state.store
         ops = store.since(since, limit)
         return {"ops": [op_out(op) for op in ops], "cursor": since + len(ops)}
 
     @app.post("/signin")
-    def sign_in(body: SignInIn) -> dict[str, Any]:
+    def sign_in(body: SignInIn, request: Request) -> dict[str, Any]:
         """Who this PIN or tag belongs to. The app shows the name; it never sees the staff list."""
         app.state.devices.heard(body.device)
         directory: Directory = app.state.staff
         try:
             if body.pin is not None:
-                found = directory.by_pin(body.pin, device=body.device)
+                found = directory.by_pin(body.pin, device=body.device, address=address_of(request))
             elif body.tag_uid is not None:
-                found = sign_in_by_tag(app.state.tags, directory, body.tag_uid, device=body.device)
+                found = sign_in_by_tag(
+                    app.state.tags, directory, body.tag_uid, device=body.device, address=address_of(request)
+                )
             else:
                 raise HTTPException(422, {"error": "no_credential"})
         except Locked as err:
             raise HTTPException(423, {"error": "locked", "seconds": round(err.seconds_left)}) from err
         if found is None:
+            try:
+                guides = body.pin is not None and app.state.staff_list.guide_pin(body.pin)
+            except Exception as err:  # noqa: BLE001 - a list that cannot be read just now: a wrong PIN, no error
+                log.warning("staff: could not look whether a PIN is the guide's (%s)", type(err).__name__)
+                guides = False
+            if guides:
+                raise HTTPException(401, {"error": "demo_pin", "message": DEMO_PIN})
             raise HTTPException(401, {"error": "unknown_credential"})
         return {
             "staff_id": found.staff_id,
@@ -2880,6 +3022,7 @@ def create_app(
             "role": found.role,
             "method": found.method,
             "preferences": app.state.preferences.get(found.staff_id),
+            **sign_in_token(app.state.tokens, found),
         }
 
     @app.get("/staff")
@@ -2899,7 +3042,10 @@ def create_app(
 
     @app.put("/staff/{staff_id}/preferences")
     def write_preferences(staff_id: str, body: PreferencesIn) -> dict[str, Any]:
-        """Sets the keys given and keeps the rest, so they follow the person to the next device."""
+        """Sets the keys given and keeps the rest, so they follow the person to the next device. A person
+        sets their own: 403 `not_yours` for anybody else's."""
+        if acting(app.state, staff_id).staff_id != staff_id:
+            raise HTTPException(403, {"error": "not_yours", "message": "A person sets these for themselves."})
         preferences: PreferenceStore = app.state.preferences
         try:
             saved = preferences.put(staff_id, body.model_dump(exclude_none=True))
@@ -2911,6 +3057,9 @@ def create_app(
 
     @app.post("/events/photos", status_code=202)
     def put_photo(body: PhotoIn) -> dict[str, Any]:
+        if len(body.jpeg_b64) > PHOTO_LETTERS:
+            # by its letters, before it is decoded: more than a picture of a screen's may weigh
+            raise HTTPException(413, {"error": "too_large"})
         try:
             jpeg = base64.b64decode(body.jpeg_b64, validate=True)
         except binascii.Error as err:
@@ -2933,7 +3082,10 @@ def create_app(
         return {"photo_id": photo.photo_id, "bytes": len(jpeg)}
 
     @app.get("/events/photos")
-    def list_photos(limit: int = Query(50, ge=1, le=500)) -> dict[str, Any]:
+    def list_photos(limit: int = Query(50, ge=1, le=500), authorization: str | None = Header(None)) -> dict[str, Any]:
+        """The pictures the screens took, newest first, without the pictures themselves. They are part of a
+        check's history: the session of whoever holds `history` reads them."""
+        holder_from(app.state, authorization, "history")
         photos: PhotoStore = app.state.photos
         return {
             "photos": [
@@ -2951,8 +3103,9 @@ def create_app(
         }
 
     @app.get("/events/photos/{photo_id}")
-    def get_photo(photo_id: str) -> Response:
-        """The picture itself. Viewing is a manager action in phase 1; open in phase 0."""
+    def get_photo(photo_id: str, authorization: str | None = Header(None)) -> Response:
+        """The picture itself, for whoever holds `history` (a manager and an owner always)."""
+        holder_from(app.state, authorization, "history")
         photo = app.state.photos.get(photo_id)
         if photo is None:
             raise HTTPException(404, "no such photo")
@@ -3027,15 +3180,32 @@ def create_app(
         set and of this machine, and tells each one's language. A few seconds."""
         manager_from(app.state.tokens, authorization)
         printing: PrintService = app.state.printing
+        # Only the restaurant's own network is searched, on a printer's port: never this machine, the hub's
+        # own services beside the API, or anything outside (`discover.lan_subnets`). A subnet named outright
+        # that is none of the restaurant's is refused; an address that only hints at one is passed over.
+        own = discover.container_networks()
+        try:
+            if body.port not in discover.PRINTER_PORTS:
+                raise discover.NotAPrinter(str(body.port))
+            named = discover.lan_subnets(body.subnets, own=own, strict=True)
+        except discover.NotAPrinter:
+            raise HTTPException(422, {"error": "not_a_printer", "message": NOT_A_PRINTER}) from None
         hints = [*body.addresses, *(p.address for p in printing.printers), *discover.own_addresses()]
-        subnets = [*body.subnets, *discover.subnets_for(hints)][: discover.MAX_SUBNETS]
-        found = await discover.discover(subnets, port=body.port)
+        hinted = discover.lan_subnets(discover.subnets_for(hints, limit=len(hints)), own=own)
+        subnets = list(dict.fromkeys([*named, *hinted]))[: discover.MAX_SUBNETS]
+        found = await discover.discover(subnets, port=body.port) if subnets else []
         return {"subnets": subnets, "found": [f.as_json() for f in found]}
 
     @app.post("/print/identify")
     async def identify_printer(body: IdentifyIn, authorization: str | None = Header(None)) -> dict[str, Any]:
-        """Whether the printer at an address answers, and which language it speaks, without printing."""
+        """Whether the printer at an address answers, and which language it speaks, without printing. The
+        address is one of the restaurant's own network, on a printer's port (`discover.lan_target`): 422
+        `not_a_printer` for anything else, and nothing is connected to."""
         manager_from(app.state.tokens, authorization)
+        try:
+            discover.lan_target(body.address, own=discover.container_networks())
+        except discover.NotAPrinter:
+            raise HTTPException(422, {"error": "not_a_printer", "message": NOT_A_PRINTER}) from None
         return (await discover.identify(body.address)).as_json()
 
     @app.get("/print/jobs")

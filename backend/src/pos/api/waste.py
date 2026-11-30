@@ -7,8 +7,9 @@
   and what the screen needs to write a new one: `reasons` (the location's list) and the `limits`.
 - `POST /waste` `{staff_id, variant_id, entry_id, name, qty, reason, note, device}`: writes an entry. With
   `variant_id` the dish is the menu's: the hub names it and prices it from the menu, whatever `name` says.
-  Without one, `name` is what was typed, and there is no price. Staff have no token: a screen passes who is
-  signed in, as it does for the notes. 422 with the reason for a bad value, 404 `unknown_staff`.
+  Without one, `name` is what was typed, and there is no price. Who writes it is whoever signed in at the
+  screen, by the token of their sign-in and not by `staff_id` (`pos.api.auth.acting`): 401 `signed_out`
+  with nobody signed in. 422 with the reason for a bad value.
 - `POST /waste/{id}/strike` `{staff_id}`: strikes an entry out. The person who wrote it may, on the day
   they wrote it (409 `not_yours`, `past`); a manager's token may strike any. Nothing is changed or deleted.
 - `GET /reports/waste?from=YYYY-MM-DD&to=YYYY-MM-DD` (manager token): the span added up, `days`, `reasons`
@@ -31,11 +32,10 @@ from pydantic import BaseModel, Field
 
 from .. import localtime
 from ..identity.powers import holds
-from ..identity.staff import Directory
 from ..settings import WASTE_REASON_MAX, WASTE_REASONS_MAX, SettingStore, clean_waste
 from ..sync.pgstore import ReadOnlyError as SettingsReadOnly
 from ..waste import MAX_DAYS, NAME_MAX, NOTE_MAX, QTY_MAX, ReadOnlyError, Refused, WasteLog
-from .auth import holder_from, manager_from, powers_of, session_of
+from .auth import acting, holder_from, manager_from, powers_of, session_of
 
 DAY = r"^\d{4}-\d{2}-\d{2}$"
 
@@ -75,10 +75,7 @@ def add_waste_log(app: FastAPI) -> None:
         return HTTPException(status, {"error": err.code, "message": err.message})
 
     def known(staff_id: str) -> tuple[str, str]:
-        directory: Directory = app.state.staff
-        person = directory.get(staff_id)
-        if person is None:
-            raise HTTPException(404, {"error": "unknown_staff", "message": "Nobody here has this id."})
+        person = acting(app.state, staff_id)  # whoever signed in at the screen
         return person.staff_id, person.name
 
     def a_day(asked: str) -> date:

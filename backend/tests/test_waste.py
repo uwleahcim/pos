@@ -151,7 +151,7 @@ def test_an_entry_says_what_how_many_and_why():
         ({"variant_id": "NOPE:regular"}, "unknown_dish"),
     ]:
         assert refused(h.log(ok=False, **bad)) == (422, error), bad
-    assert refused(h.log(ok=False, staff="s99", variant_id=WINGS)) == (404, "unknown_staff")
+    assert refused(h.log(ok=False, staff="s99", variant_id=WINGS)) == (401, "signed_out")
     assert h.day()["entries"] == []  # nothing was written
     assert h.log(variant_id=WINGS, qty=QTY_MAX, name="x" * NAME_MAX, note="y" * NOTE_MAX)["qty"] == QTY_MAX
 
@@ -212,8 +212,8 @@ def test_who_may_strike_an_entry_out():
     amys = h.log(at(18), variant_id=WINGS)
     # somebody else does not; nobody without a name does
     assert refused(h.strike(amys["id"], staff="s2")) == (409, "not_yours")
-    assert refused(h.strike(amys["id"], staff="s99")) == (404, "unknown_staff")
-    assert refused(h.strike(amys["id"], staff="")) == (404, "unknown_staff")
+    assert refused(h.strike(amys["id"], staff="s99")) == (401, "signed_out")
+    assert refused(h.strike(amys["id"], staff="")) == (401, "signed_out")
     # the next day the one who wrote it does not either: the day has been read by then
     h.now = at(11, day=17)
     assert refused(h.strike(amys["id"])) == (409, "past")

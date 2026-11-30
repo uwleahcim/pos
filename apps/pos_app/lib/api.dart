@@ -550,6 +550,52 @@ class ApiException implements Exception {
   String toString() => status == null ? message : '$message ($status)';
 }
 
+/// What a PIN pad says when the hub locked it (423 `locked`): for how long, as the hub says it (`seconds`).
+/// A device's own lock is a minute; the lock on everything from one address, or on every pad at once,
+/// doubles each time, up to a quarter of an hour (docs/staff.md, "Wrong PINs").
+String tooManyTries(ApiException err) {
+  final seconds = err.detail?['seconds'];
+  final minutes = seconds is num ? (seconds / 60).ceil() : 1;
+  return minutes <= 1 ? 'Too many tries. Wait a minute.' : 'Too many tries. Wait $minutes minutes.';
+}
+
+/// What the hub said of a PIN from the guide, typed on a hub that takes none of those (401 `demo_pin`,
+/// docs/staff.md, "The demo PINs"): its own words on what to do. Null for any other answer, and for a hub
+/// that gave no words.
+String? guidePinWords(ApiException err) {
+  final words = err.detail?['message'];
+  return err.status == 401 && err.detail?['error'] == 'demo_pin' && words is String && words.isNotEmpty ? words : null;
+}
+
+/// Sends who is at the screen with every call (docs/security.md, "Who is acting"): the token the hub gave
+/// at sign-in, on each request that carries no token of its own (the back office's calls carry the
+/// manager's session). When the hub answers such a call that the sign-in holds no more (401 with
+/// `x-pos-signed-out`), [_refused] is told which token the call went out with, before the caller reads the
+/// answer: null when it went out with none, as from a screen that signed in while the hub was older than
+/// the token and stayed signed in through the hub's update.
+class _SignedIn extends http.BaseClient {
+  _SignedIn(this._inner, this._token, this._refused);
+
+  final http.Client _inner;
+  final String? Function() _token;
+  final void Function(String? token) _refused;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final token = _token();
+    // A call that brought a token of its own is not about who is at the screen, whatever the hub says of it.
+    final explicitAuth = request.headers.keys.any((name) => name.toLowerCase() == 'authorization');
+    if (!explicitAuth && token != null) request.headers['authorization'] = 'Bearer $token';
+    final response = await _inner.send(request);
+    final signedOut = response.statusCode == 401 && response.headers.containsKey('x-pos-signed-out');
+    if (!explicitAuth && signedOut) _refused(token);
+    return response;
+  }
+
+  @override
+  void close() => _inner.close();
+}
+
 /// The backend's three order log calls plus the list, with failover between addresses.
 ///
 /// Every call tries the address that answered last, then the others in the configured order. A call that
@@ -562,10 +608,24 @@ class ApiException implements Exception {
 /// object as last time, so a screen can tell with [identical] that there is nothing to redraw.
 class PosApi {
   PosApi(this.settings, {http.Client? client, this.timeout = const Duration(seconds: 2), this.cache})
-    : _client = client ?? http.Client();
+    : _plain = client ?? http.Client();
 
   final Settings settings;
-  final http.Client _client;
+  final http.Client _plain;
+
+  /// Every call goes out through this: the client the app was given, with who is at the screen added.
+  late final http.Client _client = _SignedIn(_plain, () => signedInToken, (token) => onSignedOut?.call(token));
+
+  /// The token the hub gave when the person at this screen signed in (PIN, tag, face, the time clock), sent
+  /// with every call that has no token of its own: the hub takes who is acting from it, not from the id a
+  /// call carries. Null while nobody is signed in, and on a hub older than the token. [Session] keeps it.
+  String? signedInToken;
+
+  /// The hub turned a call away because the sign-in sent with it holds no more: the token ran out, the hub
+  /// restarted with another key, the person was taken off the staff, or the call went out with no token at
+  /// all (null: the screen signed in before the hub was updated). Told which token it was, since by then
+  /// somebody else may have signed in. [Session] locks the screen on it.
+  void Function(String? token)? onSignedOut;
   final Duration timeout;
   final ReadCache? cache;
   final ValueNotifier<Connection> connection = ValueNotifier(const Connection());
@@ -1682,9 +1742,11 @@ class PosApi {
   );
 
   /// What came off the register since [sinceMs] (wall-clock ms) and why: voids of sent dishes, discounts
-  /// and comps, with totals by reason, by who did it and by who approved it.
-  Future<AdjustmentsReport> adjustmentsReport({required int sinceMs}) async =>
-      AdjustmentsReport.fromJson(await _get('/reports/adjustments', query: {'since': '$sinceMs'}));
+  /// and comps, with totals by reason, by who did it and by who approved it. Read with the session of
+  /// whoever holds `reports` ([token]): the hub answers nobody else.
+  Future<AdjustmentsReport> adjustmentsReport(String token, {required int sinceMs}) async => AdjustmentsReport.fromJson(
+    await _get('/reports/adjustments', query: {'since': '$sinceMs'}, headers: _bearer(token)),
+  );
 
   // The time clock (docs/time-clock.md). --------------------------------------------------------------------
 
@@ -2531,10 +2593,12 @@ class PosApi {
       CheckHistory.fromJson(await _get('/orders/$orderId/history', headers: _bearer(token)));
 
   /// The picture taken with a step (a JPEG), as long as the hub keeps it; null once it is gone, or while no
-  /// hub answers.
-  Future<Uint8List?> eventPhoto(String photoId) async {
+  /// hub answers. Read with the session the history itself was read with ([token]).
+  Future<Uint8List?> eventPhoto(String token, String photoId) async {
     try {
-      final response = await _send((base) => _client.get(Uri.parse('$base/events/photos/$photoId')));
+      final response = await _send(
+        (base) => _client.get(Uri.parse('$base/events/photos/$photoId'), headers: _bearer(token)),
+      );
       return response.statusCode == 200 && response.bodyBytes.isNotEmpty ? response.bodyBytes : null;
     } on ApiException {
       return null;
@@ -3409,7 +3473,7 @@ class PosApi {
   void dispose() {
     _showing?.dispose();
     _live?.dispose();
-    _client.close();
+    _client.close(); // closes the client the app was given
     connection.dispose();
     powers.dispose();
   }

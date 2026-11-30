@@ -180,7 +180,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field, StrictInt
 
 from .. import localtime
@@ -231,7 +231,7 @@ from ..point_changes import ReadOnlyError as ChangesReadOnly
 from ..point_changes import Refused as ChangeRefused
 from ..sync.oplog import OrderState, is_tab, phone_digits
 from ..sync.pgstore import ReadOnlyError as SettingsReadOnly
-from .auth import MANAGERS, holder_from, manager_from
+from .auth import MANAGERS, acting, address_of, holder_from, manager_from
 
 MERGES_FOLLOWED = 20
 """How many merges in a row a party is followed through: far more than a night puts tables together."""
@@ -975,7 +975,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         return closely(phone_digits(phone), app.state.store.now_ms())
 
     @app.post("/reports/guests/{phone}/points")
-    def change_by_hand(phone: str, body: HandPointsIn) -> dict[str, Any]:
+    def change_by_hand(phone: str, body: HandPointsIn, request: Request) -> dict[str, Any]:
         """A manager gives the guest at this number points, or takes some away, by hand: for a complaint,
         for a visit rung on the wrong number, for a mistake. Their PIN is typed for this one change, and it
         is kept under their name with the reason, for good: nothing changes or takes out a change, and one
@@ -1004,7 +1004,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             raise HTTPException(409, {"error": "points_off", "message": words})
         # whose change it is: the PIN typed for it, and a manager's or an owner's only
         try:
-            found = app.state.staff.by_pin(body.pin, device=body.device)
+            found = app.state.staff.by_pin(body.pin, device=body.device, address=address_of(request))
         except Locked as err:
             raise HTTPException(423, {"error": "locked", "seconds": round(err.seconds_left)}) from err
         if found is None:
@@ -1174,13 +1174,11 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         of the staff may say it, as any of them may open the check; who said it is kept with the word.
 
         It is a word about the guest list alone. No money is taken, nothing is written on the check, and no
-        bill, kitchen ticket, sale or report other than the guest list changes. 404 `unknown_staff`; 404
+        bill, kitchen ticket, sale or report other than the guest list changes. 401 `signed_out`; 404
         `unknown_party` for a party that does not sit on this check; 409 `no_number` for one that left no
         phone number, which the guest list cannot count. The answer is who sits on the check now, as
         `GET /orders/{id}/seated` says it; no number is in it."""
-        staff = app.state.staff.get(body.staff_id)
-        if staff is None:
-            raise HTTPException(404, {"error": "unknown_staff", "message": "Nobody here has this id."})
+        staff = acting(app.state, body.staff_id)  # whoever signed in at the screen
         found = next(((where, row) for where, row in sits_on(order_id) if key_of(where, row) == body.party), None)
         if found is None:
             raise HTTPException(

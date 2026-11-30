@@ -393,7 +393,7 @@ class _ApprovalDialogState extends State<ApprovalDialog> {
       return switch (err.status) {
         401 => 'Wrong PIN',
         403 => 'Only ${widget.api.powers.value.whose(widget.purpose)} can approve this',
-        423 => 'Too many tries. Wait a minute.',
+        423 => tooManyTries(err),
         _ => err.message,
       };
     }

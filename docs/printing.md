@@ -456,7 +456,10 @@ or bar from the stations its printer prints for now, which is as near as an old 
   its printer, and `missing`.
 - `POST /print/discover` (manager): `addresses` the terminal has; the answer lists each printer found with
   its `dialect`, `model`, `maker`, `kind` (`receipt`, `other` or null), whether the language is `guessed`
-  from the name, and what was `heard`. `POST /print/identify` (manager): one address.
+  from the name, and what was `heard`. `POST /print/identify` (manager): one address. Both look only on
+  the restaurant's own network (10.x, 172.16 to 172.31, 192.168.x), on a printer's port (9100 to 9109),
+  and never at the hub itself or the services beside it: 422 `not_a_printer` for an address, a subnet or a
+  port that is none of those, and nothing is connected to (`security.md`, "Where the hub can be sent").
 - `GET /print/printers`, `POST /print/test` (by id or station) and the relay's job calls as before; a job
   lists its `fallbacks` and how often it `moved`. A test print answers with `tickets`, how many it queued.
   A send's jobs are named `<op>:<printer id>`, and `<op>:<printer id>:<first station>` for each ticket of a

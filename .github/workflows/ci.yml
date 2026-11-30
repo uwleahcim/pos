@@ -6,9 +6,17 @@ on:
   pull_request:
   workflow_dispatch: # Actions, ci, Run workflow: builds the APK from any branch on demand
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   backend:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: backend
@@ -21,6 +29,7 @@ jobs:
           POSTGRES_DB: pos
         ports: ["5432:5432"]
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw
           --health-cmd "pg_isready -U pos -d pos" --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       POS_TEST_DATABASE_URL: postgresql://pos:pos@localhost:5432/pos
@@ -38,12 +47,33 @@ jobs:
       - name: What the PBX reads a call recording with (tests/phones/test_recordings.py runs the PBX's own programs)
         run: sudo apt-get install -y --no-install-recommends sox lame
       - name: Lint
+        if: matrix.shard == 1
         run: .venv/bin/ruff check .
-      - name: Test
-        run: .venv/bin/pytest
+      - name: Test (shard ${{ matrix.shard }}/4)
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: 4
+        run: |
+          .venv/bin/python - <<'PY'
+          import os, pathlib, subprocess, sys
+
+          shards, idx = int(os.environ["SHARDS"]), int(os.environ["SHARD"]) - 1
+          files = sorted(pathlib.Path("tests").rglob("test_*.py"), key=lambda p: (-p.stat().st_size, str(p)))
+          buckets: list[list[str]] = [[] for _ in range(shards)]
+          weights = [0] * shards
+          for f in files:
+              k = min(range(shards), key=weights.__getitem__)
+              buckets[k].append(str(f))
+              weights[k] += f.stat().st_size
+          chosen = sorted(buckets[idx])
+          print(f"Shard {idx + 1}/{shards}: {len(chosen)} files ({weights[idx] // 1024} KiB)", flush=True)
+          sys.exit(subprocess.call([".venv/bin/pytest", *chosen]))
+          PY
       - name: Sync simulation (pulled cables)
+        if: matrix.shard == 1
         run: .venv/bin/python -m pos.sync.simulate --replicas 4 --rounds 400 --drop 0.4 --dup 0.2 --seed 7
       - name: Sync simulation (every backend dead mid-service, ADR 6)
+        if: matrix.shard == 1
         run: .venv/bin/python -m pos.sync.simulate --outage --replicas 4 --rounds 300 --drop 0.4 --dup 0.2 --seed 7
 
   hub:
@@ -81,12 +111,14 @@ jobs:
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8000/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:8000/health
           # The staff from the hub's terminal, as `hubctl staff` runs it (pos/identity/staffctl.py). This hub's
-          # file names nobody, so the demo staff sign in. A PIN set in the terminal is the manager's from then on
-          # (looked at again at the end of this step: the API finds it within the minute, with no restart).
+          # file names nobody and does not say it is a demo, so its staff are the demo staff and the PINs in the
+          # guide sign nobody in (docs/staff.md, "The demo PINs"). A PIN set in the terminal is the manager's
+          # from then on (looked at again at the end of this step: the API finds it within the minute, with no
+          # restart).
           signin() { curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data "{\"device\": \"$2\", \"pin\": \"$1\"}" http://127.0.0.1:8000/signin; }
           compose exec -T api python -m pos.identity.staffctl list > staff.txt; cat staff.txt
-          grep 'DEMO staff' staff.txt
-          test "$(signin 9999 ci)" = 200
+          grep 'sign nobody in' staff.txt
+          test "$(signin 9999 ci)" = 401
           printf '4827\n' | compose exec -T api python -m pos.identity.staffctl pin s3
           # The door runs beside the API and was told the key by it (pos/online/wayin.py), in a folder the door
           # may only read: it opens for that key and for nothing else, and an empty push puts nothing on the POS.
@@ -106,8 +138,10 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/online/status | jq -e '.push.tunnel.there' > /dev/null && break; sleep 1; done
           curl -fsS http://127.0.0.1:8000/online/status | jq -e '.push.configured and .push.tunnel.there and .push.tunnel.state == "off"'
           # The PIN set in the terminal signs the manager in, and the one from the guide no more. Each try is from
-          # another screen, since five misses lock one screen's pad for a minute.
-          for i in $(seq 1 80); do [ "$(signin 4827 "ci-$i")" = 200 ] && break; sleep 1; done
+          # another screen, since five misses lock one screen's pad for a minute, and they are five seconds
+          # apart: twenty misses from one address within ten minutes lock every pad there (docs/staff.md,
+          # "Wrong PINs"), and all of these come from the one address Docker hands the API.
+          for i in $(seq 1 16); do [ "$(signin 4827 "ci-$i")" = 200 ] && break; sleep 5; done
           test "$(signin 4827 ci-new)" = 200
           test "$(signin 9999 ci-old)" = 401
           compose exec -T api python -m pos.identity.staffctl list > staff.txt; cat staff.txt
@@ -118,6 +152,10 @@ jobs:
 
   app:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         working-directory: apps/pos_app
@@ -133,11 +171,31 @@ jobs:
       - name: Packages
         run: flutter pub get
       - name: Format
+        if: matrix.shard == 1
         run: dart format -l 120 --set-exit-if-changed lib test
       - name: Analyze
+        if: matrix.shard == 1
         run: flutter analyze
-      - name: Test
-        run: flutter test
+      - name: Test (shard ${{ matrix.shard }}/6)
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: 6
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, subprocess, sys
+
+          shards, idx = int(os.environ["SHARDS"]), int(os.environ["SHARD"]) - 1
+          files = sorted(pathlib.Path("test").rglob("*_test.dart"), key=lambda p: (-p.stat().st_size, str(p)))
+          buckets: list[list[str]] = [[] for _ in range(shards)]
+          weights = [0] * shards
+          for f in files:
+              k = min(range(shards), key=weights.__getitem__)
+              buckets[k].append(str(f))
+              weights[k] += f.stat().st_size
+          chosen = sorted(buckets[idx])
+          print(f"Shard {idx + 1}/{shards}: {len(chosen)} files ({weights[idx] // 1024} KiB)", flush=True)
+          sys.exit(subprocess.call(["flutter", "test", *chosen]))
+          PY
       # macOS and iOS builds need a Mac runner (10x minutes): see apple-build.yml, run weekly and on demand.
       # Android builds in the android job below.
 

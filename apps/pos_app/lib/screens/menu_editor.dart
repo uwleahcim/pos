@@ -2060,7 +2060,7 @@ class ManagerPinDialog extends StatelessWidget {
           401 => 'Wrong PIN',
           403 when power == null && powers.pinTitle(null) == 'PIN' => 'Nothing under Location is open to this PIN',
           403 => 'Only ${power == null ? 'a manager' : powers.whose(power!)} can $what',
-          423 => 'Too many tries. Wait a minute.',
+          423 => tooManyTries(err),
           _ => err.message,
         };
       }

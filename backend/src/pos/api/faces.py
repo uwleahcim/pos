@@ -29,12 +29,12 @@ from typing import Any
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
-from ..identity.faces import FaceSignIn, clean_faces, is_jpeg, photo_for
+from ..identity.faces import FaceSignIn, TooManyPixels, clean_faces, is_jpeg, measured, photo_for
 from ..identity.staff import Directory
 from ..identity.tags import NO_TAG, TagStore, TagTaken, clean_tag_uid
 from ..settings import clean_presence
 from ..sync.pgstore import ReadOnlyError
-from .auth import manager_from
+from .auth import manager_from, sign_in_token
 
 MAX_FRAME = 400_000  # a 480 px JPEG is 30 to 60 KB; refuse anything that is clearly not a frame
 
@@ -63,7 +63,15 @@ class TagIn(BaseModel):
     device: str | None = None
 
 
+FRAME_LETTERS = -(-MAX_FRAME // 3) * 4
+"""The most letters a frame has as it comes: base64 of the most it may weigh."""
+
+
 def _frame(jpeg_b64: str) -> bytes:
+    """The frame a call carries, measured before each thing that costs: by its letters before it is decoded,
+    by the pixels its first bytes say before it is unfolded (docs/security.md, "How much the hub takes")."""
+    if len(jpeg_b64) > FRAME_LETTERS:
+        raise HTTPException(413, {"error": "too_large"})
     try:
         jpeg = base64.b64decode(jpeg_b64, validate=True)
     except binascii.Error as err:
@@ -72,6 +80,12 @@ def _frame(jpeg_b64: str) -> bytes:
         raise HTTPException(422, {"error": "not_jpeg"})
     if len(jpeg) > MAX_FRAME:
         raise HTTPException(413, {"error": "too_large"})
+    try:
+        measured(jpeg)
+    except TooManyPixels as err:
+        raise HTTPException(413, {"error": "too_large"}) from err
+    except ValueError as err:
+        raise HTTPException(422, {"error": "not_jpeg"}) from err
     return jpeg
 
 
@@ -101,6 +115,7 @@ def add_face_signin(app: FastAPI) -> None:
         if result.signed_in is not None:
             photo_for(result, jpeg, device=body.device, photo_store=app.state.photos, taken_at=time.time())
             out["signed_in"]["preferences"] = app.state.preferences.get(result.signed_in.staff_id)
+            out["signed_in"].update(sign_in_token(app.state.tokens, result.signed_in))
         return out
 
     @app.get("/admin/staff")

@@ -100,11 +100,11 @@ def test_anyone_signed_in_keeps_the_list_and_a_stranger_does_not():
         add(c, f"Party {staff_id}", 2, staff_id=staff_id)
     assert [p["by"] for p in tonight(c)["waiting"]] == ["Amy", "Ben", "Mike", "Holly"]
     r = c.post("/waitlist", json={"staff_id": "s99", "name": "Chen", "size": 2})
-    assert refused(r) == (404, "unknown_staff")
+    assert refused(r) == (401, "signed_out")
     party = tonight(c)["waiting"][0]["id"]
     for path in ("called", "seat", "left", "back"):
         body = {"staff_id": "s99", "table": "A7"}
-        assert refused(c.post(f"/waitlist/{party}/{path}", json=body)) == (404, "unknown_staff")
+        assert refused(c.post(f"/waitlist/{party}/{path}", json=body)) == (401, "signed_out")
     assert len(tonight(c)["waiting"]) == 4
 
 

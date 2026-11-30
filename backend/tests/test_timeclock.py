@@ -106,6 +106,10 @@ def test_a_person_clocks_in_takes_a_break_and_clocks_out():
     c, wall = hub(at(16))
     seen = punch(c)
     assert (seen["state"], seen["since_ms"], seen["shift"], seen["punched"]) == ("out", None, None, None)
+    # the PIN typed at the clock signs the screen in as it does at the sign-in pad (tests/test_signed_in.py)
+    signed = {key: seen["staff"].pop(key) for key in ("token", "expires")}
+    grant = c.app.state.tokens.verify(signed["token"])
+    assert (grant.staff_id, grant.scope) == ("s1", "staff")
     assert seen["staff"] == {
         "staff_id": "s1",
         "name": "Amy",

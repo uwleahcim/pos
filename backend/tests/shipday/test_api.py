@@ -24,7 +24,7 @@ from pos.shipday.board import ShipdayBoard
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore
 
-from ..conftest import own_dishes
+from ..conftest import office, own_dishes
 from .fake import ELM, KEY, OAK, TOM, WEI, FakeShipday, at, carrier, order
 
 _ids = itertools.count(1)
@@ -497,7 +497,7 @@ def test_who_asks_is_somebody_the_hub_knows_and_a_hub_without_the_key_changes_no
     h = Hub(key=True)
     waiting(h)
     stranger = h.c.post("/shipday/orders/7001/driver", json={"staff_id": "nobody", "driver_id": 501})
-    assert stranger.status_code == 404 and stranger.json()["detail"]["error"] == "unknown_staff"
+    assert stranger.status_code == 401 and stranger.json()["detail"]["error"] == "signed_out"
     assert h.c.post("/shipday/orders/7001/driver", json={"staff_id": "s1"}).status_code == 422
     assert h.c.post("/shipday/orders/7001/driver", json={"driver_id": 501}).status_code == 422
     assert h.c.post("/shipday/orders/7001/driver/back", json={"staff_id": "s1", "driver_id": -1}).status_code == 422
@@ -697,7 +697,7 @@ def test_who_marks_is_somebody_the_hub_knows_and_the_mark_one_of_shipday_s_words
     held(h)
     path = "/shipday/orders/7001/status"
     stranger = h.c.post(path, json={"staff_id": "nobody", "status": "PICKED_UP", "was": "NOT_STARTED_YET"})
-    assert stranger.status_code == 404 and stranger.json()["detail"]["error"] == "unknown_staff"
+    assert stranger.status_code == 401 and stranger.json()["detail"]["error"] == "signed_out"
     for body in (
         {"staff_id": "s1", "status": "PICKED_UP"},
         {"staff_id": "s1", "was": "NOT_STARTED_YET"},
@@ -887,7 +887,7 @@ def test_who_says_ready_is_somebody_the_hub_knows_and_it_is_written_down_without
     held(h)
     path = "/shipday/orders/7001/ready"
     stranger = h.c.post(path, json={"staff_id": "nobody"})
-    assert stranger.status_code == 404 and stranger.json()["detail"]["error"] == "unknown_staff"
+    assert stranger.status_code == 401 and stranger.json()["detail"]["error"] == "signed_out"
     assert h.c.post(path, json={}).status_code == 422
     assert h.c.post("/shipday/orders/a-1/ready", json={"staff_id": "s1"}).status_code == 422
     assert h.shipday.changes() == []
@@ -953,7 +953,7 @@ def stands(h: Hub, order_id: str = "o-7") -> tuple:
 
 
 def texts(h: Hub) -> list[str]:
-    return [text["kind"] for text in h.c.get("/messages").json()["messages"]]
+    return [text["kind"] for text in h.c.get("/messages", headers=office(h.c)).json()["messages"]]
 
 
 def test_picked_up_in_shipday_takes_the_check_out_with_shipday_s_driver_and_texts_nobody():
@@ -1716,7 +1716,7 @@ def test_who_sends_is_somebody_the_hub_knows_and_the_check_one_it_has():
     cooking(h)
     heard(h)
     nobody = h.c.post("/shipday/send", json={"staff_id": "s77", "order_id": "o-7"})
-    assert nobody.status_code == 404 and nobody.json()["detail"]["error"] == "unknown_staff"
+    assert nobody.status_code == 401 and nobody.json()["detail"]["error"] == "signed_out"
     no_check = h.c.post("/shipday/send", json={"staff_id": "s1", "order_id": "o-99"})
     assert no_check.status_code == 404 and no_check.json()["detail"]["error"] == "unknown_order"
     assert h.c.post("/shipday/send", json={"staff_id": "s1"}).status_code == 422

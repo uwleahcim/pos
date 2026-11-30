@@ -8,8 +8,10 @@ Every call is a manager's or an owner's (the token from `/admin/session`): no se
   demo staff's, which are in the guide, `hub` for the hub's own file, `app`, `terminal` for `hubctl staff
   pin`; `by`; `at_ms`), and what the person asking may do to them (`can`: `change`, `role`, `remove`, and
   `why` not: `owner_only`, `yourself`). And `source` (whose list signs in: `app`, or the hub's own, `hub` or
-  `demo`), the `roles` the person asking can give, and `demo_pins`: how many people still sign in with a
-  PIN from the guide. No answer of any call here has a PIN in it, or anything one could be worked out from.
+  `demo`), the `roles` the person asking can give, `demo_pins`: how many people still have the PIN from
+  the guide and no other, and `demo`: whether this hub takes those PINs (`POS_DEMO=1` in its own file; on
+  any other hub those people cannot sign in until they are given a PIN). No answer of any call here has a
+  PIN in it, or anything one could be worked out from.
 - `POST /hub/staff`: somebody new: `{"name": "Kim", "role": "server", "pin": "4827"}`. They sign in with
   that PIN at once. Answers like the `GET`, with the new person's id as `added`.
 - `PUT /hub/staff/{id}`: a name, a role or a PIN, each only when it is given. Answers like the `GET`.
@@ -36,7 +38,7 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from ..identity.faces import FaceSignIn
-from ..identity.staff import Directory
+from ..identity.staff import Directory, demo_allowed
 from ..identity.staff_list import Actor, Refused, StaffList
 from ..identity.tags import TagStore
 from ..identity.tokens import Grant
@@ -142,6 +144,7 @@ def add_staff_list(app: FastAPI) -> None:
                 "source": staff.source(),
                 "roles": staff.roles_for(by),
                 "demo_pins": sum(1 for m in people if m.pin_from == "demo"),
+                "demo": demo_allowed(),
                 **more,
             }
         except Refused as err:  # no manager any more, since a moment ago

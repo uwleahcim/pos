@@ -40,8 +40,11 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import os
 import re
 import socket
+import struct
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, replace
 
 from .jobs import PRINTER_PORT
@@ -548,3 +551,114 @@ async def discover(
             found[n] = again
     order = {"receipt": 0, None: 1, "other": 2}
     return sorted(found, key=lambda f: order[f.kind])
+
+
+# --- where the hub may be sent to look ----------------------------------------------------------------------
+#
+# `identify` and `discover` go wherever they are told, which is right for the hub's own terminal
+# (`python -m pos.printing identify`) and for the tests' printers on this machine. A call over the network is
+# held to a printer's address first (`lan_target`, `lan_subnets`): the hub is a machine inside the restaurant's
+# network and beside its own database, and "tell me what answers at this address" from a screen must not
+# become a way to look around either (docs/security.md, "Where the hub can be sent").
+
+PRINTER_PORTS = range(9100, 9110)
+"""The ports a network printer takes raw bytes on: 9100, and up to 9109 on a print server with several
+printers behind it."""
+LAN = tuple(ipaddress.IPv4Network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+"""The addresses a restaurant's own network has (RFC 1918). Not this machine (127.x), not the addresses a
+machine gives itself or a cloud answers its metadata on (169.254.x), and not the internet."""
+_IPV4 = re.compile(r"[0-9]{1,3}(\.[0-9]{1,3}){3}")
+_PORT = re.compile(r"[0-9]{1,5}")
+_SIOCGIFADDR, _SIOCGIFNETMASK = 0x8915, 0x891B
+
+
+class NotAPrinter(ValueError):
+    """Not an address the hub goes to look for a printer at."""
+
+
+def own_networks() -> list[ipaddress.IPv4Network]:
+    """The IPv4 networks this machine's interfaces are on, loopback left out. Linux; nothing elsewhere."""
+    try:
+        import fcntl
+    except ImportError:  # no such thing on this system
+        return []
+    found: list[ipaddress.IPv4Network] = []
+    try:
+        names = [name for _, name in socket.if_nameindex()]
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            for name in names:
+                asked = struct.pack("256s", name.encode()[:15])
+                try:
+                    address = fcntl.ioctl(probe.fileno(), _SIOCGIFADDR, asked)[20:24]
+                    mask = fcntl.ioctl(probe.fileno(), _SIOCGIFNETMASK, asked)[20:24]
+                except OSError:
+                    continue  # an interface with no IPv4 address
+                net = ipaddress.IPv4Network((socket.inet_ntoa(address), socket.inet_ntoa(mask)), strict=False)
+                if not net.is_loopback and net not in found:
+                    found.append(net)
+    except (OSError, ValueError):
+        pass
+    return found
+
+
+def container_networks() -> list[ipaddress.IPv4Network]:
+    """The networks Docker gave this container, where the hub runs in one (as `bootstrap.sh` installs it):
+    the database, the push door and the tunnel are on them, and no printer is. Their numbers are from the
+    same ranges a restaurant's network uses, so they are told by being this machine's own. A hub that runs
+    in no container (a developer's machine) is on the network itself: nothing is left out there."""
+    if not (os.path.exists("/.dockerenv") or os.path.exists("/run/.containerenv")):
+        return []
+    return own_networks()
+
+
+def _lan_host(host: str, own: Iterable[ipaddress.IPv4Network]) -> ipaddress.IPv4Address:
+    # digits and dots only: a name ("db", "localhost", "printer.local") is whatever answers for it
+    if not _IPV4.fullmatch(host):
+        raise NotAPrinter(host[:40])
+    try:
+        ip = ipaddress.IPv4Address(host)
+    except ValueError:
+        raise NotAPrinter(host) from None
+    if not any(ip in net for net in LAN) or any(ip in net for net in own):
+        raise NotAPrinter(host)
+    return ip
+
+
+def lan_target(address: str, *, own: Iterable[ipaddress.IPv4Network] = ()) -> tuple[str, int]:
+    """The host and the port of a printer's address (`192.168.1.50`, `192.168.1.50:9101`) as a caller over
+    the network may give it: an IPv4 address of the restaurant's own network (`LAN`), outside the hub's own
+    container networks (`own`, `container_networks`), on a printer's port. Raises `NotAPrinter` for anything
+    else, a port that is no number among it."""
+    host, colon, given = address.partition(":")
+    if colon and not _PORT.fullmatch(given):
+        raise NotAPrinter(address[:40])
+    port = int(given) if colon else PRINTER_PORT
+    if port not in PRINTER_PORTS:
+        raise NotAPrinter(address[:40])
+    return str(_lan_host(host, own)), port
+
+
+def lan_subnets(
+    subnets: Iterable[str], *, own: Iterable[ipaddress.IPv4Network] = (), strict: bool = False
+) -> list[str]:
+    """The subnets among `subnets` (CIDR) a search may cover, each once and cut to the /24 a scan tries: the
+    ones inside the restaurant's own network and outside the hub's own. One that is not is dropped, as a
+    hint that led nowhere, or with `strict` (what a caller named outright) raises `NotAPrinter`."""
+    own = list(own)
+    out: list[str] = []
+    for text in subnets:
+        try:
+            net = ipaddress.IPv4Network(text.strip(), strict=False)
+        except ValueError:
+            net = None
+        if net is not None and not any(net.subnet_of(lan) for lan in LAN):
+            net = None  # wider than the network's own ranges, or elsewhere
+        if net is not None and net.prefixlen < 24:
+            net = ipaddress.IPv4Network((int(net.network_address), 24))
+        if net is None or any(net.overlaps(mine) for mine in own):
+            if strict:
+                raise NotAPrinter(text[:40])
+            continue
+        if str(net) not in out:
+            out.append(str(net))
+    return out

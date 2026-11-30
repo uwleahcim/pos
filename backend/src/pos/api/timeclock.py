@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from ..identity.staff import Directory, Locked, SignIn
@@ -31,7 +31,7 @@ from ..identity.tags import sign_in_by_tag
 from ..identity.tokens import Grant
 from ..settings import SettingStore
 from ..timeclock import PUNCHES, ReadOnlyError, Refused, Shift, TimeClock
-from .auth import holder_from
+from .auth import address_of, holder_from, sign_in_token
 
 WINDOW_MAX_MS = 400 * 86_400_000
 """The longest stretch one report reads: a little over a year."""
@@ -87,15 +87,17 @@ def add_time_clock(app: FastAPI) -> None:
         the floor maps read again."""
         app.state.feed.changed("floor")
 
-    def who(body: PunchIn) -> SignIn:
+    def who(body: PunchIn, request: Request) -> SignIn:
         """The person at the clock, by their own PIN or tag: the checks of `POST /signin`."""
         app.state.devices.heard(body.device)
         directory: Directory = app.state.staff
         try:
             if body.pin is not None:
-                found = directory.by_pin(body.pin, device=body.device)
+                found = directory.by_pin(body.pin, device=body.device, address=address_of(request))
             elif body.tag_uid is not None:
-                found = sign_in_by_tag(app.state.tags, directory, body.tag_uid, device=body.device)
+                found = sign_in_by_tag(
+                    app.state.tags, directory, body.tag_uid, device=body.device, address=address_of(request)
+                )
             else:
                 raise HTTPException(422, {"error": "no_credential"})
         except Locked as err:
@@ -105,7 +107,7 @@ def add_time_clock(app: FastAPI) -> None:
         return found
 
     @app.post("/timeclock/punch")
-    def punch(body: PunchIn) -> dict[str, Any]:
+    def punch(body: PunchIn, request: Request) -> dict[str, Any]:
         """A person at the clock: looks at where they stand (`state`), or clocks in or out, or starts or
         ends a break. The time is the hub's, taken when the punch arrives."""
         chosen = setting()
@@ -115,7 +117,7 @@ def add_time_clock(app: FastAPI) -> None:
             raise HTTPException(
                 422, {"error": "bad_action", "message": f"{body.action!r} is not something the clock does"}
             )
-        found = who(body)
+        found = who(body, request)
         paid = chosen["breaks_paid"]
         try:
             if body.action == "state":
@@ -142,6 +144,7 @@ def add_time_clock(app: FastAPI) -> None:
                 "role": found.role,
                 "method": found.method,
                 "preferences": app.state.preferences.get(found.staff_id),
+                **sign_in_token(app.state.tokens, found),  # the pad's "go on to the floor" signs them in
             },
             "breaks_paid": paid,
             **stands,

@@ -37,6 +37,7 @@ from pos.printing.bill import bill_for
 from pos.sync.hlc import HLC
 from pos.tax import massachusetts
 
+from ..conftest import office
 from ..printing.test_bill import paper
 from .test_check_guests import check, type_number
 from .test_day import BEER, DSN, EGGROLL, SPRING, WINGS, Hub, _ids, at
@@ -705,7 +706,7 @@ def test_every_report_shows_the_trade_as_a_discount_and_no_sale_is_hidden():
     assert Decimal(sales["discounts"]) == Decimal(was["discounts"]) + Decimal("3.25")
     assert Decimal(sales["net"]) == Decimal(was["net"]) + net - Decimal("3.25")
     assert [(d["name"], d["amount"]) for d in report["discounts"] if d["name"] == "Points"] == [("Points", "3.25")]
-    told = h.c.get("/reports/adjustments").json()
+    told = h.c.get("/reports/adjustments", headers=office(h.c)).json()
     points = [d for d in told["discounts"] if d["reason"] == POINTS]
     assert [(d["order_id"], d["name"], d["amount"], d["points"]) for d in points] == [("w-1", "Points", "3.25", 60)]
     assert {"key": POINTS, "amount": "3.25"} in told["by_reason"]

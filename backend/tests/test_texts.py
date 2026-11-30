@@ -41,7 +41,7 @@ from pos.twilio import (
     said_of,
 )
 
-from .conftest import own_dishes
+from .conftest import office, own_dishes
 
 ACCOUNT = "AC" + "0123456789abcdef" * 2
 TOKEN = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
@@ -536,7 +536,7 @@ def test_until_an_account_is_typed_the_texts_go_nowhere_but_the_log():
     assert (key["set"], key["source"], key["shown"]) == (False, None, {})
     pickup_made_ready(api)
     assert twilio.posts == []
-    assert [m["kind"] for m in api.get("/messages").json()["messages"]] == ["ready"]
+    assert [m["kind"] for m in api.get("/messages", headers=office(api)).json()["messages"]] == ["ready"]
 
 
 def test_a_manager_types_the_twilio_account_and_the_ready_text_really_goes():
@@ -564,7 +564,7 @@ def test_a_manager_types_the_twilio_account_and_the_ready_text_really_goes():
     ]
     assert texts_of(api.get("/hub/keys", headers=auth))["day"] == {"texts": 1, "delivered": 0, "failed": 0}
     # and what a hub with a texting service lists of its texts is nothing: no number is kept to show
-    assert api.get("/messages").json() == {"messages": [], "provider": "TwilioMessenger"}
+    assert api.get("/messages", headers=office(api)).json() == {"messages": [], "provider": "TwilioMessenger"}
 
 
 def test_the_same_account_typed_again_keeps_the_messenger_and_another_exchanges_it():

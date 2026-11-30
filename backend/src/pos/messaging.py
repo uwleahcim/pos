@@ -39,9 +39,10 @@ class Messenger(Protocol):
 
 
 class LogMessenger:
-    """Writes every text to the log and keeps the last few hundred, so the bench (`GET /messages`) and the
-    tests see what would have gone out. Nothing leaves the hub: it is what a hub has until a texting service
-    is typed in."""
+    """Keeps the last few hundred texts, so the bench (`GET /messages`, a manager's) and the tests see what
+    would have gone out, and says in the log that there was one: which kind, about which order, how long.
+    Never to whom or what it said: the hub's log is read by more people than the customers' numbers are
+    for. Nothing leaves the hub: it is what a hub has until a texting service is typed in."""
 
     name = "log"
 
@@ -50,7 +51,13 @@ class LogMessenger:
         self._keep = keep
 
     def send(self, message: Message) -> None:
-        log.info("text to %s (%s, %s): %s", message.to, message.kind, message.locale, message.body)
+        log.info(
+            "text not sent (no texting service): %s, %s, order %s, %d characters",
+            message.kind,
+            message.locale,
+            message.order_id,
+            len(message.body),
+        )
         self.sent.append(message)
         del self.sent[: -self._keep]
 

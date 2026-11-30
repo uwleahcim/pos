@@ -93,8 +93,9 @@ def test_the_86_board():
         json=[payload("a", "add_line", 0, line_id="L1", item="?", request={"variant_id": "DRAFT:pitcher"})],
     ).json()
     assert refused["refused"][0]["problems"][0]["code"] == "sold_out"
-    assert c.post("/menu/86", json={"target_id": "DRAFT:pitcher", "status": "available"}).json()["items"] == []
-    assert c.post("/menu/86", json={"target_id": "NOPE", "status": "sold_out"}).status_code == 404
+    back = {"target_id": "DRAFT:pitcher", "status": "available", "by": "Amy"}
+    assert c.post("/menu/86", json=back).json()["items"] == []
+    assert c.post("/menu/86", json={"target_id": "NOPE", "status": "sold_out", "by": "Amy"}).status_code == 404
     assert c.post("/menu/86", json={"target_id": "DRAFT:pitcher", "status": "gone"}).status_code == 422
 
 

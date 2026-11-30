@@ -22,27 +22,38 @@ nothing is restarted. What is handed is always the key in force (`pos.keys.HubKe
 hub's own file), so a hub set up with `hubctl` goes on as it did.
 
 **Trying it** (`WayIn.knock`): the API knocks at the door, and at the address GloriaFood sends to, with a
-word made for that one knock in place of the key. The door hands a knock without the key on to the API as
-it does for anybody, and the API knows its own word when it arrives (`OnlineOrders.expect`). So the whole
-way in is proven, from the address at Cloudflare to this very hub, and the key for pushes never leaves it.
+word made for that one knock in place of the key. The door hands nothing without the key on to the API, so
+the API first leaves it the word's SHA-256 (`knock.json`, good for half a minute and one call): that one
+call the door hands on, and the API knows its own word when it arrives (`OnlineOrders.expect`). So the
+whole way in is proven, from the address at Cloudflare to this very hub, and the key for pushes never
+leaves it.
+
+**What the door turned away** (`WayIn.door_said`): the door answers a push without the key by itself and
+counts it. The API asks it for the count with a word of its own, made new each time the API starts and
+left in the same file as a SHA-256; that word goes to the door on the hub's inside network and nowhere
+else.
 
 Nothing here is written to a log but that a hand-over failed. No message carries a key or a token.
 """
 
 from __future__ import annotations
 
+import asyncio
+import ipaddress
 import json
 import logging
 import os
 import re
+import secrets
+import socket
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import httpx
 
-from .door import DOOR_DIR, KEY_FILE, TWILIO_FILE
+from .door import DOOR_DIR, KEY_FILE, KNOCK_FILE, KNOCKS_MOST, TWILIO_FILE
 from .tunnel import REASONS, STATES, STATUS_FILE, TOKEN_FILE, TUNNEL_DIR, digest_of, mark_of, write_whole
 
 log = logging.getLogger(__name__)
@@ -56,6 +67,50 @@ STATUS_MOST = 4_000
 SAID_MOST = 200
 KNOCK_SECONDS = 15.0
 """How long a knock is waited for: GloriaFood itself waits fifteen seconds."""
+KNOCK_FOR_MS = 30_000
+"""For how long the door hands a try of the way in on: as long as the API knows its word
+(`pos.online.service.KNOCK_MS`)."""
+ASK_SECONDS = 3.0
+"""How long the door is waited for when it is asked what it turned away: it is on the same machine."""
+
+REACH_MOST = 3
+"""The most addresses of a name that are tried, one after the other, when one does not answer."""
+ANSWER_MOST = 4_096
+"""The most that is read of what answers at a name a manager typed, in bytes. This hub's own door answers
+with a few dozen; whatever else is there may answer with anything, for as long as it likes."""
+OUTSIDE = {"Connection": "close", "Accept-Encoding": "identity"}
+"""What every call to a name on the internet says. `Connection: close`: the connection is not kept. It was
+made for one name (that name's certificate was checked on it), it is filed under the address, and two
+names can lead to one address (every Cloudflare Tunnel's do): kept, the next name's call would go out on
+it, to be answered by the first name's holder, or by Cloudflare with 421. `identity`: nothing packed is
+asked for, so what is read is what comes."""
+_NOT_OUTSIDE = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("2002::/16"))
+"""Addresses that stand for another, which may be inside: they are not called either."""
+
+Resolve = Callable[[str], Awaitable[Sequence[str]]]
+"""Where a name leads: every address it has."""
+
+
+async def addresses_of(name: str) -> list[str]:
+    """Where a name on the internet leads, as this machine's own resolver says: its addresses, in order."""
+    found = await asyncio.get_running_loop().getaddrinfo(name, 443, type=socket.SOCK_STREAM)
+    return list(dict.fromkeys(str(one[4][0]) for one in found))
+
+
+def on_the_internet(address: str) -> bool:
+    """Whether an address is one on the internet: not this machine, not a network inside a building, not
+    a link's own, not a cloud's pages about itself (169.254.169.254), not one kept back for anything else."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        elif any(ip in net for net in _NOT_OUTSIDE):
+            return False
+    return ip.is_global and not ip.is_multicast
+
 
 HOST = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$")
 """A name on the internet: no number alone, no port, nothing after it."""
@@ -98,7 +153,8 @@ class WayIn:
     """What the API hands the door and the tunnel, what it hears back, and its knocks at both ends.
 
     `door` and `tunnel` are the two folders (None: this machine has none, and nothing is handed). `client`
-    is for the tests, which stand a door and an internet behind it."""
+    and `resolve` are for the tests, which stand a door and an internet behind them and say where each
+    name leads."""
 
     def __init__(
         self,
@@ -108,7 +164,9 @@ class WayIn:
         door_url: str = DOOR_URL,
         client: httpx.AsyncClient | None = None,
         now: Callable[[], int] = lambda: int(time.time() * 1000),
+        resolve: Resolve = addresses_of,
     ) -> None:
+        self._resolve = resolve
         self._door = door
         self._tunnel = tunnel
         self._door_at = door_url.rstrip("/")
@@ -119,6 +177,10 @@ class WayIn:
         self._twilio_told: bool | None = None
         self._tunnel_told: bool | None = None
         self._mark = ""  # of the token the tunnel was last handed
+        # the word the door's count is asked with: this API's own, new with every start, never sent outside
+        self._inside_word = secrets.token_urlsafe(32)
+        self._knocks: list[tuple[str, int]] = []  # the tries still good, as the door is told: SHA-256, until
+        self._knocks_told = False
 
     # --- handing over ------------------------------------------------------------------------------------
 
@@ -217,22 +279,73 @@ class WayIn:
         if self._client is not None:
             await self._client.aclose()
 
-    async def knock(self, word: str, host: str | None = None) -> dict[str, Any]:
-        """One knock with `word` where the key would be: at the door from inside the hub, or with `host` at
-        `https://<host>/online/push` from outside. Gives what came back: `code` (the answer's number, or
-        None when nothing answered) and `refused` (it was the answer this hub gives a push without the
-        key). Whether the knock reached this hub is for the caller to say: only it knows its word."""
-        url = self._door_url if host is None else f"https://{host}{PATH}"
+    def _tell_words(self, knock: str | None = None) -> bool:
+        """The door is left the SHA-256 of the API's own words: the one it is asked with and, with `knock`,
+        one more try of the way in beside those still good. Nothing on a machine that runs no door."""
+        if self._door is None:
+            return False
+        now = self._now()
+        self._knocks = [(digest, until) for digest, until in self._knocks if until > now]
+        if knock is not None:
+            self._knocks = [*self._knocks, (digest_of(knock), now + KNOCK_FOR_MS)][-KNOCKS_MOST:]
+        said = {
+            "inside": digest_of(self._inside_word),
+            "knocks": [{"sha256": digest, "until_ms": until} for digest, until in self._knocks],
+        }
+        self._knocks_told = self._write(self._door / KNOCK_FILE, json.dumps(said), "the door, of the hub's own words,")
+        return self._knocks_told
+
+    async def door_said(self) -> dict[str, Any] | None:
+        """What the door turned away since it started, as it says itself to this API's own word: how many
+        pushes without the key (`refused`), when the last (`at_ms`), whether that one carried nothing at all
+        where the key would be (`keyless`), and since when the door runs (`since_ms`). None on a machine
+        with no door, from a door that is shut or does not answer, and for an answer that is not that."""
+        if self._door is None or not (self._knocks_told or self._tell_words()):
+            return None
         try:
             answer = await self._knocker().post(
-                url,
-                content=b'{"count": 0, "orders": []}',
-                headers={"Authorization": word, "Content-Type": "application/json"},
+                self._door_url, content=b"", headers={"Authorization": self._inside_word}, timeout=ASK_SECONDS
             )
-        except httpx.TimeoutException:
-            return {"url": url, "code": None, "refused": False, "late": True}
-        except (httpx.HTTPError, OSError):
-            return {"url": url, "code": None, "refused": False, "late": False}
+            told = answer.json() if answer.status_code == 200 else None
+        except (httpx.HTTPError, OSError, ValueError):
+            return None
+        if not isinstance(told, dict):
+            return None
+        refused, since = _whole(told.get("refused")), _whole(told.get("since_ms"))
+        if refused is None or since is None:
+            return None
+        return {
+            "refused": refused,
+            "at_ms": _whole(told.get("at_ms")),
+            "keyless": told.get("keyless") is True,
+            "since_ms": since,
+        }
+
+    async def knock(self, word: str, host: str | None = None) -> dict[str, Any]:
+        """One knock with `word` where the key would be: at the door from inside the hub, or with `host` at
+        `https://<host>/online/push` from outside. The door is first told of the word, so that it hands this
+        one call on. Gives what came back: `code` (the answer's number, or None when nothing answered) and
+        `refused` (it was the answer this hub gives a push without the key). Whether the knock reached this
+        hub is for the caller to say: only it knows its word."""
+        self._tell_words(word)
+        url = self._door_url if host is None else f"https://{host}{PATH}"
+        sent: dict[str, Any] = {
+            "content": b'{"count": 0, "orders": []}',
+            "headers": {"Authorization": word, "Content-Type": "application/json"},
+        }
+        nothing = {"url": url, "code": None, "refused": False, "late": False}
+        if host is None:
+            try:
+                answer = await self._knocker().post(url, **sent)
+            except httpx.TimeoutException:
+                return {**nothing, "late": True}
+            except (httpx.HTTPError, OSError):
+                return nothing
+        else:
+            came = await self._outside(host, PATH, **sent)
+            if isinstance(came, str):
+                return {**nothing, "late": came == "late", "inside": came == "inside"}
+            answer = came
         refused = False
         if answer.status_code == 401:
             try:
@@ -241,19 +354,68 @@ class WayIn:
                 refused = False
         return {"url": url, "code": answer.status_code, "refused": refused, "late": False}
 
-    async def knock_twilio(self, path: str, knock: str, host: str | None = None) -> dict[str, Any]:
-        """One knock the way Twilio comes (`path`: the hub's own text address, `/twilio/<word>/text`), with
-        `knock` in it where Twilio would name a text: at the door from inside the hub, or with `host` at
-        `https://<host><path>` from outside. Gives the answer's `code` (None when nothing answered) and
-        whether it was `late`. The address is not given back: it holds the hub's word."""
-        url = self._door_at + path if host is None else f"https://{host}{path}"
+    async def _outside(self, host: str, path: str, **sent: Any) -> httpx.Response | str:
+        """One call from this hub to a name on the internet, as a try of the way in. The hub first looks
+        where the name leads, and calls nothing that is not on the internet: a name can be made to lead to
+        this very machine, to the printers or the router, or to a cloud's pages about itself. It then calls
+        the address it looked at, under the name (so a name that is made to lead elsewhere a moment later
+        changes nothing), follows no redirect, keeps no connection (`OUTSIDE`) and reads no more than
+        the start of what comes back (`ANSWER_MOST`). Gives the answer (its number, and that start), or why
+        there is none: `inside` (the name leads inside a building), `late`, `none`."""
         try:
-            answer = await self._knocker().post(url, data={"Knock": knock})
+            leads = [str(one) for one in await self._resolve(host)]
+        except (OSError, UnicodeError):
+            leads = []
+        if not leads:
+            return "none"
+        if not all(on_the_internet(one) for one in leads):
+            return "inside"
+        headers = {**sent.pop("headers", {}), "Host": host, **OUTSIDE}
+        for address in leads[:REACH_MOST]:
+            at = f"[{address}]" if ":" in address else address
+            try:
+                async with self._knocker().stream(
+                    "POST", f"https://{at}{path}", headers=headers, extensions={"sni_hostname": host}, **sent
+                ) as answer:
+                    start = b""
+                    async for piece in answer.aiter_raw():
+                        start += piece
+                        if len(start) >= ANSWER_MOST:
+                            break
+                    return httpx.Response(answer.status_code, content=start[:ANSWER_MOST])
+            except httpx.TimeoutException:
+                return "late"
+            except httpx.ConnectError:
+                continue  # that address does not answer: the name's next one
+            except (httpx.HTTPError, OSError):
+                return "none"
+        return "none"
+
+    async def knock_twilio(self, word: str, knock: str) -> dict[str, Any]:
+        """One knock the way Twilio comes, at the door from inside the hub: the hub's own text address
+        (`/twilio/<word>/text`), with `knock` in it where Twilio would name a text. Gives the answer's
+        `code` (None when nothing answered) and whether it was `late`. The address is not given back: it
+        holds the hub's word, which goes to the hub's own door and nowhere else."""
+        try:
+            answer = await self._knocker().post(f"{self._door_at}/twilio/{word}/text", data={"Knock": knock})
         except httpx.TimeoutException:
             return {"code": None, "late": True}
         except (httpx.HTTPError, OSError):
             return {"code": None, "late": False}
         return {"code": answer.status_code, "late": False}
+
+    async def knock_twilio_outside(self, knock: str, host: str) -> dict[str, Any]:
+        """The same knock from outside, at `https://<host>/twilio/<knock>/text`. The hub's word for Twilio
+        is not in it: whatever answers at a name a manager typed is shown a word made for this one try,
+        which the door is told of first and lets in once. Gives the answer's `code`, whether it was `late`,
+        and `inside` when the name leads inside a building and was not called."""
+        self._tell_words(knock)
+        came = await self._outside(
+            host, f"/twilio/{knock}/text", content=b"", headers={"Content-Type": "application/x-www-form-urlencoded"}
+        )
+        if isinstance(came, str):
+            return {"code": None, "late": came == "late", "inside": came == "inside"}
+        return {"code": came.status_code, "late": False}
 
 
 def wayin_from_env(environ: Mapping[str, str] | None = None) -> WayIn:
@@ -271,15 +433,18 @@ __all__ = [
     "ADDRESS_SETTING",
     "DOOR_DIR",
     "KEY_FILE",
+    "KNOCK_FILE",
     "REASONS",
     "STATES",
     "STATUS_FILE",
     "TOKEN_FILE",
     "TUNNEL_DIR",
     "WayIn",
+    "addresses_of",
     "clean_address",
     "digest_of",
     "mark_of",
+    "on_the_internet",
     "wayin_from_env",
     "write_whole",
 ]

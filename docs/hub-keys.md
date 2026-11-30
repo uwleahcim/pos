@@ -126,7 +126,8 @@ is the first account's.)
 - **The secret that opens the seal is not in the database.** It is `POS_SECRET` where the hub has one, and
   otherwise a file the hub makes for itself the first time (`/keys/vault.key`, in the Docker volume
   `pos_pos-keys`, readable by the hub's program alone). So a backup of the database, or a copy of it
-  somewhere, opens no key.
+  somewhere, opens no key. The same secret, through keys of their own, seals the staff's face templates
+  and signs who is signed in (`security.md`, "Keys").
 - **Never in a log, and never in an answer.** The hub's log says that a key was set or removed and by
   whom. No call of the hub gives a key back. What the hub says when it refuses one never repeats what was
   typed.
