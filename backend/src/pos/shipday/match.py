@@ -21,8 +21,15 @@ An order on the POS is matched to one delivery at most, and a delivery to one or
 that matches nothing is simply not on the POS as far as the hub can tell (an order taken in Shipday by
 hand, or one from another day), and a screen says so.
 
-Only deliveries are looked at on the POS side (`pos.sync.oplog.is_delivery`), of the day of service that is
-running, voided ones too: a delivery still out in Shipday whose check was voided on the POS is worth seeing.
+Only deliveries are looked at on the POS side (`pos.sync.oplog.is_delivery`): those of the day of service
+that is running, voided ones too (a delivery still out in Shipday whose check was voided on the POS is worth
+seeing), and every one that is still open from another day (`OnPos.other_day`). A delivery nobody ended in
+Shipday and nobody closed on the POS is still on the Deliveries screen the morning after, and it is still
+that check: looked at only among the day's, it was on none once the night had ended, and the screen showed
+the check and Shipday's own card beside it. By the phone number, a check of another day is a delivery only
+where it was opened on the day of service the delivery was placed on (a regular's new order is in Shipday
+before it is on the POS, and is not the check of the evening before), and of checks of several days with
+the same number a delivery is the one of its own day.
 """
 
 from __future__ import annotations
@@ -30,8 +37,10 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
+from .. import localtime
 from ..sync.oplog import OrderState, is_delivery, phone_digits, promised_ms
 from .ready import told as told_ready
 from .send import dishes, number_for
@@ -69,6 +78,11 @@ class OnPos:
     sent_id: int | None = None
     dishes: int = 0
     promised_ms: int | None = None
+    # When the check was opened (wall-clock ms), and whether it is one of another day of service than the one
+    # that is running, still open: such a check is looked at by the matching, and the hub does nothing to
+    # Shipday about it by itself and does not offer to send it there.
+    opened_ms: int | None = None
+    other_day: bool = False
 
     def about(self, how: str) -> dict[str, Any]:
         """What a screen is told of the check a delivery is: enough to name it and open it."""
@@ -81,8 +95,9 @@ class OnPos:
         }
 
 
-def on_pos(state: OrderState) -> OnPos | None:
-    """An order of the POS's as the matching sees it; None for one that is not brought to the customer."""
+def on_pos(state: OrderState, *, other_day: bool = False) -> OnPos | None:
+    """An order of the POS's as the matching sees it; None for one that is not brought to the customer.
+    `other_day`: it is not of the day of service that is running (and is looked at because it is open)."""
     fields = state.fields
     if not is_delivery(fields):
         return None
@@ -108,6 +123,8 @@ def on_pos(state: OrderState) -> OnPos | None:
         sent_id=went["id"] if went is not None else None,
         dishes=dishes(state),
         promised_ms=wanted,
+        opened_ms=state.first.wall_ms if state.first is not None else None,
+        other_day=other_day,
     )
 
 
@@ -123,6 +140,27 @@ def _same_number(number: str, online_id: str) -> bool:
 def _house(address: str) -> str:
     found = _HOUSE.match(address)
     return found.group(1) if found else ""
+
+
+def _day_placed(order: Mapping[str, Any]) -> date | None:
+    """The day of service a delivery was placed on, as Shipday says when; None where it does not."""
+    placed = order.get("placed_ms")
+    if isinstance(placed, bool) or not isinstance(placed, int):
+        return None
+    return localtime.service_day_of(placed)
+
+
+def _day_opened(delivery: OnPos) -> date | None:
+    """The day of service a check was opened on; None where it does not say when."""
+    return None if delivery.opened_ms is None else localtime.service_day_of(delivery.opened_ms)
+
+
+def _of_its_day(placed: date | None, same: list[OnPos]) -> list[OnPos]:
+    """Of several checks that could be a delivery, the ones opened on the day of service it was placed on.
+    All of them where that cannot be told (a time is missing) or leaves none: the house number is next."""
+    if placed is None or any(d.opened_ms is None for d in same):
+        return same
+    return [d for d in same if _day_opened(d) == placed] or same
 
 
 def matched(orders: Sequence[Mapping[str, Any]], deliveries: Sequence[OnPos]) -> dict[int, tuple[OnPos, str]]:
@@ -158,8 +196,14 @@ def matched(orders: Sequence[Mapping[str, Any]], deliveries: Sequence[OnPos]) ->
             continue
         # a voided check is the order only when nothing that still stands has the number
         same = [d for d in deliveries if d.order_id not in taken and d.phone == phone]
+        # a check left open from another day is the order only where it was opened on the day the order was
+        # placed: a regular's new order is in Shipday before it is on the POS, and is not last night's check
+        placed = _day_placed(order)
+        same = [d for d in same if not d.other_day or (placed is not None and _day_opened(d) == placed)]
         standing = [d for d in same if d.status != "void"]
         same = standing or same
+        if len(same) > 1:
+            same = _of_its_day(placed, same)
         if len(same) > 1:
             house = _house(str(order.get("address") or ""))
             same = [d for d in same if house and _house(d.address) == house]

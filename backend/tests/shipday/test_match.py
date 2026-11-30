@@ -8,7 +8,7 @@ from pos.shipday.match import BY_NUMBER, BY_PHONE, BY_SENT, OnPos, matched, on_p
 from pos.shipday.read import order_of
 from pos.sync.oplog import OrderState
 
-from .fake import ELM, OAK, order
+from .fake import ELM, OAK, at, order
 
 
 def shipday(ident: int, number: str, **more) -> dict:
@@ -55,6 +55,41 @@ def test_a_customer_with_two_deliveries_is_told_apart_by_the_house_number_or_not
     twice = [delivery("o-1"), delivery("o-3")]
     assert matched([shipday(1, "A")], twice) == {}
     assert matched([shipday(1, "A", address="somewhere else")], [home, work]) == {}
+
+
+def test_a_regular_with_checks_of_two_days_has_each_delivery_on_the_check_of_the_day_it_was_placed():
+    # the check of the evening before is still open (nobody ended the delivery), and they order again
+    last_night = delivery("o-1", opened_ms=at(19), other_day=True)
+    tonight = delivery("o-2", opened_ms=at(18, 30, day=17))
+    both = [last_night, tonight]
+    earlier, later = shipday(1, "A", placed=at(19, 2)), shipday(2, "B", placed=at(18, 31, day=17))
+    assert told(matched([earlier], both)) == {1: ("o-1", BY_PHONE)}
+    assert told(matched([later], both)) == {2: ("o-2", BY_PHONE)}
+    for listed in ([earlier, later], [later, earlier]):
+        assert told(matched(listed, both)) == {1: ("o-1", BY_PHONE), 2: ("o-2", BY_PHONE)}
+    # placed after midnight is the evening before: the night ends at four
+    assert told(matched([shipday(1, "A", placed=at(1, 30, day=17))], both)) == {1: ("o-1", BY_PHONE)}
+    # two checks of the same evening to the same door are still nobody's guess
+    again = delivery("o-3", opened_ms=at(20, day=17))
+    assert matched([later], [tonight, again]) == {}
+    assert told(matched([earlier], [last_night, tonight, again])) == {1: ("o-1", BY_PHONE)}
+    # a check that does not say when it was opened tells nothing
+    assert matched([earlier], [last_night, delivery("o-4")]) == {}
+    # placed on a day neither is of, it is the check of the day that is running, as it always was
+    assert told(matched([shipday(3, "C", placed=at(18, day=20))], both)) == {3: ("o-2", BY_PHONE)}
+    # their new order is in Shipday before it is on the POS: it is not the check of the evening before
+    assert matched([later], [last_night]) == {}
+    # nor where Shipday does not say when it was placed, or that check when it was opened
+    assert matched([{**earlier, "placed_ms": None}], [last_night]) == {}
+    assert matched([earlier], [delivery("o-6", other_day=True)]) == {}
+    # GloriaFood's number says it whatever the day
+    old = delivery("gf-77", online_id="77", other_day=True)
+    assert told(matched([shipday(6, "77", placed=at(18, day=20))], [old])) == {6: ("gf-77", BY_NUMBER)}
+    # and the house number still tells where the day does not
+    moved = delivery("o-5", address=OAK, opened_ms=at(20, day=17))
+    assert told(matched([shipday(4, "D", address="4 Oak Road", placed=at(20, 1, day=17))], [tonight, moved])) == {
+        4: ("o-5", BY_PHONE)
+    }
 
 
 def test_each_order_on_the_pos_is_one_delivery_and_the_number_is_looked_at_first():
