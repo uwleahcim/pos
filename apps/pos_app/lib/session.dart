@@ -37,10 +37,12 @@ class Session extends ChangeNotifier {
   }
 
   /// The hub no longer takes the sign-in a call went out with ([PosApi.onSignedOut]): its token ran out
-  /// after a long shift, the hub restarted with another key, or the person was taken off the staff. The
-  /// screen locks, as when it stood idle, and whoever signs in next carries on. Not for an answer about an
-  /// earlier sign-in that arrives after somebody else signed in.
-  void _signedOut(String token) {
+  /// after a long shift, the hub restarted with another key, the person was taken off the staff, or they
+  /// signed in while the hub was older than the token and have none (`token` and [PosApi.signedInToken]
+  /// are both null then). The screen locks, as when it stood idle, and whoever signs in next carries on,
+  /// with a token. Not for an answer about an earlier sign-in that arrives after somebody else signed in,
+  /// and with nobody signed in there is nothing to lock ([lock] does nothing).
+  void _signedOut(String? token) {
     if (token == api.signedInToken) lock();
   }
 

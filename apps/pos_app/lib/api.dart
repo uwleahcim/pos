@@ -569,22 +569,26 @@ String? guidePinWords(ApiException err) {
 
 /// Sends who is at the screen with every call (docs/security.md, "Who is acting"): the token the hub gave
 /// at sign-in, on each request that carries no token of its own (the back office's calls carry the
-/// manager's session). When the hub answers that the sign-in holds no more (401 with `x-pos-signed-out`),
-/// [_refused] is told which token that was, before the caller reads the answer.
+/// manager's session). When the hub answers such a call that the sign-in holds no more (401 with
+/// `x-pos-signed-out`), [_refused] is told which token the call went out with, before the caller reads the
+/// answer: null when it went out with none, as from a screen that signed in while the hub was older than
+/// the token and stayed signed in through the hub's update.
 class _SignedIn extends http.BaseClient {
   _SignedIn(this._inner, this._token, this._refused);
 
   final http.Client _inner;
   final String? Function() _token;
-  final void Function(String token) _refused;
+  final void Function(String? token) _refused;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final token = _token();
-    final mine = token != null && !request.headers.keys.any((name) => name.toLowerCase() == 'authorization');
-    if (mine) request.headers['authorization'] = 'Bearer $token';
+    // A call that brought a token of its own is not about who is at the screen, whatever the hub says of it.
+    final explicitAuth = request.headers.keys.any((name) => name.toLowerCase() == 'authorization');
+    if (!explicitAuth && token != null) request.headers['authorization'] = 'Bearer $token';
     final response = await _inner.send(request);
-    if (mine && response.statusCode == 401 && response.headers.containsKey('x-pos-signed-out')) _refused(token);
+    final signedOut = response.statusCode == 401 && response.headers.containsKey('x-pos-signed-out');
+    if (!explicitAuth && signedOut) _refused(token);
     return response;
   }
 
@@ -618,9 +622,10 @@ class PosApi {
   String? signedInToken;
 
   /// The hub turned a call away because the sign-in sent with it holds no more: the token ran out, the hub
-  /// restarted with another key, or the person was taken off the staff. Told which token it was, since by
-  /// then somebody else may have signed in. [Session] locks the screen on it.
-  void Function(String token)? onSignedOut;
+  /// restarted with another key, the person was taken off the staff, or the call went out with no token at
+  /// all (null: the screen signed in before the hub was updated). Told which token it was, since by then
+  /// somebody else may have signed in. [Session] locks the screen on it.
+  void Function(String? token)? onSignedOut;
   final Duration timeout;
   final ReadCache? cache;
   final ValueNotifier<Connection> connection = ValueNotifier(const Connection());

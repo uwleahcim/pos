@@ -59,6 +59,16 @@ void main() {
       return http.Response(jsonEncode({'notes': <dynamic>[], 'unseen': 0}), 200);
     }
     if (path == '/orders/o1/history') {
+      // a call with a token of its own (the back office's session); the hub may take that one no more either
+      if (sent != null && gone.contains(sent.replaceFirst('Bearer ', ''))) {
+        return http.Response(
+          jsonEncode({
+            'detail': {'error': 'signed_out', 'message': 'Sign in again.'},
+          }),
+          401,
+          headers: {'x-pos-signed-out': '1'},
+        );
+      }
       return http.Response(jsonEncode({'detail': 'Not Found'}), 404);
     }
     return http.Response('{}', 200);
@@ -169,6 +179,65 @@ void main() {
     expect(await s.api.shiftNotes('s1'), isNotNull);
     expect(auth('/notes'), isNull);
     expect(s.locked, isFalse);
+  });
+
+  test('a screen signed in before the hub was updated locks when the updated hub asks who is there', () async {
+    older = true;
+    final s = session();
+    expect(await s.signInWithPin('mac1', '1111'), isNull); // no token came with it
+    expect(await s.api.shiftNotes('s1'), isNotNull);
+    var told = 0;
+    s.addListener(() => told++);
+
+    older = false; // `sudo hubctl update`, under a screen that stays signed in
+    await expectLater(s.api.shiftNotes('s1'), throwsA(isA<ApiException>()));
+    expect(auth('/notes'), isNull); // the call went out with nobody's token, and the hub said so
+    expect(s.signedIn, isFalse);
+    expect(s.lockedFrom?.name, 'Amy'); // locked as when it stood idle: what she had open waits
+    expect(told, 1);
+
+    // signing in again is a sign-in the updated hub knows
+    expect(await s.signInWithPin('mac1', '1111'), isNull);
+    expect(await s.api.shiftNotes('s1'), isNotNull);
+    expect(auth('/notes'), 'Bearer tok-s1');
+    expect(s.locked, isFalse);
+  });
+
+  test('an answer about a call from before the update does not lock out who signed in after it', () async {
+    older = true;
+    final s = session();
+    await s.signInWithPin('mac1', '1111'); // Amy, with no token
+    older = false; // the hub was updated
+    held = Completer<void>();
+    final late = expectLater(s.api.shiftNotes('s1'), throwsA(isA<ApiException>())); // her call is on its way...
+    await s.signInWithPin('mac1', '2222'); // ...and Ben signs in, on the updated hub, before it is answered
+    held!.complete();
+    await late;
+    expect(auth('/notes'), isNull);
+    expect(s.staff?.name, 'Ben');
+    expect(s.locked, isFalse);
+  });
+
+  test('a call that carried a token of its own locks nobody, whatever the hub says of that token', () async {
+    for (final before in [true, false]) {
+      older = before; // signed in with no token of the hub's, and with one
+      final s = session();
+      await s.signInWithPin('mac1', '1111');
+      older = false;
+      gone.add('tok-admin'); // the back office's session ran out; Amy's sign-in is another matter
+      await expectLater(s.api.checkHistory('tok-admin', 'o1'), throwsA(isA<ApiException>()));
+      expect(auth('/orders/o1/history'), 'Bearer tok-admin');
+      expect(s.staff?.name, 'Amy');
+      expect(s.locked, isFalse);
+    }
+  });
+
+  test('with nobody signed in there is nobody to lock out', () async {
+    final s = session();
+    var told = 0;
+    s.addListener(() => told++);
+    await expectLater(s.api.shiftNotes('s1'), throwsA(isA<ApiException>()));
+    expect((s.signedIn, s.locked, told), (false, false, 0));
   });
 
   test('a sign-in by face or at the time clock carries its token too', () async {
