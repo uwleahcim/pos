@@ -69,6 +69,9 @@ SAMPLES_WANTED = 5
 SAMPLES_MAX = 8
 NEW_VIEW = 0.92
 """A view this similar to one already kept for the person is the same view: turn the head a little."""
+SCREENS_KEPT = 500
+"""For how many screens, by the name each says, face sign-in keeps what it saw last (a face seen once, the
+face it follows). A location has some twenty; a name is whatever a caller sends."""
 MIN_FACE = 72
 """Smallest face (box width in the frame) worth recognising: closer to the camera below it."""
 DET_SCORE = 0.60
@@ -685,6 +688,38 @@ class _Track:
     verified_at: float  # when the face in the box was last recognised as theirs
 
 
+class _PerScreen[Kept]:
+    """What face sign-in keeps for each screen, under the name the screen says: with an end, and with a lock
+    of its own. Frames arrive on many threads at once, and a name is whatever a caller sends: past `most`
+    names the one written longest ago is forgotten, which costs that screen one more look (its next frame
+    is a first frame again). Each read and each write is whole; two frames from one screen that cross are
+    two frames in the other order."""
+
+    def __init__(self, most: int = SCREENS_KEPT) -> None:
+        self._most = most
+        self._lock = threading.Lock()
+        self._kept: dict[str, Kept] = {}  # in the order written, the latest last
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._kept)
+
+    def get(self, device: str) -> Kept | None:
+        with self._lock:
+            return self._kept.get(device)
+
+    def pop(self, device: str, default: Kept | None = None) -> Kept | None:
+        with self._lock:
+            return self._kept.pop(device, default)
+
+    def __setitem__(self, device: str, kept: Kept) -> None:
+        with self._lock:
+            self._kept.pop(device, None)
+            self._kept[device] = kept
+            while len(self._kept) > self._most:
+                del self._kept[next(iter(self._kept))]
+
+
 @dataclass
 class FaceSignIn:
     """Frames in, sign-ins out; and the enrollment that makes them possible.
@@ -699,8 +734,8 @@ class FaceSignIn:
     engine: Engine | None = None
     matcher: Matcher = field(default_factory=Matcher)
     clock: Callable[[], float] = time.monotonic
-    _sightings: dict[str, _Sighting] = field(default_factory=dict)
-    _tracks: dict[str, _Track] = field(default_factory=dict)
+    _sightings: _PerScreen[_Sighting] = field(default_factory=_PerScreen, repr=False)
+    _tracks: _PerScreen[_Track] = field(default_factory=_PerScreen, repr=False)
     _loading: threading.Thread | None = None
     load_error: str | None = None
 

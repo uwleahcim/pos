@@ -12,6 +12,7 @@ import base64
 import io
 import json
 import struct
+import threading
 import zipfile
 import zlib
 from pathlib import Path
@@ -29,15 +30,16 @@ from pos.api.feed import SCREENS_MOST, ChangeFeed
 from pos.api.limits import BODY_MOST, OPS_MOST, SMALLER, BodyCap
 from pos.api.menu_admin import UNPACKED_MOST, WORKBOOK_MOST
 from pos.devices import NAMES_MOST, DevicesSeen
-from pos.identity.faces import FRAME_PIXELS, load_rgb
+from pos.identity.faces import FRAME_PIXELS, SCREENS_KEPT, load_rgb
 from pos.identity.photos import MAX_BYTES
 from pos.menu.service import MenuService, load_definitions
 from pos.settings import SettingStore
 from pos.sync.oplog import OpStore
 
 from .conftest import office
+from .identity.test_faces import AMY, RED, enrolled, jpeg_of
 from .identity.test_faces import client as face_client
-from .identity.test_faces import jpeg_of
+from .identity.test_faces import service as face_service
 
 
 def b64(data: bytes) -> str:
@@ -264,6 +266,51 @@ def test_the_hub_remembers_the_devices_it_heard_from_last_and_not_every_name_eve
     for n in range(NAMES_MOST + 50):
         c.app.state.devices.heard(f"made-up-{n}")
     assert len(c.app.state.devices.listed()) == NAMES_MOST
+
+
+def test_what_face_sign_in_keeps_for_each_screen_has_an_end():
+    svc = face_service()
+    enrolled(svc, "s1", AMY)
+    frame = jpeg_of(RED, size=(64, 48))
+    svc.engine.turn = 1.6  # a likeness that takes a second frame from the same screen to sign in
+    more = SCREENS_KEPT + 100
+    for n in range(more):  # a face seen once, under a new name each time
+        assert svc.identify(frame, device=f"made-up-{n}").reason == "again"
+    assert len(svc._sightings) == SCREENS_KEPT
+    # the names that were quiet longest are the ones forgotten: the last name's second frame agrees with its
+    # first, the first name's is a first frame again
+    assert svc.identify(frame, device=f"made-up-{more - 1}").signed_in is not None
+    assert svc.identify(frame, device="made-up-0").reason == "again"
+    svc.engine.turn = 0.0  # her own enrolled view: a sign-in on one frame, and her face followed from then on
+    for n in range(more):
+        assert svc.identify(frame, device=f"another-{n}").signed_in is not None
+    assert len(svc._tracks) == SCREENS_KEPT
+    # a screen whose face was forgotten is asked nothing new: its next frame recognises her again
+    assert svc.identify(frame, device="another-0", current="s1").reason == "same"
+
+
+def test_frames_from_many_screens_at_once_are_kept_in_step():
+    svc = face_service()
+    enrolled(svc, "s1", AMY)
+    frame = jpeg_of(RED, size=(64, 48))
+    svc.engine.turn = 1.6
+    failed: list[BaseException] = []
+
+    def screens(crowd: int) -> None:
+        try:
+            for n in range(300):
+                svc.identify(frame, device=f"crowd-{crowd}-{n}")
+                svc.identify(frame, device="one-shared-name")
+        except BaseException as err:  # noqa: BLE001 - whatever it was, the test says so
+            failed.append(err)
+
+    crowds = [threading.Thread(target=screens, args=(crowd,)) for crowd in range(8)]
+    for crowd in crowds:
+        crowd.start()
+    for crowd in crowds:
+        crowd.join(60)
+    assert failed == []
+    assert len(svc._sightings) <= SCREENS_KEPT and len(svc._tracks) <= SCREENS_KEPT
 
 
 # --- a workbook is measured before it is opened ---------------------------------------------------------------------
