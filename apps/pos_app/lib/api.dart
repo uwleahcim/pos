@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -634,16 +635,21 @@ class _SignedIn extends http.BaseClient {
 /// object as last time, so a screen can tell with [identical] that there is nothing to redraw.
 class PosApi {
   /// [clock] is the time the asking of the backends ahead is paced by ([probeEvery]); a test moves it.
+  /// [random] spreads the change feed's waits ([LiveFeed]); a test fixes it.
   PosApi(
     this.settings, {
     http.Client? client,
     this.timeout = const Duration(seconds: 2),
     this.cache,
     DateTime Function()? clock,
+    this.random,
   }) : _plain = client ?? http.Client(),
        _clock = clock ?? DateTime.now;
 
   final DateTime Function() _clock;
+
+  /// What spreads the change feed's waits; the device's own luck when not given.
+  final Random? random;
 
   final Settings settings;
   final http.Client _plain;
@@ -668,7 +674,7 @@ class PosApi {
   /// The hub's change feed: what tells the screens that an order, the menu or a setting changed, so they
   /// need not ask every two seconds. Not live until `start`ed (the app does, a test need not), and a screen
   /// under a feed that is not live polls as it always did.
-  LiveFeed get live => _live ??= LiveFeed(this);
+  LiveFeed get live => _live ??= LiveFeed(this, random: random);
   LiveFeed? _live;
 
   Future<Map<String, dynamic>> health() => _get('/health');
