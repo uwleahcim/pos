@@ -252,10 +252,13 @@ That makes the check this guest's visit, and where a rate is set they earn point
   `(781) 555-0142`.
 - **As the number is typed the hub says who it is**, the way the to-go form does: how often they
   ordered and when last, their points ("They have 240 points", "No points yet"; nothing where no rate
-  was ever set), and their tags. The name it knows them by fills the name box, unless one was typed.
+  was ever set), the bonus that is due them where they are back after the days away you set ("Away 88
+  days: 50 points for coming back, on the next check they pay"; `points.md`, "The bonus on the order"),
+  and their tags. The name it knows them by fills the name box, unless one was typed.
   A number the hub knows nothing of is kept all the same, and so is one typed while no hub answers.
 - **Save**, and the strip under the app bar says the guest: the name (**Guest** for none), their
-  points, their tags and the customer's one-line note. The sign on the button is filled in. The number
+  points, the bonus that is due them for coming back ("+50 pts for coming back"), their tags and the
+  customer's one-line note. The sign on the button is filled in. The number
   itself is not on the screen; it is in the box when the box is opened.
 - **Change it or take it off**: tap the guest in the strip, or **Guest** again. **Take off** leaves the
   check with no number and no name, and the visit is nobody's again.

@@ -1809,7 +1809,9 @@ def create_app(
         them, the `tags` a manager put on them in the guest list, and `recent`, their latest orders with
         dishes, each with its `total` and `items`. Numbers match by their digits. `known` is false for a
         number that never ordered and has no note and no tag. `points` is how many points they have
-        (`pos.orders.points`), or null where the owner never set a rate."""
+        (`pos.orders.points`), or null where the owner never set a rate. `back_due` is the bonus for coming
+        back a check of today would earn them (0 for none) and `back_away` the days they were on no check
+        before today (null for none): what whoever takes the order can tell them (`pos.api.guests`)."""
         store: OpStore | PgOpStore = app.state.store
         card = customer_card(
             store,
@@ -1824,6 +1826,13 @@ def create_app(
         except Exception:  # noqa: BLE001 - the card is told whether or not the points can be read
             log.exception("a customer's points could not be read")
             card["points"] = None
+        # the bonus that is due them for coming back, where the owner set one (docs/points.md)
+        try:
+            due = app.state.back_due_of(card["phone"])
+        except Exception:  # noqa: BLE001 - the card is told whether or not the bonus can be read
+            log.exception("a customer's bonus for coming back could not be read")
+            due = None
+        card["back_due"], card["back_away"] = due if due is not None else (0, None)
         return card
 
     @app.get("/customers/tags")
