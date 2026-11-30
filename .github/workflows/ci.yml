@@ -37,7 +37,7 @@ jobs:
       POS_TEST_DATABASE_URL: postgresql://pos:pos@localhost:5432/pos
     steps:
       - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: "3.12"
           enable-cache: true
