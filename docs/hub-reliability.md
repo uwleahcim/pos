@@ -4,7 +4,8 @@ A hub is started once and left alone: through the nights the clocks change, a ro
 connection without saying so, a database that is away for a minute, a service that answers slowly or not
 at all. This page lists what came out of the audit of 2026-11-29 for that (`audit-2026-11-29.md`,
 workstream 4), and the rules later work on the hub keeps. Each item was reproduced with a failing test
-before it was changed; where the audit's reading did not hold, that is said.
+before it was changed; where the audit's reading did not hold, that is said. A review of the work on
+30 November found more of the same kind; what it found is under "The review of 30 November".
 
 Nothing here changes what a screen shows on a good day. The app is not changed: after merging, the hub is
 updated (`sudo hubctl update`) and that is all.
@@ -44,7 +45,11 @@ updated (`sudo hubctl update`) and that is all.
 - **Nothing reads the database on the server's loop.** A handler that is `async def` hands a read to a
   thread (`run_in_threadpool`), or a slow database holds up every screen's stream.
 - **The menu is read as one picture** (`REPEATABLE READ`, read only), an 86 is written down before it
-  goes on this hub's board, and a standby answers 503 `read_only` to an 86 and to a save.
+  goes on this hub's board, and a standby answers 503 `read_only` to an 86 and to a save. A dish sold
+  down to nothing by an order is written down first too. The board itself is never changed in place: a
+  change puts a new board where the old one was, so whoever reads it reads one that holds still.
+- **Order numbers on a hub that was a standby**: it counts the day again from the orders when it is in
+  charge, and does not go on from a count it took while the other hub was numbering.
 - **An older day's orders are read by that day alone** (`index(opened_until=)`).
 - **A change to a shift on the time clock is written over the shift as it was read, or not at all**
   (a row lock): a punch made over a manager's correction is made again on the shift as it is now, and a
@@ -91,15 +96,20 @@ Shipday's round, the look at the PBX's recordings, and the printers' second chan
 it ends in the middle of its wait, waits two seconds at the most for the round it is in, and can be
 started again. As the hub stops (`lifespan` in `pos.api.app`):
 
-1. the screens' streams end, the watchers of keys and staff are cancelled, the PBX watcher stops;
-2. the five loops are told together, and each is waited for;
-3. the push relay, the way in and the texts' line are closed;
+1. the screens' streams end; the watchers of keys and staff are cancelled and waited for, so none is
+   still on its way to the PBX watcher; then the PBX watcher stops;
+2. the five loops and the screens' change feed are told together, and each is waited for (the feed's
+   look at the database is on a thread, and is over before the database is given up);
+3. the push relay, the way in and the texts' line are closed; the texts' line waits two seconds at the
+   most for a text that is on its way to Twilio;
 4. the connections the hub opened to GloriaFood, Shipday and the map services are closed;
 5. the hub's hold on the database is given up, whatever went wrong before.
 
-A loop that will not stop keeps none of the others running. A key typed after the hub stopped starts
-nothing. A paper that is being handed to a printer still is; one that waits prints after the next start
-if its order asks for it again.
+Every part is stopped by itself (`_end`, `_ended` in `pos.api.app`): one that raises is written to the
+log and keeps none of the others from being stopped. A loop that will not stop keeps none of the others
+running. A key typed after the hub stopped starts nothing. A paper that is being handed to a printer
+still is; one that waits prints after the next start if its order asks for it again. At the worst the
+hub needs about four seconds after the server's own three, inside the ten Docker gives a container.
 
 ## Small files
 
@@ -117,6 +127,15 @@ loses power in the middle has the old file or the new one, never half of one.
   `datetime.fromtimestamp()` without a zone.
 - Nothing reads the database on the server's loop.
 - A change to something two people can change at once is written over what was read (`was=`), or refused.
+- A part that `lifespan` stops goes through `_end` (a plain call) or `_ended` (one that is awaited), so
+  that it cannot keep the parts after it from being stopped.
+- What several threads read without a lock is exchanged whole and never changed in place (the menu's
+  board, the map services' lists): build the new one aside, then put it in place in one step.
+- What a relay is handed is a copy (`JobStore.claim`), and only the one that holds a job can say it
+  failed (`by`). A word that comes late about a job that printed changes nothing.
+- The difference of two wall-clock times is checked from both sides (`0 <= now - then < ...`): a clock
+  that was set back makes it less than nothing, which is not "a moment ago".
+- A call to a service catches `(httpx.HTTPError, RuntimeError)`: a closed connection raises the second.
 
 ## Where the audit's reading did not hold
 
@@ -124,9 +143,58 @@ loses power in the middle has the old file or the new one, never half of one.
   pattern). PostgreSQL has had lookbehind since 9.6 and the hub runs 16; a test now holds the database to
   the same finds as the hub's memory, and the pattern is as it was.
 - **`PrintService._written`** (the last failure written of a job, so that the same one is written once
-  a minute) needed no pruning: a job's entry goes when the job prints, and a job that never prints is
-  one the hub goes on trying.
+  a minute) was said to grow without end. Nothing was found that leaves an entry behind: a job's entry
+  goes when the job prints, and a job that never prints is one the hub goes on trying. It is swept once
+  a minute all the same (an entry whose job printed or is gone), which costs nothing. What the review
+  of 30 November did find there was real: the dictionary was changed by two threads without a lock, and
+  a clock set back kept a failure from being written again for as long as it was set back.
 - **24 stores** opened a pool, not 23.
+
+## The review of 30 November
+
+A second reading of the pull request, point by point. Each was shown with a test that failed first.
+
+- **A late word about a print job.** A relay that told of a failed try after the job had printed, or
+  while somebody else held it, was counted: a printed job could be moved to its fallback printer, and
+  the print log said "failed" after "printed". Only the one that holds a job can say it failed now.
+  What a relay claims is a copy, so the printer and the bytes drawn for it stay together whatever
+  becomes of the job meanwhile. A job moved to another printer while its line was about to write it is
+  not written to the old one (`write(..., at=)` answers `"moved"`). A job the hub forgot between two
+  looks answers 404.
+- **Three more reads of a setting** were on the server's loop (the menu editor's check of who is asking,
+  a hub key's slot, the printers looked for on the network). They are on a thread.
+- **A dish sold down to nothing** changed this hub's board before the database knew, and a database that
+  refused left the board saying what was never written. The database is written first.
+- **The count of a map service could go below nothing**: an asking given back to a count that never had
+  it (counted in memory while the database was away) left -1, which the location's other hub read as
+  room to ask it does not have. It stops at nothing, in memory and in the database. The review's own
+  SQL for it would have lost every giving back (it held the figure that is added at nothing, not the
+  sum), and was not used.
+- **Order numbers after a standby takes over**: see "The database". Still open: a hub that was in
+  charge, became a standby and is in charge again without one refused write in between keeps its count.
+- **An order's view in the store in memory** (tests and a laptop; PostgreSQL reads both in one query)
+  could be kept under the stamp of a newer arrival than it held. Both are read under the lock.
+- **Stopping**: see above. Awaiting a cancelled watcher does not wait for a read it has on a thread;
+  that read ends by itself and touches nothing the stop gives up before it is over.
+- **Printing**: failures are written under a lock, and by a clock that may be set back (set back, it
+  wrote nothing more of a printer that went on failing until it had caught up); a step that fails in a
+  new way is written at once; the retry loop started from two places at once is one loop (there were
+  two, and one could never be stopped). On paper: spaces past the edge at the end of a line are no empty
+  line below, one character too wide for the paper is no empty strip before it, and a drawn line that
+  begins with more spaces than the paper is wide loses them.
+- **The map services** are exchanged whole when a key changes: nobody is told the first two without the
+  others, and `traffic` looks at one list. A service whose connection is closed says `unreachable` like
+  any that cannot be reached, where it raised an error nobody caught; a push through a closed sender
+  comes back as one that did not go.
+- **Three small ones**: no wait for a printer runs past the end of the job's time; an online order the
+  database could not take is written down by the next round also when GloriaFood does not answer in it;
+  an order whose promised time was `true` is not texted that it runs late when it is given a time.
+
+Where the review's reading did not hold: the board of sold-out dishes could not be made to raise "changed
+size during iteration" in `eighty_sixed()` or `counts()` on the Python the hub runs (near 200,000 reads
+against 290,000 writes, none failed; each is one step of the interpreter). It is exchanged whole all the
+same, which holds on any Python. And `if self._unwritten:` as the review wrote it tried an order twice
+in one round, against two tests that were here; what is held is tried once a round.
 
 ## Not tried for real
 

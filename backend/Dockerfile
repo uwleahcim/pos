@@ -69,8 +69,9 @@ HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
 # of connections for all of it (pos.db, `POS_DB_POOL`), closed again as the hub stops.
 # Asked to stop, the API ends the screens' streams itself (pos.api.feed); the three seconds are for whatever
 # else is still held open then (a desk-phone watcher's long poll), so a restart never waits to be killed.
-# After that the hub stops its own loops (two seconds at the most, `lifespan` in pos.api.app) and lets go of
-# the database: well inside the ten seconds Docker gives a container to stop.
+# After that the hub stops its own loops and the screens' feed (two seconds at the most, `lifespan` in
+# pos.api.app), waits up to two more for a text that is on its way to Twilio, and lets go of the database:
+# inside the ten seconds Docker gives a container to stop.
 # No more than 800 callers are served at once (docs/security.md, "How much the hub takes"): twenty screens
 # hold a handful of connections each, the change feed alone takes 256 at the most (pos.api.feed), and one
 # more than 800 is answered 503 at once and costs the hub nothing.
