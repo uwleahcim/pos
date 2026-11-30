@@ -238,6 +238,39 @@ void main() {
       });
     });
 
+    test('an address taken off the list in Settings is left at the next answer', () {
+      fakeAsync((async) {
+        final (backends, api) = device(async, endpoints: const [hub]);
+        read(async, api);
+        expect(on(api), hub);
+        unawaited(api.settings.save(device: 't1', endpoints: const [hub2])); // the hub got another address
+        async.flushMicrotasks();
+        read(async, api);
+        expect(backends.at(hub2), ['GET /menu/revision']);
+        expect(on(api), hub2, reason: 'the icon, and the change feed, stayed on an address nobody asks any more');
+        expect(api.connection.value.levelWith(api.settings.endpoints), ConnectionLevel.usual);
+
+        // and when the new address does not answer, that is an outage, whatever the old one once answered
+        backends.down.add(hub2);
+        read(async, api);
+        expect(api.connection.value.isOnline, isFalse);
+        api.dispose();
+      });
+    });
+
+    test('an address taken off the list that was the only one answering shows the outage', () {
+      fakeAsync((async) {
+        final (backends, api) = device(async, endpoints: const [hub]);
+        read(async, api);
+        backends.down.add(hub2);
+        unawaited(api.settings.save(device: 't1', endpoints: const [hub2]));
+        async.flushMicrotasks();
+        read(async, api);
+        expect(api.connection.value.isOnline, isFalse, reason: 'green on an address that is not on the list');
+        api.dispose();
+      });
+    });
+
     test('a hub that answers nothing any more is left at the first call that runs out', () {
       fakeAsync((async) {
         final (backends, api) = device(async);

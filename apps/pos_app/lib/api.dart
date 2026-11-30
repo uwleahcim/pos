@@ -3544,11 +3544,18 @@ class PosApi {
     }
     final message = settings.endpoints.isEmpty ? 'no backend address configured' : 'no backend answers: $lastError';
     // One call nothing answered is an outage unless the backend in use answered another call meanwhile.
-    final current = connection.value.endpoint;
+    final current = _on;
     if (current == null || !_aliveSince(current, failed)) {
       _become(Connection(error: message, capturing: cache?.hasMenu ?? false));
     }
     throw ApiException(message);
+  }
+
+  /// The backend the terminal is on, as far as the calls go: none once its address is off the list in
+  /// Settings, since no call is sent there any more and nothing it once answered counts.
+  String? get _on {
+    final current = connection.value.endpoint;
+    return current != null && settings.endpoints.contains(current) ? current : null;
   }
 
   /// Whether a call failed before it could reach the backend at all: nothing listens at the address, or
@@ -3575,7 +3582,7 @@ class PosApi {
   /// [base] answered a call that the backends in [failed] did not. The terminal moves to it when it is on
   /// none, or when the one it is on failed this call and has answered nothing since.
   void _answeredBy(String base, Map<String, int> failed) {
-    final current = connection.value.endpoint;
+    final current = _on;
     if (current == base) return;
     if (current != null && (!failed.containsKey(current) || _aliveSince(current, failed))) return;
     _become(Connection(endpoint: base));

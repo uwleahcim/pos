@@ -17,6 +17,7 @@ first answer is the answer. A refusal (4xx) is an answer: another backend would 
 | A call to the backend it is on fails, and that backend has answered nothing since the call was sent | Moves to the backend that did answer, at once |
 | One call is slow while the same backend answers the others (a heavy report) | Stays. That call is answered by a backup, or fails by itself; with one hub it is not shown as an outage |
 | An answer comes late from a backend the screen already left | Stays where it went |
+| The address it is on is taken off the list in Settings | Counts as being on none: the next answer, or the next call nothing answers, decides |
 | Nothing answers at all | Red: orders are kept on the screen (ADR 6) |
 
 Before, any answer from any backend moved the screen to it: one slow read threw every screen to the cloud,
