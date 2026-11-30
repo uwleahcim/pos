@@ -1462,7 +1462,7 @@ def create_app(
         app.state.texts.location = app.state.location if app.state.location != NO_NAME else ""
     # The location's day (POS_TIMEZONE): order numbers count through it, and a caller's orders are looked up in it.
     app.state.today = today if today is not None else localtime.today
-    app.state.numbers = numbers if numbers is not None else OrderNumbers(app.state.store, today=app.state.today)
+    app.state.numbers = numbers if numbers is not None else OrderNumbers(app.state.store)
     # The one line kept about a customer, by phone number; the rest of a customer is read from the order log.
     app.state.customers = customers if customers is not None else default_notes()
     # The tags a manager puts on a guest, by phone number too (docs/guest-list.md).

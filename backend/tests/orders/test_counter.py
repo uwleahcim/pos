@@ -62,7 +62,7 @@ def client(
             printing=printing or PrintService([]),
             messenger=messenger,
             location="China Sky",
-            numbers=numbers or OrderNumbers(store, today=today),
+            numbers=numbers or OrderNumbers(store),
             today=today,
             settings=settings if settings is not None else SettingStore(),
         )
@@ -91,8 +91,8 @@ def test_takeout_orders_are_numbered_by_the_hub_through_the_day():
     assert "order_no" not in orders["o2"]  # a table order is known by its table
     assert orders["o3"]["order_no"] == 2
     # A restart (or the standby hub taking over) picks the day up where it was; a new day starts again at 1.
-    assert OrderNumbers(store, today=lambda: DAY).next() == 3
-    assert OrderNumbers(store, today=lambda: date(2030, 1, 1)).next() == 1
+    assert OrderNumbers(store).next() == 3
+    assert OrderNumbers(store, now_ms=lambda: localtime.start_ms(date(2030, 1, 1)) + 12 * HOUR).next() == 1
 
 
 def test_pay_before_fire_records_the_payment_and_what_is_due():

@@ -206,7 +206,7 @@ def test_the_day_s_lookups_read_the_day_only(pg, replays):
         pg.append([make_op("create", f"t{i}", at=start + i, order_no=i + 1, phone=phone, order_type="takeout")])
     pg._views = oplog.Views()  # as after a restart
     replays[0] = 0
-    assert OrderNumbers(pg, today=lambda: today).next() == 3
+    assert OrderNumbers(pg, now_ms=lambda: T0 + start + 2).next() == 3
     assert replays[0] == 2
     assert last_order(pg, "(781) 555-0102", day=today).order_id == "t1"
     assert last_order(pg, "781 555 0199", day=today) is None
