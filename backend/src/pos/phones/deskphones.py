@@ -25,7 +25,6 @@ import logging
 import os
 import re
 import socket
-import ssl
 import sys
 import threading
 import time
@@ -315,6 +314,10 @@ def _describe(err: BaseException, host: str) -> str:
     return str(err) or type(err).__name__
 
 
+#: How long the PBX may say nothing before the watcher asks whether it is still there.
+QUIET_SECONDS = 30.0
+
+
 class AmiWatcher:
     """One connection to the PBX's manager interface for as long as the API runs: logs in for call events,
     feeds them to the tracker, records the answers, and reconnects with a growing pause after any drop. With a
@@ -334,8 +337,11 @@ class AmiWatcher:
         relay: PushRelay | None = None,
         backoff: tuple[float, float] = (1.0, 10.0),
         clock: Callable[[], float] = time.time,
+        quiet: float | None = QUIET_SECONDS,
+        timeout: float = 5.0,
     ) -> None:
         self.host, self.port, self.user, self.tls = host, port, user, tls
+        self._quiet, self._timeout = quiet, timeout
         self._secret, self._calls, self._backoff, self._clock = secret, calls, backoff, clock
         self._tracker = tracker if tracker is not None else CallTracker(clock=clock)
         self.relay = relay
@@ -349,6 +355,7 @@ class AmiWatcher:
         self._attempts = 0
         self._connections = 0
         self._events = 0
+        self._said_passed: float | None = None
 
     def start(self) -> None:
         """Runs the watcher on the current event loop until `stop`."""
@@ -412,11 +419,14 @@ class AmiWatcher:
             return []
 
     async def run(self) -> None:
+        """Watches until cancelled. Whatever ends a connection, or goes wrong around one, the watcher tries
+        again after a pause that grows: nothing but `stop` ends the watching, since nothing would start it
+        again before the hub is."""
         delay = self._backoff[0]
         while True:
             self._attempts += 1
             try:
-                async with AMIClient(self.host, self.port, tls=self.tls, timeout=5.0) as client:
+                async with AMIClient(self.host, self.port, tls=self.tls, timeout=self._timeout) as client:
                     await client.login(self.user, self._secret, events="call,user" if self.relay else "call")
                     self._client = client
                     self._connections += 1
@@ -425,38 +435,58 @@ class AmiWatcher:
                     log.info("PBX link up: %s:%s as %s", self.host, self.port, self.user)
                     if self.relay is not None:
                         await self.relay.connected(client)
-                    async for packet in client.events():
+                    async for packet in client.events(quiet=self._quiet):
                         self._events += 1
-                        if self.relay is not None:
-                            self.relay.feed(packet, self._tracker)
-                        answered = self._tracker.feed(packet)
-                        self._ended(packet)
-                        if answered is not None:
-                            pop = self._calls.record(answered)
-                            log.info(
-                                "%s answered %s%s",
-                                answered.extension,
-                                answered.number,
-                                f" for {pop['device']}" if pop else "",
-                            )
-                            if pop is not None and self.relay is not None:
-                                self.relay.pop(pop)
+                        try:
+                            await self._take(packet)
+                        except Exception as err:  # noqa: BLE001 - one event nobody thought of is passed over
+                            self._passed_over(err)
                     raise ConnectionError("AMI connection closed")
             except asyncio.CancelledError:
-                self._client = None
-                self._since = None
-                if self.relay is not None:
-                    self.relay.disconnected()
+                self._down()
                 raise
-            except (AMIError, ConnectionError, OSError, TimeoutError, ssl.SSLError) as err:
-                self._client = None
-                self._since = None
-                if self.relay is not None:
-                    self.relay.disconnected()
-                self._last_error = _describe(err, self.host)
+            except Exception as err:  # noqa: BLE001 - see the docstring
+                self._down()
+                known = isinstance(err, (AMIError, OSError, TimeoutError))  # the ways a line or a login fails
+                # anything else is told by its kind alone: its words may quote a caller
+                self._last_error = _describe(err, self.host) if known else type(err).__name__
                 log.warning("PBX link %s:%s: %s; trying again in %.0f s", self.host, self.port, self._last_error, delay)
                 await asyncio.sleep(delay)
                 delay = min(delay * 2, self._backoff[1])
+
+    def _down(self) -> None:
+        self._client = None
+        self._since = None
+        if self.relay is not None:
+            self.relay.disconnected()
+
+    async def _take(self, packet: Message) -> None:
+        """One event: to the relay, to the tracker, and an answer on a desk phone to the screen linked to it."""
+        if self.relay is not None:
+            self.relay.feed(packet, self._tracker)
+        answered = self._tracker.feed(packet)
+        self._ended(packet)
+        if answered is None:
+            return
+        try:
+            # on a thread: the links are a setting, and a setting is in the database
+            pop = await asyncio.to_thread(self._calls.record, answered)
+        except Exception as err:  # noqa: BLE001 - the links could not be read: this answer reaches no screen
+            log.warning(
+                "%s answered a call, and the links could not be read (%s)", answered.extension, type(err).__name__
+            )
+            return
+        log.info("%s answered %s%s", answered.extension, answered.number, f" for {pop['device']}" if pop else "")
+        if pop is not None and self.relay is not None:
+            self.relay.pop(pop)
+
+    def _passed_over(self, err: Exception) -> None:
+        """Says so in the log, once a minute at the most: an event that comes a hundred times a second must
+        not fill the disk."""
+        now = time.monotonic()
+        if self._said_passed is None or now - self._said_passed >= 60:
+            self._said_passed = now
+            log.warning("an event of the PBX could not be handled (%s); it is passed over", type(err).__name__)
 
 
 def watcher_from_env(calls: AnsweredCalls, relay: PushRelay | None = None) -> AmiWatcher | None:

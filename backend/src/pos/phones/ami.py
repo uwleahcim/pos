@@ -21,6 +21,7 @@ import itertools
 import json
 import os
 import re
+import socket
 import ssl
 import sys
 from collections.abc import AsyncIterator, Mapping
@@ -92,6 +93,7 @@ class AMIClient:
         self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None
         self._pump_task: asyncio.Task | None = None
+        self._ended: str | None = None  # why nothing more will be read, once that is so
 
     async def __aenter__(self) -> AMIClient:
         await self.connect()
@@ -110,26 +112,41 @@ class AMIClient:
         self._reader, self._writer = await asyncio.wait_for(
             asyncio.open_connection(self.host, self.port, ssl=context), self.timeout
         )
-        raw = await asyncio.wait_for(self._reader.readline(), self.timeout)
+        _keep_alive(self._writer.get_extra_info("socket"))
+        try:
+            raw = await asyncio.wait_for(self._reader.readline(), self.timeout)
+        except BaseException:
+            self._writer.close()  # a PBX that greets nobody keeps no socket of ours
+            self._writer = None
+            raise
         self.banner = raw.decode("utf-8", errors="replace").strip()
         self._pump_task = asyncio.create_task(self._pump())
         return self.banner
 
     async def close(self) -> None:
+        """Says goodbye when the PBX still listens, then lets go of the socket and of the task that reads it,
+        whatever the goodbye came to."""
         if self._writer is None:
             return
         try:
             await self.send("Logoff")
-        except (AMIError, ConnectionError, TimeoutError):
+        except (AMIError, OSError, TimeoutError):  # a broken line, in any of its ways: there is nobody to tell
             pass
-        if self._pump_task is not None:
-            self._pump_task.cancel()
-        self._writer.close()
-        try:
-            await self._writer.wait_closed()
-        except (OSError, ssl.SSLError):
-            pass
-        self._writer = None
+        finally:
+            writer, self._writer = self._writer, None
+            pump, self._pump_task = self._pump_task, None
+            if pump is not None:
+                pump.cancel()
+            writer.close()
+            try:
+                # over TLS a close waits for the other side's goodbye, which a dead line never sends
+                await asyncio.wait_for(writer.wait_closed(), self.timeout)
+            except (OSError, TimeoutError):
+                transport = getattr(writer, "transport", None)
+                if transport is not None:
+                    transport.abort()
+            if pump is not None:
+                await asyncio.gather(pump, return_exceptions=True)
 
     async def login(self, username: str, secret: str, events: str = "off") -> Message:
         """Challenge-response login so the secret never crosses the wire in clear; TLS is still the real lock."""
@@ -146,19 +163,41 @@ class AMIClient:
         """Send an action and wait for its response; a list action also returns its events."""
         if self._writer is None:
             raise ConnectionError("not connected")
+        if self._ended is not None:
+            raise ConnectionError(self._ended)  # at once: no answer can come
         action_id = str(next(self._ids))
         pending = _Pending(asyncio.get_running_loop().create_future())
         self._pending[action_id] = pending
-        self._writer.write(encode_packet({"Action": action, "ActionID": action_id, **fields}))
-        await self._writer.drain()
         try:
-            return await asyncio.wait_for(pending.future, self.timeout)
+            # one time limit for the whole of it: bytes that cannot leave (the far end reads nothing more)
+            # wait as long as an answer that does not come
+            async with asyncio.timeout(self.timeout):
+                self._writer.write(encode_packet({"Action": action, "ActionID": action_id, **fields}))
+                await self._writer.drain()
+                return await pending.future
         finally:
             self._pending.pop(action_id, None)
+            if pending.future.done() and not pending.future.cancelled():
+                pending.future.exception()  # nobody else will look at it
 
-    async def events(self) -> AsyncIterator[Message]:
-        """Unsolicited events, until the connection closes."""
-        while (packet := await self._events.get()) is not None:
+    async def events(self, *, quiet: float | None = None) -> AsyncIterator[Message]:
+        """Unsolicited events, until the connection closes. With `quiet`, a PBX that has sent no event for
+        that many seconds is asked whether it is still there (`Ping`), and `ConnectionError` is raised when
+        it gives no answer in the client's `timeout`: a line whose far end went away without a word (a tunnel
+        that fell, a PBX that hangs) looks open for ever otherwise."""
+        while True:
+            try:
+                packet = await asyncio.wait_for(self._events.get(), quiet)
+            except TimeoutError:
+                try:
+                    await self.send("Ping")
+                except AMIError:
+                    pass  # it answered, and that is all that was asked
+                except TimeoutError:
+                    raise ConnectionError(f"the PBX gave no answer in {self.timeout:g} s") from None
+                continue
+            if packet is None:
+                return
             yield packet
 
     async def _pump(self) -> None:
@@ -172,13 +211,23 @@ class AMIClient:
                         await self._events.put(packet)
                     continue
                 self._settle(pending, packet)
-        except (ConnectionError, OSError, asyncio.CancelledError) as err:
-            for pending in self._pending.values():
-                if not pending.future.done():
-                    pending.future.set_exception(ConnectionError(str(err) or "connection closed"))
-            await self._events.put(None)
-            if isinstance(err, asyncio.CancelledError):
-                raise
+        except asyncio.CancelledError:
+            self._over("connection closed")
+            raise
+        except OSError as err:
+            self._over(str(err) or "connection closed")
+        except Exception as err:  # noqa: BLE001 - whatever was read that cannot be: this connection is over
+            # (a line longer than a reader takes, say), and whoever waits on it must hear so, not wait for ever
+            self._over(f"the PBX sent what cannot be read ({type(err).__name__})")
+
+    def _over(self, why: str) -> None:
+        """Nothing more will be read: every action still waiting fails, the next one fails at once, and
+        `events` ends."""
+        self._ended = why
+        for pending in self._pending.values():
+            if not pending.future.done():
+                pending.future.set_exception(ConnectionError(why))
+        self._events.put_nowait(None)
 
     @staticmethod
     def _settle(pending: _Pending, packet: Message) -> None:
@@ -194,6 +243,21 @@ class AMIClient:
         pending.events.append(packet)
         if packet.get("EventList", "").lower() == "complete":
             pending.future.set_result((pending.response, pending.events))
+
+
+def _keep_alive(sock: object) -> None:
+    """Asks the system to notice a far end that is gone: a probe after half a minute of silence, then every
+    ten seconds, and the line is given up after three with no answer. `AMIClient.events(quiet=...)` asks the
+    PBX itself as well; this one also covers the moments nothing is being awaited."""
+    if not hasattr(sock, "setsockopt"):
+        return
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        for name, value in (("TCP_KEEPIDLE", 30), ("TCP_KEEPINTVL", 10), ("TCP_KEEPCNT", 3)):
+            if hasattr(socket, name):  # Linux; elsewhere the system's own times stand
+                sock.setsockopt(socket.IPPROTO_TCP, getattr(socket, name), value)
+    except OSError:
+        pass  # a socket that takes no such option is still a socket
 
 
 # --- what the POS makes of the events ---------------------------------------------------------------
