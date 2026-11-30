@@ -69,6 +69,8 @@ class Guest {
     this.favourites = const [],
     this.points = 0,
     this.pointsSpent = 0,
+    this.backWaits = 0,
+    this.backAway,
   });
 
   factory Guest.fromJson(Map<String, dynamic> json) => Guest(
@@ -91,6 +93,8 @@ class Guest {
     favourites: [for (final row in _rows(json['favourites'])) GuestDish.fromJson(row)],
     points: _i(json['points']),
     pointsSpent: _i(json['points_spent']),
+    backWaits: _i(json['back_waits']),
+    backAway: json['back_away'] is num ? _i(json['back_away']) : null,
   );
 
   /// The number's digits: what tells one guest from another.
@@ -150,6 +154,27 @@ class Guest {
   /// "Spending points"). They are off [points] already. 0 from a hub older than spending.
   final int pointsSpent;
 
+  /// The bonus for coming back that waits for them today (docs/points.md, "The bonus that waits"): they
+  /// were on a check before and on none for the days the owner set, so the next check they pay earns it.
+  /// 0 where none waits: they are not away that long, no bonus is set, or the hub is older than this.
+  final int backWaits;
+
+  /// How many days they have been on no check, where a bonus waits for them; null where none does.
+  final int? backAway;
+
+  /// "50 points if they come back", beside a guest a bonus waits for; null beside every other.
+  String? get backSaid => backWaits > 0 ? '${pointsWords(backWaits)} if they come back' : null;
+
+  /// "On no check for 75 days: 50 points wait for them, on the next check they pay."; null where none
+  /// waits. What whoever rings them up can tell them.
+  String? get backWords {
+    if (backWaits <= 0) return null;
+    final away = backAway;
+    final wait = backWaits == 1 ? '1 point waits' : '${pointsWords(backWaits)} wait';
+    return '${away == null ? 'Away' : 'On no check for ${daysAwayWords(away)}'}: $wait for them, '
+        'on the next check they pay.';
+  }
+
   num get money => double.tryParse(spent) ?? 0;
 
   /// "paid 3 of 5": said only of a guest who was at a table somebody else paid, or nobody was said to.
@@ -192,6 +217,8 @@ class Guest {
     favourites: favourites,
     points: points,
     pointsSpent: pointsSpent,
+    backWaits: backWaits,
+    backAway: backAway,
   );
 }
 
@@ -287,6 +314,7 @@ class GuestTotals {
     this.fresh = 0,
     this.points = 0,
     this.pointsSpent = 0,
+    this.backWaiting,
   });
 
   factory GuestTotals.fromJson(Map<String, dynamic> json) => GuestTotals(
@@ -299,6 +327,7 @@ class GuestTotals {
     fresh: _i(json['new']),
     points: _i(json['points']),
     pointsSpent: _i(json['points_spent']),
+    backWaiting: json['back_waiting'] is num ? _i(json['back_waiting']) : null,
   );
 
   final int guests;
@@ -316,6 +345,10 @@ class GuestTotals {
 
   /// And the points they spent on checks between them.
   final int pointsSpent;
+
+  /// How many guests of the list a bonus for coming back waits for today, the tagged with no order among
+  /// them. Null from a hub that does not say what waits.
+  final int? backWaiting;
 }
 
 class GuestsReport {
@@ -444,6 +477,10 @@ class GuestsReport {
 
   /// Whether the list says points at all: a rate was set at some time. Until then there is none to say.
   bool get hasPoints => points?.ever ?? false;
+
+  /// Whether the guests a bonus for coming back waits for are a list of their own: the hub says who they
+  /// are, and the owner set a bonus that is given today. Until then there is no word of it on the screen.
+  bool get saysBackWaiting => totals.backWaiting != null && (points?.earning.backWords != null);
 
   /// What the managers gave and took by hand in the year (docs/points.md, "By hand"); null from a hub that
   /// takes no change by hand.
@@ -684,7 +721,11 @@ enum GuestList {
   all('All'),
   regulars('Regulars'),
   lapsed('Stopped coming'),
-  fresh('New');
+  fresh('New'),
+
+  /// The guests a bonus for coming back waits for: offered only where the owner set one
+  /// ([GuestsReport.saysBackWaiting]).
+  backWaiting('Bonus waits');
 
   const GuestList(this.words);
 
@@ -699,6 +740,7 @@ List<Guest> guestsOf(Iterable<Guest> guests, GuestList list) => [
       GuestList.regulars => guest.regular,
       GuestList.lapsed => guest.lapsed,
       GuestList.fresh => guest.isNew,
+      GuestList.backWaiting => guest.backWaits > 0,
     })
       guest,
 ];

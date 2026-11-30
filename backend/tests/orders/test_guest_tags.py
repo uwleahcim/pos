@@ -1065,6 +1065,9 @@ def no_visit(phone: str, name: str, tags: list[str], **more) -> dict:
         "favourites": [],
         "points": 0,
         "points_spent": 0,
+        # no bonus for coming back waits for them: none is set on these hubs (test_bonus_waiting.py)
+        "back_waits": 0,
+        "back_away": None,
         **more,
     }
 

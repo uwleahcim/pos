@@ -164,7 +164,9 @@ merges after any disconnect.
   the owner's settings under Location, and nobody earns until a rate is set; a number that is new earns
   a bonus the owner sets with its first paid check, once, and none until a number is set; a guest who
   stayed away for the days the owner sets, 60 to start, earns a bonus the owner sets with the check they
-  pay the day they come back, and none until a number is set; a check opened
+  pay the day they come back, and none until a number is set; where one is set, the guest list says the
+  bonus that waits beside each guest who is away that long today, and lists them, for whoever rings them
+  up, and nothing is sent to anybody; a check opened
   on the days and in the hours the owner picks earns double, or 1.5 or 3 times, on all but alcoholic
   drinks, and every day earns alike until a slow time is added; a single date the owner adds, such as a
   snow day, earns more the same way on that day alone, and none does until one is added; where the owner

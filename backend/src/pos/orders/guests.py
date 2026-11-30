@@ -61,6 +61,12 @@ the day it comes back (`pos.orders.points`, `back_visits_of`). Whether it was aw
 off the same two things (`seen_on` with `since`: every check the number was on in the two years a visit of
 this list can be weighed against). The visit the bonus went with says it (`points_back`).
 
+And where a number is away that long today, its row says the bonus that waits for it (`back_waits`, with
+`back_away`, the days it has been on no check; `pos.orders.points`, `back_waiting`), and the list how many
+guests one waits for (`back_waiting` of the `totals`): what whoever rings them up can tell them. A tagged
+number with no visit in the year has one too, where it was ever on a check. It is the bonus as the rules
+stand today; nothing is kept for it, and nothing is sent to anybody.
+
 What one order comes to as a visit (`Visit`, from `visit_of`) is remembered in the hub's memory while its
 log stays as it was (`VisitMemo`), as the sales are: a year of orders with a number is read from the log
 once after the hub starts and from memory after that.
@@ -83,7 +89,7 @@ from ..sync.oplog import OrderEntry, OrderState, phone_digits, promised_ms
 from ..tax import TaxProfile
 from .adjustments import PricingRules
 from .day import TAB, ZERO
-from .points import ONE, Points, Seen, back_visits_of, first_visit_of, rate_text, spent_on, tally
+from .points import ONE, Points, Seen, back_visits_of, back_waiting, first_visit_of, rate_text, spent_on, tally
 from .sales import CENT, OrderMemo, _each, _same, sale_of
 
 LOOK_BACK_DAYS = 365
@@ -452,6 +458,7 @@ def _row(
     visits = sorted(guest.visits, key=lambda visit: (visit.day, visit.opened_ms, visit.order_id), reverse=True)
     last = visits[0].day
     counted = tally([*visits, *guest.ahead], rules, today, changes, seen) if rules is not None else None
+    waits = back_waiting(rules, today, seen) if rules is not None else None
     lately = sum(1 for visit in visits if (today - visit.day).days < REGULAR_DAYS)
     lapsed = len(visits) >= REGULAR_VISITS and (today - last).days >= LAPSED_DAYS
     since_ms = min(ever[1] if ever is not None else visits[-1].opened_ms, visits[-1].opened_ms)
@@ -477,15 +484,29 @@ def _row(
         "points": counted.points if counted is not None else 0,
         # of the points they earned in the year, how many they spent on checks since
         "points_spent": counted.spent if counted is not None else 0,
+        **_waiting(waits),
     }
 
 
+def _waiting(waits: tuple[int, int] | None) -> dict[str, Any]:
+    """What a row says of the bonus for coming back that waits for its number today (`back_waiting`): how
+    many points, 0 where none waits, and how many days the number has been on no check, None likewise."""
+    return {"back_waits": waits[0] if waits is not None else 0, "back_away": waits[1] if waits is not None else None}
+
+
 def _tagged_row(
-    phone: str, name: str, ever: tuple[int, int] | None, note: str, tags: Sequence[str], points: int = 0
+    phone: str,
+    name: str,
+    ever: tuple[int, int] | None,
+    note: str,
+    tags: Sequence[str],
+    points: int = 0,
+    waits: tuple[int, int] | None = None,
 ) -> dict[str, Any]:
     """The row of a number that carries a tag and has no visit in the year: a guest's row with no visit.
     `since_ms` and `orders_ever` are of the orders it placed before the year, if it placed any. `points`
-    are the ones a manager gave it by hand: no check of the year earned it any."""
+    are the ones a manager gave it by hand: no check of the year earned it any. `waits` is the bonus for
+    coming back that waits for it, where it was on a check before the year (`back_waiting`)."""
     return {
         "phone": phone,
         "name": name,
@@ -506,6 +527,7 @@ def _tagged_row(
         "favourites": [],
         "points": points,
         "points_spent": 0,
+        **_waiting(waits),
     }
 
 
@@ -580,7 +602,10 @@ def guests_report(
     (`pos.point_changes`): they count in each guest's points, a tagged guest's with no visit too, and
     `points_by_hand` says how many changes the days of the list saw and what they gave and took. `seen`
     are the first checks each number was ever on (`seen_on`): told them, a guest's points hold the bonus
-    of their first visit where the owner set one; not told, nobody is taken for new."""
+    of their first visit where the owner set one; not told, nobody is taken for new. Where they hold every
+    check of two years besides (`seen_on` with `since`), each row says the bonus for coming back that waits
+    for its number today (`back_waits`, and `back_away`, the days away), a tagged guest's with no visit
+    too, and `totals` how many guests one waits for (`back_waiting`)."""
     first, today = window(now_ms)
     ever = _ever(entries)
     carried = tags or {}
@@ -619,6 +644,8 @@ def guests_report(
             notes.get(phone, ""),
             words,
             tally((), points, today, by_hand.get(phone, ())).points if points is not None else 0,
+            # they were here before the year, if ever: away long enough, the bonus waits for them too
+            back_waiting(points, today, seen.get(phone, ())) if points is not None and seen is not None else None,
         )
         for phone, words in carried.items()
         if words and phone not in listed
@@ -641,6 +668,8 @@ def guests_report(
             # a tagged guest with no visit has no points but the ones given by hand
             "points": sum(row["points"] for row in (*rows, *others)),
             "points_spent": sum(row["points_spent"] for row in rows),
+            # how many of them a bonus for coming back waits for today, the tagged with no visit among them
+            "back_waiting": sum(1 for row in (*rows, *others) if row["back_waits"]),
         },
         "waiting": {"checks": len(waiting), "net": str(sum(waiting.values(), ZERO).quantize(CENT))},
         # what managers gave and took by hand in those days, of every number (`GET /reports/guests/points`)
@@ -681,7 +710,8 @@ def guest_report(
     number was ever on (`seen_on`): told them, the guest's points hold the bonus of their first visit, and
     the visit it went with says how many (`points_first`) while they still count. Where they hold every
     check of two years besides (`seen_on` with `since`), the points hold the bonus of each time the guest
-    came back, and each of those visits says how many (`points_back`), while they count likewise."""
+    came back, and each of those visits says how many (`points_back`), while they count likewise; and
+    the guest's row says the bonus that waits for them today, where they are away now (`back_waits`)."""
     first, today = window(now_ms)
     guest = _gather((visit for visit in visits if visit.phone == phone), first, today).get(phone)
     words = list((tags or {}).get("tags") or ())
@@ -691,7 +721,8 @@ def guest_report(
     made = _by_hand((change for change in changes if change.phone == phone), first, today)
     if guest is None:
         given = tally((), points, today, made).points if points is not None else 0
-        row = _tagged_row(phone, name, _ever(entries).get(phone), about, words, given)
+        waits = back_waiting(points, today, seen) if points is not None else None
+        row = _tagged_row(phone, name, _ever(entries).get(phone), about, words, given, waits)
         latest: list[Visit] = []
     else:
         row = _row(

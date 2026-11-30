@@ -58,6 +58,7 @@ What stands above the list changes it:
 | Control | What it does |
 | --- | --- |
 | **All / Regulars / Stopped coming / New** | every guest, or one of the three lists; each button says how many are on it |
+| **Bonus waits** | only where you set a bonus for coming back (`points.md`): the guests it waits for today |
 | **Spent / Visits / Latest** | ranks by what they spent, by how often they came, or by who was here last |
 | **A tag** ("VIP 2") | only the guests who carry it; the button says how many do. A second tap shows everybody again |
 | **Find a name or a number** | any words of the name in any order, or any digits of the number ("0142") |
@@ -77,6 +78,12 @@ are VIPs.
 The line over the list says what the picked list means, and the small print at the foot of the screen says
 all of it, in the hub's own numbers.
 
+Where you set a bonus for coming back (`points.md`, "The bonus that waits") there is a fourth list,
+**Bonus waits**: every guest who is on no check for the days you set, so that the next check they pay
+earns the bonus. Their line says it too ("50 points if they come back"). It is not the same list as
+Stopped coming: it takes one earlier visit, not three, and it goes by the days you set for the bonus. With
+no bonus set there is no such button and no such words.
+
 ## Under a guest
 
 A tap opens a guest:
@@ -88,6 +95,8 @@ A tap opens a guest:
   past the 12 months, and say what the to-go form says of a caller.
 - What they spend a visit, and their visits in the last 90 days. A guest who was at a table that another
   guest paid says how many of their visits they paid themselves (**paid 3 of 5**).
+- Where a bonus for coming back waits for them: "On no check for 88 days: 50 points wait for them, on the
+  next check they pay." (`points.md`, "The bonus that waits").
 - **Favourite dishes**: the ten they ordered most in the year, with how many.
 - **Latest visits**: the last ten, each with its day, whether it was to go, delivery or a table (the
   table by its name, "Table A7"), what it came to and its dishes. A table that another guest paid says **another guest paid** in place of the
