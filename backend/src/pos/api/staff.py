@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException
@@ -103,9 +104,15 @@ def _forget_gone(app: FastAPI, gone: dict[str, str]) -> None:
         app.state.staff_mark = ""
 
 
-async def watch_staff(app: FastAPI, every: float = WATCH_SECONDS) -> None:
+async def watch_staff(app: FastAPI, every: float | None = None) -> None:
     """For as long as the API runs: when the stored staff are not the ones this hub last put in force, they
     are put in force. A hub that cannot read its database for a while tries again at the next turn."""
+    if every is None:
+        raw = os.environ.get("POS_STAFF_WATCH_SECONDS", "").strip()
+        try:
+            every = max(0.5, float(raw)) if raw else WATCH_SECONDS
+        except ValueError:
+            every = WATCH_SECONDS
     while True:
         await asyncio.sleep(every)
         try:

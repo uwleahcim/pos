@@ -48,6 +48,7 @@ services:
       # docs/staff.md): that takes this list over as it stands, and from then on this line is not read.
       # Empty: the demo staff, until then. `hubctl staff` says which list signs in.
       POS_STAFF: ${POS_STAFF:-}
+      POS_STAFF_WATCH_SECONDS: ${POS_STAFF_WATCH_SECONDS:-}
       # 1 on a bench or a show hub only: the demo staff's PINs, which are printed in the guide, sign in. Empty,
       # as on every restaurant's hub: nobody signs in with one, and whoever has no other PIN is given one with
       # `hubctl staff pin` or in the app (docs/staff.md, "The demo PINs").
