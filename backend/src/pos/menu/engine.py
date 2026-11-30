@@ -304,11 +304,16 @@ class MenuEngine:
         return Availability(target_id, status, until, reason, by, self._now(), remaining, remaining)
 
     def put_availability(self, target_id: str, state: Availability | None) -> None:
-        """Puts on the board what `availability_for` made (None takes the size or the option off it)."""
+        """Puts on the board what `availability_for` made (None takes the size or the option off it).
+
+        The board is never changed where it stands: a new one takes its place. Whoever is going through the
+        board on another thread (the 86 list, the numbers left) holds the one they began with, whole."""
+        board = dict(self.availability)
         if state is None:
-            self.availability.pop(target_id, None)
+            board.pop(target_id, None)
         else:
-            self.availability[target_id] = state
+            board[target_id] = state
+        self.availability = board
 
     def count_of(self, target_id: str, at: datetime | None = None) -> Availability | None:
         """The number left on a dish, or None: it has none, it was 86'd by hand, or its count has cleared."""

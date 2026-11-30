@@ -262,22 +262,27 @@ class MenuService:
         """Take what a stored batch took of each counted dish off its number left. A negative number gives
         back (a dish removed or voided), never above the number that was typed. Screens are told once."""
         moved = False
-        with self._counting:
-            for target, n in taken.items():
-                state = self.engine.count_of(target)
-                if state is None or not n:
-                    continue
-                most = state.total if state.total is not None else state.remaining
-                left = min(most, max(0, state.remaining - n))
-                if left == state.remaining:
-                    continue
-                state = replace(state, remaining=left)
-                self.engine.availability[target] = state
-                if self.store is not None:
-                    self.store.set_availability(state, target)
-                moved = True
-        if moved:
-            self._changed()
+        try:
+            with self._counting:
+                engine = self.engine
+                for target, n in taken.items():
+                    state = engine.count_of(target)
+                    if state is None or not n:
+                        continue
+                    most = state.total if state.total is not None else state.remaining
+                    left = min(most, max(0, state.remaining - n))
+                    if left == state.remaining:
+                        continue
+                    state = replace(state, remaining=left)
+                    if self.store is not None:
+                        # Written down first, like an 86 (`set_availability`): a number the database would
+                        # not take down stays as it is on this hub's board too, so the two say the same.
+                        self.store.set_availability(state, target)
+                    engine.put_availability(target, state)
+                    moved = True
+        finally:
+            if moved:
+                self._changed()  # also when a later dish of the batch failed: the ones before it did move
 
     @_of_one_menu
     def target_name(self, target: str) -> str:
