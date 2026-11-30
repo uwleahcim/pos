@@ -53,11 +53,16 @@ Future<void> main() async {
   final support = (await getApplicationSupportDirectory()).path;
   final session = Session(api);
   // Every step taken on a check says who was signed in when it was taken: a check's history names them.
+  // It is stamped by the hub's clock as this device last heard it, not by its own: a hub refuses a stamp
+  // more than five minutes ahead of its time. What a hub says it can never take is kept in the second
+  // file, not thrown away (docs/outbox.md).
   final outbox = Outbox(
     api,
     settings,
     store: JournalStore(File('$support/outbox.log'), id: Outbox.idField),
+    aside: JournalStore(File('$support/${Outbox.asideFile}'), id: Outbox.idField),
     who: () => session.staff,
+    now: api.nowMs,
   );
   await outbox.restore(legacy: prefs);
   final camera = EventCamera.forPlatform();

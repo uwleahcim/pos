@@ -52,6 +52,8 @@ or when it is back up."
   headed LATE with the time the order was taken. Check with the kitchen before firing anything again.
 - Checks taken offline show their real totals once the backend has priced them; the "estimated" mark goes.
 - Everything taken offline is flagged in the order log, so it can be listed afterwards.
+- If the status card (the cloud icon) says "the hub did not take, kept here", nothing is lost: the hub is
+  older than the app. Update the hub, then tap **Try again** on that row (`outbox.md`).
 
 ## Who to call
 

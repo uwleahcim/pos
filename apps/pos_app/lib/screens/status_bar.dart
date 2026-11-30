@@ -60,7 +60,8 @@ class _StatusIconState extends State<StatusIcon> {
         final conn = widget.api.connection.value;
         final level = conn.levelWith(widget.api.settings.endpoints);
         final pending = widget.outbox.pending;
-        final refused = widget.outbox.lastRefusal != null;
+        // Something to look at in the card: a line a backend refused, or a disk that keeps nothing.
+        final refused = widget.outbox.lastRefusal != null || widget.outbox.diskTrouble != null;
         final (icon, color) = switch (level) {
           ConnectionLevel.capturing || ConnectionLevel.lost => (Icons.cloud_off, scheme.error),
           ConnectionLevel.backup => (Icons.cloud_sync_outlined, posColors.waitingText),
@@ -184,6 +185,7 @@ Future<void> showStatusDetails(
       final endpoints = api.settings.endpoints;
       final level = conn.levelWith(endpoints);
       final refusal = outbox.lastRefusal;
+      final held = outbox.setAside;
       final cache = api.cache;
       final now = DateTime.now();
       final (icon, color) = switch (level) {
@@ -232,10 +234,42 @@ Future<void> showStatusDetails(
                     ],
                     const Divider(height: 1),
                     ListTile(
+                      key: const ValueKey('waiting'),
                       leading: const Icon(Icons.outbox_outlined),
                       title: Text(outbox.pending == 0 ? 'Everything is sent' : '${outbox.pending} waiting to send'),
-                      subtitle: outbox.pending == 0 ? null : const Text('They go as soon as a backend answers.'),
+                      subtitle: outbox.pending == 0
+                          ? null
+                          : Text(switch (outbox.holdup) {
+                              // a backend answers and has not taken them: why, and that nothing is lost
+                              final why? => '$why It is asked again by itself.',
+                              null => 'They go as soon as a backend answers.',
+                            }),
                     ),
+                    if (held.isNotEmpty) ...[
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const ValueKey('set-aside'),
+                        leading: Icon(Icons.inventory_2_outlined, color: scheme.error),
+                        title: Text('${held.length} the hub did not take, kept here'),
+                        subtitle: Text(
+                          '${_whyNot(held.last)}. Nothing is thrown away: try again after the hub is updated.',
+                        ),
+                        trailing: TextButton(
+                          key: const ValueKey('set-aside-again'),
+                          onPressed: outbox.sendAgain,
+                          child: const Text('Try again'),
+                        ),
+                      ),
+                    ],
+                    if (outbox.diskTrouble case final trouble?) ...[
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const ValueKey('disk-trouble'),
+                        leading: Icon(Icons.sd_card_alert_outlined, color: scheme.error),
+                        title: const Text('This screen cannot save what it takes'),
+                        subtitle: Text('$trouble. Keep the app open until everything is sent.'),
+                      ),
+                    ],
                     if (cache != null && level != ConnectionLevel.usual) ...[
                       const Divider(height: 1),
                       ListTile(
@@ -401,4 +435,11 @@ String _forHowLong(Duration d) {
   if (d.inMinutes < 1) return '';
   if (d.inHours < 1) return ' for ${d.inMinutes} min';
   return ' for ${d.inHours} h ${d.inMinutes % 60} min';
+}
+
+/// Why a backend did not take an operation the outbox set aside, in its own words.
+String _whyNot(Map<String, dynamic> op) {
+  final refused = op['refused'];
+  final reason = refused is Map ? refused['reason'] : null;
+  return reason is String && reason.isNotEmpty ? reason : 'refused';
 }

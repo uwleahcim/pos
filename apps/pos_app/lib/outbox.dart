@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -22,7 +23,11 @@ class Hlc {
   int _wall = 0;
   int _counter = 0;
 
-  String next() {
+  String next() => nextFor(node);
+
+  /// The next stamp, written for [node]: an operation stamped again keeps the name of the device it was
+  /// taken on, which is the name the backend checks its stamp against.
+  String nextFor(String node) {
     final now = _now();
     if (now > _wall) {
       _wall = now;
@@ -31,6 +36,36 @@ class Hlc {
       _counter += 1;
     }
     return '${_wall.toString().padLeft(13, '0')}-${_counter.toString().padLeft(4, '0')}-$node';
+  }
+
+  /// The wall time and the counter of a stamp, or null for what is not one.
+  static (int, int)? read(Object? stamp) {
+    if (stamp is! String) return null;
+    final first = stamp.indexOf('-');
+    final second = first < 0 ? -1 : stamp.indexOf('-', first + 1);
+    if (second < 0) return null;
+    final wall = int.tryParse(stamp.substring(0, first));
+    final counter = int.tryParse(stamp.substring(first + 1, second));
+    return wall == null || counter == null ? null : (wall, counter);
+  }
+
+  /// The later of two stamps' times.
+  static (int, int) later((int, int) a, (int, int)? b) =>
+      b == null || a.$1 > b.$1 || (a.$1 == b.$1 && a.$2 >= b.$2) ? a : b;
+
+  /// Every stamp from now on is after [stamp]: one this device gave before (an operation still waiting from
+  /// the last run), so what is rung in next sorts after it whatever the device's clock says by now.
+  void after((int, int)? stamp) {
+    final latest = later((_wall, _counter), stamp);
+    _wall = latest.$1;
+    _counter = latest.$2;
+  }
+
+  /// Starts again right after [stamp], which may be earlier than the last one given: for stamps a backend
+  /// would not take because they were too far ahead of its clock. The caller stamps those again.
+  void backTo((int, int) stamp) {
+    _wall = stamp.$1;
+    _counter = stamp.$2;
   }
 }
 
@@ -41,38 +76,103 @@ class Hlc {
 ///
 /// The disk is [store]: on a device a [JournalStore], where a tap costs the same whether three operations
 /// are waiting or three thousand (a service taken with no backend at all, ADR 6).
+///
+/// **What leaves the queue** (docs/outbox.md). An operation a backend accepted, or refused by one of its
+/// rules (the answer names it, and the screen is told why). Nothing else: an answer that is not about the
+/// operations (sign in again, too many requests, a proxy's page, anything that is not the hub's own word)
+/// leaves them waiting, and they are asked again. What a hub says it can never take, of the operation
+/// itself (a kind it does not know, a body it cannot read), is set aside in [aside], on disk, with the
+/// reason: it blocks nothing, and it is not thrown away.
 class Outbox extends ChangeNotifier {
-  Outbox(this.api, this.settings, {required this.store, this.who, Random? random, int Function()? now})
-    : _random = random ?? Random(),
-      _clock = Hlc.lazy(node: () => settings.device, now: now);
+  Outbox(
+    this.api,
+    this.settings, {
+    required this.store,
+    QueueStore? aside,
+    this.who,
+    Random? random,
+    int Function()? now,
+  }) : aside = aside ?? MemoryStore(),
+       _random = random ?? Random(),
+       _now = now ?? api.nowMs,
+       _clock = Hlc.lazy(node: () => settings.device, now: now ?? api.nowMs);
 
   /// Where builds before 2026-11-12 kept the queue in the preference store, and what names an operation.
   static const legacyKey = 'outbox';
   static const idField = 'op_id';
 
+  /// The most operations a backend takes in one call (`OPS_MOST` in `pos.api.limits`): a check with more
+  /// waiting goes in several calls.
+  static const most = 2000;
+
+  /// How many accepted operations are held for the reads that began before they were accepted, and for how
+  /// long: a read is over in seconds, and a check no screen reads again must not be held for ever.
+  static const acceptedMost = 500;
+  static const acceptedFor = Duration(minutes: 2);
+
+  /// How many operations set aside are kept: the oldest go first. And the file they are kept in on a
+  /// device, beside the queue's.
+  static const asideMost = 2000;
+  static const asideFile = 'outbox_refused.log';
+
   final PosApi api;
   final Settings settings;
   final QueueStore store;
+
+  /// Where what a backend can never take is kept (on a device, a file beside the queue's).
+  final QueueStore aside;
 
   /// Who is signed in at this screen, or null when nobody is. Every operation says who did it (`by`,
   /// `by_id`), so a check's history can name them (docs/check-history.md); one that already names somebody
   /// keeps its own word.
   final Staff? Function()? who;
   final Random _random;
+
+  /// The time by the backend's clock as near as this device knows it ([PosApi.nowMs]): what operations are
+  /// stamped with. A backend refuses a stamp more than five minutes ahead of its own clock.
+  final int Function() _now;
   final Hlc _clock;
   final List<Map<String, dynamic>> _pending = [];
-  final List<(int, Map<String, dynamic>)> _accepted = []; // (acceptance number, op) until a read shows it
+  final List<Map<String, dynamic>> _aside = [];
+  // (acceptance number, when, op) until a read shows it
+  final List<(int, int, Map<String, dynamic>)> _accepted = [];
   int _acceptances = 0;
+  (int, int) _taken = (0, 0); // the latest stamp a backend accepted in this run
+  int _cut = most; // how many operations go in one call just now
+  int _holds = 0; // answers in a row that left the queue waiting
+  bool _disposed = false;
   Future<void>? _inflight;
   Timer? _retry;
 
   int get pending => _pending.length;
   List<Map<String, dynamic>> get pendingOps => List.unmodifiable(_pending);
 
+  /// What a backend said it can never take, oldest first, each as it was rung in with `refused` beside it:
+  /// when (`at_ms`), the answer's status and the `reason`. Kept until [sendAgain].
+  List<Map<String, dynamic>> get setAside => List.unmodifiable(_aside);
+
+  /// Why what is waiting has not gone although a backend answers (it asked for a sign-in, it is busy), or
+  /// null. Nothing was refused: it is asked again by itself.
+  String? holdup;
+
+  /// What went wrong writing the queue to this device's disk, until a write works again. What is waiting
+  /// is still sent, from memory; it would be lost if the app closed first.
+  String? diskTrouble;
+
+  @visibleForTesting
+  int get acceptedKept => _accepted.length;
+
   /// Takes up the queue as the last run left it. With [legacy], the preference store, a queue a build before
   /// 2026-11-12 left there is taken over first and removed from it.
   Future<void> restore({SharedPreferences? legacy}) async {
     _pending.addAll(await restoreQueue(store, legacy: legacy, key: legacyKey, id: idField));
+    final waiting = {for (final op in _pending) op[idField]};
+    // an operation in both places was being sent again when the app closed: it is waiting, and only that
+    _aside.addAll((await aside.load()).where((op) => !waiting.contains(op[idField])));
+    // what is rung in from now on is stamped after everything still waiting, whatever the clock says today
+    for (final op in _pending) {
+      _clock.after(Hlc.read(op['hlc']));
+    }
     if (_pending.isNotEmpty) unawaited(flush());
   }
 
@@ -112,7 +212,9 @@ class Outbox extends ChangeNotifier {
     }
     final ids = [for (final op in added) op['op_id'] as String];
     _pending.addAll(added);
-    await store.add(added);
+    // A disk that takes no write is no reason to lose the tap: it is in the queue and goes from there.
+    await _write(() => store.add(added));
+    if (_disposed) return ids;
     notifyListeners();
     unawaited(flush());
     return ids;
@@ -120,43 +222,225 @@ class Outbox extends ChangeNotifier {
 
   /// Sends queued operations in order, one order at a time, stopping at the first failure to reach a backend.
   Future<void> flush() {
+    if (_disposed) return Future.value();
     return _inflight ??= _flush().whenComplete(() => _inflight = null);
   }
 
   Future<void> _flush() async {
     _retry?.cancel();
-    while (_pending.isNotEmpty) {
+    var stampedAgain = false;
+    while (_pending.isNotEmpty && !_disposed) {
       final orderId = _pending.first['order_id'] as String;
-      final batch = _pending.takeWhile((op) => op['order_id'] == orderId).toList();
+      final batch = _pending.takeWhile((op) => op['order_id'] == orderId).take(_cut).toList();
+      final AppendResult result;
       try {
-        final result = await api.appendOps(orderId, batch);
-        if (result.refused.isNotEmpty) lastRefusal = result.refused.values.first;
-        _acceptances++;
-        for (final op in batch) {
-          if (!result.refused.containsKey(op['op_id'])) _accepted.add((_acceptances, op));
-        }
+        result = await api.appendOps(orderId, batch);
       } on ApiException catch (err) {
-        if (err.status != null && err.status! < 500) {
-          // The backend read it and refused it; keeping it would block everything behind it.
-          _pending.removeRange(0, batch.length);
-          await store.remove(batch, empty: _pending.isEmpty);
-          notifyListeners();
-          lastRefusal = err.message;
+        if (_disposed) return;
+        final status = err.status;
+        if (status == null || status >= 500) {
+          // No backend read it: asked again shortly, as long as it takes.
+          _again(const Duration(seconds: 3));
+          return;
+        }
+        final ahead = status == 422 && err.detail?['error'] == 'clock_drift';
+        if (ahead && !stampedAgain) {
+          // Stamped further ahead than the backend takes: this device's clock was wrong when they were
+          // rung in. The answer said the backend's time, so they are stamped again by it, once.
+          stampedAgain = true;
+          await _stampAgain(err.detail?['op_id']);
           continue;
         }
-        _retry = Timer(const Duration(seconds: 3), flush);
+        if (status == 413 && batch.length > 1) {
+          // More than one call carries: the same operations, in the same order, in smaller calls.
+          final told = err.detail?['most'];
+          _cut = told is int && told >= 1 && told < batch.length ? told : batch.length ~/ 2;
+          continue;
+        }
+        if (!ahead && _ofTheOperations(err)) {
+          // The backend read them and can never take them: set aside, so they block nothing and are kept.
+          final named = _named(err, batch);
+          await _setAside(named.isEmpty ? batch : named, err);
+          continue;
+        }
+        // Anything else is not about the operations (sign in again, too many requests, a page that is
+        // not the hub's, a clock still ahead after stamping again): they wait, and are asked again, less
+        // and less often.
+        _holds += 1;
+        holdup = ahead ? 'This device\'s clock is ahead of the hub\'s.' : _why(err);
+        notifyListeners();
+        _again(Duration(seconds: min(60, 5 << min(_holds - 1, 4))));
         return;
       }
+      if (_disposed) return;
+      if (result.refused.isNotEmpty) lastRefusal = result.refused.values.first;
+      _acceptances++;
+      final at = _now();
+      for (final op in batch) {
+        if (result.refused.containsKey(op['op_id'])) continue;
+        _accepted.add((_acceptances, at, op));
+        _taken = Hlc.later(_taken, Hlc.read(op['hlc']));
+      }
+      _forgetAccepted(at);
+      _holds = 0;
+      holdup = null;
       _pending.removeRange(0, batch.length);
-      await store.remove(batch, empty: _pending.isEmpty);
+      await _write(() => store.remove(batch, empty: _pending.isEmpty));
+      if (_disposed) return;
       notifyListeners();
     }
+    if (_pending.isEmpty) _cut = most;
+  }
+
+  void _again(Duration wait) {
+    if (_disposed) return;
+    _retry?.cancel();
+    _retry = Timer(wait, flush);
+  }
+
+  /// Whether an answer under 500 is the backend's own word that it cannot take these operations, ever: a
+  /// 400 or a 422 with the `detail` its API writes, or a single operation too big for any call. A status
+  /// alone is never enough: a proxy, a sign-in page or another server at the address answer 4xx too.
+  static bool _ofTheOperations(ApiException err) =>
+      err.status == 413 || ((err.status == 400 || err.status == 422) && err.said != null);
+
+  /// The operations of [batch] an answer names: by id (`op_id`), or by their place in the body (the
+  /// `loc` of each thing the API could not read). None when it names none.
+  static List<Map<String, dynamic>> _named(ApiException err, List<Map<String, dynamic>> batch) {
+    final id = err.detail?['op_id'];
+    if (id != null) {
+      return [
+        for (final op in batch)
+          if (op['op_id'] == id) op,
+      ];
+    }
+    final said = err.said;
+    if (said is! List) return const [];
+    final places = <int>{};
+    for (final problem in said) {
+      final loc = problem is Map ? problem['loc'] : null;
+      if (loc is List && loc.length > 1 && loc[0] == 'body' && loc[1] is int) places.add(loc[1] as int);
+    }
+    return [
+      for (final place in places.toList()..sort())
+        if (place >= 0 && place < batch.length) batch[place],
+    ];
+  }
+
+  static String _reason(ApiException err) {
+    final words = err.detail?['message'];
+    if (words is String && words.isNotEmpty) return words;
+    final said = err.said;
+    if (said is List && said.isNotEmpty) {
+      final first = said.first;
+      return 'the hub could not read it${first is Map && first['msg'] != null ? ' (${first['msg']})' : ''}';
+    }
+    return err.message;
+  }
+
+  static String _why(ApiException err) {
+    final words = err.detail?['message'];
+    if (words is String && words.isNotEmpty) return words;
+    return switch (err.status) {
+      401 => 'The hub asks for a sign-in: sign in again.',
+      408 => 'The hub did not get it in time.',
+      429 => 'The hub is busy.',
+      final status => 'The hub answered $status.',
+    };
+  }
+
+  /// Takes [ops] out of the queue and keeps them, as they were rung in, with why the backend refused them.
+  Future<void> _setAside(List<Map<String, dynamic>> ops, ApiException err) async {
+    final reason = _reason(err);
+    final refused = {'at_ms': _now(), 'status': err.status, 'reason': reason};
+    final ids = {for (final op in ops) op[idField]};
+    final kept = [
+      for (final op in ops) {...op, 'refused': refused},
+    ];
+    final again = _aside.where((op) => ids.contains(op[idField])).toList(); // refused once more
+    _aside
+      ..removeWhere((op) => ids.contains(op[idField]))
+      ..addAll(kept);
+    final over = _aside.length > asideMost
+        ? _aside.sublist(0, _aside.length - asideMost)
+        : const <Map<String, dynamic>>[];
+    if (over.isNotEmpty) _aside.removeRange(0, over.length);
+    _pending.removeWhere((op) => ids.contains(op[idField]));
+    lastRefusal = reason;
+    // Written where it is kept before it leaves the queue's file: a crash between the two leaves it in both,
+    // and it is taken as waiting (`restore`).
+    await _write(() async {
+      if (again.isNotEmpty || over.isNotEmpty) await aside.remove([...again, ...over], empty: false);
+      await aside.add(kept);
+      await store.remove(ops, empty: _pending.isEmpty);
+    });
+    if (!_disposed) notifyListeners();
+  }
+
+  /// Puts what was set aside back at the front of the queue, as it was rung in, and sends: after a hub was
+  /// updated, say, and now knows what it did not. What a backend refuses once more is set aside once more.
+  Future<void> sendAgain() async {
+    while (_inflight != null) {
+      await _inflight;
+    }
+    if (_aside.isEmpty || _disposed) return;
+    final again = [
+      for (final op in _aside) {...op}..remove('refused'),
+    ];
+    _aside.clear();
+    _pending.insertAll(0, again);
+    lastRefusal = null;
+    await _write(() async {
+      await store.replace(_pending);
+      await aside.replace(const []);
+    });
+    if (_disposed) return;
+    notifyListeners();
+    unawaited(flush());
+  }
+
+  /// Stamps again the operation named [opId] and everything waiting behind it, by the backend's clock as
+  /// its answer told it: the same operations, in the same order, each still after everything this device
+  /// had accepted and everything waiting ahead of it. A backend that already took one under its first stamp
+  /// keeps that one: it knows the operation by its id.
+  Future<void> _stampAgain(Object? opId) async {
+    var from = _pending.indexWhere((op) => op[idField] == opId);
+    if (from < 0) from = 0;
+    var floor = _taken;
+    for (final op in _pending.take(from)) {
+      floor = Hlc.later(floor, Hlc.read(op['hlc']));
+    }
+    _clock.backTo(floor);
+    for (final op in _pending.skip(from)) {
+      op['hlc'] = _clock.nextFor(op['device'] as String? ?? settings.device);
+    }
+    await _write(() => store.replace(_pending));
+    if (!_disposed) notifyListeners();
+  }
+
+  /// A write to this device's disk. One that fails is said ([diskTrouble]) and stops nothing: the queue is
+  /// in memory and goes from there.
+  Future<void> _write(Future<void> Function() write) async {
+    try {
+      await write();
+      diskTrouble = null;
+    } on FileSystemException catch (err) {
+      diskTrouble = err.osError?.message ?? err.message;
+    }
+  }
+
+  /// Lets go of accepted operations no read will ask for any more: the ones accepted longer ago than
+  /// [acceptedFor], and the oldest past [acceptedMost].
+  void _forgetAccepted(int now) {
+    final since = now - acceptedFor.inMilliseconds;
+    _accepted.removeWhere((entry) => entry.$2 < since);
+    if (_accepted.length > acceptedMost) _accepted.removeRange(0, _accepted.length - acceptedMost);
   }
 
   /// This device's operations on one order that a read from the backend may not show yet: everything still
   /// queued, and what was accepted after the last read began. A screen lays them over what it read.
   List<Map<String, dynamic>> localOps(String orderId) => [
-    for (final (_, op) in _accepted)
+    for (final (_, _, op) in _accepted)
       if (op['order_id'] == orderId) op,
     for (final op in _pending)
       if (op['order_id'] == orderId) op,
@@ -169,7 +453,7 @@ class Outbox extends ChangeNotifier {
   /// Whether any did: the screen then shows the order without them laid on top, so it has to redraw.
   bool seen(String orderId, int mark) {
     final before = _accepted.length;
-    _accepted.removeWhere((entry) => entry.$1 <= mark && entry.$2['order_id'] == orderId);
+    _accepted.removeWhere((entry) => entry.$1 <= mark && entry.$3['order_id'] == orderId);
     return _accepted.length != before;
   }
 
@@ -183,6 +467,7 @@ class Outbox extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _retry?.cancel();
     super.dispose();
   }

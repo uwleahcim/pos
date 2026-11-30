@@ -1,0 +1,71 @@
+# What a screen has taken and not yet sent
+
+Every tap that changes a check (a dish, a send to the kitchen, a cash payment) is written on the screen
+first and sent to a hub after. The list of what is waiting is the outbox. Its one promise: **nothing a
+person rang in is thrown away without a hub saying so.**
+
+## What leaves the list
+
+- **What a hub took.** It is on the check from then on.
+- **What a hub refused by one of its own rules**, with a 202 that names the line and the reason ("the
+  check is closed"). The screen says "Not added: ..." at once, as it always has.
+- **What a hub says it can never take, of the step itself**: a kind of step it does not know (a hub older
+  than the app), a body it cannot read, one step too big for any call. That is **set aside**, on the
+  screen's disk, with the reason. It blocks nothing behind it, and it is kept.
+
+Nothing else. In particular, these leave everything waiting, and the hub is asked again by itself:
+
+| The answer | What the screen does |
+| --- | --- |
+| No answer, or 500 and up | Asks again every 3 seconds, as long as it takes |
+| 401, 403, 404, 408, 409, 429, a page that is not the hub's | Keeps everything; asks again after 5, 10, 20, 40, then every 60 seconds; the status card says why |
+| 422 `clock_drift` (stamped ahead of the hub's clock) | Stamps them again by the hub's clock, in the same order, and sends at once |
+| 413 `too_many` | The same steps in smaller calls |
+
+A status alone never sets anything aside. A proxy, a sign-in page or another machine at the hub's address
+answer 4xx too, so the screen only believes a refusal written the way the hub's API writes it.
+
+## The clock
+
+Steps are stamped by the **hub's** clock as the screen last heard it (every answer carries the time), not
+by the device's own. A hub refuses a stamp more than five minutes ahead of its time: a tablet whose clock
+was set a day ahead used to lose every order it took.
+
+- A screen that took orders with no hub at all cannot have heard the time. When the hub then finds the
+  stamps ahead, the screen stamps them again from the first one named: the same steps, in the same order,
+  each still after everything the hub already took from this screen and everything waiting ahead of it.
+  A hub that already took a step under its first stamp keeps that one (it knows a step by its id).
+- If the hub still finds them ahead (its answers carry no time), they wait and are asked again. A wrong
+  clock never sets an order aside.
+- After a restart, what is rung in next is stamped after everything still waiting from before, whatever the
+  clock says by then.
+
+## What was set aside
+
+The status card (the cloud icon) shows a row only when there is something: "3 the hub did not take, kept
+here", the reason, and **Try again**. Try again puts them back at the front of the list, as they were rung
+in, and sends. What a hub refuses once more is set aside once more.
+
+- The usual cause is a hub older than the app. Update the hub (`sudo hubctl update`), then tap Try again.
+- The pile holds the last 2,000 steps; older ones go first.
+- On the device it is the file `outbox_refused.log`, beside `outbox.log`, in the app's support folder. Each
+  line is the step as it was rung in, with `refused`: when (`at_ms`), the answer's status and the reason.
+
+## A disk that takes no write
+
+A full or read-only disk no longer stops a tap. The step is sent from memory, the status icon shows a red
+mark, and the card says "This screen cannot save what it takes ... Keep the app open until everything is
+sent." The row goes when a write works again.
+
+## For whoever changes this
+
+- `apps/pos_app/lib/outbox.dart`: `Outbox._flush` holds the whole decision, in the order of the table
+  above; `_ofTheOperations` is the only way into the pile. `Hlc.after`, `Hlc.backTo` and `_stampAgain` are
+  the clock.
+- `Outbox(...)` stamps by `PosApi.nowMs` unless told otherwise; `main.dart` says so too.
+- Accepted steps are held for the reads that began before they were accepted: at most 500, for at most two
+  minutes (`acceptedMost`, `acceptedFor`).
+- A closed outbox does nothing more when an answer comes (`_disposed` after every wait).
+- Tests: `test/outbox_keeps_test.dart` (a hub that answers as the real one does), `test/outbox_test.dart`.
+- The hub side is `POST /orders/{id}/ops` in `backend/src/pos/api/app.py`. It asks for no sign-in yet
+  (`docs/security.md`). The screen now keeps what a 401 leaves, so that can be decided on its own.

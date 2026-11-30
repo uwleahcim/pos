@@ -540,12 +540,17 @@ class Connection {
 }
 
 class ApiException implements Exception {
-  ApiException(this.message, {this.status, this.detail});
+  ApiException(this.message, {this.status, this.detail, this.said});
   final String message;
   final int? status;
 
   /// The backend's `detail` object, when it sent one: the menu editor lists its `errors`.
   final Map<String, dynamic>? detail;
+
+  /// The `detail` of the answer whatever its shape (an object, the list of what the API could not read, a
+  /// line of text), or null when the answer had none: then it was not written by the backend's API (a
+  /// proxy's page, another server at the address), whatever its status.
+  final Object? said;
   @override
   String toString() => status == null ? message : '$message ($status)';
 }
@@ -3450,6 +3455,7 @@ class PosApi {
       _detail(decoded),
       status: response.statusCode,
       detail: detail is Map ? detail.cast<String, dynamic>() : null,
+      said: detail,
     );
   }
 
