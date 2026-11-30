@@ -446,3 +446,29 @@ def test_a_round_that_breaks_at_one_account_has_kept_what_the_others_handed_over
     hub.clock += MINUTE
     assert hub.online.round()["placed"] == 1  # the next round puts it on the POS
     assert hub.order(101)["status"] == "open"
+
+
+# --- review of PR #234, point 9 (the optional ones): an order held in memory is written down by every round --------
+
+
+def test_an_order_the_database_could_not_take_is_written_down_by_the_next_round_whoever_answers_it():
+    """What cannot be written down is kept in memory for the next round. Since each account's orders are
+    written as that account answers, a round in which no account answered wrote nothing down at all: the
+    order waited in memory, where a hub that stops loses it, for as long as GloriaFood stayed away."""
+    hub, first, sushi, testing = three()
+    first.queue.append(order(101, [row(*CHICKEN)], restaurant_key=MAIN_KEY))
+    real = hub.inbox.add
+
+    def down(arrival):
+        raise OSError("the database is away")
+
+    hub.inbox.add = down
+    hub.online.round()
+    assert [arrival.ext_id for arrival in hub.inbox.since(0)] == []  # it is held in memory
+    hub.inbox.add = real  # the database is back, and GloriaFood is away
+    for food in (first, sushi, testing):
+        food.fail = FetchFailed("GloriaFood did not answer in time")
+    hub.clock += MINUTE
+    hub.online.round()
+    assert [arrival.ext_id for arrival in hub.inbox.since(0)] == ["101"]
+    assert hub.order(101)["status"] == "open"

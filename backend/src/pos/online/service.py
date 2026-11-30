@@ -389,7 +389,10 @@ class OnlineOrders:
                     with self._lock:
                         said.append(self._answered(account, answer, now, done))
             with self._lock:
-                if not said:
+                # what an earlier round could not write down is tried again by every round, once: an account
+                # that answered has tried it already (`_take`), and a round in which none did (or that has
+                # no account to ask) tries it here
+                if self._unwritten and not any(told["answered"] for told in said):
                     self._write_down()
                 self._settle(done)
                 self._forget()

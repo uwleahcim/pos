@@ -172,7 +172,9 @@ class Notifier:
             # taken back and handed to a driver again, it has been told already: `out_at` says it left before
             return None if before.fields.get("out_at") else text_for("out", after, location=self.location)
         was, now = before.fields.get("promised_at"), after.fields.get("promised_at")
-        if before.first is not None and isinstance(was, int) and isinstance(now, int) and now > was:
+        # `True` is an int to Python and less than any time: an order whose time was no time is not late
+        timed = not isinstance(was, bool) and not isinstance(now, bool)
+        if before.first is not None and timed and isinstance(was, int) and isinstance(now, int) and now > was:
             first_send = not before.fired and bool(after.fired)
             # an order that just became a delivery takes longer because the customer asked for that
             asked = is_delivery(after.fields) and not is_delivery(before.fields)

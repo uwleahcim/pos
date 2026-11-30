@@ -146,3 +146,20 @@ def test_a_text_that_an_order_runs_late_gives_the_new_time_on_the_restaurants_cl
     after = replay([*ops, make_op("set_field", at=3, promised_at=now)])
     told = Notifier(LogMessenger(), location="China Sky", unpaid=lambda state: False)._change(before, after)
     assert told is not None and told.kind == "delayed" and f"at {at_home(now):%H:%M}." in told.body
+
+
+def test_an_order_whose_time_was_no_time_is_not_said_to_run_late_when_it_is_given_one():
+    """Review of PR #234, the optional points. `True` is an `int` to Python, and less than any time: an
+    order promised for `true` and then given a time was texted that it would be late."""
+    how = {"order_type": "takeout", "customer_name": "Linda", "phone": "+17815550101"}
+    ops = [
+        make_op("create", at=0, **how, promised_at=True),
+        make_op("add_line", at=1, line_id="L1", item="Spring Roll", course="1"),
+        make_op("fire", at=2, course="*"),
+    ]
+    before = replay(ops)
+    assert before.fields.get("promised_at") is True  # it is on the order as it was sent
+    after = replay([*ops, make_op("set_field", at=3, promised_at=NOW + 50 * MINUTE)])
+    notifier = Notifier(LogMessenger(), location="China Sky", unpaid=lambda state: False)
+    assert notifier._change(before, after) is None
+    assert notifier._change(after, replay([*ops, make_op("set_field", at=3, promised_at=True)])) is None
