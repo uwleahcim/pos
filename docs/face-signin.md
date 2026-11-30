@@ -128,6 +128,9 @@ the reader types.
 A face becomes a template: 512 numbers (an ArcFace embedding), not a picture, and a template cannot be
 turned back into one. Templates live in the hub's PostgreSQL (`staff_face`, replicated to the standby hub
 like the orders), a few per person; the app never sees them and no picture of an enrollment is stored.
+Each is sealed with the hub's secret before it is written (`security.md`, "Keys"), so the database and its
+backups hold no template anybody can use; two hubs of a location open each other's with the same
+`POS_SECRET`.
 A template records which model made it: a hub with a newer model lists those people as "enrolled with an
 older model: enroll again".
 

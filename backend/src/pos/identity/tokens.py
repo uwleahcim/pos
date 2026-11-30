@@ -1,9 +1,11 @@
 """Short-lived staff tokens for back-office calls such as the menu editor.
 
 A manager signs in once with a PIN and gets a token; each later call carries it instead of the PIN, so a
-PIN is checked once rather than on every save. A token is signed, not stored: every hub and the cloud
-accept it when they share `POS_SECRET`; without one, each process makes its own secret and a restart
-asks for the PIN again.
+PIN is checked once rather than on every save. A token is signed, not stored. The key it is signed with is
+made from the hub's secret for this alone (`pos.keys.signing_key`; docs/security.md, "Keys"): from
+`POS_SECRET` where the hub has one, so every hub of the location and the cloud accept it, and from the
+hub's own file otherwise, so a restart signs nobody out. With neither (a laptop, the tests) each process
+makes its own key and a restart asks for the PIN again.
 
 Two kinds are made. A session (`POST /admin/session`) has no `scope` and lasts an hour. An approval
 (`POST /approvals`) has one, "<purpose>:<order>", and lasts ten minutes. Neither is ever taken for the
@@ -22,11 +24,12 @@ import base64
 import hashlib
 import hmac
 import json
-import os
 import secrets
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+
+from ..keys import derived, signing_key
 
 TTL_SECONDS = 60 * 60
 
@@ -47,9 +50,14 @@ class Tokens:
         *,
         clock: Callable[[], float] = time.time,
         still: Callable[[Grant], bool] | None = None,
+        environ: Mapping[str, str] | None = None,
     ) -> None:
-        secret = secret or os.environ.get("POS_SECRET") or secrets.token_hex(32)
-        self._key = secret.encode()
+        # A secret is never the key itself: the key is made from it for this one purpose (`pos.keys.derived`).
+        key = derived(secret.encode(), "tokens") if secret else signing_key(environ)
+        self.kept = key is not None
+        """Whether a restart of the hub still takes today's tokens: False where the hub has no secret and
+        nowhere to keep one (a laptop, the tests)."""
+        self._key = key if key is not None else secrets.token_bytes(32)
         self._clock = clock
         self.still = still
         """Whether a grant's holder is still who the grant says: None where nobody was asked (the tests)."""

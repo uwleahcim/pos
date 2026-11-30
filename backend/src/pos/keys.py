@@ -383,6 +383,17 @@ class Vault:
     def seal(self, data: Mapping[str, str]) -> bytes:
         return self._fernet.encrypt(json.dumps(dict(data), separators=(",", ":")).encode())
 
+    def seal_bytes(self, data: bytes) -> bytes:
+        """The same seal for what is no key a manager typed: a face template (`pos.identity.faces`)."""
+        return self._fernet.encrypt(data)
+
+    def open_bytes(self, sealed: bytes) -> bytes | None:
+        """What `seal_bytes` sealed, or None for another hub's seal, another purpose's or a damaged one."""
+        try:
+            return self._fernet.decrypt(bytes(sealed))
+        except (InvalidToken, TypeError):
+            return None
+
     def open(self, sealed: bytes) -> dict[str, str] | None:
         """What was sealed, or None for a seal another hub's secret made (or one that is damaged)."""
         try:
@@ -392,10 +403,19 @@ class Vault:
         return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else None
 
 
-def _from_secret(secret: str) -> bytes:
-    """The sealing secret a hub's `POS_SECRET` gives: the same on every hub that shares it."""
-    derived = HKDF(algorithm=hashes.SHA256(), length=32, salt=b"pos-hub-keys", info=b"vault v1").derive(secret.encode())
-    return base64.urlsafe_b64encode(derived)
+def derived(secret: bytes, purpose: str) -> bytes:
+    """The key for one purpose out of a secret: 32 bytes that give away neither the secret nor the key for
+    any other purpose (HKDF). The same secret and purpose give the same key on every hub.
+
+    The purposes: `vault` seals the keys a manager typed, `faces` the staff's face templates
+    (`pos.identity.faces`), and `tokens` signs who is signed in (`pos.identity.tokens`). The secret itself
+    is the key to nothing (docs/security.md, "Keys")."""
+    info = f"{purpose} v1".encode()
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=b"pos-hub-keys", info=info).derive(secret)
+
+
+def _sealing(secret: bytes, purpose: str) -> bytes:
+    return base64.urlsafe_b64encode(derived(secret, purpose))
 
 
 def _from_file(path: Path) -> bytes | None:
@@ -432,21 +452,43 @@ def _checked(raw: bytes) -> bytes | None:
     return secret
 
 
-def vault_from_env(environ: Mapping[str, str] | None = None) -> Vault:
+def _secrets(env: Mapping[str, str]) -> tuple[bytes | None, bytes | None]:
+    """A hub's two secrets: the one its file names (`POS_SECRET`, the same on every hub of a location) and
+    its own, in a file it makes for itself on first use. Either may be missing."""
+    shared = (env.get("POS_SECRET") or "").strip()
+    own = _from_file(Path((env.get("POS_KEYS_FILE") or "").strip() or VAULT_FILE))
+    return (shared.encode() if shared else None), own
+
+
+def vault_from_env(environ: Mapping[str, str] | None = None, *, purpose: str = "") -> Vault:
     """The hub's vault: `POS_SECRET` first when the hub has one, then its own file. With neither (a laptop,
     the tests) a secret that lasts as long as the process: what is typed works until the restart, and
-    `kept` says so."""
+    `kept` says so.
+
+    `purpose` names what else the hub seals (`faces`): a vault with keys of its own, made from the same two
+    secrets, which opens nothing of the keys' vault and whose seals that one does not open."""
     env = os.environ if environ is None else environ
+    shared, own = _secrets(env)
     secrets: list[bytes] = []
-    shared = (env.get("POS_SECRET") or "").strip()
-    if shared:
-        secrets.append(_from_secret(shared))
-    own = _from_file(Path((env.get("POS_KEYS_FILE") or "").strip() or VAULT_FILE))
+    if shared is not None:
+        secrets.append(_sealing(shared, purpose or "vault"))
     if own is not None:
-        secrets.append(own)
+        # the keys' own vault seals with the file's secret as it is: what it sealed before there were
+        # purposes still opens
+        secrets.append(_sealing(own, purpose) if purpose else own)
     if secrets:
         return Vault(secrets)
     return Vault([Fernet.generate_key()], kept=False)
+
+
+def signing_key(environ: Mapping[str, str] | None = None) -> bytes | None:
+    """The key a hub signs its tokens with (`pos.identity.tokens`): made from `POS_SECRET` where the hub
+    has one, so the location's other hub takes the same tokens, and from its own file otherwise, so a
+    restart signs nobody out. None with neither (a laptop, the tests)."""
+    env = os.environ if environ is None else environ
+    shared, own = _secrets(env)
+    secret = shared if shared is not None else own
+    return None if secret is None else derived(secret, "tokens")
 
 
 # --- what is stored --------------------------------------------------------------------------------------------

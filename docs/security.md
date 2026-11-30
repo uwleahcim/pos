@@ -128,3 +128,108 @@ in the hub's log. This keeps browsers honest; it is no lock on the hub's port, w
 network can still call (what those calls may do is the rest of this page).
 
 (`pos.api.app.allowed_origins`; `tests/test_origins.py`.)
+
+## Where the hub can be sent
+
+Two things on the hub go somewhere because a caller named the place, and each went wherever it was told.
+
+**Looking for printers.** `POST /print/identify` connected to whatever address it was given, and
+`POST /print/discover` to every address of the subnets it was given, on any port: with a manager's session
+the hub could be sent to itself, to the database beside it or out to the internet, and said what answered.
+Both are held to a printer's address now: a number on the restaurant's own network (10.x, 172.16 to
+172.31, 192.168.x), outside the networks Docker gave the hub's own services, on a printer's port (9100 to
+9109). A name is no address. Anything else is 422 `not_a_printer`, and nothing is connected to. The hub's
+terminal (`python -m pos.printing identify`) still goes where it is told: whoever runs it is root on the
+hub. A manager can still type any address as a printer's under Location, Printers; that is theirs to say.
+
+**Trying the way in.** "Try it" for the online orders' door and for Twilio's way in calls the name a
+manager typed, from the hub, to see whether a call from outside arrives. It used to call whatever the name
+led to, and the try for Twilio's way carried the hub's secret word in its address, so a name that led to
+somebody else's server handed them the word. Now:
+
+- The name is looked up first, and the hub calls only an address on the internet. A name that leads into a
+  building (10.x, 192.168.x, the hub itself, a link-local or a cloud's own address) is not called: the
+  page says "leads to an address inside a building". The hub then calls the very address it looked up, so
+  a name that answers differently the second time gets it nowhere.
+- The try carries a word made for that one try, good for half a minute and for one call. The API tells
+  the door of it (`knock.json`, beside the key's fingerprint) and the door lets it through that once; the
+  hub's own word for Twilio never leaves the hub in a try.
+
+(`pos.printing.discover`, `pos.online.wayin`; `tests/printing/test_search_targets.py`,
+`tests/online/test_wayin.py`, `tests/test_text_way.py`.)
+
+## The door
+
+The door (`pos.online.door`) is the one program a way in from the internet reaches. It handed every push
+on to the API, with or without the key, and the API told it no: anybody who found the address could keep
+the API busy.
+
+- **A push without the key ends at the door**: 401, and the API is never called. The door counts what it
+  turned away, and the hub asks it once a minute, so "refused" on the Online orders page can be up to a
+  minute behind.
+- **Twilio's calls are checked for Twilio's signature** where the account can check it: an account typed
+  with its Auth Token. A call to the hub's secret address that Twilio did not sign is 403. An account
+  typed with an API key (`SK...`) cannot check, and goes by the secret address alone, as before. This has
+  not met the real Twilio yet. If it ever turned Twilio's own calls away, texts would still arrive, a
+  minute or so late: the hub also asks Twilio for them.
+- **A picture Twilio only asks about** (`HEAD`) is answered as that, without the picture being fetched.
+- The lists the hub keeps about the door (who knocked, what was refused, which restaurants pushed) have a
+  lock of their own and an end.
+
+(`tests/online/test_door.py`, `tests/online/test_minding.py`, `tests/test_text_way.py`.)
+
+## How much the hub takes
+
+Anybody on the network can call the hub, and a call was read, decoded and unfolded before the hub looked
+at how much of it there was. Everything is measured first now, at the cheapest point:
+
+| What | The most | Answer past it |
+|---|---|---|
+| Any call | 8 MB, by what it says of itself and by what actually comes | 413 `too_large` |
+| `POST /events/photos`, `POST /signin/face` (anybody may call these) | 400 KB and 700 KB a call | 413 `too_large` |
+| A screen's picture, a face frame | 200 KB and 400 KB, counted as letters before it is decoded | 413 `too_large` |
+| A face frame's pixels | 6 million, read from its first bytes before it is unfolded | 413 `too_large` |
+| A text's pictures | 4.5 MB together, counted as letters before any is decoded | 422 `too_big` |
+| A menu workbook | 4 MB as it comes; 16 MB and 2,000 parts unzipped, by the zip's own list, before it is opened | 413 `too_large` |
+| Operations in one call to an order's log | 2,000 | 413 `too_many` |
+| Screens holding the change feed open | 256 | 503 `busy`; the screen polls, as under any feed that is not live |
+| Device names the hub remembers hearing from | the 500 heard last, none over 120 characters | the oldest is forgotten |
+| Callers served at once | 800 (`--limit-concurrency`) | 503 at once |
+
+A picture that is no picture is 422 `not_jpeg` (it used to be an error inside the hub), and Pillow's own
+limit is set to 24 million pixels for anything else that opens one.
+
+The numbers are far above what the restaurant does: its whole menu's workbook is 80 KB, a party's order
+rung in offline all evening is some hundreds of operations, and a location has some twenty screens.
+
+(`pos.api.limits`; `tests/test_limits.py`.)
+
+## Keys
+
+The hub has one secret: `POS_SECRET` in its file where there is one (a new hub is installed with 256
+random bits; two hubs of a location share it, `infra/hub/FAILOVER.md`), and otherwise a file it made for
+itself (`/keys/vault.key`, in a Docker volume of its own and in no backup of the database).
+
+Three keys are made from it, each for one thing, and none opens or signs for another
+(`pos.keys.derived`). The secret itself is the key to nothing:
+
+| Key | What it does |
+|---|---|
+| `vault` | seals the keys a manager typed in the app (`docs/hub-keys.md`) |
+| `faces` | seals the staff's face templates |
+| `tokens` | signs who is signed in: a screen's sign-in, a manager's session, an approval |
+
+**Faces.** A face template was kept in the database as it was: the 512 numbers. It is sealed before it
+is written now, and the ones already there are sealed where they lie the first time the updated hub
+starts. The database, and any backup of it, then hold nobody's face. A hub that lost its secret (the
+volume gone, with no `POS_SECRET`) cannot open them and says so in its log; the staff are enrolled again.
+Going back to an older hub after this one has started needs the faces enrolled again too: the older hub
+cannot read a sealed template.
+
+**Sign-ins.** The key that signs them used to be `POS_SECRET` itself, or with none a key made at each
+start, so every restart of the hub signed every screen out. It is made from the hub's secret now, so:
+
+- a restart or an update of the hub signs nobody out (after the update that brings this: once);
+- whoever learns one of the three keys has not learned the other two, nor the secret.
+
+(`pos.keys`, `pos.identity.tokens`, `pos.identity.faces`; `tests/test_hub_secret.py`, `tests/test_keys.py`.)
