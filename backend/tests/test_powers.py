@@ -29,7 +29,7 @@ from pos.settings import DEFAULTS, PgSettingStore, SettingStore
 from pos.sync.oplog import OpStore
 from pos.tax import massachusetts
 
-from .conftest import T0, own_dishes
+from .conftest import T0, office, own_dishes
 from .orders.test_adjustments import DUCK, TEA, payload
 
 STAFF = (
@@ -279,7 +279,7 @@ def test_a_bartender_handed_voids_approves_a_void_and_nothing_else():
     voided = c.get("/orders/o1").json()["lines"]["L2"]["voided"]
     assert voided["approved_by"] == {"staff_id": "s2", "name": "Ben"} and voided["by"] == "Amy"
     # and the report of what came off names who approved it
-    report = c.get("/reports/adjustments").json()
+    report = c.get("/reports/adjustments", headers=office(c)).json()
     assert [(row["approved_by"]["name"], row["by"]) for row in report["voids"]] == [("Ben", "Amy")]
 
 
@@ -302,7 +302,7 @@ def test_a_power_handed_out_approves_a_comp_and_a_tax_exempt_check():
     comp = {"discount_id": "d1", "scope": "check", "reason": "comp", "kind": "comp", "by": "Amy"}
     token = approval(c, "Amy", "adjust").json()["approval"]
     assert send(c, payload("e", "discount", 4, **comp, approval=token))["refused"] == []
-    stored = next(op for op in c.get("/ops").json()["ops"] if op["op_id"] == "e")["data"]
+    stored = next(op for op in c.get("/ops", headers=office(c)).json()["ops"] if op["op_id"] == "e")["data"]
     assert "approval" not in stored and stored["approved_by"] == {"staff_id": "s1", "name": "Amy"}
 
     supper(c, "o2")
@@ -522,7 +522,7 @@ def test_an_approval_strikes_nobody_elses_waste():
     token = approval(c, "Mike", "void").json()["approval"]
     as_ken = {"staff_id": "s6"}
     with_approval = c.post(f"/waste/{entry['id']}/strike", json=as_ken, headers={"authorization": f"Bearer {token}"})
-    assert (with_approval.status_code, with_approval.json()["detail"]["error"]) == (409, "not_yours")
+    assert (with_approval.status_code, with_approval.json()["detail"]["error"]) == (401, "signed_out")
     struck = c.post(f"/waste/{entry['id']}/strike", json=as_ken, headers=bearer(c, "Mike"))
     assert (struck.status_code, struck.json()["struck_by"]) == (200, "Mike")
 

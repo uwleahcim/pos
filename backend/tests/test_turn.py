@@ -315,7 +315,7 @@ def test_only_whoever_gives_tables_out_says_who_is_in_the_turn():
     c, _ = hub()
     assert refused(c, "s5", by="s1") == (403, "not_allowed")  # a server
     assert refused(c, "s5", by="s2") == (403, "not_allowed")  # the bartender
-    assert refused(c, "s5", by="nobody") == (404, "unknown_staff")
+    assert refused(c, "s5", by="nobody") == (401, "signed_out")
     assert refused(c, "nobody") == (404, "unknown_staff")
     assert refused(c, "s4") == (422, "no_tables")  # the host takes no tables
     assert turn(c) == [] and c.app.state.settings.get("turn") == NOBODY

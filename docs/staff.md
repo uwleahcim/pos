@@ -53,8 +53,9 @@ manager.
 
 ## The first change takes the list over
 
-Until somebody changes the staff in the app, the hub signs in whoever its own file names: the line
-`POS_STAFF`, or the demo staff (Amy, Ben, Mike, Holly) where there is no line. The page says which.
+Until somebody changes the staff in the app, the staff are whoever the hub's own file names: the line
+`POS_STAFF`, or the demo staff (Amy, Ben, Mike, Holly) where there is no line. The page says which. (The
+demo staff sign in with the guide's PINs on a demo hub only: "The demo PINs" below.)
 
 The first change made in the app (or with `hubctl staff pin`, below) moves the whole list into the app as
 it stands, everybody with the PIN they have. From then on:
@@ -66,9 +67,40 @@ it stands, everybody with the PIN they have. From then on:
 
 ## The demo PINs
 
-The demo staff's PINs (1111, 2222, 9999, 3333) are in this repository's guides, so anybody who has read
-them can sign in as a manager. While anybody still signs in with one, the page shows a warning at the top
-and Location's row says how many. Give each person a PIN of their own, the managers first.
+The demo staff's PINs (Amy 1111, Ben 2222, Mike 9999, Holly 3333) are printed in this repository's guides.
+On a hub that named no staff of its own, anybody who had read them was a manager. So since 2026-11-30 **a
+hub takes those four PINs only when it was told it is a demo**:
+
+    echo POS_DEMO=1 | sudo tee -a /opt/pos/.env      # a bench, a show, a developer's hub; never a restaurant
+    sudo hubctl update
+
+On every other hub:
+
+- **The people stay, their guide PINs stop.** Amy, Ben, Mike and Holly are still on the staff, with their
+  tables, hours and history; a person whose only PIN is the guide's simply has no PIN until they are given
+  one. That goes for a list kept in the app too: whoever was never given a PIN of their own is in it as
+  "No PIN of their own yet: cannot sign in", and the page and Location's row say how many.
+- **The pad says why.** A guide PIN typed while somebody is still in that state answers "That PIN is from
+  the guide, and this hub does not take those", with what to do, where "Wrong PIN" would send a whole staff
+  looking for a typing mistake.
+- **Nobody is given one of the four as a new PIN** either, in the app or at the hub's terminal: "That PIN
+  is printed in the guide, where anybody can read it. Pick another."
+- **The way in** is the one for a manager who forgot their PIN (next section): at the hub,
+  `sudo hubctl staff pin Mike`, a new PIN typed twice, and it works within a minute. That manager then
+  gives the others theirs under Location › Staff and PINs. `sudo hubctl staff` lists who has no PIN yet.
+- **Before updating a hub whose staff still use the guide's PINs**, give everybody a PIN of their own in
+  the app first (the managers first). Then the update changes nothing for anybody.
+- **From the hub's first moment.** A hub that starts while its database cannot be reached starts with the
+  guide's PINs barred all the same, and reads the staff list as soon as the database answers, whoever is
+  or is not on it. (It used to take the guide's PINs until it had read the list, and with an empty list it
+  never read it again.)
+
+A hub installed from now on never has the demo staff at all: `bootstrap.sh` asks for the owner's name and
+PIN (or makes a PIN and shows it once) and writes that one person into the hub's own file. The owner adds
+everybody else in the app.
+
+(`pos.identity.staff.demo_allowed`, `pos.identity.staff_list.StaffList.in_force`;
+`tests/identity/test_demo_pins.py`.)
 
 ## If no manager can sign in
 
@@ -117,7 +149,45 @@ hub's terminal").
   it (sudo hubctl update)", and the staff stay as the hub's file has them until then.
 - **A hub newer than an app** changes nothing for that app: it signs in as before, with whatever PINs are
   in force.
-- Five wrong PINs on one device lock its pad for a minute, as before.
+- Wrong PINs lock the pad: see "Wrong PINs" below.
+
+## Wrong PINs
+
+A PIN is four digits, so what keeps it is how few guesses anybody gets. The hub counts a wrong PIN three
+ways, at every place a PIN is typed (sign-in, the time clock, a manager's approval, the back office, points
+by hand):
+
+| Counted for | Locks after | For | A right PIN starts it again |
+|---|---|---|---|
+| the **device** (the name the screen gives itself) | 5 within a minute | 1 minute | yes |
+| the **address** the call came from on the network | 20 within 10 minutes | 1 minute, then 2, 4, 8 and 15 | no |
+| **everybody** together | 40 within 10 minutes | half a minute, then 1, 2, 4, 8 and 10 | no |
+
+- **Why three.** A screen picks its own name, so a lock by the name alone is no lock: a program that gave
+  a new name every four tries could walk through all ten thousand PINs in minutes. It cannot pick the
+  address the hub sees it at, and whoever has many addresses is counted with everybody.
+- **What the staff see** is what they saw before: "locked, try again in a minute" on the pad. One person
+  mistyping at one screen only ever locks that screen. The address lock takes four screens' worth of
+  mistakes within ten minutes, and the lock on everybody twice that.
+- **A lock that doubles** goes back to its shortest after an hour without another. A try while locked is
+  not counted and does not make the lock longer. It stays at its longest however long somebody keeps at
+  it: the doubling itself stops after thirty times. (Some thousand locks in a row, most of a day of
+  leaning on one pad's name, used to end in an error inside the hub that left every pad saying "busy" until the hub
+  was started again.)
+- **A tag** is counted the same three ways with the same numbers, apart from the PINs. A badge's number
+  is no secret (a phone held to a badge reads it, and the badges of one box are numbered one after the
+  other), and the hub takes whatever number a caller sends. Wrong tags lock tags and wrong PINs lock
+  PINs: whoever locks the one for everybody has not locked the staff out of the other. The reader then
+  says "Too many tries. Wait a minute."
+- **A face** is not weighed against these: nobody guesses one.
+- **What it does not do.** It slows guessing down to a few dozen tries an hour; it does not make four
+  digits a secret from somebody who can sit on the restaurant's network for days, or who watches a PIN
+  being typed. Whoever can reach the hub can also lock everybody's pad for a while by sending wrong PINs.
+- **A hub that sees one address for every screen** (Docker Desktop on a Mac, a proxy in front of the hub)
+  counts the whole restaurant as one address: twenty wrong PINs in ten minutes lock every pad for a
+  minute. The hub as `bootstrap.sh` installs it sees each screen at its own address.
+
+(`pos/identity/lockout.py`; `tests/identity/test_pin_lockout.py`.)
 
 ## Not built
 

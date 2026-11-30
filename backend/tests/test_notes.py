@@ -138,11 +138,11 @@ def test_only_a_manager_puts_a_note_up_changes_it_or_takes_it_down():
         assert refused(c.delete(f"/notes/{note['id']}", headers=headers)) == (status, code)
         assert refused(c.get("/notes/board", headers=headers)) == (status, code)
     assert [n["text"] for n in mine(c)["notes"]] == ["Out tonight: lobster"]
-    # reading the notes takes no token, only somebody the hub knows
-    assert refused(c.get("/notes", params={"staff_id": "nobody"})) == (404, "unknown_staff")
+    # reading the notes takes no manager, only somebody who signed in at the screen
+    assert refused(c.get("/notes", params={"staff_id": "nobody"})) == (401, "signed_out")
     assert refused(c.post("/notes/seen", json={"staff_id": "nobody", "note_ids": [note["id"]]})) == (
-        404,
-        "unknown_staff",
+        401,
+        "signed_out",
     )
 
 

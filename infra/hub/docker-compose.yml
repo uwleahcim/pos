@@ -48,6 +48,18 @@ services:
       # docs/staff.md): that takes this list over as it stands, and from then on this line is not read.
       # Empty: the demo staff, until then. `hubctl staff` says which list signs in.
       POS_STAFF: ${POS_STAFF:-}
+      # 1 on a bench or a show hub only: the demo staff's PINs, which are printed in the guide, sign in. Empty,
+      # as on every restaurant's hub: nobody signs in with one, and whoever has no other PIN is given one with
+      # `hubctl staff pin` or in the app (docs/staff.md, "The demo PINs").
+      POS_DEMO: ${POS_DEMO:-}
+      # 1 for the days of a change-over only: screens whose app is older than the sign-in token are taken at
+      # their word about who is using them, as before (docs/security.md, "Changing over"). Empty: a call made
+      # in a person's name carries that person's sign-in, or is refused.
+      POS_UNSIGNED_SCREENS: ${POS_UNSIGNED_SCREENS:-}
+      # The websites a browser may let call this hub, comma-separated (https://tools.example). Empty, as on
+      # every restaurant's hub: none. The apps are no web pages and need none (docs/security.md, "Other
+      # websites").
+      POS_ALLOWED_ORIGINS: ${POS_ALLOWED_ORIGINS:-}
       # The PBX's manager interface, for desk phones linked to screens (docs/desk-phones.md): `pbx` is the
       # tunnel service below, which `hubctl pbx link` sets up. Empty: no PBX, the watcher stays off.
       POS_AMI_HOST: ${POS_AMI_HOST:-}

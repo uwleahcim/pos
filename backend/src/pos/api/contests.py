@@ -13,8 +13,8 @@
 - `GET /contests?staff_id=`: the contests the staff's screens show, as that person may see each: where it
   stands for them (`me`: their `place`, `count` and `amount`; null for somebody who does not take part), how
   many take part (`of`), who is in `front` by name, and every row (`standings`) only for a contest whose
-  board is for everybody. Staff have no token: a screen passes who is signed in, as it does for the waste
-  log. 404 `unknown_staff`.
+  board is for everybody. That person is whoever signed in at the screen, by the token of their sign-in
+  and not by `staff_id` (`pos.api.auth.acting`): 401 `signed_out` with nobody signed in.
 - `GET /reports/contests/{id}` (the `reports` power): one contest with its whole board, `standings`, what
   those rows add up to (`total`) and what everybody else rang of the same (`others`). 404 `unknown_contest`.
 
@@ -50,7 +50,7 @@ from ..orders.contest import (
 from ..orders.sales import MAX_DAYS, span_ms
 from ..settings import SettingStore
 from ..sync.pgstore import ReadOnlyError
-from .auth import holder_from, manager_from
+from .auth import acting, holder_from, manager_from
 from .sales import orders_between
 
 
@@ -172,8 +172,7 @@ def add_contests(app: FastAPI) -> None:
         """The contests on the staff's screens, as the person signed in may see each: their own number and
         place, who is in front, and the whole board only where the contest says everybody sees it."""
         directory: Directory = app.state.staff
-        if directory.get(staff_id) is None:
-            raise HTTPException(404, {"error": "unknown_staff", "message": "Nobody here has this id."})
+        staff_id = acting(app.state, staff_id).staff_id  # whoever signed in at the screen
         day, defs = today(), app.state.menu.defs
         shown = [contest for contest in kept() if contest.shown(day)]
         stand = standing([contest for contest in shown if contest.state(day) != "coming"])

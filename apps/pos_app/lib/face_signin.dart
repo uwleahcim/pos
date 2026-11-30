@@ -209,7 +209,8 @@ class FaceSignIn extends ChangeNotifier {
   }
 
   /// A tag held to this screen's reader: the hub says whose it is, and they are signed in or switched to as a
-  /// face would be. "Unknown tag" shows for one nobody's.
+  /// face would be. "Unknown tag" shows for one nobody's, and for how long to wait when the hub locked the
+  /// reader after too many of those (it counts wrong tags as it counts wrong PINs, apart from them).
   Future<void> tag(String uid) async {
     if (held) return;
     try {
@@ -218,7 +219,11 @@ class FaceSignIn extends ChangeNotifier {
         _notify('Switching is off here: sign out first');
       }
     } on ApiException catch (err) {
-      _notify(err.status == 401 ? 'Unknown tag' : err.message);
+      _notify(switch (err.status) {
+        401 => 'Unknown tag',
+        423 => tooManyTries(err),
+        _ => err.message,
+      });
     }
   }
 

@@ -181,7 +181,7 @@ Future<Terminal> pumpReport(WidgetTester tester, Map<String, dynamic> answer, {S
   t.hub.report = answer;
   await tester.pumpWidget(
     MaterialApp(
-      home: AdjustmentsScreen(api: t.api, now: () => noon.add(const Duration(hours: 3))),
+      home: AdjustmentsScreen(api: t.api, token: 'tok-admin', now: () => noon.add(const Duration(hours: 3))),
     ),
   );
   await tester.pumpAndSettle();

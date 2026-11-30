@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from pos.sync.hlc import HLC
 from pos.sync.oplog import replay
 
-from ..conftest import T0, make_op
+from ..conftest import T0, make_op, office
 from . import test_counts as counts
 from .test_adjustments import DUCK, TEA, client, payload
 from .test_voids import approval, codes, lines, send, table
@@ -119,7 +119,7 @@ def test_a_sent_dish_goes_over_as_it_is_whatever_the_terminal_says_of_it():
     dish = lines(c, "o2")["M1"]
     assert (dish["item"], dish["qty"], dish["seat"], dish["by"], dish["fired"]) == ("Duck", 1, 2, "Amy", True)
     assert dish["moved_from"] == {"order_id": "o1", "line_id": "L2", "table": "12"}
-    stored = [op for op in c.get("/ops").json()["ops"] if op["op_id"] == "t1"][0]["data"]
+    stored = [op for op in c.get("/ops", headers=office(c)).json()["ops"] if op["op_id"] == "t1"][0]["data"]
     assert stored["priced"] == DUCK and stored["sent"] == str(HLC(T0 + 3, 0, "t1"))
     # for a moment the dish is on both checks, never on neither
     assert total(c, "o1") == before
@@ -129,7 +129,7 @@ def test_a_sent_dish_goes_over_as_it_is_whatever_the_terminal_says_of_it():
     assert gone["status"] == "removed" and gone["moved_to"]["order_id"] == "o2" and gone["moved_to"]["by"] == "Amy"
     assert (total(c, "o1"), total(c, "o2")) == ("10.71", "21.40")
     # it is in neither report: nothing was voided and nothing was taken off
-    report = c.get("/reports/adjustments").json()
+    report = c.get("/reports/adjustments", headers=office(c)).json()
     assert report["voids"] == [] and report["taken_off"] == []
 
 
@@ -140,7 +140,7 @@ def test_a_dish_not_sent_yet_goes_over_unsent_and_is_sent_from_its_new_check():
     assert take(c, "t1", 20, "M1", FROM_TEA)["refused"] == []
     assert let_go(c, "m1", 21, "L1", {"order_id": "o2", "line_id": "M1"})["refused"] == []
     assert lines(c, "o2")["M1"]["fired"] is False
-    assert c.get("/reports/adjustments").json()["taken_off"] == []
+    assert c.get("/reports/adjustments", headers=office(c)).json()["taken_off"] == []
     send(c, payload("f", "fire", 30, "o2", course="*"), order_id="o2")
     assert lines(c, "o2")["M1"]["fired"] is True
 
@@ -187,7 +187,7 @@ def test_a_sent_dish_that_came_over_is_voided_like_any_sent_dish():
     assert codes(bare) == [["unknown_reason", "needs_approval"]]
     word = {"reason": "rung-in-wrong", "approval": approval(c, "o2")}
     assert send(c, payload("v2", "void_line", 31, "o2", line_id="M1", **word), order_id="o2")["refused"] == []
-    assert [v["line_id"] for v in c.get("/reports/adjustments").json()["voids"]] == ["M1"]
+    assert [v["line_id"] for v in c.get("/reports/adjustments", headers=office(c)).json()["voids"]] == ["M1"]
 
 
 def test_the_comp_on_a_dish_comes_along_with_who_approved_it():

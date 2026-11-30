@@ -183,9 +183,26 @@ def default_tag_store() -> TagStore:
     return PgTagStore(dsn) if dsn else TagStore()
 
 
-def sign_in_by_tag(store: TagStore, directory: Directory, raw_uid: Any, *, device: str) -> SignIn | None:
+def sign_in_by_tag(
+    store: TagStore, directory: Directory, raw_uid: Any, *, device: str, address: str | None = None
+) -> SignIn | None:
     """Whose tag this is: enrolled in the store, else listed with the staff member (POS_STAFF). None when nobody's
-    or not a tag id at all."""
+    or not a tag id at all.
+
+    A tag's number is whatever the caller sends, and no secret: a phone held to a badge reads it, and the
+    badges of one box are numbered one after the other. So a wrong one is counted as a wrong PIN is, by the
+    `device` that says its name, the `address` the call came from and for everybody, and raises `Locked`
+    past the same numbers (`pos.identity.lockout`), apart from the PINs' own counts."""
+    with directory.trying_tag(device, address) as attempt:
+        found = _whose(store, directory, raw_uid, device)
+        if found is None:
+            attempt.missed()
+        else:
+            attempt.right()
+        return found
+
+
+def _whose(store: TagStore, directory: Directory, raw_uid: Any, device: str) -> SignIn | None:
     try:
         uid = clean_tag_uid(raw_uid)
     except ValueError:

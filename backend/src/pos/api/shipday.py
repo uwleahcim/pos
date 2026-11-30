@@ -49,11 +49,11 @@
   not (`reason`: `not_listed`, `has_driver`, `no_driver`, `other_driver`, `on_its_way`, `unsure`,
   `unknown_driver`, `moved`, `not_a_step`, or a reason Shipday gave no answer for, or `rejected` and
   `not_found` when it would not; `said` in words; `told`: what Shipday itself said) and the picture after
-  it (`shipday`). 409 `no_key` on a hub without a key, 404 `unknown_staff`.
+  it (`shipday`). 409 `no_key` on a hub without a key, 401 `signed_out` with nobody signed in.
 
   Who may: whoever is signed in, as anybody hands a bag to a driver on the POS's own Deliveries screen
-  (docs/delivery.md). Staff have no token: a screen passes who is signed in (`staff_id`), as it does for
-  the texts, and the hub writes down who asked, by Shipday's ids and with no customer.
+  (docs/delivery.md). Who that is comes from the token of their sign-in and not from `staff_id`
+  (`pos.api.auth.acting`), and the hub writes down who asked, by Shipday's ids and with no customer.
 
 - `POST /shipday/send` `{staff_id, order_id}`: makes a delivery in Shipday of a check that was taken at the
   POS (`pos.shipday.send`): a real delivery, which Shipday's drivers can then be given. The hub reads
@@ -127,7 +127,7 @@ from pydantic import BaseModel, Field, StrictBool
 from starlette.concurrency import run_in_threadpool
 
 from .. import localtime
-from ..identity.staff import Directory, Staff
+from ..identity.staff import Staff
 from ..keys import SHIPDAY, HubKeys
 from ..orders.check import check_for
 from ..settings import SettingStore, clean_shipday
@@ -142,7 +142,7 @@ from ..shipday.send import op_id as sent_op_id
 from ..sync.hlc import Clock
 from ..sync.oplog import Op, is_delivery
 from ..sync.pgstore import ReadOnlyError
-from .auth import manager_from
+from .auth import acting, manager_from
 from .sales import orders_between
 
 log = logging.getLogger("pos.shipday")
@@ -596,12 +596,9 @@ def add_shipday(app: FastAPI) -> None:
         return {**asked, "shipday": await run_in_threadpool(pictured)}
 
     def asking(staff_id: str) -> tuple[ShipdayBoard, Staff]:
-        """The board, and who asks for a change: somebody this hub knows."""
+        """The board, and who asks for a change: whoever signed in at the screen (`pos.api.auth.acting`)."""
         board: ShipdayBoard = app.state.shipday
-        directory: Directory = app.state.staff
-        person = directory.get(staff_id)
-        if person is None:
-            raise HTTPException(404, {"error": "unknown_staff", "message": "Nobody here has this id."})
+        person = acting(app.state, staff_id)
         if not board.configured:
             raise HTTPException(409, {"error": "no_key", "message": "this hub has no key for Shipday yet"})
         board.watched()

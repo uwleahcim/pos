@@ -242,7 +242,8 @@ def test_the_menu_and_the_settings_tell_their_changes():
     feed = Heard()
     menu = MenuService(load_definitions("example"))
     client = TestClient(create_app(OpStore(physical=lambda: T0 + 100), staff=demo_directory(), menu=menu, feed=feed))
-    assert client.post("/menu/86", json={"target_id": "GTC:quart", "status": "sold_out"}).status_code == 200
+    sold_out = {"target_id": "GTC:quart", "status": "sold_out", "by": "Amy"}
+    assert client.post("/menu/86", json=sold_out).status_code == 200
     assert feed.topics == ["menu"]
     token = client.post("/admin/session", json={"device": "t1", "pin": "9999"}).json()["token"]
     auth = {"authorization": f"Bearer {token}"}
@@ -342,7 +343,9 @@ def test_a_screen_hears_of_an_order_the_moment_another_screen_sends_it():
             # a quiet hub still writes: that is how the screen knows it is alive
             assert next(stream) == ("beat", {})
 
-            client.post("/menu/86", json={"target_id": "GTC:quart", "status": "sold_out"})
+            amy = client.post("/signin", json={"device": "mac2", "pin": "1111"}).json()["token"]
+            sold_out = {"target_id": "GTC:quart", "status": "sold_out"}
+            assert client.post("/menu/86", json=sold_out, headers={"authorization": f"Bearer {amy}"}).status_code == 200
             assert news(stream) == ("changed", {"orders": [], "topics": ["menu"]})
         # the screen went away: the hub forgets it
         assert waited(lambda: client.get("/health").json()["screens"] == 0)
@@ -366,6 +369,103 @@ def test_two_screens_and_the_reads_they_make_afterwards():
             assert again.status_code == 304
             assert client.get("/health").json()["screens"] == 2
         assert waited(lambda: client.get("/health").json()["screens"] == 0)
+
+
+def test_a_burst_of_screens_asking_at_once_opens_no_more_streams_than_the_hub_holds():
+    """Whether there is a place is settled in the same breath as the place is taken: eight screens that all
+    asked before any of them had its stream get two streams between them, and the rest are told the hub is
+    busy (they ask as they did before the feed)."""
+    feed, asking = ChangeFeed(heartbeat=30, every=30, most=2), 8
+    app = create_app(OpStore(physical=lambda: T0 + 100), feed=feed)
+    together = threading.Barrier(asking, timeout=10)
+    heard = app.state.devices.heard
+
+    def all_at_once(device: str) -> None:  # every call is past the door by now, and none has its stream yet
+        heard(device)
+        together.wait()
+
+    app.state.devices.heard = all_at_once
+    answers: list[int] = []
+    counted, done = threading.Event(), threading.Event()
+
+    def ask(n: int) -> None:
+        with httpx.Client(base_url=hub.url, timeout=10) as client:
+            with client.stream("GET", "/live", params={"device": f"t{n}"}) as answer:
+                answers.append(answer.status_code)
+                if len(answers) == asking:
+                    counted.set()
+                done.wait(10)  # a stream that was opened is held open until all of them were counted
+
+    with Hub(app) as hub:
+        screens = [threading.Thread(target=ask, args=(n,), daemon=True) for n in range(asking)]
+        for screen in screens:
+            screen.start()
+        try:
+            assert counted.wait(15), f"only {len(answers)} of {asking} were answered"
+            assert sorted(answers) == [200, 200, 503, 503, 503, 503, 503, 503]
+            assert feed.screens == 2
+        finally:
+            done.set()
+            for screen in screens:
+                screen.join(10)
+        assert waited(lambda: feed.screens == 0), "and a place is given back when its screen goes"
+
+
+def test_a_place_is_counted_and_taken_at_once_and_what_changes_before_its_first_line_is_still_told():
+    async def scenario() -> None:
+        feed = ChangeFeed(heartbeat=0.2, every=30, most=2)
+        places = [feed.admit() for _ in range(5)]
+        assert [place is not None for place in places] == [True, True, False, False, False]
+        assert feed.screens == 2 and feed.full is True
+        feed.changed("menu")  # neither has its stream yet
+        stream = feed.stream({"cursor": 0}, places[0])
+        assert (await stream.__anext__()).startswith(b"event: hello")
+        told = await stream.__anext__()
+        assert told.startswith(b"event: changed") and b'"topics":["menu"]' in told
+        feed.leave(places[1])  # one that never got to its stream
+        feed.leave(places[1])
+        assert feed.screens == 1 and feed.admit() is not None
+        await stream.aclose()
+        assert feed.screens == 1
+
+    asyncio.run(scenario())
+
+
+def test_a_screen_that_is_gone_before_its_first_line_leaves_no_place_taken():
+    """A place is given back however the stream ends: also when it never got to its first line."""
+    feed = ChangeFeed(heartbeat=30, every=30, most=1)
+    app = create_app(OpStore(physical=lambda: T0 + 100), feed=feed)
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.4"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": "/live",
+        "raw_path": b"/live",
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"host", b"hub")],
+        "client": ("10.0.0.7", 50000),
+        "server": ("hub", 80),
+    }
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def gone(message: dict[str, Any]) -> None:
+        raise OSError("the screen hung up")
+
+    async def scenario() -> None:
+        for _ in range(3):
+            try:
+                await app(scope, receive, gone)
+            except Exception:  # noqa: BLE001, S110 - what the server makes of a screen that hung up
+                pass
+            assert feed.screens == 0
+
+    asyncio.run(scenario())
+    assert feed.full is False
 
 
 def test_closing_the_feed_ends_every_stream():

@@ -111,12 +111,14 @@ jobs:
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8000/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:8000/health
           # The staff from the hub's terminal, as `hubctl staff` runs it (pos/identity/staffctl.py). This hub's
-          # file names nobody, so the demo staff sign in. A PIN set in the terminal is the manager's from then on
-          # (looked at again at the end of this step: the API finds it within the minute, with no restart).
+          # file names nobody and does not say it is a demo, so its staff are the demo staff and the PINs in the
+          # guide sign nobody in (docs/staff.md, "The demo PINs"). A PIN set in the terminal is the manager's
+          # from then on (looked at again at the end of this step: the API finds it within the minute, with no
+          # restart).
           signin() { curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data "{\"device\": \"$2\", \"pin\": \"$1\"}" http://127.0.0.1:8000/signin; }
           compose exec -T api python -m pos.identity.staffctl list > staff.txt; cat staff.txt
-          grep 'DEMO staff' staff.txt
-          test "$(signin 9999 ci)" = 200
+          grep 'sign nobody in' staff.txt
+          test "$(signin 9999 ci)" = 401
           printf '4827\n' | compose exec -T api python -m pos.identity.staffctl pin s3
           # The door runs beside the API and was told the key by it (pos/online/wayin.py), in a folder the door
           # may only read: it opens for that key and for nothing else, and an empty push puts nothing on the POS.
@@ -136,8 +138,10 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/online/status | jq -e '.push.tunnel.there' > /dev/null && break; sleep 1; done
           curl -fsS http://127.0.0.1:8000/online/status | jq -e '.push.configured and .push.tunnel.there and .push.tunnel.state == "off"'
           # The PIN set in the terminal signs the manager in, and the one from the guide no more. Each try is from
-          # another screen, since five misses lock one screen's pad for a minute.
-          for i in $(seq 1 80); do [ "$(signin 4827 "ci-$i")" = 200 ] && break; sleep 1; done
+          # another screen, since five misses lock one screen's pad for a minute, and they are five seconds
+          # apart: twenty misses from one address within ten minutes lock every pad there (docs/staff.md,
+          # "Wrong PINs"), and all of these come from the one address Docker hands the API.
+          for i in $(seq 1 16); do [ "$(signin 4827 "ci-$i")" = 200 ] && break; sleep 5; done
           test "$(signin 4827 ci-new)" = 200
           test "$(signin 9999 ci-old)" = 401
           compose exec -T api python -m pos.identity.staffctl list > staff.txt; cat staff.txt

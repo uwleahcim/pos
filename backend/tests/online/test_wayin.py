@@ -5,20 +5,23 @@ anywhere."""
 
 from __future__ import annotations
 
+import asyncio
 import base64
+import datetime
 import json
 import logging
+import ssl
 import stat
 
 import httpx
 import pytest
 from starlette.testclient import TestClient
 
-from pos.api.keys import knocked_at_door, knocked_outside
+from pos.api.keys import hear_door, knocked_at_door, knocked_outside
 from pos.keys import ONLINE_PUSH, ONLINE_TUNNEL, HubKeys, tunnel_of, tunnel_token
-from pos.online.door import KEY_FILE, PATH, Door
+from pos.online.door import KEY_FILE, KNOCK_FILE, PATH, Door
 from pos.online.tunnel import STATUS_FILE, TOKEN_FILE, digest_of, mark_of
-from pos.online.wayin import WayIn, clean_address, wayin_from_env
+from pos.online.wayin import WayIn, clean_address, on_the_internet, wayin_from_env
 
 from .hub import MINUTE, NOW, PUSH_KEY, Hub
 from .orders import order, row
@@ -28,6 +31,8 @@ OTHER_KEY = "another-key-for-pushes-typed-later-2"
 """Nobody's keys."""
 TUNNEL = "6ff42ae2-765d-4adf-8112-31c55c1551ef"
 ADDRESS = "orders.example.com"
+PUBLIC = "93.184.215.14"
+"""An address on the internet, as a name in these tests leads to one. Nothing is sent to it."""
 
 
 def token_of(tunnel: str = TUNNEL, secret: bytes = b"made up for a test, nobody's secret") -> str:
@@ -152,13 +157,22 @@ def test_a_machine_without_the_folders_hands_nothing_and_one_that_cannot_write_s
 
 
 class Street:
-    """The door as the tests reach it, with a hub behind it and the folder the API leaves its word in."""
+    """The door as the tests reach it, with a hub behind it and the folder the API leaves its word in. With
+    `wayin`, the hub's way in reaches this door when it asks what was turned away."""
 
-    def __init__(self, hub: Hub, folder, *, key: str | None = None) -> None:
+    def __init__(self, hub: Hub, folder, *, key: str | None = None, wayin: WayIn | None = None) -> None:
         self.hub = hub
         inside = httpx.AsyncClient(transport=httpx.ASGITransport(app=hub.client.app))
-        self.door = Door(to="http://api:8000", key=key, told=folder / KEY_FILE, client=inside)
+        self.door = Door(
+            to="http://api:8000", key=key, told=folder / KEY_FILE, knocks=folder / KNOCK_FILE, client=inside
+        )
         self.client = TestClient(self.door)
+        if wayin is not None:
+            wayin._client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.door))
+
+    def heard(self) -> None:
+        """The hub's minute came round: it asks the door what it turned away."""
+        asyncio.run(hear_door(self.hub.client.app))
 
     def push(self, *orders: dict, key: str | None) -> httpx.Response:
         body = json.dumps({"count": len(orders), "orders": list(orders)})
@@ -168,8 +182,11 @@ class Street:
 
 def test_a_key_typed_in_the_app_opens_the_door_at_once_and_one_removed_shuts_it_with_no_restart(tmp_path):
     door, tunnel = folders(tmp_path)
-    hub = Hub(keys=HubKeys(), wayin=WayIn(door, tunnel))
-    street = Street(hub, door)
+    clock = [NOW]
+    wayin = WayIn(door, tunnel, now=lambda: clock[0])
+    hub = Hub(keys=HubKeys(), wayin=wayin)
+    street = Street(hub, door, wayin=wayin)
+    street.door._now = lambda: hub.clock
     assert street.push(lunch(), key=TYPED_KEY).status_code == 404, "shut: the hub has no key for pushes"
     auth = hub.manager()
     typed = hub.client.put("/hub/keys/online_push", json={"key": TYPED_KEY}, headers=auth)
@@ -188,7 +205,8 @@ def test_a_key_typed_in_the_app_opens_the_door_at_once_and_one_removed_shuts_it_
     assert hub.client.put("/hub/keys/online_push", json={"key": OTHER_KEY}, headers=auth).status_code == 200
     assert street.push(lunch(302), key=TYPED_KEY).status_code == 401
     assert street.push(lunch(302), key=OTHER_KEY).status_code == 200
-    assert hub.status()["push"]["refused"]["reason"] == "it carried the wrong key"
+    street.heard()  # the door turned the old key away by itself, and says so when the hub asks
+    assert hub.status()["push"]["refused"] == {"at_ms": NOW + MINUTE, "reason": "it carried the wrong key", "count": 3}
     # removed: shut again, for the right key too
     assert hub.client.delete("/hub/keys/online_push", headers=auth).status_code == 200
     assert street.push(lunch(303), key=OTHER_KEY).status_code == 404
@@ -232,7 +250,7 @@ def test_the_door_reads_the_body_of_a_push_only_when_it_carries_the_key_it_was_t
     body = json.dumps({"count": 1, "orders": [lunch()]})
     assert client.post(PATH, content=body, headers={"Authorization": "a stranger"}).status_code == 401
     assert client.post(PATH, content=body, headers={"Authorization": f" {PUSH_KEY} "}).status_code == 200
-    assert [len(call.content) for call in calls] == [0, len(body)]
+    assert [len(call.content) for call in calls] == [len(body)], "the stranger's never went inside"
 
 
 # --- how the tunnel stands -----------------------------------------------------------------------------------------
@@ -286,6 +304,22 @@ def test_the_api_reads_how_the_tunnel_stands_and_takes_nothing_of_it_but_what_it
 # --- on the wire ---------------------------------------------------------------------------------------------------
 
 
+class _Body(httpx.AsyncByteStream):
+    def __init__(self, body: bytes) -> None:
+        self._body = body
+
+    async def __aiter__(self):
+        yield self._body
+
+
+def served(answer: httpx.Response) -> httpx.Response:
+    """An answer written down in a test, as a server sends it: one of its own for each call, still to be
+    read. (One made with `json=` or `text=` is read already, and can be read that way once.)"""
+    if not answer.is_stream_consumed:
+        return answer
+    return httpx.Response(answer.status_code, headers=answer.headers, stream=_Body(answer.content))
+
+
 class World(httpx.AsyncBaseTransport):
     """Everything the hub can reach when it knocks: its own door, and the internet. `leads` says what each
     name on the internet leads to: the hub's door (`door`), or an answer of somebody else's."""
@@ -293,19 +327,25 @@ class World(httpx.AsyncBaseTransport):
     def __init__(self, door: Door | None, leads: dict[str, object] | None = None) -> None:
         self._door = httpx.ASGITransport(app=door) if door is not None else None
         self.leads = leads or {}
+        self.dead: set[str] = set()  # addresses at which nothing listens
         self.calls: list[httpx.Request] = []
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host in self.dead:
+            raise httpx.ConnectError("nothing listens there")
         self.calls.append(request)
         host, to = request.url.host, None
         if (request.url.scheme, host, request.url.port) == ("http", "door", 8090):
             to = "door"
         elif request.url.scheme == "https" and request.url.port is None:
-            to = self.leads.get(host)
+            # the hub calls the address a name led to, and says the name (`WayIn._outside`)
+            to = self.leads.get(request.headers.get("host", ""))
         if to == "door" and self._door is not None:
             return await self._door.handle_async_request(request)
+        if callable(to):  # an answer made anew for each call
+            to = to()
         if isinstance(to, httpx.Response):
-            return to
+            return served(to)
         if isinstance(to, Exception):
             raise to
         raise httpx.ConnectError("nothing answers there")
@@ -317,13 +357,30 @@ class Wired:
     def __init__(self, tmp_path, *, door: bool = True, leads: dict[str, object] | None = None, **hub) -> None:
         self.door_dir, self.tunnel_dir = folders(tmp_path)
         self.world = World(None)
-        self.wayin = WayIn(self.door_dir, self.tunnel_dir, client=httpx.AsyncClient(transport=self.world))
+        self.dns: dict[str, list[str]] = {}  # where a name leads; any other leads to `PUBLIC`
+
+        async def resolve(name: str) -> list[str]:
+            return self.dns.get(name, [PUBLIC])
+
+        self.wayin = WayIn(
+            self.door_dir, self.tunnel_dir, client=httpx.AsyncClient(transport=self.world), resolve=resolve
+        )
         self.hub = Hub(keys=HubKeys(), wayin=self.wayin, **hub)
         if door:
             inside = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.hub.client.app))
-            self.world._door = httpx.ASGITransport(
-                app=Door(to="http://api:8000", told=self.door_dir / KEY_FILE, client=inside)
+            self.inside: list[httpx.Request] = []  # what the door handed on to the API
+
+            async def seen(request: httpx.Request) -> None:
+                self.inside.append(request)
+
+            inside.event_hooks["request"].append(seen)
+            self.door = Door(
+                to="http://api:8000",
+                told=self.door_dir / KEY_FILE,
+                knocks=self.door_dir / KNOCK_FILE,
+                client=inside,
             )
+            self.world._door = httpx.ASGITransport(app=self.door)
         self.world.leads = leads if leads is not None else {ADDRESS: "door"}
         self.auth = self.hub.manager()
 
@@ -418,7 +475,10 @@ def test_the_hub_knocks_at_its_door_and_from_outside_and_no_key_goes_anywhere_an
         },
     }
     sent = [(str(call.url), call.headers["authorization"]) for call in wired.world.calls]
-    assert [url for url, _ in sent] == ["http://door:8090/online/push"] * 2 + [f"https://{ADDRESS}/online/push"]
+    # from outside the hub calls the address the name led to when it looked, under the name
+    assert [url for url, _ in sent] == ["http://door:8090/online/push"] * 2 + [f"https://{PUBLIC}/online/push"]
+    outside = wired.world.calls[-1]
+    assert (outside.headers["host"], outside.extensions["sni_hostname"]) == (ADDRESS, ADDRESS)
     words = [word for _, word in sent]
     assert len(set(words)) == 3 and all(word.startswith("try-") and TYPED_KEY not in word for word in words)
     assert all(TYPED_KEY.encode() not in call.content for call in wired.world.calls)
@@ -426,10 +486,41 @@ def test_the_hub_knocks_at_its_door_and_from_outside_and_no_key_goes_anywhere_an
     status = wired.hub.status()
     assert status["push"]["refused"] is None and status["push"]["pushed_ms"] is None, "a try counts as no push"
     assert status["trouble"] == [] and wired.hub.inbox.since(0) == []
-    # the word of a try is good once, and is no key: somebody who saw one gets nowhere with it
+    # each try went through the door once, with nothing in it
+    assert [(call.headers["authorization"], call.content) for call in wired.inside] == [(word, b"") for word in words]
+    left = (wired.door_dir / KNOCK_FILE).read_text()
+    assert all(word not in left for word in words), "the door is left the SHA-256 of a try, not its word"
+    # the word of a try is good once, and is no key: somebody who saw one gets nowhere with it, at the door
+    # (which hands it on no second time) or behind it
+    street = TestClient(wired.door)
+    replayed = street.post(PATH, content="{}", headers={"Authorization": words[-1]})
+    assert (replayed.status_code, replayed.json()) == (401, {"error": "refused"}) and len(wired.inside) == 3
+    made_up = street.post(PATH, content="{}", headers={"Authorization": "try-" + "A" * 43})
+    assert made_up.status_code == 401 and len(wired.inside) == 3, "a word that only looks like a try"
     again = wired.hub.push(lunch(), key=words[-1])
     assert again.status_code == 401 and wired.hub.status()["push"]["refused"]["count"] == 1
     assert wired.hub.push(lunch(), key=TYPED_KEY).status_code == 200
+
+
+def test_a_try_is_handed_on_for_half_a_minute_and_no_longer(tmp_path):
+    wired = Wired(tmp_path)
+    wired.put("/hub/keys/online_push", {"key": TYPED_KEY})
+    clock = [NOW]
+    wired.wayin._now = wired.door._now = lambda: clock[0]
+    word = wired.hub.online.expect()
+    wired.wayin._tell_words(word)
+    clock[0] += 30_001
+    street = TestClient(wired.door)
+    late = street.post(PATH, content="{}", headers={"Authorization": word})
+    assert late.status_code == 401 and wired.inside == [], "too late: the door turned it away by itself"
+    # and what the door is told of holds no more than the tries still good
+    for _ in range(20):
+        wired.wayin._tell_words(wired.hub.online.expect())
+    told = json.loads((wired.door_dir / KNOCK_FILE).read_text())
+    assert len(told["knocks"]) == 8 and all(one["until_ms"] == clock[0] + 30_000 for one in told["knocks"])
+    clock[0] += 30_001
+    wired.wayin._tell_words()
+    assert json.loads((wired.door_dir / KNOCK_FILE).read_text())["knocks"] == []
 
 
 def test_what_a_try_says_when_the_door_or_the_way_in_from_outside_does_not_lead_to_this_hub(tmp_path):
@@ -469,7 +560,64 @@ def test_what_a_try_says_when_the_door_or_the_way_in_from_outside_does_not_lead_
     assert outside("slow.example.com") == (False, "late", None)
     assert outside("nobody.example.com") == (False, "no_answer", None)
     assert not any(call.url.host == "evil.example.org" for call in wired.world.calls), "a redirect is not followed"
+    assert not any(call.headers["host"] == "evil.example.org" for call in wired.world.calls)
     assert wired.hub.status()["push"]["refused"] is None
+    # a name nobody knows, and one whose first address does not answer while its second does
+    wired.dns["gone.example.com"] = []
+    assert outside("gone.example.com") == (False, "no_answer", None)
+    wired.world.leads["two.example.com"] = "door"
+    wired.world.dead = {"198.41.0.4"}
+    wired.dns["two.example.com"] = ["198.41.0.4", PUBLIC]
+    assert outside("two.example.com") == (True, None, 401)
+
+
+@pytest.mark.parametrize(
+    "leads",
+    [
+        ["127.0.0.1"],
+        ["127.8.8.8"],
+        ["10.27.1.20"],
+        ["172.19.1.179"],
+        ["192.168.1.1"],
+        ["169.254.169.254"],
+        ["100.64.0.9"],
+        ["0.0.0.0"],
+        ["224.0.0.251"],
+        ["::1"],
+        ["fe80::1%eth0"],
+        ["fd12:3456::1"],
+        ["::ffff:192.168.1.1"],
+        ["64:ff9b::a00:5"],
+        ["2002:a00:5::1"],
+        [PUBLIC, "172.17.0.1"],
+        ["door"],
+    ],
+)
+def test_the_hub_does_not_knock_at_a_name_that_leads_inside_a_building(tmp_path, leads):
+    """`orders.example.com` is a name on the internet, and whoever keeps the name says where it leads: to
+    the hub itself, a printer, the router, a cloud's pages about itself. The hub looks first and knocks at
+    nothing that is not on the internet; the manager is told so."""
+    wired = Wired(tmp_path)
+    wired.put("/hub/keys/online_push", {"key": TYPED_KEY})
+    wired.put("/hub/online/push/address", {"address": ADDRESS})
+    wired.dns[ADDRESS] = leads
+    tried = wired.tried()
+    assert tried["door"]["ok"] is True
+    assert tried["outside"] == {
+        "address": ADDRESS,
+        "ok": False,
+        "reason": "inside",
+        "code": None,
+        "url": f"https://{ADDRESS}/online/push",
+    }
+    assert [call.url.host for call in wired.world.calls] == ["door"], "nothing was called but its own door"
+
+
+def test_which_addresses_are_on_the_internet():
+    for outside in ("93.184.215.14", "8.8.8.8", "1.1.1.1", "2606:4700:4700::1111", "2001:4860:4860::8888"):
+        assert on_the_internet(outside), outside
+    for inside in ("", "example.com", "10.0.0.1", "192.0.2.1", "198.18.0.1", "255.255.255.255", "ff02::1", "::"):
+        assert not on_the_internet(inside), inside
 
 
 def test_a_try_says_when_the_door_is_not_running_or_is_shut_and_then_knocks_nowhere_else(tmp_path):
@@ -513,3 +661,151 @@ def test_a_hub_set_up_in_its_terminal_goes_on_as_it_did_and_the_app_can_take_ove
     keys.store.drop(ONLINE_TUNNEL)
     hand_way_in(hub.client.app)  # what the hub does within the minute (`watch_keys`)
     assert (tunnel / TOKEN_FILE).read_text() == TOKEN and street.push(lunch(302), key=PUSH_KEY).status_code == 200
+
+
+# --- what the hub's own calls to a name on the internet are made of ------------------------------------------------
+
+
+def certificate(folder, names: list[str]) -> tuple[str, str]:
+    """A certificate for `names` that signs itself, and its key, as files: (certificate, key)."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    who = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, names[0])])
+    today = datetime.datetime.now(datetime.UTC)
+    made = (
+        x509.CertificateBuilder()
+        .subject_name(who)
+        .issuer_name(who)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(today - datetime.timedelta(days=1))
+        .not_valid_after(today + datetime.timedelta(days=1))
+        .add_extension(x509.SubjectAlternativeName([x509.DNSName(name) for name in names]), critical=False)
+        .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .sign(key, hashes.SHA256())
+    )
+    cert_at, key_at = folder / "cert.pem", folder / "key.pem"
+    cert_at.write_bytes(made.public_bytes(serialization.Encoding.PEM))
+    key_at.write_bytes(
+        key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    )
+    return str(cert_at), str(key_at)
+
+
+class ToHere(httpx.AsyncBaseTransport):
+    """What the hub calls on the internet goes to a server on this machine instead, through httpx's own
+    connections and as it was sent: the name it says, and the name it wants the connection made for."""
+
+    def __init__(self, port: int, trusted: ssl.SSLContext) -> None:
+        self._real, self._port = httpx.AsyncHTTPTransport(verify=trusted), port
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        request.url = request.url.copy_with(host="127.0.0.1", port=self._port)
+        return await self._real.handle_async_request(request)
+
+    async def aclose(self) -> None:
+        await self._real.aclose()
+
+
+def test_two_names_at_one_address_are_each_called_on_a_connection_made_for_that_name(tmp_path):
+    """Two names behind one address (every Cloudflare Tunnel's are): a connection made and checked for the
+    one is not used for a call to the other, which would be answered by whoever holds the first name's
+    certificate (and by Cloudflare with 421)."""
+    names = ["one.example.com", "two.example.com"]
+    cert_at, key_at = certificate(tmp_path, names)
+    made_for: dict[int, str] = {}  # the name each connection was made for, as the server was told (SNI)
+    calls: list[tuple[int, str, str]] = []  # (connection, the name it was made for, the name the call says)
+
+    async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        name = made_for.get(id(writer.get_extra_info("ssl_object")), "")
+        try:
+            while True:
+                head = (await reader.readuntil(b"\r\n\r\n")).decode("latin-1").split("\r\n")
+                said = {
+                    k.strip().lower(): v.strip() for k, v in (line.split(":", 1) for line in head[1:] if ":" in line)
+                }
+                await reader.readexactly(int(said.get("content-length", "0")))
+                calls.append((id(writer), name, said.get("host", "")))
+                body = b'{"error": "refused"}'
+                writer.write(b"HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\n")
+                writer.write(b"Content-Length: %d\r\n\r\n%s" % (len(body), body))
+                await writer.drain()
+                if said.get("connection", "").lower() == "close":
+                    break
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass
+        finally:
+            writer.close()
+
+    async def scenario() -> list[dict]:
+        serving = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        serving.load_cert_chain(cert_at, key_at)
+        serving.sni_callback = lambda made, name, _: made_for.__setitem__(id(made), name or "")
+        server = await asyncio.start_server(answer, "127.0.0.1", 0, ssl=serving)
+        port = server.sockets[0].getsockname()[1]
+
+        async def resolve(name: str) -> list[str]:
+            return [PUBLIC]  # both names lead to the one address
+
+        client = httpx.AsyncClient(transport=ToHere(port, ssl.create_default_context(cafile=cert_at)), timeout=5)
+        wayin = WayIn(client=client, resolve=resolve)
+        try:
+            return [await wayin.knock(f"try-{n}", name) for n, name in enumerate(names)]
+        finally:
+            await wayin.close()
+            server.close()
+            await server.wait_closed()
+
+    tried = asyncio.run(scenario())
+    assert [(one["code"], one["refused"]) for one in tried] == [(401, True), (401, True)]
+    assert [(made, said) for _, made, said in calls] == [(name, name) for name in names]
+    assert len({connection for connection, _, _ in calls}) == 2
+
+
+class Unending(httpx.AsyncByteStream):
+    """An answer that goes on and on, and how much of it was taken."""
+
+    def __init__(self, most: int = 50_000_000) -> None:
+        self.taken, self.most, self.closed = 0, most, False
+
+    async def __aiter__(self):
+        while self.taken < self.most:
+            self.taken += 65_536
+            yield b"x" * 65_536
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+def test_only_the_start_of_what_answers_at_a_name_is_read(tmp_path):
+    """Whatever answers at a name a manager typed may answer with anything: the hub takes the number and a
+    few thousand bytes, enough for its own door's answer, and hangs up."""
+    endless = Unending()
+    refused = httpx.Response(401, json={"error": "refused"})
+    world = World(None, {"big.example.com": lambda: httpx.Response(200, stream=endless), ADDRESS: refused})
+
+    async def resolve(name: str) -> list[str]:
+        return [PUBLIC]
+
+    async def scenario() -> tuple[dict, dict, dict]:
+        wayin = WayIn(client=httpx.AsyncClient(transport=world), resolve=resolve)
+        try:
+            return (
+                await wayin.knock("try-1", "big.example.com"),
+                await wayin.knock_twilio_outside("try-2", "big.example.com"),
+                await wayin.knock("try-3", ADDRESS),
+            )
+        finally:
+            await wayin.close()
+
+    big, text, mine = asyncio.run(scenario())
+    assert (big["code"], big["refused"], big["late"]) == (200, False, False)
+    assert endless.taken <= 2 * 65_536 and endless.closed, f"{endless.taken:,} bytes were taken"
+    assert text["code"] == 200
+    assert (mine["code"], mine["refused"]) == (401, True), "the door's own answer is read whole"
+    # and the hub asks for nothing packed: what unpacks is not counted by what comes
+    assert {call.headers["accept-encoding"] for call in world.calls} == {"identity"}

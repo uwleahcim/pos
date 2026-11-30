@@ -33,6 +33,7 @@ import os
 import secrets
 import threading
 import time
+import warnings
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -41,6 +42,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 import numpy as np
 from PIL import Image, ImageOps
 
+from ..keys import Vault, vault_from_env
 from .staff import SignIn, Staff
 
 if TYPE_CHECKING:
@@ -67,11 +69,18 @@ SAMPLES_WANTED = 5
 SAMPLES_MAX = 8
 NEW_VIEW = 0.92
 """A view this similar to one already kept for the person is the same view: turn the head a little."""
+SCREENS_KEPT = 500
+"""For how many screens, by the name each says, face sign-in keeps what it saw last (a face seen once, the
+face it follows). A location has some twenty; a name is whatever a caller sends."""
 MIN_FACE = 72
 """Smallest face (box width in the frame) worth recognising: closer to the camera below it."""
 DET_SCORE = 0.60
 MIN_SHARPNESS = 40.0
 """Variance of the Laplacian of the aligned crop below which an enrollment view is refused as blurry."""
+FRAME_PIXELS = 6_000_000
+"""The most pixels a frame may say it has (3000 by 2000; a screen sends 480 px frames). A few thousand bytes
+of JPEG can say they are tens of millions of pixels, and unfolding them is what costs: a frame is measured
+by its first bytes (`measured`) before any of it is unfolded."""
 MAX_SIDE = 640
 """Frames are shrunk to this many pixels on the long side before anything is done with them."""
 DEFAULT_DETECTOR = "det_500m.onnx"
@@ -117,8 +126,39 @@ class Engine(Protocol):
     def sharpness(self, rgb: np.ndarray, face: Face) -> float: ...
 
 
+Image.MAX_IMAGE_PIXELS = 4 * FRAME_PIXELS
+"""Pillow's own net, for every picture this program opens: one that says it is more than twice this is not
+opened at all (Pillow's own most is ninety million pixels, a quarter of a gigabyte once unfolded)."""
+warnings.filterwarnings("ignore", category=Image.DecompressionBombWarning)
+# Between this and twice this Pillow only warns. `measured` turns those away itself, so the warning says
+# nothing new; it is silenced here once, for every thread, and not around each open.
+
+
+class TooManyPixels(ValueError):
+    """A picture that says it has more pixels than a frame may: it is not unfolded."""
+
+
+def measured(jpeg: bytes) -> tuple[int, int]:
+    """The picture's width and height as its first bytes say them; nothing of it is unfolded for that.
+    Raises `TooManyPixels` for more than `FRAME_PIXELS`, and ValueError for what is no picture at all."""
+    try:
+        with Image.open(io.BytesIO(jpeg)) as image:
+            width, height = image.size
+    except (Image.DecompressionBombError, Image.DecompressionBombWarning) as err:
+        # more than twice Pillow's most is not even opened; the warning for less comes as an error only
+        # where the program was started with warnings as errors
+        raise TooManyPixels("the picture has too many pixels") from err
+    except (OSError, SyntaxError, ValueError) as err:
+        raise ValueError("not a picture") from err
+    if width * height > FRAME_PIXELS:
+        raise TooManyPixels(f"the picture has too many pixels ({width} by {height})")
+    return width, height
+
+
 def load_rgb(jpeg: bytes, *, max_side: int = MAX_SIDE) -> np.ndarray:
-    """A frame as the engine wants it: upright (EXIF honoured), RGB, at most `max_side` px on the long side."""
+    """A frame as the engine wants it: upright (EXIF honoured), RGB, at most `max_side` px on the long side.
+    Raises ValueError for a picture of too many pixels (`TooManyPixels`) and for what is no picture."""
+    measured(jpeg)
     image = Image.open(io.BytesIO(jpeg))
     image = ImageOps.exif_transpose(image) or image
     image = image.convert("RGB")
@@ -364,6 +404,30 @@ class FaceStore:
         return [t for t in self._templates.values() if t.staff_id == staff_id]
 
 
+SEALED = b"sealed:v1:"
+"""How a sealed template begins in the database. One written before templates were sealed is the floats
+themselves, which never begin so (as numbers these bytes are far outside what a template holds)."""
+
+
+def sealed_vector(vault: Vault, vector: np.ndarray) -> bytes:
+    """A template as the database keeps it: sealed with the hub's secret for faces (docs/security.md,
+    "Keys"), so the database, and a backup of it, hold nobody's face."""
+    return SEALED + vault.seal_bytes(np.asarray(vector, dtype=np.float32).tobytes())
+
+
+def vector_of(vault: Vault | None, kept: bytes) -> np.ndarray | None:
+    """The template the database kept. None for one this hub cannot open: sealed by a hub with another
+    secret, or damaged. One from before the seal is read as it was written."""
+    kept = bytes(kept)
+    if kept.startswith(SEALED):
+        floats = vault.open_bytes(kept[len(SEALED) :]) if vault is not None else None
+    else:
+        floats = kept
+    if not floats or len(floats) % 4:
+        return None
+    return np.frombuffer(floats, dtype=np.float32).copy()
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS staff_face (
     sample_id  TEXT PRIMARY KEY,
@@ -378,15 +442,31 @@ CREATE INDEX IF NOT EXISTS staff_face_staff ON staff_face (staff_id);
 
 
 class PgFaceStore(FaceStore):
-    """The templates in PostgreSQL, read in bulk and kept for a few seconds between frames."""
+    """The templates in PostgreSQL, read in bulk and kept for a few seconds between frames.
+
+    Each is sealed with `vault` before it is written (`sealed_vector`), and the ones written before there
+    was a seal are sealed where they lie when the hub starts. A hub with nowhere to keep a secret (no
+    `vault`, or one that does not outlast the process: a laptop) writes them as they were, since a seal
+    nothing opens after the next start would cost every enrollment."""
 
     CACHE_SECONDS = 5.0
 
-    def __init__(self, dsn: str, *, pool_size: int = 2, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self,
+        dsn: str,
+        *,
+        vault: Vault | None = None,
+        pool_size: int = 2,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         from psycopg.rows import tuple_row
         from psycopg_pool import ConnectionPool
 
         super().__init__()
+        self._vault = vault
+        self._seals = vault is not None and vault.kept
+        self.unreadable = 0
+        """How many templates in the database this hub cannot open (another hub's secret sealed them)."""
         self._pool = ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True, kwargs={"row_factory": tuple_row})
         self._clock = clock
         self._read_at: float | None = None
@@ -394,6 +474,27 @@ class PgFaceStore(FaceStore):
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
             if row is not None and not row[0]:
                 conn.execute(SCHEMA)
+                if self._seals:
+                    self._seal_old(conn)
+        if not self._seals:
+            log.warning("face sign-in: this hub has nowhere to keep a secret, so face templates are stored unsealed")
+
+    def _seal_old(self, conn: Any) -> None:
+        """Seals the templates an earlier version wrote as they were. Each only if it is still as it was read:
+        another worker starting in the same moment seals it once."""
+        assert self._vault is not None
+        old = [
+            (sample_id, bytes(kept))
+            for sample_id, kept in conn.execute("SELECT sample_id, vector FROM staff_face").fetchall()
+            if not bytes(kept).startswith(SEALED)
+        ]
+        for sample_id, floats in old:
+            sealed = SEALED + self._vault.seal_bytes(floats)
+            conn.execute(
+                "UPDATE staff_face SET vector = %s WHERE sample_id = %s AND vector = %s", (sealed, sample_id, floats)
+            )
+        if old:
+            log.warning("face sign-in: sealed %d face templates that were stored as they were", len(old))
 
     def close(self) -> None:
         self._pool.close()
@@ -406,11 +507,23 @@ class PgFaceStore(FaceStore):
             rows = conn.execute(
                 "SELECT sample_id, staff_id, model, vector, device, EXTRACT(EPOCH FROM created_at) FROM staff_face"
             ).fetchall()
-        self._templates = {
-            r[0]: Template(r[0], r[1], r[2], np.frombuffer(bytes(r[3]), dtype=np.float32).copy(), r[4], float(r[5]))
-            for r in rows
-        }
+        found: dict[str, Template] = {}
+        for sample_id, staff_id, model, kept, device, created_at in rows:
+            vector = vector_of(self._vault, kept)
+            if vector is not None:
+                found[sample_id] = Template(sample_id, staff_id, model, vector, device, float(created_at))
+        unreadable = len(rows) - len(found)
+        if unreadable and unreadable != self.unreadable:
+            # sealed by a hub with another secret (infra/hub/FAILOVER.md: both hubs of a location share one)
+            log.warning("face sign-in: %d face templates do not open with this hub's secret", unreadable)
+        self.unreadable = unreadable
+        self._templates = found
         self._read_at = now
+
+    def _kept(self, vector: np.ndarray) -> bytes:
+        if self._seals and self._vault is not None:
+            return sealed_vector(self._vault, vector)
+        return np.asarray(vector, dtype=np.float32).tobytes()
 
     def add(self, template: Template) -> None:
         from psycopg import errors
@@ -426,7 +539,7 @@ class PgFaceStore(FaceStore):
                         template.sample_id,
                         template.staff_id,
                         template.model,
-                        template.vector.astype(np.float32).tobytes(),
+                        self._kept(template.vector),
                         template.device,
                         template.created_at or time.time(),
                     ),
@@ -461,7 +574,7 @@ class PgFaceStore(FaceStore):
 def default_face_store() -> FaceStore:
     """PostgreSQL when DATABASE_URL is set (every hub and the cloud), memory otherwise."""
     dsn = os.environ.get("DATABASE_URL")
-    return PgFaceStore(dsn) if dsn else FaceStore()
+    return PgFaceStore(dsn, vault=vault_from_env(purpose="faces")) if dsn else FaceStore()
 
 
 # Matching ----------------------------------------------------------------------------------------------------
@@ -575,6 +688,38 @@ class _Track:
     verified_at: float  # when the face in the box was last recognised as theirs
 
 
+class _PerScreen[Kept]:
+    """What face sign-in keeps for each screen, under the name the screen says: with an end, and with a lock
+    of its own. Frames arrive on many threads at once, and a name is whatever a caller sends: past `most`
+    names the one written longest ago is forgotten, which costs that screen one more look (its next frame
+    is a first frame again). Each read and each write is whole; two frames from one screen that cross are
+    two frames in the other order."""
+
+    def __init__(self, most: int = SCREENS_KEPT) -> None:
+        self._most = most
+        self._lock = threading.Lock()
+        self._kept: dict[str, Kept] = {}  # in the order written, the latest last
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._kept)
+
+    def get(self, device: str) -> Kept | None:
+        with self._lock:
+            return self._kept.get(device)
+
+    def pop(self, device: str, default: Kept | None = None) -> Kept | None:
+        with self._lock:
+            return self._kept.pop(device, default)
+
+    def __setitem__(self, device: str, kept: Kept) -> None:
+        with self._lock:
+            self._kept.pop(device, None)
+            self._kept[device] = kept
+            while len(self._kept) > self._most:
+                del self._kept[next(iter(self._kept))]
+
+
 @dataclass
 class FaceSignIn:
     """Frames in, sign-ins out; and the enrollment that makes them possible.
@@ -589,8 +734,8 @@ class FaceSignIn:
     engine: Engine | None = None
     matcher: Matcher = field(default_factory=Matcher)
     clock: Callable[[], float] = time.monotonic
-    _sightings: dict[str, _Sighting] = field(default_factory=dict)
-    _tracks: dict[str, _Track] = field(default_factory=dict)
+    _sightings: _PerScreen[_Sighting] = field(default_factory=_PerScreen, repr=False)
+    _tracks: _PerScreen[_Track] = field(default_factory=_PerScreen, repr=False)
     _loading: threading.Thread | None = None
     load_error: str | None = None
 

@@ -23,9 +23,10 @@
 - `POST /waitlist/{id}/left` `{staff_id, why}`: it went off the list without a table (`left` or `no_show`).
 - `POST /waitlist/{id}/back` `{staff_id}`: it is put back where it stood.
 
-Staff have no token: a screen passes who is signed in, as it does for the notes for the shift. Anyone signed
-in can keep the list (404 `unknown_staff` for an id the hub does not know). Every change answers with the list
-as it stands now and the `party` that changed, and tells the screens on the change feed (`waitlist`).
+Anyone signed in can keep the list. Who that is comes from the token of their sign-in, which the screen
+sends with every call, and not from `staff_id` (`pos.api.auth.acting`): 401 `signed_out` with nobody signed
+in. Every change answers with the list as it stands now and the `party` that changed, and tells the screens
+on the change feed (`waitlist`).
 
 A party that is not waiting any more answers 409 `not_waiting`; one that is not on tonight's list 404
 `unknown_party`.
@@ -40,8 +41,9 @@ from pydantic import BaseModel, Field
 
 from ..floor import plan_of
 from ..guest_tags import with_tags
-from ..identity.staff import Directory, Staff
+from ..identity.staff import Staff
 from ..waitlist import Party, ReadOnlyError, Refused, Waitlist
+from .auth import acting
 from .guests import note_guest
 
 
@@ -75,11 +77,7 @@ def add_waitlist(app: FastAPI) -> None:
         return app.state.waitlist
 
     def known(staff_id: str) -> Staff:
-        directory: Directory = app.state.staff
-        staff = directory.get(staff_id)
-        if staff is None:
-            raise HTTPException(404, {"error": "unknown_staff", "message": "Nobody here has this id."})
-        return staff
+        return acting(app.state, staff_id)  # whoever signed in at the screen
 
     def refused(err: Refused) -> HTTPException:
         status = 404 if err.code.startswith("unknown_") else 409 if err.code in ("too_many", "not_waiting") else 422

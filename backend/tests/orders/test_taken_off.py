@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from pos.orders.taken_off import taken_off_rows
 from pos.sync.oplog import replay
 
-from ..conftest import T0, make_op, own_dishes, servers_void
+from ..conftest import T0, make_op, office, own_dishes, servers_void
 from .test_adjustments import DUCK, TEA, client, payload
 
 MINUTE = 60_000
@@ -33,7 +33,7 @@ def rung(c: TestClient, order_id: str = "o1", *, table: str = "12", tea: int = 1
 
 
 def taken(c: TestClient, **params: int) -> dict:
-    return c.get("/reports/adjustments", params=params).json()
+    return c.get("/reports/adjustments", params=params, headers=office(c)).json()
 
 
 def test_a_dish_taken_off_before_it_was_sent_is_in_the_report_with_who_when_and_how_long():

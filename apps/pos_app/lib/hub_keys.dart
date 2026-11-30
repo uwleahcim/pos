@@ -287,6 +287,9 @@ class WayTried {
     final why = switch (tried.reason) {
       'no_answer' => 'nothing answers at $at. Check the name, and that the tunnel has a public hostname for it.',
       'late' => '$at did not answer in time.',
+      'inside' =>
+        '$at leads to an address inside a building, not on the internet, so the hub did not call it. Check the '
+            'name: it should be the one at Cloudflare.',
       'elsewhere' =>
         '$at answers, but not from this hub. At Cloudflare, the public hostname must be handed to '
             'http://door:8090.',
@@ -520,6 +523,9 @@ class TextsWayTried {
     final why = switch (tried.reason) {
       'no_answer' => 'nothing answers at $at. Check the name, and that the tunnel has a public hostname for it.',
       'late' => '$at did not answer in time.',
+      'inside' =>
+        '$at leads to an address inside a building, not on the internet, so the hub did not call it. Check the '
+            'name: it should be the one at Cloudflare.',
       'elsewhere' =>
         '$at answers, but not from this hub. At Cloudflare, the public hostname must be handed to '
             'http://door:8090.',

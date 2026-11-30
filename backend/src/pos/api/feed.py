@@ -48,6 +48,9 @@ from typing import Any, Protocol
 
 log = logging.getLogger(__name__)
 
+SCREENS_MOST = 256
+"""The most streams held open at once. A location has some twenty screens, and each holds one; past this
+somebody is opening them for their own sake, and a new one is told the hub is busy (`GET /live`, 503)."""
 MANY = 200  # more orders than this waiting for one screen: it is told to read everything again instead
 
 
@@ -66,9 +69,10 @@ BEAT = b":\n\n"  # a comment: every client ignores it, and its arrival says the 
 
 
 class _Screen:
-    """One open stream and what it has not been told yet."""
+    """One stream's place and what it has not been told yet. `loop` is its stream's, once the stream runs:
+    until then what changes is kept for it, and nothing is there to wake."""
 
-    def __init__(self, loop: asyncio.AbstractEventLoop) -> None:
+    def __init__(self, loop: asyncio.AbstractEventLoop | None = None) -> None:
         self.loop = loop
         self.wake = asyncio.Event()
         self.orders: dict[str, None] = {}  # in the order they changed, each once
@@ -79,7 +83,8 @@ class _Screen:
 class ChangeFeed:
     """Who is listening, and the telling. `orders_changed` and `changed` may be called from any thread."""
 
-    def __init__(self, *, heartbeat: float = 1.0, every: float = 1.0) -> None:
+    def __init__(self, *, heartbeat: float = 1.0, every: float = 1.0, most: int = SCREENS_MOST) -> None:
+        self._most = most
         self.heartbeat = heartbeat  # seconds between two lines on a stream with no news
         self.every = every  # seconds between two looks at the log when nobody poked
         self.closing = False  # the hub is stopping: every stream ends, a new one ends after its hello
@@ -102,6 +107,29 @@ class ChangeFeed:
         """How many streams are open now."""
         with self._lock:
             return len(self._screens)
+
+    @property
+    def full(self) -> bool:
+        """As many streams are open as the hub holds: another is not opened. Good for an early word to a
+        caller; whether there is a place is settled by `admit`, which takes it."""
+        with self._lock:
+            return len(self._screens) >= self._most
+
+    def admit(self) -> _Screen | None:
+        """A place for one more stream, or None when the hub holds as many as it will. Counted and taken
+        under one lock: screens that all ask at once get no more places than there are. Whoever is given
+        one hands it to `stream` and gives it back with `leave`, whether the stream ever ran or not."""
+        with self._lock:
+            if len(self._screens) >= self._most:
+                return None
+            screen = _Screen()
+            self._screens.add(screen)
+            return screen
+
+    def leave(self, screen: _Screen) -> None:
+        """The place is free again. Once is enough, and more often does no harm."""
+        with self._lock:
+            self._screens.discard(screen)
 
     # Telling ----------------------------------------------------------------------------------------------
 
@@ -130,6 +158,8 @@ class ChangeFeed:
                 screen.topics.update(dict.fromkeys(topics))
                 if cursor is not None:
                     screen.cursor = cursor
+                if screen.loop is None:  # it has its place and not its stream yet: told with its first lines
+                    continue
                 try:
                     screen.loop.call_soon_threadsafe(screen.wake.set)
                 except RuntimeError:  # its loop closed under it (the server is stopping)
@@ -147,13 +177,19 @@ class ChangeFeed:
 
     # Listening --------------------------------------------------------------------------------------------
 
-    async def stream(self, hello: Mapping[str, Any]) -> AsyncIterator[bytes]:
+    async def stream(self, hello: Mapping[str, Any], screen: _Screen | None = None) -> AsyncIterator[bytes]:
         """One screen's stream: `hello` first (the screen reads everything once when it gets it), then a
         `changed` for whatever changed since the line before, or a heartbeat when nothing did. Ends when the
-        screen goes away."""
-        screen = _Screen(asyncio.get_running_loop())
+        screen goes away. `screen` is the place it was given (`admit`); with none, it takes one whatever
+        the count (the API never does: `GET /live` asks first)."""
+        loop = asyncio.get_running_loop()
         with self._lock:
-            self._screens.add(screen)
+            if screen is None:
+                screen = _Screen()
+                self._screens.add(screen)
+            screen.loop = loop
+            if screen.orders or screen.topics:  # something changed between its place and its first line
+                screen.wake.set()
         try:
             # From the cursor in `hello`, taken before this screen was listening: an arrival in between is told
             # (once too often at worst), never missed.
@@ -176,6 +212,8 @@ class ChangeFeed:
         self.closing = True
         with self._lock:
             for screen in self._screens:
+                if screen.loop is None:  # no stream yet: it ends after its hello
+                    continue
                 try:
                     screen.loop.call_soon_threadsafe(screen.wake.set)
                 except RuntimeError:

@@ -168,12 +168,12 @@ def test_anyone_signed_in_keeps_the_book_and_a_stranger_does_not():
         add(c, f"Party {staff_id}", 2, staff_id=staff_id)
     assert [b["by"] for b in read(c)["booked"]] == ["Amy", "Ben", "Mike", "Holly"]
     body = {"staff_id": "s99", "name": "Chen", "size": 2, "day": MON, "time": "18:00"}
-    assert refused(c.post("/reservations", json=body)) == (404, "unknown_staff")
+    assert refused(c.post("/reservations", json=body)) == (401, "signed_out")
     booking = read(c)["booked"][0]["id"]
-    assert refused(c.put(f"/reservations/{booking}", json=body)) == (404, "unknown_staff")
+    assert refused(c.put(f"/reservations/{booking}", json=body)) == (401, "signed_out")
     for path in ("arrived", "seat", "cancel", "back"):
         r = c.post(f"/reservations/{booking}/{path}", json={"staff_id": "s99", "table": "A7"})
-        assert refused(r) == (404, "unknown_staff")
+        assert refused(r) == (401, "signed_out")
     assert len(read(c)["booked"]) == 4
 
 

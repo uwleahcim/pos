@@ -1,0 +1,288 @@
+# Who the hub listens to
+
+What the hub asks of a caller before it answers, and what it does not ask yet. This is workstream 2 of the
+audit of 2026-11-29 (`docs/audit-2026-11-29.md`). How wrong PINs are counted is in `docs/staff.md` ("Wrong
+PINs"); what an order's log takes is in `docs/order-log-integrity.md`.
+
+The hub is on the restaurant's own network and nowhere else: its port is not meant to be reachable from the
+internet, and the two doors that are (online orders and texts, each through its own tunnel) are their own
+programs with their own keys. Everything here is about somebody who is already on that network: a guest on
+the wrong Wi-Fi, a tablet that walked off, a laptop left in the office.
+
+## Who may read what
+
+Four pages answered anybody who asked. They take a manager's back-office session now (the token of
+`POST /admin/session`), as the other reports do:
+
+| Call | What it shows | Who may |
+|---|---|---|
+| `GET /reports/adjustments` | every void, discount and comp, with who made and approved it | the `reports` power |
+| `GET /events/photos`, `GET /events/photos/{id}` | the pictures a screen took at a void, a discount, a sign-in | the `history` power |
+| `GET /messages` | the texts the hub sent, with the customer's number | a manager or an owner |
+| `GET /ops` | the whole log of operations as it was written: every check, with the customers' names and numbers | a manager or an owner |
+
+No screen reads `GET /ops`: it is for the failover drill (`infra/hub/FAILOVER.md`), which now asks for a
+manager's session first.
+
+`POST /events/photos` stays open: a screen sends its picture at the moment of the step, before anybody is
+asked for anything, and a picture nobody may read gives nothing away.
+
+A hub with no texting service set up "sends" its texts into its own log. That log line no longer has the
+customer's number or the words in it: only what kind of text it was, the language, the check and the length
+(`pos.messaging.LogMessenger`).
+
+In the app, the adjustments report and the pictures in a check's history were already behind the manager's
+PIN; they now send that session with the call. An app older than this hub gets "sign in with a manager PIN"
+on those two pages until it is rebuilt.
+
+(`tests/test_open_pages.py`; in the app `test/adjustments_test.dart`, `test/check_history_test.dart`.)
+
+## Who is acting
+
+Until now a screen said who was using it: every call carried a `staff_id` (or a name, `by`), and the hub
+believed it. Anybody on the network could read the texts as a manager's id, strike somebody's waste entry,
+or put a dish on the 86 board in another person's name.
+
+Signing in now hands the screen a **token**: `POST /signin`, `POST /signin/face` and the PIN typed at the
+time clock all answer with `token` and `expires`. It is the hub's own signature over who signed in
+(`pos.identity.tokens`), good for 16 hours, and worth nothing once that person is off the staff or has
+another role. The app sends it with every call (`Authorization: Bearer ...`) and forgets it when the screen
+locks or the person signs out.
+
+On the calls made in a person's name the hub takes the person **from the token and from nothing else**. What
+the call says about itself (`staff_id`, `by`) decides nothing:
+
+| Calls | What the hub takes from the token |
+|---|---|
+| `/texts*` | who reads and answers, and whether their role holds the `texts` power |
+| `/shipday/*` (send, driver, status, ready) | who asked, written down beside the delivery |
+| `/floor/turn` | who says who is in the turn (`assign_tables`) |
+| `/waitlist*`, `/reservations*` | who added, called, seated, cancelled |
+| `/waste`, `/waste/{id}/strike` | whose entry it is, and who may strike it |
+| `/notes`, `/notes/seen` | who has seen which note |
+| `/contests` | whose place in the standings is shown |
+| `/orders/{id}/payer` | who said which guest pays |
+| `PUT /customers/{phone}`, `POST /menu/86`, `POST /online/seen` | the name written down as `by` |
+| `PUT /staff/{id}/preferences` | only that person changes their own (403 `not_yours`) |
+
+Without a token these answer **401 `signed_out`**, and so does a token that is forged, expired, an
+approval's, or of somebody who left. The app locks the screen on that answer, exactly as the idle lock does:
+the order on the screen stays, and the PIN brings it back. A screen that holds no token at all locks on it
+too: somebody signed in on it while the hub was still the old one, the hub was updated under them, and the
+PIN typed at the lock is what gets them a token. (A call that carries an `Authorization` of its own, a
+manager's session or an approval, never locks the screen: that answer is about that token.)
+
+### What is not asked for yet
+
+- **An order's operations** (`POST /orders/{id}/ops`). The app's outbox throws a batch away when the hub
+  answers 4xx (workstream 3.1 of the audit). A token that ran out while a screen was offline would then cost
+  the orders it rang in meanwhile, so the log takes operations as before, and `by` on an operation is still
+  the screen's word. What needs a manager there is already behind an approval token (voids, discounts,
+  reopening). Once the outbox keeps what was refused, operations can ask for the token too.
+- **Reading orders, the menu and the floor; printing; the push relay; customer lookup.** Kitchen screens,
+  pickup boards and guest displays have nobody signed in, and they read and print all evening. Closing
+  these takes a key for each *device* (enrolling a screen once, at the hub), which is its own piece of work.
+  Until then anybody on the restaurant's network can read the open checks and send a ticket to a printer.
+- **Sign-in by tag** answers with a token like the others, but a tag's number is whatever the caller sends:
+  it is as good as the reader it comes from. Wrong numbers are counted like wrong PINs, in counts of their
+  own (`docs/staff.md`, "Wrong PINs"), so nobody walks through a box of badges.
+- **Reading the waitlist and the reservation book** (`GET /waitlist`, `GET /reservations*`). They show
+  guests' names and numbers, as the open checks and customer lookup do, and close with them, by a key for
+  each device. The home screen keeps both read (when the hub says one changed, and twice a minute while it
+  cannot say), under the lock pad too, where the app holds no token; and asking for one now would take the
+  book away from every screen whose app is not rebuilt yet.
+- **"Ask now" for online orders and for Shipday, and the copy of an online order**
+  (`POST /online/fetch`, `POST /shipday/ask`, `GET /online/orders/{id}`). The two buttons are passed on
+  at most once in 15 and in 10 seconds whoever presses, and answer nothing the open pages beside them do
+  not. The copy names no customer: the name, number, e-mail, address and whatever they wrote are taken
+  out before it is answered. `hubctl online fetch` and `hubctl online show` call both from the hub's own
+  terminal, where nobody is signed in; they get a key when the devices do.
+
+### Changing over: hubs and screens
+
+A screen with the **new app** works with an **old hub**: no token comes back, none is sent, everything is as
+it was. So the order that interrupts nothing is *screens first, hub second*.
+
+The usual order here is the other one, *hub first*. Then a screen that is not rebuilt yet goes on taking
+orders, sending, paying and printing, but the calls in the table above answer "Sign in again" until its app
+is rebuilt: waitlist, reservations, texts, the Shipday buttons, notes, waste, contests, who pays, the turn,
+the 86 board and customer notes. Signing in again does not help an old app; rebuilding it does.
+
+A screen that somebody is signed in on while the hub is updated locks itself at the first of those calls
+and asks for the PIN, which brings its token (a rebuilt app; an old one only says "Sign in again").
+
+For a change-over that takes longer than an evening, a line in the hub's own file bridges it:
+
+    echo POS_UNSIGNED_SCREENS=1 | sudo tee -a /opt/pos/.env
+    sudo hubctl update
+
+With it the hub takes a call with no token as it used to, by the id it carries, and says so in its log once
+an hour for each person ("a screen acted as ... with no sign-in"). A call that *does* carry a token is still
+held to it. Take the line out again when every screen is rebuilt; `hubctl update` (or `docker compose up
+-d`) puts it in force.
+
+(`pos/api/auth.py`: `signed_in`, `acting`, `acting_name`; `tests/test_signed_in.py`,
+`tests/test_open_pages.py`; in the app `lib/api.dart` (`_SignedIn`), `lib/session.dart`,
+`test/signed_in_test.dart`.)
+
+## The PINs in the guide
+
+The demo staff's PINs (1111, 2222, 3333, 9999) are printed in this repository's guides, and a hub that named
+no staff of its own signed a manager in with 9999. They now sign in only on a hub told it is a demo
+(`POS_DEMO=1`), nobody is given one of them as a new PIN, and a new hub is installed with an owner's PIN typed
+or made at the install. All of it, with what to do on a hub whose staff still use them, is in `docs/staff.md`
+("The demo PINs").
+
+That holds from the hub's first moment. A hub that starts while its database cannot be reached has only its
+own list to go by, and used to start with the guide's PINs in force until it had read the staff list; with
+nobody on that list yet it never looked again. It now starts with them barred, and reads the list as soon
+as the database answers, whatever is in it.
+
+## Other websites
+
+A browser asks a server which websites may call it (CORS). The hub used to answer "any": a page open in a
+browser on any computer on the restaurant's network could read the open checks and post to the hub through
+that browser, whoever wrote the page. The apps are not web pages (macOS, iOS, Android) and never needed that
+answer, so the hub now gives it to no website at all.
+
+A tool that does run in a browser is named in the hub's own file, by the address the browser shows for it,
+and only those are let through:
+
+    echo 'POS_ALLOWED_ORIGINS=https://tools.example,http://localhost:5173' | sudo tee -a /opt/pos/.env
+    sudo hubctl update
+
+An entry is `https://host` or `http://host:port`. `*`, half an address or anything else is left out and said
+in the hub's log. This keeps browsers honest; it is no lock on the hub's port, which any program on the
+network can still call (what those calls may do is the rest of this page).
+
+(`pos.api.app.allowed_origins`; `tests/test_origins.py`.)
+
+## Where the hub can be sent
+
+Two things on the hub go somewhere because a caller named the place, and each went wherever it was told.
+
+**Looking for printers.** `POST /print/identify` connected to whatever address it was given, and
+`POST /print/discover` to every address of the subnets it was given, on any port: with a manager's session
+the hub could be sent to itself, to the database beside it or out to the internet, and said what answered.
+Both are held to a printer's address now: a number on the restaurant's own network (10.x, 172.16 to
+172.31, 192.168.x), outside the networks Docker gave the hub's own services, on a printer's port (9100 to
+9109). A name is no address. Anything else is 422 `not_a_printer`, and nothing is connected to. The hub's
+terminal (`python -m pos.printing identify`) still goes where it is told: whoever runs it is root on the
+hub. A manager can still type any address as a printer's under Location, Printers; that is theirs to say.
+
+**Trying the way in.** "Try it" for the online orders' door and for Twilio's way in calls the name a
+manager typed, from the hub, to see whether a call from outside arrives. It used to call whatever the name
+led to, and the try for Twilio's way carried the hub's secret word in its address, so a name that led to
+somebody else's server handed them the word. Now:
+
+- The name is looked up first, and the hub calls only an address on the internet. A name that leads into a
+  building (10.x, 192.168.x, the hub itself, a link-local or a cloud's own address) is not called: the
+  page says "leads to an address inside a building". The hub then calls the very address it looked up, so
+  a name that answers differently the second time gets it nowhere.
+- The try carries a word made for that one try, good for half a minute and for one call. The API tells
+  the door of it (`knock.json`, beside the key's fingerprint) and the door lets it through that once; the
+  hub's own word for Twilio never leaves the hub in a try.
+- Every try is a connection of its own, closed after the answer. Two names can lead to one address (any
+  two sites behind Cloudflare do), and a connection kept from the first try would carry the second: made
+  for another name, with that name's certificate, and never checked against the name now typed.
+- The hub reads the first 4 KB of what answers and no more, and asks for it unpacked. A name that
+  answers without end no longer fills the hub's memory.
+
+(`pos.printing.discover`, `pos.online.wayin`; `tests/printing/test_search_targets.py`,
+`tests/online/test_wayin.py`, `tests/test_text_way.py`.)
+
+## The door
+
+The door (`pos.online.door`) is the one program a way in from the internet reaches. It handed every push
+on to the API, with or without the key, and the API told it no: anybody who found the address could keep
+the API busy.
+
+- **A push without the key ends at the door**: 401, and the API is never called. The door counts what it
+  turned away, and the hub asks it once a minute, so "refused" on the Online orders page can be up to a
+  minute behind.
+- **Twilio's calls are checked for Twilio's signature** where the account can check it: an account typed
+  with its Auth Token. A call to the hub's secret address that Twilio did not sign is 403. An account
+  typed with an API key (`SK...`) cannot check, and goes by the secret address alone, as before. This has
+  not met the real Twilio yet. If it ever turned Twilio's own calls away, texts would still arrive, a
+  minute or so late: the hub also asks Twilio for them.
+- **A picture Twilio only asks about** (`HEAD`) is answered as that, without the picture being fetched.
+- The lists the hub keeps about the door (who knocked, what was refused, which restaurants pushed) have a
+  lock of their own and an end.
+
+(`tests/online/test_door.py`, `tests/online/test_minding.py`, `tests/test_text_way.py`.)
+
+## How much the hub takes
+
+Anybody on the network can call the hub, and a call was read, decoded and unfolded before the hub looked
+at how much of it there was. Everything is measured first now, at the cheapest point:
+
+| What | The most | Answer past it |
+|---|---|---|
+| Any call | 8 MB, by what it says of itself and by what actually comes | 413 `too_large` |
+| `POST /events/photos`, `POST /signin/face` (anybody may call these) | 400 KB and 700 KB a call | 413 `too_large` |
+| A screen's picture, a face frame | 200 KB and 400 KB, counted as letters before it is decoded | 413 `too_large` |
+| A face frame's pixels | 6 million, read from its first bytes before it is unfolded | 413 `too_large` |
+| A text's pictures | 4.5 MB together, counted as letters before any is decoded | 422 `too_big` |
+| A menu workbook | 4 MB as it comes; 16 MB and 2,000 parts unzipped, counted as each part is unzipped | 413 `too_large` |
+| Operations in one call to an order's log | 2,000, counted before any of them is looked at | 413 `too_many` |
+| Screens holding the change feed open | 256, a place taken in the same breath as the places are counted | 503 `busy`; the screen polls, as under any feed that is not live |
+| Device names the hub remembers hearing from | the 500 heard last, none over 120 characters | the oldest is forgotten |
+| Screens face sign-in remembers a face at | the 500 it wrote down last | the oldest is forgotten |
+| Callers served at once | 800 (`--limit-concurrency`) | 503 at once |
+
+A picture that is no picture is 422 `not_jpeg` (it used to be an error inside the hub), and Pillow's own
+limit is set to 24 million pixels for anything else that opens one.
+
+**A workbook is a zip, and a zip says of itself how big each part is.** The hub used to believe it: a
+62 KB file whose list said "10 bytes" cost 145 MB to read. Now each part is unzipped in pieces of 64 KB
+and counted as it comes, whatever the list says, and the reader is handed a zip the hub packed itself from
+what it counted. A file whose list and contents disagree, that names a part twice, or that is packed any
+other way than the two a spreadsheet uses is 422 `bad_workbook`, and nothing of it is opened.
+
+**The operations of one call** were counted after each had been checked: 400,000 empty ones in 1.2 MB kept
+the hub busy for half a minute and answered 166 MB. The count comes first now.
+
+**The change feed's places** were counted when a screen asked and taken when its stream began, so screens
+asking together all got in. A place is now taken as it is counted, when the answer starts, and given back
+when the stream ends, however it ends.
+
+The numbers are far above what the restaurant does: its whole menu's workbook is 80 KB, a party's order
+rung in offline all evening is some hundreds of operations, and a location has some twenty screens.
+
+**Not measured yet.** A call whose body holds a list (the printers, a floor plan's tables, a menu's rows)
+is checked thing by thing before the hub asks who is calling, and what is wrong is answered with a line
+for each thing. With nobody signed in, 300 KB sent to `PUT /settings/printers` was answered with 9.5 MB
+after two seconds, and the 8 MB a call may carry allows some 26 times that. The cure is its own piece of
+work: ask who is calling before the body is read, and give every list in every body a most.
+
+(`pos.api.limits`, `pos.api.menu_admin`, `pos.api.feed`; `tests/test_limits.py`, `tests/test_feed.py`.)
+
+## Keys
+
+The hub has one secret: `POS_SECRET` in its file where there is one (a new hub is installed with 256
+random bits; two hubs of a location share it, `infra/hub/FAILOVER.md`), and otherwise a file it made for
+itself (`/keys/vault.key`, in a Docker volume of its own and in no backup of the database).
+
+Three keys are made from it, each for one thing, and none opens or signs for another
+(`pos.keys.derived`). The secret itself is the key to nothing:
+
+| Key | What it does |
+|---|---|
+| `vault` | seals the keys a manager typed in the app (`docs/hub-keys.md`) |
+| `faces` | seals the staff's face templates |
+| `tokens` | signs who is signed in: a screen's sign-in, a manager's session, an approval |
+
+**Faces.** A face template was kept in the database as it was: the 512 numbers. It is sealed before it
+is written now, and the ones already there are sealed where they lie the first time the updated hub
+starts. The database, and any backup of it, then hold nobody's face. A hub that lost its secret (the
+volume gone, with no `POS_SECRET`) cannot open them and says so in its log; the staff are enrolled again.
+Going back to an older hub after this one has started needs the faces enrolled again too: the older hub
+cannot read a sealed template.
+
+**Sign-ins.** The key that signs them used to be `POS_SECRET` itself, or with none a key made at each
+start, so every restart of the hub signed every screen out. It is made from the hub's secret now, so:
+
+- a restart or an update of the hub signs nobody out (after the update that brings this: once);
+- whoever learns one of the three keys has not learned the other two, nor the secret.
+
+(`pos.keys`, `pos.identity.tokens`, `pos.identity.faces`; `tests/test_hub_secret.py`, `tests/test_keys.py`.)

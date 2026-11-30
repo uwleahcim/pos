@@ -11,6 +11,8 @@ from pos.api.app import create_app
 from pos.identity.photos import EventPhoto, PhotoStore
 from pos.identity.staff import Directory, Locked, Staff, demo_directory
 
+from ..conftest import office
+
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 100 + b"\xff\xd9"
 
 
@@ -74,12 +76,13 @@ def test_a_slip_in_the_staff_list_does_not_keep_the_hub_from_starting(monkeypatc
     # what is said never repeats an entry: there is a PIN in each
     assert not any(pin in caplog.text for pin in ("9999", "5555", "6666", "7777"))
 
-    # nothing in it reads: the demo staff, so somebody can still sign in, and the log says so
+    # nothing in it reads: the staff are the demo staff, and the log says so (who of them signs in:
+    # tests/identity/test_demo_pins.py)
     caplog.clear()
     monkeypatch.setenv("POS_STAFF", "Tom the driver")
     with caplog.at_level("WARNING"):
         assert len(demo_directory()) == 4
-    assert "the demo staff signs in" in caplog.text
+    assert "the staff are the demo staff" in caplog.text
 
     # an empty line is no list at all
     caplog.clear()
@@ -135,13 +138,13 @@ def test_api_sign_in_and_photos():
     }
     assert client.post("/events/photos", json=body).json() == {"photo_id": "ph1", "bytes": len(JPEG)}
     assert client.post("/events/photos", json=body).status_code == 202  # resend is harmless
-    got = client.get("/events/photos/ph1")
+    got = client.get("/events/photos/ph1", headers=office(client))
     assert got.headers["content-type"] == "image/jpeg" and got.content == JPEG
-    listed = client.get("/events/photos").json()["photos"]
+    listed = client.get("/events/photos", headers=office(client)).json()["photos"]
     assert len(listed) == 1 and listed[0]["event"] == "fire" and listed[0]["op_id"] == "op9"
     assert client.post("/events/photos", json={**body, "jpeg_b64": "not base64!"}).status_code == 422
     assert (
         client.post("/events/photos", json={**body, "jpeg_b64": base64.b64encode(b"PNG...").decode()}).status_code
         == 422
     )
-    assert client.get("/events/photos/nope").status_code == 404
+    assert client.get("/events/photos/nope", headers=office(client)).status_code == 404

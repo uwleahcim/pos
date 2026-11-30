@@ -65,4 +65,7 @@ HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
 # The operation log lives in PostgreSQL (DATABASE_URL); more workers are safe, one is plenty for a hub.
 # Asked to stop, the API ends the screens' streams itself (pos.api.feed); the three seconds are for whatever
 # else is still held open then (a desk-phone watcher's long poll), so a restart never waits to be killed.
-CMD ["uvicorn", "pos.api.app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--timeout-graceful-shutdown", "3"]
+# No more than 800 callers are served at once (docs/security.md, "How much the hub takes"): twenty screens
+# hold a handful of connections each, the change feed alone takes 256 at the most (pos.api.feed), and one
+# more than 800 is answered 503 at once and costs the hub nothing.
+CMD ["uvicorn", "pos.api.app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--timeout-graceful-shutdown", "3", "--limit-concurrency", "800"]

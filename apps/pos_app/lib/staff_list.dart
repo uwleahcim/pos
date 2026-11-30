@@ -90,11 +90,12 @@ class StaffPerson {
   /// The PIN is one anybody can read in the guide.
   bool get demoPin => pinFrom == 'demo';
 
-  /// One line on the person's PIN: "PIN set by Mike today", never the PIN.
-  String pinLine(DateTime now) {
+  /// One line on the person's PIN: "PIN set by Mike today", never the PIN. [guide]: whether the hub takes
+  /// the PINs from the guide ([StaffList.demo]); where it does not, a PIN from there is no PIN.
+  String pinLine(DateTime now, {bool guide = true}) {
     final when = pinAt == null ? '' : ' ${_on(keyDay(pinAt!, now))}';
     return switch (pinFrom) {
-      'demo' => 'PIN from the guide: change it',
+      'demo' => guide ? 'PIN from the guide: change it' : 'No PIN of their own yet: cannot sign in',
       'hub' => "PIN from the hub's terminal",
       'terminal' => "PIN set in the hub's terminal$when",
       _ => 'PIN set${pinBy.isEmpty ? '' : ' by $pinBy'}$when',
@@ -118,13 +119,21 @@ String _on(String day) => day == 'today' || day == 'yesterday' ? day : 'on $day'
 /// The staff list as the hub answers it (`GET /hub/staff`).
 @immutable
 class StaffList {
-  const StaffList({required this.people, this.source = 'app', this.roles = const [], this.demoPins = 0, this.added});
+  const StaffList({
+    required this.people,
+    this.source = 'app',
+    this.roles = const [],
+    this.demoPins = 0,
+    this.demo = true,
+    this.added,
+  });
 
   factory StaffList.fromJson(Map<String, dynamic> json) => StaffList(
     people: [for (final p in json['staff'] as List? ?? const []) StaffPerson.fromJson(p as Map<String, dynamic>)],
     source: json['source'] as String? ?? 'app',
     roles: [...(json['roles'] as List? ?? const []).cast<String>()],
     demoPins: (json['demo_pins'] as num?)?.toInt() ?? 0,
+    demo: json['demo'] as bool? ?? true, // a hub from before it said so took them
     added: json['added'] as String?,
   );
 
@@ -137,8 +146,13 @@ class StaffList {
   /// The roles the person looking can give, in the order to offer them.
   final List<String> roles;
 
-  /// How many people still sign in with a PIN from the guide.
+  /// How many people still have the PIN from the guide and no other.
   final int demoPins;
+
+  /// Whether this hub takes the PINs from the guide: only one that was told it is a demo does
+  /// (docs/staff.md, "The demo PINs"). On any other, the [demoPins] people cannot sign in until they are
+  /// given a PIN of their own.
+  final bool demo;
 
   /// The id of the person a call just added.
   final String? added;
@@ -149,6 +163,7 @@ class StaffList {
   String get summary {
     final count = people.length;
     final head = '$count ${count == 1 ? 'person' : 'people'}';
+    if (demoPins > 0 && !demo) return '$head · $demoPins cannot sign in: no PIN of their own yet';
     if (demoPins > 0) {
       final who = demoPins == count ? (count == 1 ? 'with a PIN' : 'all with PINs') : '$demoPins still with a PIN';
       return '$head · $who from the guide, which anybody can read';

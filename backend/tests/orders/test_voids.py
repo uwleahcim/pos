@@ -14,7 +14,7 @@ from pos.settings import DEFAULTS, SettingStore, clean_voids
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore
 
-from ..conftest import T0, own_dishes
+from ..conftest import T0, office, own_dishes
 from .test_adjustments import DUCK, TEA, client, payload
 
 
@@ -160,7 +160,7 @@ def test_a_void_of_a_sent_dish_needs_a_reason_from_the_list_and_a_manager():
     )
     answer = send(c, void)
     assert answer["accepted"] == ["j"] and answer["refused"] == []
-    stored = next(op for op in c.get("/ops").json()["ops"] if op["op_id"] == "j")["data"]
+    stored = next(op for op in c.get("/ops", headers=office(c)).json()["ops"] if op["op_id"] == "j")["data"]
     assert "approval" not in stored and stored["approved_by"] == {"staff_id": "s3", "name": "Mike"}
     assert stored["reason_name"] == "Kitchen error"
     line = lines(c)["L2"]
@@ -235,7 +235,7 @@ def test_fewer_of_a_sent_dish_is_a_void_of_the_difference():
     fewer = [{**op, "op_id": op["op_id"] + "2"} for op in fewer]
     assert send(c, *fewer)["refused"] == []
     assert lines(c)["L1"]["status"] == "void" and lines(c)["L3"]["qty"] == 1
-    report = c.get("/reports/adjustments").json()
+    report = c.get("/reports/adjustments", headers=office(c)).json()
     assert [(v["line_id"], v["qty"], v["amount"]) for v in report["voids"]] == [("L1", 2, "20.00")]
 
 
@@ -245,7 +245,7 @@ def test_a_void_that_arrives_before_its_dish_is_kept():
     send(c, payload("a", "create", 0, table="12"))
     answer = send(c, payload("b", "void_line", 2, line_id="L9", approval="whatever"))
     assert answer["accepted"] == ["b"]
-    stored = next(op for op in c.get("/ops").json()["ops"] if op["op_id"] == "b")["data"]
+    stored = next(op for op in c.get("/ops", headers=office(c)).json()["ops"] if op["op_id"] == "b")["data"]
     assert "approval" not in stored  # a token is never kept in the log
 
 
@@ -279,7 +279,7 @@ def test_the_report_says_who_voided_what_and_why():
         order_id="o2",
     )
 
-    report = c.get("/reports/adjustments").json()
+    report = c.get("/reports/adjustments", headers=office(c)).json()
     assert [(v["order_id"], v["line_id"], v["item"], v["qty"], v["amount"]) for v in report["voids"]] == [
         ("o1", "L2", "Duck", 1, "20.00"),
         ("o2", "L1", "Tea", 1, "10.00"),
@@ -300,7 +300,7 @@ def test_the_report_says_who_voided_what_and_why():
     ]
     assert report["voids_by_approver"] == [{"key": "Mike", "amount": "50.00", "count": 3}]
     # only the voids made since then, whatever the age of their order
-    later = c.get("/reports/adjustments", params={"since": T0 + 15}).json()
+    later = c.get("/reports/adjustments", params={"since": T0 + 15}, headers=office(c)).json()
     assert [v["line_id"] for v in later["voids"]] == ["L1", "L1"] and later["void_total"] == "30.00"
 
 

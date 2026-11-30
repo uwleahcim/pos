@@ -105,6 +105,11 @@ REFUSAL_LOG_MS = 60_000
 the internet, and whoever knocks must not fill the hub's log."""
 KNOCK_MS = 30_000
 """How long the hub knows a word it made for a try of its own way in (`OnlineOrders.expect`)."""
+KNOCKS_MOST = 8
+"""The most tries of its own way in the hub knows at a time: the oldest is forgotten for a new one."""
+RESTAURANTS_MOST = 200
+"""The most of GloriaFood's numbers for restaurants the hub keeps in mind; past it they are looked up again
+in what was written down."""
 NO_KEY_SENT = "it carried no key"
 WRONG_KEY = "it carried the wrong key"
 
@@ -182,6 +187,12 @@ class OnlineOrders:
         self._now = now
         self._asking = threading.Lock()  # one round at a time: the minute's own and one a person asked for
         self._lock = threading.Lock()  # one order at a time is written down and placed, however it came
+        # What a push on the server's thread and the minute's round share beside the orders: the hub's own
+        # tries (`_knocks`), what was turned away (`_refused`, `_refusals`) and which restaurant is which
+        # account (`_restaurants`). A lock of their own, held for a look and never across the database or
+        # the placing of an order: `_lock` is held for as long as an order takes, and whether a push
+        # carries the key is said before that. Taken inside `_lock` and `_asking`, never around them.
+        self._minding = threading.Lock()
         self._unwritten: list[Arrival] = []  # given by GloriaFood and not written down yet
         self._asked: dict[str, _Asked] = {}  # how the asking of each account goes
         self._asked_ms: int | None = None  # when any of them was last asked: what `ASK_GAP_MS` is held against
@@ -192,6 +203,8 @@ class OnlineOrders:
         self._refused: tuple[int, str] | None = None  # the last push it turned away, and why
         self._refusals = 0
         self._refusal_logged_ms: int | None = None
+        self._door_heard: tuple[int, int] | None = None  # the door's count as last heard: since when, how many
+        self._born_ms = now()
         self._knocks: dict[str, list[int | bool]] = {}  # the hub's own tries: until when, and whether it came
         self._thread: threading.Thread | None = None
 
@@ -215,7 +228,8 @@ class OnlineOrders:
             self._asked = kept
             if accounts is not None:
                 self.accounts = {account.id: account for account in accounts}
-                self._restaurants = {}
+                with self._minding:
+                    self._restaurants = {}
 
     def use_push_key(self, key: str | None) -> None:
         """This key for pushes from now on, or none: one was typed, replaced or removed while the hub runs
@@ -224,22 +238,46 @@ class OnlineOrders:
         key = key or None
         if key != self._push_key:
             self._push_key = key
-            self._refused = None
+            with self._minding:
+                self._refused = None
 
     def expect(self) -> str:
         """A word the hub makes for one try of its own way in (`pos.online.wayin`): a push that carries it
         where the key would be is the hub's own knock. It is turned away like any push without the key,
         but known, not counted, and not said in the log. Good for half a minute."""
         now = self._now()
-        self._knocks = {word: told for word, told in self._knocks.items() if int(told[0]) > now}
         word = f"try-{secrets.token_urlsafe(32)}"
-        self._knocks[word] = [now + KNOCK_MS, False]
+        with self._minding:
+            live = [(known, told) for known, told in self._knocks.items() if int(told[0]) > now]
+            self._knocks = dict([*live, (word, [now + KNOCK_MS, False])][-KNOCKS_MOST:])
         return word
 
     def arrived(self, word: str) -> bool:
         """Whether the hub's own knock with this word reached it. The word is used up by asking."""
-        told = self._knocks.pop(word, None)
+        with self._minding:
+            told = self._knocks.pop(word, None)
         return told is not None and told[1] is True
+
+    def heard(self, refused: int, at_ms: int | None, keyless: bool, since_ms: int) -> None:
+        """What the push door says it turned away since it started (`pos.online.wayin.WayIn.door_said`):
+        how many pushes without the key, when the last, and whether that one carried nothing at all. The
+        door answers those by itself and the API is not called for them, so this is how the hub's status
+        comes to say that pushes are being turned away. What is new since the door was last heard is
+        counted; a door that started again counts from nothing, and what it turned away before this hub
+        started is not this hub's to count."""
+        with self._minding:
+            last = self._door_heard
+            self._door_heard = (since_ms, refused)
+            if last is not None and last[0] == since_ms and refused >= last[1]:
+                new = refused - last[1]
+            else:
+                new = refused
+            if new <= 0 or at_ms is None or at_ms < self._born_ms:
+                return
+            reason = NO_KEY_SENT if keyless else WRONG_KEY
+            self._refused = (at_ms, reason)
+            self._refusals += new
+            self._log_refusal(reason)
 
     @property
     def source(self) -> Source | None:
@@ -279,14 +317,15 @@ class OnlineOrders:
                 return _account(source)
         restaurant = restaurant_of(order)
         if restaurant is not None:
-            known = self._restaurants.get(restaurant)
+            with self._minding:
+                known = self._restaurants.get(restaurant)
             if known is None:
                 try:
                     known = self.inbox.account_of(restaurant)
                 except Exception:  # noqa: BLE001 - the database: the order is taken without an account
                     known = None
                 if known is not None:
-                    self._restaurants[restaurant] = known
+                    self._remember(restaurant, known)
             if known is not None and (known in self.accounts or known == MAIN):
                 return known
         ids = {MAIN, *self.accounts, *(_account(source) for source in self.sources)}
@@ -373,9 +412,12 @@ class OnlineOrders:
         does not carry the key (401)."""
         if self._push_key is None:
             raise PushRefused("this hub takes no pushes", 404)
-        knock = self._knocks.get((authorization or "").strip())
-        if knock is not None and int(knock[0]) > self._now():
-            knock[1] = True
+        with self._minding:
+            knock = self._knocks.get((authorization or "").strip())
+            own = knock is not None and int(knock[0]) > self._now()
+            if knock is not None and own:
+                knock[1] = True
+        if own:
             raise PushRefused("a try of this hub's own", 401)
         if not allowed(authorization, self._push_key):
             raise self._turned_away(WRONG_KEY if (authorization or "").strip() else NO_KEY_SENT)
@@ -413,13 +455,26 @@ class OnlineOrders:
     def _turned_away(self, reason: str) -> PushRefused:
         """Counts a push that did not carry the key, and says so in the log now and then. What it carried
         is not looked at, not kept and not logged."""
+        with self._minding:
+            self._refused = (self._now(), reason)
+            self._refusals += 1
+            self._log_refusal(reason)
+        return PushRefused(reason, 401)
+
+    def _log_refusal(self, reason: str) -> None:
+        """Says in the log that a push was turned away, at most once in `REFUSAL_LOG_MS`. Under `_minding`."""
         now = self._now()
-        self._refused = (now, reason)
-        self._refusals += 1
         if self._refusal_logged_ms is None or now - self._refusal_logged_ms >= REFUSAL_LOG_MS:
             self._refusal_logged_ms = now
             log.warning("online orders: a push was turned away: %s (%d so far)", reason, self._refusals)
-        return PushRefused(reason, 401)
+
+    def _remember(self, restaurant: str, account: str) -> None:
+        """GloriaFood's number for a restaurant is this account's. No more than `RESTAURANTS_MOST` are kept
+        in mind: past it the hub starts over, and finds each again in what was written down."""
+        with self._minding:
+            if restaurant not in self._restaurants and len(self._restaurants) >= RESTAURANTS_MOST:
+                self._restaurants = {}
+            self._restaurants[restaurant] = account
 
     def _take(
         self, orders: Sequence[Mapping[str, Any] | tuple[str, Mapping[str, Any]]], now: int, via: str
@@ -432,7 +487,7 @@ class OnlineOrders:
             ext_id = ext_id_of(order) or f"unnumbered-{now}-{n}"
             restaurant = restaurant_of(order)
             if account and restaurant is not None:
-                self._restaurants[restaurant] = account  # GloriaFood's number for this account's restaurant
+                self._remember(restaurant, account)  # GloriaFood's number for this account's restaurant
             mine.append(
                 Arrival(
                     source=self.name,
@@ -706,9 +761,11 @@ class OnlineOrders:
         by_poll = sum(row.via == POLL for row in orders)
         pushed = [row.fetched_ms for row in today if row.via == PUSH]
         pushed_ms = max([*pushed, *([] if self._pushed_ms is None else [self._pushed_ms])], default=None)
+        with self._minding:
+            last, refusals = self._refused, self._refusals
         refused = None
-        if self._refused is not None:
-            refused = {"at_ms": self._refused[0], "reason": self._refused[1], "count": self._refusals}
+        if last is not None:
+            refused = {"at_ms": last[0], "reason": last[1], "count": refusals}
         asking = [self._asked.get(_account(source), _Asked()) for source in self.sources]
         failures = sorted(asked.failure for asked in asking if asked.failure is not None)
         return {
@@ -737,7 +794,7 @@ class OnlineOrders:
             "look": looked,
             "seen_ms": seen_ms,
             "news": sum(row["new"] for row in looked),
-            "trouble": self._trouble(now, start, pushed_ms, by_push=by_push, by_poll=by_poll),
+            "trouble": self._trouble(now, start, pushed_ms, refused, by_push=by_push, by_poll=by_poll),
         }
 
     def _store(self, account: str) -> dict[str, Any]:
@@ -788,11 +845,19 @@ class OnlineOrders:
         return _since(row) > seen_ms
 
     def _trouble(
-        self, now: int, start: int, pushed_ms: int | None, *, by_push: int, by_poll: int
+        self,
+        now: int,
+        start: int,
+        pushed_ms: int | None,
+        refused: Mapping[str, Any] | None,
+        *,
+        by_push: int,
+        by_poll: int,
     ) -> list[dict[str, Any]]:
         """What is wrong with the online orders right now, each with a `code`, since when (`since_ms`), the
         `reason` in a few words and whether it is `urgent`. Nothing while all is well. These hold until they
-        are mended: looking at them does not take them away.
+        are mended: looking at them does not take them away. `refused` is the last push that was turned
+        away, as the status says it (`at_ms`, `reason`, `count`), or None.
 
         - `not_answering`: the hub has asked GloriaFood for `STALE_MS` and got no orders once. It is urgent
           unless pushes are known to get in (one came since the hub started or today, and none was turned
@@ -803,7 +868,7 @@ class OnlineOrders:
           last one that got in. The orders arrive, a minute later than they could: never urgent."""
         said: list[dict[str, Any]] = []
         # a push was turned away today, and none got in after it
-        turned_away = self._refused is not None and self._refused[0] >= start and self._refused[0] > (pushed_ms or 0)
+        turned_away = refused is not None and refused["at_ms"] >= start and refused["at_ms"] > (pushed_ms or 0)
         several = len(self.sources) > 1
         for source in self.sources:
             account = _account(source)
@@ -822,14 +887,14 @@ class OnlineOrders:
                     **({"account": account, **self._store(account)} if several else {}),
                 }
             )
-        if self._refused is not None and turned_away and by_push == 0 and by_poll > 0:
+        if refused is not None and turned_away and by_push == 0 and by_poll > 0:
             said.append(
                 {
                     "code": "pushes_refused",
-                    "since_ms": self._refused[0],
-                    "reason": self._refused[1],
+                    "since_ms": refused["at_ms"],
+                    "reason": refused["reason"],
                     "urgent": False,
-                    "count": self._refusals,
+                    "count": refused["count"],
                 }
             )
         return said

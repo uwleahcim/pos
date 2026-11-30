@@ -153,7 +153,9 @@ steps.
    own: the same name GloriaFood's pushes use, and remembered in the same place). The hub then calls its
    own address for Twilio, at its door and from outside, and should say "The whole way in works". Nothing
    is sent to Twilio and nothing goes on the POS. If something is in the way it says what: "lets only
-   GloriaFood's path through" is the Path box of step 2.
+   GloriaFood's path through" is the Path box of step 2. From outside the try does not use the address
+   Twilio will use: it goes to the same name with a word made for that one try, so whatever answers at a
+   mistyped name learns nothing. A name that leads to an address inside a building is not called at all.
 4. **Copy the address**, and paste it at Twilio. In Twilio's console (console.twilio.com): Phone Numbers ›
    Manage › Active numbers › the restaurant's number › Messaging › **"A message comes in"**: **Webhook**,
    the address, **HTTP POST**, Save. Where the POS sends from a Messaging Service (`MG...`), it goes on the
@@ -178,10 +180,15 @@ The labels in Cloudflare's and Twilio's pages may read a little differently from
   text only ever come from Twilio's own answer to the hub's own question. Somebody who learned the address
   can get nothing onto the POS: at the most the hub asks Twilio about a text that does not exist, and no
   more than 120 times a minute.
-- **That is why Twilio's signature on a call is not what is relied on.** Twilio signs its calls
-  (`X-Twilio-Signature`) with the account's Auth Token. The hub does not check it: it could not be tried
-  against the real Twilio from here, it does not work at all with an account used through an API key, and
-  with the rule above a forged call gains nothing. It can be added on top once the real thing is running.
+- **That is why Twilio's signature on a call is not what is relied on**, and it is checked all the same
+  where it can be. Twilio signs its calls (`X-Twilio-Signature`) with the account's Auth Token. With an
+  account typed with its **Auth Token**, a call about a text that is not signed for exactly the hub's own
+  address and what the call carries is turned away (403) and Twilio is asked nothing. With an account
+  used through an **API key** the signature cannot be checked (Twilio signs with the Auth Token, which the
+  hub then does not have), and the rule above is what holds. The check is made as Twilio's guide says and
+  proven against the guide's own example; like the rest of this page it has not met the real Twilio yet.
+  If it ever turned Twilio's own calls away, nothing would be lost: the texts come by the hub's asking a
+  few seconds later, as without the way in, and Twilio's console would list the calls as failed (403).
 - **A picture's address** is good for one hour and carries a mark only the hub can make (an HMAC with a
   second secret that is in no address). Whoever sees one cannot make another's, nor one that lasts longer.
   The door hands out a picture and nothing else of the hub.
@@ -284,8 +291,8 @@ calls to the hub. Cloudflare's tunnel is free; the domain name is a few dollars 
 
 - **Texting many customers at once**, offers, a newsletter. See above.
 - Sending a video, a PDF or a contact card. Pictures only.
-- Checking Twilio's signature on its calls, and putting the address into Twilio's console by itself: see
-  "How it is kept safe". The address is pasted by hand, once.
+- Putting the address into Twilio's console by itself. The address is pasted by hand, once.
+- Checking Twilio's signature with an account used through an API key: see "How it is kept safe".
 - A way in without a domain name of your own (Cloudflare's throwaway addresses change with every start,
   and Twilio would have to be told each time).
 - A text to a party on the waitlist that its table is ready, or to confirm a reservation, sent by itself.

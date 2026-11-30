@@ -24,7 +24,7 @@ from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore, replay
 from pos.tax import massachusetts
 
-from ..conftest import T0, make_op, own_dishes, servers_void
+from ..conftest import T0, make_op, office, own_dishes, servers_void
 from ..printing.fake_printer import decode
 
 TEA = {"unit_price": "10.00", "tax_class": "prepared_food", "name": "Tea"}
@@ -343,7 +343,7 @@ def test_the_ready_text_goes_once_in_the_customers_language_and_a_delay_sends_th
     c.post("/orders/o4/ops", json=[payload("r5", "set_field", 33, "o4", stage="ready")])
     assert len(messenger.sent) == 3
 
-    listed = c.get("/messages").json()
+    listed = c.get("/messages", headers=office(c)).json()
     assert listed["provider"] == "LogMessenger" and [m["order_id"] for m in listed["messages"]] == ["o3", "o2", "o1"]
 
     assert text_for("ready", replay([make_op("create", order_id="o9", at=0)], "o9"), location="x") is None  # no phone

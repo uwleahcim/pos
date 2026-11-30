@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import itertools
 import os
+import re
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from fastapi.testclient import TestClient
 
 from pos.identity import staff as _staff_mod
 from pos.menu import service as _menu_service
@@ -155,6 +158,10 @@ _install_fastapi_test_caches()
 
 T0 = 1_800_000_000_000
 
+os.environ.setdefault("POS_DEMO", "1")
+"""The suite's hubs are demos: Amy 1111, Ben 2222, Mike 9999 and Holly 3333 sign in on the ones that name no
+staff, as the guide says. A hub as it is installed takes none of those PINs (tests/identity/test_demo_pins.py)."""
+
 
 def make_op(kind: str, order_id: str = "o1", at: int = 0, node: str = "a", **data) -> Op:
     """An op stamped `at` milliseconds after T0 on `node`."""
@@ -185,6 +192,60 @@ def managers_pin(c, order_id: str = "o1") -> dict[str, str]:
     (tests/orders/test_voids.py, test_void_ways_round.py). For the tests about what comes after."""
     body = {"device": "t1", "pin": "9999", "order_id": order_id, "purpose": "void"}
     return {"approval": c.post("/approvals", json=body).json()["approval"]}
+
+
+def office(c, pin: str = "9999", device: str = "office") -> dict[str, str]:
+    """The header of a manager's back-office session at the hub behind `c` (the demo manager's PIN): what the
+    report of adjustments, the pictures of a check and the texts that went out are read with
+    (tests/test_open_pages.py)."""
+    answer = c.post("/admin/session", json={"device": device, "pin": pin})
+    assert answer.status_code == 200, answer.text
+    return {"authorization": f"Bearer {answer.json()['token']}"}
+
+
+def _named(client, url: str, sent: dict):
+    """Who a call a test makes is made in the name of, as the staff of the hub behind `client` has them: by the
+    `staff_id` it carries (in its address or its body), else by the name it gives as `by`. None for a call
+    that names nobody on the staff."""
+    staff = getattr(getattr(client.app, "state", None), "staff", None)
+    if staff is None:
+        return None
+    query = parse_qs(urlsplit(str(url)).query)
+    body, params = sent.get("json"), sent.get("params")
+    said = [where for where in (body, params) if isinstance(where, dict)]
+    ids = [where.get("staff_id") for where in said] + query.get("staff_id", [])
+    mine = re.fullmatch(r"/staff/([^/]+)/preferences", urlsplit(str(url)).path)
+    if mine:
+        ids.append(mine.group(1))
+    for staff_id in ids:
+        if isinstance(staff_id, str) and staff.get(staff_id) is not None:
+            return staff.get(staff_id)
+    names = [by.strip() for by in (where.get("by") for where in said) if isinstance(by, str)]
+    return next((person for person in staff.all() if person.name in names), None)
+
+
+@pytest.fixture(autouse=True)
+def signed_in_screens(request, monkeypatch):
+    """The tests' calls come from screens somebody signed in on, as the app's do: a call made in a person's
+    name (`staff_id`, or the name in `by`) carries that person's sign-in, unless the test sends an
+    `Authorization` of its own. So the suite runs against the hub as it is installed, which takes the person
+    from the token (`pos.api.auth.acting`), and a test goes on saying who acts the way a screen does.
+
+    A test marked `as_sent` gets none of this: its calls go out as written (tests/test_signed_in.py)."""
+    if request.node.get_closest_marker("as_sent"):
+        return
+    send = TestClient.request
+
+    def signed(self, method, url, **sent):
+        given = {**dict(self.headers), **dict(sent.get("headers") or {})}
+        if not any(name.lower() == "authorization" for name in given):
+            person = _named(self, url, sent)
+            if person is not None:
+                token, _ = self.app.state.tokens.issue(person.staff_id, person.name, person.role, scope="staff")
+                sent["headers"] = {**dict(sent.get("headers") or {}), "authorization": f"Bearer {token}"}
+        return send(self, method, url, **sent)
+
+    monkeypatch.setattr(TestClient, "request", signed)
 
 
 @pytest.fixture
