@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A hub on a throwaway machine (CI's runner), from the image just built, asked what a hub in a restaurant is
 # asked (docs/hub-operations.md): its services held in and kept apart, a database from before this layout
-# still read, the face models run for real, a backup taken, put back and undone, the nightly timer, who
+# still read, the face models and a text's files run for real, a backup taken, put back and undone, the nightly timer, who
 # reaches the API, and the tunnel to a PBX that this machine's own sshd plays.
 #
 #   docker build -t pos-backend:local backend && sudo infra/hub/ci/hub-check.sh
@@ -124,6 +124,13 @@ if compose exec -T api sh -c 'test "$(stat -c %s /app/models/w600k_r50.onnx 2> /
   compose exec -T api python - < "$src/infra/hub/ci/onnx-check.py" || fail "the face models did not run"
 else
   skip "this image has no face models"
+fi
+
+step "What a text carries, made playable inside the API as it is held in (ffmpeg and poppler, for real)"
+if compose exec -T api sh -c 'command -v ffmpeg > /dev/null && command -v pdftoppm > /dev/null'; then
+  compose exec -T api python - < "$src/infra/hub/ci/text-media-check.py" || fail "the API, held in, could not make a text's file playable"
+else
+  skip "this image has no ffmpeg or poppler"
 fi
 
 step "hubctl: a backup, the database put back from it, and that undone"

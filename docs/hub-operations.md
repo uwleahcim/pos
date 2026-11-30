@@ -266,9 +266,11 @@ else's (`0700`, user 10001). An update sees to it.
 
 ## Moving the pins
 
-Everything a hub is built from is named by version and by checksum, so the image a hub builds today is the one
-that was tested, and the one another hub builds next month. Nothing moves by itself. Each pin is moved in a
-pull request, which CI tries on a real hub layout before it reaches a restaurant.
+What a hub is built from is named by version and by checksum, so the image a hub builds today is the one
+that was tested, and the one another hub builds next month. Nothing of it moves by itself. Each pin is moved
+in a pull request, which CI tries on a real hub layout before it reaches a restaurant. (One thing has no pin:
+the handful of Debian packages the image adds, a font, the ssh client, ffmpeg and poppler, are that Debian
+release's own on the day a hub builds, its security fixes among them.)
 
 | What | Where it is named | Moving it |
 | --- | --- | --- |
@@ -288,8 +290,8 @@ package and the version that mends it. `backend/lock.sh --upgrade`, the tests, a
 
 On every pull request that touches the hub, CI lays a hub out on a machine of its own from the image it just
 built (`infra/hub/ci/hub-check.sh`): a database from before this layout is still read; every service is held
-in and the networks keep them apart; the face models are run on pictures made there; a backup is taken, put
-back and that undone; the nightly timer starts its unit; the firewall is tried between two networks beside
+in and the networks keep them apart; the face models are run on pictures made there, and a text's sound and
+PDF are made playable inside the API as it is held in; a backup is taken, put back and that undone; the nightly timer starts its unit; the firewall is tried between two networks beside
 the hub; and the tunnel to the PBX opens to a stand-in for one and refuses a machine with another host key.
 `backend/tests/hub` runs `hubctl` and `bootstrap.sh` themselves against stand-ins for Docker, git and systemd.
 Neither is a restaurant's hub: the first run of a new version there is watched (`hubctl status`).

@@ -1,10 +1,11 @@
 # The one backend image: the same image runs on every hub and in the cloud.
 # Build from this directory:  docker build -t pos-backend .
 #
-# Everything it is built from is named by version and by checksum, so that the image a hub builds today is the
-# one that was tested, and the one another hub builds next month: the images below by their digests, the Python
+# What it is built from is named by version and by checksum, so that the image a hub builds today is the one
+# that was tested, and the one another hub builds next month: the images below by their digests, the Python
 # packages by requirements.lock, the face models by their SHA-256. docs/hub-operations.md, "Moving the pins",
-# says how each is moved to a newer one.
+# says how each is moved to a newer one. (One thing is not: the Debian packages added below, a font, the ssh
+# client, ffmpeg, are that Debian release's own on the day of the build, its security fixes among them.)
 
 # Cloudflare's tunnel program, which a hub's `tunnel` service runs (pos/online/tunnel.py; docs/online-orders.md,
 # "The way in"). Taken from Cloudflare's own image. Cloudflare keeps a version working for a year, so this pin
