@@ -64,6 +64,17 @@ where drinks earn nothing; it is earned on that check's day by the rules of that
 any points. Nothing is kept for it either (`first_visit_of`): a
 first check voided or reopened takes its bonus with it, and gives it back when it is closed again.
 
+A slow time (`Slow`, the `slow` of the rules, none until somebody sets one): on the days of the week and in
+the hours the owner picks, a check earns so many times the points a dollar (`Rule.times`, `Points.times`),
+by its day of service and the minute it counts at. The most of the slow times that hold, never one on top
+of another. Only what is no alcoholic drink is multiplied (`Points.made`), and no catering order is.
+
+Slow days on the bill (`slow_on_bill` of the same setting, off until somebody turns it on; `Slow.lines`,
+`Points.slow_said`): a bill that says what its check earns also names the slow times of the rules in force
+on the day it prints, a line each ("Double points on Mondays"), so a guest hears of them on any day. Not
+the ones that hold for the check itself, which says "Double points today"; and none on the bill of a check
+a slow time gives nothing more: a catering order, or alcoholic drinks alone. Words only, like the rest.
+
 By hand (`pos.point_changes`, `POST /reports/guests/{phone}/points`): a manager gives a guest points, or
 takes some away, with a reason. These are the one thing about points that is kept, since no check says them:
 each change is written down with who made it and why, and is never changed or taken out afterwards. In a
@@ -105,6 +116,8 @@ SLOW_MOST = 4
 TIMES_MOST = Decimal("10")
 """The most times the points a dollar a slow time can earn."""
 ONE = Decimal(1)
+BILL_LINE = 40
+"""The most characters of a slow time named on one line of a bill: the narrowest paper holds 42."""
 REWARDS_MOST = 30
 """How many dishes can be listed to be had for points."""
 REWARDS_SHOWN = 3
@@ -151,6 +164,28 @@ class Slow:
         if self.start is not None and self.end is not None:
             stored |= {"from": _clock(self.start), "until": _clock(self.end)}
         return stored
+
+    def words(self) -> str:
+        """In words, as the app says it: "Double points on Mondays", "1.5 times the points every day, 2 PM
+        to 5 PM"."""
+        hours = ""
+        if self.start is not None and self.end is not None:
+            hours = f", {clock_words(self.start)} to {clock_words(self.end)}"
+        return f"{self._days_said()}{hours}"
+
+    def _days_said(self) -> str:
+        rate = times_words(self.times)
+        on = "" if len(set(self.days)) == 7 else "on "
+        return f"{rate[0].upper()}{rate[1:]} points {on}{days_words(self.days)}"
+
+    def lines(self) -> tuple[str, ...]:
+        """As a bill names it: `words`, where that is one line of any paper (`BILL_LINE` characters at
+        most); else the days on one line and the hours on the next ("from 2 PM to 5 PM"), so that no paper
+        cuts an hour in two. Days too many for one line are the printer's to wrap, as any line is."""
+        said = self.words()
+        if len(said) <= BILL_LINE or self.start is None or self.end is None:
+            return (said,)
+        return (self._days_said(), f"from {clock_words(self.start)} to {clock_words(self.end)}")
 
 
 @dataclass(frozen=True)
@@ -262,6 +297,33 @@ def _rule(held: Any) -> Rule | None:
 def _clock(minutes: int) -> str:
     """Minutes after midnight as the clock says them: "14:00"; "24:00" for the end of the day."""
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+DAY_NAMES = ("Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays")
+
+
+def days_words(days: Iterable[int]) -> str:
+    """Days of the week (Monday 0 to Sunday 6) as a line says them: "Mondays", "Mondays and Tuesdays",
+    "Mondays, Wednesdays and Fridays"; three or more in a row are "Mondays to Thursdays", and all seven
+    "every day"."""
+    found = sorted({day for day in days if 0 <= day <= 6})
+    if len(found) == 7:
+        return "every day"
+    names = [DAY_NAMES[day] for day in found]
+    if len(found) >= 3 and found[-1] - found[0] == len(found) - 1:
+        return f"{names[0]} to {names[-1]}"
+    if len(names) <= 1:
+        return "".join(names)
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def clock_words(minutes: int) -> str:
+    """Minutes after midnight as a line says an hour: "2 PM", "2:30 PM", "12 AM"; the end of the day is
+    "midnight"."""
+    if minutes >= 24 * 60:
+        return "midnight"
+    hour, minute = divmod(minutes, 60)
+    return f"{hour % 12 or 12}{f':{minute:02d}' if minute else ''} {'AM' if hour < 12 else 'PM'}"
 
 
 def _minutes(value: Any) -> int | None:
@@ -463,6 +525,7 @@ class Points:
     ask_number: bool = False  # whether the bill of a check with no guest asks for a number (`ask_words`)
     rewards: tuple[Reward, ...] = ()  # the dishes a guest can trade points for (`pos.orders.rewards`)
     rewards_on_bill: bool = False  # whether the guest's bill names the dishes their points get (`reward_words`)
+    slow_on_bill: bool = False  # whether a bill that says what its check earns names the slow times (`slow_said`)
 
     @classmethod
     def of(cls, setting: Mapping[str, Any] | None) -> Points:
@@ -483,6 +546,7 @@ class Points:
             (setting or {}).get("ask_number") is True,
             _rewards((setting or {}).get("rewards")),
             (setting or {}).get("rewards_on_bill") is True,
+            (setting or {}).get("slow_on_bill") is True,
         )
 
     def stored(self) -> dict[str, Any]:
@@ -497,6 +561,8 @@ class Points:
             stored["rewards"] = [reward.stored() for reward in self.rewards]
         if self.rewards_on_bill:  # and absent until somebody turns it on
             stored["rewards_on_bill"] = True
+        if self.slow_on_bill:  # the same
+            stored["slow_on_bill"] = True
         return stored
 
     def reward(self, ident: Any) -> Reward | None:
@@ -586,14 +652,40 @@ class Points:
             return ONE
         return rule.times(visit.day, getattr(visit, "minute", None))
 
+    def slow_said(self, visit: Any, today: date) -> tuple[str, ...]:
+        """What the bill of this visit says of the slow times, where the bills name them (`slow_on_bill`):
+        each slow time of the rules in force `today`, the day the bill prints, as `Slow.lines` names it (a
+        line, or two where it has hours and is long), in the owner's order and none twice. Today's rules
+        whatever day the check is of: the lines are about the days to come.
+
+        Where the check itself earns at a slow time's rate its bill says so ("Double points today"), and
+        the slow times that hold for it are not named again. Nothing for a check a slow time gives nothing
+        more, a catering order or alcoholic drinks alone (`times`): the line would promise that guest what
+        is not so. `visit` None is a bill of no check, the sample: every slow time.
+
+        Nothing where nobody earns today, or no slow time is set. Whether the bill says what its check
+        earns at all, so that there is something to say this under, is for whoever asks."""
+        rule = self.on(today)
+        if not self.slow_on_bill or rule is None or not rule.on:
+            return ()
+        slows = rule.slow
+        if visit is not None:
+            if visit.catering or visit.net - visit.alcohol <= ZERO:
+                return ()
+            if self.times(visit) > ONE:
+                minute = getattr(visit, "minute", None)
+                slows = tuple(slow for slow in slows if not slow.holds(visit.day, minute))
+        named = dict.fromkeys(slow.lines() for slow in slows)
+        return tuple(line for lines in named for line in lines)
+
     def about(self, today: date) -> dict[str, Any]:
         """The rules in force today, for whoever reads a guest's points: whether anybody earns (`on`),
         whether there can be points at all (`ever`), what earns, how long points last, what they are
         worth when spent (`spend`: `on`, `worth`, `alcohol`, `pin`), whether the bill says them
         (`on_bill`), whether the bill of a check with no guest asks for a number (`ask_number`), and
-        whether the guest's bill names the dishes their points get (`rewards_on_bill`). `first_visit` is
-        the bonus a number that is new earns on its first check; 0 is none, and none is given while
-        nobody earns."""
+        whether the guest's bill names the dishes their points get (`rewards_on_bill`), and whether a bill
+        that says what its check earns names the slow times (`slow_on_bill`). `first_visit` is the bonus a
+        number that is new earns on its first check; 0 is none, and none is given while nobody earns."""
         rule = self.on(today)
         now = rule if rule is not None else Rule(today)
         return {
@@ -605,6 +697,7 @@ class Points:
             "on_bill": self.on_bill,
             "ask_number": self.ask_number,
             "rewards_on_bill": self.rewards_on_bill,
+            "slow_on_bill": self.slow_on_bill,
             # a manager can give a guest points or take some away, and what one change is held to
             "by_hand": {"most": HAND_MOST, "reason_max": HAND_REASON_MAX},
         }
@@ -660,8 +753,9 @@ class Points:
         as it is. `rewards_on_bill` is whether the guest's bill names the dishes their points get, from the
         next bill printed. `first_visit` is the bonus a number that is new earns on its first check (0 is
         none): it is part of what earns, so it counts from today like the rate, for the first checks of
-        today and after, and is kept while the rate is 0, when it gives nothing. Raises ValueError on a
-        bad value."""
+        today and after, and is kept while the rate is 0, when it gives nothing. `slow_on_bill` is whether
+        a bill that says what its check earns names the slow times, from the next bill printed. Raises
+        ValueError on a bad value."""
         spend = self._spend_saved(data, today=today, by=by)
         on_bill = self.on_bill if data.get("on_bill") is None else data["on_bill"]
         if not isinstance(on_bill, bool):
@@ -675,6 +769,9 @@ class Points:
         rewards_on_bill = self.rewards_on_bill if data.get("rewards_on_bill") is None else data["rewards_on_bill"]
         if not isinstance(rewards_on_bill, bool):
             raise ValueError("rewards_on_bill is true or false")
+        slow_on_bill = self.slow_on_bill if data.get("slow_on_bill") is None else data["slow_on_bill"]
+        if not isinstance(slow_on_bill, bool):
+            raise ValueError("slow_on_bill is true or false")
         now = self.on(today)
         was = now if now is not None else Rule(today)
         rate = was.per_dollar
@@ -722,7 +819,7 @@ class Points:
                 rules.append(wanted)
         elif not wanted.same_as(before):
             rules.append(wanted)
-        return Points(_pruned(rules, today), days, spend, on_bill, ask_number, rewards, rewards_on_bill)
+        return Points(_pruned(rules, today), days, spend, on_bill, ask_number, rewards, rewards_on_bill, slow_on_bill)
 
     def _spend_saved(self, data: Mapping[str, Any], *, today: date, by: str) -> Spend:
         """What points are worth after this save: as it was where nothing about it was said or changed."""
@@ -914,6 +1011,7 @@ def bill_words(
     first: int = 0,
     times: Decimal = ONE,
     today: bool = True,
+    slow: Sequence[str] = (),
 ) -> tuple[str, ...]:
     """What the guest's bill says about points, a line each; nothing where there is nothing to say.
 
@@ -926,7 +1024,8 @@ def bill_words(
     what the bonus is for. `times` is how many times the points a dollar the check earns where it falls in a
     slow time the owner set (1 where it does not): said on a line of its own, last, where the check earns.
     `today` is whether the check counts on the day the bill is printed: an order for a later day says "that
-    day".
+    day". `slow` are the lines that name the slow times, where the location's bills do
+    (`Points.slow_said`): said under those, where the bill says what the check earns, and not otherwise.
 
     `several` is where the check's other checks are, on a bill of a table that pays on several checks ("at
     this table", "on this tab", "on this order"). Every one of those bills carries the words and only one
@@ -936,7 +1035,7 @@ def bill_words(
     Words only, and no number of anybody's: the bill's right-hand column is money and adds up."""
     first = max(first, 0)
     also = (f"and {_points(first, more=True)} {FOR_A_FIRST_VISIT}",) if first else ()
-    also += _slow_line(times, closed or not today) if earns > 0 else ()
+    also += (*_slow_line(times, closed or not today), *slow) if earns > 0 else ()
     if several:
         whom = f"The checks {several} {'earned' if closed else 'earn'} {name or 'a guest'}"
         if earns <= 0:
@@ -976,6 +1075,7 @@ def ask_words(
     first: int = 0,
     times: Decimal = ONE,
     today: bool = True,
+    slow: Sequence[str] = (),
 ) -> tuple[str, ...]:
     """What the bill of a check with no guest on it says, where the location's bills ask for a number: what
     the check would earn somebody who gave one, what those points take off a later check where points can
@@ -988,7 +1088,9 @@ def ask_words(
     was here before, so it says what the bonus is for and promises it to nobody, and what the points are
     worth is of both. `times` is how many times the points a dollar the check would earn in a slow time
     the owner set (1 outside one): said on a line of its own under what the check would earn; "that day"
-    where the check counts on another day than the one the bill is printed on (`today` false).
+    where the check counts on another day than the one the bill is printed on (`today` false). `slow` are
+    the lines that name the slow times, where the location's bills do (`Points.slow_said`): said last, after
+    the asking, since they are about another day; and only where the check would earn.
 
     `several` is what the check's other checks are of, on a bill of a table that pays on several checks
     ("table", "tab", "order"). Each of those bills is in somebody else's hands and one number earns the
@@ -1014,6 +1116,8 @@ def ask_words(
     lines.append(
         f"Give us {number} {'next time' if closed else 'to earn it' if earns + first == 1 else 'to earn them'}"
     )
+    if earns:
+        lines.extend(slow)
     return tuple(lines)
 
 

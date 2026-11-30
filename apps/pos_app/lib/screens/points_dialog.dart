@@ -31,6 +31,9 @@ import 'dish_finder.dart';
 /// Under that, for a hub that knows of them: the slow times, each the days of the week, all day or some
 /// hours, and how many times the points a check opened then earns (none until somebody adds one, and every
 /// day earns alike). They are part of what earns too, and count from the day they are saved.
+///
+/// With the switches of the bill, for a hub that can do it: whether a bill that says what its check earns
+/// also names the slow times (off until somebody turns it on).
 class PointsDialog extends StatefulWidget {
   const PointsDialog({super.key, required this.api, required this.token, required this.rules});
 
@@ -101,6 +104,7 @@ class _PointsDialogState extends State<PointsDialog> {
   late bool _onBill = widget.rules.onBill;
   late bool _askNumber = widget.rules.askNumber;
   late bool _rewardsOnBill = widget.rules.rewardsOnBill;
+  late bool _slowOnBill = widget.rules.slowOnBill;
   late final List<_RewardRow> _rewards = [for (final reward in widget.rules.rewards) _RewardRow(reward)];
   late final List<_SlowRow> _slow = [for (final one in widget.rules.earning.slow) _SlowRow(one)];
   String? _rewardMessage;
@@ -296,6 +300,8 @@ class _PointsDialogState extends State<PointsDialog> {
           firstVisit: widget.rules.welcomes ? first : null,
           // nor one older than slow times of those: the whole list, empty for none
           slow: widget.rules.slows ? [for (final row in _slow) row.slow] : null,
+          // nor one older than naming them on the bill of that
+          slowOnBill: widget.rules.namesSlow ? _slowOnBill : null,
         ),
       );
       if (mounted) Navigator.of(context).pop(saved);
@@ -859,6 +865,22 @@ class _PointsDialogState extends State<PointsDialog> {
                         ? 'The bill of a check with no guest on it says what the check would earn and asks for a '
                               'phone number. Nothing is earned until a number is on the check'
                         : 'Off: a bill with no guest on it says nothing of points',
+                  ),
+                if (rules.namesSlow)
+                  earnsOn(
+                    'slow-on-bill',
+                    'Slow days on the bill',
+                    _slowOnBill,
+                    (on) => _slowOnBill = on,
+                    subtitle: slowOnBillWords(
+                      on: _slowOnBill,
+                      // the slow times as they stand above, the ones that can be saved
+                      slow: [
+                        for (final row in _slow)
+                          if (row.problem == null) row.slow,
+                      ],
+                      earnsSaid: _onBill || (rules.asks && _askNumber),
+                    ),
                   ),
               ],
               if (_message != null)

@@ -1127,7 +1127,16 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     final slowed = slowly(saved) != slowly(was) && sameRate && sameBonus;
     // the bonus for a first visit, where it is the one thing about earning that changed
     final welcome = !sameBonus && sameRate && slowly(saved) == slowly(was);
-    final words = slowed && !bill && !ask && !named && !dishes
+    // whether the bills name the slow days, where it is the one thing that changed
+    final told = saved.slowOnBill != was.slowOnBill;
+    final toldAlone = told && !bill && !ask && !named && !dishes && !slowed && !welcome;
+    final words = toldAlone && saved.earning.perDollar == was.earning.perDollar
+        ? (!saved.slowOnBill
+              ? 'Points saved: bills name no slow day'
+              : saved.earning.slow.isEmpty
+              ? 'Points saved: bills name the slow days once one is set'
+              : 'Points saved: the next bill printed names the slow days')
+        : slowed && !bill && !ask && !named && !dishes
         ? (saved.earning.slow.isEmpty
               ? 'Points saved: every day earns alike again'
               : 'Points saved: ${saved.earning.slowWords}, from today')
@@ -1146,7 +1155,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
         ? (saved.rewards.isEmpty
               ? 'Points saved: no dish can be had for points'
               : 'Points saved: ${saved.rewardsWords}')
-        : bill && ask || named
+        : bill && ask || named || told && (bill || ask)
         ? 'Points saved: the next bill printed goes by them'
         : bill
         ? (saved.onBill
