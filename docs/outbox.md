@@ -44,10 +44,14 @@ was set a day ahead used to lose every order it took.
 
 The status card (the cloud icon) shows a row only when there is something: "3 the hub did not take, kept
 here", the reason, and **Try again**. Try again puts them back at the front of the list, as they were rung
-in, and sends. What a hub refuses once more is set aside once more.
+in, and sends. What a hub refuses once more is set aside once more. Putting them back and sending are one
+turn, like any send: a tap rung in at the same moment waits for it, and goes with it.
 
 - The usual cause is a hub older than the app. Update the hub (`sudo hubctl update`), then tap Try again.
 - The pile holds the last 2,000 steps; older ones go first.
+- The cloud icon keeps its red mark for as long as the pile holds anything, after a restart too.
+- A step found both waiting and in the pile when the app starts (the app closed in the middle of Try again)
+  is waiting, and is taken out of the pile's file then: sent and taken, it does not come back.
 - On the device it is the file `outbox_refused.log`, beside `outbox.log`, in the app's support folder. Each
   line is the step as it was rung in, with `refused`: when (`at_ms`), the answer's status and the reason.
 
@@ -56,6 +60,9 @@ in, and sends. What a hub refuses once more is set aside once more.
 A full or read-only disk no longer stops a tap. The step is sent from memory, the status icon shows a red
 mark, and the card says "This screen cannot save what it takes ... Keep the app open until everything is
 sent." The row goes when a write works again.
+
+The app starts on such a disk too. What was waiting is read from its file and sent; tidying the file (see
+"The files") is left for a start when the disk takes writes again.
 
 The same goes for what the screen saves to work without a hub (the menu, the dishes, the floor, the tax
 rates: ADR 6). A write the disk refuses costs the saved copy, never the read it was a copy of: the menu a
@@ -66,7 +73,8 @@ hub, and the next save is tried as if nothing had happened.
 
 - `outbox.log` and `outbox_refused.log` are only ever added to: a line for what joined, a line for what
   left. They are written out as the list alone when the app starts and after every 500 steps that left, so
-  a list that never empties does not grow its file for ever.
+  a list that never empties does not grow its file for ever. The list written is the one at the moment it
+  was asked for: a step rung in while the disk was busy has a line of its own, and is there once.
 - The audit photos are a file each. A list of them is replaced by writing the new files first and removing
   the old ones after; cut short, each photo is still there once.
 - A saved read is written beside the copy it replaces, put on the disk, then moved over it: a power cut

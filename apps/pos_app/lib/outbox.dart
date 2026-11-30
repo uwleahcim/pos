@@ -167,8 +167,13 @@ class Outbox extends ChangeNotifier {
   Future<void> restore({SharedPreferences? legacy}) async {
     _pending.addAll(await restoreQueue(store, legacy: legacy, key: legacyKey, id: idField));
     final waiting = {for (final op in _pending) op[idField]};
-    // an operation in both places was being sent again when the app closed: it is waiting, and only that
-    _aside.addAll((await aside.load()).where((op) => !waiting.contains(op[idField])));
+    // An operation in both places was being sent again when the app closed: it is waiting, and only that. It
+    // leaves the pile's file now, or it would be back in the pile at the next start, sent and taken or not.
+    final both = <Map<String, dynamic>>[];
+    for (final op in await aside.load()) {
+      (waiting.contains(op[idField]) ? both : _aside).add(op);
+    }
+    if (both.isNotEmpty) await _write(() => aside.remove(both, empty: _aside.isEmpty));
     // what is rung in from now on is stamped after everything still waiting, whatever the clock says today
     for (final op in _pending) {
       _clock.after(Hlc.read(op['hlc']));
@@ -379,24 +384,36 @@ class Outbox extends ChangeNotifier {
 
   /// Puts what was set aside back at the front of the queue, as it was rung in, and sends: after a hub was
   /// updated, say, and now knows what it did not. What a backend refuses once more is set aside once more.
+  ///
+  /// Putting back and the send after it are one turn, like a send ([flush]): a send that began while the two
+  /// files were still being written (a tap, the retry coming due) set the operation aside again, and the
+  /// write that emptied the pile's file then took it out of the only place it was kept.
   Future<void> sendAgain() async {
     while (_inflight != null) {
       await _inflight;
     }
     if (_aside.isEmpty || _disposed) return;
+    _retry?.cancel();
+    final back = _putBack();
+    _inflight = back.then((_) => _flush()).whenComplete(() => _inflight = null);
+    await back;
+  }
+
+  Future<void> _putBack() async {
+    final taken = List.of(_aside);
     final again = [
-      for (final op in _aside) {...op}..remove('refused'),
+      for (final op in taken) {...op}..remove('refused'),
     ];
     _aside.clear();
     _pending.insertAll(0, again);
     lastRefusal = null;
+    // In the queue's file before it leaves the pile's: a crash between the two leaves it in both, and it is
+    // taken as waiting (`restore`). Only what was put back leaves the pile's file.
     await _write(() async {
       await store.replace(_pending);
-      await aside.replace(const []);
+      await aside.remove(taken, empty: _aside.isEmpty);
     });
-    if (_disposed) return;
-    notifyListeners();
-    unawaited(flush());
+    if (!_disposed) notifyListeners();
   }
 
   /// Stamps again the operation named [opId] and everything waiting behind it, by the backend's clock as

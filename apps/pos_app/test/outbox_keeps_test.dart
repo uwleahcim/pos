@@ -98,6 +98,13 @@ Future<Bench> bench({QueueStore? store, QueueStore? aside}) async {
   return Bench(settings, api, hub, store ?? MemoryStore(), aside ?? MemoryStore());
 }
 
+/// Lets everything happen that needs no time to pass: a pretend hub's answers, a store's writes in memory.
+Future<void> settle() async {
+  for (var turn = 0; turn < 20; turn++) {
+    await Future<void>.delayed(Duration.zero);
+  }
+}
+
 int wallOf(Map<String, dynamic> op) => int.parse((op['hlc'] as String).split('-').first);
 
 /// The app bar's status icon, and the card a tap on it opens.
@@ -301,6 +308,113 @@ void main() {
     restarted.dispose();
   });
 
+  test('Try again while a tap is being sent loses nothing the hub refuses once more', () async {
+    final slow = _Held();
+    final b = await bench(store: slow);
+    final outbox = b.outbox();
+    await outbox.add('o1', 'tip_pool', {'amount': '3.00'}); // a kind this hub is too old to know
+    await outbox.flush();
+    expect(outbox.setAside, hasLength(1));
+
+    // Try again on a disk that takes its time over the queue's file, and a tap in the same moment. The hub
+    // answers the tap's send (it still does not know the kind) before the disk is done.
+    slow.hold = Completer<void>();
+    final again = outbox.sendAgain();
+    await outbox.add('o2', 'create');
+    await settle();
+    slow.hold!.complete();
+    await again;
+    await outbox.flush();
+    expect(b.hub.kinds, ['create']);
+    expect(outbox.pending, 0);
+    expect(outbox.setAside.single['kind'], 'tip_pool', reason: 'refused once more, set aside once more');
+    expect(slow.items, isEmpty);
+
+    // the app restarts: it is where the screen said it was
+    final restarted = b.outbox();
+    await restarted.restore();
+    expect(
+      [for (final op in restarted.setAside) op['kind']],
+      ['tip_pool'],
+      reason: 'set aside again while the pile was being put back, then wiped with it: in no file any more',
+    );
+    outbox.dispose();
+    restarted.dispose();
+  });
+
+  test('Try again while the retry comes due does not send behind the pile\'s back', () {
+    fakeAsync((async) {
+      final slow = _Held();
+      late Bench b;
+      bench(store: slow).then((made) => b = made);
+      async.flushMicrotasks();
+      final outbox = b.outbox();
+      outbox.add('o1', 'tip_pool', {'amount': '3.00'});
+      async.flushMicrotasks();
+      expect(outbox.setAside, hasLength(1));
+      b.hub.next.add(b.hub.says(429)); // busy: the next check waits, and is asked again in five seconds
+      outbox.add('o2', 'create');
+      async.flushMicrotasks();
+      expect(outbox.pending, 1);
+
+      slow.hold = Completer<void>();
+      outbox.sendAgain();
+      async.elapse(const Duration(seconds: 6)); // the retry comes due while the disk is still writing
+      expect(b.hub.calls, hasLength(2), reason: 'nothing is sent until the pile is back in the queue\'s file');
+      slow.hold!.complete();
+      async.elapse(const Duration(seconds: 1));
+      expect(b.hub.kinds, ['create']);
+      expect(outbox.pending, 0);
+      expect(outbox.setAside.single['kind'], 'tip_pool');
+
+      final restarted = b.outbox();
+      restarted.restore();
+      async.flushMicrotasks();
+      expect([for (final op in restarted.setAside) op['kind']], ['tip_pool'], reason: 'in no file any more');
+      expect(restarted.pending, 0);
+      outbox.dispose();
+      restarted.dispose();
+    });
+  });
+
+  test('an operation found both waiting and set aside at the start leaves the pile for good', () async {
+    final dir = await Directory.systemTemp.createTemp('pos_outbox');
+    addTearDown(() => dir.delete(recursive: true));
+    JournalStore queue() => JournalStore(File('${dir.path}/outbox.log'), id: Outbox.idField);
+    JournalStore pile() => JournalStore(File('${dir.path}/${Outbox.asideFile}'), id: Outbox.idField);
+    Map<String, dynamic> op(String id, String kind) => {
+      'op_id': id,
+      'order_id': 'o1',
+      'hlc': '${DateTime.now().millisecondsSinceEpoch.toString().padLeft(13, '0')}-0000-t1',
+      'device': 't1',
+      'kind': kind,
+      'data': <String, dynamic>{},
+    };
+    const refused = {'at_ms': 1, 'status': 422, 'reason': 'unknown_kind'};
+    final a = op('a', 'tip_pool'), other = op('b', 'send_course');
+    // The app closed in the middle of Try again: `a` is back in the queue and not yet out of the pile.
+    await queue().add([a]);
+    await pile().add([
+      {...a, 'refused': refused},
+      {...other, 'refused': refused},
+    ]);
+    final b = await bench(store: queue(), aside: pile());
+    b.hub.known.add('tip_pool'); // the hub was updated meanwhile
+    final outbox = b.outbox();
+    await outbox.restore();
+    await outbox.flush();
+    expect(b.hub.kinds, ['tip_pool']);
+    expect([for (final op in outbox.setAside) op['op_id']], ['b']);
+
+    // the next start: what was sent and taken is not in the pile again
+    final next = Outbox(b.api, b.settings, store: queue(), aside: pile());
+    await next.restore();
+    expect([for (final op in next.setAside) op['op_id']], ['b'], reason: 'taken by the hub, and back in the pile');
+    expect(next.pending, 0);
+    outbox.dispose();
+    next.dispose();
+  });
+
   test('a hub that names the operations it cannot read sets those aside and no others', () async {
     final b = await bench();
     final outbox = b.outbox();
@@ -502,6 +616,31 @@ void main() {
     outbox.dispose();
   });
 
+  testWidgets('the status icon keeps its red mark for as long as something is set aside, after a restart too', (
+    tester,
+  ) async {
+    final b = await bench();
+    final first = b.outbox();
+    await first.add('o1', 'send_course', {'course': 2}); // a step this hub is too old to know
+    await first.flush();
+    first.dispose();
+    final outbox = b.outbox(); // the app starts again: what was set aside is still in its file
+    await outbox.restore();
+    expect(outbox.setAside, hasLength(1));
+    expect(outbox.lastRefusal, isNull, reason: 'the words of the refusal went with the last run');
+    final mark = find.descendant(of: find.byType(AppBar), matching: find.text('!'));
+    await openStatus(tester, b, outbox);
+    expect(mark, findsOneWidget, reason: 'nothing on the screen says a step of an order was not taken');
+    expect(find.text('1 the hub did not take, kept here'), findsOneWidget);
+
+    b.hub.known.add('send_course'); // the hub was updated
+    await tester.tap(find.byKey(const ValueKey('set-aside-again')));
+    await tester.pumpAndSettle();
+    expect(b.hub.kinds, ['send_course']);
+    expect(mark, findsNothing, reason: 'taken now: nothing left to look at');
+    outbox.dispose();
+  });
+
   testWidgets('with nothing set aside the card has no row for it', (tester) async {
     final b = await bench();
     final outbox = b.outbox();
@@ -542,6 +681,17 @@ void main() {
     expect(under(tester, 'disk-trouble'), contains('Keep the app open'));
     outbox.dispose();
   });
+}
+
+/// A store whose disk takes its time over writing the whole queue out: a test holds that write and lets go.
+class _Held extends MemoryStore {
+  Completer<void>? hold;
+
+  @override
+  Future<void> replace(List<Map<String, dynamic>> all) async {
+    await hold?.future;
+    await super.replace(all);
+  }
 }
 
 /// A store whose disk can be made to fail.

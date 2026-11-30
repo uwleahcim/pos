@@ -85,8 +85,15 @@ class JournalStore implements QueueStore {
   Future<List<Map<String, dynamic>>> load() => _next(() async {
     final (text, items, spare) = await _read();
     // Whatever is not the queue goes for good: a last line cut short (so the queue read now is the queue
-    // read next time too), and the items that left with the lines that say so.
-    if (text != null && (spare || (text.isNotEmpty && !text.endsWith('\n')))) await _rewrite(items);
+    // read next time too), and the items that left with the lines that say so. A disk that refuses (full,
+    // or read-only) leaves the file as it is, which reads as the same queue: the app starts all the same.
+    if (text != null && (spare || (text.isNotEmpty && !text.endsWith('\n')))) {
+      try {
+        await _rewrite(items);
+      } on FileSystemException {
+        // tried again at the next start
+      }
+    }
     return items;
   });
 
@@ -167,8 +174,13 @@ class JournalStore implements QueueStore {
     });
   }
 
+  /// The queue as it is at this call: the write may run later, behind the writes before it, and whatever
+  /// joins the owner's list meanwhile gets a write of its own.
   @override
-  Future<void> replace(List<Map<String, dynamic>> items) => _next(() => _rewrite(items));
+  Future<void> replace(List<Map<String, dynamic>> items) {
+    final now = List.of(items);
+    return _next(() => _rewrite(now));
+  }
 
   /// Written beside the file, then moved over it: a crash leaves the old queue or the new one.
   Future<void> _rewrite(List<Map<String, dynamic>> items) async {
@@ -300,9 +312,15 @@ class FolderStore implements QueueStore, ItemReader {
   /// of it is there, in one turn that no other write gets into. Before the audit of 2026-11-29 the old files
   /// went first: an app closed in between, or a new item that could not be written, left no queue at all.
   /// Cut short now, the folder holds the old queue with some of the new one, or the new one with some of the
-  /// old, and [load] takes each item once.
+  /// old, and [load] takes each item once. The queue written is the one at this call, whatever its owner does
+  /// with the list while the files are written.
   @override
-  Future<void> replace(List<Map<String, dynamic>> items) => _next(() async {
+  Future<void> replace(List<Map<String, dynamic>> all) {
+    final items = List.of(all);
+    return _next(() => _replace(items));
+  }
+
+  Future<void> _replace(List<Map<String, dynamic>> items) async {
     await folder.create(recursive: true);
     final old = _files.values.toList();
     final written = <Object?, String>{};
@@ -322,7 +340,7 @@ class FolderStore implements QueueStore, ItemReader {
     for (final name in old) {
       await _delete(name);
     }
-  });
+  }
 
   Future<void> _delete(String name) async {
     try {
@@ -342,7 +360,8 @@ class FolderStore implements QueueStore, ItemReader {
 /// The queue [store] holds, with what a build before 2026-11-12 left in the preference store under [key] (a
 /// list of JSON strings) taken over first: those items go in front of the store's own (they are older), each
 /// once by [id], and the key is removed. Safe to run on every start, and to be cut short: the store is
-/// written before the key is removed, and an item found in both places is taken once.
+/// written before the key is removed, and an item found in both places is taken once. A store that cannot
+/// be written to does not stop the start: the items are answered, and stay under the key until it can.
 Future<List<Map<String, dynamic>>> restoreQueue(
   QueueStore store, {
   required SharedPreferences? legacy,
@@ -365,7 +384,13 @@ Future<List<Map<String, dynamic>>> restoreQueue(
     }
   }
   final all = [...old, ...kept];
-  if (old.isNotEmpty) await store.replace(all);
+  if (old.isNotEmpty) {
+    try {
+      await store.replace(all);
+    } on FileSystemException {
+      return all; // a disk that takes no write: they stay under the key, and are taken over at the next start
+    }
+  }
   await legacy.remove(key);
   return all;
 }

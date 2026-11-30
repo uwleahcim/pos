@@ -60,8 +60,11 @@ class _StatusIconState extends State<StatusIcon> {
         final conn = widget.api.connection.value;
         final level = conn.levelWith(widget.api.settings.endpoints);
         final pending = widget.outbox.pending;
-        // Something to look at in the card: a line a backend refused, or a disk that keeps nothing.
-        final refused = widget.outbox.lastRefusal != null || widget.outbox.diskTrouble != null;
+        // Something to look at in the card: a line a backend refused, steps it did not take and that are
+        // kept aside (for as long as they are: the words of the refusal go with a restart, the pile does
+        // not), or a disk that keeps nothing.
+        final refused =
+            widget.outbox.lastRefusal != null || widget.outbox.setAside.isNotEmpty || widget.outbox.diskTrouble != null;
         final (icon, color) = switch (level) {
           ConnectionLevel.capturing || ConnectionLevel.lost => (Icons.cloud_off, scheme.error),
           ConnectionLevel.backup => (Icons.cloud_sync_outlined, posColors.waitingText),

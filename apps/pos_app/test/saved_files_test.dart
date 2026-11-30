@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/cache.dart';
 import 'package:pos_app/queue_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'capture_only_test.dart' show harness;
 
@@ -221,6 +222,19 @@ void main() {
       expect(names(dir), isEmpty);
     });
 
+    test('a replace writes the queue as it was when asked, whatever its owner does with the list after', () async {
+      final dir = await folder();
+      final store = FolderStore(dir, id: 'photo_id');
+      final a = photo('a'), b = photo('b'), c = photo('c');
+      final queue = [a, b];
+      final replaced = store.replace(queue);
+      queue
+        ..removeAt(0) // the front was sent meanwhile
+        ..add(c); // and a new one came, which has a write of its own
+      await replaced;
+      expect(await FolderStore(dir, id: 'photo_id').load(), [a, b]);
+    });
+
     test('a replace cut short by a crash reads back each photo once', () async {
       final dir = await folder();
       final a = photo('a'), b = photo('b');
@@ -270,6 +284,66 @@ void main() {
       expect(await JournalStore(file, id: 'op_id').load(), [op(1), op(2)]);
       expect(file.readAsStringSync(), text);
       expect(file.lastModifiedSync(), stamp);
+    });
+
+    test('is still read at the start when the disk will not have it written out again', () async {
+      final file = File('${(await folder()).path}/outbox.log');
+      final store = JournalStore(file, id: 'op_id');
+      await store.add([op(1), op(2)]);
+      await store.remove([op(1)], empty: false); // a line to cut: the next start writes the file out again
+      final disk = Disk()..refuses = (_) => true; // full, or mounted read-only
+      await disk.on(() async {
+        final again = JournalStore(file, id: 'op_id');
+        expect(await again.load(), [op(2)], reason: 'the app did not start, with an order waiting in the file');
+      });
+      expect(await JournalStore(file, id: 'op_id').load(), [op(2)]);
+    });
+
+    test('a last line cut short is no reason not to start on a disk that takes no write', () async {
+      final file = File('${(await folder()).path}/outbox.log');
+      await JournalStore(file, id: 'op_id').add([op(1)]);
+      file.writeAsStringSync('\n[{"op_id":"op2","ord', mode: FileMode.append); // the power went mid-write
+      final disk = Disk()..refuses = (_) => true;
+      await disk.on(() async {
+        expect(await JournalStore(file, id: 'op_id').load(), [op(1)]);
+      });
+    });
+
+    test('a queue an older build left stays where it was when the disk will not take it over', () async {
+      SharedPreferences.setMockInitialValues({
+        'outbox': [jsonEncode(op(1))],
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final file = File('${(await folder()).path}/outbox.log');
+      Future<List<Map<String, dynamic>>> start() => restoreQueue(
+        JournalStore(file, id: 'op_id'),
+        legacy: prefs,
+        key: 'outbox',
+        id: 'op_id',
+      );
+      final disk = Disk()..refuses = (_) => true;
+      await disk.on(() async {
+        expect(await start(), [op(1)], reason: 'the app did not start');
+      });
+      expect(prefs.getStringList('outbox'), hasLength(1), reason: 'taken out of the only place it was kept');
+      // somebody made room: it is taken over at the next start
+      expect(await start(), [op(1)]);
+      expect(prefs.getStringList('outbox'), isNull);
+      expect(await JournalStore(file, id: 'op_id').load(), [op(1)]);
+    });
+
+    test('is written out as the queue was when that was asked, whatever is rung in meanwhile', () async {
+      final file = File('${(await folder()).path}/outbox.log');
+      final store = JournalStore(file, id: 'op_id');
+      final queue = [op(1), op(2)];
+      final writes = [
+        store.add([op(0)]),
+      ]; // a write still going
+      writes.add(store.replace(queue)); // the whole queue, written when its turn comes
+      queue.add(op(3)); // a tap meanwhile: in its owner's list at once, and in the file by a write of its own
+      writes.add(store.add([op(3)]));
+      await Future.wait(writes);
+      expect(await JournalStore(file, id: 'op_id').load(), [op(1), op(2), op(3)], reason: 'the tap is there twice');
     });
 
     test('does not grow for ever while the queue never empties', () async {
