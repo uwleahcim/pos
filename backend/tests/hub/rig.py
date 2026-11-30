@@ -39,6 +39,7 @@ STOOD_IN = (
     "usermod",
     "logger",
     "chronyc",
+    "date",
 )
 
 # A dump as pg_dump ends one: the last line is how a whole one is known.

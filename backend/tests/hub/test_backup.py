@@ -98,3 +98,17 @@ def test_the_list_of_backups_says_when_and_how_big(hub):
 def test_a_hub_with_no_backup_says_so(hub):
     done = hub.hubctl("backup", "list")
     assert done.returncode == 0 and "no backup" in done.stdout
+
+
+def test_two_backups_in_one_second_are_two_backups(hub):
+    """The name is the moment, to the second. A restore backs up what is there first, and when that fell
+    into the second of the backup being put back, it was written over it: the hub was "put back" to now."""
+    hub.rule("date", like=r"^\+%Y%m%d-%H%M%S$", out="20261130-202020\n")
+    first = hub.hubctl("backup").stdout.strip()
+    hub.rule("docker", has=["exec", "pg_dump"], out="-- later\n" + DUMP)
+    second = hub.hubctl("backup").stdout.strip()
+    third = hub.hubctl("backup").stdout.strip()
+    assert len({first, second, third}) == 3
+    files = hub.backup_files()
+    assert [str(f) for f in files] == sorted([first, second, third]) and read_gz(files[0]) == DUMP
+    assert hub.hubctl("backup", "list").stdout.split()[0] == files[-1].name  # the newest is listed first

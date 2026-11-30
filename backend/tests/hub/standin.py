@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-REAL = {"stat", "getent", "install", "id"}  # the real one unless a rule says otherwise
+REAL = {"stat", "getent", "install", "id", "date"}  # the real one unless a rule says otherwise
 
 
 def real(name: str, here: Path) -> str:

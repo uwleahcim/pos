@@ -131,3 +131,13 @@ def test_an_old_backup_being_put_back_is_not_swept_away_by_the_backup_made_first
     hub.rule("docker", has=["exec", "psql", "pos_restore"], stdin=True)
     assert hub.hubctl("restore", str(oldest), "--yes").returncode == 0
     assert oldest.exists() and len(hub.backup_files()) == 20
+
+
+def test_the_backup_made_first_never_takes_the_place_of_the_one_being_put_back(hub):
+    hub.rule("date", like=r"^\+%Y%m%d-%H%M%S$", out="20261129-034100\n")
+    file = hub.a_backup("pos-20261129-034100.sql.gz", "-- the night before\n" + DUMP)
+    hub.rule("docker", has=["exec", "psql", "pos_restore"], stdin=True)
+    assert hub.hubctl("restore", "latest", "--yes").returncode == 0
+    (load,) = [c for c in hub.calls("docker", "psql") if "--single-transaction" in c["argv"]]
+    assert load["stdin"].startswith("-- the night before")
+    assert len(hub.backup_files()) == 2 and file.exists()

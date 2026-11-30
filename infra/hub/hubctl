@@ -185,7 +185,7 @@ pbx_known() {
 # one: before, a dump that failed half way left what had come out so far as that night's backup.
 backup_files() { # the hub's backups, newest first (the name is the moment)
   [[ -d "$POS_BACKUPS" ]] || return 0
-  find "$POS_BACKUPS" -maxdepth 1 -type f -name 'pos-[0-9]*-[0-9]*.sql.gz' | sort -r
+  find "$POS_BACKUPS" -maxdepth 1 -type f -name 'pos-[0-9]*-[0-9]*.sql.gz' | LC_ALL=C sort -r
 }
 backup_whole() { # a file that unpacks, and ends as pg_dump ends a dump
   gzip -t "$1" 2> /dev/null || return 1
@@ -205,12 +205,21 @@ backup_prune() { # a backup goes when it is older than the days kept AND not amo
   find "$POS_BACKUPS" -maxdepth 1 -type f -name 'pos-*.sql.gz.tmp' -mmin +1440 -delete
 }
 backup_write() { # writes one and prints its name; says why and fails when the database could not be read whole
-  local file tmp
+  local file tmp stamp n
   install -d -m 0700 "$POS_BACKUPS"
   # an older hubctl made the folder as any folder is made, and its files readable by every user of the hub
   chmod 0700 "$POS_BACKUPS"
   find "$POS_BACKUPS" -maxdepth 1 -type f -name 'pos-*.sql.gz' -perm /077 -exec chmod 0600 {} +
-  file="$POS_BACKUPS/pos-$(date +%Y%m%d-%H%M%S).sql.gz"
+  # The name is the moment, to the second. A backup never takes another one's name: the second of one second
+  # is pos-<day>-<time>_2 (a restore backs up what is there first, and may do so in the very second of the
+  # backup it is putting back).
+  stamp=$(date +%Y%m%d-%H%M%S)
+  file="$POS_BACKUPS/pos-$stamp.sql.gz"
+  n=1
+  while [[ -e "$file" || -e "$file.tmp" ]]; do
+    n=$((n + 1))
+    file="$POS_BACKUPS/pos-${stamp}_$n.sql.gz"
+  done
   tmp="$file.tmp"
   if compose exec -T db pg_dump -U pos pos | gzip > "$tmp" && backup_whole "$tmp"; then
     sync "$tmp" 2> /dev/null || true
