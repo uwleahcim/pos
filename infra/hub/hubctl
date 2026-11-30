@@ -1260,6 +1260,149 @@ UNIT
         ;;
     esac
     ;;
+  firewall)
+    # Docker publishes the API's port past the hub's firewall: ufw's "port 8000 from the POS network" never
+    # applied to it, and the API answered whoever could reach the hub. The rule is put where Docker heeds it,
+    # its DOCKER-USER chain, and the owner names the networks: the hub cannot know which ones the screens are on
+    # (docs/hub-operations.md, "Who reaches the hub").
+    # hubctl firewall status          who may reach the API now, and which addresses did in the last day
+    # hubctl firewall on <networks>   only these reach it from then on: 172.19.1.0/24,10.27.1.0/24. Refused when
+    #                                 an address that reached it in the last day would be shut out (--yes: do it)
+    # hubctl firewall off             every address that can reach the hub reaches its API, as before
+    # hubctl firewall apply           puts the saved rule in place again (run whenever Docker starts)
+    unit="$POS_SYSROOT/etc/systemd/system/pos-firewall.service"
+    nets_of() { # $1: what was typed. Prints the networks, comma-separated, as networks; fails on anything else
+      python3 - "$1" << 'PY'
+import ipaddress, sys
+found = []
+for word in sys.argv[1].split(","):
+    word = word.strip()
+    try:
+        net = ipaddress.ip_network(word, strict=False)
+    except ValueError:
+        sys.exit(1)
+    if not word or net.version != 4 or net.prefixlen == 0:
+        sys.exit(1)
+    found.append(str(net))
+if not found:
+    sys.exit(1)
+print(",".join(found))
+PY
+    }
+    seen() { # the addresses that reached the API in the last day, one a line; the hub's own containers are nobody's
+      local own
+      own=$(docker network ls -q 2> /dev/null | xargs -r docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' 2> /dev/null | tr '\n' ' ' || true)
+      compose logs --no-log-prefix --since 24h api 2> /dev/null | python3 -c '
+import ipaddress, re, sys
+own = [ipaddress.ip_network(n) for n in sys.argv[1].split()]
+only = [ipaddress.ip_network(n) for n in sys.argv[2].split(",") if n]
+found = set()
+for line in sys.stdin:
+    hit = re.match(r"(?:INFO:\s+)?(\d+\.\d+\.\d+\.\d+):\d+ - \"", line)
+    if hit:
+        found.add(ipaddress.ip_address(hit[1]))
+for a in sorted(found):
+    if a.is_loopback or any(a in n for n in own) or (only and any(a in n for n in only)):
+        continue
+    print(a)
+' "$own" "${1:-}" || true
+    }
+    apply() { # the chain as the saved networks say; fails when Docker keeps no DOCKER-USER chain
+      local nets net
+      nets=$(env_get POS_API_FROM)
+      [[ -n "$nets" ]] || return 0
+      iptables -w -n -L DOCKER-USER > /dev/null 2>&1 || {
+        echo "Docker's DOCKER-USER chain is not there (is Docker running? does it keep its rules with iptables?), so" >&2
+        echo "the rule cannot be put in place." >&2
+        return 1
+      }
+      iptables -w -N POS-API 2> /dev/null || true
+      iptables -w -F POS-API
+      # What the hub's own containers send each other (the door to the API) is not from outside.
+      iptables -w -A POS-API -i docker0 -j RETURN
+      iptables -w -A POS-API -i br-+ -j RETURN
+      # A connection whose first packet asked for port 8000 of the hub, in its direction to the hub: from a
+      # network named, let on; from anywhere else, dropped. (Docker has rewritten the address and the port by
+      # the time the rule sees the packet, so it goes by what the connection first asked for.)
+      for net in ${nets//,/ }; do
+        iptables -w -A POS-API -p tcp -s "$net" -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL -j RETURN
+      done
+      iptables -w -A POS-API -p tcp -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL -j DROP
+      iptables -w -C DOCKER-USER -j POS-API 2> /dev/null || iptables -w -I DOCKER-USER 1 -j POS-API
+    }
+    case "${2:-status}" in
+      status)
+        nets=$(env_get POS_API_FROM)
+        if [[ -n "$nets" ]]; then
+          echo "The hub's API (port 8000) answers only $nets."
+          iptables -w -C DOCKER-USER -j POS-API 2> /dev/null \
+            || echo "=> but the rule is NOT in place right now: hubctl firewall apply puts it back"
+        else
+          echo "The hub's API (port 8000) answers every address that can reach the hub (hubctl firewall on <networks>)."
+        fi
+        reached=$(seen | paste -sd' ' -)
+        echo "Addresses that reached it in the last day: ${reached:-none}"
+        ;;
+      on)
+        yes="" typed=""
+        for arg in "${@:3}"; do
+          if [[ "$arg" == --yes ]]; then yes=yes; else typed="${typed:+$typed,}$arg"; fi
+        done
+        nets=$(nets_of "$typed" 2> /dev/null) || {
+          echo "usage: hubctl firewall on <networks> [--yes]   the networks the screens are on, as 172.19.1.0/24,10.27.1.0/24" >&2
+          exit 2
+        }
+        shut=$(seen "$nets" | paste -sd' ' -)
+        if [[ -n "$shut" && -z "$yes" ]]; then
+          echo "Nothing was changed. These addresses reached the hub in the last day and are in none of $nets:" >&2
+          echo "  $shut" >&2
+          echo "A screen among them would lose the POS. Name its network too, or, if they are no screens: --yes" >&2
+          exit 1
+        fi
+        was=$(env_get POS_API_FROM)
+        env_set POS_API_FROM "$nets"
+        if ! apply; then
+          if [[ -n "$was" ]]; then env_set POS_API_FROM "$was"; else env_unset POS_API_FROM; fi
+          exit 1
+        fi
+        install -m 0644 /dev/stdin "$unit" << 'UNIT'
+[Unit]
+Description=POS hub: which networks reach the API (hubctl firewall)
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/hubctl firewall apply
+
+[Install]
+WantedBy=docker.service
+UNIT
+        systemctl daemon-reload
+        systemctl enable pos-firewall.service
+        echo "From now on the hub's API (port 8000) answers only $nets, also after a restart."
+        echo "A screen that lost the POS just now is on another network: hubctl firewall off is as before."
+        ;;
+      off)
+        env_unset POS_API_FROM
+        iptables -w -D DOCKER-USER -j POS-API 2> /dev/null || true
+        iptables -w -F POS-API 2> /dev/null || true
+        iptables -w -X POS-API 2> /dev/null || true
+        systemctl disable pos-firewall.service 2> /dev/null || true
+        rm -f "$unit"
+        systemctl daemon-reload
+        echo "The hub's API (port 8000) answers every address that can reach the hub, as before."
+        ;;
+      apply)
+        apply
+        ;;
+      *)
+        echo "usage: hubctl firewall status | on <networks> [--yes] | off" >&2
+        exit 2
+        ;;
+    esac
+    ;;
   restore)
     # hubctl restore <file> | latest   puts the hub's database back to a backup: everything written since is gone from
     #                                  the POS. Asks first (--yes does not). The backup is loaded beside the database in

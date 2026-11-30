@@ -6,27 +6,183 @@
 # Run it from a clone of the repository. It is safe to run again: every step only does what is missing.
 set -euo pipefail
 
+# Where the machine's files are: nothing on a hub. The tests give the script a folder of its own
+# (backend/tests/hub), and read this file in as a library: everything down to "Read in as a library" only
+# defines what the run below it uses.
+POS_SYSROOT="${POS_SYSROOT:-}"
 HUB_NAME="pos-hub1"
 LAN=""
 SSH_FROM=""
 ADMIN="${SUDO_USER:-}"
 OWNER="Owner"
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-POS_HOME="/opt/pos"
-REBOOT_AT="04:30"
+POS_HOME="$POS_SYSROOT/opt/pos"
+REBOOT_AT=""
+KEEP_SSH_PASSWORDS=""
 
 usage() {
-  sed -n '2,7p' "$0"
-  echo "  --name NAME        hostname of this hub (pos-hub1)"
+  sed -n '2,6p' "$0"
+  echo "  --name NAME        hostname of this hub (pos-hub1): lowercase letters, digits and hyphens"
   echo "  --lan CIDR         the POS network; detected from the default route when omitted"
   echo "  --ssh-from CIDR    where SSH may come from; the LAN when omitted"
   echo "  --admin USER       user added to the docker group; the sudo caller when omitted"
   echo "  --owner NAME       a new hub's first person, its owner (Owner). The PIN is asked for; with no terminal"
   echo "                     to ask at, one is made and shown once at the end"
   echo "  --src DIR          the repository clone to deploy; this script's own clone when omitted"
-  echo "  --reboot-at HH:MM  nightly window for security updates that need a reboot (04:30)"
+  echo "  --reboot-at HH:MM  when the hub restarts for a security update that needs it, or never. Left out, the"
+  echo "                     hub's number says: pos-hub1 04:30, pos-hub2 04:50, and so on, so that the two hubs of"
+  echo "                     a location are never down together"
+  echo "  --keep-ssh-passwords  SSH goes on taking passwords even when the admin has a key on the hub"
   exit "${1:-0}"
 }
+
+log() { printf '\n==> %s\n' "$*"; }
+die() { echo "error: $*" >&2; exit 1; }
+
+# A hub's name is its hostname, its name among the location's hubs, and a word in two files this script
+# rewrites with sed (/etc/hosts and the hub's own): one lowercase label as a network takes it, and nothing
+# else. Before, a `/` or an `&` in it rewrote those lines into something else.
+valid_name() { [[ "$1" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; }
+
+valid_time() { [[ "$1" == never || "$1" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; }
+
+# What was typed for a network, as the network it names (172.19.1.179/24 is 172.19.1.0/24); fails on anything
+# else. It goes into the firewall's rules and into the clock's settings, a file root writes.
+net_of() {
+  python3 -c '
+import ipaddress, sys
+net = ipaddress.ip_network(sys.argv[1], strict=False)
+if net.version != 4:
+    sys.exit(1)
+print(net)' "$1" 2> /dev/null
+}
+
+# When this hub restarts for an update that needs it. Before, every hub did at 04:30: the two hubs of a
+# location in the same minute, and the location with them. A location's hubs are numbered (pos-hub1,
+# pos-hub2): each number has a time of its own, 20 minutes after the one before (04:30, 04:50, 05:10, 05:30,
+# then over again). A name without a number: 04:30.
+reboot_time() {
+  local n=1 minutes
+  if [[ "$1" =~ ([0-9]{1,2})$ ]]; then
+    n=$((10#${BASH_REMATCH[1]}))
+  fi
+  minutes=$((4 * 60 + 30 + 20 * ((n + 3) % 4)))
+  printf '%02d:%02d\n' $((minutes / 60)) $((minutes % 60))
+}
+
+updates_restart() { # $1: HH:MM, or never
+  local conf="$POS_SYSROOT/etc/apt/apt.conf.d/52pos-hub"
+  if [[ "$1" == never ]]; then
+    cat > "$conf" << APT
+Unattended-Upgrade::Automatic-Reboot "false";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
+APT
+  else
+    cat > "$conf" << APT
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "$1";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
+APT
+  fi
+}
+
+# The hub's own firewall (ufw): SSH from one network; the API, the clock and discovery from the POS network.
+# Rules are only ever added. Before, every run began with `ufw --force reset`: on a hub in use that threw away
+# whatever its owner had added since (a VPN, another way in for SSH), and could shut them out in the middle of
+# the run. "Nothing in, everything out" is set only where no firewall is on yet.
+# Docker publishes the API's port past ufw, so the rule for port 8000 here covers little: who reaches the API is
+# hubctl firewall's to say (docs/hub-operations.md, "Who reaches the hub").
+firewall() { # $1: the POS network, $2: where SSH may come from
+  local on=""
+  if [[ "$(ufw status 2> /dev/null)" == *"Status: active"* ]]; then
+    on=1
+  else
+    ufw default deny incoming > /dev/null
+    ufw default allow outgoing > /dev/null
+  fi
+  ufw allow from "$2" to any port 22 proto tcp > /dev/null
+  ufw allow from "$1" to any port 8000 proto tcp > /dev/null
+  ufw allow from "$1" to any port 123 proto udp > /dev/null
+  ufw allow from "$1" to any port 5353 proto udp > /dev/null
+  [[ -n "$on" ]] || ufw --force enable > /dev/null
+}
+
+# SSH by key alone, and never as root, once that cannot lock the hub's one admin out: they have a key on the
+# hub. The file is the first that sshd reads in its folder, where the first word on a setting is the one kept.
+sshd_keys_only() { # $1: the admin
+  local conf="$POS_SYSROOT/etc/ssh/sshd_config.d/10-pos-hub.conf" home=""
+  if [[ -n "$KEEP_SSH_PASSWORDS" ]]; then
+    echo "SSH still takes passwords on this hub, as asked."
+    return 0
+  fi
+  if [[ -n "$1" && "$1" != root ]]; then
+    home=$(getent passwd "$1" 2> /dev/null | cut -d: -f6 || true)
+  fi
+  if [[ -z "$home" || ! -s "$home/.ssh/authorized_keys" || ! -d "${conf%/*}" ]]; then
+    echo "SSH still takes passwords on this hub: ${1:-its admin} has no key on it yet, and with passwords off"
+    echo "nobody could sign in. From your own computer: ssh-copy-id ${1:-you}@$HUB_NAME   then run this script again."
+    return 0
+  fi
+  install -m 0644 /dev/stdin "$conf" << 'SSHD'
+# Written by infra/hub/bootstrap.sh: SSH by key alone, never as root.
+# To have passwords back: delete this file, then  sudo systemctl reload ssh
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+SSHD
+  if ! sshd -t; then
+    rm -f "$conf"
+    echo "SSH still takes passwords on this hub: sshd did not take the new setting (above), which was taken back."
+    return 0
+  fi
+  # Nothing to reload where sshd only starts when somebody connects: it reads the file then.
+  systemctl reload ssh 2> /dev/null || true
+  echo "SSH on this hub takes keys only from now on, and nobody signs in as root ($1 has a key here)."
+  echo "A computer that signed in with a password needs a key of its own first: ssh-copy-id from a computer"
+  echo "that still gets in, or at the hub's own keyboard: sudo rm ${conf#"$POS_SYSROOT"} && sudo systemctl reload ssh"
+}
+
+# Docker's own setting, for every container this hub ever runs: a log is cut off at 20 MB and five are kept.
+# (The POS's services say the same for themselves in docker-compose.yml.) Before, a container's log grew until
+# the disk was full. What the owner wrote in the file stays; Docker is restarted only when the file changed.
+docker_logs_capped() {
+  local file="$POS_SYSROOT/etc/docker/daemon.json" was="{}" same now
+  [[ ! -s "$file" ]] || was=$(cat "$file")
+  if ! same=$(jq -S 'if type == "object" then . else error("not settings") end' <<< "$was" 2> /dev/null); then
+    echo "warning: ${file#"$POS_SYSROOT"} cannot be read as Docker's settings: left as it is, with no limit on logs" >&2
+    return 0
+  fi
+  # A size limit is the json-file driver's (and "local"'s) to take: another driver given one stops Docker.
+  if ! jq -e '(."log-driver" // "json-file") | IN("json-file", "local")' <<< "$was" > /dev/null; then
+    echo "Docker's logs go elsewhere on this hub ($(jq -r '."log-driver"' <<< "$was"), its owner's setting): left as it is."
+    return 0
+  fi
+  now=$(jq -S '{"log-driver": "json-file", "log-opts": {"max-size": "20m", "max-file": "5"}} * .' <<< "$was")
+  [[ "$now" != "$same" ]] || return 0
+  mkdir -p "${file%/*}"
+  printf '%s\n' "$now" > "$file.pos-new"
+  chmod 0644 "$file.pos-new"
+  mv -f "$file.pos-new" "$file"
+  if ! systemctl restart docker; then
+    if [[ "$was" == "{}" ]]; then rm -f "$file"; else printf '%s\n' "$was" > "$file"; fi
+    systemctl restart docker || true
+    echo "warning: Docker did not start with the limit on its logs: the setting was taken back" >&2
+  fi
+}
+
+# The folders the services read their keys from, the API's own (uid 10001) and nobody else's, before Docker
+# can make them: a folder Docker makes for a mount is root's, and the API could not write its own keys there.
+hub_folders() {
+  local name
+  for name in apns pbx pbx-recordings; do
+    install -d -m 0700 -o 10001 -g 10001 "$POS_HOME/$name"
+  done
+}
+
+# Read in as a library, this is the end of the file.
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+  return 0
+fi
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -37,17 +193,27 @@ while [[ $# -gt 0 ]]; do
     --owner) OWNER="$2"; shift 2 ;;
     --src) SRC="$2"; shift 2 ;;
     --reboot-at) REBOOT_AT="$2"; shift 2 ;;
+    --keep-ssh-passwords) KEEP_SSH_PASSWORDS=1; shift ;;
     -h | --help) usage ;;
     *) echo "unknown option: $1" >&2; usage 2 ;;
   esac
 done
 
-log() { printf '\n==> %s\n' "$*"; }
-die() { echo "error: $*" >&2; exit 1; }
+# What was typed is looked at before anything on the machine is changed.
+valid_name "$HUB_NAME" \
+  || die "--name $HUB_NAME: a hub's name is one word as a network takes it: lowercase letters, digits and hyphens, a letter or a digit first and last, 63 at most (pos-hub1)"
+[[ -n "$REBOOT_AT" ]] || REBOOT_AT=$(reboot_time "$HUB_NAME")
+valid_time "$REBOOT_AT" || die "--reboot-at $REBOOT_AT: a time of day as 04:30, or never"
+if [[ -n "$LAN" ]]; then
+  LAN=$(net_of "$LAN") || die "--lan: a network is written as 192.168.10.0/24"
+fi
+if [[ -n "$SSH_FROM" ]]; then
+  SSH_FROM=$(net_of "$SSH_FROM") || die "--ssh-from: a network is written as 192.168.10.0/24"
+fi
 
-[[ $EUID -eq 0 ]] || die "run with sudo"
+[[ $EUID -eq 0 || -n "$POS_SYSROOT" ]] || die "run with sudo"
 # shellcheck disable=SC1091
-. /etc/os-release
+. "$POS_SYSROOT/etc/os-release"
 major="${VERSION_ID%%.*}"
 case "${ID:-}" in
   ubuntu) [[ ${major:-0} -ge 22 ]] || die "Ubuntu 22.04 or newer needed (this is ${PRETTY_NAME:-unknown})" ;;
@@ -109,14 +275,14 @@ fi
 
 log "Hostname $HUB_NAME"
 hostnamectl set-hostname "$HUB_NAME"
-if [[ -d /etc/cloud/cloud.cfg.d ]]; then
+if [[ -d "$POS_SYSROOT/etc/cloud/cloud.cfg.d" ]]; then
   # Ubuntu Server's cloud-init puts the installer's hostname back on every boot unless told not to
-  echo "preserve_hostname: true" > /etc/cloud/cloud.cfg.d/99-pos-hub.cfg
+  echo "preserve_hostname: true" > "$POS_SYSROOT/etc/cloud/cloud.cfg.d/99-pos-hub.cfg"
 fi
-if grep -qE '^127\.0\.1\.1[[:space:]]' /etc/hosts; then
-  sed -i -E "s/^127\.0\.1\.1[[:space:]].*/127.0.1.1 $HUB_NAME/" /etc/hosts
+if grep -qsE '^127\.0\.1\.1[[:space:]]' "$POS_SYSROOT/etc/hosts"; then
+  sed -i -E "s/^127\.0\.1\.1[[:space:]].*/127.0.1.1 $HUB_NAME/" "$POS_SYSROOT/etc/hosts"
 else
-  echo "127.0.1.1 $HUB_NAME" >> /etc/hosts
+  echo "127.0.1.1 $HUB_NAME" >> "$POS_SYSROOT/etc/hosts"
 fi
 
 log "Packages"
@@ -130,11 +296,11 @@ if ! command -v docker > /dev/null; then
   # a little but work the same (a brand-new Ubuntu release is not in Docker's repository for a while).
   if curl -fsSIL --max-time 20 "https://download.docker.com/linux/$ID/dists/$VERSION_CODENAME/Release" > /dev/null 2>&1; then
     log "Docker from Docker's repository ($VERSION_CODENAME)"
-    install -m 0755 -d /etc/apt/keyrings
-    curl -fsSL "https://download.docker.com/linux/$ID/gpg" -o /etc/apt/keyrings/docker.asc
-    chmod a+r /etc/apt/keyrings/docker.asc
+    install -m 0755 -d "$POS_SYSROOT/etc/apt/keyrings"
+    curl -fsSL "https://download.docker.com/linux/$ID/gpg" -o "$POS_SYSROOT/etc/apt/keyrings/docker.asc"
+    chmod a+r "$POS_SYSROOT/etc/apt/keyrings/docker.asc"
     echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] \
-https://download.docker.com/linux/$ID $VERSION_CODENAME stable" > /etc/apt/sources.list.d/docker.list
+https://download.docker.com/linux/$ID $VERSION_CODENAME stable" > "$POS_SYSROOT/etc/apt/sources.list.d/docker.list"
     apt-get update -q
     apt-get install -y -q docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
   else
@@ -142,6 +308,7 @@ https://download.docker.com/linux/$ID $VERSION_CODENAME stable" > /etc/apt/sourc
     apt-get install -y -q docker.io docker-buildx docker-compose-v2
   fi
 fi
+docker_logs_capped
 systemctl enable --now docker
 docker compose version > /dev/null 2>&1 || die "the docker compose plugin is missing"
 if [[ -n "$ADMIN" ]] && id "$ADMIN" > /dev/null 2>&1; then
@@ -149,35 +316,32 @@ if [[ -n "$ADMIN" ]] && id "$ADMIN" > /dev/null 2>&1; then
 fi
 
 log "Time: this hub serves the clock to the POS network ($LAN), even without internet"
-install -d /etc/chrony/conf.d
-cat > /etc/chrony/conf.d/pos-hub.conf <<CHRONY
+install -d "$POS_SYSROOT/etc/chrony/conf.d"
+cat > "$POS_SYSROOT/etc/chrony/conf.d/pos-hub.conf" << CHRONY
 allow $LAN
 local stratum 10
 CHRONY
 systemctl enable --now chrony
 systemctl restart chrony
 
-log "Security updates install themselves; a reboot, if one is needed, happens at $REBOOT_AT"
-cat > /etc/apt/apt.conf.d/20auto-upgrades <<APT
+if [[ "$REBOOT_AT" == never ]]; then
+  log "Security updates install themselves; this hub never restarts by itself for one (restart it when closed)"
+else
+  log "Security updates install themselves; a restart, when one is needed, happens at $REBOOT_AT"
+fi
+install -d "$POS_SYSROOT/etc/apt/apt.conf.d"
+cat > "$POS_SYSROOT/etc/apt/apt.conf.d/20auto-upgrades" << APT
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 APT
-cat > /etc/apt/apt.conf.d/52pos-hub <<APT
-Unattended-Upgrade::Automatic-Reboot "true";
-Unattended-Upgrade::Automatic-Reboot-Time "$REBOOT_AT";
-Unattended-Upgrade::Remove-Unused-Dependencies "true";
-APT
+updates_restart "$REBOOT_AT"
 
-log "Firewall: SSH from $SSH_FROM; the API, time and discovery from $LAN; nothing else"
-ufw --force reset > /dev/null
-ufw default deny incoming > /dev/null
-ufw default allow outgoing > /dev/null
-ufw allow from "$SSH_FROM" to any port 22 proto tcp > /dev/null
-ufw allow from "$LAN" to any port 8000 proto tcp > /dev/null
-ufw allow from "$LAN" to any port 123 proto udp > /dev/null
-ufw allow from "$LAN" to any port 5353 proto udp > /dev/null
-ufw --force enable > /dev/null
+log "Firewall: SSH from $SSH_FROM; the API, time and discovery from $LAN"
+firewall "$LAN" "$SSH_FROM"
 systemctl enable --now avahi-daemon
+
+log "SSH"
+sshd_keys_only "$ADMIN"
 
 log "POS services in $POS_HOME"
 install -d -m 0750 "$POS_HOME"
@@ -191,8 +355,9 @@ if [[ -n "$NEW_HUB" ]]; then
   )
 fi
 sed -i -E "s/^POS_NODE=.*/POS_NODE=$HUB_NAME/" "$POS_HOME/.env"
+hub_folders
 ln -sfn "$SRC" "$POS_HOME/src"
-install -m 0755 "$SRC/infra/hub/hubctl" /usr/local/bin/hubctl
+install -m 0755 "$SRC/infra/hub/hubctl" "$POS_SYSROOT/usr/local/bin/hubctl"
 # Built with docker build, not compose: the new bake builder refuses a build context behind a symlink
 docker build -t pos-backend:local "$SRC/backend"
 compose() {
@@ -211,15 +376,25 @@ for _ in $(seq 1 60); do
 done
 [[ -n "$ok" ]] || { compose ps; compose logs --tail=50 api; die "the API did not come up; see the logs above"; }
 
+if [[ -n "$NEW_HUB" ]]; then
+  # A new hub has no screens yet that could be shut out, and nothing a backup could miss: both are on from
+  # its first minute. On a hub in use they are its owner's to turn on (the closing lines below say how).
+  log "The API answers the POS network alone; a backup every night"
+  "$POS_SYSROOT/usr/local/bin/hubctl" firewall on "$LAN" --yes \
+    || echo "warning: the API answers every address that reaches this hub: sudo hubctl firewall on $LAN" >&2
+  "$POS_SYSROOT/usr/local/bin/hubctl" backup nightly on \
+    || echo "warning: no backup is made by itself: sudo hubctl backup nightly on" >&2
+fi
+
 ip=$(hostname -I | awk '{print $1}')
-cat <<DONE
+cat << DONE
 
 Hub $HUB_NAME is up.
   API:       http://$ip:8000/health   (also http://$HUB_NAME.local:8000 on this network)
-  Services:  hubctl status | hubctl logs | hubctl update | hubctl backup
-  Secrets:   $POS_HOME/.env (root only)
+  Services:  hubctl status | hubctl logs | hubctl update | hubctl backup   (docs/hub-operations.md)
+  Secrets:   ${POS_HOME#"$POS_SYSROOT"}/.env (root only)
   Data:      docker volume pos_pos-db
-  Firewall:  SSH from $SSH_FROM; API, time (NTP) and mDNS from $LAN
+  Firewall:  SSH from $SSH_FROM; time (NTP) and mDNS from $LAN; the API: sudo hubctl firewall status
 Point the POS devices on this network at http://$ip:8000. Log out and in again for docker group membership.
 DONE
 if [[ -n "$OWNER_PIN_MADE" ]]; then
@@ -236,5 +411,8 @@ OWNER_TYPED
 else
   echo
   echo "Who signs in on this hub: sudo hubctl staff"
+  echo "Left as they were on a hub in use, yours to turn on:"
+  echo "  sudo hubctl firewall status      who reaches the API now; then  sudo hubctl firewall on <networks>"
+  echo "  sudo hubctl backup nightly on    a backup every night"
 fi
 unset OWNER_PIN
