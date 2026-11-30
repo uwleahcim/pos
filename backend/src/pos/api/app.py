@@ -20,7 +20,7 @@ from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
@@ -742,13 +742,21 @@ class DiscoverIn(BaseModel):
     """Where to look for printers: the addresses the terminal has (its own and the hub's) name the subnets,
     with any given outright; the hub adds its printers' and its own."""
 
-    addresses: list[str] = Field(default_factory=list)
-    subnets: list[str] = Field(default_factory=list)
+    addresses: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=64)
+    subnets: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=discover.MAX_SUBNETS)
     port: int = Field(9100, ge=1, le=65535)
 
 
 class IdentifyIn(BaseModel):
-    address: str
+    address: str = Field(max_length=64)
+
+
+NOT_A_PRINTER = (
+    "A printer's address is a number on the restaurant's own network, like 192.168.1.50, "
+    "on port 9100 unless the printer was set to another from 9100 to 9109."
+)
+"""What a search for printers is told when it is sent somewhere else (docs/security.md, "Where the hub can be
+sent")."""
 
 
 PAYMENT_METHODS = frozenset({"cash", "elsewhere", "card"})
@@ -3091,15 +3099,32 @@ def create_app(
         set and of this machine, and tells each one's language. A few seconds."""
         manager_from(app.state.tokens, authorization)
         printing: PrintService = app.state.printing
+        # Only the restaurant's own network is searched, on a printer's port: never this machine, the hub's
+        # own services beside the API, or anything outside (`discover.lan_subnets`). A subnet named outright
+        # that is none of the restaurant's is refused; an address that only hints at one is passed over.
+        own = discover.container_networks()
+        try:
+            if body.port not in discover.PRINTER_PORTS:
+                raise discover.NotAPrinter(str(body.port))
+            named = discover.lan_subnets(body.subnets, own=own, strict=True)
+        except discover.NotAPrinter:
+            raise HTTPException(422, {"error": "not_a_printer", "message": NOT_A_PRINTER}) from None
         hints = [*body.addresses, *(p.address for p in printing.printers), *discover.own_addresses()]
-        subnets = [*body.subnets, *discover.subnets_for(hints)][: discover.MAX_SUBNETS]
-        found = await discover.discover(subnets, port=body.port)
+        hinted = discover.lan_subnets(discover.subnets_for(hints, limit=len(hints)), own=own)
+        subnets = list(dict.fromkeys([*named, *hinted]))[: discover.MAX_SUBNETS]
+        found = await discover.discover(subnets, port=body.port) if subnets else []
         return {"subnets": subnets, "found": [f.as_json() for f in found]}
 
     @app.post("/print/identify")
     async def identify_printer(body: IdentifyIn, authorization: str | None = Header(None)) -> dict[str, Any]:
-        """Whether the printer at an address answers, and which language it speaks, without printing."""
+        """Whether the printer at an address answers, and which language it speaks, without printing. The
+        address is one of the restaurant's own network, on a printer's port (`discover.lan_target`): 422
+        `not_a_printer` for anything else, and nothing is connected to."""
         manager_from(app.state.tokens, authorization)
+        try:
+            discover.lan_target(body.address, own=discover.container_networks())
+        except discover.NotAPrinter:
+            raise HTTPException(422, {"error": "not_a_printer", "message": NOT_A_PRINTER}) from None
         return (await discover.identify(body.address)).as_json()
 
     @app.get("/print/jobs")
