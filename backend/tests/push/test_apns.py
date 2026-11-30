@@ -79,12 +79,15 @@ class Apple:
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
         self.answers: dict[tuple[str, str], tuple[int, dict[str, str]]] = {}
+        self.first: list[httpx.Response] = []  # answered before anything else, one request each
         self.failing = False
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if self.failing:
             raise httpx.ConnectError("no route to apple")
+        if self.first:
+            return self.first.pop(0)
         env = "production" if request.url.host == "api.push.apple.com" else "sandbox"
         token = request.url.path.rsplit("/", 1)[1]
         status, body = self.answers.get((env, token), (400, {"reason": "BadDeviceToken"}))
@@ -209,3 +212,101 @@ def test_the_provider_token_lives_fifty_minutes_and_is_dropped_when_apple_says_i
     assert (status["sent"], status["failed"], status["last_error"]) == (4, 1, "403 ExpiredProviderToken")
     assert status["by_env"] == {"production": 4} and status["last_sent"] == int(clock[0] * 1000)
     assert (status["configured"], status["bundle"], status["key_id"]) == (True, "org.chinasky.posApp", "ABC123DEFG")
+
+
+# --- audit of 2026-11-29, 4.3 ---------------------------------------------------------------------------------------
+
+
+def expired() -> httpx.Response:
+    return httpx.Response(403, json={"reason": "ExpiredProviderToken"})
+
+
+def test_a_push_refused_for_the_hubs_expired_token_goes_again_with_a_fresh_one():
+    """The token Apple calls expired is the hub's own, not the phone's: the push it came with was dropped, and
+    that push is a call ringing on a locked phone."""
+    apple = Apple()
+    apple.answers[("production", TOKEN)] = (200, {})
+    apple.first = [expired()]
+    [result] = send(apple, (TOKEN, {"kind": "ring"}, {"kind": "voip"}))
+    assert (result.ok, result.status, result.env) == (True, 200, "production")
+    first, second = (r.headers["authorization"] for r in apple.requests)
+    assert first != second
+
+
+def test_a_fresh_token_apple_calls_expired_too_is_not_tried_a_third_time():
+    """A hub whose clock is wrong signs every token at the wrong time: one more try, and no storm of them."""
+    apple = Apple()
+    apple.answers[("production", TOKEN)] = (403, {"reason": "ExpiredProviderToken"})
+    [result] = send(apple, (TOKEN, {}, {"kind": "voip"}))
+    assert (result.ok, result.status, result.reason, result.gone) == (False, 403, "ExpiredProviderToken", False)
+    assert len(apple.requests) == 2
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.Response(410, json={"reason": "Unregistered"}),
+        httpx.Response(410, text="gone"),
+        httpx.Response(410, json=["gone"]),
+        httpx.Response(410),
+    ],
+    ids=["said why", "not json", "json of another shape", "no words"],
+)
+def test_apples_410_is_a_token_that_is_gone_whatever_comes_with_it(answer):
+    apple = Apple()
+    apple.first = [answer]
+    [result] = send(apple, (TOKEN, {}, {"kind": "alert"}))
+    assert (result.ok, result.status, result.gone) == (False, 410, True)
+    assert len(apple.requests) == 1
+
+
+def test_a_token_refused_on_both_environments_is_not_called_gone():
+    """`BadDeviceToken` from both is what a hub holding another team's key gets for every phone
+    (docs/push-relay.md, Troubleshooting): forgetting the phones then would leave nothing to push to once
+    the key is put right."""
+    apple = Apple()
+    [result] = send(apple, (TOKEN, {}, {"kind": "voip"}))
+    assert (result.ok, result.status, result.reason, result.gone) == (False, 400, "BadDeviceToken", False)
+    assert len(apple.requests) == 2
+
+
+def test_the_hubs_token_is_signed_again_when_the_clock_was_set_back():
+    """A hub that starts with its clock ahead and is then set right would keep a token "from the future" for
+    as long as it was ahead, and Apple takes none older than an hour."""
+    apple = Apple()
+    apple.answers[("production", TOKEN)] = (200, {})
+    clock = [NOW + 3 * 3600]
+
+    async def go():
+        s = sender(apple, lambda: clock[0])
+        try:
+            await s.send(TOKEN, {}, kind="voip")
+            clock[0] = NOW  # set right
+            await s.send(TOKEN, {}, kind="voip")
+            await s.send(TOKEN, {}, kind="voip")
+        finally:
+            await s.close()
+
+    asyncio.run(go())
+    auths = [r.headers["authorization"] for r in apple.requests]
+    assert auths[0] != auths[1] == auths[2]
+    claims = json.loads(_unb64(auths[1].split(" ")[1].split(".")[1]))
+    assert claims["iat"] == int(NOW)
+
+
+def test_a_push_through_a_sender_that_was_closed_says_so_and_raises_nothing():
+    """Review of PR #234, point 9. A closed connection raises httpx's `RuntimeError`, which is no
+    `httpx.HTTPError`: it came out of `send()`, which says of itself that nothing raises."""
+    apple = Apple()
+    apple.answers[("production", TOKEN)] = (200, {})
+
+    async def go():
+        s = sender(apple)
+        await s.close()
+        return await s.send(TOKEN, {"kind": "ring"}, kind="voip"), s.status()
+
+    result, status = asyncio.run(go())
+    assert (result.ok, result.status) == (False, 0)
+    assert "closed" in (result.reason or "")
+    assert apple.requests == []
+    assert status["failed"] == 1

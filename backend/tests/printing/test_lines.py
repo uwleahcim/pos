@@ -174,7 +174,7 @@ def test_a_line_passes_over_what_a_relay_is_printing():
     wires, store = Wires(), JobStore(clock=lambda: now[0])
     lines = Lines(store, wires)
     a, b = queued(store, WOK, "a", "b")
-    assert store.claim([WOK], relay="ipad1") is a
+    assert store.claim([WOK], relay="ipad1") == a
     assert lines.sweep() == 1 and wires.got == [(WOK, b"b")]
     assert a.status == "leased" and a.leased_to == "ipad1" and a.attempts == 1
     now[0] += 9  # the relay went quiet: the hub's line has it after all
@@ -255,9 +255,10 @@ def test_the_tickets_of_one_send_come_out_one_at_a_time_in_the_order_of_the_stat
         service.queue(replace(DEMO, station=station.upper()), printer, job_id=f"fire:kitchen:{station}")
         for station in stations
     ]
+    papers = [service._rendered(replace(DEMO, station=station.upper()), printer, [printer])[0] for station in stations]
     wait_for(lambda: all(job.status == "done" for job in jobs))
-    assert len({job.data for job in jobs}) == len(jobs)  # each headed with its own station
-    assert [data for _, data in wires.got] == [job.data for job in jobs]
+    assert len(set(papers)) == len(jobs)  # each headed with its own station
+    assert [data for _, data in wires.got] == papers
     assert wires.most_at_once == {WOK: 1}
 
 

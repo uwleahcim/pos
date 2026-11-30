@@ -78,10 +78,12 @@ def test_drawer_kick_bytes():
 
 def test_hub_path_prints_directly_and_marks_the_job_done(printer):
     store = JobStore()
-    job = store.create(printer.address, render(DEMO))
+    paper = render(DEMO)
+    job = store.create(printer.address, paper)
     assert store.deliver_direct(job) is True
     time.sleep(0.05)
-    assert printer.jobs == [job.data] and job.status == "done" and job.done_by == "hub"
+    assert printer.jobs == [paper] and job.status == "done" and job.done_by == "hub"
+    assert job.data == b"" and job.bytes == len(paper)  # printed: the hub keeps how big it was, not the bytes
     assert store.claim([printer.address], relay="ipad1") is None  # nothing left for a relay
 
 
@@ -91,7 +93,7 @@ def test_relay_path_prints_once_even_when_the_relay_retries(printer):
     job = store.create(printer.address, render(DEMO))
 
     claimed = store.claim([printer.address], relay="ipad1")
-    assert claimed is job and job.status == "leased" and job.leased_to == "ipad1"
+    assert claimed == job and job.status == "leased" and job.leased_to == "ipad1"
     assert store.claim([printer.address], relay="mac1") is None  # leased to ipad1 for 8 s
     send_raw(claimed.printer, claimed.data)
     store.done(job.job_id, by="ipad1")
@@ -104,11 +106,11 @@ def test_a_quiet_relay_loses_the_job_and_a_failed_relay_returns_it(printer):
     now = [100.0]
     store = JobStore(clock=lambda: now[0], lease=8.0)
     job = store.create(printer.address, b"x")
-    assert store.claim([printer.address], relay="ipad1") is job
+    assert store.claim([printer.address], relay="ipad1") == job
     now[0] += 9  # the lease ran out with no report
-    assert store.claim([printer.address], relay="mac1") is job and job.leased_to == "mac1" and job.attempts == 2
+    assert store.claim([printer.address], relay="mac1") == job and job.leased_to == "mac1" and job.attempts == 2
     store.failed(job.job_id, by="mac1", error="connection refused")
-    assert job.status == "queued" and store.claim([printer.address], relay="ipad1") is job
+    assert job.status == "queued" and store.claim([printer.address], relay="ipad1") == job
 
 
 def test_hub_path_falls_back_when_the_printer_is_unreachable():
@@ -166,7 +168,7 @@ def test_a_write_that_fails_gives_the_job_back():
     busy.free.set()
     first.join(5)
     assert job.status == "queued" and job.last_error == "timed out" and store.pending() == [job]
-    assert store.claim(["p"], relay="ipad1") is job  # a relay may have it now
+    assert store.claim(["p"], relay="ipad1") == job  # a relay may have it now
 
 
 def test_a_write_that_breaks_is_a_failed_try_like_any_other():
@@ -194,7 +196,7 @@ def test_the_hub_leaves_a_job_a_relay_is_printing():
     store = JobStore(clock=lambda: now[0], lease=8.0)
     job = store.create("p", b"ticket")
     sent: list[bytes] = []
-    assert store.claim(["p"], relay="ipad1") is job
+    assert store.claim(["p"], relay="ipad1") == job
     assert store.deliver_direct(job, send=lambda printer, data: sent.append(data)) is False
     assert sent == [] and job.leased_to == "ipad1" and job.attempts == 1
     now[0] += 9  # the relay went quiet: the job is anybody's again

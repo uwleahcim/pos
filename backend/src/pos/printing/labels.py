@@ -26,6 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from .. import localtime
 from .ticket import builder
 
 BAGS_MOST = 24
@@ -43,7 +44,7 @@ class BagLabels:
     # What the bags are called, (number, name) for each that was given a name, when there is a label for each
     # bag the order's dishes were put in; nothing otherwise.
     names: tuple[tuple[int, str], ...] = ()
-    at: datetime = field(default_factory=datetime.now)
+    at: datetime = field(default_factory=localtime.now)
     reprinted_from: str | None = None  # the printer this was for, on the copy a fallback printer gets
 
 

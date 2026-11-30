@@ -62,7 +62,7 @@ def client(
             printing=printing or PrintService([]),
             messenger=messenger,
             location="China Sky",
-            numbers=numbers or OrderNumbers(store, today=today),
+            numbers=numbers or OrderNumbers(store),
             today=today,
             settings=settings if settings is not None else SettingStore(),
         )
@@ -91,8 +91,8 @@ def test_takeout_orders_are_numbered_by_the_hub_through_the_day():
     assert "order_no" not in orders["o2"]  # a table order is known by its table
     assert orders["o3"]["order_no"] == 2
     # A restart (or the standby hub taking over) picks the day up where it was; a new day starts again at 1.
-    assert OrderNumbers(store, today=lambda: DAY).next() == 3
-    assert OrderNumbers(store, today=lambda: date(2030, 1, 1)).next() == 1
+    assert OrderNumbers(store).next() == 3
+    assert OrderNumbers(store, now_ms=lambda: localtime.start_ms(date(2030, 1, 1)) + 12 * HOUR).next() == 1
 
 
 def test_pay_before_fire_records_the_payment_and_what_is_due():
@@ -288,7 +288,7 @@ def test_a_future_order_prints_at_its_lead_time_and_a_void_at_once():
     assert c.get("/print/jobs").json()["held"] == []
     # The ticket carries the number, the name and the promised time, big, for the shelf.
     text = decode(store.get("f:kitchen").data).text
-    assert "#1  LINDA" in text and f"READY BY {datetime.fromtimestamp(promised / 1000):%H:%M}" in text
+    assert "#1  LINDA" in text and f"READY BY {datetime.fromtimestamp(promised / 1000, localtime.zone()):%H:%M}" in text
     assert "Counter" in text and not any("No table" in t for t in text)
     # A void of a dish that is on paper does not wait.
     c.app.state.settings = servers_void()  # no manager at hand: this is about when the void prints
@@ -335,7 +335,7 @@ def test_the_ready_text_goes_once_in_the_customers_language_and_a_delay_sends_th
     takeout(c, "o3", 20, channel="phone", phone="+16175559999", promised_at=NOW + HOUR, quoted_minutes=20)
     r = c.post("/orders/o3/ops", json=[payload("d1", "set_field", 22, "o3", promised_at=later)]).json()
     assert [m["kind"] for m in r["texts"]] == ["delayed"]
-    at = f"{datetime.fromtimestamp(later / 1000):%H:%M}"
+    at = f"{datetime.fromtimestamp(later / 1000, localtime.zone()):%H:%M}"
     assert messenger.sent[-1].body == f"Hi Linda, order #3 at China Sky will be ready at {at}. Sorry for the wait."
     c.post("/orders/o3/ops", json=[payload("d2", "set_field", 23, "o3", promised_at=NOW + HOUR)])
     takeout(c, "o4", 30, promised_at=NOW + HOUR)

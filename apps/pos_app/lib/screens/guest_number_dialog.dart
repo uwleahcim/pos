@@ -175,6 +175,16 @@ class _GuestNumberDialogState extends State<GuestNumberDialog> {
                     key: const ValueKey('guest-number-points'),
                     style: faint,
                   ),
+                // and the bonus that is due them for coming back, for whoever types the number to say
+                if (card.backSaid case final back?)
+                  Text(
+                    back,
+                    key: const ValueKey('guest-number-back-due'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 if (card.tags.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),

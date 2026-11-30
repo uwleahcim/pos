@@ -9,6 +9,7 @@ from datetime import datetime
 import pytest
 from fastapi.testclient import TestClient
 
+from pos import localtime
 from pos.api.app import create_app
 from pos.printing.labels import BAGS_MOST, BagLabels, render_labels
 from pos.printing.service import Printer, PrintService
@@ -32,7 +33,7 @@ PICKUP = {
     "promised_at": T0 + HOUR,
 }
 DELIVERY = {**PICKUP, "handover": "delivery", "address": "12 Main St, Winchester", "delivery_note": "Ring twice"}
-READY = f"READY BY {datetime.fromtimestamp((T0 + HOUR) / 1000):%H:%M}"
+READY = f"READY BY {datetime.fromtimestamp((T0 + HOUR) / 1000, localtime.zone()):%H:%M}"
 
 
 def labels(c: TestClient, bags: int, order_id: str = "o1", **body) -> Decoded:
@@ -92,7 +93,7 @@ def test_an_order_for_another_day_says_the_day_and_one_with_no_name_its_number()
     saturday = T0 + 4 * 24 * HOUR
     send(c, "o1", BEER, order_type="takeout", channel="counter", promised_at=saturday, for_later=True)
     text = words(labels(c, 2))
-    due = datetime.fromtimestamp(saturday / 1000)
+    due = datetime.fromtimestamp(saturday / 1000, localtime.zone())
     assert text[0] == "#1" and text[2] == f"READY BY {due:%H:%M}  {due:%a %b} {due.day}".upper()
     # an order for now with no time on it says no time
     send(c, "o2", BEER, order_type="takeout", channel="counter", customer_name="Omar")

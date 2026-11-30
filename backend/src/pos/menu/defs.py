@@ -37,6 +37,10 @@ class StaleMenu(Exception):
         self.expected, self.current = expected, current
 
 
+class ReadOnlyError(RuntimeError):
+    """The menu's database is a standby: it serves reads, and a save or an 86 goes to the hub in charge."""
+
+
 @dataclass(frozen=True)
 class Unit:
     code: str

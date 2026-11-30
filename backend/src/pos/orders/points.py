@@ -73,6 +73,8 @@ a first visit does and under the same conditions, by the rules of that day; and 
 away that long. Never beside the bonus for a first visit: a number that is new was not away. Nothing is
 kept for it either (`back_visits_of`). What waits today for a number that is away is read the same way
 (`back_waiting`): the guest list says it beside the guest, and nothing is sent to anybody.
+And what a check of today would earn a guest who is back (`back_due`): the order that carries their number
+says it to whoever takes it.
 
 A slow time (`Slow`, the `slow` of the rules, none until somebody sets one): on the days of the week and in
 the hours the owner picks, a check earns so many times the points a dollar (`Rule.times`, `Points.times`),
@@ -112,7 +114,7 @@ and last as long as a check's; points taken come off like points spent, the olde
 from __future__ import annotations
 
 import calendar
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation
@@ -161,6 +163,8 @@ YEARLY_MOST = 12
 """How many dates that come back every year the rules hold, beside the single dates."""
 YEARLY_BILL_DAYS = 30
 """How many days before it falls a bill starts to name a date that comes back every year."""
+DATE_NAME_MOST = 30
+"""The most characters of the name a date can carry, which the bill says beside its day."""
 ONE = Decimal(1)
 BILL_LINE = 40
 """The most characters of a slow time named on one line of a bill: the narrowest paper holds 42."""
@@ -197,6 +201,7 @@ class Slow:
     end: int | None = None  # the first minute that is out again
     on_date: date | None = None  # one day of the calendar in place of `days`: a date that earns more
     every: tuple[int, int] | None = None  # a month and a day in place of `days`: that day of every year
+    name: str = ""  # what the owner calls a date, "Our birthday": the bill says it beside the day; none until typed
 
     def holds(self, day: date, minute: int | None) -> bool:
         """Whether a check of this day of service, counted at this minute of the clock, earns by it. A
@@ -221,7 +226,15 @@ class Slow:
             stored = {"month": self.every[0], "day": self.every[1], "times": rate_text(self.times)}
         if self.start is not None and self.end is not None:
             stored |= {"from": _clock(self.start), "until": _clock(self.end)}
+        if self.name and (self.on_date is not None or self.every is not None):
+            stored["name"] = self.name  # absent until somebody types one
         return stored
+
+    @property
+    def bare(self) -> Slow:
+        """This date without its name: what it is to the points. Two dates that differ in their names alone
+        earn alike."""
+        return replace(self, name="") if self.name else self
 
     def next_on(self, today: date) -> date | None:
         """The day a date falls on next, `today` or after: its own day for a single date (None once it is
@@ -240,27 +253,50 @@ class Slow:
     def words(self) -> str:
         """In words, as the app says it: "Double points on Mondays", "1.5 times the points every day, 2 PM
         to 5 PM"; for a date, "Double points on Thu, Dec 24"; for one that comes back every year, "Double
-        points every Dec 24"."""
-        hours = ""
-        if self.start is not None and self.end is not None:
-            hours = f", {clock_words(self.start)} to {clock_words(self.end)}"
-        return f"{self._days_said()}{hours}"
+        points every Dec 24". A date that carries a name says it beside the day: "Double points on Our
+        birthday, Thu, Dec 24"."""
+        return f"{self._days_said()}{self._hours_said()}"
+
+    def _hours_said(self) -> str:
+        if self.start is None or self.end is None:
+            return ""
+        return f", {clock_words(self.start)} to {clock_words(self.end)}"
+
+    def _rate_said(self) -> str:
+        rate = times_words(self.times)
+        return f"{rate[0].upper()}{rate[1:]} points"
+
+    def _day_said(self) -> str:
+        """The day of a date alone: "Thu, Dec 24", "every Dec 24"."""
+        if self.every is not None:
+            return f"every {MONTHS_SHORT[self.every[0] - 1]} {self.every[1]}"
+        return date_words(self.on_date) if self.on_date is not None else ""
 
     def _days_said(self) -> str:
-        rate = times_words(self.times)
-        if self.every is not None:
-            return f"{rate[0].upper()}{rate[1:]} points every {MONTHS_SHORT[self.every[0] - 1]} {self.every[1]}"
-        if self.on_date is not None:
-            return f"{rate[0].upper()}{rate[1:]} points on {date_words(self.on_date)}"
+        if self.every is not None or self.on_date is not None:
+            if self.name:
+                return f"{self._rate_said()} on {self.name}, {self._day_said()}"
+            return f"{self._rate_said()} {'' if self.every is not None else 'on '}{self._day_said()}"
         on = "" if len(set(self.days)) == 7 else "on "
-        return f"{rate[0].upper()}{rate[1:]} points {on}{days_words(self.days)}"
+        return f"{self._rate_said()} {on}{days_words(self.days)}"
 
     def lines(self) -> tuple[str, ...]:
         """As a bill names it: `words`, where that is one line of any paper (`BILL_LINE` characters at
         most); else the days on one line and the hours on the next ("from 2 PM to 5 PM"), so that no paper
-        cuts an hour in two. Days too many for one line are the printer's to wrap, as any line is."""
+        cuts an hour in two. Days too many for one line are the printer's to wrap, as any line is.
+
+        A date that carries a name and is too long for one line ends its first line with the name, and its
+        day and hours are the next ("Triple points on Christmas Eve", "Thu, Dec 24, 5 PM to 9 PM"); where
+        the rate and the name are too long for one line together the name has a line of its own ("1.5 times
+        the points", "on Customer appreciation day", "Thu, Dec 24"). No paper cuts a name in two."""
         said = self.words()
-        if len(said) <= BILL_LINE or self.start is None or self.end is None:
+        if len(said) <= BILL_LINE:
+            return (said,)
+        if self.name and (self.on_date is not None or self.every is not None):
+            day = f"{self._day_said()}{self._hours_said()}"
+            head = f"{self._rate_said()} on {self.name}"
+            return (head, day) if len(head) <= BILL_LINE else (self._rate_said(), f"on {self.name}", day)
+        if self.start is None or self.end is None:
             return (said,)
         return (self._days_said(), f"from {clock_words(self.start)} to {clock_words(self.end)}")
 
@@ -305,6 +341,14 @@ class Rule:
         more = (*self.slow, *self.dates, *self.yearly)
         return max((slow.times for slow in more if slow.holds(day, minute)), default=ONE)
 
+    def named(self, day: date, minute: int | None) -> str:
+        """What the owner calls the date a check of this day and minute earns more by: the name of a date
+        that holds for it at the rate it earns (`times`), a single date before one of every year. None
+        where it earns no more, or by a date nobody named, or by a slow time of the week alone."""
+        most = self.times(day, minute)
+        dates = (*self.dates, *self.yearly)
+        return next((one.name for one in dates if one.name and one.times == most and one.holds(day, minute)), "")
+
     @property
     def multiplies(self) -> bool:
         """Whether any day can earn at another rate under these rules: a slow time or a date is set."""
@@ -316,8 +360,27 @@ class Rule:
         return self.on and self.first_visit > 0
 
     def same_as(self, other: Rule) -> bool:
-        """Whether both earn the same, whenever they began and whoever set them."""
-        return self.earning() == other.earning()
+        """Whether both earn the same, whenever they began and whoever set them, and whatever their dates
+        are called: a name earns nothing."""
+        return self._bare().earning() == other._bare().earning()
+
+    def _bare(self) -> Rule:
+        if not any(one.name for one in (*self.dates, *self.yearly)):
+            return self
+        return replace(self, dates=tuple(one.bare for one in self.dates), yearly=tuple(one.bare for one in self.yearly))
+
+    def named_as(self, other: Rule) -> Rule:
+        """These rules with their dates called what `other` calls them: each date that `other` has too, by
+        its day, hours and rate, takes its name or its having none. A date `other` has not, one that is
+        past, keeps its own. How a name is changed without a new version of what earns: it earns nothing,
+        so it counts from no day."""
+        names = {one.bare: one.name for one in (*other.dates, *other.yearly)}
+
+        def called(held: tuple[Slow, ...], order: Callable[[Slow], tuple[Any, ...]]) -> tuple[Slow, ...]:
+            return tuple(sorted((replace(one, name=names.get(one.bare, one.name)) for one in held), key=order))
+
+        dates, yearly = called(self.dates, _by_date), called(self.yearly, _by_year)
+        return self if (dates, yearly) == (self.dates, self.yearly) else replace(self, dates=dates, yearly=yearly)
 
     def earning(self) -> dict[str, Any]:
         return {
@@ -471,6 +534,72 @@ def _times(value: Any) -> Decimal | None:
     return times
 
 
+Names = Mapping[tuple[Any, ...], str]
+"""The names the dates in force carry, for a save that says nothing of names (`names_held`)."""
+
+
+def _name(value: Any, *, kept: bool = False) -> str:
+    """The name of a date read: what was typed with its spaces put right, `DATE_NAME_MOST` characters at
+    the most; none for no name. ValueError, with the sentence a manager reads, for what is no text or is
+    too long; a stored one (`kept`) is cut and left out instead, so that its date stands."""
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        if kept:
+            return ""
+        raise ValueError(f"a date's name is text, {DATE_NAME_MOST} characters at the most")
+    name = " ".join(value.split())
+    if len(name) > DATE_NAME_MOST:
+        if not kept:
+            raise ValueError(f"a date's name is {DATE_NAME_MOST} characters at the most")
+        name = name[:DATE_NAME_MOST].rstrip()
+    return name
+
+
+def _name_keys(one: Slow) -> tuple[tuple[Any, ...], ...]:
+    """What the name of a date goes by, the closest first: its kind (of one year, or of every year), its
+    day of the year and its hours; its kind and its day; its day alone, whichever kind it is."""
+    if one.every is not None:
+        kind, day = "every", one.every
+    elif one.on_date is not None:
+        kind, day = "date", (one.on_date.month, one.on_date.day)
+    else:
+        return ()
+    return ((kind, *day, one.start, one.end), (kind, *day), day)
+
+
+def names_held(rule: Rule | None) -> Names:
+    """The names the dates of these rules carry, by what a name goes by (`_name_keys`; the first of a day
+    that has one, a date of one year before one of every year): what a date keeps where a save says
+    nothing of names."""
+    names: dict[tuple[Any, ...], str] = {}
+    for one in (*rule.dates, *rule.yearly) if rule is not None else ():
+        for key in _name_keys(one) if one.name else ():
+            names.setdefault(key, one.name)
+    return names
+
+
+def _named(one: Slow, held: Mapping[str, Any], names: Names | None, *, kept: bool = False) -> Slow:
+    """A date just read with the name it carries: the one said with it (`name`), read as `_name` reads it;
+    and where `names` are given, a save from a screen that knows of no names, the one the date of its day
+    has, so that such a screen takes no name away."""
+    if names is None:
+        name = _name(held.get("name"), kept=kept)
+    else:
+        name = next((names[key] for key in _name_keys(one) if key in names), "")
+    return replace(one, name=name) if name else one
+
+
+def _once(found: Iterable[Slow]) -> list[Slow]:
+    """None twice: of the ones that are the same day, hours and rate, one is kept, and one with a name
+    before one without."""
+    kept: dict[Slow, Slow] = {}
+    for one in found:
+        if one.bare not in kept or (one.name and not kept[one.bare].name):
+            kept[one.bare] = one
+    return list(kept.values())
+
+
 def slow_of(held: Any) -> Slow:
     """One slow time read, or ValueError with the sentence a manager reads."""
     if not isinstance(held, Mapping):
@@ -496,8 +625,10 @@ def slow_of(held: Any) -> Slow:
     return Slow(tuple(sorted(set(days))), times, start, end)
 
 
-def date_of(held: Any) -> Slow:
-    """One date that earns more read, or ValueError with the sentence a manager reads."""
+def date_of(held: Any, names: Names | None = None, *, kept: bool = False) -> Slow:
+    """One date that earns more read, or ValueError with the sentence a manager reads. Its name is the one
+    said with it; where `names` are given it keeps the one its day has (`_named`). `kept` is for what is
+    stored: a name that is none is left out and its date stands."""
     if not isinstance(held, Mapping):
         raise ValueError("a date that earns more is its date, its hours and how many times the points")
     try:
@@ -513,27 +644,28 @@ def date_of(held: Any) -> Slow:
         )
     start, end = held.get("from"), held.get("until")
     if start is None and end is None:
-        return Slow((), times, on_date=day)
+        return _named(Slow((), times, on_date=day), held, names, kept=kept)
     start, end = _minutes(start), _minutes(end)
     if start is None or end is None or start >= end:
         raise ValueError("a date's hours are from and until by the clock, as 14:00, from before until")
-    return Slow((), times, start, end, on_date=day)
+    return _named(Slow((), times, start, end, on_date=day), held, names, kept=kept)
 
 
 def _by_date(one: Slow) -> tuple[Any, ...]:
     """The order dates are kept and named in: the soonest first, the earlier hours first on one day."""
-    return (one.on_date, one.start or 0, one.end or 0, one.times)
+    return (one.on_date, one.start or 0, one.end or 0, one.times, one.name)
 
 
-def dates_of(asked: Any, today: date) -> tuple[Slow, ...]:
+def dates_of(asked: Any, today: date, names: Names | None = None) -> tuple[Slow, ...]:
     """The dates a manager saves today, or ValueError with the sentence they read: each a date that earns
     more (`date_of`), within `DATES_AHEAD` days, `DATES_MOST` at the most. One that is past is left out
     and not refused: it can earn nothing under rules that count from today, and a list read before midnight
-    may be saved after. The soonest first, none twice."""
+    may be saved after. The soonest first, none twice. `names` are for a save that says nothing of names:
+    each date then keeps the one its day has."""
     if not isinstance(asked, list | tuple):
         raise ValueError(f"dates that earn more are a list of {DATES_MOST} at most")
-    read = [date_of(one) for one in asked]
-    found = sorted({one for one in read if one.on_date is not None and one.on_date >= today}, key=_by_date)
+    read = [date_of(one, names) for one in asked]
+    found = sorted(_once(one for one in read if one.on_date is not None and one.on_date >= today), key=_by_date)
     if len(found) > DATES_MOST:
         raise ValueError(f"dates that earn more are a list of {DATES_MOST} at most")
     if any(one.on_date > today + timedelta(days=DATES_AHEAD) for one in found if one.on_date is not None):
@@ -547,10 +679,10 @@ def _dates_held(held: Any) -> tuple[Slow, ...]:
     found = []
     for one in held if isinstance(held, list | tuple) else ():
         try:
-            found.append(date_of(one))
+            found.append(date_of(one, kept=True))
         except ValueError:
             continue
-    return tuple(sorted(dict.fromkeys(found), key=_by_date)[:DATES_MOST])
+    return tuple(sorted(_once(found), key=_by_date)[:DATES_MOST])
 
 
 def _falls(every: tuple[int, int], year: int) -> date:
@@ -562,8 +694,9 @@ def _falls(every: tuple[int, int], year: int) -> date:
     return date(year, month, day)
 
 
-def yearly_date_of(held: Any) -> Slow:
-    """One date that comes back every year read, or ValueError with the sentence a manager reads."""
+def yearly_date_of(held: Any, names: Names | None = None, *, kept: bool = False) -> Slow:
+    """One date that comes back every year read, or ValueError with the sentence a manager reads. Its name
+    is read as a single date's is (`date_of`)."""
     if not isinstance(held, Mapping):
         raise ValueError("a date that comes back every year is its month, its day and how many times the points")
     month, day = held.get("month"), held.get("day")
@@ -577,25 +710,25 @@ def yearly_date_of(held: Any) -> Slow:
         )
     start, end = held.get("from"), held.get("until")
     if start is None and end is None:
-        return Slow((), times, every=(month, day))
+        return _named(Slow((), times, every=(month, day)), held, names, kept=kept)
     start, end = _minutes(start), _minutes(end)
     if start is None or end is None or start >= end:
         raise ValueError("a date's hours are from and until by the clock, as 14:00, from before until")
-    return Slow((), times, start, end, every=(month, day))
+    return _named(Slow((), times, start, end, every=(month, day)), held, names, kept=kept)
 
 
 def _by_year(one: Slow) -> tuple[Any, ...]:
     """The order the dates that come back every year are kept in: by the calendar, January first."""
-    return (one.every, one.start or 0, one.end or 0, one.times)
+    return (one.every, one.start or 0, one.end or 0, one.times, one.name)
 
 
-def yearly_of(asked: Any) -> tuple[Slow, ...]:
+def yearly_of(asked: Any, names: Names | None = None) -> tuple[Slow, ...]:
     """The dates that come back every year as a manager saves them, or ValueError with the sentence they
     read: each a month and a day (`yearly_date_of`), `YEARLY_MOST` at the most. By the calendar, none
-    twice."""
+    twice. `names` are for a save that says nothing of names, as for the single dates (`dates_of`)."""
     if not isinstance(asked, list | tuple):
         raise ValueError(f"dates that come back every year are a list of {YEARLY_MOST} at most")
-    found = sorted({yearly_date_of(one) for one in asked}, key=_by_year)
+    found = sorted(_once(yearly_date_of(one, names) for one in asked), key=_by_year)
     if len(found) > YEARLY_MOST:
         raise ValueError(f"dates that come back every year are a list of {YEARLY_MOST} at most")
     return tuple(found)
@@ -607,10 +740,10 @@ def _yearly_held(held: Any) -> tuple[Slow, ...]:
     found = []
     for one in held if isinstance(held, list | tuple) else ():
         try:
-            found.append(yearly_date_of(one))
+            found.append(yearly_date_of(one, kept=True))
         except ValueError:
             continue
-    return tuple(sorted(dict.fromkeys(found), key=_by_year)[:YEARLY_MOST])
+    return tuple(sorted(_once(found), key=_by_year)[:YEARLY_MOST])
 
 
 def _slows_held(held: Any) -> tuple[Slow, ...]:
@@ -914,6 +1047,14 @@ class Points:
             return ONE
         return rule.times(visit.day, getattr(visit, "minute", None))
 
+    def date_name(self, visit: Any) -> str:
+        """What the owner calls the date this visit earns more by (`Rule.named`), for its bill to say
+        beside "today"; none where it earns no more (`times`), or by nothing that has a name."""
+        if self.times(visit) <= ONE:
+            return ""
+        rule = self.on(visit.day)
+        return rule.named(visit.day, getattr(visit, "minute", None)) if rule is not None else ""
+
     def slow_said(self, visit: Any, today: date) -> tuple[str, ...]:
         """What the bill of this visit says of the slow times, where the bills name them (`slow_on_bill`):
         each slow time of the rules in force `today`, the day the bill prints, as `Slow.lines` names it (a
@@ -1027,6 +1168,8 @@ class Points:
             # how many dates that come back every year they hold, and how long before one a bill names it
             "yearly_most": YEARLY_MOST,
             "yearly_bill_days": YEARLY_BILL_DAYS,
+            # the most characters of the name a date can carry: how a screen knows this hub keeps names
+            "date_name_most": DATE_NAME_MOST,
         }
 
     def saved(self, data: Mapping[str, Any], *, today: date, by: str = "") -> Points:
@@ -1048,8 +1191,12 @@ class Points:
         `dates` is the whole list of single dates that earn more (`dates_of`): part of what earns too.
         Left out, the ones still to come stay; a date that is past is kept by no save, and its passing
         alone makes no version. `yearly` is the whole list of dates that come back every year
-        (`yearly_of`): part of what earns as well, and left out it stays as it is. Raises ValueError on a
-        bad value."""
+        (`yearly_of`): part of what earns as well, and left out it stays as it is. A date of either list
+        can carry a `name`, which the bill says beside its day. `names` true is a save that says the names
+        of its dates: one that says none has none. Without it (a screen from before names) a date keeps the
+        name the date of its day has, so such a screen takes no name away. A name earns nothing: where
+        only names changed there is no new version, and the rules in force carry them from now. Raises
+        ValueError on a bad value."""
         spend = self._spend_saved(data, today=today, by=by)
         on_bill = self.on_bill if data.get("on_bill") is None else data["on_bill"]
         if not isinstance(on_bill, bool):
@@ -1115,8 +1262,13 @@ class Points:
             if not isinstance(asked, list | tuple) or len(asked) > SLOW_MOST:
                 raise ValueError(f"slow times are a list of {SLOW_MOST} at most")
             slow = tuple(slow_of(one) for one in asked)
-        dates = was.live(today).dates if data.get("dates") is None else dates_of(data["dates"], today)
-        yearly = was.yearly if data.get("yearly") is None else yearly_of(data["yearly"])
+        says_names = data.get("names")
+        if says_names is not None and not isinstance(says_names, bool):
+            raise ValueError("names is true or false")
+        # a screen from before names says none: each of its dates keeps the name its day has
+        names = None if says_names else names_held(was)
+        dates = was.live(today).dates if data.get("dates") is None else dates_of(data["dates"], today, names)
+        yearly = was.yearly if data.get("yearly") is None else yearly_of(data["yearly"], names)
         wanted = Rule(
             today,
             rate,
@@ -1139,6 +1291,9 @@ class Points:
                 rules.append(wanted)
         elif not wanted.same_as(before.live(today)):
             rules.append(wanted)
+        else:
+            # nothing about earning changed: the rules in force stand, and call their dates what was typed
+            rules[-1] = before.named_as(wanted)
         return Points(_pruned(rules, today), days, spend, on_bill, ask_number, rewards, rewards_on_bill, slow_on_bill)
 
     def _spend_saved(self, data: Mapping[str, Any], *, today: date, by: str) -> Spend:
@@ -1298,6 +1453,28 @@ def back_waiting(rules: Points, today: date, seen: Seen | None) -> tuple[int, in
     return rule.back, (today - last).days
 
 
+def back_due(visits: Iterable[Any], rules: Points, today: date, seen: Seen | None) -> tuple[int, int] | None:
+    """The bonus for coming back that a check of today would earn this guest, and how many days they were
+    away before today; None where it would earn none. `visits` are the guest's own and `seen` the checks
+    their number was on, as `back_visits_of` takes them; None, for whoever was not told them, finds none.
+
+    It is what whoever takes the guest's order can tell them (`back_waiting` is what whoever rings them up
+    can): the rules in force today give a bonus, the number was on a check of an earlier day and on none
+    for as many days before today as those rules ask for, and no check of today earned it already. So a
+    guest who sat down today, or had a beer at the bar that could carry no bonus, still has one due: it
+    goes with the first check of the day they pay that can carry it (`Points.returned`). Nothing is kept
+    for it and nothing is promised by it."""
+    rule = rules.on(today)
+    if seen is None or rule is None or not rule.returns:
+        return None
+    before = max((day for day, _ in seen if day < today), default=None)
+    if before is None or (today - before).days < rule.back_days:
+        return None
+    if any(visit.day == today for visit, _ in back_visits_of(visits, rules, today, seen)):
+        return None
+    return rule.back, (today - before).days
+
+
 def tally(
     visits: Iterable[Any], rules: Points, today: date, changes: Iterable[Any] = (), seen: Seen | None = None
 ) -> Tally:
@@ -1372,14 +1549,18 @@ def times_words(times: Decimal) -> str:
     return f"{rate_text(times)} times the"
 
 
-def _slow_line(times: Decimal, past: bool) -> tuple[str, ...]:
+def _slow_line(times: Decimal, past: bool, named: str = "") -> tuple[str, ...]:
     """The line a bill says where its check earns at a slow time's rate: "Double points today"; "that day"
     on the copy of a closed check, and on the bill of a check that counts on another day than today's
-    (`past`)."""
+    (`past`). Where the date it earns by carries a name (`named`) the line says it, "Triple points today:
+    Our birthday"; on a line of its own where both are too long for one."""
     if times <= ONE:
         return ()
     words = times_words(times)
-    return (f"{words[0].upper()}{words[1:]} points {'that day' if past else 'today'}",)
+    said = f"{words[0].upper()}{words[1:]} points {'that day' if past else 'today'}"
+    if not named:
+        return (said,)
+    return (f"{said}: {named}",) if len(said) + 2 + len(named) <= BILL_LINE else (said, named)
 
 
 def _points(count: int, more: bool = False) -> str:
@@ -1400,6 +1581,7 @@ def bill_words(
     today: bool = True,
     slow: Sequence[str] = (),
     back: int = 0,
+    named: str = "",
 ) -> tuple[str, ...]:
     """What the guest's bill says about points, a line each; nothing where there is nothing to say.
 
@@ -1414,6 +1596,8 @@ def bill_words(
     back"; a check is never both, and the first visit's is said where both are passed. `times` is how many
     times the points a dollar the check earns where it falls in a slow time the owner set (1 where it does
     not): said on a line of its own, last, where the check earns.
+    `named` is what the owner calls the date it earns that by, where it is a date with a name: said on
+    that line, "Triple points today: Our birthday".
     `today` is whether the check counts on the day the bill is printed: an order for a later day says "that
     day". `slow` are the lines that name the slow times, where the location's bills do
     (`Points.slow_said`): said under those, where the bill says what the check earns, and not otherwise.
@@ -1427,7 +1611,7 @@ def bill_words(
     # the bonus the check carries, and what it is for: a first visit, or coming back
     first, what = (max(first, 0), FOR_A_FIRST_VISIT) if first > 0 else (max(back, 0), FOR_COMING_BACK)
     also = (f"and {_points(first, more=True)} {what}",) if first else ()
-    also += (*_slow_line(times, closed or not today), *slow) if earns > 0 else ()
+    also += (*_slow_line(times, closed or not today, named), *slow) if earns > 0 else ()
     if several:
         whom = f"The checks {several} {'earned' if closed else 'earn'} {name or 'a guest'}"
         if earns <= 0:
@@ -1468,6 +1652,7 @@ def ask_words(
     times: Decimal = ONE,
     today: bool = True,
     slow: Sequence[str] = (),
+    named: str = "",
 ) -> tuple[str, ...]:
     """What the bill of a check with no guest on it says, where the location's bills ask for a number: what
     the check would earn somebody who gave one, what those points take off a later check where points can
@@ -1480,7 +1665,8 @@ def ask_words(
     was here before, so it says what the bonus is for and promises it to nobody, and what the points are
     worth is of both. `times` is how many times the points a dollar the check would earn in a slow time
     the owner set (1 outside one): said on a line of its own under what the check would earn; "that day"
-    where the check counts on another day than the one the bill is printed on (`today` false). `slow` are
+    where the check counts on another day than the one the bill is printed on (`today` false); with what
+    the owner calls the date it earns that by (`named`), as `bill_words` says it. `slow` are
     the lines that name the slow times, where the location's bills do (`Points.slow_said`): said last, after
     the asking, since they are about another day; and only where the check would earn.
 
@@ -1498,7 +1684,7 @@ def ask_words(
         lines = [f"{what} {would} {_points(earns)}"]
         if first:
             lines.append(f"and {_points(first, more=True)} {FOR_A_FIRST_VISIT}")
-        lines.extend(_slow_line(times, closed or not today))
+        lines.extend(_slow_line(times, closed or not today, named))
     else:
         lines = [f"A first visit {would} {_points(first)}"]
     money = money_of(earns + first, worth)
@@ -1560,6 +1746,7 @@ __all__ = [
     "SLOW_MOST",
     "TIMES_MOST",
     "DATES_MOST",
+    "DATE_NAME_MOST",
     "DATES_AHEAD",
     "BILL_DATES",
     "YEARLY_MOST",
@@ -1571,6 +1758,7 @@ __all__ = [
     "date_words",
     "yearly_date_of",
     "yearly_of",
+    "names_held",
     "times_words",
     "GONE",
     "HAND_MOST",
@@ -1594,6 +1782,7 @@ __all__ = [
     "Spend",
     "Tally",
     "ask_words",
+    "back_due",
     "back_reach",
     "back_visits_of",
     "back_waiting",

@@ -113,7 +113,8 @@ quotes +20 min").
 ## Order numbers
 
 The hub numbers each takeout, phone, online or delivery order when its `create` arrives (`order_no`,
-from 1 each day), never the terminal, so two counters cannot pick the same number. A table order is
+from 1 each day of service, four in the morning to four the next, so an order taken at half past
+midnight takes the evening's next number), never the terminal, so two counters cannot pick the same number. A table order is
 known by its table. Offline (ADR 6) the check shows `#…` until the create reaches a hub or the cloud.
 
 ## Quote times

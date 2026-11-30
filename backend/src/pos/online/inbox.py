@@ -32,6 +32,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
+from .. import db
+
 STATES = ("new", "placed", "booked", "kept", "failed")
 POLL, PUSH = "poll", "push"
 """How an order reached the hub first: the hub asked for it, or the website's service sent it."""
@@ -318,28 +320,32 @@ class PgInbox(Inbox):
     """The same calls, in PostgreSQL: an order written down is there after a restart and on the hub that
     takes over."""
 
-    def __init__(self, dsn: str, *, pool_size: int = 2) -> None:
+    def __init__(self, dsn: str) -> None:
         super().__init__()
-        from psycopg.rows import tuple_row
-        from psycopg_pool import ConnectionPool
 
-        self._pool = ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True, kwargs={"row_factory": tuple_row})
+        self._pool = db.pool(dsn)
+        self._prepared = False  # the table is there as this version writes it: made once, not at every look
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
             if row is not None and not row[0]:
                 _prepare(conn)
+                self._prepared = True
 
     def close(self) -> None:
         self._pool.close()
 
     def writable(self) -> bool:
+        """Asked before every round, every few seconds: one question of the database, and the table made
+        only where it has not been (a standby that was promoted since this hub started)."""
         try:
             with self._pool.connection() as conn:
                 row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
                 if row is None or row[0]:
                     return False  # a standby: the hub that takes the orders asks
-                _prepare(conn)  # a standby that was promoted since this one started
-                return True
+                if not self._prepared:
+                    _prepare(conn)
+            self._prepared = True  # only once it is committed: a table that could not be made is tried again
+            return True
         except Exception:  # noqa: BLE001 - whatever is wrong with the database, nothing can be written
             return False
 

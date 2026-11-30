@@ -64,6 +64,16 @@ And since 30 November 2026 a date can **come back every year** by itself (the ow
 comes back every year"): the day you opened, or Christmas Eve, added once and never again. **No date
 comes back until you tick Every year on it.** See "A date that comes back every year" below.
 
+And since 30 November 2026 a date can carry **a name** you type (the owner's pick "A name for a date on
+the bill"): "Our birthday", say, and the bill says it beside the day. **No date has a name until you
+type one.** See "A name for a date" below.
+
+And since 30 November 2026 **the order says the bonus that is due** a guest who is back (from the Toast
+comparison, "Say the waiting bonus when they order"): "Away 88 days: 50 points for coming back" where a
+caller's number is typed, and "+50 pts for coming back" beside a guest at the table, so whoever takes the
+order can tell them. **No order says it until you set a bonus for coming back.** See "The bonus on the
+order" under "Points for coming back" below.
+
 ## Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points**.
@@ -400,6 +410,55 @@ What it is, and what it is not:
   guest comes back and pays.
 - **None while the points a dollar are 0**, as no bonus is given then.
 
+### The bonus on the order
+
+**The order of a guest who is back says the bonus that is due them.** So whoever takes the call, or
+serves the table, can say "you get 50 points for coming back today". It shows:
+
+- **On a to-go order**, as the number is typed or comes in with the call: under the customer's points,
+  "Away 88 days: 50 points for coming back, on the next check they pay".
+- **In the box where a guest's number is typed** on the check of a table or a bar tab (**Guest**;
+  `guest-list.md`, "A walk-in's number"): the same line, under their points.
+- **On that check once the number is on it**: in the strip under the app bar, after the guest's name and
+  points, "+50 pts for coming back". Where the strip is too narrow for both it goes on the next line.
+- **At the table**: beside each party the host seated that left a number and was away, after its
+  points: "+50 pts for coming back". A party that was not away, or left no number, has none.
+
+What it is, and what it is not:
+
+- **It is what a check of today would earn them for coming back**, by the bonus and the days as they
+  stand today. It is the same reckoning as "The bonus that waits" above, read for the one guest when
+  their number goes on an order, so the guest list and the order say the same figure.
+- **It is said until a check of today earned it.** Once the guest pays a check that carries the bonus it
+  is in their points, and the words are gone from every order of theirs. Until then every open order
+  of theirs says it: a guest with a to-go order and a table on the same day reads it on both, and gets
+  it once, with the first one they pay.
+- **Being here today does not take it away.** A guest who sat down an hour ago, or had a beer at the
+  bar that could carry no bonus, still has it due, with the first check of today that can carry it.
+- **Which check carries it** is as above ("Which check carries it"): the first one they pay that day,
+  closed, and not a check of alcoholic drinks alone unless you said drinks earn. The words say "on the
+  next check they pay" for short. Where several guests sit on one check each who was away says it, and
+  the one who pays gets it.
+- **An order taken today for a later day says it too.** It is a check of the day it is for, and carries
+  the bonus on that day where the guest paid no other check before.
+- **The days away are counted as for the bonus** ("Who was away"): on no check, typed or seated. So
+  "Away 88 days" can be longer than the last order the same form names, where that order was voided
+  whole; and a guest who sat at a friend's table last week has no bonus due, whenever they last ordered.
+- **A number that is new has none.** Its first check earns the bonus for a first visit, where you set
+  one, and no order says that.
+- **Staff see a count, as before.** The to-go order and the number box already say when the customer
+  last ordered, and say the days away with the bonus. The strip and the table say the points alone:
+  nothing of how long a party was away, no number, no money.
+- **Nothing is sent, printed or kept.** No text to the guest, no line on a kitchen ticket. The bill says
+  the bonus where **Points on the bill** is on, as it did ("On the bill" above). No count and no report
+  moves until the guest pays.
+- **No switch of its own.** It shows wherever a bonus for coming back is set, and nowhere until then.
+  None while the points a dollar are 0, as no bonus is given then.
+- **A screen says it as it stood when it read the guest**: when the order is opened, when its number
+  is typed or changed, and when the check is closed or opened again. The parties at a table are read
+  again twice a minute. Change the bonus from 50 to 100 and an order that is open says 100 the next
+  time it reads.
+
 ### What the hub keeps for it
 
 Nothing new is written down for a bonus: like all points, it is read off the checks each time. One thing
@@ -606,6 +665,90 @@ plain rate, and the bonuses are not multiplied.
 - **In the guest list**, beside what the visit earned: "34 points · double points".
 
 **No sale moves by it.** It takes nothing off any check and changes no report.
+
+## A name for a date
+
+A date on the bill is a rate and a day: "Double points on Fri, Nov 20". Give the date **a name**, "Our
+birthday", and the bill says why: "Double points on Our birthday, Fri, Nov 20". **No date has a name
+until you type one.**
+
+### Turning it on
+
+Orders screen › **Location** (manager PIN) › **Points** › **Slow days**. On the row of a date, beside
+its day and the **Every year** tick, tap **Name**. A box opens on the row itself, **Name on the bill**:
+type the name. Save.
+
+- **Any date**: one of a single year, or one ticked Every year. A slow time, which is a day of the week,
+  has no name.
+- **30 characters at the most**, in any writing. The box takes no more. Spaces at the ends come off.
+- The line at the top of the row says the name first: "Our birthday · Every Nov 20: a $20.00 check earns
+  40 points".
+- **The x in the box** takes the name off and closes the box, and the **Name** button is back. A box left
+  empty is no name either.
+- **The name stays with its date.** Tick or untick Every year, move the day, change the rate or the
+  hours: the name is still on the row.
+- **A name earns nothing.** It changes no check and nobody's points, and it is not a change to your
+  rules: "These rules have counted since" keeps the day it had.
+
+### What the bill says
+
+**In the days before**, where the bill names the date ("Slow days on the bill" below), the name stands
+before the day:
+
+```
+     Double points on Snow day, Fri, Nov 20
+```
+
+A line of the narrowest paper holds 40 letters. Where the name and the day are more, the day goes on the
+next line, with its hours where it has some:
+
+```
+          Triple points on Christmas Eve
+                   Thu, Dec 24
+```
+
+and a long name gets a line of its own:
+
+```
+                  Double points
+        on Customer appreciation week end
+                   Fri, Nov 20
+```
+
+**On the day itself**, where the bill says "Double points today", the name stands after it:
+
+```
+              Novak has 17 points
+            worth $1.70 off a check
+        This check earns 34 more points
+        Double points today: Our birthday
+```
+
+and on the next line where the two are more than 40 letters. The copy of a closed check, and the bill of
+an order for that day, say "Double points that day: Our birthday".
+
+- **Only where that date is what the check earns by.** Where a slow time or another date gives more at
+  that hour, the check earns by that one, and the bill says "Triple points today" with no name. Outside
+  the date's hours it is a day like any other, and the bill says nothing of it.
+- **A bill that asks for a number** says the name the same way, where the check would earn by the date.
+- **Not on a bill of alcoholic drinks alone, nor of a catering order.** Those earn the plain rate, so the
+  bill says nothing of the date, as before.
+- **Three dates at the most** on a bill, the soonest first, as before; each with the name it has.
+- **Print a sample** (Location › The bill) prints the dates to come with their names.
+
+### Where it does not show
+
+A name is for the bill. The Points row under Location, the guest list ("34 points · double points"), the
+guest display and a text to a guest say nothing of it.
+
+### Good to know
+
+- **Update the hub first** (`sudo hubctl update`), then rebuild the app. On a hub that is not updated no
+  date has a **Name** button.
+- **A device that is not rebuilt takes no name away.** Its Points screen knows of no names and saves your
+  dates without them; the hub then keeps the name each date had, by its day. Such a device cannot type or
+  change a name, and where it moves a date to another day that date's name is lost.
+- **Words only.** Nothing is earned, counted or moved by a name: no check, sale or report changes.
 
 ## Spending points
 
@@ -1122,6 +1265,9 @@ A line for each slow time, in the order you listed them, in the middle of the pa
   dates, as the day it next falls on: "Double points on Thu, Dec 24". **Only in the 30 days before
   it**, so that the three lines go to the dates that are near. On the day itself the bill says "Double
   points today", and the day after it is named no more until the 30 days before next year's.
+- **A date with a name** ("A name for a date" above) says it before the day: "Double points on Snow day,
+  Fri, Nov 20"; the day goes on the next line where the two are more than 40 letters. On the day itself
+  the name stands after "today": "Double points today: Our birthday".
 
 ### Which bills name them
 
@@ -1144,7 +1290,8 @@ Every bill that says what its check earns, **but for the checks a slow time give
 - **Words only.** Nothing is earned, counted or moved by them: no check, sale or report changes, and a
   guest's points are what they were.
 - Up to four slow times, so up to four lines (eight where each has long hours), and up to three dates
-  after them (six lines where each has hours). A slow time listed twice is named once.
+  after them (six lines where each has hours or a name; nine where each has a long name). A slow time
+  listed twice is named once.
 - **Print a sample** (Location › The bill) prints the lines while the switch is on. The sample is of no
   day, so it names every slow time, and the dates after today (one that comes back every year in its 30
   days, as on any bill).
@@ -1237,6 +1384,10 @@ enough: the PIN is asked for again each time, and the change is kept under the n
   "99 pts". A party that left no number has none to show. A guest whose number is typed on the check or
   the tab has theirs beside their name, and the box the number is typed in says them too.
 - **On the to-go form**: under how often the customer ordered: "They have 99 points", or "No points yet".
+- **The bonus that is due a guest who is back**, in the same three places, where you set a bonus for
+  coming back: "Away 88 days: 50 points for coming back, on the next check they pay" on the to-go form
+  and in the box a number is typed in, "+50 pts for coming back" on the check ("The bonus on the order"
+  above).
 
 The guest list is behind the manager's PIN (or whoever you gave the guest list to). The check of a table
 and the to-go form are seen by whoever serves the table or takes the call. They see **a count and
@@ -1289,6 +1440,9 @@ sent nowhere.
 - The bonus that waits likewise: an app on a hub from before it has no **Bonus waits** list and no such
   words. A device that is not rebuilt shows the guest list as it was. Nothing is saved for it, so there
   is nothing a device could leave behind.
+- The bonus on the order likewise: an app on a hub from before it says no such words, and neither does
+  a device that is not rebuilt; both work as before. Nothing is saved for it, so there is nothing a
+  device could leave behind.
 - More points on one date likewise: an app on a hub from before it has no **Add a date** button. The
   hub counts the points and prints the bill, so a device that is not rebuilt shows the right count and
   prints the lines once a date is added; it only cannot add one, and its Points row does not say them.
@@ -1299,6 +1453,10 @@ sent nowhere.
   and prints the lines; it does not show those dates among its dates, and cannot tick one. **A device
   that is not rebuilt leaves them alone when it saves the other rules**, its own dates among them: the
   ones that come back are a list of their own.
+- A name for a date likewise: an app on a hub from before it has no **Name** button. The hub prints the
+  bill, so a device that is not rebuilt prints the names too; it only cannot type one. **A device that is
+  not rebuilt takes no name away when it saves the dates**: the hub keeps the name each date had, by its
+  day.
 
 ## Not built
 
@@ -1322,6 +1480,10 @@ sent nowhere.
   in a text or on a page of their own.
 - Carrying the points over when two tables are put together.
 - Points on the screen of a to-go order once it is open (the form says them when the call is taken).
+- The bonus on the order: the bonus for a first visit beside a number that is new; the bonus on the
+  banner of a call that still rings, in the host's book or on the waitlist before the party sits, on
+  the list of open orders or on a kitchen ticket; a switch to hide it from the staff; your own words for
+  the lines; a sound or a pop-up for it.
 - By hand: a change from the check of a table or from the to-go form (it is made in the guest list); a
   change by anybody but a manager or the owner, or a power to hand that to others; changing or taking
   out a change; a most a manager may give in a day; a change for a number that is not in the guest list;
@@ -1333,9 +1495,8 @@ sent nowhere.
   order; telling the guest by text.
 - Coming back: telling the guests who stayed away, by text or any other way (the guest list says who
   they are and what waits, for whoever rings them up); the guests it waits for whose last visit is older
-  than a year and who carry no tag (the list reads a year); a note of who was rung up and when; the bonus
-  that waits on the to-go form or at the table (the bill says it once they are back); the bonus for a
-  first visit beside a number that never ordered; printing the list or sending it anywhere;
+  than a year and who carry no tag (the list reads a year); a note of who was rung up and when; the
+  bonus for a first visit beside a number that never ordered; printing the list or sending it anywhere;
   a bigger bonus the longer they were away; fewer than 7 days or more than a year; a least the check
   must come to, or a least number of visits before; a bonus for some kinds of order only; a bonus for a
   day back on which the guest paid nothing that can carry it; the bonus on a bill that asks for a
@@ -1346,13 +1507,17 @@ sent nowhere.
   times, or more than 10 times the points; more points on alcoholic drinks.
 - More points on one date: a run of days
   as one row (add each day, twelve at the most); a date more than a year ahead; a date that earns less,
-  or nothing; a date for some kinds of order only; a name for the date on the bill ("Snow day"); more
+  or nothing; a date for some kinds of order only; more
   than three dates on a bill; telling guests of a date by text; more points on alcoholic drinks.
 - A date that comes back every year: a holiday that moves (Chinese New Year, Thanksgiving, Easter,
   Mother's Day: add each as a single date in its year); a day by its place in the month ("the first
-  Monday of March"); one that comes back every month; a year to stop in; a name for it on the bill
-  ("Our birthday"); naming it on the bill earlier or later than 30 days before; more than twelve;
+  Monday of March"); one that comes back every month; a year to stop in; naming it on the bill
+  earlier or later than 30 days before; more than twelve;
   counting a day that was earlier this year (it counts from the day it is ticked).
+- A name for a date: a name for a slow time, which is a day of the week; more than 30 characters; your
+  own words around the name ("Double points on" and "today:" are the hub's); the name in the Points row
+  under Location, in the guest list, on the guest display, in a text or on a page of its own; the name on
+  a bill of drinks alone or of a catering order; a second line of your own under it; a picture.
 - Slow days on the bill: on a bill that says nothing of what its check earns (turn on Points on the
   bill, or Ask for a number on the bill); your own words for the lines; only the next slow day, or only
   some of them; a slow day named on the bill of drinks alone or of a catering order; the slow days on
@@ -1472,6 +1637,32 @@ The bonus that waits:
 - Tests: `backend/tests/orders/test_bonus_waiting.py`, `apps/pos_app/test/bonus_waiting_test.dart`. One
   expected line of `apps/pos_app/test/guests_report_test.dart` changed on purpose (the lists by name).
 
+The bonus on the order:
+
+- `back_due(visits, rules, today, seen)` (`pos/orders/points.py`): `(bonus, days away before today)` or
+  None. The rule in force today must give one, the latest day in `seen` before today must be at least
+  that rule's `back_days` back, and no visit of today may have earned it already (`back_visits_of`). It
+  differs from `back_waiting` in that being on a check today does not end it: only a check of today
+  that earned it does. What it says is what the first check of today then earns (tested side by side).
+  Nothing is stored.
+- `pos/api/guests.py`: `back_due_of(phone, now_ms=None)` reads it for one number (`counted`), and
+  nothing where the rules of today give no bonus; `app.state.back_due_of`. `GET /customers/lookup`
+  says `back_due` (points, 0 for none) and `back_away` (days, null for none); each party of `GET
+  /orders/{order_id}/seated` says `back_due`, a count and nothing else. A read that fails is logged and
+  says none: the card and the table are told all the same.
+- No new route and no new setting. An app from before the keys ignores them; a hub from before them
+  sends none, and the app then says nothing.
+- App: `CustomerCard.backDue`, `backAway` and `backSaid` (`lib/customers.dart`), `SeatedParty.backDue`
+  (`lib/seated.dart`); the lines `customer-back-due` in `screens/order_details.dart` and
+  `guest-number-back-due` in `screens/guest_number_dialog.dart`; `check-guest-back-due` and
+  `seated-back-due:N` in the `_CustomerStrip` of `screens/order_screen.dart` (`_backDue`, a child of the
+  strip's `Wrap` so that it takes a line of its own on a narrow screen). The order screen reads the
+  guest again when the check's status changes (`_pointsSpent` holds it with the points spent).
+  `Hub.guestBackDue` in `test/hub.dart` (null is a hub from before it).
+- Tests: `backend/tests/orders/test_bonus_on_order.py`, `apps/pos_app/test/bonus_on_order_test.dart`.
+  Older hub tests that spell out a party's whole row have the new key (`test_who_pays.py`,
+  `test_guest_tags.py`).
+
 Slow days:
 
 - Setting: `slow` on each version of `points.rules`, absent where there is none: up to `SLOW_MOST` (4)
@@ -1554,6 +1745,36 @@ A date that comes back every year:
   `Hub.pointsBeforeYearly` in `test/hub.dart`.
 - Tests: `backend/tests/orders/test_yearly_date_points.py`,
   `apps/pos_app/test/yearly_date_points_test.dart`.
+
+A name for a date:
+
+- Setting: `name` on a row of `dates` or `yearly`, absent where there is none: text of up to
+  `DATE_NAME_MOST` (30) characters, its spaces collapsed (`_name`). It is `Slow.name`, set on a date
+  alone; a slow time of the week carries none.
+- **No part of what earns.** `Slow.bare` is a date without its name; `Rule.same_as` compares the bare
+  rules, so a name typed, changed or taken off makes no version: `Points.saved` puts the names on the
+  version that stands (`Rule.named_as`). `Points.earned` never reads one.
+- A save says its dates whole, and an app from before names sends them without. So `PUT
+  /settings/points` takes `names`: true means "these dates say their names" (a date sent with none has
+  none); absent, each date sent keeps the name its day had (`names_held`, `_name_keys`: by its list, its
+  day and its hours, then by its list and its day, then by its day, so that a name goes along from
+  `dates` to `yearly` and back). `GET /settings/points` says `date_name_most`, which is how an app knows
+  the hub keeps names.
+- On the bill: `Slow.words()` says "Double points on Snow day, Fri, Nov 20"; `Slow.lines()` breaks what
+  is longer than `BILL_LINE` (40) after the name, or puts the name on a line of its own. The day itself:
+  `Rule.named(day, minute)` is the name of a date that holds at the rate the check earns, `""` where a
+  higher slow time or date holds; `Points.date_name(visit)`; `bill_words(named=)` and `ask_words(named=)`
+  say it through `_slow_line` ("Double points today: Our birthday"; the name on its own line where the
+  two are longer than a line). `pos/api/guests.py` `bill_points` passes it where the check earns more
+  than the plain rate.
+- App: `SlowDate.name` and `YearlyDate.name` (`dateName`, `bare`, `billWords`, `toJson`),
+  `PointsRules.named` and `dateNameMost`, `PointsChange.names` (`lib/points.dart`); on a date's row in
+  `screens/points_dialog.dart` the button `points-date-name-add:N`, the box `points-date-name:N` and its
+  `points-date-name-remove:N` (`_DateRow.name`, `naming`, `named`; the row owns its controller, which
+  goes when the row does); the words of a save that changed a name alone in
+  `screens/location_settings_screen.dart`; the words of the line in `setting_search.dart`;
+  `Hub.pointsBeforeNames` in `test/hub.dart`.
+- Tests: `backend/tests/orders/test_date_names.py`, `apps/pos_app/test/date_names_test.dart`.
 
 Slow days on the bill:
 

@@ -22,6 +22,9 @@ class FakePBX:
         self.db: dict[str, dict[str, str]] = {}
         #: Actions this PBX refuses with "Permission denied" (an AMI user without the right).
         self.denied: set[str] = set()
+        #: True for a PBX that is still there on the wire and says nothing more: no answer, no goodbye (a
+        #: tunnel whose far end went away, a PBX that hangs).
+        self.silent = False
         self.port = 0
         self._writers: list[asyncio.StreamWriter] = []
 
@@ -39,6 +42,12 @@ class FakePBX:
             writer.write(encode_packet(fields))
             await writer.drain()
 
+    async def raw(self, data: bytes) -> None:
+        """Bytes as they are, to every connection: what no well-behaved PBX would send."""
+        for writer in self._writers:
+            writer.write(data)
+            await writer.drain()
+
     async def drop(self) -> None:
         """Cuts every connection, as a PBX restart or a fallen tunnel would."""
         for writer in list(self._writers):
@@ -53,6 +62,8 @@ class FakePBX:
             while True:
                 packet = await read_packet(reader)
                 self.received.append(packet)
+                if self.silent:
+                    continue
                 for reply in self._replies(packet):
                     writer.write(encode_packet(reply))
                 await writer.drain()
@@ -74,6 +85,8 @@ class FakePBX:
             if packet.get("Key") == key or packet.get("Secret") == self.secret:
                 return [{**ok, "Message": "Authentication accepted"}]
             return [{"Response": "Error", "ActionID": action_id, "Message": "Authentication failed"}]
+        if action == "Ping":
+            return [{**ok, "Ping": "Pong"}]
         if action == "CoreSettings":
             return [{**ok, "AsteriskVersion": "20.5.0", "SystemName": "freepbx-test"}]
         if action == "QueueSummary":

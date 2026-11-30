@@ -30,7 +30,8 @@ The bill reads, from the top:
   also names your slow days, "Double points on Mondays", and after them the dates to come that earn
   more, "Double points on Thu, Dec 24" (`points.md`, "Slow days on the bill" and "More points on one
   date"); a date that comes back every year is named among them in the 30 days before it (`points.md`,
-  "A date that comes back every year"). Under them, where you
+  "A date that comes back every year"), and a date you gave a name says it beside the day, "Double
+  points on Our birthday, Fri, Nov 20" (`points.md`, "A name for a date"). Under them, where you
   turned that on (Location › Points › Free dishes on the bill; off to start): the dishes of your list the guest's
   points already get, or how many more points the nearest one takes (`points.md`, "Free dishes on the
   bill"). On the bill of a check with no guest on it,

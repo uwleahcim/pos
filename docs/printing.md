@@ -4,6 +4,10 @@ Where a dish prints, how the printers are set up, and what happens when one is d
 on the hub, set from the app by a manager; the hub routes every ticket by them. Nothing here is code to
 change for a new printer.
 
+Every time on a paper is the restaurant's own (`POS_TIMEZONE`), wherever the hub runs. What keeps the
+printing going on a hub that is left alone for months (a printed job lets go of its memory, a long note
+prints, a printer that takes no bytes is given up) is in `hub-reliability.md`.
+
 ## Stations
 
 Every dish prints at a **station**: the kitchen's wok 1, wok 2, broiler, range, fryer, sushi bar, soup,

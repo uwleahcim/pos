@@ -23,6 +23,7 @@ import threading
 from collections.abc import Callable, Sequence
 from typing import Any, Protocol
 
+from . import db
 from .guest_tags import GuestTags
 from .maps import may_keep, same_address
 from .orders.delivery_fee import fee_of
@@ -85,12 +86,10 @@ class ReadOnlyError(RuntimeError):
 class PgCustomerNotes(CustomerNotes):
     """The same calls, in PostgreSQL, so a note is there after a restart and on the hub that takes over."""
 
-    def __init__(self, dsn: str, *, pool_size: int = 2) -> None:
+    def __init__(self, dsn: str) -> None:
         super().__init__()
-        from psycopg.rows import tuple_row
-        from psycopg_pool import ConnectionPool
 
-        self._pool = ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True, kwargs={"row_factory": tuple_row})
+        self._pool = db.pool(dsn)
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
             if row is not None and not row[0]:

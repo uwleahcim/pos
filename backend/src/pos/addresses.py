@@ -80,16 +80,17 @@ import re
 import threading
 import time
 from collections.abc import Callable, Collection, Mapping, Sequence
+from concurrent.futures import Future
+from concurrent.futures import wait as wait_for
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
 import httpx
-from psycopg.rows import tuple_row
-from psycopg_pool import ConnectionPool
 
-from .maps import ADDRESS_MAX, LookupFailed, _plain
+from . import db, localtime
+from .maps import ADDRESS_MAX, Asking, LookupFailed, _plain, let_go
 from .orders.sales import OrderMemo
 from .sync.oplog import OrderEntry, OrderState, is_delivery, phone_digits
 
@@ -509,7 +510,9 @@ def _answered(
     never what it was asked; `what` is what the log calls the asking."""
     try:
         answer = ask()
-    except httpx.HTTPError as err:
+    except (httpx.HTTPError, RuntimeError) as err:
+        # RuntimeError is what httpx raises on a connection that was closed: the hub is stopping, or this
+        # service's key was replaced a second time while it was still being asked with the first
         log.warning("%s (%s) did not answer (%s)", what, who, type(err).__name__)
         raise LookupFailed("unreachable") from None
     status = answer.status_code
@@ -584,8 +587,15 @@ class Places:
         self._key = key
         self._base = base.rstrip("/")
         self._kinds = [kind for kind in kinds if kind][:5]  # the service takes five at most
+        self._own = client is None
         self._client = client if client is not None else httpx.Client(timeout=SUGGEST_SECONDS)
         _quiet(self._base)
+
+    def close(self) -> None:
+        """Gives back the connection this one opened for itself, as the hub stops or its key is replaced.
+        One that was handed in is whoever handed it in's to close. Closing twice is closing once."""
+        if self._own:
+            self._client.close()
 
     def suggest(
         self, typed: str, near: tuple[float, float] | None = None, reach: float = NEAR_METERS
@@ -767,8 +777,15 @@ class Mapbox:
         self._token = token
         self._base = base.rstrip("/")
         self._kinds = [kind for kind in kinds if kind]
+        self._own = client is None
         self._client = client if client is not None else httpx.Client(timeout=SUGGEST_SECONDS)
         _quiet(self._base)
+
+    def close(self) -> None:
+        """Gives back the connection this one opened for itself, as the hub stops or its key is replaced.
+        One that was handed in is whoever handed it in's to close. Closing twice is closing once."""
+        if self._own:
+            self._client.close()
 
     def suggest(
         self, typed: str, near: tuple[float, float] | None = None, reach: float = NEAR_METERS
@@ -841,8 +858,15 @@ class Azure:
     def __init__(self, key: str, *, base: str = AZURE, client: httpx.Client | None = None) -> None:
         self._key = key
         self._base = base.rstrip("/")
+        self._own = client is None
         self._client = client if client is not None else httpx.Client(timeout=SUGGEST_SECONDS)
         _quiet(self._base)
+
+    def close(self) -> None:
+        """Gives back the connection this one opened for itself, as the hub stops or its key is replaced.
+        One that was handed in is whoever handed it in's to close. Closing twice is closing once."""
+        if self._own:
+            self._client.close()
 
     def _headers(self) -> dict[str, str]:
         return {"subscription-key": self._key, "Accept-Language": "en-US"}
@@ -904,29 +928,6 @@ class Azure:
         return None
 
 
-def _within(seconds: float, ask: Callable[[], Any]) -> Any:
-    """What `ask` answers, or LookupFailed("unreachable") when it has not answered in `seconds`: a request's
-    own timeout bounds each of its steps and not their sum. The asking goes on behind, and what it answers
-    then is dropped."""
-    box: list[Any] = []
-
-    def run() -> None:
-        try:
-            box.append(ask())
-        except Exception as err:  # noqa: BLE001  handed to the one who waits, below
-            box.append(err)
-
-    thread = threading.Thread(target=run, name="addresses-ask", daemon=True)
-    thread.start()
-    thread.join(seconds)
-    if not box:
-        log.warning("the address list's map service was not heard from in %.1f s", seconds)
-        raise LookupFailed("unreachable")
-    if isinstance(box[0], Exception):
-        raise box[0]
-    return box[0]
-
-
 def month_of(now: float) -> str:
     """The month a moment falls in, as the hub counts its askings: "2026-11"."""
     return datetime.fromtimestamp(now, MONTH_BY).strftime("%Y-%m")
@@ -943,7 +944,8 @@ class Asked:
     def add(self, service: str, month: str, askings: int) -> int:
         """Counts so many askings more, and says how many that makes this month."""
         with self._lock:
-            self._counts[(service, month)] = self._counts.get((service, month), 0) + askings
+            # never below nothing: an asking given back to a count that never had it is not room to ask more
+            self._counts[(service, month)] = max(0, self._counts.get((service, month), 0) + askings)
             return self._counts[(service, month)]
 
     def of(self, month: str) -> dict[str, int]:
@@ -968,12 +970,12 @@ class PgAsked(Asked):
     memory beside it for as long as the hub runs, so a list never waits for the count and never fails over
     it."""
 
-    def __init__(self, dsn: str, *, pool_size: int = 2) -> None:
+    def __init__(self, dsn: str) -> None:
         super().__init__()
-        self._stored: dict[tuple[str, str], int] = {}  # as the database last said, for when it does not answer
-        self._pool = ConnectionPool(
-            dsn, min_size=1, max_size=pool_size, open=True, timeout=2.0, kwargs={"row_factory": tuple_row}
-        )
+        # as the database last said, for when it does not answer; read and written under `_lock`, never
+        # across a call to the class above (which takes the same lock, and a Lock is not taken twice)
+        self._stored: dict[tuple[str, str], int] = {}
+        self._pool = db.pool(dsn, timeout=2.0)
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
             if row is not None and not row[0]:
@@ -987,17 +989,22 @@ class PgAsked(Asked):
             with self._pool.connection() as conn:
                 row = conn.execute(
                     """
-                    INSERT INTO map_asked (service, month, asked) VALUES (%s, %s, %s)
-                    ON CONFLICT (service, month) DO UPDATE SET asked = map_asked.asked + EXCLUDED.asked
+                    INSERT INTO map_asked (service, month, asked) VALUES (%s, %s, GREATEST(0, %s::bigint))
+                    ON CONFLICT (service, month) DO UPDATE SET asked = GREATEST(0, map_asked.asked + %s::bigint)
                     RETURNING asked
                     """,
-                    (service, month, askings),
+                    # The number twice, and not EXCLUDED.asked: that is the row as it would have been put
+                    # in, already held at nothing, and an asking given back would take nothing off.
+                    (service, month, askings, askings),
                 ).fetchone()
         except Exception as err:  # noqa: BLE001  a count is never worth a list
             log.warning("the address list's count of %s could not be written (%s)", service, type(err).__name__)
-            return self._stored.get((service, month), 0) + super().add(service, month, askings)
-        self._stored[(service, month)] = int(row[0]) if row else askings
-        return self._stored[(service, month)] + super().add(service, month, 0)
+            with self._lock:
+                stored = self._stored.get((service, month), 0)
+            return stored + super().add(service, month, askings)
+        with self._lock:
+            stored = self._stored[(service, month)] = int(row[0]) if row else max(0, askings)
+        return stored + super().add(service, month, 0)
 
     def of(self, month: str) -> dict[str, int]:
         try:
@@ -1005,10 +1012,12 @@ class PgAsked(Asked):
                 rows = conn.execute("SELECT service, asked FROM map_asked WHERE month = %s", (month,)).fetchall()
         except Exception as err:  # noqa: BLE001  a hub in charge that is older has no such table; a database away
             log.warning("the address list's counts could not be read (%s)", type(err).__name__)
-            rows = [(service, count) for (service, at), count in self._stored.items() if at == month]
+            with self._lock:
+                rows = [(service, count) for (service, at), count in self._stored.items() if at == month]
         counts = {str(service): int(count) for service, count in rows}
-        for service, count in counts.items():
-            self._stored[(service, month)] = count
+        with self._lock:
+            for service, count in counts.items():
+                self._stored[(service, month)] = count
         for service, count in super().of(month).items():  # what this hub could not write
             counts[service] = counts.get(service, 0) + count
         return counts
@@ -1032,7 +1041,7 @@ class _Listing:
         self.last_failure: str | None = None
         self.rests_until = 0.0  # left alone until then, after it gave no answer
         self.near: tuple[str, float, tuple[float, float] | None] | None = None  # of which address, when, where
-        self.finding: threading.Thread | None = None
+        self.finding: Future[Any] | None = None
 
 
 def order_of(setting: Mapping[str, Any] | None) -> list[str]:
@@ -1073,9 +1082,15 @@ class Suggester:
         self._wait, self._all, self._clock = wait, within, clock
         self._placer = placer
         self._lock = threading.Lock()
-        self._day = 0
+        self._day = ""  # the restaurant's day the day's counts are of
         self._month = ""
         self._listings: list[_Listing] = []
+        # a few threads for the askings somebody typing waits for, and a few for where the restaurant
+        # stands, which is asked behind a list and through the others (`pos.maps.Asking`)
+        self._asks = Asking("addresses-ask")
+        self._behind = Asking("addresses-near", len(ORDER))
+        self._retired: list[Lists] = []  # the services before the last change of keys
+        self._closed = False
         self.use(*services)
 
     def most(self, name: str) -> int:
@@ -1088,8 +1103,12 @@ class Suggester:
         """These services from now on, in the order they are asked (`ORDER`): a key was typed, replaced or
         removed while the hub runs (`pos.keys`). What the month and the day already counted against a
         service stays counted against it; its rest is over, and where the restaurant stands is asked
-        again."""
+        again.
+
+        The services these replace are not closed at once: an asking that is on its way with the old key
+        finishes. They are closed at the next change of keys, or as the hub stops (`close`)."""
         with self._lock:
+            had = [listing.service for listing in self._listings]
             was = {listing.service.name: listing for listing in self._listings}
             fresh = []
             for service in services:
@@ -1106,6 +1125,27 @@ class Suggester:
                 fresh.append(listing)
             self._listings = sorted(fresh, key=_place_in_order)
             self._month = ""  # the month's counts are read again, for the ones that are new
+            used = {id(listing.service) for listing in self._listings}
+            over = [service for service in self._retired if id(service) not in used]
+            self._retired = [service for service in had if id(service) not in used]
+            if self._closed:  # a hub that is stopping keeps nothing for later
+                over, self._retired = [*over, *self._retired], []
+        for service in over:
+            let_go(service)
+
+    def close(self) -> None:
+        """The hub is stopping: nothing more is asked, the threads end, and every connection the services
+        opened is closed. Closing twice is closing once."""
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            services = [*self._retired, *(listing.service for listing in self._listings)]
+            self._retired = []
+        self._asks.close()
+        self._behind.close()
+        for service in {id(service): service for service in services}.values():
+            let_go(service)
 
     @property
     def ready(self) -> bool:
@@ -1123,10 +1163,11 @@ class Suggester:
         return name in self.names
 
     def _turned(self) -> None:
-        """Starts the day's counts over when the day has turned, and reads the month's when the month has
-        (or the services changed). Called with the lock held."""
+        """Starts the day's counts over when the day has turned (the restaurant's day, at its own midnight,
+        not London's in the middle of dinner), and reads the month's when the month has (or the services
+        changed). Called with the lock held."""
         now = self._clock()
-        day = int(now // 86400)
+        day = localtime.day_of(int(now * 1000)).isoformat()
         if day != self._day:
             self._day = day
             for listing in self._listings:
@@ -1168,7 +1209,11 @@ class Suggester:
             listing.asked += requests
             listing.month = max(listing.month + askings, counted)
         try:
-            told = _within((self._wait if wait is None else wait) * requests, lambda: ask(listing.service))
+            told = self._asks.within(
+                (self._wait if wait is None else wait) * requests,
+                lambda: ask(listing.service),
+                who="the address list's map service",
+            )
         except LookupFailed as err:
             with self._lock:
                 listing.failed += 1
@@ -1251,8 +1296,7 @@ class Suggester:
                     if listing.near is not None and listing.near[0] == origin:
                         listing.near = (origin, now, found)
 
-            listing.finding = threading.Thread(target=find, name="addresses-near", daemon=True)
-            listing.finding.start()
+            listing.finding = self._behind.start(find)
         return None
 
     def placed(self, seconds: float = 5.0) -> None:
@@ -1260,8 +1304,8 @@ class Suggester:
         for trying a service out."""
         with self._lock:
             finding = [listing.finding for listing in self._listings if listing.finding is not None]
-        for thread in finding:
-            thread.join(seconds)
+        if finding:
+            wait_for(finding, timeout=seconds)
 
     def suggest(
         self,

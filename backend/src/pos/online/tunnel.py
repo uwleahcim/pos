@@ -28,6 +28,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -85,12 +86,35 @@ def mark_of(token: str | None) -> str:
 
 def write_whole(path: Path, text: str) -> None:
     """Writes a small file so that whoever reads it finds the old one or the new one, never a part: beside
-    it first, the hub's own user's alone, then in its place."""
-    beside = path.with_name(f".{path.name}.new")
-    fd = os.open(beside, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(beside, path)
+    it first, the hub's own user's alone, then in its place.
+
+    Beside it under a name nobody else has: two who wrote the same file at one time shared the one name,
+    and one of them moved the other's half away. And on the disk before it takes the file's place: a hub
+    that loses its power in that moment starts with the old file or the new one, not an empty one. A
+    writing that fails leaves nothing beside the file."""
+    fd, beside = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".new")  # 0600
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(beside, path)
+    except BaseException:
+        try:
+            os.unlink(beside)
+        except OSError:
+            pass
+        raise
+    try:  # and the folder's own note of the new file, where the disk takes such an asking
+        folder = os.open(path.parent, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(folder)
+    except OSError:
+        pass
+    finally:
+        os.close(folder)
 
 
 def why(lines: Sequence[str]) -> tuple[str, str]:
@@ -195,9 +219,22 @@ def say(line: str) -> None:
     print(line, flush=True)
 
 
+class _Unread:
+    """The token is there and cannot be read just now."""
+
+    def __init__(self, why: str) -> None:
+        self.why = why
+
+
 class Tunnel:
-    """The keeper. `folder` is where the token is left and the status written. `spawn`, `is_ready` and
-    `clock` are for the tests, which stand a program in for Cloudflare's."""
+    """The keeper. `folder` is where the token is left and the status written. `spawn`, `is_ready` and the
+    clocks are for the tests, which stand a program in for Cloudflare's.
+
+    Two clocks: `clock` is the one on the wall, for the moments the status names (since when, and when it
+    was last said), which the API holds against its own; `ticks` only counts, and every wait goes by it
+    (when to start the program again, how long it has been without a line, when to say again that the
+    keeper is alive). A hub's clock on the wall is set, forward and back, and the waits must not jump with
+    it."""
 
     def __init__(
         self,
@@ -206,6 +243,7 @@ class Tunnel:
         spawn: Callable[[str], Running] = start,
         is_ready: Callable[[], bool | None] = ready,
         clock: Callable[[], float] = time.time,
+        ticks: Callable[[], float] = time.monotonic,
         version: str = "",
         out: Callable[[str], None] = say,
     ) -> None:
@@ -213,8 +251,10 @@ class Tunnel:
         self._spawn = spawn
         self._is_ready = is_ready
         self._clock = clock
+        self._ticks = ticks
         self._version = version
         self._out = out
+        self._unread: str | None = None  # why the token could not be read, while it cannot
         self._token: str | None = None
         self._child: Running | None = None
         self._waiting = 0.0  # since when it has been without a line: its start, or the moment it lost one
@@ -231,18 +271,36 @@ class Tunnel:
     def state(self) -> str:
         return self._state
 
-    def _wanted(self) -> str | None:
-        """The token the API left, or None: no file, an empty one, or one that cannot be read now."""
+    def _left(self) -> str | None | _Unread:
+        """The token the API left; None where there is no file or an empty one: the token is gone. A file
+        that is there and cannot be read just now says nothing either way (`_Unread`)."""
         try:
             with open(self._folder / TOKEN_FILE, encoding="utf-8", errors="replace") as f:
                 token = "".join(f.read(TOKEN_MOST).split())
-        except OSError:
+        except FileNotFoundError:
             return None
+        except OSError as err:
+            return _Unread(type(err).__name__)
         return token or None
+
+    def _wanted(self) -> str | None:
+        """The token to run with: the one the API left, or None when it is gone. One that cannot be read
+        just now (a disk's bad moment) changes nothing: the tunnel goes on with the token it has. It used
+        to be taken for a token that is gone, and the tunnel was ended. Said once."""
+        left = self._left()
+        if isinstance(left, _Unread):
+            if self._unread != left.why:
+                self._unread = left.why
+                self._out(f"tunnel: the token cannot be read ({left.why}); nothing is changed meanwhile")
+            return self._token
+        if self._unread is not None:
+            self._unread = None
+            self._out("tunnel: the token can be read again")
+        return left
 
     def turn(self) -> None:
         """One look: at the token, at `cloudflared`, and then it says how the tunnel stands."""
-        now = self._clock()
+        now = self._ticks()
         token = self._wanted()
         if token != self._token:
             had = self._token is not None
@@ -269,10 +327,17 @@ class Tunnel:
                 self._child = self._spawn(token)
                 self._waiting = now
                 self._out("tunnel: cloudflared started")
-            except OSError as err:
+            except FileNotFoundError:
                 self._failed = ("missing", "")
                 self._again_at = now + WAITS[-1]
-                self._out(f"tunnel: cloudflared could not be started ({type(err).__name__})")
+                self._out("tunnel: cloudflared could not be started (the hub has no such program)")
+            except OSError as err:
+                # it is there, and could not be started this time: tried again like one that ended
+                self._failed = ("trouble", type(err).__name__)
+                wait = WAITS[min(self._ended, len(WAITS) - 1)]
+                self._ended += 1
+                self._again_at = now + wait
+                self._out(f"tunnel: cloudflared could not be started ({type(err).__name__}); again in {wait:.0f} s")
         up = False
         if self._child is not None:
             told = self._is_ready()
@@ -291,8 +356,11 @@ class Tunnel:
         self._stand("connected" if up else "failing" if self._failed is not None else "starting", now)
 
     def _stand(self, state: str, now: float) -> None:
+        """Says how the tunnel stands, when that changed and every few seconds. `now` counts the seconds
+        between two sayings; the moments it names are the clock's on the wall."""
+        wall = self._clock()
         if state != self._state:
-            self._state, self._since = state, now
+            self._state, self._since = state, wall
         reason, said = self._failed if state == "failing" and self._failed is not None else (None, "")
         mark = mark_of(self._token)
         stands = (state, reason, said, mark)
@@ -305,7 +373,7 @@ class Tunnel:
             "said": said,
             "mark": mark,
             "version": self._version,
-            "beat_ms": int(now * 1000),
+            "beat_ms": int(wall * 1000),
         }
         try:
             write_whole(self._folder / STATUS_FILE, json.dumps(told))
@@ -344,7 +412,7 @@ def main() -> int:
     stopping = threading.Event()
     for name in (signal.SIGTERM, signal.SIGINT):
         signal.signal(name, lambda *_: stopping.set())
-    if tunnel._wanted() is None:
+    if tunnel._left() is None:
         say("tunnel: no token yet. A manager types it in the app: Location, Keys and connections")
     while not stopping.is_set():
         tunnel.turn()

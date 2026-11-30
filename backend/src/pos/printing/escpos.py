@@ -10,6 +10,7 @@ The ticket logic (wrapping, columns, drawing text) lives here; the bytes for eac
 
 from __future__ import annotations
 
+import functools
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -53,23 +54,81 @@ def _split(text: str, width: int) -> tuple[str, str]:
     return text[:cut].rstrip(), text[cut:].lstrip()
 
 
+def wrapped(text: str, width: int) -> list[str]:
+    """A plain line as the lines it prints on, none longer than `width` characters: cut at a space where it
+    can be (`_split`), and what goes on below starts two spaces in. Worked out in a loop, so a note of
+    thousands of words is as many lines and no deeper; and a line that starts with as many spaces as the
+    paper is wide, or more, loses them: there is no room left for a word behind them, and it would
+    otherwise never get any shorter. Spaces that run past the edge at the end of a line are no line of
+    their own."""
+    width = max(1, width)
+    lines: list[str] = []
+    while len(text) > width:
+        if len(text) - len(text.lstrip(" ")) >= width:
+            text = text.lstrip(" ")
+            continue
+        head, tail = _split(text, width)
+        lines.append(head)
+        if not tail:
+            return lines  # nothing but spaces was left: no empty line below
+        text = "  " + tail
+    lines.append(text)
+    return lines
+
+
+def _fits(text: str, wide: Callable[[str], int], room: int) -> int:
+    """How many characters of `text`, from its start, fit in `room` dots. Found by measuring pieces no more
+    than twice as long as what fits, so a line of thousands of characters costs what one line of it does:
+    measured whole and then a character shorter each time, a thousand Chinese characters took the hub the
+    better part of a minute."""
+    low, high = 0, min(len(text), 16)
+    while wide(text[:high]) <= room:
+        if high == len(text):
+            return high
+        low, high = high, min(len(text), high * 2)
+    while high - low > 1:  # text[:low] fits and text[:high] does not
+        middle = (low + high) // 2
+        if wide(text[:middle]) <= room:
+            low = middle
+        else:
+            high = middle
+    return low
+
+
 def fit(text: str, wide: Callable[[str], int], room: int) -> tuple[str, str]:
     """`text` cut where it stops fitting in `room` dots as `wide` measures it, and what is left over: whole
-    words when it can, and always at least one character, so printing the rest on the next line ends."""
-    if wide(text) <= room:
+    words when it can, and always at least one character of them, so printing the rest on the next line
+    ends: a single character too wide for its room is cut off as itself (it is drawn all the same), never as
+    nothing with the character left over."""
+    most = _fits(text, wide, room)
+    if most == len(text):
         return text, ""
-    indent = text[: len(text) - len(text.lstrip(" "))]
-    words = text.lstrip(" ").split(" ")
-    keep = max(len(words) - 1, 1)
-    while keep > 1 and wide(indent + " ".join(words[:keep])) > room:
-        keep -= 1
+    body = text.lstrip(" ")
+    indent = text[: len(text) - len(body)]
+    words = body.split(" ")
+    # as many whole words as fit, one at the least, and never all of them: something goes on below
+    keep, length = 1, len(indent) + len(words[0])
+    while keep < len(words) - 1 and length + 1 + len(words[keep]) <= most:
+        length += 1 + len(words[keep])
+        keep += 1
     head, tail = indent + " ".join(words[:keep]), " ".join(words[keep:])
-    if wide(head) > room:  # one word longer than the line (or Chinese, which has no spaces): cut it
-        cut = len(head) - 1
-        while cut > len(indent) + 1 and wide(head[:cut]) > room:
-            cut -= 1
+    if len(head) > most:  # one word longer than the line (or Chinese, which has no spaces): cut it
+        top, least = len(head) - 1, len(indent) + 1
+        cut = least if top <= least else min(top, max(most, least))
         head, tail = head[:cut], f"{head[cut:]} {tail}".strip()
     return head, tail
+
+
+@functools.lru_cache(maxsize=32)
+def font_at(path: str | None, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    """The font a paper is drawn with, at one size. Read from its file once for the hub's life: every line
+    of a Star's ticket and every Chinese line of anybody's is drawn, and each used to open the file again."""
+    if path:
+        try:
+            return ImageFont.truetype(path, size)
+        except OSError:
+            pass
+    return ImageFont.load_default(size=size)
 
 
 class Builder:
@@ -92,14 +151,12 @@ class Builder:
         on a black bar across the paper (a void)."""
         if text and not is_plain(text):
             return self.image_line(text, bold=bold, big=big, center=center, invert=invert)
-        width = self.chars // 2 if big else self.chars
-        if len(text) > width:  # wrap long plain lines ourselves so a double-width line never splits a word
-            head, tail = _split(text, width)
-            self.line(head, bold=bold, big=big, center=center, invert=invert)
-            return self.line("  " + tail, bold=bold, big=big, center=center, invert=invert)
-        if invert:
-            text = text.center(width) if center else text.ljust(width)
-        self._parts.append(self._cmd_text(text, bold=bold, big=big, center=center, invert=invert))
+        width = max(1, self.chars // 2 if big else self.chars)
+        # long plain lines are wrapped here, so a double-width line never splits a word
+        for part in wrapped(text, width):
+            if invert:
+                part = part.center(width) if center else part.ljust(width)
+            self._parts.append(self._cmd_text(part, bold=bold, big=big, center=center, invert=invert))
         return self
 
     def columns(self, left: str, right: str, *, bold: bool = False, big: bool = False, hang: str = "  ") -> Builder:
@@ -137,17 +194,28 @@ class Builder:
             box = probe.textbbox((0, 0), part, font=font, stroke_width=1 if bold else 0)
             return box[2] - box[0]
 
-        text, tail = fit(text, wide, self.dots - 4)
-        box = probe.textbbox((0, 0), text, font=font, stroke_width=1 if bold else 0)
-        width = min(self.dots, box[2] - box[0] + 4)
-        height = box[3] - box[1] + 6
-        paper, ink = (0, 1) if invert else (1, 0)
-        img = Image.new("1", (self.dots, height), paper)
-        x = (self.dots - width) // 2 if center else 0
-        stroke = 1 if bold else 0
-        ImageDraw.Draw(img).text((x + 2 - box[0], 3 - box[1]), text, font=font, fill=ink, stroke_width=stroke)
-        self.image(img)
-        return self.image_line("  " + tail, bold=bold, big=big, center=center, invert=invert) if tail else self
+        room = self.dots - 4
+        while True:
+            body = text.lstrip(" ")
+            indent = len(text) - len(body)
+            if body and indent and wide(text[: indent + 1]) > room:
+                # No room for one character behind the spaces the line begins with: more of them than the
+                # paper is wide, or paper too narrow for the two a line goes on with. They go, as in
+                # `wrapped`: the character would be drawn past the edge, behind an empty strip.
+                text = body
+            head, tail = fit(text, wide, room)
+            box = probe.textbbox((0, 0), head, font=font, stroke_width=1 if bold else 0)
+            width = min(self.dots, box[2] - box[0] + 4)
+            height = box[3] - box[1] + 6
+            paper, ink = (0, 1) if invert else (1, 0)
+            img = Image.new("1", (self.dots, height), paper)
+            x = (self.dots - width) // 2 if center else 0
+            stroke = 1 if bold else 0
+            ImageDraw.Draw(img).text((x + 2 - box[0], 3 - box[1]), head, font=font, fill=ink, stroke_width=stroke)
+            self.image(img)
+            if not tail:
+                return self
+            text = "  " + tail
 
     def image_columns(
         self, left: str, right: str, *, bold: bool = False, big: bool = False, hang: str = "  "
@@ -184,12 +252,7 @@ class Builder:
         return self
 
     def _load_font(self, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-        if self._font_path:
-            try:
-                return ImageFont.truetype(self._font_path, size)
-            except OSError:
-                pass
-        return ImageFont.load_default(size=size)
+        return font_at(self._font_path, size)
 
     # Hardware -------------------------------------------------------------------------------------------
     def cut(self, *, feed: int = 4) -> Builder:

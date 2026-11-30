@@ -150,12 +150,12 @@ class PrepPaper:
     """A day's prep list as it prints. `prep` is `prep_list`'s answer."""
 
     prep: Mapping[str, Any]
-    at: datetime = field(default_factory=datetime.now)
+    at: datetime = field(default_factory=localtime.now)
     reprinted_from: str | None = None  # the printer this was for, on the copy a fallback printer gets
 
 
 def prep_paper(prep: Mapping[str, Any], *, at: datetime | None = None) -> PrepPaper:
-    return PrepPaper(prep=prep, at=at or datetime.now())
+    return PrepPaper(prep=prep, at=at or localtime.now())
 
 
 def _many(count: int, one: str, many: str | None = None) -> str:

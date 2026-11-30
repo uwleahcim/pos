@@ -141,6 +141,12 @@
   guest read closely), and the bill says it under what the check earns (`bill_words`). A bill that asks
   for a number says nothing of it: no number, nobody to have been away. A hub from before it sends no
   `back`.
+- The bonus an order can say (docs/points.md, "The bonus on the order"): where a guest is back after the
+  days away, the calls the staff's screens read them by say what a check of today would earn them for it
+  (`pos.orders.points.back_due`): `GET /customers/lookup` says `back_due` (points; 0 for none) and
+  `back_away` (the days on no check before today; null for none), and each party of `GET
+  /orders/{order_id}/seated` says `back_due`, a count and nothing else of them. Nothing is kept for it, no
+  figure moves by it, and nothing is sent to anybody. A hub from before it says neither.
 - Slow times (docs/points.md, "Double points on slow days"): `PUT /settings/points` also takes `slow`, the
   whole list of the days and hours that earn so many times the points a dollar, each `{days, times, from,
   until}`; none until somebody sets one, and `GET /settings/points` says them with what a list is held to
@@ -158,6 +164,13 @@
   (`yearly_most`) and how many days before one falls a bill starts to name it (`yearly_bill_days`). A
   list of its own, so a screen from before it that saves `dates` whole leaves it alone. A hub from before
   them sends no `yearly`.
+- A name for a date (docs/points.md, "A name for a date"): each date of `dates` and of `yearly` can carry
+  a `name`, up to `date_name_most` characters (`GET /settings/points` says that, which is how a screen
+  knows this hub keeps names). The bill says it beside the date's day where the bills name the dates, and
+  beside "today" on the day itself (`Points.date_name`). `PUT /settings/points` also takes `names`: true
+  from a screen that says the names of its dates, so that one it says without a name has none; a screen
+  from before names leaves it out, and each of its dates keeps the name its day has. A name earns nothing
+  and makes no version of the rules. A hub from before it says no `date_name_most`.
 - Slow days on the bill: `PUT /settings/points` also takes `slow_on_bill` (off until somebody turns it on)
   and `GET /settings/points` says it. Where it is on, a bill that says what its check earns also names the
   slow times of today's rules, a line each (`pos.orders.points.Points.slow_said`): under what the check
@@ -226,6 +239,7 @@ from ..orders.points import (
     Points,
     Seen,
     ask_words,
+    back_due,
     back_reach,
     back_visits_of,
     bill_words,
@@ -433,13 +447,20 @@ class PointsIn(BaseModel):
         None,
         max_length=500,
         description="the single dates that earn at another rate, the whole list: each its `date` as "
-        "YYYY-MM-DD, `times` the points, and `from` and `until` as HH:MM or neither for all day",
+        "YYYY-MM-DD, `times` the points, `from` and `until` as HH:MM or neither for all day, and the `name` "
+        "the bill says beside its day where it carries one",
     )
     yearly: list[dict[str, Any]] | None = Field(
         None,
         max_length=500,
         description="the dates that come back every year, the whole list: each its `month` (1 to 12) and "
-        "`day`, `times` the points, and `from` and `until` as HH:MM or neither for all day",
+        "`day`, `times` the points, `from` and `until` as HH:MM or neither for all day, and the `name` the "
+        "bill says beside its day where it carries one",
+    )
+    names: bool | None = Field(
+        None,
+        description="whether `dates` and `yearly` say the names of their dates: where true, a date that "
+        "says no `name` has none; left out, as by a screen from before names, it keeps the one its day has",
     )
     days: int | None = None
     worth: str | float | None = Field(None, description="the dollars 100 points take off, 0 to 100; 0 is off")
@@ -530,6 +551,23 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         visits, by_hand, seen, today = counted(digits, app.state.store.now_ms() if now_ms is None else now_ms, held)
         return tally(visits, held, today, by_hand, seen).points
 
+    def back_due_of(phone: object, now_ms: int | None = None) -> tuple[int, int] | None:
+        """The bonus for coming back that a check of today would earn the guest at this number, and how
+        many days they were away before today (`pos.orders.points.back_due`), for a screen of the staff's:
+        what whoever takes their order can tell them. None where none is due: no bonus is set in the rules
+        of today, the number is none, was never here, was not away that long, or a check of today earned
+        it already. Nothing is read where the rules of today give no bonus."""
+        digits = phone_digits(phone)
+        held = rules()
+        if not held.returns or len(digits) < SHORTEST:
+            return None
+        now = app.state.store.now_ms() if now_ms is None else now_ms
+        rule = held.on(window(now)[1])
+        if rule is None or not rule.returns:
+            return None
+        visits, _, seen, today = counted(digits, now, held)
+        return back_due(visits, held, today, seen)
+
     def counted(digits: str, now_ms: int, held: Points) -> tuple[list[Any], list[PointChange], Seen | None, date]:
         """What a count of this number's points is read off: its visits of the year the guest list reads,
         the changes a manager made by hand in those days, the first checks the number was ever on (`seen_on`;
@@ -584,6 +622,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         return found[1] if found is not None and found[0].order_id == mine.order_id else 0
 
     app.state.points_of = points_of
+    app.state.back_due_of = back_due_of
 
     def bill_points(state: OrderState, check: Mapping[str, Any]) -> tuple[str, ...]:
         """What the bill of this order says about points (`pos.orders.points.bill_words`), where the
@@ -637,6 +676,8 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         worth = held.spend.worth if held.spend.on else Decimal(0)
         # how many times the points a dollar the check earns, where it falls in a slow time of its day
         times = held.times(visit) if visit is not None and earns > 0 else ONE
+        # and what the owner calls the date it earns that by, where it is a date with a name
+        named = held.date_name(visit) if times > ONE else ""
         # and whether that is today: an order for a later day earns by the day it is for
         now = localtime.service_day_of(app.state.store.now_ms())
         today = visit is None or visit.day == now
@@ -654,6 +695,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
                 times=times,
                 today=today,
                 slow=slow,
+                named=named,
             )
         if payer == typed:
             name = "" if is_tab(state.fields) else state.fields.get("customer_name")
@@ -676,6 +718,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
                 today=today,
                 slow=slow,
                 back=back_on(payer, visit, held) if visit is not None else 0,
+                named=named,
             )
         if dishes and not apart:
             words += reward_words(name=name, has=has, dishes=dishes)
@@ -1155,7 +1198,9 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         Each party also says what it is known by (`key`), whether it left a number and so is a guest of the
         guest list (`listed`), and whether somebody said it `pays` the check (`POST /orders/{id}/payer`).
         `payer` says this hub takes that word. `points` is how many points the party's guest has
-        (docs/points.md): null where no rate was ever set, or the party left no number."""
+        (docs/points.md): null where no rate was ever set, or the party left no number. `back_due` is the
+        bonus for coming back a check of today would earn that guest (`back_due_of`), 0 where none would:
+        a count as well, and nothing of how long they were away."""
         seated = sits_on(order_id)
         carried = app.state.guest_tags.all() if any(row.phone for _, row in seated) else {}
         try:
@@ -1171,6 +1216,14 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
                 _log.exception("a guest's points could not be read")
                 return None
 
+        def due(row: Any) -> int:
+            try:
+                found = back_due_of(row.phone)
+            except Exception:  # noqa: BLE001 - who sits here is told whether or not the bonus can be read
+                _log.exception("a guest's bonus for coming back could not be read")
+                return 0
+            return found[0] if found is not None else 0
+
         return {
             "order_id": order_id,
             "parties": [
@@ -1184,6 +1237,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
                     "listed": len(phone_digits(row.phone)) >= SHORTEST,
                     "pays": (where, id_of(where, row)) in paying,
                     "points": points(row),
+                    "back_due": due(row),
                 }
                 for where, row in seated
             ],

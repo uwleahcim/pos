@@ -22,7 +22,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
-from . import localtime
+from . import db, localtime
 
 PUNCHES = ("in", "out", "break_start", "break_end")
 """What a person does at the clock themselves. The log also has `auto_out` (the hub closed a shift nobody
@@ -38,6 +38,8 @@ BREAKS_MAX = 20
 REASON_MAX = 200
 SLACK_MS = 60_000
 """How far ahead of the hub's clock a manager's correction may reach: a minute, for a watch that runs fast."""
+PUNCH_TRIES = 3
+"""How often a punch is made again when the shift changed under it, before the person is asked to."""
 UNENDED_DAYS = 14
 """How long the clock keeps telling a person that their last shift was never ended, until a manager fixes it."""
 
@@ -53,6 +55,10 @@ class Refused(Exception):
 
 class ReadOnlyError(RuntimeError):
     """This database is a standby: the clock is kept on the primary."""
+
+
+class Stale(Exception):
+    """The shift is not as it was read: another hand changed it in between, and nothing was written."""
 
 
 @dataclass(frozen=True)
@@ -152,12 +158,22 @@ class Entry:
         }
 
 
+class _AsItIs:
+    """Whatever the shift is now: `write` with nothing to check it against."""
+
+
+AS_IT_IS = _AsItIs()
+
+
 def night_cutoff_ms(in_ms: int) -> int:
     """When a shift that began at `in_ms` is over for sure if nobody ended it: the next time the night ends
     (`localtime.NIGHT_ENDS`), or the one after for somebody who came in within `EARLY` of it."""
     began = datetime.fromtimestamp(in_ms / 1000, localtime.zone())
     end = localtime.night_end(began)
-    if end - began < EARLY:
+    # by the hours that really pass, not by what the clock on the wall shows: on the night the clocks go back
+    # there are three and a half hours from half past one to four, and on the night they go forward two and
+    # a quarter from a quarter to one (two times of one zone subtract as the wall shows them)
+    if end.timestamp() - in_ms / 1000 < EARLY.total_seconds():
         end = localtime.night_end(end + timedelta(minutes=1))
     return int(end.timestamp() * 1000)
 
@@ -170,13 +186,19 @@ class ClockStore:
         self._log: list[Entry] = []
         self._lock = threading.RLock()
 
-    def write(self, shift: Shift, entry: Entry) -> bool:
+    def write(self, shift: Shift, entry: Entry, *, was: Shift | None | _AsItIs = AS_IT_IS) -> bool:
         """Keeps the shift as it now stands and adds the entry to the log, both or neither. False, with
         nothing written, when the log already has that entry (the same punch sent twice). Raises `Refused`
-        when it would leave the person with two open shifts (two screens at the same moment)."""
+        when it would leave the person with two open shifts (two screens at the same moment).
+
+        `was` is the shift as the caller read it before changing it (None for a shift that is new): when the
+        one kept is no longer that, another hand changed it in between, nothing is written and `Stale` is
+        raised. Every change goes through here with what it read, so none is made over another."""
         with self._lock:
             if any(e.entry_id == entry.entry_id for e in self._log):
                 return False
+            if not isinstance(was, _AsItIs) and self._shifts.get(shift.shift_id) != was:
+                raise Stale(shift.shift_id)
             if shift.open and any(s.open and s.shift_id != shift.shift_id for s in self._of(shift.staff_id)):
                 raise Refused("already_in", f"{shift.name} is already on the clock")
             self._shifts[shift.shift_id] = shift
@@ -268,12 +290,10 @@ def _entry_of(row: Sequence[Any]) -> Entry:
 class PgClockStore(ClockStore):
     """The same calls, in PostgreSQL, so the clock is there after a restart and on the hub that takes over."""
 
-    def __init__(self, dsn: str, *, pool_size: int = 2) -> None:
+    def __init__(self, dsn: str) -> None:
         super().__init__()
-        from psycopg.rows import tuple_row
-        from psycopg_pool import ConnectionPool
 
-        self._pool = ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True, kwargs={"row_factory": tuple_row})
+        self._pool = db.pool(dsn)
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
             if row is not None and not row[0]:
@@ -282,7 +302,7 @@ class PgClockStore(ClockStore):
     def close(self) -> None:
         self._pool.close()
 
-    def write(self, shift: Shift, entry: Entry) -> bool:
+    def write(self, shift: Shift, entry: Entry, *, was: Shift | None | _AsItIs = AS_IT_IS) -> bool:
         from psycopg import errors
         from psycopg.types.json import Jsonb
 
@@ -310,6 +330,14 @@ class PgClockStore(ClockStore):
                 ).fetchone()
                 if added is None:
                     return False
+                if not isinstance(was, _AsItIs):
+                    # FOR UPDATE: a second hand on this shift waits here until the first has written, and
+                    # then reads what the first made of it
+                    kept = conn.execute(
+                        f"SELECT {_SHIFT} FROM clock_shift WHERE shift_id = %s FOR UPDATE", (shift.shift_id,)
+                    ).fetchone()
+                    if (None if kept is None else _shift_of(kept)) != was:
+                        raise Stale(shift.shift_id)  # and the log's line goes with the transaction
                 conn.execute(
                     f"""
                     INSERT INTO clock_shift ({_SHIFT}) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
@@ -425,12 +453,16 @@ class TimeClock:
             if now < cutoff:
                 continue
             ended = self._close(shift, cutoff, "system")
+            # named after the shift and the night: two looks at the same moment write one line, and a shift
+            # a manager put back on the clock is closed again the night it then runs into
             entry = Entry(
-                f"auto:{shift.shift_id}", shift.shift_id, shift.staff_id, "auto_out", now, after=ended.times()
+                f"auto:{shift.shift_id}:{cutoff}", shift.shift_id, shift.staff_id, "auto_out", now, after=ended.times()
             )
             try:
-                if self.store.write(ended, entry):
+                if self.store.write(ended, entry, was=shift):
                     closed.append(ended)
+            except Stale:
+                continue  # somebody ended or corrected it this very moment: theirs stands
             except ReadOnlyError:
                 break  # a standby reads the clock as its primary left it
         return closed
@@ -482,8 +514,18 @@ class TimeClock:
         when the punch does not fit where the person stands."""
         if action not in PUNCHES:
             raise Refused("bad_action", f"{action!r} is not something the clock does")
-        self.sweep()
         entry_id = str(punch_id or uuid.uuid4())
+        for _ in range(PUNCH_TRIES):
+            try:
+                return self._punch(staff_id, name, role, action, device, entry_id, breaks_paid)
+            except Stale:
+                continue  # the shift changed under the punch (a manager's correction): made again on what it is now
+        raise Refused("changed", "The clock was busy with this shift: try again")
+
+    def _punch(
+        self, staff_id: str, name: str, role: str, action: str, device: str, entry_id: str, breaks_paid: bool
+    ) -> dict[str, Any]:
+        self.sweep()
         seen = self.store.entry(entry_id)
         if seen is not None:
             if seen.staff_id != staff_id or seen.action != action:
@@ -515,7 +557,7 @@ class TimeClock:
                 last = current.breaks[-1]
                 after = replace(current, breaks=(*current.breaks[:-1], replace(last, end_ms=max(now, last.start_ms))))
         entry = Entry(entry_id, after.shift_id, staff_id, action, now, staff_id, name, device)
-        self.store.write(after, entry)
+        self.store.write(after, entry, was=current)
         return {**self.state(staff_id, breaks_paid=breaks_paid, shift=after), "punched": action}
 
     # --- a manager's corrections -------------------------------------------------------------------------
@@ -608,7 +650,7 @@ class TimeClock:
             None,
             shift.times(),
         )
-        self.store.write(shift, entry)
+        self.store.write(shift, entry, was=None)
         return shift
 
     def edit(
@@ -651,8 +693,16 @@ class TimeClock:
             was.times(),
             now.times(),
         )
-        self.store.write(now, entry)
+        self._correct(now, entry, was)
         return now
+
+    def _correct(self, shift: Shift, entry: Entry, was: Shift) -> None:
+        """A manager's change is written over the shift the manager was shown, or not at all: one made over
+        a punch that came in between would undo the punch without a word."""
+        try:
+            self.store.write(shift, entry, was=was)
+        except Stale as err:
+            raise Refused("changed", f"{was.name}'s shift was changed a moment ago: look at it again") from err
 
     def remove(self, shift_id: str, *, reason: object, by_id: str, by: str, device: str = "") -> Shift:
         """A manager takes a shift off (a punch made by mistake). It is kept, marked, and counts for nothing."""
@@ -676,7 +726,7 @@ class TimeClock:
             was.times(),
             None,
         )
-        self.store.write(gone, entry)
+        self._correct(gone, entry, was)
         return gone
 
     # --- the hours -----------------------------------------------------------------------------------------

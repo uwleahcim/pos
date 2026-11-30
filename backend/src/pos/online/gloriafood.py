@@ -87,7 +87,14 @@ class GloriaFood:
         self._key = key
         self.account = account
         self._url = url
+        self._own = client is None
         self._client = client if client is not None else httpx.Client(timeout=TIMEOUT_SECONDS)
+
+    def close(self) -> None:
+        """Gives back the connection this one opened for itself, as the hub stops or its key is replaced.
+        One that was handed in is whoever handed it in's to close. Closing twice is closing once."""
+        if self._own:
+            self._client.close()
 
     def owns(self, order: Mapping[str, Any]) -> bool:
         """Whether an order as GloriaFood sent it is this account's: it carries the key this account is

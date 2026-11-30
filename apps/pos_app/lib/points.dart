@@ -484,12 +484,18 @@ String dateWords(DateTime day) => '${slowDayShort[day.weekday - 1]}, ${_monthSho
 String daySent(DateTime day) =>
     '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
 
+/// The name a date carries as the hub keeps one: what was typed, its spaces put right. None for what is no
+/// text.
+String dateName(Object? value) => value is String ? value.trim().split(RegExp(r'\s+')).join(' ') : '';
+
 /// One date that earns more (docs/points.md, "More points on one date"): a single day of the calendar, of
 /// the day of service, that counts like a slow time on that day alone: its hours by the wall clock where it
 /// has any ([from] and [until], minutes after midnight; both null is all day), and how many times the
-/// points a dollar a check opened then earns ([times], in the hub's words: "2", "1.5").
+/// points a dollar a check opened then earns ([times], in the hub's words: "2", "1.5"). It can carry a
+/// [name] the owner typed, "Our birthday", which the bill says beside its day (docs/points.md, "A name for
+/// a date"); empty for none, as it is until one is typed.
 class SlowDate {
-  const SlowDate({required this.date, this.times = '2', this.from, this.until});
+  const SlowDate({required this.date, this.times = '2', this.from, this.until, this.name = ''});
 
   /// Null for what is no date that earns more: no day of the calendar, or a rate that is not above 1.
   static SlowDate? of(Object? json) {
@@ -502,7 +508,13 @@ class SlowDate {
     if (day == null || rateOf(times) <= 1) return null;
     final from = _clock(json['from']), until = _clock(json['until']);
     final hours = from != null && until != null && from < until;
-    return SlowDate(date: day, times: times, from: hours ? from : null, until: hours ? until : null);
+    return SlowDate(
+      date: day,
+      times: times,
+      from: hours ? from : null,
+      until: hours ? until : null,
+      name: dateName(json['name']),
+    );
   }
 
   /// The day, at its midnight by the wall clock.
@@ -510,6 +522,7 @@ class SlowDate {
   final String times;
   final int? from;
   final int? until;
+  final String name;
 
   bool get allDay => from == null || until == null;
 
@@ -519,8 +532,13 @@ class SlowDate {
   /// "double points on Thu, Dec 24", "1.5 times the points on Fri, Jan 1, 2 PM to 5 PM".
   String get words => '${timesWords(times)} points on $when';
 
-  /// As the hub's bill names it where the bills name the slow days: "Double points on Thu, Dec 24".
-  String get billWords => '${words[0].toUpperCase()}${words.substring(1)}';
+  /// As the hub's bill names it where the bills name the slow days: "Double points on Thu, Dec 24"; with
+  /// its name beside the day where it carries one, "Double points on Snow day, Thu, Dec 24" (the hub puts
+  /// the day on the next line where that is too long for the paper).
+  String get billWords {
+    final rate = timesWords(times);
+    return '${rate[0].toUpperCase()}${rate.substring(1)} points on ${name.isEmpty ? '' : '$name, '}$when';
+  }
 
   /// The order the hub keeps them in and a bill names them in: the soonest first, then by their hours.
   static int soonest(SlowDate a, SlowDate b) {
@@ -532,21 +550,27 @@ class SlowDate {
     return ends != 0 ? ends : rateOf(a.times).compareTo(rateOf(b.times));
   }
 
-  /// One line that is the same for two dates that are the same.
-  String get said => '${daySent(date)}|$times|${allDay ? '' : '$from-$until'}';
+  /// This date with no name: what it earns by, which a name is no part of.
+  SlowDate get bare => name.isEmpty ? this : SlowDate(date: date, times: times, from: from, until: until);
 
+  /// One line that is the same for two dates that are the same.
+  String get said => '${daySent(date)}|$times|${allDay ? '' : '$from-$until'}${name.isEmpty ? '' : '|$name'}';
+
+  /// As a save sends it: its name where it carries one, and no word of one otherwise.
   Map<String, dynamic> toJson() => {
     'date': daySent(date),
     'times': times,
     if (!allDay) ...{'from': clockSent(from!), 'until': clockSent(until!)},
+    if (name.isNotEmpty) 'name': name,
   };
 }
 
 /// One date that comes back every year (docs/points.md, "A date that comes back every year"): a [month]
 /// and a [day] of it, the day the restaurant opened or Christmas Eve, that count like a date that earns
-/// more on that day of every year. Its hours and its rate are a date's ([from], [until], [times]).
+/// more on that day of every year. Its hours, its rate and its name are a date's ([from], [until], [times],
+/// [name]).
 class YearlyDate {
-  const YearlyDate({required this.month, required this.day, this.times = '2', this.from, this.until});
+  const YearlyDate({required this.month, required this.day, this.times = '2', this.from, this.until, this.name = ''});
 
   /// Null for what is no such date: no month and day of the calendar, or a rate that is not above 1.
   static YearlyDate? of(Object? json) {
@@ -558,18 +582,32 @@ class YearlyDate {
     if (day < 1 || day > DateTime(2024, month + 1, 0).day) return null;
     final from = _clock(json['from']), until = _clock(json['until']);
     final hours = from != null && until != null && from < until;
-    return YearlyDate(month: month, day: day, times: times, from: hours ? from : null, until: hours ? until : null);
+    return YearlyDate(
+      month: month,
+      day: day,
+      times: times,
+      from: hours ? from : null,
+      until: hours ? until : null,
+      name: dateName(json['name']),
+    );
   }
 
-  /// A single date made one of every year: its month and its day, with its rate and its hours.
-  factory YearlyDate.from(SlowDate one) =>
-      YearlyDate(month: one.date.month, day: one.date.day, times: one.times, from: one.from, until: one.until);
+  /// A single date made one of every year: its month and its day, with its rate, its hours and its name.
+  factory YearlyDate.from(SlowDate one) => YearlyDate(
+    month: one.date.month,
+    day: one.date.day,
+    times: one.times,
+    from: one.from,
+    until: one.until,
+    name: one.name,
+  );
 
   final int month;
   final int day;
   final String times;
   final int? from;
   final int? until;
+  final String name;
 
   bool get allDay => from == null || until == null;
 
@@ -587,7 +625,7 @@ class YearlyDate {
   }
 
   /// This date as the single day it next falls on, [today] or after: how a bill names it.
-  SlowDate dated(DateTime today) => SlowDate(date: next(today), times: times, from: from, until: until);
+  SlowDate dated(DateTime today) => SlowDate(date: next(today), times: times, from: from, until: until, name: name);
 
   /// "Dec 24".
   String get dayWords => '${_monthShort[month - 1]} $day';
@@ -608,14 +646,20 @@ class YearlyDate {
     return ends != 0 ? ends : rateOf(a.times).compareTo(rateOf(b.times));
   }
 
-  /// One line that is the same for two dates that are the same.
-  String get said => '$month-$day|$times|${allDay ? '' : '$from-$until'}';
+  /// This date with no name: what it earns by, which a name is no part of.
+  YearlyDate get bare =>
+      name.isEmpty ? this : YearlyDate(month: month, day: day, times: times, from: from, until: until);
 
+  /// One line that is the same for two dates that are the same.
+  String get said => '$month-$day|$times|${allDay ? '' : '$from-$until'}${name.isEmpty ? '' : '|$name'}';
+
+  /// As a save sends it: its name where it carries one, and no word of one otherwise.
   Map<String, dynamic> toJson() => {
     'month': month,
     'day': day,
     'times': times,
     if (!allDay) ...{'from': clockSent(from!), 'until': clockSent(until!)},
+    if (name.isNotEmpty) 'name': name,
   };
 }
 
@@ -825,6 +869,8 @@ class PointsRules {
     this.yearly = false,
     this.yearlyMost = 12,
     this.yearlyBillDays = 30,
+    this.named = false,
+    this.dateNameMost = 30,
     this.today,
     this.byHand,
   });
@@ -878,6 +924,8 @@ class PointsRules {
     yearly: json['yearly'] is List,
     yearlyMost: _i(json['yearly_most'], 12),
     yearlyBillDays: _i(json['yearly_bill_days'], 30),
+    named: json['date_name_most'] is int,
+    dateNameMost: _i(json['date_name_most'], 30),
     today: _day(json['today']),
     byHand: HandRules.of(json['by_hand']),
   );
@@ -1002,6 +1050,12 @@ class PointsRules {
   final int yearlyMost;
   final int yearlyBillDays;
 
+  /// The hub keeps a name with a date (one older than that says nothing of names, shows no box for one and
+  /// is told none), and how many characters one is at the most. The names themselves are with the dates:
+  /// `earning.dates` and `earning.yearly`.
+  final bool named;
+  final int dateNameMost;
+
   /// The hub's day of service as it answered: what a date that earns more is counted from. Null from a hub
   /// that did not say.
   final DateTime? today;
@@ -1066,7 +1120,9 @@ class PointsRules {
 /// many points it is ([back], 0 for none) and after how many days away ([backDays]); null leaves each as
 /// it is. For one that knows of dates that earn more, the whole list of them ([dates], empty for none; null
 /// leaves it as it is). For one that knows of dates that come back every year, the whole list of those
-/// ([yearly], empty for none; null leaves it as it is).
+/// ([yearly], empty for none; null leaves it as it is). For one that keeps a name with a date, that these
+/// dates say their names ([names] true: a date sent with no name has none; null, as from a screen older
+/// than names, lets every date keep the name its day has).
 class PointsChange {
   const PointsChange({
     required this.perDollar,
@@ -1090,6 +1146,7 @@ class PointsChange {
     this.backDays,
     this.dates,
     this.yearly,
+    this.names,
   });
 
   final String perDollar;
@@ -1113,6 +1170,7 @@ class PointsChange {
   final int? backDays;
   final List<SlowDate>? dates;
   final List<YearlyDate>? yearly;
+  final bool? names;
 
   Map<String, dynamic> toJson() => {
     'per_dollar': perDollar,
@@ -1134,6 +1192,7 @@ class PointsChange {
     'back_days': ?backDays,
     if (dates != null) 'dates': [for (final one in dates!) one.toJson()],
     if (yearly != null) 'yearly': [for (final one in yearly!) one.toJson()],
+    'names': ?names,
   };
 }
 

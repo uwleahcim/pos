@@ -50,6 +50,9 @@ The card closes itself after 30 seconds untouched. **Back to sign in** leaves th
   counts once.
 - A punch that does not fit is refused and the card says why ("Amy is already on the clock"), then shows
   where the person stands now. One person has one shift running at a time.
+- A punch and a manager's correction of the same shift in the same second do not undo each other: the
+  punch is made on the shift as the correction left it, and a correction made over a shift that changed
+  meanwhile is refused (`changed`), so the manager sees the shift as it is now and corrects that.
 - Clocking needs the hub. With no hub answering, the card says so and nothing is recorded: write the time
   down and have a manager write the shift in.
 
@@ -65,7 +68,11 @@ ended there too. Such a shift is **marked "not clocked out"** until a manager co
 - a manager opens it and puts the real clock-out on it, with a reason.
 
 Somebody who clocks in within three hours of 4 AM (a baker, a cleaner) is on the next night: their shift
-is closed at the 4 AM after.
+is closed at the 4 AM after. "Within three hours" is three hours that really pass, also on the two nights
+a year the clocks are set.
+
+A shift the hub closed and a manager put back on the clock is closed again at the 4 AM it runs into, if
+nobody clocks out of it.
 
 ## The hours (managers)
 

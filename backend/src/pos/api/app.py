@@ -9,13 +9,14 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import functools
 import json
 import logging
 import os
 import re
 import threading
 import time
-from collections.abc import AsyncIterator, Callable, Mapping, Set
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Set
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import date
@@ -23,6 +24,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -30,7 +32,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.types import Receive, Scope, Send
 
-from .. import localtime
+from .. import db, localtime
 from ..addresses import Suggester, default_asked, order_of, suggester_from_env
 from ..check_guests import CheckGuests, default_check_guests
 from ..customers import (
@@ -81,6 +83,7 @@ from ..maps import (
     origin_mark,
     turned_on,
 )
+from ..menu.defs import ReadOnlyError as MenuReadOnly
 from ..menu.service import MenuService
 from ..messaging import LogMessenger, Messenger, Notifier
 from ..money import money
@@ -1169,7 +1172,7 @@ def job_out(job: PrintJob, *, with_data: bool = False, due_in: float = 0.0) -> d
         "printer": job.printer,
         "status": job.status,
         "attempts": job.attempts,
-        "bytes": len(job.data),
+        "bytes": job.bytes,  # a job that printed has let go of its paper, and still says how big it was
         "leased_to": job.leased_to,
         "done_by": job.done_by,
         "last_error": job.last_error,
@@ -1182,6 +1185,51 @@ def job_out(job: PrintJob, *, with_data: bool = False, due_in: float = 0.0) -> d
     return out
 
 
+def _end(what: str, part: object, how: str = "stop") -> None:
+    """Stops one part of a hub that is stopping (`how`: "stop" for a loop, "close" for what it holds open).
+    Never raises: the parts after it are stopped too, and the hub's hold on the database is given up."""
+    try:
+        getattr(part, how)()
+    except Exception as err:  # noqa: BLE001 - nothing must keep a hub from stopping the rest
+        log.warning("stopping the hub: %s did not end as it should (%s)", what, type(err).__name__)
+
+
+async def _ended(what: str, end: Callable[[], Awaitable[object]]) -> None:
+    """`_end` for a part that is stopped on the server's own loop. Never raises either."""
+    try:
+        await end()
+    except Exception as err:  # noqa: BLE001 - nothing must keep a hub from stopping the rest
+        log.warning("stopping the hub: %s did not end as it should (%s)", what, type(err).__name__)
+
+
+def closing_its_stores[**P](build: Callable[P, FastAPI]) -> Callable[P, FastAPI]:
+    """What a hub opens of the database on its way up, it lets go of as it stops. Every store the hub makes
+    for itself takes its hold on the one pool of connections while the hub is built (`pos.db`); they are
+    gathered here and given up by `app.state.close_stores`, the last thing the hub does as it stops, and the
+    pool closes with the last of them. A store that was handed in was opened by somebody else (a test,
+    another program) and is theirs to close. A hub that could not be built keeps nothing open either."""
+
+    @functools.wraps(build)
+    def built(*args: P.args, **kwargs: P.kwargs) -> FastAPI:
+        with db.collecting() as held:
+            try:
+                app = build(*args, **kwargs)
+            except BaseException:
+                for hold in reversed(held):
+                    hold.close()
+                raise
+
+        def close_stores() -> None:
+            for hold in reversed(held):
+                hold.close()
+
+        app.state.close_stores = close_stores
+        return app
+
+    return built
+
+
+@closing_its_stores
 def create_app(
     store: OpStore | PgOpStore | None = None,
     *,
@@ -1234,10 +1282,22 @@ def create_app(
         on a thread meanwhile, when the hub has them (POS_FACE_MODELS); GloriaFood is asked for online orders
         every minute, when the hub has its key (with only the key for its pushes the round still runs, for
         the orders to try again); the push relay's connection to Apple closes with the API; the screens'
-        streams end when the server is told to stop, so it can."""
+        streams end when the server is told to stop, so it can.
+
+        What runs beside the API ends with it (`_end`, `_ended`): the three watchers (of the keys, the push
+        door and the staff) are told to end and waited for; the five loops (the asking for texts, the online
+        orders' round, Shipday's round, the look at the call recordings, the printers' second chance) and
+        the screens' feed are told to stop together and each is waited for a moment, so that none runs into
+        a database the hub has let go of; then the connections the hub opened to the services it asks are
+        closed, and last its hold on the database. One part that will not end is written to the log, and
+        the rest is stopped all the same. What the hub was handed (a test's, another program's) is stopped
+        with it and left open for whoever handed it in."""
+        app.state.feed.open()  # a hub that stopped and serves again tells its screens again
         pbx: AmiWatcher | None = app.state.watcher
         if pbx is not None:
             pbx.start()
+        if printing is None:
+            app.state.printing.start_retrying()  # runs since the hub was built: only a hub that serves again
         if recordings is None:
             app.state.recordings.start()  # looks at the PBX's call recordings, where the hub is linked to them
         if faces is None:
@@ -1281,19 +1341,46 @@ def create_app(
             yield
         finally:
             unhook()
-            if watching is not None:
-                watching.cancel()
-            if hearing is not None:
-                hearing.cancel()
-            if watching_staff is not None:
-                watching_staff.cancel()
-            if pbx is not None:
-                await pbx.stop()
-            await app.state.relay.close()
-            await app.state.wayin.close()
-            hang_up = getattr(app.state.messenger, "close", None)
-            if callable(hang_up):
-                hang_up()  # the texts still in the line are dropped with the hub
+            told = [task for task in (watching, hearing, watching_staff) if task is not None]
+            for task in told:
+                task.cancel()
+            # Over, and not only told, before anything else is stopped. (A read of the database one of them
+            # has on a thread right now is not theirs to wait for any more: it ends by itself.)
+            await asyncio.gather(*told, return_exceptions=True)
+            try:
+                if pbx is not None:
+                    await _ended("the PBX watcher", pbx.stop)
+                # a key typed from here on starts nothing: the hub serves no more
+                app.state.listens_texts = app.state.asks_online = app.state.asks_shipday = False
+                loops = (
+                    ("the asking for texts", app.state.text_listener),
+                    ("the online orders' round", app.state.online),
+                    ("Shipday's round", app.state.shipday),
+                    ("the look at the call recordings", app.state.recordings),
+                    ("the printers' second chance", app.state.printing),
+                )
+                await asyncio.gather(
+                    # the screens are let go, and the look at the log that is under way is over
+                    _ended("the screens' feed", app.state.feed.stop),
+                    *(run_in_threadpool(_end, what, loop) for what, loop in loops),
+                )
+                await _ended("the push relay", app.state.relay.close)
+                await _ended("the way in", app.state.wayin.close)
+                if callable(getattr(app.state.messenger, "close", None)):
+                    # the texts still in the line are dropped with the hub; the one on its way is waited
+                    # for a moment, on a thread: the server's loop does not stand still for it
+                    await run_in_threadpool(_end, "the texts' line", app.state.messenger, "close")
+                for made, what, service in (
+                    (online is None, "GloriaFood's connections", app.state.online),
+                    (shipday is None, "Shipday's connection", app.state.shipday),
+                    (lookups is None, "the map services' connections", app.state.lookups),
+                    (suggester is None, "the address services' connections", app.state.suggester),
+                ):
+                    if made:
+                        _end(what, service, "close")
+            finally:
+                # last, what the hub holds of the database: nothing of it stays open behind a hub that stopped
+                await run_in_threadpool(app.state.close_stores)
 
     app = FastAPI(title="POS backend", version="0.1.0 (phase 1)", lifespan=lifespan)
     app.state.menu = menu if menu is not None else default_menu()
@@ -1410,12 +1497,15 @@ def create_app(
     outside = app.state.keys.environ()
     app.state.keys_mark = keys_mark(app.state.keys, app.state.settings)
     app.state.asks_online = False
+    # How often the map services were asked, counted in the database (pos.addresses): the list of addresses
+    # by the month, the distances and the drives right now by the day, so that a hub started again goes on
+    # counting where it stopped. Opened only where the hub makes either of the two itself.
+    map_counts = default_asked() if lookups is None or suggester is None else None
     # how far a delivery goes, asked of a map service when the hub has a key for one (docs/delivery.md)
-    app.state.lookups = lookups if lookups is not None else lookups_from_env(outside)
+    app.state.lookups = lookups if lookups is not None else lookups_from_env(outside, asked=map_counts)
     # the list of addresses under a box that is being typed in asks the same Google key, and Mapbox and Azure
-    # Maps when Google gives no answer; how often each was asked this month is counted in the database
-    # (pos.addresses)
-    app.state.suggester = suggester if suggester is not None else suggester_from_env(outside, asked=default_asked())
+    # Maps when Google gives no answer
+    app.state.suggester = suggester if suggester is not None else suggester_from_env(outside, asked=map_counts)
     # Mapbox may not be asked where the restaurant stands (nothing of its answers may be kept): it is told what
     # Geocodio says, whose answers may be kept and used with anybody's map
     app.state.suggester.place_with(app.state.lookups.locate)
@@ -1429,7 +1519,7 @@ def create_app(
         app.state.texts.location = app.state.location if app.state.location != NO_NAME else ""
     # The location's day (POS_TIMEZONE): order numbers count through it, and a caller's orders are looked up in it.
     app.state.today = today if today is not None else localtime.today
-    app.state.numbers = numbers if numbers is not None else OrderNumbers(app.state.store, today=app.state.today)
+    app.state.numbers = numbers if numbers is not None else OrderNumbers(app.state.store)
     # The one line kept about a customer, by phone number; the rest of a customer is read from the order log.
     app.state.customers = customers if customers is not None else default_notes()
     # The tags a manager puts on a guest, by phone number too (docs/guest-list.md).
@@ -1679,6 +1769,7 @@ def create_app(
                     raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
                 except ReadOnlyError as err:
                     # A standby hub: the terminal moves to the next address and comes back when this one is promoted.
+                    app.state.numbers.forget()  # and the day's numbers are the other hub's to give meanwhile
                     raise HTTPException(503, {"error": "read_only"}) from err
                 app.state.menu.take(taken)
         if accepted:
@@ -1721,8 +1812,8 @@ def create_app(
                 start, end = localtime.service_day(date.fromisoformat(day))
             except ValueError as err:
                 raise HTTPException(422, {"error": "bad_value", "message": "That is not a day."}) from err
-            opened = store.index(status=status, opened_since=start)
-            entries = [entry for entry in opened if entry.first_ms is not None and entry.first_ms < end]
+            # that day's and no other's: not every order opened since, to throw the later days away
+            entries = store.index(status=status, opened_since=start, opened_until=end)
         elif hours is None:
             entries = store.index(status=status)
         else:
@@ -1809,7 +1900,9 @@ def create_app(
         them, the `tags` a manager put on them in the guest list, and `recent`, their latest orders with
         dishes, each with its `total` and `items`. Numbers match by their digits. `known` is false for a
         number that never ordered and has no note and no tag. `points` is how many points they have
-        (`pos.orders.points`), or null where the owner never set a rate."""
+        (`pos.orders.points`), or null where the owner never set a rate. `back_due` is the bonus for coming
+        back a check of today would earn them (0 for none) and `back_away` the days they were on no check
+        before today (null for none): what whoever takes the order can tell them (`pos.api.guests`)."""
         store: OpStore | PgOpStore = app.state.store
         card = customer_card(
             store,
@@ -1824,6 +1917,13 @@ def create_app(
         except Exception:  # noqa: BLE001 - the card is told whether or not the points can be read
             log.exception("a customer's points could not be read")
             card["points"] = None
+        # the bonus that is due them for coming back, where the owner set one (docs/points.md)
+        try:
+            due = app.state.back_due_of(card["phone"])
+        except Exception:  # noqa: BLE001 - the card is told whether or not the bonus can be read
+            log.exception("a customer's bonus for coming back could not be read")
+            due = None
+        card["back_due"], card["back_away"] = due if due is not None else (0, None)
         return card
 
     @app.get("/customers/tags")
@@ -2678,7 +2778,9 @@ def create_app(
         app.state.devices.heard(device)
         answered: AnsweredCalls = app.state.answered
         calls = await answered.wait(device, after=after, timeout=wait) if wait > 0 else answered.for_device(device)
-        return {"device": device, "linked": answered.linked(device), "calls": calls, "cursor": answered.cursor}
+        # the links are a setting, read from the database: on a thread, never on the loop every stream runs on
+        linked = await run_in_threadpool(answered.linked, device)
+        return {"device": device, "linked": linked, "calls": calls, "cursor": answered.cursor}
 
     @app.get("/phones/status")
     def read_phone_status() -> dict[str, Any]:
@@ -2930,7 +3032,10 @@ def create_app(
         menu.refresh()
         if item_id not in menu.defs.items:
             raise HTTPException(404, "no such item")
-        return menu.item(item_id, entry, locale)
+        try:
+            return menu.item(item_id, entry, locale)
+        except KeyError:  # taken off the menu by a save that landed between the look above and this one
+            raise HTTPException(404, "no such item") from None
 
     @app.get("/menu/search")
     def search_menu(q: str, channel: str = "pos", locale: str = "en") -> dict[str, Any]:
@@ -2959,7 +3064,12 @@ def create_app(
         if body.remaining is not None and (body.status != "available" or body.target_id not in menu.defs.variants):
             # a number left is for a dish that is on sale; a choice that is only a word has none
             raise HTTPException(422, {"error": "bad_count", "id": body.target_id})
-        menu.set_availability(body.target_id, body.status, reason=body.reason, by=by, remaining=body.remaining)
+        try:
+            menu.set_availability(body.target_id, body.status, reason=body.reason, by=by, remaining=body.remaining)
+        except MenuReadOnly as err:
+            # A standby hub: the screen moves to the next address, as it does with an order (and this hub's
+            # own board is as it was).
+            raise HTTPException(503, {"error": "read_only"}) from err
         return {"items": menu.eighty_sixed()}
 
     @app.post("/menu/price")
@@ -3190,7 +3300,8 @@ def create_app(
             named = discover.lan_subnets(body.subnets, own=own, strict=True)
         except discover.NotAPrinter:
             raise HTTPException(422, {"error": "not_a_printer", "message": NOT_A_PRINTER}) from None
-        hints = [*body.addresses, *(p.address for p in printing.printers), *discover.own_addresses()]
+        printers = await run_in_threadpool(lambda: printing.printers)  # a setting: read off the server's loop
+        hints = [*body.addresses, *(p.address for p in printers), *discover.own_addresses()]
         hinted = discover.lan_subnets(discover.subnets_for(hints, limit=len(hints)), own=own)
         subnets = list(dict.fromkeys([*named, *hinted]))[: discover.MAX_SUBNETS]
         found = await discover.discover(subnets, port=body.port) if subnets else []
@@ -3232,16 +3343,18 @@ def create_app(
     @app.post("/print/jobs/{job_id}/done")
     def job_done(job_id: str, body: ReportIn) -> dict[str, Any]:
         printing: PrintService = app.state.printing
-        if printing.store.get(job_id) is None:
-            raise HTTPException(404, "no such job")
-        return job_out(printing.store.done(job_id, body.by))
+        try:
+            return job_out(printing.store.done(job_id, body.by))
+        except KeyError:  # never made, or printed so long ago that it is forgotten: one look, under the lock
+            raise HTTPException(404, "no such job") from None
 
     @app.post("/print/jobs/{job_id}/failed")
     def job_failed(job_id: str, body: ReportIn) -> dict[str, Any]:
         printing: PrintService = app.state.printing
-        if printing.store.get(job_id) is None:
-            raise HTTPException(404, "no such job")
-        return job_out(printing.store.failed(job_id, body.by, body.error or "relay failed"))
+        try:
+            return job_out(printing.store.failed(job_id, body.by, body.error or "relay failed"))
+        except KeyError:
+            raise HTTPException(404, "no such job") from None
 
     @app.post("/print/test", status_code=202)
     def test_print(body: TestPrintIn) -> dict[str, Any]:
@@ -3309,4 +3422,13 @@ def create_app(
     return app
 
 
-app = create_app()
+def __getattr__(name: str) -> Any:
+    """`pos.api.app:app`, for whoever still asks for the hub by that name: made when it is first asked for.
+    It used to be made as this module was loaded, so every program that only wanted something from here
+    (the tests, `hubctl`) opened the database for a hub that never served. The hub's own command asks for
+    `create_app` (`uvicorn --factory pos.api.app:create_app`, backend/Dockerfile)."""
+    if name == "app":
+        made = create_app()
+        globals()["app"] = made
+        return made
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

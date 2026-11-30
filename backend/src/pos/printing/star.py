@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from PIL import Image, ImageDraw
 
-from .escpos import ESC, Builder, _split, is_plain
+from .escpos import ESC, Builder, is_plain, wrapped
 
 RASTER_IN = ESC + b"*rA" + ESC + b"*rP0\x00"  # enter raster mode, continuous page
 RASTER_OUT = ESC + b"*rB"  # back to line mode; the printer runs its end-of-page action here (cut)
@@ -46,13 +46,11 @@ class StarBuilder(Builder):
     ) -> Builder:
         if not text:
             return self.feed(1)
-        if is_plain(text):
-            width = self.chars // 2 if big else self.chars
-            if len(text) > width:
-                head, tail = _split(text, width)
-                self.line(head, bold=bold, big=big, center=center, invert=invert)
-                return self.line("  " + tail, bold=bold, big=big, center=center, invert=invert)
-        return self.image_line(text, bold=bold, big=big, center=center, invert=invert)
+        # a plain line is cut where an Epson would cut it, then every piece is drawn
+        width = max(1, self.chars // 2 if big else self.chars)
+        for part in wrapped(text, width) if is_plain(text) else (text,):
+            self.image_line(part, bold=bold, big=big, center=center, invert=invert)
+        return self
 
     def columns(self, left: str, right: str, *, bold: bool = False, big: bool = False, hang: str = "  ") -> Builder:
         """Left text at the left edge, right text flush right, drawn on one strip; a left too long for the

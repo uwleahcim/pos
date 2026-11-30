@@ -72,8 +72,11 @@ class SendResult:
 
     @property
     def gone(self) -> bool:
-        """The token is no longer any device's: forget it."""
-        return self.reason in GONE
+        """The token is no longer any device's: forget it. Apple says so with a 410, whatever comes with it.
+        A token refused as `BadDeviceToken` on both environments is not called gone: that is also what a hub
+        holding another team's key is told for every phone (docs/push-relay.md, Troubleshooting), and
+        forgetting them all then would leave nothing to push to once the key is put right."""
+        return self.status == 410 or self.reason in GONE
 
 
 def _b64url(data: bytes) -> str:
@@ -149,7 +152,8 @@ class ApnsSender:
 
     def _authorization(self) -> str:
         now = self._clock()
-        if self._token is None or now - self._token[0] > self._token_life:
+        # `now < signed`: the hub's clock was set back, and a token from the future may be older than it looks
+        if self._token is None or not 0 <= now - self._token[0] <= self._token_life:
             self._token = (now, provider_token(self.config.key_pem, self.config.key_id, self.config.team_id, int(now)))
         return f"bearer {self._token[1]}"
 
@@ -187,7 +191,6 @@ class ApnsSender:
     ) -> SendResult:
         topic = self.config.bundle_id + (".voip" if kind == "voip" else "")
         headers = {
-            "authorization": self._authorization(),
             "apns-topic": topic,
             "apns-push-type": kind,
             "apns-priority": "10",
@@ -196,23 +199,33 @@ class ApnsSender:
         if collapse_id:
             headers["apns-collapse-id"] = collapse_id[:64]
         base = PRODUCTION if env == "production" else SANDBOX
-        try:
-            response = await self._client.post(f"{base}/3/device/{token}", json=payload, headers=headers)
-        except httpx.HTTPError as err:
-            log.warning("push to %s (%s) failed: %s", token[:8], env, err)
-            return SendResult(False, 0, f"{type(err).__name__}: {err}"[:200])
-        if response.status_code == 200:
-            return SendResult(True, 200, None, env)
-        reason: str | None = None
-        try:
-            reason = response.json().get("reason")
-        except ValueError:
-            reason = None
-        reason = reason or response.text[:100] or "error"
-        if reason == "ExpiredProviderToken":  # the clock moved: a fresh token next time
+        result = SendResult(False, 0, "not sent")
+        for _ in range(2):
+            headers["authorization"] = self._authorization()
+            try:
+                response = await self._client.post(f"{base}/3/device/{token}", json=payload, headers=headers)
+            except (httpx.HTTPError, RuntimeError) as err:
+                # RuntimeError is what httpx raises on a connection that was closed (the hub is stopping,
+                # or Apple's key was replaced under this push); it is said like any push that did not go
+                log.warning("push to %s (%s) failed: %s", token[:8], env, err)
+                return SendResult(False, 0, f"{type(err).__name__}: {err}"[:200])
+            if response.status_code == 200:
+                return SendResult(True, 200, None, env)
+            reason: str | None = None
+            try:
+                said = response.json()
+                reason = said.get("reason") if isinstance(said, dict) else None
+            except ValueError:
+                reason = None
+            reason = reason or response.text[:100] or "error"
+            result = SendResult(False, response.status_code, reason, env)
+            if reason != "ExpiredProviderToken":
+                break
+            # the hub's own token, not the phone's: this push goes once more with one signed now (a second
+            # refusal is a hub whose clock is wrong, and is left at that)
             self._token = None
-        log.warning("push to %s (%s, %s) refused: %s %s", token[:8], env, kind, response.status_code, reason)
-        return SendResult(False, response.status_code, reason, env)
+        log.warning("push to %s (%s, %s) refused: %s %s", token[:8], env, kind, result.status, result.reason)
+        return result
 
 
 def sender_from_env() -> ApnsSender | None:

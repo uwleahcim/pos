@@ -15,6 +15,7 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from .. import localtime
 from ..orders.day import PAID_AS
 from .ticket import builder
 
@@ -35,7 +36,7 @@ class DayPaper:
     blocks: tuple[Block, ...]
     head: tuple[str, ...] = ()  # the restaurant's own lines, as on a bill
     notes: tuple[str, ...] = ()  # under the day: "Printed 9:41 PM by Mike", "The day is still running"
-    at: datetime = field(default_factory=datetime.now)
+    at: datetime = field(default_factory=localtime.now)
     reprinted_from: str | None = None  # the printer this was for, on the copy a fallback printer gets
 
 
@@ -77,7 +78,7 @@ def long_day(day: date) -> str:
 def day_paper(
     report: Mapping[str, Any], *, head: tuple[str, ...] = (), at: datetime | None = None, by: str = ""
 ) -> DayPaper:
-    at = at or datetime.now()
+    at = at or localtime.now()
     sales, money = report["sales"], report["money"]
     blocks: list[Block] = []
 
