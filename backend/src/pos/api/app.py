@@ -2710,7 +2710,9 @@ def create_app(
         app.state.devices.heard(device)
         answered: AnsweredCalls = app.state.answered
         calls = await answered.wait(device, after=after, timeout=wait) if wait > 0 else answered.for_device(device)
-        return {"device": device, "linked": answered.linked(device), "calls": calls, "cursor": answered.cursor}
+        # the links are a setting, read from the database: on a thread, never on the loop every stream runs on
+        linked = await run_in_threadpool(answered.linked, device)
+        return {"device": device, "linked": linked, "calls": calls, "cursor": answered.cursor}
 
     @app.get("/phones/status")
     def read_phone_status() -> dict[str, Any]:

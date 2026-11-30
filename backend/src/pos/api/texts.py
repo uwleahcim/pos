@@ -58,6 +58,7 @@ from typing import Annotated, Any
 from urllib.parse import parse_qsl
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -318,7 +319,8 @@ def add_texts(app: FastAPI) -> None:
         if knock and knocks.came(knock):
             # the hub's own try of the way in, at its door: nothing is asked of Twilio for it
             return Response(TWIML, media_type="text/xml")
-        if not from_twilio(what, fields, request.headers.get("x-twilio-signature")):
+        # the hub's own address is a setting, read from the database: on a thread, never on the server's loop
+        if not await run_in_threadpool(from_twilio, what, fields, request.headers.get("x-twilio-signature")):
             return Response(status_code=403)
         sid = form.get("MessageSid") or form.get("SmsSid") or ""
         if TEXT_SID.fullmatch(sid):
