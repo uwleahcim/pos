@@ -942,7 +942,8 @@ class Asked:
     def add(self, service: str, month: str, askings: int) -> int:
         """Counts so many askings more, and says how many that makes this month."""
         with self._lock:
-            self._counts[(service, month)] = self._counts.get((service, month), 0) + askings
+            # never below nothing: an asking given back to a count that never had it is not room to ask more
+            self._counts[(service, month)] = max(0, self._counts.get((service, month), 0) + askings)
             return self._counts[(service, month)]
 
     def of(self, month: str) -> dict[str, int]:
@@ -969,7 +970,9 @@ class PgAsked(Asked):
 
     def __init__(self, dsn: str) -> None:
         super().__init__()
-        self._stored: dict[tuple[str, str], int] = {}  # as the database last said, for when it does not answer
+        # as the database last said, for when it does not answer; read and written under `_lock`, never
+        # across a call to the class above (which takes the same lock, and a Lock is not taken twice)
+        self._stored: dict[tuple[str, str], int] = {}
         self._pool = db.pool(dsn, timeout=2.0)
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
@@ -984,17 +987,22 @@ class PgAsked(Asked):
             with self._pool.connection() as conn:
                 row = conn.execute(
                     """
-                    INSERT INTO map_asked (service, month, asked) VALUES (%s, %s, %s)
-                    ON CONFLICT (service, month) DO UPDATE SET asked = map_asked.asked + EXCLUDED.asked
+                    INSERT INTO map_asked (service, month, asked) VALUES (%s, %s, GREATEST(0, %s::bigint))
+                    ON CONFLICT (service, month) DO UPDATE SET asked = GREATEST(0, map_asked.asked + %s::bigint)
                     RETURNING asked
                     """,
-                    (service, month, askings),
+                    # The number twice, and not EXCLUDED.asked: that is the row as it would have been put
+                    # in, already held at nothing, and an asking given back would take nothing off.
+                    (service, month, askings, askings),
                 ).fetchone()
         except Exception as err:  # noqa: BLE001  a count is never worth a list
             log.warning("the address list's count of %s could not be written (%s)", service, type(err).__name__)
-            return self._stored.get((service, month), 0) + super().add(service, month, askings)
-        self._stored[(service, month)] = int(row[0]) if row else askings
-        return self._stored[(service, month)] + super().add(service, month, 0)
+            with self._lock:
+                stored = self._stored.get((service, month), 0)
+            return stored + super().add(service, month, askings)
+        with self._lock:
+            stored = self._stored[(service, month)] = int(row[0]) if row else max(0, askings)
+        return stored + super().add(service, month, 0)
 
     def of(self, month: str) -> dict[str, int]:
         try:
@@ -1002,10 +1010,12 @@ class PgAsked(Asked):
                 rows = conn.execute("SELECT service, asked FROM map_asked WHERE month = %s", (month,)).fetchall()
         except Exception as err:  # noqa: BLE001  a hub in charge that is older has no such table; a database away
             log.warning("the address list's counts could not be read (%s)", type(err).__name__)
-            rows = [(service, count) for (service, at), count in self._stored.items() if at == month]
+            with self._lock:
+                rows = [(service, count) for (service, at), count in self._stored.items() if at == month]
         counts = {str(service): int(count) for service, count in rows}
-        for service, count in counts.items():
-            self._stored[(service, month)] = count
+        with self._lock:
+            for service, count in counts.items():
+                self._stored[(service, month)] = count
         for service, count in super().of(month).items():  # what this hub could not write
             counts[service] = counts.get(service, 0) + count
         return counts
