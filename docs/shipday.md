@@ -531,7 +531,10 @@ The hub sits behind the restaurant's router, where Shipday cannot reach it, so t
 | A terminal is on, the screen is not open | once a minute, for the words on the button |
 | No terminal has asked the hub for ten minutes (the restaurant is shut) | every 5 minutes |
 
-A screen that opens after a quiet spell has Shipday asked at once. The drivers are asked for once a minute.
+A screen that opens after a quiet spell has Shipday asked at once. The drivers are asked for each time the
+deliveries are, so a driver who goes on shift in Shipday's own app is on the Deliveries screen, and in "Who
+takes it?", within about 20 seconds while the screen is open. (They were asked for once a minute at first,
+and a driver was up to a minute in coming.) The circle arrow at the top of the screen asks at once.
 A delivery that leaves the list is asked after by its number, so the screen can say what became of it.
 
 **When it is there** comes from a call Shipday's pages say is "only available for customer having premium

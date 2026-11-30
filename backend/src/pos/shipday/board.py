@@ -1,8 +1,8 @@
 """Shipday's deliveries and drivers as the hub last heard of them, and the asking that keeps them so.
 
 A hub sits behind the restaurant's router, so Shipday cannot tell it anything (its webhooks want an address
-on the internet): the hub asks. A round (`ShipdayBoard.round`) asks for the active orders, and once a minute
-for the drivers; while a screen is looking at the answer (`watched`) there is a round every `FAST_SECONDS`,
+on the internet): the hub asks. A round (`ShipdayBoard.round`) asks for the active orders and for the
+drivers; while a screen is looking at the answer (`watched`) there is a round every `FAST_SECONDS`,
 and one every `SLOW_SECONDS` otherwise, for the few words on the home screen's button. Once no screen has
 asked the hub about Shipday for `IDLE_AFTER_MS` (the restaurant is shut, or no terminal is on) a round comes
 every `IDLE_SECONDS` only, and the first screen that asks again (`seen`) has Shipday asked at once. Nothing
@@ -16,7 +16,9 @@ What a round keeps, in memory only:
   its number (`Shipday.order`), a few rounds over if Shipday does not answer, and kept for the day of
   service with what Shipday said (`done`). One Shipday says nothing of, or still calls active, is kept as
   `GONE`: it left the list, and that is all that is known;
-- **the drivers**, each with whether they are on shift;
+- **the drivers**, each with whether they are on shift: asked for in every round, so that a driver who
+  goes on shift in Shipday's app is on the screens with the next one (they were asked for once a minute
+  at first, and a driver was up to a minute in coming while the deliveries were twenty seconds old);
 - **how far away a delivery with a driver is** (`eta_ms`), where Shipday will say: its own call for that is
   for accounts on a premium plan and may be asked three times a minute for one order. Each such order is
   asked once a minute, a few of them a round, the one asked longest ago first. An account that is refused
@@ -122,7 +124,6 @@ WATCHED_MS = 120_000
 ASK_GAP_MS = 10_000
 """A person who asks out of turn (the button on the screen) is not passed on to Shipday sooner than this
 after it was last asked."""
-DRIVERS_EVERY_MS = 60_000
 ETA_EVERY_MS = 60_000
 """One delivery is asked after once a minute: Shipday allows three times."""
 ETA_MOST = 6
@@ -289,15 +290,15 @@ class ShipdayBoard:
     # --- a round -----------------------------------------------------------------------------------------
 
     def round(self, *, forced: bool = False) -> dict[str, Any]:
-        """Asks Shipday once and keeps what it says. `forced`: a person asked, so the drivers are asked for
-        too and a holding back is not waited out. Answers what came of it: `asked`, `answered`, and why not
-        (`reason`, `said`)."""
+        """Asks Shipday once, for the deliveries and the drivers, and keeps what it says. `forced`: a person
+        asked, so a holding back is not waited out. Answers what came of it: `asked`, `answered`, and why
+        not (`reason`, `said`)."""
         with self._asking:
             return self._round(forced=forced)
 
-    def _round(self, *, forced: bool, drivers: bool | None = None) -> dict[str, Any]:
-        """A round, for whoever holds `_asking`. `drivers`: whether the drivers are asked for too; unless
-        said, when a person asked or it is their turn."""
+    def _round(self, *, forced: bool, drivers: bool = True) -> dict[str, Any]:
+        """A round, for whoever holds `_asking`. `drivers`: whether the drivers are asked for too. They are,
+        but for the reads around a change a person makes, which are about the one delivery."""
         source = self.source
         if source is None:
             return {"asked": False, "answered": False, "reason": NO_KEY, "said": "no key for Shipday"}
@@ -305,8 +306,6 @@ class ShipdayBoard:
         if not forced and now < self._hold_until_ms:
             return {"asked": False, "answered": False, "reason": LIMIT, "said": "Shipday is given a rest"}
         self._asked_ms = now
-        if drivers is None:
-            drivers = forced or self._drivers_ms is None or now - self._drivers_ms >= DRIVERS_EVERY_MS
         try:
             raw_orders = source.active_orders()
             raw_drivers = source.carriers() if drivers else None
