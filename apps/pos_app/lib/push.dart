@@ -123,7 +123,7 @@ class PushRegistrar extends ChangeNotifier {
   /// Brings the hub's registry in line with what the device gave and the settings say. One at a time; a
   /// change during one is taken up right after, before the returned future completes.
   Future<void> sync() {
-    if (!settings.isConfigured) return Future.value();
+    if (_disposed || !settings.isConfigured) return Future.value();
     final running = _running;
     if (running != null) {
       _again = true;
@@ -136,7 +136,7 @@ class PushRegistrar extends ChangeNotifier {
     do {
       _again = false;
       await _syncOnce();
-    } while (_again);
+    } while (_again && !_disposed);
   }
 
   Future<void> _syncOnce() async {
@@ -152,6 +152,7 @@ class PushRegistrar extends ChangeNotifier {
       } on ApiException catch (err) {
         error = '$err';
       }
+      if (_disposed) return; // closed while the hub was asked: nothing more is sent, nobody is told
     }
     for (final e in wanted.entries) {
       try {
@@ -167,6 +168,7 @@ class PushRegistrar extends ChangeNotifier {
       } on ApiException catch (err) {
         error = '$err';
       }
+      if (_disposed) return;
     }
     _lastError = error;
     if (error == null) _lastOk = _clock();
@@ -184,8 +186,11 @@ class PushRegistrar extends ChangeNotifier {
     return Platform.operatingSystem;
   }
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     stop();
     super.dispose();
   }

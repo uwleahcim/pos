@@ -254,7 +254,7 @@ class PhoneCamera extends EventCamera {
   Uint8List? _handedLook; // a coarse picture of the frame last handed out, to see the view change
   int _delivered = 0;
   int _motionAt = 0;
-  Future<void> _streamWork = Future.value(); // every start and stop of the image stream, one after another
+  Future<void>? _streamLast; // the start or stop of the image stream in hand or waiting, if any
 
   @override
   bool get ready => _controller?.value.isInitialized ?? false;
@@ -403,10 +403,17 @@ class PhoneCamera extends EventCamera {
 
   /// Runs [step] after every start and stop of the image stream asked for before it, whether or not they
   /// worked: two of them at once would leave the stream in a state nobody asked for.
-  Future<T> _inTurn<T>(Future<T> Function() step) {
-    final done = _streamWork.then((_) => step());
-    _streamWork = done.then<void>((_) {}, onError: (_) {});
-    return done;
+  Future<T> _inTurn<T>(Future<T> Function() step) async {
+    final before = _streamLast;
+    final mine = Completer<void>();
+    _streamLast = mine.future;
+    try {
+      if (before != null) await before;
+      return await step();
+    } finally {
+      if (identical(_streamLast, mine.future)) _streamLast = null;
+      mine.complete();
+    }
   }
 
   /// Brings the image stream in line with whether anybody watches now: started for a watcher, stopped

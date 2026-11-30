@@ -5,6 +5,10 @@ import 'phone.dart';
 /// The SIP stack behind the phone: sip_ua (a Dart port of JsSIP) over a secure WebSocket to Asterisk, with the
 /// audio as WebRTC media. One helper per registration; the calls are kept by id for the phone's commands.
 class SipUaStack implements SipStack, SipUaHelperListener {
+  /// [helper] stands in for sip_ua's own in tests.
+  SipUaStack({SIPUAHelper Function()? helper}) : _make = helper ?? SIPUAHelper.new;
+
+  final SIPUAHelper Function() _make;
   SIPUAHelper? _helper;
   SipEvents? _events;
   final Map<String, Call> _calls = {};
@@ -13,7 +17,7 @@ class SipUaStack implements SipStack, SipUaHelperListener {
   Future<void> start(PhoneSettings settings, SipEvents events) async {
     await stop();
     _events = events;
-    final helper = SIPUAHelper()..addSipUaHelperListener(this);
+    final helper = _make()..addSipUaHelperListener(this);
     _helper = helper;
     final ua = UaSettings()
       ..transportType = TransportType.WS
@@ -29,8 +33,11 @@ class SipUaStack implements SipStack, SipUaHelperListener {
     try {
       await helper.start(ua);
     } catch (err) {
-      _events?.registrationFailed('$err');
+      if (_helper == helper) _events?.registrationFailed('$err');
     }
+    // Stopped, or started over, while this helper was coming up: `stop` could not stop what was not up
+    // yet, and it would stay registered with nobody listening.
+    if (_helper != helper) helper.stop();
   }
 
   @override
