@@ -237,7 +237,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle # Gradle itself, the Android plugin, Kotlin and the libraries: downloaded once, not every run
+      # Gradle itself, dependencies, and the local build cache (org.gradle.caching=true): written on main, read on PRs.
+      - uses: gradle/actions/setup-gradle@v6
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
