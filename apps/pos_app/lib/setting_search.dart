@@ -453,6 +453,12 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   ),
   const SettingEntry(
     'points',
+    'More points on one date',
+    spot: Spot.key('points-date-add'),
+    also: 'double triple points date dates day one single calendar holiday snow christmas eve special event promotion',
+  ),
+  const SettingEntry(
+    'points',
     'Slow days on the bill',
     spot: Spot.key('points-slow-on-bill'),
     also: 'print receipt double triple points slow quiet day days monday tell guests advertise which days earn more',

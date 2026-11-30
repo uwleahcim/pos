@@ -32,6 +32,10 @@ import 'dish_finder.dart';
 /// hours, and how many times the points a check opened then earns (none until somebody adds one, and every
 /// day earns alike). They are part of what earns too, and count from the day they are saved.
 ///
+/// With them, for a hub that knows of those: the dates that earn more, each one day of the calendar from
+/// today to a year ahead, all day or some hours, and its rate (none until somebody adds one). A date counts
+/// like a slow time on that day alone, and the hub drops it from the list once it is past.
+///
 /// With the switches of the bill, for a hub that can do it: whether a bill that says what its check earns
 /// also names the slow times (off until somebody turns it on).
 class PointsDialog extends StatefulWidget {
@@ -57,34 +61,53 @@ class _RewardRow {
   final TextEditingController cost;
 }
 
-/// One slow time as the dialog holds it while it is set: its days, its rate, and its hours where it is
-/// not all day (minutes after midnight).
-class _SlowRow {
-  _SlowRow([SlowTime? slow])
-    : days = {...?slow?.days},
-      times = slow?.times ?? '2',
-      allDay = slow?.allDay ?? true,
-      from = slow?.from ?? 14 * 60,
-      until = slow?.until ?? 17 * 60;
+/// What a slow time and a date that earns more have alike while they are set: a rate, and hours where it
+/// is not all day (minutes after midnight).
+abstract class _MoreRow {
+  _MoreRow({String? times, bool? allDay, int? from, int? until})
+    : times = times ?? '2',
+      allDay = allDay ?? true,
+      from = from ?? 14 * 60,
+      until = until ?? 17 * 60;
 
-  final Set<int> days;
   String times;
   bool allDay;
   int from;
   int until;
 
+  /// What keeps its hours from being saved as they stand; null where nothing does.
+  String? get hoursProblem => !allDay && from >= until ? 'The hours end after they start, on the same day' : null;
+}
+
+/// One slow time as the dialog holds it while it is set: its days, its rate, and its hours.
+class _SlowRow extends _MoreRow {
+  _SlowRow([SlowTime? slow])
+    : days = {...?slow?.days},
+      super(times: slow?.times, allDay: slow?.allDay, from: slow?.from, until: slow?.until);
+
+  final Set<int> days;
+
   /// What keeps it from being saved as it stands; null where nothing does.
-  String? get problem => days.isEmpty
-      ? 'Pick at least one day, or take this slow time off'
-      : !allDay && from >= until
-      ? 'The hours end after they start, on the same day'
-      : null;
+  String? get problem => days.isEmpty ? 'Pick at least one day, or take this slow time off' : hoursProblem;
 
   SlowTime get slow =>
       SlowTime(days: days.toList()..sort(), times: times, from: allDay ? null : from, until: allDay ? null : until);
 }
 
-/// The rates a slow time is offered at; one the hub holds beside them is shown with them.
+/// One date that earns more as the dialog holds it while it is set: its day, its rate, and its hours.
+class _DateRow extends _MoreRow {
+  _DateRow(this.date, [SlowDate? one])
+    : super(times: one?.times, allDay: one?.allDay, from: one?.from, until: one?.until);
+
+  DateTime date;
+
+  /// What keeps it from being saved as it stands; null where nothing does.
+  String? get problem => hoursProblem;
+
+  SlowDate get slow => SlowDate(date: date, times: times, from: allDay ? null : from, until: allDay ? null : until);
+}
+
+/// The rates a slow time or a date is offered at; one the hub holds beside them is shown with them.
 const _slowTimes = ['1.5', '2', '3'];
 
 class _PointsDialogState extends State<PointsDialog> {
@@ -109,6 +132,13 @@ class _PointsDialogState extends State<PointsDialog> {
   late bool _slowOnBill = widget.rules.slowOnBill;
   late final List<_RewardRow> _rewards = [for (final reward in widget.rules.rewards) _RewardRow(reward)];
   late final List<_SlowRow> _slow = [for (final one in widget.rules.earning.slow) _SlowRow(one)];
+  late final List<_DateRow> _dates = [for (final one in widget.rules.earning.dates) _DateRow(one.date, one)];
+
+  /// The hub's day, which a date that earns more is counted from; this device's where the hub said none.
+  late final DateTime _today = () {
+    final day = widget.rules.today ?? DateTime.now();
+    return DateTime(day.year, day.month, day.day);
+  }();
   String? _rewardMessage;
   String? _message;
   bool _busy = false;
@@ -250,7 +280,7 @@ class _PointsDialogState extends State<PointsDialog> {
   /// A bonus for coming back with days nobody can read is no rule.
   bool get _backBad => _typedBack == null || ((_typedBack ?? 0) > 0 && _typedBackDays == null);
 
-  bool get _slowBad => _slow.any((row) => row.problem != null);
+  bool get _slowBad => _slow.any((row) => row.problem != null) || _dates.any((row) => row.problem != null);
 
   /// An hour as this device writes one; the end of the day is midnight.
   String _hour(int minutes) => minutes >= 24 * 60
@@ -260,9 +290,9 @@ class _PointsDialogState extends State<PointsDialog> {
           alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
         );
 
-  /// The hour a slow time starts or ends at, picked on the device's clock. Midnight as an end is the end
-  /// of the day.
-  Future<void> _pickHour(_SlowRow row, {required bool start}) async {
+  /// The hour a slow time or a date starts or ends at, picked on the device's clock. Midnight as an end is
+  /// the end of the day.
+  Future<void> _pickHour(_MoreRow row, {required bool start}) async {
     final was = start ? row.from : row.until;
     final picked = await showTimePicker(
       context: context,
@@ -280,6 +310,118 @@ class _PointsDialogState extends State<PointsDialog> {
       }
     });
   }
+
+  /// A day picked on the device's calendar, from the hub's today to as far ahead as it takes one; null
+  /// where nobody picked one.
+  Future<DateTime?> _pickDay([DateTime? was]) async {
+    final last = DateTime(_today.year, _today.month, _today.day + widget.rules.datesAhead);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: was == null || was.isBefore(_today)
+          ? _today
+          : was.isAfter(last)
+          ? last
+          : was,
+      firstDate: _today,
+      lastDate: last,
+      currentDate: _today,
+      helpText: 'More points on',
+    );
+    return picked == null ? null : DateTime(picked.year, picked.month, picked.day);
+  }
+
+  /// A date is added once its day is picked, among the others by the calendar.
+  Future<void> _addDate() async {
+    final day = await _pickDay();
+    if (day == null || !mounted) return;
+    setState(() {
+      _message = null;
+      final after = _dates.indexWhere((one) => one.date.isAfter(day));
+      _dates.insert(after < 0 ? _dates.length : after, _DateRow(day));
+    });
+  }
+
+  Future<void> _changeDate(_DateRow row) async {
+    final day = await _pickDay(row.date);
+    if (day == null || !mounted) return;
+    setState(() {
+      _message = null;
+      row.date = day;
+    });
+  }
+
+  /// A date as its row says it: "Thu, Dec 24", with its year where that is not this one.
+  String _dateSaid(DateTime day) => '${dateWords(day)}${day.year == _today.year ? '' : ', ${day.year}'}';
+
+  /// The rates of a slow time or a date ([kind]: `slow` or `date`) as buttons.
+  Widget _ratesOf(String kind, int i, _MoreRow row) => Padding(
+    padding: const EdgeInsetsDirectional.only(end: 8),
+    child: Wrap(
+      spacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final times in [..._slowTimes, if (!_slowTimes.contains(row.times)) row.times])
+          ChoiceChip(
+            key: ValueKey('points-$kind-times:$i:$times'),
+            label: Text(_timesLabel(times)),
+            showCheckmark: false,
+            visualDensity: VisualDensity.compact,
+            selected: row.times == times,
+            onSelected: (_) => setState(() {
+              _message = null;
+              row.times = times;
+            }),
+          ),
+      ],
+    ),
+  );
+
+  /// All day or some hours, and the two hours where it is some.
+  Widget _hoursOf(String kind, int i, _MoreRow row) => Padding(
+    padding: const EdgeInsetsDirectional.only(end: 8),
+    child: Wrap(
+      spacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        ChoiceChip(
+          key: ValueKey('points-$kind-all-day:$i'),
+          label: const Text('All day'),
+          showCheckmark: false,
+          visualDensity: VisualDensity.compact,
+          selected: row.allDay,
+          onSelected: (_) => setState(() {
+            _message = null;
+            row.allDay = true;
+          }),
+        ),
+        ChoiceChip(
+          key: ValueKey('points-$kind-hours:$i'),
+          label: const Text('Some hours'),
+          showCheckmark: false,
+          visualDensity: VisualDensity.compact,
+          selected: !row.allDay,
+          onSelected: (_) => setState(() {
+            _message = null;
+            row.allDay = false;
+          }),
+        ),
+        if (!row.allDay) ...[
+          OutlinedButton(
+            key: ValueKey('points-$kind-from:$i'),
+            style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+            onPressed: () => _pickHour(row, start: true),
+            child: Text('From ${_hour(row.from)}'),
+          ),
+          OutlinedButton(
+            key: ValueKey('points-$kind-until:$i'),
+            style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+            onPressed: () => _pickHour(row, start: false),
+            child: Text('Until ${_hour(row.until)}'),
+          ),
+        ],
+      ],
+    ),
+  );
 
   /// What 100 points take off, as typed: an empty box is 0, which is off.
   String? get _typedWorth => _worth.text.trim().isEmpty ? '0' : rateTyped(_worth.text, most: widget.rules.worthMost);
@@ -327,6 +469,8 @@ class _PointsDialogState extends State<PointsDialog> {
           firstVisit: widget.rules.welcomes ? first : null,
           // nor one older than slow times of those: the whole list, empty for none
           slow: widget.rules.slows ? [for (final row in _slow) row.slow] : null,
+          // nor one older than dates that earn more of those: the whole list too
+          dates: widget.rules.dated ? [for (final row in _dates) row.slow] : null,
           // nor one older than naming them on the bill of that
           slowOnBill: widget.rules.namesSlow ? _slowOnBill : null,
           // nor one older than the bonus for coming back of that; with no bonus the days stay as they are
@@ -511,9 +655,10 @@ class _PointsDialogState extends State<PointsDialog> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  _slow.isEmpty
+                  _slow.isEmpty && _dates.isEmpty
                       ? 'Every day earns alike. Add a slow time and a check opened then earns more points a '
                             'dollar, such as double on Mondays, so guests come when it is quiet.'
+                            '${rules.dated ? ' Or add one date, such as a snow day.' : ''}'
                       : 'A check opened on these days, in these hours, earns more points a dollar.',
                   key: const ValueKey('points-slow-says'),
                   style: quiet,
@@ -574,100 +719,99 @@ class _PointsDialogState extends State<PointsDialog> {
                             ],
                           ),
                         ),
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(end: 8),
-                          child: Wrap(
-                            spacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              for (final times in [..._slowTimes, if (!_slowTimes.contains(row.times)) row.times])
-                                ChoiceChip(
-                                  key: ValueKey('points-slow-times:$i:$times'),
-                                  label: Text(_timesLabel(times)),
-                                  showCheckmark: false,
-                                  visualDensity: VisualDensity.compact,
-                                  selected: row.times == times,
-                                  onSelected: (_) => setState(() {
-                                    _message = null;
-                                    row.times = times;
-                                  }),
-                                ),
-                            ],
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(end: 8),
-                          child: Wrap(
-                            spacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              ChoiceChip(
-                                key: ValueKey('points-slow-all-day:$i'),
-                                label: const Text('All day'),
-                                showCheckmark: false,
-                                visualDensity: VisualDensity.compact,
-                                selected: row.allDay,
-                                onSelected: (_) => setState(() {
-                                  _message = null;
-                                  row.allDay = true;
-                                }),
+                        _ratesOf('slow', i, row),
+                        _hoursOf('slow', i, row),
+                      ],
+                    ),
+                  ),
+                for (final (i, row) in _dates.indexed)
+                  Container(
+                    key: ValueKey('points-date:$i'),
+                    margin: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.fromLTRB(10, 2, 2, 8),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: row.problem == null ? scheme.outlineVariant : scheme.error),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                row.problem ?? _dateSays(row.slow, _dateSaid(row.date), earns ? rate : null),
+                                key: ValueKey('points-date-words:$i'),
+                                style: row.problem == null
+                                    ? theme.textTheme.bodyMedium
+                                    : theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
                               ),
-                              ChoiceChip(
-                                key: ValueKey('points-slow-hours:$i'),
-                                label: const Text('Some hours'),
-                                showCheckmark: false,
-                                visualDensity: VisualDensity.compact,
-                                selected: !row.allDay,
-                                onSelected: (_) => setState(() {
-                                  _message = null;
-                                  row.allDay = false;
-                                }),
-                              ),
-                              if (!row.allDay) ...[
-                                OutlinedButton(
-                                  key: ValueKey('points-slow-from:$i'),
-                                  style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
-                                  onPressed: () => _pickHour(row, start: true),
-                                  child: Text('From ${_hour(row.from)}'),
-                                ),
-                                OutlinedButton(
-                                  key: ValueKey('points-slow-until:$i'),
-                                  style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
-                                  onPressed: () => _pickHour(row, start: false),
-                                  child: Text('Until ${_hour(row.until)}'),
-                                ),
-                              ],
-                            ],
-                          ),
+                            ),
+                            IconButton(
+                              key: ValueKey('points-date-remove:$i'),
+                              tooltip: 'Take this date off',
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.close),
+                              onPressed: () => setState(() {
+                                _message = null;
+                                _dates.remove(row);
+                              }),
+                            ),
+                          ],
                         ),
+                        // its day, on a line of its own: the calendar opens behind it
+                        OutlinedButton.icon(
+                          key: ValueKey('points-date-day:$i'),
+                          style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                          onPressed: () => _changeDate(row),
+                          icon: const Icon(Icons.event, size: 18),
+                          label: Text(_dateSaid(row.date)),
+                        ),
+                        _ratesOf('date', i, row),
+                        _hoursOf('date', i, row),
                       ],
                     ),
                   ),
                 const SizedBox(height: 6),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: OutlinedButton.icon(
-                    key: const ValueKey('points-slow-add'),
-                    onPressed: _slow.length >= rules.slowMost
-                        ? null
-                        : () => setState(() {
-                            _message = null;
-                            _slow.add(_SlowRow());
-                          }),
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Add a slow time'),
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    OutlinedButton.icon(
+                      key: const ValueKey('points-slow-add'),
+                      onPressed: _slow.length >= rules.slowMost
+                          ? null
+                          : () => setState(() {
+                              _message = null;
+                              _slow.add(_SlowRow());
+                            }),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Add a slow time'),
+                    ),
+                    // one day of the calendar, for a hub that knows of those: its day is picked first
+                    if (rules.dated)
+                      OutlinedButton.icon(
+                        key: const ValueKey('points-date-add'),
+                        onPressed: _dates.length >= rules.datesMost ? null : _addDate,
+                        icon: const Icon(Icons.event, size: 18),
+                        label: const Text('Add a date'),
+                      ),
+                  ],
                 ),
-                if (_slow.isNotEmpty) ...[
+                if (_slow.isNotEmpty || _dates.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(
                     [
                       if (_slow.length >= rules.slowMost) '${rules.slowMost} slow times at the most.',
+                      if (rules.dated && _dates.length >= rules.datesMost) '${rules.datesMost} dates at the most.',
                       'The day is the day of service, and the hour is when the check was opened; an order for '
                           'a later day goes by the hour it is for. Where two slow times hold, the higher one '
                           'counts. Alcoholic drinks earn no more than on any other day. Catering orders, the '
                           '${rules.returns ? 'bonuses for a first visit and for coming back' : 'bonus for a first visit'} '
                           'and points given by hand stay as they are.',
+                      if (_dates.isNotEmpty)
+                        'A date counts like a slow time, on that day alone: one of today from the first check of '
+                            'the day. It goes off this list by itself once it is past.',
                     ].join(' '),
                     key: const ValueKey('points-slow-how'),
                     style: quiet,
@@ -961,6 +1105,12 @@ class _PointsDialogState extends State<PointsDialog> {
                         for (final row in _slow)
                           if (row.problem == null) row.slow,
                       ],
+                      // and the dates after today, the soonest first: today's own is named on no bill
+                      dates: [
+                        for (final row in _dates)
+                          if (row.problem == null && row.date.isAfter(_today)) row.slow,
+                      ]..sort(SlowDate.soonest),
+                      dated: rules.dated,
                       earnsSaid: _onBill || (rules.asks && _askNumber),
                     ),
                   ),
@@ -1007,6 +1157,15 @@ String _timesLabel(String times) => switch (rateOf(times)) {
   3 => 'Triple',
   _ => '$times times',
 };
+
+/// One date in a line ([day], as its row says the day), with what a check of $20.00 earns on it at the rate
+/// typed ([rate]; null where nobody earns): "Thu, Dec 24: a $20.00 check earns 40 points".
+String _dateSays(SlowDate one, String day, String? rate) {
+  final said = '$day${one.allDay ? '' : ', ${clockWords(one.from!)} to ${clockWords(one.until!)}'}';
+  return rate == null
+      ? '$said: ${timesWords(one.times)} points, once a dollar earns points'
+      : '$said: a \$20.00 check earns ${pointsWords((rateOf(rate) * rateOf(one.times) * 20).floor())}';
+}
 
 /// One slow time in a line, with what a check of $20.00 earns in it at the rate typed ([rate]; null where
 /// nobody earns): "Mondays: a $20.00 check earns 40 points".
