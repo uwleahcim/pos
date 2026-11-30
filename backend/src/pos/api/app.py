@@ -26,8 +26,9 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.types import Receive, Scope, Send
 
 from .. import localtime
 from ..addresses import Suggester, default_asked, order_of, suggester_from_env
@@ -233,6 +234,37 @@ def allowed_origins(environ: Mapping[str, str] | None = None) -> list[str]:
         if origin not in named:
             named.append(origin)
     return named
+
+
+BUSY = {"error": "busy", "message": "Too many screens are listening."}
+
+
+class Live(StreamingResponse):
+    """The change feed's answer (`GET /live`): a stream that takes its place among the hub's streams as it
+    starts and gives it back when it ends.
+
+    Whether there is a place is settled in the same breath as the place is taken (`ChangeFeed.admit`), so
+    screens that all ask at once get no more streams than the hub holds: the one too many is answered 503
+    `busy` here, where nothing was sent yet. And the place is given back in a `finally` around the whole
+    answer, not in the stream's own: a screen that is gone before the first line never starts the stream."""
+
+    # Not kept by anything on the way, and not held back by a proxy that buffers (nginx reads the last).
+    UNKEPT = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
+
+    def __init__(self, feed: ChangeFeed, hello: Mapping[str, Any]) -> None:
+        super().__init__(iter(()), media_type="text/event-stream", headers=dict(self.UNKEPT))
+        self._feed, self._hello = feed, hello
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        screen = self._feed.admit()
+        if screen is None:
+            await JSONResponse({"detail": BUSY}, 503)(scope, receive, send)
+            return
+        self.body_iterator = self._feed.stream(self._hello, screen)
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._feed.leave(screen)
 
 
 DEMO_PIN = (
@@ -1549,8 +1581,9 @@ def create_app(
         screen reads what changed with the calls it always used, and reads everything once on `hello` (and
         on a `changed` with `everything`). See `pos.api.feed`."""
         if app.state.feed.full:
-            # as many screens hold it open as a location could have: this one asks as it did before the feed
-            raise HTTPException(503, {"error": "busy", "message": "Too many screens are listening."})
+            # As many screens hold it open as a location could have: this one asks as it did before the feed.
+            # Said early here to save the reads below; the place itself is taken when the stream starts (`Live`).
+            raise HTTPException(503, BUSY)
         if device:
             app.state.devices.heard(device)
         store = app.state.store
@@ -1560,12 +1593,7 @@ def create_app(
             "role": getattr(store, "role", "memory"),
             "node": os.environ.get("POS_NODE", ""),
         }
-        return StreamingResponse(
-            app.state.feed.stream(hello),
-            media_type="text/event-stream",
-            # Not kept by anything on the way, and not held back by a proxy that buffers (nginx reads the last).
-            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
-        )
+        return Live(app.state.feed, hello)
 
     def may(role: str, power: str) -> bool:
         """Whether a role holds a power at this location now (`pos/identity/powers.py`)."""
