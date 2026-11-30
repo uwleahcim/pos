@@ -634,7 +634,7 @@ class Hub {
   /// asks for no number (`ask_number`, likewise). No dish can be had for points (`rewards`, likewise), and
   /// the bill names none (`rewards_on_bill`, likewise). A first visit earns no bonus (`first_visit`,
   /// likewise), and every day earns alike (`slow`, likewise); no bill names a slow day (`slow_on_bill`,
-  /// likewise).
+  /// likewise), and coming back earns no bonus (`back`, likewise; 60 days away where one is set).
   static Map<String, dynamic> get pointsSpent => {
     ...pointsOn,
     'spend': {'on': true, 'worth': '10', 'alcohol': false, 'pin': true},
@@ -653,6 +653,11 @@ class Hub {
     'slow_most': 4,
     'times_most': '10',
     'slow_on_bill': false,
+    'back': 0,
+    'back_days': 60,
+    'back_most': 10000,
+    'back_days_least': 7,
+    'back_days_most': 365,
   };
 
   /// A hub from before points on the bill: it spends points and says no `on_bill`.
@@ -666,8 +671,16 @@ class Hub {
     ..remove('first_visit')
     ..remove('first_visit_most');
 
+  /// A hub from before the bonus for coming back: its bills can name the slow days, and it says no `back`.
+  static Map<String, dynamic> get pointsBeforeComingBack => {...pointsSpent}
+    ..remove('back')
+    ..remove('back_days')
+    ..remove('back_most')
+    ..remove('back_days_least')
+    ..remove('back_days_most');
+
   /// A hub from before slow days on the bill: it has slow times, and says no `slow_on_bill`.
-  static Map<String, dynamic> get pointsBeforeSlowOnBill => {...pointsSpent}..remove('slow_on_bill');
+  static Map<String, dynamic> get pointsBeforeSlowOnBill => {...pointsBeforeComingBack}..remove('slow_on_bill');
 
   /// A hub from before slow times: it gives a bonus for a first visit, and says no `slow`.
   static Map<String, dynamic> get pointsBeforeSlow => {...pointsBeforeSlowOnBill}
@@ -738,6 +751,11 @@ class Hub {
     'slow_most': 4,
     'times_most': '10',
     'slow_on_bill': false,
+    'back': 0,
+    'back_days': 60,
+    'back_most': 10000,
+    'back_days_least': 7,
+    'back_days_most': 365,
   };
 
   /// What a hub answers about spending points on a check (`GET /orders/{id}/points`): by default Linda's 240
@@ -1034,6 +1052,8 @@ class Hub {
       if (had.containsKey('first_visit')) 'first_visit',
       // and so are the slow times
       if (had.containsKey('slow')) 'slow',
+      // and the bonus for coming back, with its days
+      if (had.containsKey('back')) ...['back', 'back_days'],
     ];
     final on = (double.tryParse('${body['per_dollar'] ?? had['per_dollar']}') ?? 0) > 0;
     final changed = earning.any((name) => body.containsKey(name) && jsonEncode(body[name]) != jsonEncode(had[name]));

@@ -93,6 +93,8 @@ class _PointsDialogState extends State<PointsDialog> {
   late final _first = TextEditingController(
     text: widget.rules.earning.firstVisit > 0 ? '${widget.rules.earning.firstVisit}' : '',
   );
+  late final _back = TextEditingController(text: widget.rules.earning.back > 0 ? '${widget.rules.earning.back}' : '');
+  late final _backDays = TextEditingController(text: '${widget.rules.earning.backDays}');
   late bool _dineIn = widget.rules.earning.dineIn;
   late bool _takeout = widget.rules.earning.takeout;
   late bool _delivery = widget.rules.earning.delivery;
@@ -116,6 +118,8 @@ class _PointsDialogState extends State<PointsDialog> {
     _rate.dispose();
     _days.dispose();
     _first.dispose();
+    _back.dispose();
+    _backDays.dispose();
     _worth.dispose();
     for (final row in _rewards) {
       row.cost.dispose();
@@ -224,6 +228,28 @@ class _PointsDialogState extends State<PointsDialog> {
   String? get _firstProblem =>
       _typedFirst == null ? 'A whole number of points, from 0 to ${manyWords(widget.rules.firstVisitMost)}' : null;
 
+  /// The bonus for coming back as typed: an empty box is 0, which is none.
+  int? get _typedBack {
+    if (_back.text.trim().isEmpty) return 0;
+    final points = int.tryParse(_back.text.trim());
+    return points != null && points >= 0 && points <= widget.rules.backMost ? points : null;
+  }
+
+  String? get _backProblem =>
+      _typedBack == null ? 'A whole number of points, from 0 to ${manyWords(widget.rules.backMost)}' : null;
+
+  /// The days away as typed. The box shows only beside a bonus: with none it stays what the hub holds.
+  int? get _typedBackDays {
+    final days = int.tryParse(_backDays.text.trim());
+    return days != null && days >= widget.rules.backDaysLeast && days <= widget.rules.backDaysMost ? days : null;
+  }
+
+  String? get _backDaysProblem =>
+      _typedBackDays == null ? 'From ${widget.rules.backDaysLeast} to ${widget.rules.backDaysMost} days' : null;
+
+  /// A bonus for coming back with days nobody can read is no rule.
+  bool get _backBad => _typedBack == null || ((_typedBack ?? 0) > 0 && _typedBackDays == null);
+
   bool get _slowBad => _slow.any((row) => row.problem != null);
 
   /// An hour as this device writes one; the end of the day is midnight.
@@ -269,6 +295,7 @@ class _PointsDialogState extends State<PointsDialog> {
     if (rate == null || days == null || worth == null || first == null || _nothingEarns || _rewardsBad || _slowBad) {
       return;
     }
+    if (_backBad) return;
     setState(() {
       _busy = true;
       _message = null;
@@ -302,6 +329,9 @@ class _PointsDialogState extends State<PointsDialog> {
           slow: widget.rules.slows ? [for (final row in _slow) row.slow] : null,
           // nor one older than naming them on the bill of that
           slowOnBill: widget.rules.namesSlow ? _slowOnBill : null,
+          // nor one older than the bonus for coming back of that; with no bonus the days stay as they are
+          back: widget.rules.returns ? _typedBack : null,
+          backDays: widget.rules.returns && (_typedBack ?? 0) > 0 ? _typedBackDays : null,
         ),
       );
       if (mounted) Navigator.of(context).pop(saved);
@@ -330,6 +360,7 @@ class _PointsDialogState extends State<PointsDialog> {
     final worth = _typedWorth;
     final spends = worth != null && rateOf(worth) > 0;
     final first = _typedFirst;
+    final back = _typedBack, away = _typedBackDays;
 
     Widget earnsOn(String key, String title, bool value, ValueChanged<bool> onChanged, {String? subtitle}) =>
         SwitchListTile(
@@ -426,6 +457,50 @@ class _PointsDialogState extends State<PointsDialog> {
                   ),
                   onChanged: (_) => setState(() => _message = null),
                 ),
+              ],
+              if (rules.returns) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  key: const ValueKey('points-back'),
+                  controller: _back,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+                  decoration: InputDecoration(
+                    labelText: 'Points for coming back',
+                    hintText: '0',
+                    border: const OutlineInputBorder(),
+                    errorText: _backProblem,
+                    helperText: back == null
+                        ? null
+                        : back == 0
+                        ? 'Off: no bonus. Set 50 and a guest who was away '
+                              '${daysAwayWords(rules.earning.backDays)} earns 50 points the day they come back'
+                        : !earns
+                        ? 'Not given while the points a dollar are 0: a bonus goes with a check that can earn'
+                        : 'A guest who was away ${away == null ? 'that long' : daysAwayWords(away)} earns '
+                              '${pointsWords(back)} with the check they pay the day they come back'
+                              '${spends ? ': worth ${pointsMoney(back, worth)}' : ''}',
+                    helperMaxLines: 4, // whole on a small phone with large type
+                  ),
+                  onChanged: (_) => setState(() => _message = null),
+                ),
+                if (back != null && back > 0) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    key: const ValueKey('points-back-days'),
+                    controller: _backDays,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
+                    decoration: InputDecoration(
+                      labelText: 'Days away',
+                      border: const OutlineInputBorder(),
+                      errorText: _backDaysProblem,
+                      helperText: 'How many days on no check, typed or seated, before a visit is a coming back',
+                      helperMaxLines: 3, // whole on a small phone with large type
+                    ),
+                    onChanged: (_) => setState(() => _message = null),
+                  ),
+                ],
               ],
               if (rules.slows) ...[
                 const SizedBox(height: 12),
@@ -591,7 +666,8 @@ class _PointsDialogState extends State<PointsDialog> {
                       'The day is the day of service, and the hour is when the check was opened; an order for '
                           'a later day goes by the hour it is for. Where two slow times hold, the higher one '
                           'counts. Alcoholic drinks earn no more than on any other day. Catering orders, the '
-                          'bonus for a first visit and points given by hand stay as they are.',
+                          '${rules.returns ? 'bonuses for a first visit and for coming back' : 'bonus for a first visit'} '
+                          'and points given by hand stay as they are.',
                     ].join(' '),
                     key: const ValueKey('points-slow-how'),
                     style: quiet,
@@ -627,6 +703,12 @@ class _PointsDialogState extends State<PointsDialog> {
                     'A number is new when it was on no check of an earlier day, typed or seated: a guest who '
                         'was here before you set a bonus gets none. A check of alcoholic drinks alone carries no '
                         'bonus unless you said drinks earn.',
+                  // and who was away, once there is a bonus for coming back
+                  if (rules.returns && back != null && back > 0)
+                    'A guest was away when their number was on no check for those days and on one before: a new '
+                        'number is not back. The bonus goes with the first check they pay that day, each time '
+                        'they stay away that long, and not with a check of alcoholic drinks alone unless you '
+                        'said drinks earn.',
                   if (rules.ever) 'Setting the points a dollar to 0 stops earning; points earned before still count.',
                 ].join(' '),
                 key: const ValueKey('points-since'),
@@ -635,7 +717,7 @@ class _PointsDialogState extends State<PointsDialog> {
               for (final was in rules.earlier)
                 Text(
                   '${local.formatShortDate(was.from)} to ${local.formatShortDate(was.until)}: '
-                  '${[was.earning.earns ? rateWords(was.earning.perDollar) : 'off', ?was.earning.firstVisitWords, ?was.earning.slowWords].join(', ')}',
+                  '${[was.earning.earns ? rateWords(was.earning.perDollar) : 'off', ?was.earning.firstVisitWords, ?was.earning.backWords, ?was.earning.slowWords].join(', ')}',
                   key: ValueKey('points-earlier:${was.from.toIso8601String().substring(0, 10)}'),
                   style: quiet,
                 ),
@@ -908,7 +990,8 @@ class _PointsDialogState extends State<PointsDialog> {
                   _typedFirst == null ||
                   _nothingEarns ||
                   _rewardsBad ||
-                  _slowBad
+                  _slowBad ||
+                  _backBad
               ? null
               : _save,
           child: const Text('Save'),

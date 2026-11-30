@@ -46,6 +46,10 @@ And since 30 November 2026 the bill can **name those slow days** on any day (fro
 "Slow days on every bill"): "Double points on Mondays" under what a check earns, so guests hear of it.
 **No bill names one until you turn it on.** See "Slow days on the bill" below.
 
+And since 30 November 2026 a guest can earn **a bonus for coming back** (from the Toast comparison,
+"Points for coming back"): 50 points, say, with the check they pay after 60 days away. **Nobody gets one
+until you set a number**, and a number that is new gets none. See "Points for coming back" below.
+
 ## Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points**.
@@ -62,6 +66,9 @@ Orders screen › **Location** (manager PIN) › **Points**.
     licence and your town to say; nothing here is legal advice.
 - **Points for a first visit.** From 0 to 10,000, **0 to start: no bonus.** What a number that is new
   earns with its first paid check, beside what the check earns. See "Points for a first visit" below.
+- **Points for coming back.** From 0 to 10,000, **0 to start: no bonus.** What a guest who stayed away
+  earns with the check they pay the day they come back, and under it, once a bonus is typed, **Days
+  away**: from 7 to 365, 60 to start. See "Points for coming back" below.
 - **Slow days.** **None to start: every day earns alike.** The days and hours a check earns double, or
   1.5 or 3 times, the points a dollar. See "Double points on slow days" below.
 - **Points last (days).** From 30 to 365, 365 to start. A check's points count from the day of the check
@@ -229,9 +236,116 @@ and "Points on the bill" is off.
 
 Nothing new is written down for a bonus: like all points, it is read off the checks each time. One thing
 is kept longer than before. The hub used to forget who sat on which check after 400 days. **It now keeps
-the first time each number sat down for good** (the rest still goes after 400 days), because that one
-line is what says a seated guest was here before. It is the number, the name, the table's check and the
-day, and it is read by the hub alone.
+the first time each number sat down for good** (the rest goes after 765 days: see "Points for coming
+back"), because that one line is what says a seated guest was here before. It is the number, the name,
+the table's check and the day, and it is read by the hub alone.
+
+## Points for coming back
+
+A guest who stayed away for the days you set earns a bonus you set with the check they pay the day they
+come back, beside what that check earns. It is a reason to come in again for the guest who stopped
+coming. **Nobody gets one until you set a number.**
+
+### Turning it on
+
+Orders screen › **Location** (manager PIN) › **Points** › **Points for coming back**, under the box for
+a first visit. Type how many points: a whole number up to 10,000. **0, or an empty box, is no bonus.**
+Once a bonus is typed a second box shows under it, **Days away**: how long a guest must have stayed
+away, from 7 to 365 days, **60 to start**. Save.
+
+- Under the box it says what you set in words, and what those points are worth where points can be
+  spent: "A guest who was away 60 days earns 50 points with the check they pay the day they come back:
+  worth $5.00".
+- The Points row under Location then says it too: "50 points for coming back after 60 days".
+- **It counts from today**, like everything about earning (see "Changing the rate"): a check of an
+  earlier day keeps the bonus and the days of its day. So no guest gets one for a day before you set it,
+  and changing 50 to 100, or 60 days to 90, moves nothing anybody earned. A guest who had already
+  stayed away when you set it gets it the day they come back.
+- **It goes with a rate.** While the points a dollar are 0 nobody earns, and no bonus is given. The number
+  and the days are kept, and count again from the day you set a rate.
+
+### Who was away
+
+**A number that was on no check for that many days, and on one before.** The hub counts from the last
+day the number was on a check to the day of the next: the 60th day after is a coming back, the 59th is
+not. A number is on a check the way it is for a first visit: typed on an order that was closed, or
+seated on a check from a reservation or the waitlist.
+
+- **A number that is new did not come back.** Its first check gets the bonus for a first visit, where
+  you set one, and no check ever carries both.
+- **As often as they stay away that long.** A guest who comes in every three months earns it every time.
+  A guest who comes in every week never does.
+- **Any check counts as having been here**: one somebody else paid, one comped to nothing, a check of
+  drinks alone, whatever kind of order. A guest who sat at a friend's table last week was not away.
+- A number typed on an order that was voided whole, or never closed, was on no check that counts.
+- A party the host seated from the book or the waitlist was here from the day it sat down, whatever
+  became of its check.
+- The hub reads back two years for it, not only the year the guest list shows, so a guest whose last
+  check is older than a year still comes back, and no bonus comes or goes by itself as checks age.
+- **Who they are**: the guest list's **Stopped coming** names the guests with three visits or more in the
+  year and none for 60 days (`guest-list.md`). The bonus is wider than that list: it is for any number
+  that was away the days you set, after one visit or after twenty.
+
+### Which check carries it
+
+**The first check the guest pays on the day they come back, once it is closed and came to more than
+nothing.** One that can carry no bonus (see below) is passed over for the next one of that day.
+
+- **Whatever kind of order that check is.** A delivery where deliveries earn nothing still gets the
+  bonus: it is for coming back, not for the check.
+- **Not a check of alcoholic drinks alone**, unless you said drinks earn (the switch **Alcoholic drinks**
+  above). A guest who has a beer at the bar and dinner at a table the same day gets the bonus with the
+  dinner. A guest whose day back was drinks alone gets none: they were here, and their next check is no
+  coming back. (A manager can give them points by hand.) A check with food and drinks on it carries the
+  bonus like any other. Whether a reward may go with alcoholic drinks at all is for your licence and
+  your town to say; nothing here is legal advice.
+- **Once for each time they come back.** A guest with two checks that day gets it with the earlier one
+  that is paid.
+- **Not until the check is closed.** An open check earns nothing yet, and no bonus. A check that is
+  reopened takes its bonus with it while it is open, and has it again when it is closed. A check voided
+  whole takes it for good.
+- **Where several guests sit on one check, the one who pays gets it**, as with all points (see "Who
+  earns"). The others were here that day all the same.
+- An order for a later day is a visit on the day it is for, and a coming back on that day.
+
+### What the bonus is
+
+Points like any others. They count from the day of that check, last as long as your points last, show in
+the guest's count at once and are spent or traded the same way. **A slow day does not multiply them**: 50
+points are 50 on any day. In the guest list, the visit that carried the bonus says so: "50 points for
+coming back".
+
+**No sale moves by it.** A bonus takes nothing off any check and changes no report. What it costs you
+shows later, as the discount of the guest who spends it.
+
+### On the bill
+
+Where **Points on the bill** is on, the bill of the check that would carry the bonus says it under what
+the check earns:
+
+```
+------------------------------------------------
+              Novak has 17 points
+         This check earns 17 more points
+       and 50 more points for coming back
+------------------------------------------------
+```
+
+The copy of the paid check says "Novak has 84 points", "This check earned 17 points" and the same line
+under it. A guest who was not away reads no such line. Where two checks of a guest who came back are
+open at once, either could be the first one paid, so each says it until one is. The bills of a table on
+several checks say it under their one line.
+
+**A bill that asks for a number says nothing of coming back**, and neither does the sample bill: with no
+number on the check, nobody the hub knows was away, and the bill promises a bonus to nobody.
+
+### What the hub keeps for it
+
+Nothing new is written down for a bonus: like all points, it is read off the checks each time. One thing
+is kept longer than before. **Who sat down on which check is now kept 765 days, about two years and a
+month, up from 400**, on the hub alone. A visit of the past year is weighed against the checks before
+it, so those are needed for as long as the guest list reads that visit; without them a bonus could show
+up or go away by itself a year later. Each number's first time is still kept for good.
 
 ## Double points on slow days
 
@@ -290,7 +404,8 @@ on a double day, 26 at 1.5 times and 52 on a triple day.
   nothing here is legal advice.
 - **A catering order earns the plain rate**, whatever day it is for. It is booked ahead, and fills no
   slow evening.
-- **The bonus for a first visit is not multiplied**: 50 points are 50 on any day.
+- **The bonuses for a first visit and for coming back are not multiplied**: 50 points are 50 on any
+  day.
 - **Points given or taken by hand** are what the manager typed.
 - What earns nothing still earns nothing: a kind of order you switched off, a check comped whole.
 - **Spending is not changed.** Points are worth the same on every day, and a dish costs the same points.
@@ -555,6 +670,8 @@ the middle of the paper:
 - A guest with no points yet reads one line: "Linda earns 17 points on this check".
 - **A guest's first check**, where you set a bonus for a first visit, says it on a line under what the
   check earns: "and 50 more points for a first visit" (see "Points for a first visit").
+- **The check of a guest who came back**, where you set a bonus for coming back, says that the same way:
+  "and 50 more points for coming back" (see "Points for coming back").
 - A guest with no points on a check that earns none: nothing at all.
 
 They are words, not a column: the right-hand column of the bill is money and still adds up.
@@ -924,8 +1041,8 @@ enough: the PIN is asked for again each time, and the change is kept under the n
   nothing ("no points until the check is
   closed", "its points ran out", "this kind of order earns no points", "catering earns no points",
   "nothing on it earns points", "no points were given that day"). The visit that carried a bonus says
-  "50 points for a first visit" beside that, and a visit that earned at a slow time's rate says "double
-  points".
+  "50 points for a first visit" or "50 points for coming back" beside that, and a visit that earned at a
+  slow time's rate says "double points".
 - **At the table**: on the check of a table, beside the name of each seated party that left a number:
   "99 pts". A party that left no number has none to show. A guest whose number is typed on the check or
   the tab has theirs beside their name, and the box the number is typed in says them too.
@@ -975,6 +1092,10 @@ sent nowhere.
 - Slow days on the bill likewise: an app on a hub from before it has no such switch. The hub prints the
   bill, so a device that is not rebuilt prints the lines too once the switch is on; it only cannot turn
   the switch on or off, and leaves it alone when it saves the other rules.
+- Points for coming back likewise: an app on a hub from before it has no such boxes. The hub counts the
+  points and prints the bill, so a device that is not rebuilt shows the right count and prints the line
+  once a bonus is set; it only cannot set one, and its guest list does not say which visit carried it.
+  **A device that is not rebuilt leaves the bonus and its days alone when it saves the other rules.**
 
 ## Not built
 
@@ -1005,8 +1126,14 @@ sent nowhere.
 - Wiping everybody's points at once.
 - Points for the checks from before the rate was set, and points that never run out.
 - A first visit: a bonus for the guests you already know (give those by hand); a bonus for giving a
-  number before any check is paid; a least a first check must come to; a bonus again after a long time
-  away; another bonus for some kinds of order; telling the guest by text.
+  number before any check is paid; a least a first check must come to; another bonus for some kinds of
+  order; telling the guest by text.
+- Coming back: telling the guests who stayed away, by text or any other way (the bonus waits for them
+  to come in); a list of just the guests it waits for (the guest list's Stopped coming is the nearest);
+  a bigger bonus the longer they were away; fewer than 7 days or more than a year; a least the check
+  must come to, or a least number of visits before; a bonus for some kinds of order only; a bonus for a
+  day back on which the guest paid nothing that can carry it; the bonus on a bill that asks for a
+  number.
 - Slow days: telling guests of them by text; a slow time
   for one date (a holiday), or between two dates; hours that run past midnight (set two slow times);
   the hour a check was paid at, not opened; a rate for some kinds of order only; more than four slow
@@ -1073,6 +1200,41 @@ A first visit:
   `screens/guests_screen.dart`; one line in `setting_search.dart`; `Hub.pointsBeforeFirstVisit` in
   `test/hub.dart`.
 - Tests: `backend/tests/orders/test_first_visit_points.py`, `apps/pos_app/test/first_visit_points_test.dart`.
+
+Coming back:
+
+- Setting: `back` (whole points, 0 to `BACK_MOST`) and `back_days` (`BACK_DAYS_LEAST` to
+  `BACK_DAYS_MOST`, `BACK_DAYS_USUAL` where nobody said) on each version of `points.rules`; `back` is
+  absent where it is 0 and `back_days` where it is 60. Fields of `Rule`, so they are versioned with what
+  earns: `Rule.returns`, `Points.returns`, and `Points.returned(visit)`, the bonus of the rule of the
+  visit's day for a visit that `_carries` one (paid, closed, more than nothing, and more than
+  `Visit.alcohol` where the rule's `alcohol` is off: the same test as `Points.welcome`).
+- Nothing is stored for a bonus. `back_visits_of(visits, rules, today, seen)` is every visit that carries
+  one, with the bonus: per day, the earliest by `(opened_ms, order_id)` of the visits `Points.returned`
+  gives a bonus, where the latest day in `seen` before it is at least the `back_days` of that day's rule
+  earlier. No day in `seen` before it is a first visit, never a coming back. `tally(..., seen=)` adds
+  each as a lot of its day, after the first visit's.
+- `seen` must hold every day the number was on a check since `back_reach(today)` (`DAYS_MOST +
+  BACK_DAYS_MOST` days back: the oldest visit a count reads, less the longest time away).
+  `seen_on(entries, seated, since)` gives that: with `since`, every closed order and every seated row
+  from that day on beside the two earliest and the first. `since=None` is as before.
+- `pos/check_guests.py` `KEEP_DAYS` is 765 so that `since(...)` still has those rows.
+- `pos/api/guests.py`: `seen_of(digits, entries, mine, held, today)` is one guest's `seen` (None where
+  neither bonus is set), used by `counted` and `closely`; `back_on(payer, check, held)` is the bonus an
+  open check would carry once closed; `bill_points` passes it to `bill_words(back=)`, which says a first
+  visit where it is given both. `ask_words` knows nothing of it. `read_guests` builds `seen` for the
+  list with the same reach. `PUT /settings/points` takes `back` and `back_days` (strict whole numbers;
+  422 `bad_value` with words; a save that says nothing of them keeps them); `GET /settings/points` says
+  them and `back_most`, `back_days_least`, `back_days_most`, which is how an app knows the hub gives
+  one. `GET /reports/guests/{phone}` says `points_back` on each visit.
+- App: `PointsEarning.back`, `backDays` and `backWords`, `PointsRules.returns`, `backMost`,
+  `backDaysLeast` and `backDaysMost`, `PointsChange.back` and `backDays`, `daysAwayWords`
+  (`lib/points.dart`); the boxes `points-back` and `points-back-days` in `screens/points_dialog.dart`;
+  the words of a save in `screens/location_settings_screen.dart`; `GuestVisit.pointsBack` and `backSaid`
+  (`guests_report.dart`) and its line in `screens/guests_screen.dart`; one line in
+  `setting_search.dart`; `Hub.pointsBeforeComingBack` in `test/hub.dart`.
+- Tests: `backend/tests/orders/test_coming_back_points.py`,
+  `apps/pos_app/test/coming_back_points_test.dart`.
 
 Slow days:
 

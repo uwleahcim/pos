@@ -131,6 +131,16 @@
   earlier day (`pos.orders.guests.seen_on`); the bonus is in the guest's `points` wherever they are said,
   the visit it went with says it (`points_first`, a guest read closely), and the bill says it under what
   the check earns (`bill_words`, `ask_words`). A hub from before it sends no `first_visit`.
+- Points for coming back: `PUT /settings/points` also takes `back`, the points a number earns for coming
+  back (a whole number up to `back_most`; 0, as it is until somebody sets it, is none), and `back_days`,
+  how many days on no check that takes (`back_days_least` to `back_days_most`; 60 until somebody says
+  another), and `GET /settings/points` says both. Part of what earns too, so they count from the day they
+  are saved and are kept in the versions. A number comes back when it was on a check before and on none of
+  the days just before this one (`pos.orders.guests.seen_on` with `since`, two years of checks); the bonus
+  is in the guest's `points` wherever they are said, the visit it went with says it (`points_back`, a
+  guest read closely), and the bill says it under what the check earns (`bill_words`). A bill that asks
+  for a number says nothing of it: no number, nobody to have been away. A hub from before it sends no
+  `back`.
 - Slow times (docs/points.md, "Double points on slow days"): `PUT /settings/points` also takes `slow`, the
   whole list of the days and hours that earn so many times the points a dollar, each `{days, times, from,
   until}`; none until somebody sets one, and `GET /settings/points` says them with what a list is held to
@@ -203,6 +213,8 @@ from ..orders.points import (
     Points,
     Seen,
     ask_words,
+    back_reach,
+    back_visits_of,
     bill_words,
     first_visit_of,
     reward_words,
@@ -387,7 +399,8 @@ class PointsIn(BaseModel):
     off), whether they take money off alcoholic drinks and whether spending asks for a manager's PIN; and
     the dishes a guest can trade points for (`rewards`, the whole list: each an `item`, the `variant` meant
     where the dish has several sizes, and what one costs in `points`); and what a number that is new
-    earns beside its first check's points (`first_visit`, 0 is none). One left out stays as it is."""
+    earns beside its first check's points (`first_visit`, 0 is none); and what a number earns for coming
+    back (`back`, 0 is none) after how many days on no check (`back_days`). One left out stays as it is."""
 
     per_dollar: str | float | None = Field(None, description="points a dollar, 0 to 100; 0 is off")
     dine_in: bool | None = None
@@ -417,6 +430,12 @@ class PointsIn(BaseModel):
     )
     slow_on_bill: bool | None = Field(
         None, description="whether a bill that says what its check earns names the slow times"
+    )
+    back: StrictInt | None = Field(
+        None, description="the points coming back earns beside the check's, a whole number; 0 is none"
+    )
+    back_days: StrictInt | None = Field(
+        None, description="how many days on no check make a guest one who comes back, a whole number"
     )
 
 
@@ -489,7 +508,8 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
     def counted(digits: str, now_ms: int, held: Points) -> tuple[list[Any], list[PointChange], Seen | None, date]:
         """What a count of this number's points is read off: its visits of the year the guest list reads,
         the changes a manager made by hand in those days, the first checks the number was ever on (`seen_on`;
-        None where no bonus for a first visit was ever set, so nobody looks), and today."""
+        None where no bonus for a first visit or for coming back was ever set, so nobody looks; with every
+        check of two years where one for coming back was), and today."""
         store = app.state.store
         mine = app.state.check_guests.of_phone(digits)
         seated = app.state.check_guests.on({guest.order_id for guest in mine}) if mine else []
@@ -499,8 +519,30 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         visits = [v for v in everybody(entries, seated, now_ms) if v.phone == digits and first <= v.day]
         # what a manager gave or took by hand counts beside the checks, from the same days
         by_hand = [change for change in app.state.point_changes.of_phone(digits) if first <= change.day]
-        seen = seen_on(entries, mine).get(digits, ()) if held.welcomes else None
+        seen = seen_of(digits, entries, mine, held, today)
         return visits, by_hand, seen, today
+
+    def seen_of(digits: str, entries: list[Any], mine: list[CheckGuest], held: Points, today: date) -> Seen | None:
+        """The checks this number was on, as a count of its points needs them (`seen_on`): its first ones
+        where a bonus for a first visit was ever set, and every one of two years where one for coming back
+        was; None where neither was, so nobody looks. `entries` are the orders that carry the number,
+        however old, and `mine` every time it sat down on a check that the hub still has."""
+        if not (held.welcomes or held.returns):
+            return None
+        return seen_on(entries, mine, back_reach(today) if held.returns else None).get(digits, ())
+
+    def back_on(payer: str, check: Any, held: Points) -> int:
+        """What this check earns the guest who pays it for coming back, once it is closed
+        (`pos.orders.points.back_visits_of`): the bonus of its day, where their number was on a check
+        before and on none of the days away the owner set, and they pay no earlier check of this day. 0
+        where they were not away, or no bonus was set. `check` is the check as a visit (`check_of`)."""
+        if not held.returns:
+            return 0
+        visits, _, seen, today = counted(payer, app.state.store.now_ms(), held)
+        mine = check._replace(phone=payer, paid=True, closed=True)
+        others = [visit for visit in visits if visit.order_id != mine.order_id]
+        found = back_visits_of([*others, mine], held, max(today, mine.day), seen)
+        return next((bonus for visit, bonus in found if visit.order_id == mine.order_id), 0)
 
     def first_visit_on(payer: str, check: Any, held: Points) -> int:
         """What this check earns the guest who pays it for being their first visit, once it is closed
@@ -543,7 +585,9 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
 
         Where the owner set a bonus for a first visit, the bill of a guest whose first check this is says
         it under what the check earns (`first_visit_on`); and a bill that asks for a number says what a
-        number that is new would earn, since it cannot know who holds it.
+        number that is new would earn, since it cannot know who holds it. Where the owner set a bonus for
+        coming back, the bill of a guest who was away as long as that says it there too (`back_on`); a
+        bill that asks for a number does not, since nobody it knows was away.
 
         Where the location's bills name the slow times (`slow_on_bill`, a switch of its own as well), a
         bill that says what its check earns names them too (`pos.orders.points.Points.slow_said`): the
@@ -606,6 +650,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
                 times=times,
                 today=today,
                 slow=slow,
+                back=back_on(payer, visit, held) if visit is not None else 0,
             )
         if dishes and not apart:
             words += reward_words(name=name, has=has, dishes=dishes)
@@ -724,6 +769,15 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         now_ms = store.now_ms()
         entries = store.with_phone()
         held = rules()
+        seen = None
+        if held.returns:
+            # how long each number was away: every check of two years, typed on or sat down on
+            reach = back_reach(window(now_ms)[1])
+            sat = app.state.check_guests
+            seen = seen_on(entries, [*sat.firsts(), *sat.since(localtime.service_day(reach)[0])], reach)
+        elif held.welcomes:
+            # which numbers are new, where a bonus for a first visit was ever set: nobody looks otherwise
+            seen = seen_on(entries, app.state.check_guests.firsts())
         return guests_report(
             everybody(entries, app.state.check_guests.since(began(now_ms)), now_ms),
             entries,
@@ -734,8 +788,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             names=app.state.guest_tags.names(),
             points=held,
             changes=by_hand_since(now_ms),
-            # which numbers are new, where a bonus for a first visit was ever set: nobody looks otherwise
-            seen=seen_on(entries, app.state.check_guests.firsts()) if held.welcomes else None,
+            seen=seen,
         )
 
     def by_hand_since(now_ms: int) -> list[PointChange]:
@@ -885,7 +938,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             name=kept_tags.names().get(digits, "") if digits else "",
             points=held,
             changes=app.state.point_changes.of_phone(digits) if digits else (),
-            seen=seen_on(entries, mine).get(digits, ()) if held.welcomes else None,
+            seen=seen_of(digits, entries, mine, held, window(now_ms)[1]),
         )
         if report is None:
             raise HTTPException(404, {"error": "no_guest", "message": "No visit from this number in the last year."})

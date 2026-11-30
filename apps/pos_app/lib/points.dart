@@ -484,6 +484,8 @@ class PointsEarning {
     this.alcohol = false,
     this.firstVisit = 0,
     this.slow = const [],
+    this.back = 0,
+    this.backDays = 60,
   });
 
   factory PointsEarning.fromJson(Map<String, dynamic> json) => PointsEarning(
@@ -498,6 +500,8 @@ class PointsEarning {
       if (json['slow'] case final List rows)
         for (final row in rows) ?SlowTime.of(row),
     ],
+    back: _i(json['back']),
+    backDays: _i(json['back_days'], 60),
   );
 
   /// How many points a dollar earns, in the hub's own words ("1.5"); "0" is off.
@@ -520,6 +524,18 @@ class PointsEarning {
 
   /// "50 points for a first visit"; null where no bonus is set, or nobody earns so none is given.
   String? get firstVisitWords => earns && firstVisit > 0 ? '${pointsWords(firstVisit)} for a first visit' : null;
+
+  /// The points a guest earns for coming back, beside what the check earns, after [backDays] days on no
+  /// check (docs/points.md, "Points for coming back"). 0, as it is until the owner sets one, is none.
+  final int back;
+
+  /// How many days on no check make a guest one who comes back: 60 until the owner says another.
+  final int backDays;
+
+  /// "50 points for coming back after 60 days"; null where no bonus is set, or nobody earns so none is
+  /// given.
+  String? get backWords =>
+      earns && back > 0 ? '${pointsWords(back)} for coming back after ${daysAwayWords(backDays)}' : null;
 
   /// The slow times: the days and hours a check earns so many times the points a dollar (docs/points.md,
   /// "Double points on slow days"). None, as it is until the owner adds one, and every day earns alike.
@@ -605,6 +621,10 @@ class PointsRules {
     this.slowMost = 4,
     this.slowOnBill = false,
     this.namesSlow = false,
+    this.returns = false,
+    this.backMost = 10000,
+    this.backDaysLeast = 7,
+    this.backDaysMost = 365,
     this.byHand,
   });
 
@@ -647,6 +667,10 @@ class PointsRules {
     slowMost: _i(json['slow_most'], 4),
     slowOnBill: json['slow_on_bill'] == true,
     namesSlow: json['slow_on_bill'] is bool,
+    returns: json['back'] is int,
+    backMost: _i(json['back_most'], 10000),
+    backDaysLeast: _i(json['back_days_least'], 7),
+    backDaysMost: _i(json['back_days_most'], 365),
     byHand: HandRules.of(json['by_hand']),
   );
 
@@ -744,6 +768,15 @@ class PointsRules {
   /// asked to).
   final bool namesSlow;
 
+  /// The hub knows of a bonus for coming back at all (one older than that says nothing, and is not asked
+  /// to save one). The bonus and its days are part of what earns: `earning.back`, `earning.backDays`.
+  final bool returns;
+
+  /// The most points coming back can earn, and the fewest and the most days away it can ask for.
+  final int backMost;
+  final int backDaysLeast;
+  final int backDaysMost;
+
   /// "1 dish for points", "3 dishes for points"; null where none is listed.
   String? get rewardsWords =>
       rewards.isEmpty ? null : '${rewards.length} ${rewards.length == 1 ? 'dish' : 'dishes'} for points';
@@ -774,6 +807,7 @@ class PointsRules {
       'The guest who pays earns ${rateWords(earning.perDollar)}',
       if (except.isNotEmpty) except,
       ?earning.firstVisitWords,
+      ?earning.backWords,
       ?earning.slowWords,
       'points last ${lastWords(days)}',
       ?spending,
@@ -799,7 +833,9 @@ class PointsRules {
 /// leaves it as it is). For one that knows of a bonus for a first visit, how many points it is
 /// ([firstVisit], 0 for none; null leaves it as it is). For one that knows of slow times, the whole list of
 /// them ([slow], empty for none; null leaves it as it is). For one that can name them on the bill, whether
-/// it does ([slowOnBill]; null leaves it as it is).
+/// it does ([slowOnBill]; null leaves it as it is). For one that knows of a bonus for coming back, how
+/// many points it is ([back], 0 for none) and after how many days away ([backDays]); null leaves each as
+/// it is.
 class PointsChange {
   const PointsChange({
     required this.perDollar,
@@ -819,6 +855,8 @@ class PointsChange {
     this.firstVisit,
     this.slow,
     this.slowOnBill,
+    this.back,
+    this.backDays,
   });
 
   final String perDollar;
@@ -838,6 +876,8 @@ class PointsChange {
   final int? firstVisit;
   final List<SlowTime>? slow;
   final bool? slowOnBill;
+  final int? back;
+  final int? backDays;
 
   Map<String, dynamic> toJson() => {
     'per_dollar': perDollar,
@@ -855,8 +895,13 @@ class PointsChange {
     'first_visit': ?firstVisit,
     if (slow != null) 'slow': [for (final one in slow!) one.toJson()],
     'slow_on_bill': ?slowOnBill,
+    'back': ?back,
+    'back_days': ?backDays,
   };
 }
+
+/// "60 days", "1 day": how long a guest was away, as a line says it.
+String daysAwayWords(int days) => '$days ${days == 1 ? 'day' : 'days'}';
 
 /// What stands under the switch that names the slow days on the bill (Location › Points › On the bill):
 /// what a bill will say, by the slow times as they stand in the dialog ([slow]) and whether any bill says

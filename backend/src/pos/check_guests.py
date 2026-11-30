@@ -19,7 +19,9 @@ stays while the party sits on that check, and goes when the party is put back, i
 or its check is merged into another (the check that is kept has its own word, or waits for one).
 
 The book keeps a reservation's name and number for thirty days and the waitlist a party's for a night; the
-guest list reads a year. So what is noted here is kept longer than either, `KEEP_DAYS`, and no longer, but
+guest list reads a year, and weighs each visit of that year against the year before it, to say how long a
+guest was away (a bonus for coming back, `pos.orders.points`). So what is noted here is kept longer than
+either, `KEEP_DAYS`, and no longer, but
 for one line a number: the first time it sat down (`firsts`). That one is kept for good, as the orders that
 carry a number are, because it is what says a number is not new: a bonus for a first visit
 (`pos.orders.points`) goes to a number once, and a hub that forgot who sat down would give it again. What
@@ -38,9 +40,11 @@ from typing import Any
 
 from .guest_tags import NAME_MAX, clean_name
 
-KEEP_DAYS = 400
-"""How long a guest of a check is kept: the year the guest list reads, and a month to spare. The first time
-a number sat down is kept past that (`firsts`)."""
+KEEP_DAYS = 765
+"""How long a guest of a check is kept: the year the guest list reads, the year before it that a visit of
+that year is weighed against (how long the guest was away: `pos.orders.points.back_reach`), and a month to
+spare. It was 400 days until a bonus for coming back needed the second year. The first time a number sat
+down is kept past that (`firsts`)."""
 SOURCES = ("reservation", "waitlist", "check")
 
 _DAY_MS = 24 * 60 * 60 * 1000

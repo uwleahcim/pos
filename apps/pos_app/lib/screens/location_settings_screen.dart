@@ -1124,12 +1124,15 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     String slowly(PointsRules rules) => rules.earning.slow.map((one) => one.said).join(';');
     final sameRate = saved.earning.perDollar == was.earning.perDollar && saved.on;
     final sameBonus = saved.earning.firstVisit == was.earning.firstVisit;
-    final slowed = slowly(saved) != slowly(was) && sameRate && sameBonus;
+    final sameBack = saved.earning.back == was.earning.back && saved.earning.backDays == was.earning.backDays;
+    final slowed = slowly(saved) != slowly(was) && sameRate && sameBonus && sameBack;
     // the bonus for a first visit, where it is the one thing about earning that changed
-    final welcome = !sameBonus && sameRate && slowly(saved) == slowly(was);
+    final welcome = !sameBonus && sameRate && slowly(saved) == slowly(was) && sameBack;
+    // and the bonus for coming back, or its days, likewise
+    final returned = !sameBack && sameRate && sameBonus && slowly(saved) == slowly(was);
     // whether the bills name the slow days, where it is the one thing that changed
     final told = saved.slowOnBill != was.slowOnBill;
-    final toldAlone = told && !bill && !ask && !named && !dishes && !slowed && !welcome;
+    final toldAlone = told && !bill && !ask && !named && !dishes && !slowed && !welcome && !returned;
     final words = toldAlone && saved.earning.perDollar == was.earning.perDollar
         ? (!saved.slowOnBill
               ? 'Points saved: bills name no slow day'
@@ -1145,6 +1148,11 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
               ? 'Points saved: a new number earns ${pointsWords(saved.earning.firstVisit)} with its first paid check, '
                     'from today'
               : 'Points saved: no bonus for a first visit')
+        : returned && !bill && !ask && !named && !dishes
+        ? (saved.earning.back > 0
+              ? 'Points saved: a guest who was away ${daysAwayWords(saved.earning.backDays)} earns '
+                    '${pointsWords(saved.earning.back)} the day they come back, from today'
+              : 'Points saved: no bonus for coming back')
         : named && !bill && !ask
         ? (!saved.rewardsOnBill
               ? 'Points saved: bills name no dish to be had for points'

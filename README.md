@@ -162,7 +162,9 @@ merges after any disconnect.
 - Points (the guest who pays a check earns points on it, so many a dollar of what it came to before tax,
   less comps and discounts, once the check is closed; the rate, what earns and how long points last are
   the owner's settings under Location, and nobody earns until a rate is set; a number that is new earns
-  a bonus the owner sets with its first paid check, once, and none until a number is set; a check opened
+  a bonus the owner sets with its first paid check, once, and none until a number is set; a guest who
+  stayed away for the days the owner sets, 60 to start, earns a bonus the owner sets with the check they
+  pay the day they come back, and none until a number is set; a check opened
   on the days and in the hours the owner picks earns double, or 1.5 or 3 times, on all but alcoholic
   drinks, and every day earns alike until a slow time is added; where the owner turns that on, a bill
   that says what its check earns also names those slow days, "Double points on Mondays"; shown in the
