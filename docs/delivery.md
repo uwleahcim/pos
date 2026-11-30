@@ -98,16 +98,7 @@ fields, and the list of addresses fills all of them):
   street's box as it was written, so nothing of it is lost. The address stays exactly as it was written
   until somebody changes a box: opening an order and saving it never rewrites where it goes.
 - **An order from the website** comes with its address on one line from GloriaFood, and reads into the
-  boxes the same way when its dialog is opened. GloriaFood writes the ZIP before the town and names no
-  state: "12 Elm St, 01890, Winchester". Five digits alone between two commas are the ZIP there, and what
-  follows them the town. (Until 2026-11-30 they were read as a unit's number. The owner, that day: "State
-  is left blank along with zipcode while address 2 (apartment/unit) field is filled with the zipcode.")
-  Where the end of the line names a ZIP of its own, five digits further up are a unit as before.
-- **A line that names no state has the state its ZIP is in.** The Postal Service gives each state its own
-  first three digits, so 01890 is Massachusetts and 03060 New Hampshire. A state the line names is the
-  state, whatever its ZIP; a ZIP that is in no state (the forces' mail, Puerto Rico) names none. As with
-  every line that was read, the order keeps its address as it came until somebody changes a box, and then
-  the line is written with the state in it.
+  boxes the same way when its dialog is opened.
 - **The state alone is no address.** A form with nothing but the restaurant's state in its box still asks
   for the address.
 - **The restaurant's own address** (Location › Delivery fee) is still one box.
