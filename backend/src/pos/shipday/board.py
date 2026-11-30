@@ -245,6 +245,8 @@ class ShipdayBoard:
         self._done: dict[int, dict[str, Any]] = {}
         self._done_day: date | None = None
         self._leaving: dict[int, tuple[dict[str, Any], int]] = {}  # left the list: last heard, and tries
+        self._leaving_hold_ms = 0  # they are not asked about before this: Shipday said too often
+        self._ready_hold_ms = 0  # nor is a delivery said ready by the hub itself before this
         self._drivers: list[dict[str, Any]] = []
         self._drivers_ms: int | None = None
         self._asked_ms: int | None = None
@@ -307,9 +309,24 @@ class ShipdayBoard:
         with self._asking:
             return self._round(forced=forced)
 
-    def _round(self, *, forced: bool, drivers: bool = True) -> dict[str, Any]:
+    def _round(self, *, forced: bool, drivers: bool = True, about: int | None = None) -> dict[str, Any]:
         """A round, for whoever holds `_asking`. `drivers`: whether the drivers are asked for too. They are,
-        but for the reads around a change a person makes, which are about the one delivery."""
+        but for the reads around a change a person makes, which are about the one delivery.
+
+        A round a person asked for (`forced`) reads the list, and the drivers where they are asked for, and
+        nothing beside them: the person is waiting, and Shipday may have asked for a rest. What became of
+        the orders that left and how far away each delivery is are the hub's own round's to ask, which
+        then comes at once where an order left (`_wake`). The one thing more such a round asks is what
+        became of the delivery the person's change is `about`, where it has left the list (marked
+        delivered just now, or gone before the person tapped: it is among the finished ones when the
+        person's screen is answered).
+
+        The list Shipday gave is kept when it then gives no answer for the drivers: the deliveries are as
+        it just said, the drivers as they were last read, and the trouble is said. Such a round asks
+        nothing more and counts as not answered.
+
+        What a screen reads changes in one step, at the end: one that reads in the middle of a round is
+        told the picture from before it, whole."""
         source = self.source
         if source is None:
             return {"asked": False, "answered": False, "reason": NO_KEY, "said": "no key for Shipday"}
@@ -319,27 +336,45 @@ class ShipdayBoard:
         self._asked_ms = now
         try:
             raw_orders = source.active_orders()
-            raw_drivers = source.carriers() if drivers else None
         except ShipdayFailed as err:
-            self._failed(now, err)
+            with self._lock:
+                self._failed(now, err)
             self._told()
             return {"asked": True, "answered": False, "reason": err.reason, "said": err.said}
-        if self._failure is not None:
-            log.warning("shipday: it answers again")
-        self._failure, self._held_ms, self._hold_until_ms = None, 0, 0
-        self._answered_ms = now
+        missed: ShipdayFailed | None = None
+        raw_drivers: list[dict[str, Any]] | None = None
+        if drivers:
+            try:
+                raw_drivers = source.carriers()
+            except ShipdayFailed as err:
+                missed = err
         orders = {order["id"]: order for raw in raw_orders if (order := order_of(raw)) is not None}
-        self._left(source, orders, now)
-        self._etas(source, orders, now)
+        asks = not forced and missed is None
+        finished, too_often = self._left(source, orders, now, asks=asks, about=about if missed is None else None)
+        self._etas(source, orders, now, asks=asks and not too_often)
         with self._lock:
+            if missed is not None:
+                self._failed(now, missed)
+            else:
+                if self._failure is not None:
+                    log.warning("shipday: it answers again")
+                self._failure, self._held_ms, self._hold_until_ms = None, 0, 0
+            self._answered_ms = now
             self._orders = orders
+            self._done.update(finished)
+            for ident in list(self._done)[: max(0, len(self._done) - DONE_MOST)]:
+                del self._done[ident]
             self._ready_missed = {ident: tried for ident, tried in self._ready_missed.items() if ident in orders}
             self._ready_itself &= orders.keys()
             if raw_drivers is not None:
                 self._drivers = [driver for raw in raw_drivers if (driver := driver_of(raw)) is not None]
                 self._drivers_ms = now
         self._told()
+        if missed is not None:
+            return {"asked": True, "answered": False, "reason": missed.reason, "said": missed.said}
         self._heard()
+        if forced and self._leaving:
+            self._wake.set()  # the hub's own round asks what became of them, now and not after its pause
         return {"asked": True, "answered": True, "reason": None, "said": ""}
 
     def _heard(self) -> None:
@@ -486,6 +521,8 @@ class ShipdayBoard:
         if source is None:
             return None
         now = self._now()
+        if now < self._ready_hold_ms:
+            return None  # Shipday said it is asked too often: nothing is said by the hub itself for a while
         with self._lock:
             order = self._orders.get(order_id)
             if order is None or order["state"] not in WAITING or order_id in self._ready:
@@ -499,6 +536,13 @@ class ShipdayBoard:
         try:
             source.ready(order_id)
         except ShipdayFailed as err:
+            if err.reason == LIMIT:
+                # Asked too often: that says nothing of this delivery, so no try of it is counted (it used
+                # to be given up after three such answers), and no other is said ready until Shipday had
+                # a rest (the hub went on to the next one at once).
+                self._ready_hold_ms = now + READY_AGAIN_MS
+                log.warning("shipday: asked too often: no delivery is said ready by the hub itself for a minute")
+                return None
             # an answer that says no is the answer; one that did not come is asked for again, a few times
             tries = READY_TRIES if err.reason in (REJECTED, NOT_FOUND) else tries + 1
             with self._lock:
@@ -628,7 +672,7 @@ class ShipdayBoard:
                 return {**answer, "reason": NO_KEY, "said": "no key for Shipday"}
             # as it stands now, not as it stood when the hub last asked: a change is never sent on old news.
             # The drivers are asked for only by a hub that has not read them yet (one just started)
-            before = self._round(forced=True, drivers=self._drivers_ms is None)
+            before = self._round(forced=True, drivers=self._drivers_ms is None, about=order_id)
             if not before["answered"]:
                 return {**answer, "reason": before["reason"], "said": before["said"]}
             with self._lock:
@@ -641,7 +685,7 @@ class ShipdayBoard:
                 send(source)
             except ShipdayFailed as err:
                 failed = err
-            after = self._round(forced=True, drivers=False)
+            after = self._round(forced=True, drivers=False, about=order_id)
             with self._lock:
                 # as it is listed now: among the active ones, or among the ones that ended today
                 order = self._orders.get(order_id) or self._done.get(order_id)
@@ -658,6 +702,8 @@ class ShipdayBoard:
             return answer
 
     def _failed(self, now: int, err: ShipdayFailed) -> None:
+        """Shipday gave no answer, or not the one asked for: said to the screens with since when, and where
+        it says it is asked too often it is given a rest. For whoever holds `_lock`."""
         since = self._failure["since_ms"] if self._failure is not None else now
         if self._failure is None or self._failure["reason"] != err.reason:
             log.warning("shipday: %s", err.said)
@@ -666,9 +712,25 @@ class ShipdayBoard:
             self._held_ms = min(HOLD_MOST_MS, max(HOLD_FIRST_MS, self._held_ms * 2))
             self._hold_until_ms = now + self._held_ms
 
-    def _left(self, source: Shipday, orders: dict[int, dict[str, Any]], now: int) -> None:
+    def _left(
+        self,
+        source: Shipday,
+        orders: dict[int, dict[str, Any]],
+        now: int,
+        *,
+        asks: bool = True,
+        about: int | None = None,
+    ) -> tuple[dict[int, dict[str, Any]], bool]:
         """What became of the orders that are no longer active. Each is asked for by its number; what
-        Shipday says of it is kept for the day, and one it says nothing of is kept as gone."""
+        Shipday says of it is kept for the day, and one it says nothing of is kept as gone. Gives the ones
+        whose end is known now, for the round to put into the picture, and whether Shipday said it is
+        asked too often.
+
+        Which orders left is noted in every round; Shipday is asked about them only where `asks` says so
+        (while a person waits, about the one the person's change was `about` and no other). Told that it
+        is asked too often, the hub asks about no other order in that round and about none for a minute,
+        and counts no try: that answer says nothing of the order, and three of them used to have it kept
+        as gone."""
         day = localtime.service_day_of(now)
         with self._lock:
             before = dict(self._orders)
@@ -679,12 +741,15 @@ class ShipdayBoard:
         for ident, order in before.items():
             if ident not in orders and ident not in self._done:
                 self._leaving.setdefault(ident, (order, 0))
+        for ident in [ident for ident in self._leaving if ident in orders]:
+            del self._leaving[ident]  # it is active again: nothing left
         finished: dict[int, dict[str, Any]] = {}
-        for ident in list(self._leaving)[:LEAVING_MOST]:
+        if asks and now >= self._leaving_hold_ms:
+            wanted = list(self._leaving)[:LEAVING_MOST]
+        else:  # the one a person just changed is asked about whatever else waits
+            wanted = [about] if about is not None and about in self._leaving else []
+        for ident in wanted:
             last, tries = self._leaving[ident]
-            if ident in orders:  # it is active again: nothing left
-                del self._leaving[ident]
-                continue
             became: dict[str, Any] | None = None
             try:
                 raw = source.order(last["number"]) if last["number"] else None
@@ -694,7 +759,11 @@ class ShipdayBoard:
                     became = read
                 elif raw is None or read is None or read["id"] != ident or tries + 1 >= LEAVING_TRIES:
                     became = {**last, "state": GONE}
-            except ShipdayFailed:
+            except ShipdayFailed as err:
+                if err.reason == LIMIT:
+                    self._leaving_hold_ms = now + HOLD_FIRST_MS
+                    log.warning("shipday: asked too often: what became of the orders that left is asked in a minute")
+                    return finished, True
                 if tries + 1 >= LEAVING_TRIES:
                     became = {**last, "state": GONE}
             if became is None:
@@ -702,16 +771,13 @@ class ShipdayBoard:
                 continue
             del self._leaving[ident]
             finished[ident] = {**became, "ended_ms": became.get("delivered_ms") or now}
-        if finished:
-            with self._lock:
-                self._done.update(finished)
-                for ident in list(self._done)[: max(0, len(self._done) - DONE_MOST)]:
-                    del self._done[ident]
+        return finished, False
 
-    def _etas(self, source: Shipday, orders: dict[int, dict[str, Any]], now: int) -> None:
+    def _etas(self, source: Shipday, orders: dict[int, dict[str, Any]], now: int, *, asks: bool = True) -> None:
         """How far away the deliveries with a driver are, as far as Shipday says: a few of them asked this
         round, the rest keeping what they were last told. The moment is written onto the order (`eta_ms`),
-        over the one the order itself carried."""
+        over the one the order itself carried. Without `asks` nobody is asked, and every delivery keeps
+        what it was last told (a person waits for this round, or Shipday said it is asked too often)."""
         self._eta = {ident: told for ident, told in self._eta.items() if ident in orders}
         due: list[tuple[int, int, str]] = []
         for ident, order in orders.items():
@@ -721,7 +787,7 @@ class ShipdayBoard:
             tracked = tracking_id_of(order["tracking"]) if order["tracking"] else None
             if order["driver"] is not None and order["state"] in ETA_STATES and tracked and now >= again:
                 due.append((again, ident, tracked))
-        if now < self._eta_hold_ms:
+        if not asks or now < self._eta_hold_ms:
             return
         for _, ident, tracked in sorted(due)[:ETA_MOST]:
             try:
