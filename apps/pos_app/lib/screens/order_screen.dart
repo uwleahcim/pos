@@ -170,7 +170,8 @@ class _OrderScreenState extends State<OrderScreen> {
   List<String> _customerTags = const []; // and the tags a manager put on them in the guest list
   String? _noteFor; // the number's digits it was read for
   int? _customerPoints; // and the points they have, where the owner set a rate (docs/points.md)
-  String _pointsSpent = ''; // the points spent on the check as last read: a change reads the count again
+  int _customerBackDue = 0; // and the bonus for coming back a check of today would earn them; 0 for none
+  String _pointsSpent = ''; // the check's state and the points spent on it as last read: a change reads the count again
   String _customerName = ''; // and the name the hub knows them by: who a bar tab's number is of
   OrderCalls _calls = OrderCalls.none; // the recorded calls with this order's number (docs/call-recordings.md)
   String? _callsFor; // the number's digits they were read for
@@ -398,8 +399,10 @@ class _OrderScreenState extends State<OrderScreen> {
         _changes.tell();
         _sayAllergic(order, quiet: first);
         _sayIfBig(); // another screen may have added the dishes that make it one
-        // points spent on the check, or taken off it again: the guest has another count now
+        // points spent on the check, or taken off it again: the guest has another count now. So have they
+        // once the check is closed, or opened again: what it earned, and the bonus that was due them
         final spent = [
+          order.status,
           for (final d in check.discounts)
             if (d.spendsPoints) '${d.discountId}:${d.points}',
         ].join(',');
@@ -432,10 +435,12 @@ class _OrderScreenState extends State<OrderScreen> {
     final note = customer?.note ?? '';
     final tags = customer?.tags ?? const <String>[];
     final points = customer?.points;
+    final backDue = customer?.backDue ?? 0;
     final name = customer?.name.trim() ?? '';
     if (note == _customerNote &&
         listEquals(tags, _customerTags) &&
         points == _customerPoints &&
+        backDue == _customerBackDue &&
         name == _customerName) {
       return;
     }
@@ -443,6 +448,7 @@ class _OrderScreenState extends State<OrderScreen> {
       _customerNote = note;
       _customerTags = tags;
       _customerPoints = points;
+      _customerBackDue = backDue;
       _customerName = name;
     });
   }
@@ -2524,6 +2530,7 @@ class _OrderScreenState extends State<OrderScreen> {
                 // the guest whose number is typed on a table's check or a tab: their name, and their points
                 guest: _hasGuestNumber(order) ? (order.isTab ? _customerName : order.customerName.trim()) : null,
                 guestPoints: _customerPoints,
+                guestBackDue: _customerBackDue,
                 onGuest: open ? () => _guestNumber(order) : null,
                 // two or more guests of the check left a number: a tap on a name says which of them pays
                 onPays: _asksPayer ? _sayPayer : null,
@@ -4006,6 +4013,7 @@ class _CustomerStrip extends StatefulWidget {
     this.asksWho = false,
     this.guest,
     this.guestPoints,
+    this.guestBackDue = 0,
     this.onGuest,
   });
 
@@ -4020,6 +4028,10 @@ class _CustomerStrip extends StatefulWidget {
 
   /// The points that guest has (docs/points.md); null where no rate was ever set.
   final int? guestPoints;
+
+  /// The bonus for coming back that a check of today would earn that guest (docs/points.md, "The bonus on
+  /// the order"); 0 where none is due.
+  final int guestBackDue;
 
   /// Opens the number to change it or take it off; null on a check that is closed.
   final VoidCallback? onGuest;
@@ -4146,6 +4158,8 @@ class _CustomerStripState extends State<_CustomerStrip> {
                 ),
               // what the guest has earned (docs/points.md): a count, where the owner set a rate
               if (party.points case final points?) _points(theme, ValueKey('seated-points:$at'), points),
+              // and the bonus that is due them for coming back, for whoever serves the table to say
+              if (party.backDue > 0) _backDue(theme, ValueKey('seated-back-due:$at'), party.backDue),
               for (final tag in party.tags) GuestTagMark(tag, key: ValueKey('seated-tag:$at:$tag')),
               if (party.note.isNotEmpty)
                 Text(
@@ -4160,28 +4174,45 @@ class _CustomerStripState extends State<_CustomerStrip> {
   }
 
   /// The guest whose number is typed on the check: the name typed with it ("Guest" for none), their points,
-  /// and a small pencil where a tap changes the number. The room above and under it is for a finger.
+  /// the bonus that is due them for coming back, and a small pencil where a tap changes the number (the
+  /// box it opens says the bonus in full). The room above and under it is for a finger.
   Widget _guest(ThemeData theme, String guest) {
     final scheme = theme.colorScheme;
+    final due = widget.guestBackDue;
+    final pencil = widget.onGuest == null ? null : Icon(Icons.edit_outlined, size: 13, color: scheme.onSurfaceVariant);
+    final who = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        Flexible(
+          child: Text(
+            guest.isEmpty ? 'Guest' : guest,
+            key: const ValueKey('check-guest-name'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurface, fontWeight: FontWeight.w700),
+          ),
+        ),
+        if (widget.guestPoints case final points?) _points(theme, const ValueKey('check-guest-points'), points),
+        // the pencil ends the words: after the bonus, where one is due
+        if (due <= 0) ?pencil,
+      ],
+    );
     final words = Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 6,
-        children: [
-          Flexible(
-            child: Text(
-              guest.isEmpty ? 'Guest' : guest,
-              key: const ValueKey('check-guest-name'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurface, fontWeight: FontWeight.w700),
+      child: due <= 0
+          ? who
+          // the bonus for whoever serves them to say: after the name and the points, and on a line of its
+          // own where the strip is too narrow for both
+          : Wrap(
+              spacing: 6,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                who,
+                _backDue(theme, const ValueKey('check-guest-back-due'), due, then: pencil),
+              ],
             ),
-          ),
-          if (widget.guestPoints case final points?) _points(theme, const ValueKey('check-guest-points'), points),
-          if (widget.onGuest != null) Icon(Icons.edit_outlined, size: 13, color: scheme.onSurfaceVariant),
-        ],
-      ),
     );
     return widget.onGuest == null
         ? KeyedSubtree(key: const ValueKey('check-guest'), child: words)
@@ -4199,6 +4230,27 @@ class _CustomerStripState extends State<_CustomerStrip> {
       Icon(Icons.stars_outlined, size: 13, color: theme.colorScheme.onSurfaceVariant),
       const SizedBox(width: 2),
       Text(pointsShort(points), style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+    ],
+  );
+
+  /// The bonus that is due a guest for coming back, beside their points: "+50 pts for coming back". It
+  /// goes with the next check they pay, so whoever serves them can say it. [then] stands after the words
+  /// and stays on their line.
+  Widget _backDue(ThemeData theme, Key key, int points, {Widget? then}) => Row(
+    key: key,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(Icons.redeem_outlined, size: 13, color: theme.colorScheme.onSurface),
+      const SizedBox(width: 2),
+      Flexible(
+        child: Text(
+          '+${pointsShort(points)} for coming back',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurface, fontWeight: FontWeight.w600),
+        ),
+      ),
+      if (then != null) ...[const SizedBox(width: 6), then],
     ],
   );
 

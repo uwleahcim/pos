@@ -5,6 +5,7 @@
 library;
 
 import 'menu.dart';
+import 'points.dart';
 
 /// How long the note about a customer may be; the hub cuts a longer one.
 const customerNoteMax = 120;
@@ -83,6 +84,8 @@ class CustomerCard {
     this.addressNote = '',
     this.email = '',
     this.points,
+    this.backDue = 0,
+    this.backAway,
   });
 
   factory CustomerCard.fromJson(Map<String, dynamic> json) => CustomerCard(
@@ -103,6 +106,8 @@ class CustomerCard {
     addressNote: json['address_note'] as String? ?? '',
     email: json['email'] as String? ?? '',
     points: json['points'] is num ? (json['points'] as num).toInt() : null,
+    backDue: json['back_due'] is num ? (json['back_due'] as num).toInt() : 0,
+    backAway: json['back_away'] is num ? (json['back_away'] as num).toInt() : null,
   );
 
   /// The number's digits, as the hub keeps them.
@@ -140,6 +145,23 @@ class CustomerCard {
   /// The points they have now (docs/points.md): earned on the checks they paid. Null where no rate was
   /// ever set, and from a hub older than points: nothing is said then.
   final int? points;
+
+  /// The bonus for coming back that a check of today would earn them (docs/points.md, "The bonus on the
+  /// order"): they were on no check for the days the owner set. 0 where none is due, and from a hub older
+  /// than this.
+  final int backDue;
+
+  /// How many days they were on no check before today, where a bonus is due; null where none is.
+  final int? backAway;
+
+  /// What whoever takes their order can tell them: "Away 88 days: 50 points for coming back, on the next
+  /// check they pay". Null where no bonus is due.
+  String? get backSaid {
+    if (backDue <= 0) return null;
+    final bonus = '${pointsWords(backDue)} for coming back, on the next check they pay';
+    final away = backAway;
+    return away == null || away <= 0 ? bonus : 'Away ${daysAwayWords(away)}: $bonus';
+  }
 
   /// One line on how well the restaurant knows them: `12 orders since Mar 2025, the last on 3 Nov`.
   String summary(DateTime now) {

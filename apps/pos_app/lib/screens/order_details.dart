@@ -1220,6 +1220,13 @@ class OrderDetailsState extends State<OrderDetails> {
             key: const ValueKey('customer-points'),
             style: faint,
           ),
+        // and the bonus that is due them for coming back, for whoever takes the call to say
+        if (customer.backSaid case final back?)
+          Text(
+            back,
+            key: const ValueKey('customer-back-due'),
+            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurface, fontWeight: FontWeight.w600),
+          ),
         // read here, written in the guest list: who they are to the house, before the first word is said
         if (customer.tags.isNotEmpty)
           Padding(

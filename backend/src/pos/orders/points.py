@@ -73,6 +73,8 @@ a first visit does and under the same conditions, by the rules of that day; and 
 away that long. Never beside the bonus for a first visit: a number that is new was not away. Nothing is
 kept for it either (`back_visits_of`). What waits today for a number that is away is read the same way
 (`back_waiting`): the guest list says it beside the guest, and nothing is sent to anybody.
+And what a check of today would earn a guest who is back (`back_due`): the order that carries their number
+says it to whoever takes it.
 
 A slow time (`Slow`, the `slow` of the rules, none until somebody sets one): on the days of the week and in
 the hours the owner picks, a check earns so many times the points a dollar (`Rule.times`, `Points.times`),
@@ -1451,6 +1453,28 @@ def back_waiting(rules: Points, today: date, seen: Seen | None) -> tuple[int, in
     return rule.back, (today - last).days
 
 
+def back_due(visits: Iterable[Any], rules: Points, today: date, seen: Seen | None) -> tuple[int, int] | None:
+    """The bonus for coming back that a check of today would earn this guest, and how many days they were
+    away before today; None where it would earn none. `visits` are the guest's own and `seen` the checks
+    their number was on, as `back_visits_of` takes them; None, for whoever was not told them, finds none.
+
+    It is what whoever takes the guest's order can tell them (`back_waiting` is what whoever rings them up
+    can): the rules in force today give a bonus, the number was on a check of an earlier day and on none
+    for as many days before today as those rules ask for, and no check of today earned it already. So a
+    guest who sat down today, or had a beer at the bar that could carry no bonus, still has one due: it
+    goes with the first check of the day they pay that can carry it (`Points.returned`). Nothing is kept
+    for it and nothing is promised by it."""
+    rule = rules.on(today)
+    if seen is None or rule is None or not rule.returns:
+        return None
+    before = max((day for day, _ in seen if day < today), default=None)
+    if before is None or (today - before).days < rule.back_days:
+        return None
+    if any(visit.day == today for visit, _ in back_visits_of(visits, rules, today, seen)):
+        return None
+    return rule.back, (today - before).days
+
+
 def tally(
     visits: Iterable[Any], rules: Points, today: date, changes: Iterable[Any] = (), seen: Seen | None = None
 ) -> Tally:
@@ -1758,6 +1782,7 @@ __all__ = [
     "Spend",
     "Tally",
     "ask_words",
+    "back_due",
     "back_reach",
     "back_visits_of",
     "back_waiting",
