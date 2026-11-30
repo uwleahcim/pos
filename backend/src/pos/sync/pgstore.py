@@ -247,16 +247,18 @@ class PgOpStore:
         active_since: int | None = None,
         phone: str | None = None,
         promised: tuple[int, int] | None = None,
+        opened_until: int | None = None,
     ) -> list[OrderEntry]:
-        """The orders that stand at `status`, were opened at or after `opened_since`, last changed at or
-        after `active_since` (wall-clock ms), carry the number `phone` (digits, see `phone_digits`) and are
-        promised for a time from `promised[0]` up to, not at, `promised[1]`, whichever of the five are
-        given, by order id."""
+        """The orders that stand at `status`, were opened at or after `opened_since` and before
+        `opened_until`, last changed at or after `active_since` (wall-clock ms), carry the number `phone`
+        (digits, see `phone_digits`) and are promised for a time from `promised[0]` up to, not at,
+        `promised[1]`, whichever of the six are given, by order id."""
         where: list[str] = []
         params: list[Any] = []
         for clause, value in (
             ("status = %s", status),
             ("first_ms >= %s", opened_since),
+            ("first_ms < %s", opened_until),
             ("last_ms >= %s", active_since),
             ("phone = %s", phone),
             ("promised_ms >= %s", None if promised is None else promised[0]),
@@ -277,8 +279,11 @@ class PgOpStore:
                     active_since=active_since,
                     phone=phone,
                     promised=promised,
+                    opened_until=opened_until,
                 )
-            return [e for e in self._scan() if e.picked(status, opened_since, active_since, phone, promised)]
+            return [
+                e for e in self._scan() if e.picked(status, opened_since, active_since, phone, promised, opened_until)
+            ]
 
     def with_phone(self) -> list[OrderEntry]:
         """Every order that carries a customer's number, however old, by order id: what a list of the
@@ -361,9 +366,12 @@ class PgOpStore:
         if self.role != "primary":
             return False
         with self._pool.connection() as conn:
-            conn.execute(SCHEMA)
             with conn.transaction():
+                # the lock first, the tables after: two programs that start on one database at the same
+                # moment (the hub and a `hubctl` command) would both make them, and PostgreSQL lets one of
+                # two `CREATE TABLE IF NOT EXISTS` at once fail
                 conn.execute("SELECT pg_advisory_xact_lock(%s)", (_APPEND_LOCK,))
+                conn.execute(SCHEMA)
                 had = conn.execute(_HAS_ADDED, (list(_ADDED),)).fetchone()
                 complete = had is not None and had[0] == len(_ADDED)
                 conn.execute(_ADD)

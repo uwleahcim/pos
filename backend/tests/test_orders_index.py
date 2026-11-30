@@ -317,3 +317,144 @@ def test_an_index_made_before_promised_times_were_kept_is_worked_out_again_once(
         assert again.index() == want
     finally:
         again.close()
+
+
+# --- audit of 2026-11-29, 4.2: a past day's orders, a batch that is refused, many writers at once -----------
+
+
+def test_the_index_reads_the_orders_opened_before_a_moment(store):
+    day(store, 5)  # opened at T0, a second later, and so on
+    assert [e.order_id for e in store.index(opened_until=T0 + 2_000)] == ["o0", "o1"]  # up to it, not at it
+    assert [e.order_id for e in store.index(opened_since=T0 + 1_000, opened_until=T0 + 3_000)] == ["o1", "o2"]
+    assert store.index(opened_until=T0) == []
+    store.append([make_op("create", "open", at=1_500, table=30)])
+    assert [e.order_id for e in store.index(status="open", opened_until=T0 + 2_000)] == ["open"]
+    assert [e.order_id for e in store.index(status="closed", opened_until=T0 + 2_000)] == ["o0", "o1"]
+
+
+def test_an_older_day_s_list_reads_that_day_and_not_every_day_since(store):
+    """`GET /orders?day=` read every order opened from that day to this one, and threw the later ones away."""
+    from datetime import date
+
+    from pos import localtime
+
+    first = localtime.service_day_of(T0)  # the day whose service the first order was opened in
+    start, end = localtime.service_day(first)
+    assert start <= T0 < T0 + 4_000 < end < T0 + 24 * 3_600_000
+    day(store, 4, at=0)  # that day's
+    for later in range(1, 4):  # and three days of orders since
+        day(store, 6, at=later * 24 * 3_600_000, prefix=f"d{later}-")
+    read: list[int] = []  # how many orders each look at the index for a day's orders brought back
+    real = store.index
+
+    def counted(**how):
+        found = real(**how)
+        if "opened_since" in how:
+            read.append(len(found))
+        return found
+
+    store.index = counted
+    c = TestClient(create_app(store))
+    listed = c.get("/orders", params={"day": date.isoformat(first), "brief": True}).json()["orders"]
+    assert sorted(order["order_id"] for order in listed) == ["o0", "o1", "o2", "o3"]
+    assert read == [4]
+
+
+def test_a_batch_with_an_operation_the_store_refuses_stores_none_of_it(store):
+    """The store in memory took the operations before the one it refused, and then said no to the batch:
+    the screen sends the batch again and the store (as PostgreSQL always did) must not hold half of it."""
+    from dataclasses import replace
+
+    from pos.sync.hlc import HLC
+    from pos.sync.oplog import ClockDriftError
+
+    good = make_op("create", "o1", at=0, table=4)
+    unknown = replace(make_op("add_line", "o1", at=1, line_id="L1", item="Tea"), kind="no_such_thing")
+    with pytest.raises(ValueError, match="unknown op kind"):
+        store.append([good, unknown])
+    assert good.op_id not in store and len(store) == 0 and store.index() == [] and store.for_order("o1") == []
+    ahead = replace(make_op("add_line", "o1", at=1, line_id="L1", item="Tea"), hlc=HLC(NOW + 3_600_000, 0, "a"))
+    with pytest.raises(ClockDriftError):
+        store.append([good, ahead])
+    assert good.op_id not in store and len(store) == 0 and store.cursor == 0
+    assert store.append([good]) == [good] and store.cursor == 1
+
+
+def test_many_writers_at_once_leave_the_store_in_memory_whole():
+    """Eight screens send the same operations at the same moment (each sends again what was not answered):
+    every operation is stored once, and the cursor and the index agree with the log."""
+    import sys
+    import threading
+
+    store = OpStore(physical=lambda: NOW)
+    ops = [make_op("create", f"o{n % 40}", at=n, table=n) for n in range(2_000)]
+    together = threading.Barrier(8)
+    was = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)  # the threads change places as often as Python lets them
+    try:
+
+        def send() -> None:
+            together.wait(10)
+            for at in range(0, len(ops), 5):
+                store.append(ops[at : at + 5])
+
+        threads = [threading.Thread(target=send) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(60)
+    finally:
+        sys.setswitchinterval(was)
+    stored = store.since(0)
+    assert len(stored) == len({op.op_id for op in stored}) == len(ops) == store.cursor
+    for order_id in store.order_ids():
+        newest = max(at for at, op in enumerate(stored, start=1) if op.order_id == order_id)
+        assert store.entry(order_id).version == newest
+        assert [op.op_id for op in store.for_order(order_id)] == [op.op_id for op in stored if op.order_id == order_id]
+
+
+class _Told:
+    """A pool that remembers what its connections were told, in the order they were told it."""
+
+    def __init__(self, pool) -> None:
+        self._pool = pool
+        self.told: list[str] = []
+
+    def close(self) -> None:
+        self._pool.close()
+
+    def connection(self, *args, **kwargs):
+        from contextlib import contextmanager
+
+        told = self.told
+
+        class Listening:
+            def __init__(self, conn) -> None:
+                self._conn = conn
+
+            def execute(self, sql, *more, **how):
+                told.append(" ".join(str(sql).split()))
+                return self._conn.execute(sql, *more, **how)
+
+            def __getattr__(self, name):
+                return getattr(self._conn, name)
+
+        @contextmanager
+        def held():
+            with self._pool.connection(*args, **kwargs) as conn:
+                yield Listening(conn)
+
+        return held()
+
+
+def test_the_log_s_tables_are_made_by_one_hub_at_a_time(pg):
+    """Two programs that start on one database at the same moment (the hub and `hubctl`, two workers) both
+    made the tables, each before it held the lock that keeps the writers apart: PostgreSQL lets one of two
+    `CREATE TABLE IF NOT EXISTS` at once fail. The lock is taken first."""
+    listening = _Told(pg._pool)
+    pg._pool = listening
+    pg._indexed = False
+    assert pg._ensure_index() is True
+    lock = next(at for at, said in enumerate(listening.told) if "pg_advisory_xact_lock" in said)
+    makes = [at for at, said in enumerate(listening.told) if said.startswith(("CREATE", "ALTER"))]
+    assert makes and lock < min(makes)

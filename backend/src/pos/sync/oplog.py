@@ -972,10 +972,13 @@ class OrderEntry:
         active_since: int | None,
         phone: str | None = None,
         promised: tuple[int, int] | None = None,
+        opened_until: int | None = None,
     ) -> bool:
-        """Whether a list asking for this status, opened since then, changed since then, of this number
-        (digits) and promised from one moment up to another wants the order."""
+        """Whether a list asking for this status, opened since then (and before `opened_until`), changed
+        since then, of this number (digits) and promised from one moment up to another wants the order."""
         if status is not None and self.status != status:
+            return False
+        if opened_until is not None and (self.first_ms is None or self.first_ms >= opened_until):
             return False
         if phone is not None and self.phone != phone:
             return False
@@ -1026,6 +1029,7 @@ class OpStore:
         self._entries: dict[str, OrderEntry] = {}  # worked out when first asked for, again after a change
         self._views = Views()
         self._physical = physical or (lambda: int(time.time() * 1000))
+        self._lock = threading.RLock()  # one writer at a time, and no reader of the index in between
 
     @property
     def cursor(self) -> int:
@@ -1042,21 +1046,26 @@ class OpStore:
         return len(self._ops)
 
     def append(self, ops: Iterable[Op]) -> list[Op]:
-        """Store new operations; duplicates are ignored. Returns the ones that were new."""
+        """Store new operations; duplicates are ignored. Returns the ones that were new. All of a batch or
+        none of it, as in PostgreSQL: every operation is looked at before the first is stored, so a batch
+        that is refused for its last operation leaves nothing behind for the screen's next try to trip on."""
         now = self._physical()
-        accepted: list[Op] = []
-        for op in ops:
+        batch = list(ops)
+        for op in batch:
             if op.hlc.wall_ms > now + MAX_DRIFT_MS:
                 raise ClockDriftError(op, now)
             if op.kind not in KINDS:
                 raise ValueError(f"unknown op kind {op.kind!r}")
-            if op.op_id in self._ids:
-                continue
-            self._ids.add(op.op_id)
-            self._ops.append(op)
-            self._by_order.setdefault(op.order_id, []).append(op)
-            self._versions[op.order_id] = (len(self._ops), op.op_id)
-            accepted.append(op)
+        accepted: list[Op] = []
+        with self._lock:
+            for op in batch:
+                if op.op_id in self._ids:
+                    continue
+                self._ids.add(op.op_id)
+                self._ops.append(op)
+                self._by_order.setdefault(op.order_id, []).append(op)
+                self._versions[op.order_id] = (len(self._ops), op.op_id)
+                accepted.append(op)
         return accepted
 
     def since(self, cursor: int, limit: int | None = None) -> list[Op]:
@@ -1083,15 +1092,16 @@ class OpStore:
 
     def entry(self, order_id: str) -> OrderEntry | None:
         """The index's row for one order, or None for an order the log has never heard of."""
-        stamp = self._versions.get(order_id)
-        if stamp is None:
-            return None
-        entry = self._entries.get(order_id)
-        if entry is None or (entry.version, entry.tip) != stamp:
-            state = replay(self._by_order[order_id], order_id)
-            entry = self._entries[order_id] = OrderEntry.of(state, *stamp)
-            self._views.put(order_id, *stamp, state)
-        return entry
+        with self._lock:  # the order's operations and where its newest one landed, read as one
+            stamp = self._versions.get(order_id)
+            if stamp is None:
+                return None
+            entry = self._entries.get(order_id)
+            if entry is None or (entry.version, entry.tip) != stamp:
+                state = replay(self._by_order[order_id], order_id)
+                entry = self._entries[order_id] = OrderEntry.of(state, *stamp)
+                self._views.put(order_id, *stamp, state)
+            return entry
 
     def index(
         self,
@@ -1101,13 +1111,20 @@ class OpStore:
         active_since: int | None = None,
         phone: str | None = None,
         promised: tuple[int, int] | None = None,
+        opened_until: int | None = None,
     ) -> list[OrderEntry]:
-        """The orders that stand at `status`, were opened at or after `opened_since`, last changed at or
-        after `active_since` (wall-clock ms), carry the number `phone` (digits, see `phone_digits`) and are
-        promised for a time from `promised[0]` up to, not at, `promised[1]`, whichever of the five are
-        given, by order id."""
-        entries = (self.entry(order_id) for order_id in sorted(self._by_order))
-        return [e for e in entries if e is not None and e.picked(status, opened_since, active_since, phone, promised)]
+        """The orders that stand at `status`, were opened at or after `opened_since` and before
+        `opened_until`, last changed at or after `active_since` (wall-clock ms), carry the number `phone`
+        (digits, see `phone_digits`) and are promised for a time from `promised[0]` up to, not at,
+        `promised[1]`, whichever of the six are given, by order id."""
+        with self._lock:
+            order_ids = sorted(self._by_order)
+        entries = (self.entry(order_id) for order_id in order_ids)
+        return [
+            e
+            for e in entries
+            if e is not None and e.picked(status, opened_since, active_since, phone, promised, opened_until)
+        ]
 
     def with_phone(self) -> list[OrderEntry]:
         """Every order that carries a customer's number, however old, by order id: what a list of the

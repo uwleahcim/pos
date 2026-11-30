@@ -1753,8 +1753,8 @@ def create_app(
                 start, end = localtime.service_day(date.fromisoformat(day))
             except ValueError as err:
                 raise HTTPException(422, {"error": "bad_value", "message": "That is not a day."}) from err
-            opened = store.index(status=status, opened_since=start)
-            entries = [entry for entry in opened if entry.first_ms is not None and entry.first_ms < end]
+            # that day's and no other's: not every order opened since, to throw the later days away
+            entries = store.index(status=status, opened_since=start, opened_until=end)
         elif hours is None:
             entries = store.index(status=status)
         else:
