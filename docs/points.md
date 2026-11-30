@@ -60,6 +60,10 @@ each guest who is away the days you set, and a list of all of them, so whoever r
 **Nothing is sent to anybody, and there is no word of it until you set a bonus for coming back.** See
 "The bonus that waits" under "Points for coming back" below.
 
+And since 30 November 2026 a date can **come back every year** by itself (the owner's pick "A date that
+comes back every year"): the day you opened, or Christmas Eve, added once and never again. **No date
+comes back until you tick Every year on it.** See "A date that comes back every year" below.
+
 ## Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points**.
@@ -83,6 +87,8 @@ Orders screen › **Location** (manager PIN) › **Points**.
   1.5 or 3 times, the points a dollar. See "Double points on slow days" below.
 - **Add a date**, beside **Add a slow time**. **None to start.** One day of the calendar that earns
   double, or 1.5 or 3 times, like a slow day of the week. See "More points on one date" below.
+  - **Every year**, a tick on each date. **Off to start.** Ticked, the date stays and counts on that day
+    of every year. See "A date that comes back every year" below.
 - **Points last (days).** From 30 to 365, 365 to start. A check's points count from the day of the check
   for that many days. A year is the most, because the guest list reads a year of checks.
 
@@ -505,14 +511,16 @@ slow time**. A calendar opens: pick the day, from today to a year from today. Th
 
 The line at the top of the row says it in words with what a $20.00 check would earn: "Thu, Dec 24: a
 $20.00 check earns 40 points". A day of next year says its year in the box: "Fri, Jan 1, 2027". The
-**x** takes a date off. **Twelve dates at the most.** Save.
+**x** takes a date off. **Twelve dates at the most** (the ones ticked **Every year** are counted apart:
+see "A date that comes back every year" below). Save.
 
 - The Points row under Location then says it: "double points on Thu, Dec 24", "more points on 3 dates",
   or "more points at 2 slow times and on 3 dates" where you have both.
 - **Today is a day you can add.** It then counts for every check of today, also the ones opened before
   you saved, once they are paid: the snow started at noon and you added the day at two. Like everything
   about earning it counts from the day it is saved, and no check of an earlier day changes.
-- **A date that is past goes off the list by itself.** The checks of that day keep what they earned.
+- **A date that is past goes off the list by itself**, unless it is ticked **Every year**. The checks of
+  that day keep what they earned.
 - **Taking a date off before its day** means nothing earns more on it. Taking today's off on the day
   itself takes the more points back from today's checks, as changing today's rate would.
 - **It goes with a rate.** While the points a dollar are 0 nobody earns, and nothing is multiplied. The
@@ -547,6 +555,57 @@ $20.00 check earns 40 points". A day of next year says its year in the box: "Fri
 
 **No sale moves by it.** A date takes nothing off any check and changes no report. What it costs you
 shows later, as the discounts of the guests who spend the points.
+
+## A date that comes back every year
+
+A date is one day, and goes off the list once it is past. Some days are the same every year: the day you
+opened, Christmas Eve, New Year's Day. Tick **Every year** on such a date and it **stays**, and counts
+on that day of every year by itself. **No date comes back until you tick it.**
+
+### Turning it on
+
+Orders screen › **Location** (manager PIN) › **Points** › **Slow days**. Add the date as any other
+(**Add a date**, pick the day), then tick **Every year**, beside the day on its row. Save.
+
+- The row then says "**Every Dec 24**: a $20.00 check earns 40 points", and the button beside the tick
+  shows **the day it next falls on** ("Thu, Dec 24", and next year's once this year's is past).
+- **How much** and **the hours** are set as on any date: 1.5 times, Double or Triple; all day or some
+  hours.
+- **Tap the day** to move it to another day: the month and the day you pick are what comes back.
+- **Untick it** and it is a date of one year again, on the day it next falls on, and goes off the list
+  once that day is past. The **x** takes it off at once.
+- **Twelve that come back at the most**, beside the twelve dates of one year. Where one list is full its
+  tick is grey, and the words under the rows say which.
+- The Points row under Location says it: "double points every Dec 24", or "more points on 3 dates" where
+  you have several of either kind.
+
+**A holiday that moves is not a date of every year.** Chinese New Year, Thanksgiving, Easter and Mother's
+Day fall on another day each year: add each as a single date in its year.
+
+### Which checks earn more
+
+**Just as on a single date** ("More points on one date" above), on that day of every year: the day of
+service, the hour the check was opened, an order for a later day by the day it is for, the higher one
+where two hold at once. An alcoholic drink never earns more for the day, a catering order earns the
+plain rate, and the bonuses are not multiplied.
+
+- **It counts from the day you tick it.** Ticked on the day itself, it counts for every check of today,
+  also the ones opened before you saved. **A day that was earlier this year gets nothing**: the checks
+  of last March keep what they earned, and the date first counts next March.
+- **It never goes off the list by itself.** Untick it, or take it off, when you no longer want it.
+- **February 29** counts on **February 28** in a year that has none. Its row says so.
+- **It goes with a rate**, as every date: while the points a dollar are 0 nothing is multiplied, and the
+  date is kept.
+
+### Where it shows
+
+- **On the bill of the day itself**, where **Points on the bill** is on: "Double points today".
+- **On the bills of the 30 days before it**, where **Slow days on the bill** is on: "Double points on
+  Thu, Dec 24", the day it falls on that year, among your other dates, the soonest first. **Not
+  earlier**: a bill in January says nothing of next Christmas. See "Slow days on the bill" below.
+- **In the guest list**, beside what the visit earned: "34 points · double points".
+
+**No sale moves by it.** It takes nothing off any check and changes no report.
 
 ## Spending points
 
@@ -1006,7 +1065,9 @@ check earns, the bill says "Double points on Mondays"".
 It needs two things besides, and says so under the switch while one is missing:
 
 - **A slow time**, set further up under **Slow days**, or **a date** there that is still to come. With
-  none there is nothing to name.
+  none there is nothing to name. Where all you have is a date that comes back every year and it is more
+  than 30 days off, the switch says so: "No bill names a date yet: one that comes back every year is
+  named in the 30 days before it".
 - **A bill that says what its check earns**: **Points on the bill** for the guests you know, **Ask for a
   number on the bill** for the guests you do not, or both. The line stands with those words and on no
   other bill.
@@ -1057,6 +1118,10 @@ A line for each slow time, in the order you listed them, in the middle of the pa
   "Double points on Fri, Nov 20" and "from 2 PM to 5 PM" on the next line. **Only the dates after
   today**: a bill of the date itself says "Double points today" where its check earns by it, and names
   that date no more. Once a date is past, the next one takes its place.
+- **A date that comes back every year** ("A date that comes back every year" above) is named among the
+  dates, as the day it next falls on: "Double points on Thu, Dec 24". **Only in the 30 days before
+  it**, so that the three lines go to the dates that are near. On the day itself the bill says "Double
+  points today", and the day after it is named no more until the 30 days before next year's.
 
 ### Which bills name them
 
@@ -1081,7 +1146,8 @@ Every bill that says what its check earns, **but for the checks a slow time give
 - Up to four slow times, so up to four lines (eight where each has long hours), and up to three dates
   after them (six lines where each has hours). A slow time listed twice is named once.
 - **Print a sample** (Location › The bill) prints the lines while the switch is on. The sample is of no
-  day, so it names every slow time, and the dates after today.
+  day, so it names every slow time, and the dates after today (one that comes back every year in its 30
+  days, as on any bill).
 - No phone number is printed, and nothing is sent to anybody.
 
 ## Points given or taken by hand
@@ -1228,6 +1294,11 @@ sent nowhere.
   prints the lines once a date is added; it only cannot add one, and its Points row does not say them.
   **A device that is not rebuilt leaves the dates alone when it saves the other rules**, the slow times
   among them: the dates are a list of their own.
+- A date that comes back every year likewise: an app on a hub from before it has no **Every year** tick.
+  The hub counts the points and prints the bill, so a device that is not rebuilt shows the right count
+  and prints the lines; it does not show those dates among its dates, and cannot tick one. **A device
+  that is not rebuilt leaves them alone when it saves the other rules**, its own dates among them: the
+  ones that come back are a list of their own.
 
 ## Not built
 
@@ -1273,10 +1344,15 @@ sent nowhere.
   points on one date"); hours that run past midnight (set two slow times);
   the hour a check was paid at, not opened; a rate for some kinds of order only; more than four slow
   times, or more than 10 times the points; more points on alcoholic drinks.
-- More points on one date: a date that comes back every year (add it again each year); a run of days
+- More points on one date: a run of days
   as one row (add each day, twelve at the most); a date more than a year ahead; a date that earns less,
   or nothing; a date for some kinds of order only; a name for the date on the bill ("Snow day"); more
   than three dates on a bill; telling guests of a date by text; more points on alcoholic drinks.
+- A date that comes back every year: a holiday that moves (Chinese New Year, Thanksgiving, Easter,
+  Mother's Day: add each as a single date in its year); a day by its place in the month ("the first
+  Monday of March"); one that comes back every month; a year to stop in; a name for it on the bill
+  ("Our birthday"); naming it on the bill earlier or later than 30 days before; more than twelve;
+  counting a day that was earlier this year (it counts from the day it is ticked).
 - Slow days on the bill: on a bill that says nothing of what its check earns (turn on Points on the
   bill, or Ask for a number on the bill); your own words for the lines; only the next slow day, or only
   some of them; a slow day named on the bill of drinks alone or of a catering order; the slow days on
@@ -1448,6 +1524,36 @@ More points on one date:
   words of a save in `screens/location_settings_screen.dart`; one line in `setting_search.dart`;
   `Hub.pointsBeforeDates` in `test/hub.dart`.
 - Tests: `backend/tests/orders/test_one_date_points.py`, `apps/pos_app/test/one_date_points_test.dart`.
+
+A date that comes back every year:
+
+- Setting: `yearly` on each version of `points.rules`, a list of its own beside `dates` and absent where
+  there is none: up to `YEARLY_MOST` (12) of `{"month": 12, "day": 24, "times": "2", "from"?: "14:00",
+  "until"?: "17:00"}`, sorted by the calendar. One is a `Slow` with `every=(month, day)` set
+  (`yearly_date_of`, `yearly_of`); `Slow.holds(day, minute)` goes by `_falls(every, day.year)` then, which
+  is February 28 for February 29 in a year with none. `Rule.yearly`; `Rule.times` is the most of the slow
+  times, the dates and these; `Rule.multiplies` is whether a rule has any of the three.
+- A list of its own, and not a mark on a row of `dates`, so that an app from before it, which sends the
+  whole of `dates` on every save, neither loses them nor is shown rows it cannot read.
+- **Never past.** `Rule.live(today)` keeps them, so no save drops one and its passing makes no version.
+  A version counts from the day it is saved, as every rule about earning: a day earlier in the year was
+  under the version before.
+- On the bill: `Points.slow_said(visit, today)` adds each as a single date (`Slow.next_on(tomorrow)`,
+  `Slow.dated(day)`) where that day is within `YEARLY_BILL_DAYS` (30) of `today`, among the dates, the
+  soonest `BILL_DATES` (3) of all of them. "Double points today" is `times_said`, as for any date.
+- API: `PUT /settings/points` takes `yearly`, the whole list (422 `bad_value` with words; a save that says
+  nothing of it keeps them); `GET /settings/points` says `yearly` (`[]` for none), `yearly_most` and
+  `yearly_bill_days`, which is how an app knows the hub has them.
+- App: `YearlyDate` (`next`, `fallsIn`, `dated`, `words`, `YearlyDate.from(SlowDate)`),
+  `PointsEarning.yearly`, `multiplies` and `yearlyNamed(today, days)`, `PointsRules.yearly`, `yearlyMost`
+  and `yearlyBillDays`, `PointsChange.yearly`, `slowOnBillWords(yearlyFar:, yearlyBillDays:)`
+  (`lib/points.dart`); the tick `points-date-yearly:N` on a date's row in `screens/points_dialog.dart`
+  (`_DateRow.yearly`; the rows are the dates and these in one list, each of these as the day it next falls
+  on, and a save splits them again; `_DateRow.leapDay` keeps a February 29 the 29th); the words of a save
+  in `screens/location_settings_screen.dart`; the words of the line in `setting_search.dart`;
+  `Hub.pointsBeforeYearly` in `test/hub.dart`.
+- Tests: `backend/tests/orders/test_yearly_date_points.py`,
+  `apps/pos_app/test/yearly_date_points_test.dart`.
 
 Slow days on the bill:
 

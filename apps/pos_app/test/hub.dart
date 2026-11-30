@@ -635,7 +635,7 @@ class Hub {
   /// the bill names none (`rewards_on_bill`, likewise). A first visit earns no bonus (`first_visit`,
   /// likewise), and every day earns alike (`slow`, likewise); no bill names a slow day (`slow_on_bill`,
   /// likewise), and coming back earns no bonus (`back`, likewise; 60 days away where one is set). No date
-  /// earns more (`dates`, likewise).
+  /// earns more (`dates`, likewise), and none comes back every year (`yearly`, likewise).
   static Map<String, dynamic> get pointsSpent => {
     ...pointsOn,
     'spend': {'on': true, 'worth': '10', 'alcohol': false, 'pin': true},
@@ -662,6 +662,9 @@ class Hub {
     'dates': <Map<String, dynamic>>[],
     'dates_most': 12,
     'dates_ahead': 365,
+    'yearly': <Map<String, dynamic>>[],
+    'yearly_most': 12,
+    'yearly_bill_days': 30,
   };
 
   /// A hub from before points on the bill: it spends points and says no `on_bill`.
@@ -675,8 +678,14 @@ class Hub {
     ..remove('first_visit')
     ..remove('first_visit_most');
 
+  /// A hub from before dates that come back every year: single dates earn more, and it says no `yearly`.
+  static Map<String, dynamic> get pointsBeforeYearly => {...pointsSpent}
+    ..remove('yearly')
+    ..remove('yearly_most')
+    ..remove('yearly_bill_days');
+
   /// A hub from before dates that earn more: it gives a bonus for coming back, and says no `dates`.
-  static Map<String, dynamic> get pointsBeforeDates => {...pointsSpent}
+  static Map<String, dynamic> get pointsBeforeDates => {...pointsBeforeYearly}
     ..remove('dates')
     ..remove('dates_most')
     ..remove('dates_ahead');
@@ -769,6 +778,9 @@ class Hub {
     'dates': <Map<String, dynamic>>[],
     'dates_most': 12,
     'dates_ahead': 365,
+    'yearly': <Map<String, dynamic>>[],
+    'yearly_most': 12,
+    'yearly_bill_days': 30,
   };
 
   /// What a hub answers about spending points on a check (`GET /orders/{id}/points`): by default Linda's 240
@@ -1069,6 +1081,8 @@ class Hub {
       if (had.containsKey('back')) ...['back', 'back_days'],
       // and the dates that earn more
       if (had.containsKey('dates')) 'dates',
+      // and the ones that come back every year
+      if (had.containsKey('yearly')) 'yearly',
     ];
     final on = (double.tryParse('${body['per_dollar'] ?? had['per_dollar']}') ?? 0) > 0;
     final changed = earning.any((name) => body.containsKey(name) && jsonEncode(body[name]) != jsonEncode(had[name]));

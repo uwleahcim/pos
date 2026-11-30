@@ -1120,9 +1120,13 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     String listed(PointsRules rules) => rules.rewards.map((one) => '${one.id}:${one.points}').join(',');
     final dishes = listed(saved) != listed(was);
     final named = saved.rewardsOnBill != was.rewardsOnBill;
-    // the slow times and the dates that earn more, where they are the one thing about earning that changed
-    String slowly(PointsRules rules) =>
-        [...rules.earning.slow.map((one) => one.said), ...rules.earning.dates.map((one) => one.said)].join(';');
+    // the slow times and the dates that earn more, the ones of every year among them, where they are the one
+    // thing about earning that changed
+    String slowly(PointsRules rules) => [
+      ...rules.earning.slow.map((one) => one.said),
+      ...rules.earning.dates.map((one) => one.said),
+      ...rules.earning.yearly.map((one) => 'every ${one.said}'),
+    ].join(';');
     final sameRate = saved.earning.perDollar == was.earning.perDollar && saved.on;
     final sameBonus = saved.earning.firstVisit == was.earning.firstVisit;
     final sameBack = saved.earning.back == was.earning.back && saved.earning.backDays == was.earning.backDays;
@@ -1134,14 +1138,22 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     // whether the bills name the slow days, where it is the one thing that changed
     final told = saved.slowOnBill != was.slowOnBill;
     final toldAlone = told && !bill && !ask && !named && !dishes && !slowed && !welcome && !returned;
+    // where all there is to name is a date of every year that is still too far off for any bill
+    final farOff =
+        saved.earning.slow.isEmpty &&
+        saved.earning.dates.isEmpty &&
+        saved.earning.yearlyNamed(saved.today ?? DateTime.now(), saved.yearlyBillDays).isEmpty;
     final words = toldAlone && saved.earning.perDollar == was.earning.perDollar
         ? (!saved.slowOnBill
               ? 'Points saved: bills name no slow day'
-              : saved.earning.slow.isEmpty && saved.earning.dates.isEmpty
+              : !saved.earning.multiplies
               ? 'Points saved: bills name the slow days once one is set'
+              : farOff
+              ? 'Points saved: bills name a date that comes back every year in the ${saved.yearlyBillDays} days '
+                    'before it'
               : 'Points saved: the next bill printed names the slow days')
         : slowed && !bill && !ask && !named && !dishes
-        ? (saved.earning.slow.isEmpty && saved.earning.dates.isEmpty
+        ? (!saved.earning.multiplies
               ? 'Points saved: every day earns alike again'
               : 'Points saved: ${saved.earning.slowWords}, from today')
         : welcome && !bill && !ask && !named && !dishes

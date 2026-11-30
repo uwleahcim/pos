@@ -542,6 +542,83 @@ class SlowDate {
   };
 }
 
+/// One date that comes back every year (docs/points.md, "A date that comes back every year"): a [month]
+/// and a [day] of it, the day the restaurant opened or Christmas Eve, that count like a date that earns
+/// more on that day of every year. Its hours and its rate are a date's ([from], [until], [times]).
+class YearlyDate {
+  const YearlyDate({required this.month, required this.day, this.times = '2', this.from, this.until});
+
+  /// Null for what is no such date: no month and day of the calendar, or a rate that is not above 1.
+  static YearlyDate? of(Object? json) {
+    if (json is! Map) return null;
+    final month = json['month'], day = json['day'];
+    final times = _s(json['times']);
+    if (month is! int || day is! int || month < 1 || month > 12 || rateOf(times) <= 1) return null;
+    // a leap year's February: the 29th can be picked
+    if (day < 1 || day > DateTime(2024, month + 1, 0).day) return null;
+    final from = _clock(json['from']), until = _clock(json['until']);
+    final hours = from != null && until != null && from < until;
+    return YearlyDate(month: month, day: day, times: times, from: hours ? from : null, until: hours ? until : null);
+  }
+
+  /// A single date made one of every year: its month and its day, with its rate and its hours.
+  factory YearlyDate.from(SlowDate one) =>
+      YearlyDate(month: one.date.month, day: one.date.day, times: one.times, from: one.from, until: one.until);
+
+  final int month;
+  final int day;
+  final String times;
+  final int? from;
+  final int? until;
+
+  bool get allDay => from == null || until == null;
+
+  /// The day of [year] it falls on, as the hub counts it: February 29 is the 28th in a year that has none.
+  DateTime fallsIn(int year) {
+    final last = DateTime(year, month + 1, 0).day;
+    return DateTime(year, month, day > last ? last : day);
+  }
+
+  /// The day it next falls on, [today] or after.
+  DateTime next(DateTime today) {
+    final from = DateTime(today.year, today.month, today.day);
+    final here = fallsIn(from.year);
+    return here.isBefore(from) ? fallsIn(from.year + 1) : here;
+  }
+
+  /// This date as the single day it next falls on, [today] or after: how a bill names it.
+  SlowDate dated(DateTime today) => SlowDate(date: next(today), times: times, from: from, until: until);
+
+  /// "Dec 24".
+  String get dayWords => '${_monthShort[month - 1]} $day';
+
+  /// "every Dec 24", "every Dec 24, 2 PM to 5 PM".
+  String get when => 'every $dayWords${allDay ? '' : ', ${clockWords(from!)} to ${clockWords(until!)}'}';
+
+  /// "double points every Dec 24", "1.5 times the points every Mar 17, 2 PM to 5 PM".
+  String get words => '${timesWords(times)} points $when';
+
+  /// The order the hub keeps them in: by the calendar, January first, then by their hours.
+  static int byCalendar(YearlyDate a, YearlyDate b) {
+    final days = (a.month * 100 + a.day).compareTo(b.month * 100 + b.day);
+    if (days != 0) return days;
+    final starts = (a.from ?? 0).compareTo(b.from ?? 0);
+    if (starts != 0) return starts;
+    final ends = (a.until ?? 0).compareTo(b.until ?? 0);
+    return ends != 0 ? ends : rateOf(a.times).compareTo(rateOf(b.times));
+  }
+
+  /// One line that is the same for two dates that are the same.
+  String get said => '$month-$day|$times|${allDay ? '' : '$from-$until'}';
+
+  Map<String, dynamic> toJson() => {
+    'month': month,
+    'day': day,
+    'times': times,
+    if (!allDay) ...{'from': clockSent(from!), 'until': clockSent(until!)},
+  };
+}
+
 /// What earns, as a rule set says it: the kinds of order, and whether alcoholic drinks do.
 class PointsEarning {
   const PointsEarning({
@@ -556,6 +633,7 @@ class PointsEarning {
     this.back = 0,
     this.backDays = 60,
     this.dates = const [],
+    this.yearly = const [],
   });
 
   factory PointsEarning.fromJson(Map<String, dynamic> json) => PointsEarning(
@@ -575,6 +653,10 @@ class PointsEarning {
     dates: [
       if (json['dates'] case final List rows)
         for (final row in rows) ?SlowDate.of(row),
+    ],
+    yearly: [
+      if (json['yearly'] case final List rows)
+        for (final row in rows) ?YearlyDate.of(row),
     ],
   );
 
@@ -620,17 +702,44 @@ class PointsEarning {
   /// today hold today's and the ones to come; an earlier set of rules holds the ones it had.
   final List<SlowDate> dates;
 
+  /// The dates that come back every year: a month and a day that count like a date that earns more, in
+  /// every year (docs/points.md, "A date that comes back every year"). None, as it is until the owner
+  /// ticks one. They are never past.
+  final List<YearlyDate> yearly;
+
+  /// Whether any day earns at another rate: a slow time or a date is set.
+  bool get multiplies => slow.isNotEmpty || dates.isNotEmpty || yearly.isNotEmpty;
+
+  /// The dates of every year that a bill of [today] names, each as the day it next falls on: the ones that
+  /// fall after today within [days] days, as the hub counts them.
+  List<SlowDate> yearlyNamed(DateTime today, int days) {
+    final tomorrow = DateTime(today.year, today.month, today.day + 1);
+    final last = DateTime(today.year, today.month, today.day + days);
+    return [
+      for (final one in yearly)
+        if (!one.next(tomorrow).isAfter(last)) one.dated(tomorrow),
+    ];
+  }
+
   /// "double points on Mondays" for the one slow time, "more points at 3 slow times" for several; "double
-  /// points on Thu, Dec 24" for the one date, "more points on 3 dates" for several, and "more points at 2
-  /// slow times and on 1 date" for both; null where there is none, or nobody earns so nothing is multiplied.
+  /// points on Thu, Dec 24" for the one date, "double points every Dec 24" for the one that comes back
+  /// every year, "more points on 3 dates" for several of either, and "more points at 2 slow times and on 1
+  /// date" for both; null where there is none, or nobody earns so nothing is multiplied.
   String? get slowWords {
-    if (!earns || (slow.isEmpty && dates.isEmpty)) return null;
-    if (slow.length + dates.length == 1) return slow.isEmpty ? dates.single.words : slow.single.words;
+    if (!earns || !multiplies) return null;
+    final days = dates.length + yearly.length;
+    if (slow.length + days == 1) {
+      return slow.isNotEmpty
+          ? slow.single.words
+          : dates.isNotEmpty
+          ? dates.single.words
+          : yearly.single.words;
+    }
     return [
       'more points',
       if (slow.isNotEmpty) 'at ${slow.length} slow ${slow.length == 1 ? 'time' : 'times'}',
-      if (slow.isNotEmpty && dates.isNotEmpty) 'and',
-      if (dates.isNotEmpty) 'on ${dates.length} ${dates.length == 1 ? 'date' : 'dates'}',
+      if (slow.isNotEmpty && days > 0) 'and',
+      if (days > 0) 'on $days ${days == 1 ? 'date' : 'dates'}',
     ].join(' ');
   }
 
@@ -713,6 +822,9 @@ class PointsRules {
     this.dated = false,
     this.datesMost = 12,
     this.datesAhead = 365,
+    this.yearly = false,
+    this.yearlyMost = 12,
+    this.yearlyBillDays = 30,
     this.today,
     this.byHand,
   });
@@ -763,6 +875,9 @@ class PointsRules {
     dated: json['dates'] is List,
     datesMost: _i(json['dates_most'], 12),
     datesAhead: _i(json['dates_ahead'], 365),
+    yearly: json['yearly'] is List,
+    yearlyMost: _i(json['yearly_most'], 12),
+    yearlyBillDays: _i(json['yearly_bill_days'], 30),
     today: _day(json['today']),
     byHand: HandRules.of(json['by_hand']),
   );
@@ -878,6 +993,15 @@ class PointsRules {
   final int datesMost;
   final int datesAhead;
 
+  /// The hub knows of dates that come back every year at all (one older than that says nothing, and is not
+  /// asked to save any). The dates themselves are part of what earns: `earning.yearly`.
+  final bool yearly;
+
+  /// How many of them a set of rules holds at the most, and how many days before one falls a bill starts
+  /// to name it.
+  final int yearlyMost;
+  final int yearlyBillDays;
+
   /// The hub's day of service as it answered: what a date that earns more is counted from. Null from a hub
   /// that did not say.
   final DateTime? today;
@@ -923,8 +1047,7 @@ class PointsRules {
       // only where somebody earns: a check that would earn nothing is asked for nothing
       if (askNumber) 'bills ask for a number',
       // only where a slow time or a date is set, and a bill says what its check earns: else nothing names one
-      if (slowOnBill && (earning.slow.isNotEmpty || earning.dates.isNotEmpty) && (onBill || askNumber))
-        'slow days on the bill',
+      if (slowOnBill && earning.multiplies && (onBill || askNumber)) 'slow days on the bill',
     ].join(' · ');
   }
 }
@@ -942,7 +1065,8 @@ class PointsRules {
 /// it does ([slowOnBill]; null leaves it as it is). For one that knows of a bonus for coming back, how
 /// many points it is ([back], 0 for none) and after how many days away ([backDays]); null leaves each as
 /// it is. For one that knows of dates that earn more, the whole list of them ([dates], empty for none; null
-/// leaves it as it is).
+/// leaves it as it is). For one that knows of dates that come back every year, the whole list of those
+/// ([yearly], empty for none; null leaves it as it is).
 class PointsChange {
   const PointsChange({
     required this.perDollar,
@@ -965,6 +1089,7 @@ class PointsChange {
     this.back,
     this.backDays,
     this.dates,
+    this.yearly,
   });
 
   final String perDollar;
@@ -987,6 +1112,7 @@ class PointsChange {
   final int? back;
   final int? backDays;
   final List<SlowDate>? dates;
+  final List<YearlyDate>? yearly;
 
   Map<String, dynamic> toJson() => {
     'per_dollar': perDollar,
@@ -1007,6 +1133,7 @@ class PointsChange {
     'back': ?back,
     'back_days': ?backDays,
     if (dates != null) 'dates': [for (final one in dates!) one.toJson()],
+    if (yearly != null) 'yearly': [for (final one in yearly!) one.toJson()],
   };
 }
 
@@ -1019,16 +1146,24 @@ const billDates = 3;
 /// What stands under the switch that names the slow days on the bill (Location › Points › On the bill):
 /// what a bill will say, by the slow times as they stand in the dialog ([slow]), the dates after today as
 /// they stand there ([dates], the soonest first; a hub that knows of none is not [dated]), and whether any
-/// bill says what its check earns ([earnsSaid]: points on the bill, or asking for a number there).
+/// bill says what its check earns ([earnsSaid]: points on the bill, or asking for a number there). A date
+/// that comes back every year is one of [dates] as the day it next falls on, once that day is near; the
+/// ones still too far off for any bill are [yearlyFar] of them, named from [yearlyBillDays] days before.
 String slowOnBillWords({
   required bool on,
   required List<SlowTime> slow,
   required bool earnsSaid,
   List<SlowDate> dates = const [],
   bool dated = false,
+  int yearlyFar = 0,
+  int yearlyBillDays = 30,
 }) {
   if (!on) return 'Off: no bill names the days that earn more';
   if (slow.isEmpty && dates.isEmpty) {
+    if (yearlyFar > 0) {
+      return 'No bill names a date yet: one that comes back every year is named in the $yearlyBillDays days '
+          'before it';
+    }
     return dated
         ? 'No slow time or later date is set above: the bill names none until one is'
         : 'No slow time is set above: the bill names none until one is';
