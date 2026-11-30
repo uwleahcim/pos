@@ -229,6 +229,21 @@ void main() {
       expect(fields.address.text, old);
     });
 
+    testWidgets("a website's line has its ZIP in the ZIP's box and the state its ZIP is in", (tester) async {
+      // The owner, 2026-11-30: "State is left blank along with zipcode while address 2 (apartment/unit)
+      // field is filled with the zipcode." A website writes the ZIP before the town, and names no state.
+      const website = '12 Elm St, 01890, Winchester';
+      final fields = await pumpFields(tester, line: website, home: 'NH');
+      expect(addressParts(tester), ['12 Elm St', '', 'Winchester', 'MA', '01890']);
+      expect(fields.address.text, website, reason: 'the order keeps its line while nobody changes a box');
+      expect(fields.changed, 0);
+      // a unit added in its box: the line is written from the boxes, the state with it
+      await enter(tester, unit, '3B');
+      expect(fields.address.text, '12 Elm St #3B, Winchester, MA 01890');
+      await enter(tester, unit, '');
+      expect(fields.address.text, website);
+    });
+
     testWidgets('that cannot be told apart stands in the street as it is', (tester) async {
       const old = 'the blue house behind the library';
       final fields = await pumpFields(tester, line: old, home: 'MA');
