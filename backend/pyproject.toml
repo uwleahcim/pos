@@ -36,6 +36,7 @@ packages = ["src/pos"]
 testpaths = ["tests"]
 addopts = "-q"
 filterwarnings = ["ignore:Using .httpx. with .starlette.testclient.*"]
+markers = ["as_sent: the test's calls go out as written; no sign-in is added for the person they name (tests/conftest.py)"]
 
 [tool.ruff]
 line-length = 120

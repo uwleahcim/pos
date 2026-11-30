@@ -31,6 +31,19 @@ log = logging.getLogger(__name__)
 LOCK_AFTER = DEVICE.tries
 LOCK_SECONDS = DEVICE.lock
 
+DEMO_PINS = {"s1": "1111", "s2": "2222", "s3": "9999", "s4": "3333"}
+"""The demo staff's PINs, by id. They are printed in this repository's guides, so on a hub that named no
+staff of its own anybody who had read them was a manager. They sign in only on a hub told it is a demo
+(`demo_allowed`), and nobody is given one of them as a new PIN on any other (docs/staff.md, "The demo PINs")."""
+_DEMO_STAFF = (("s1", "Amy", "server"), ("s2", "Ben", "bartender"), ("s3", "Mike", "manager"), ("s4", "Holly", "host"))
+
+
+def demo_allowed(environ: Mapping[str, str] | None = None) -> bool:
+    """Whether this hub was told it is a demo: `POS_DEMO=1` in its own file (/opt/pos/.env), for a bench, a
+    show or the tests. Nothing in the app and nothing a screen sends turns it on."""
+    said = (os.environ if environ is None else environ).get("POS_DEMO") or ""
+    return said.strip().lower() in ("1", "true", "yes", "on")
+
 
 @dataclass(frozen=True)
 class Staff:
@@ -127,7 +140,8 @@ class Directory:
 
 def staff_from_env() -> tuple[list[Staff], str]:
     """The hub's own staff, and where they are from: `hub` for the list in `POS_STAFF`, `demo` for the demo
-    staff, which signs in when the hub names nobody.
+    staff, which are the people of a hub that names nobody. Whether their PINs from the guide sign them in is
+    not decided here (`demo_allowed`, `pos.identity.staff_list.StaffList.in_force`).
 
     `POS_STAFF` is `id:name:role:pin,...` in the environment, never in the repo (on a hub, a line in
     /opt/pos/.env). The list is the whole staff: whoever is not in it cannot sign in.
@@ -155,14 +169,9 @@ def staff_from_env() -> tuple[list[Staff], str]:
             log.warning("POS_STAFF names no manager and no owner: nobody can approve a void or open Location")
         return list(staff.values()), "hub"
     if spec and spec.strip():
-        log.warning("POS_STAFF names nobody the hub can read: the demo staff signs in")
-    # Their PINs are in the guide, so they keep nobody out: the screen says so while one is in use (docs/staff.md).
-    return [
-        Staff.with_pin("s1", "Amy", "server", "1111"),
-        Staff.with_pin("s2", "Ben", "bartender", "2222"),
-        Staff.with_pin("s3", "Mike", "manager", "9999"),
-        Staff.with_pin("s4", "Holly", "host", "3333"),
-    ], "demo"
+        log.warning("POS_STAFF names nobody the hub can read: the staff are the demo staff")
+    # Their PINs are in the guide, so they keep nobody out: they sign in on a demo hub alone (docs/staff.md).
+    return [Staff.with_pin(staff_id, name, role, DEMO_PINS[staff_id]) for staff_id, name, role in _DEMO_STAFF], "demo"
 
 
 def demo_directory() -> Directory:

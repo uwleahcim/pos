@@ -4,7 +4,9 @@ import 'api.dart';
 
 /// Who is signed in on this terminal. The backend decides; the app only remembers the answer.
 class Session extends ChangeNotifier {
-  Session(this.api);
+  Session(this.api) {
+    api.onSignedOut = _signedOut;
+  }
 
   final PosApi api;
   Staff? staff;
@@ -30,17 +32,34 @@ class Session extends ChangeNotifier {
     if (was == null) return;
     lockedFrom = was;
     staff = null;
+    api.signedInToken = null;
     notifyListeners();
   }
 
+  /// The hub no longer takes the sign-in a call went out with ([PosApi.onSignedOut]): its token ran out
+  /// after a long shift, the hub restarted with another key, or the person was taken off the staff. The
+  /// screen locks, as when it stood idle, and whoever signs in next carries on. Not for an answer about an
+  /// earlier sign-in that arrives after somebody else signed in.
+  void _signedOut(String token) {
+    if (token == api.signedInToken) lock();
+  }
+
+  /// What the hub said the last time a PIN was typed, if that was a PIN from the guide on a hub that takes
+  /// none of those ([guidePinWords]): the sign-in screen shows it whole, since it says what to do. Null
+  /// after any other answer.
+  String? guidePin;
+
   /// Returns null on success, or the message to show on the PIN pad.
   Future<String?> signInWithPin(String device, String pin) async {
+    guidePin = null;
     try {
       applySignIn(await api.signIn(device: device, pin: pin));
       return null;
     } on ApiException catch (err) {
+      guidePin = guidePinWords(err);
+      if (guidePin != null) return 'That PIN is from the guide';
       if (err.status == 401) return 'Wrong PIN';
-      if (err.status == 423) return 'Too many tries. Wait a minute.';
+      if (err.status == 423) return tooManyTries(err);
       return err.message;
     }
   }
@@ -48,6 +67,7 @@ class Session extends ChangeNotifier {
   /// The sign-in as the backend answered it, by PIN or by face: who, and their own display settings.
   void applySignIn(Map<String, dynamic> json) {
     staff = Staff.fromJson(json);
+    api.signedInToken = json['token'] as String?; // none from a hub older than the token
     prefs = DisplayPrefs.fromJson(json['preferences'] as Map<String, dynamic>?);
     lockedFrom = null;
     notifyListeners();
@@ -70,6 +90,7 @@ class Session extends ChangeNotifier {
 
   void signOut() {
     staff = null;
+    api.signedInToken = null;
     lockedFrom = null;
     prefs = const DisplayPrefs();
     notifyListeners();

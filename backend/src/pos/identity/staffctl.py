@@ -19,23 +19,31 @@ import sys
 from collections.abc import Sequence
 from typing import TextIO
 
-from .staff import staff_from_env
+from .staff import demo_allowed, staff_from_env
 from .staff_list import Member, Refused, StaffList, default_staff_store
 
 WHERE = {
     "app": "The staff are kept in the app: Location, Staff and PINs.",
     "hub": "The staff are the hub's own list: POS_STAFF in /opt/pos/.env. Nothing was changed in the app yet.",
     "demo": (
-        "The DEMO staff sign in: the hub names nobody (no POS_STAFF), and nothing was changed in the app yet.\n"
-        "Their PINs are in the guide. Give each a PIN of their own in the app: Location, Staff and PINs."
+        "The DEMO staff sign in, with the PINs in the guide: this hub was told it is a demo (POS_DEMO=1 in\n"
+        "/opt/pos/.env), it names nobody (no POS_STAFF), and nothing was changed in the app yet.\n"
+        "For a restaurant: take that line out, and give each a PIN of their own in the app: Location, Staff and PINs."
     ),
 }
+NOBODY_IN = (
+    "The hub names nobody (no POS_STAFF), and nothing was changed in the app yet: these are the demo staff,\n"
+    "and the PINs in the guide sign nobody in on this hub. Give a manager a PIN here (hubctl staff pin Mike),\n"
+    "and they give the others theirs in the app: Location, Staff and PINs."
+)
+"""What `hubctl staff` says of a hub that is no demo and has no staff of its own yet."""
 PIN_FROM = {
     "app": "PIN set in the app",
     "terminal": "PIN set here, in the terminal",
     "hub": "PIN from POS_STAFF",
     "demo": "demo PIN, from the guide",
 }
+NO_PIN = "no PIN that signs in (only the guide's)"
 
 
 def from_env() -> StaffList:
@@ -60,7 +68,8 @@ def find(people: Sequence[Member], who: str) -> Member:
 
 def listing(staff: StaffList, environ: dict[str, str] | os._Environ[str]) -> str:
     source = staff.source()
-    lines = [WHERE[source]]
+    demo = demo_allowed(environ)
+    lines = [NOBODY_IN if source == "demo" and not demo else WHERE[source]]
     if source == "app" and (environ.get("POS_STAFF") or "").strip():
         lines.append("POS_STAFF in /opt/pos/.env is not read any more: that line can go.")
     people = staff.members()
@@ -68,10 +77,12 @@ def listing(staff: StaffList, environ: dict[str, str] | os._Environ[str]) -> str
     wide_name = max((len(m.name) for m in people), default=4)
     wide_role = max((len(m.role) for m in people), default=4)
     for m in people:
-        pin = PIN_FROM.get(m.pin_from, m.pin_from)
+        pin = NO_PIN if m.pin_from == "demo" and not demo else PIN_FROM.get(m.pin_from, m.pin_from)
         lines.append(f"  {m.staff_id:<{wide_id}}  {m.name:<{wide_name}}  {m.role:<{wide_role}}  {pin}")
     if not any(m.role in ("manager", "owner") for m in people):
         lines.append("Nobody here is a manager or an owner: nobody can open Location or approve a void.")
+    elif not demo and not any(m.role in ("manager", "owner") and m.pin_from != "demo" for m in people):
+        lines.append("No manager or owner has a PIN that signs in: nobody can open Location or approve a void.")
     lines.append("A new PIN for somebody: hubctl staff pin <id or name>")
     return "\n".join(lines)
 
@@ -118,6 +129,13 @@ def main(
         print(
             "From now on the staff are kept in the app (Location, Staff and PINs), everybody with the PIN they had."
             + (" POS_STAFF in /opt/pos/.env is not read any more: that line can go." if was == "hub" else ""),
+            file=out,
+        )
+    left = [m.name for m in staff.without_pin()]
+    if left:
+        print(
+            f"Still with no PIN that signs in (only the guide's): {', '.join(left)}. "
+            "A manager gives them theirs in the app: Location, Staff and PINs.",
             file=out,
         )
     return 0

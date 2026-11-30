@@ -522,7 +522,7 @@ def test_an_approval_strikes_nobody_elses_waste():
     token = approval(c, "Mike", "void").json()["approval"]
     as_ken = {"staff_id": "s6"}
     with_approval = c.post(f"/waste/{entry['id']}/strike", json=as_ken, headers={"authorization": f"Bearer {token}"})
-    assert (with_approval.status_code, with_approval.json()["detail"]["error"]) == (409, "not_yours")
+    assert (with_approval.status_code, with_approval.json()["detail"]["error"]) == (401, "signed_out")
     struck = c.post(f"/waste/{entry['id']}/strike", json=as_ken, headers=bearer(c, "Mike"))
     assert (struck.status_code, struck.json()["struck_by"]) == (200, "Mike")
 

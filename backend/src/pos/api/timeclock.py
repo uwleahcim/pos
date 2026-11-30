@@ -31,7 +31,7 @@ from ..identity.tags import sign_in_by_tag
 from ..identity.tokens import Grant
 from ..settings import SettingStore
 from ..timeclock import PUNCHES, ReadOnlyError, Refused, Shift, TimeClock
-from .auth import address_of, holder_from
+from .auth import address_of, holder_from, sign_in_token
 
 WINDOW_MAX_MS = 400 * 86_400_000
 """The longest stretch one report reads: a little over a year."""
@@ -142,6 +142,7 @@ def add_time_clock(app: FastAPI) -> None:
                 "role": found.role,
                 "method": found.method,
                 "preferences": app.state.preferences.get(found.staff_id),
+                **sign_in_token(app.state.tokens, found),  # the pad's "go on to the floor" signs them in
             },
             "breaks_paid": paid,
             **stands,

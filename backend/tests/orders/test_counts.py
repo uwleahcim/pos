@@ -375,7 +375,7 @@ def test_a_new_number_starts_the_count_again():
 )
 def test_a_number_left_is_for_a_dish_that_is_on_sale(body, status):
     c = client()
-    assert c.post("/menu/86", json=body).status_code == status
+    assert c.post("/menu/86", json={**body, "by": "Amy"}).status_code == status
     assert c.get("/menu/86").json()["items"] == []
 
 

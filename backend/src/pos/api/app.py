@@ -12,6 +12,7 @@ import binascii
 import json
 import logging
 import os
+import re
 import threading
 import time
 from collections.abc import AsyncIterator, Callable, Mapping, Set
@@ -159,7 +160,7 @@ from ..twilio import TwilioMessenger
 from ..waitlist import Waitlist, default_wait_store
 from ..waste import WasteLog, default_waste_store
 from .addresses import add_address_list
-from .auth import address_of, holder_from, manager_from, powers_of
+from .auth import Caller, acting, acting_name, address_of, holder_from, manager_from, powers_of, sign_in_token
 from .calls import add_calls
 from .conditional import ConditionalGet
 from .contests import add_contests
@@ -204,6 +205,39 @@ if TYPE_CHECKING:
 from ..sync.pgstore import ReadOnlyError
 
 log = logging.getLogger(__name__)
+
+_ORIGIN = re.compile(r"^https?://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$")
+
+
+def allowed_origins(environ: Mapping[str, str] | None = None) -> list[str]:
+    """The websites a browser may let call this hub: the ones `POS_ALLOWED_ORIGINS` in the hub's own file
+    names (`https://tools.example,http://localhost:5173`), and no other. The apps are not web pages and need
+    none of this, so the line is empty on a restaurant's hub, and then a page open in somebody's browser on
+    the restaurant's network cannot read or change anything here through that browser.
+
+    An entry is an origin as a browser sends one: scheme, host and maybe a port. Everything else is left out
+    and said in the log: `*` above all, which is what this line replaces (docs/security.md, "Other
+    websites")."""
+    line = (os.environ if environ is None else environ).get("POS_ALLOWED_ORIGINS") or ""
+    named: list[str] = []
+    for entry in line.split(","):
+        origin = entry.strip().lower().rstrip("/")
+        if not origin:
+            continue
+        if not _ORIGIN.fullmatch(origin):
+            log.warning("POS_ALLOWED_ORIGINS: an entry is left out (https://host or http://host:port, one each)")
+            continue
+        if origin not in named:
+            named.append(origin)
+    return named
+
+
+DEMO_PIN = (
+    "That PIN is from the guide, and this hub does not take those. Ask a manager for a PIN of your own. "
+    "If no manager can sign in: at the hub, run sudo hubctl staff pin <a manager's name>."
+)
+"""What the sign-in pad is told when a PIN from the guide is typed on a hub that is no demo, while somebody
+is still left with only that (docs/staff.md, "The demo PINs")."""
 
 
 class OpIn(BaseModel):
@@ -1220,6 +1254,14 @@ def create_app(
         use_staff(app, sweep=False)
         if staff is None and app.state.staff_list.source() == "app" and (os.environ.get("POS_STAFF") or "").strip():
             log.warning("staff: the list is kept in the app; POS_STAFF in the hub's file is not read any more")
+        left = app.state.staff_list.without_pin()
+        if left:
+            log.warning(
+                "staff: %d of the staff have only the PIN from the guide, which signs nobody in on this hub. "
+                "Give a manager a PIN at the hub (sudo hubctl staff pin <name>), and they give the rest theirs "
+                "in the app (Location, Staff and PINs). For a demo: POS_DEMO=1 in /opt/pos/.env.",
+                len(left),
+            )
     except Exception as err:  # noqa: BLE001 - the hub starts with its own list, and looks again within the minute
         log.warning("staff: the list could not be read at the start (%s)", type(err).__name__)
         app.state.staff_mark = ""
@@ -1443,10 +1485,14 @@ def create_app(
             except Exception:  # noqa: BLE001 - a hub starts whatever its printing does
                 pass
         app.state.printing.start_retrying()
-    # Phase 0: the Flutter web build runs from another origin; phase 1 narrows this to the apps' origins.
-    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+    # Which websites a browser may let call the hub: none, unless the hub's own file names them. The apps are
+    # no web pages (macOS, iOS, Android), so nothing of theirs asks.
+    websites = allowed_origins()
+    if websites:
+        app.add_middleware(CORSMiddleware, allow_origins=websites, allow_methods=["*"], allow_headers=["*"])
     # A read that is the same as the one a screen already has is answered 304, with no body (see the module).
     app.add_middleware(ConditionalGet)
+    app.add_middleware(Caller)  # who is at the screen, for the calls made in a person's name (pos.api.auth)
     # Every dish's choices at once (`/menu/items`) is over ten megabytes of JSON for this menu and a couple of
     # hundred kilobytes compressed (the same rolls over and over); the menu itself a couple of hundred kilobytes.
     # A client that accepts gzip (the app does) gets it compressed; one that does not gets it as before. Level
@@ -1730,7 +1776,8 @@ def create_app(
         note = clean_note(body.note)
         store: OpStore | PgOpStore = app.state.store
         try:
-            kept = app.state.customers.put(digits, note, by=(body.by or "").strip(), at_ms=store.now_ms())
+            by = acting_name(app.state, body.by) or ""  # whoever signed in at the screen
+            kept = app.state.customers.put(digits, note, by=by.strip(), at_ms=store.now_ms())
         except NotesReadOnly as err:
             # A standby hub: the terminal moves to the next address, as for an order.
             raise HTTPException(503, {"error": "read_only"}) from err
@@ -1854,12 +1901,13 @@ def create_app(
         """A host's word on tonight's turn for a table: `server_id` is in it (`on`) or out of it. Whoever gives
         tables out says it (`assign_tables`: 403 `not_allowed` from anybody else), of somebody who takes them
         (422 `no_tables` for putting in one who does not; anybody can be taken out). 404 `unknown_staff` for
-        an id the hub does not know. Staff have no token: the screen passes who is signed in, as it does when
-        a party is sat. The word holds until the night is over or another is said, and the time clock's later
-        word counts over it (`pos.floor.turn`). Answers with the `turn` as it stands now."""
+        a server the hub does not know. Who says it is whoever signed in at the screen, by the token of their
+        sign-in and not by `staff_id` (`pos.api.auth.acting`): 401 `signed_out` with nobody signed in. The
+        word holds until the night is over or another is said, and the time clock's later word counts over it
+        (`pos.floor.turn`). Answers with the `turn` as it stands now."""
         directory: Directory = app.state.staff
-        host, server = directory.get(body.staff_id), directory.get(body.server_id)
-        if host is None or server is None:
+        host, server = acting(app.state, body.staff_id), directory.get(body.server_id)
+        if server is None:
             raise HTTPException(404, {"error": "unknown_staff", "message": "Nobody here has this id."})
         powers = powers_of(app.state)
         if not holds(powers, host.role, "assign_tables"):
@@ -2656,9 +2704,7 @@ def create_app(
     # Counter mode and takeout: the texts that went out -----------------------------------------------------
 
     @app.get("/messages")
-    def read_messages(
-        limit: int = Query(50, ge=1, le=500), authorization: str | None = Header(None)
-    ) -> dict[str, Any]:
+    def read_messages(limit: int = Query(50, ge=1, le=500), authorization: str | None = Header(None)) -> dict[str, Any]:
         """The texts this backend sent (or would have: the log messenger keeps them), newest first. They name
         customers and their numbers: a manager's session reads them, and nobody else's."""
         manager_from(app.state.tokens, authorization)
@@ -2836,13 +2882,14 @@ def create_app(
         one sold takes it down, one removed or voided gives it back, at zero the dish is sold out, and the
         count clears when the night is over. Setting it again starts from the new number; `available`
         without it takes the count off."""
+        by = acting_name(app.state, body.by)  # whoever signed in at the screen
         menu: MenuService = app.state.menu
         if body.target_id not in menu.defs.variants and body.target_id not in menu.defs.options:
             raise HTTPException(404, {"error": "unknown_id", "id": body.target_id})
         if body.remaining is not None and (body.status != "available" or body.target_id not in menu.defs.variants):
             # a number left is for a dish that is on sale; a choice that is only a word has none
             raise HTTPException(422, {"error": "bad_count", "id": body.target_id})
-        menu.set_availability(body.target_id, body.status, reason=body.reason, by=body.by, remaining=body.remaining)
+        menu.set_availability(body.target_id, body.status, reason=body.reason, by=by, remaining=body.remaining)
         return {"items": menu.eighty_sixed()}
 
     @app.post("/menu/price")
@@ -2880,6 +2927,8 @@ def create_app(
         except Locked as err:
             raise HTTPException(423, {"error": "locked", "seconds": round(err.seconds_left)}) from err
         if found is None:
+            if body.pin is not None and app.state.staff_list.guide_pin(body.pin):
+                raise HTTPException(401, {"error": "demo_pin", "message": DEMO_PIN})
             raise HTTPException(401, {"error": "unknown_credential"})
         return {
             "staff_id": found.staff_id,
@@ -2887,6 +2936,7 @@ def create_app(
             "role": found.role,
             "method": found.method,
             "preferences": app.state.preferences.get(found.staff_id),
+            **sign_in_token(app.state.tokens, found),
         }
 
     @app.get("/staff")
@@ -2906,7 +2956,10 @@ def create_app(
 
     @app.put("/staff/{staff_id}/preferences")
     def write_preferences(staff_id: str, body: PreferencesIn) -> dict[str, Any]:
-        """Sets the keys given and keeps the rest, so they follow the person to the next device."""
+        """Sets the keys given and keeps the rest, so they follow the person to the next device. A person
+        sets their own: 403 `not_yours` for anybody else's."""
+        if acting(app.state, staff_id).staff_id != staff_id:
+            raise HTTPException(403, {"error": "not_yours", "message": "A person sets these for themselves."})
         preferences: PreferenceStore = app.state.preferences
         try:
             saved = preferences.put(staff_id, body.model_dump(exclude_none=True))

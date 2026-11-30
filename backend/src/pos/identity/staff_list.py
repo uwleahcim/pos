@@ -47,7 +47,7 @@ from psycopg_pool import ConnectionPool
 
 from ..sync.pgstore import ReadOnlyError
 from .powers import ALWAYS, HANDED
-from .staff import Staff
+from .staff import DEMO_PINS, Staff, demo_allowed
 
 log = logging.getLogger(__name__)
 
@@ -276,16 +276,41 @@ class StaffList:
         return [m for m in self._read()[0] if not m.removed]
 
     def in_force(self) -> tuple[list[Staff], dict[str, str]]:
-        """Who signs in, and who was on the staff once (id and name): what `Directory.use` takes."""
+        """Who signs in, and who was on the staff once (id and name): what `Directory.use` takes.
+
+        Somebody whose PIN is still the one from the guide is on the staff and has no PIN here (an empty
+        hash matches nothing), unless the hub was told it is a demo: their tables, hours and history stay
+        theirs, and they sign in once they are given a PIN of their own (docs/staff.md, "The demo PINs")."""
         everybody, kept = self._read()
-        if not kept:
-            return list(self._own), {}  # the hub's own people, exactly as it named them
+        barred = not demo_allowed()
+        if not kept:  # the hub's own people, as it named them
+            if barred and self._source == "demo":
+                return [replace(s, pin_salt="", pin_hash="") for s in self._own], {}
+            return list(self._own), {}
         # a tag the hub's own list gave somebody stays theirs; the tags a manager hands out are kept elsewhere
         listed = {s.staff_id: s.tag_uid for s in self._own if s.tag_uid}
+
+        def signing(m: Member) -> Staff:
+            person = replace(m.staff(), tag_uid=listed.get(m.staff_id))
+            return replace(person, pin_salt="", pin_hash="") if barred and m.pin_from == "demo" else person
+
         return (
-            [replace(m.staff(), tag_uid=listed.get(m.staff_id)) for m in everybody if not m.removed],
+            [signing(m) for m in everybody if not m.removed],
             {m.staff_id: m.name for m in everybody if m.removed},
         )
+
+    def without_pin(self) -> list[Member]:
+        """The people whose only PIN is the guide's on a hub that takes none of those: on the staff, and
+        signing in with nothing until somebody gives them a PIN."""
+        if demo_allowed():
+            return []
+        return [m for m in self.members() if m.pin_from == "demo"]
+
+    def guide_pin(self, pin: str) -> bool:
+        """Whether a PIN that signed nobody in is one from the guide, typed on a hub where somebody is still
+        left with only that: the pad then says what to do about it, where "wrong PIN" would send a whole
+        staff looking for a typing mistake. It says nothing a reader of the guide did not know."""
+        return pin in DEMO_PINS.values() and bool(self.without_pin())
 
     def mark(self) -> str:
         return self.store.mark()
@@ -433,6 +458,8 @@ class StaffList:
         and nothing else, so the hub could not tell the two apart. The refusal says neither the PIN nor whose
         it is."""
         pin = clean_pin(pin)
+        if pin in DEMO_PINS.values() and not demo_allowed():
+            raise Refused("bad_value", "That PIN is printed in the guide, where anybody can read it. Pick another.")
         for other in people:
             if other.staff_id != but and other.pin_hash and other.staff().pin_matches(pin):
                 raise Refused("pin_taken", "Somebody else has that PIN. Pick another.")

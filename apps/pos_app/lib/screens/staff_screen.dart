@@ -101,8 +101,13 @@ class _StaffScreenState extends State<StaffScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          '${demo == 1 ? '1 person still signs' : '$demo people still sign'} in with a PIN from '
-                          'the guide, which anybody can read. Give ${demo == 1 ? 'them' : 'each'} a PIN of their own.',
+                          _staff.demo
+                              ? '${demo == 1 ? '1 person still signs' : '$demo people still sign'} in with a PIN '
+                                    'from the guide, which anybody can read. '
+                                    'Give ${demo == 1 ? 'them' : 'each'} a PIN of their own.'
+                              : '${demo == 1 ? '1 person has' : '$demo people have'} no PIN of their own yet and '
+                                    'cannot sign in: this hub does not take the PINs from the guide. '
+                                    'Give ${demo == 1 ? 'them' : 'each'} a PIN.',
                           style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onErrorContainer),
                         ),
                       ),
@@ -142,7 +147,7 @@ class _StaffScreenState extends State<StaffScreen> {
                             children: [
                               TextSpan(text: '${roleName(person.role)} · '),
                               TextSpan(
-                                text: person.pinLine(now),
+                                text: person.pinLine(now, guide: _staff.demo),
                                 style: person.demoPin
                                     ? TextStyle(color: scheme.error, fontWeight: FontWeight.w600)
                                     : null,

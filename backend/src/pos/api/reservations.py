@@ -23,10 +23,10 @@
 - `POST /reservations/{id}/cancel` `{staff_id, why}`: it ended without a table (`cancelled` or `no_show`).
 - `POST /reservations/{id}/back` `{staff_id}`: it stands in the book again.
 
-Staff have no token: a screen passes who is signed in, as it does for the waitlist. Anyone signed in keeps
-the book (404 `unknown_staff` for an id the hub does not know). Every change answers with the book of the
-reservation's day as it stands now and the `booking` that changed, and tells the screens on the change feed
-(`reservations`).
+Anyone signed in keeps the book. Who that is comes from the token of their sign-in, which the screen sends
+with every call, and not from `staff_id` (`pos.api.auth.acting`): 401 `signed_out` with nobody signed in.
+Every change answers with the book of the reservation's day as it stands now and the `booking` that changed,
+and tells the screens on the change feed (`reservations`).
 
 The floor map reads the tables held today with the floor itself (`holds` of `GET /floor`), and reads it again
 when the feed says `reservations`.
@@ -44,9 +44,10 @@ from pydantic import BaseModel, Field
 
 from ..floor import plan_of
 from ..guest_tags import with_tags
-from ..identity.staff import Directory, Staff
+from ..identity.staff import Staff
 from ..reservations import Booking, ReadOnlyError, Refused, Reservations, day_of
 from ..sync.oplog import phone_digits
+from .auth import acting
 from .guests import note_guest
 
 
@@ -82,11 +83,7 @@ def add_reservations(app: FastAPI) -> None:
         return app.state.reservations
 
     def known(staff_id: str) -> Staff:
-        directory: Directory = app.state.staff
-        staff = directory.get(staff_id)
-        if staff is None:
-            raise HTTPException(404, {"error": "unknown_staff", "message": "Nobody here has this id."})
-        return staff
+        return acting(app.state, staff_id)  # whoever signed in at the screen
 
     def refused(err: Refused) -> HTTPException:
         status = (

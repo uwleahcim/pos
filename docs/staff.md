@@ -53,8 +53,9 @@ manager.
 
 ## The first change takes the list over
 
-Until somebody changes the staff in the app, the hub signs in whoever its own file names: the line
-`POS_STAFF`, or the demo staff (Amy, Ben, Mike, Holly) where there is no line. The page says which.
+Until somebody changes the staff in the app, the staff are whoever the hub's own file names: the line
+`POS_STAFF`, or the demo staff (Amy, Ben, Mike, Holly) where there is no line. The page says which. (The
+demo staff sign in with the guide's PINs on a demo hub only: "The demo PINs" below.)
 
 The first change made in the app (or with `hubctl staff pin`, below) moves the whole list into the app as
 it stands, everybody with the PIN they have. From then on:
@@ -66,9 +67,36 @@ it stands, everybody with the PIN they have. From then on:
 
 ## The demo PINs
 
-The demo staff's PINs (1111, 2222, 9999, 3333) are in this repository's guides, so anybody who has read
-them can sign in as a manager. While anybody still signs in with one, the page shows a warning at the top
-and Location's row says how many. Give each person a PIN of their own, the managers first.
+The demo staff's PINs (Amy 1111, Ben 2222, Mike 9999, Holly 3333) are printed in this repository's guides.
+On a hub that named no staff of its own, anybody who had read them was a manager. So since 2026-11-30 **a
+hub takes those four PINs only when it was told it is a demo**:
+
+    echo POS_DEMO=1 | sudo tee -a /opt/pos/.env      # a bench, a show, a developer's hub; never a restaurant
+    sudo hubctl update
+
+On every other hub:
+
+- **The people stay, their guide PINs stop.** Amy, Ben, Mike and Holly are still on the staff, with their
+  tables, hours and history; a person whose only PIN is the guide's simply has no PIN until they are given
+  one. That goes for a list kept in the app too: whoever was never given a PIN of their own is in it as
+  "No PIN of their own yet: cannot sign in", and the page and Location's row say how many.
+- **The pad says why.** A guide PIN typed while somebody is still in that state answers "That PIN is from
+  the guide, and this hub does not take those", with what to do, where "Wrong PIN" would send a whole staff
+  looking for a typing mistake.
+- **Nobody is given one of the four as a new PIN** either, in the app or at the hub's terminal: "That PIN
+  is printed in the guide, where anybody can read it. Pick another."
+- **The way in** is the one for a manager who forgot their PIN (next section): at the hub,
+  `sudo hubctl staff pin Mike`, a new PIN typed twice, and it works within a minute. That manager then
+  gives the others theirs under Location › Staff and PINs. `sudo hubctl staff` lists who has no PIN yet.
+- **Before updating a hub whose staff still use the guide's PINs**, give everybody a PIN of their own in
+  the app first (the managers first). Then the update changes nothing for anybody.
+
+A hub installed from now on never has the demo staff at all: `bootstrap.sh` asks for the owner's name and
+PIN (or makes a PIN and shows it once) and writes that one person into the hub's own file. The owner adds
+everybody else in the app.
+
+(`pos.identity.staff.demo_allowed`, `pos.identity.staff_list.StaffList.in_force`;
+`tests/identity/test_demo_pins.py`.)
 
 ## If no manager can sign in
 

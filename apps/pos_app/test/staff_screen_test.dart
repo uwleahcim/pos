@@ -91,6 +91,22 @@ void main() {
       final demo = person({'from': 'demo', 'by': '', 'at_ms': null});
       expect(demo.pinLine(now), 'PIN from the guide: change it');
       expect(demo.demoPin, isTrue);
+      // on a hub that takes no PIN from the guide, that is no PIN at all
+      expect(demo.pinLine(now, guide: false), 'No PIN of their own yet: cannot sign in');
+    });
+
+    test('a hub that takes no PIN from the guide says who cannot sign in', () {
+      final hub = Hub()
+        ..staffSource = 'app'
+        ..staffDemo = false;
+      hub.staffKept![1] = Hub.onStaff('s2', 'Ben', 'bartender', from: 'demo');
+      hub.staffKept![3] = Hub.onStaff('s4', 'Holly', 'host', from: 'demo');
+      final list = StaffList.fromJson(hub.staffSaid());
+      expect((list.demo, list.demoPins), (false, 2));
+      expect(list.summary, '4 people · 2 cannot sign in: no PIN of their own yet');
+      // a hub from before it said so took those PINs
+      hub.staffDemo = null;
+      expect(StaffList.fromJson(hub.staffSaid()).demo, isTrue);
     });
 
     test('a role is said as one person of it, and one this app does not know as the hub says it', () {
@@ -180,6 +196,28 @@ void main() {
       expect(tester.widget<Text>(warning).data, startsWith('3 people still sign in with a PIN from the guide'));
       expect(lineOf(tester, 's1'), 'Server · PIN set by Mike today');
       expect(find.byKey(const ValueKey('staff-source')), findsNothing);
+    });
+
+    testWidgets('on a hub that takes no PIN from the guide, says who cannot sign in until they have one', (
+      tester,
+    ) async {
+      await pumpStaff(
+        tester,
+        hub: (hub) {
+          hub.staffSource = 'app';
+          hub.staffDemo = false;
+          hub.staffKept![1] = Hub.onStaff('s2', 'Ben', 'bartender', from: 'demo');
+          hub.staffKept![3] = Hub.onStaff('s4', 'Holly', 'host', from: 'demo');
+        },
+      );
+      final warning = find.descendant(of: find.byKey(const ValueKey('staff-demo')), matching: find.byType(Text));
+      expect(
+        tester.widget<Text>(warning).data,
+        '2 people have no PIN of their own yet and cannot sign in: this hub does not take the PINs from the guide. '
+        'Give each a PIN.',
+      );
+      expect(lineOf(tester, 's2'), 'Bartender · No PIN of their own yet: cannot sign in');
+      expect(lineOf(tester, 's1'), "Server · PIN from the hub's terminal");
     });
 
     testWidgets('the last one with a PIN from the guide is said as one', (tester) async {

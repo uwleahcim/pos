@@ -736,7 +736,7 @@ def test_only_who_holds_the_power_reads_the_texts():
         403,
         {"error": "not_allowed", "role": "kitchen", "power": "texts"},
     )
-    assert api.get("/texts", params={"staff_id": "nobody"}).status_code == 404
+    assert api.get("/texts", params={"staff_id": "nobody"}).status_code == 401  # nobody signed in
     assert api.get("/texts").status_code == 422
     for path in ("/texts/unread", f"/texts/with/{PAT}", "/texts/picture/x/0"):
         assert api.get(path, params={"staff_id": "s5"}).status_code == 403, path

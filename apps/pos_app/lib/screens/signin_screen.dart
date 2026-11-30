@@ -162,7 +162,28 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
       _pin = '';
     });
     if (message != null) _shake.forward(from: 0);
+    final guide = widget.session.guidePin;
+    if (guide != null) await _sayGuidePin(guide);
   }
+
+  /// A PIN from the guide on a hub that takes none of those: what the hub says to do about it, whole. The
+  /// line under the dots has room for three words, and "Wrong PIN" would have the staff typing it again.
+  Future<void> _sayGuidePin(String words) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      key: const ValueKey('guide-pin'),
+      scrollable: true,
+      title: const Text('That PIN is from the guide'),
+      content: Text(words),
+      actions: [
+        FilledButton(
+          key: const ValueKey('guide-pin-ok'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
 
   /// The PIN was for the time clock: the hub says who it is and where they stand, and their card takes the
   /// pad's place. Nobody is signed in by it.

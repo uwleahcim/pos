@@ -76,12 +76,13 @@ def test_a_slip_in_the_staff_list_does_not_keep_the_hub_from_starting(monkeypatc
     # what is said never repeats an entry: there is a PIN in each
     assert not any(pin in caplog.text for pin in ("9999", "5555", "6666", "7777"))
 
-    # nothing in it reads: the demo staff, so somebody can still sign in, and the log says so
+    # nothing in it reads: the staff are the demo staff, and the log says so (who of them signs in:
+    # tests/identity/test_demo_pins.py)
     caplog.clear()
     monkeypatch.setenv("POS_STAFF", "Tom the driver")
     with caplog.at_level("WARNING"):
         assert len(demo_directory()) == 4
-    assert "the demo staff signs in" in caplog.text
+    assert "the staff are the demo staff" in caplog.text
 
     # an empty line is no list at all
     caplog.clear()

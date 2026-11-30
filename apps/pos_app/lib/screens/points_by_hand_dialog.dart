@@ -120,7 +120,7 @@ class _PointsByHandDialogState extends State<PointsByHandDialog> {
               case 403:
                 return 'Only a manager can give or take points';
               case 423:
-                return 'Too many tries. Wait a minute.';
+                return tooManyTries(err);
             }
             // not about the PIN: said in the box behind this one, where it can be put right
             final words = err.status == null

@@ -10,6 +10,7 @@ HUB_NAME="pos-hub1"
 LAN=""
 SSH_FROM=""
 ADMIN="${SUDO_USER:-}"
+OWNER="Owner"
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 POS_HOME="/opt/pos"
 REBOOT_AT="04:30"
@@ -20,6 +21,8 @@ usage() {
   echo "  --lan CIDR         the POS network; detected from the default route when omitted"
   echo "  --ssh-from CIDR    where SSH may come from; the LAN when omitted"
   echo "  --admin USER       user added to the docker group; the sudo caller when omitted"
+  echo "  --owner NAME       a new hub's first person, its owner (Owner). The PIN is asked for; with no terminal"
+  echo "                     to ask at, one is made and shown once at the end"
   echo "  --src DIR          the repository clone to deploy; this script's own clone when omitted"
   echo "  --reboot-at HH:MM  nightly window for security updates that need a reboot (04:30)"
   exit "${1:-0}"
@@ -31,6 +34,7 @@ while [[ $# -gt 0 ]]; do
     --lan) LAN="$2"; shift 2 ;;
     --ssh-from) SSH_FROM="$2"; shift 2 ;;
     --admin) ADMIN="$2"; shift 2 ;;
+    --owner) OWNER="$2"; shift 2 ;;
     --src) SRC="$2"; shift 2 ;;
     --reboot-at) REBOOT_AT="$2"; shift 2 ;;
     -h | --help) usage ;;
@@ -61,6 +65,47 @@ fi
 SSH_FROM="${SSH_FROM:-$LAN}"
 mem_mb=$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)
 [[ $mem_mb -ge 3500 ]] || echo "warning: ${mem_mb} MB of RAM; 8 GB is the recommended size" >&2
+
+# A new hub's first person is its owner, with a PIN nobody printed anywhere: the demo staff's PINs are in the
+# guide and sign nobody in on a hub that is no demo (docs/staff.md, "The demo PINs"). Asked for here, before
+# the long steps, so nobody has to wait by the hub for the question. The owner adds everybody else in the app.
+guide_pin() { [[ "$1" == 1111 || "$1" == 2222 || "$1" == 3333 || "$1" == 9999 ]]; }
+NEW_HUB=""
+OWNER_PIN=""
+OWNER_PIN_MADE=""
+if [[ ! -f "$POS_HOME/.env" ]]; then
+  NEW_HUB=1
+  # The name goes into one line of the hub's file, among id:name:role:pin entries: plain letters, digits,
+  # spaces, dots and hyphens only, so nothing in it reads as a separator, a quote or a comment there. Any
+  # other name is typed in the app afterwards (Location, Staff and PINs).
+  OWNER=$(printf '%s' "$OWNER" | LC_ALL=C tr -cd 'A-Za-z0-9 .-' | cut -c1-40)
+  [[ -n "${OWNER// /}" ]] || OWNER="Owner"
+  if [[ -t 0 ]]; then
+    while :; do
+      read -rsp "A PIN for $OWNER, this hub's owner (four digits; it is not shown as you type): " OWNER_PIN
+      echo
+      if ! [[ "$OWNER_PIN" =~ ^[0-9]{4}$ ]]; then
+        echo "A PIN is four digits."
+        continue
+      fi
+      if guide_pin "$OWNER_PIN"; then
+        echo "That PIN is printed in the guide, where anybody can read it. Pick another."
+        continue
+      fi
+      read -rsp "The same PIN once more: " again
+      echo
+      [[ "$OWNER_PIN" == "$again" ]] && break
+      echo "The two are not the same."
+    done
+    unset again
+  else
+    while :; do
+      OWNER_PIN=$(printf '%04d' $(($(od -An -N4 -tu4 /dev/urandom) % 10000)))
+      guide_pin "$OWNER_PIN" || break
+    done
+    OWNER_PIN_MADE=1
+  fi
+fi
 
 log "Hostname $HUB_NAME"
 hostnamectl set-hostname "$HUB_NAME"
@@ -136,10 +181,13 @@ systemctl enable --now avahi-daemon
 
 log "POS services in $POS_HOME"
 install -d -m 0750 "$POS_HOME"
-if [[ ! -f "$POS_HOME/.env" ]]; then
+if [[ -n "$NEW_HUB" ]]; then
+  # POS_SECRET: 256 random bits the hub signs its sign-ins and seals its keys with (docs/security.md, "Keys").
+  # A second hub of the same location is given this hub's (infra/hub/FAILOVER.md).
   (
     umask 077
-    printf 'POSTGRES_PASSWORD=%s\nPOS_NODE=%s\n' "$(openssl rand -hex 24)" "$HUB_NAME" > "$POS_HOME/.env"
+    printf 'POSTGRES_PASSWORD=%s\nPOS_NODE=%s\nPOS_SECRET=%s\nPOS_STAFF=o1:%s:owner:%s\n' \
+      "$(openssl rand -hex 24)" "$HUB_NAME" "$(openssl rand -hex 32)" "$OWNER" "$OWNER_PIN" > "$POS_HOME/.env"
   )
 fi
 sed -i -E "s/^POS_NODE=.*/POS_NODE=$HUB_NAME/" "$POS_HOME/.env"
@@ -174,3 +222,19 @@ Hub $HUB_NAME is up.
   Firewall:  SSH from $SSH_FROM; API, time (NTP) and mDNS from $LAN
 Point the POS devices on this network at http://$ip:8000. Log out and in again for docker group membership.
 DONE
+if [[ -n "$OWNER_PIN_MADE" ]]; then
+  cat <<OWNER_MADE
+
+Sign in as $OWNER, the owner, with the PIN $OWNER_PIN. It is shown this once: there was no terminal to ask for
+one at. Then give yourself another, and add everybody else: Location, Staff and PINs.
+OWNER_MADE
+elif [[ -n "$NEW_HUB" ]]; then
+  cat <<OWNER_TYPED
+
+Sign in as $OWNER, the owner, with the PIN you typed. Then add everybody else: Location, Staff and PINs.
+OWNER_TYPED
+else
+  echo
+  echo "Who signs in on this hub: sudo hubctl staff"
+fi
+unset OWNER_PIN

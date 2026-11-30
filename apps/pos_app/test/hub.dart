@@ -2403,6 +2403,16 @@ class Hub {
     onStaff('s4', 'Holly', 'host'),
   ];
   String staffSource = 'hub';
+
+  /// What this hub says of a PIN from the guide typed at the sign-in pad, where it takes none of those and
+  /// somebody is still left with only that (401 `demo_pin`; docs/staff.md, "The demo PINs"). Null: a PIN
+  /// nobody has is a wrong PIN, whichever it is.
+  String? guidePinsOff;
+
+  /// Whether this hub takes the PINs from the guide (`demo` in what `GET /hub/staff` answers): false on a
+  /// hub as it is installed, where somebody with only that PIN cannot sign in. Null is a hub from before it
+  /// said so, which took them.
+  bool? staffDemo;
   List<String> staffRoles = ['server', 'bartender', 'host', 'cashier', 'kitchen', 'driver', 'manager', 'owner'];
   final staffAdded = <Map<String, dynamic>>[];
   final staffChanged = <(String, Map<String, dynamic>)>[];
@@ -2461,6 +2471,7 @@ class Hub {
     'source': staffSource,
     'roles': staffRoles,
     'demo_pins': staffKept!.where((person) => (person['pin'] as Map)['from'] == 'demo').length,
+    'demo': ?staffDemo,
   };
 
   http.Response _staff(http.Request request) {
@@ -5293,6 +5304,11 @@ class Hub {
       }
       final pin = body['pin'];
       pins.add(pin as String? ?? '');
+      if (guidePinsOff != null && const ['2222', '3333', '9999'].contains(pin)) {
+        return json({
+          'detail': {'error': 'demo_pin', 'message': guidePinsOff},
+        }, 401);
+      }
       if (pin != '1111') {
         return json({
           'detail': {'error': 'unknown_credential'},

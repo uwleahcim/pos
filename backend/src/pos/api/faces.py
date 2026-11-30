@@ -34,7 +34,7 @@ from ..identity.staff import Directory
 from ..identity.tags import NO_TAG, TagStore, TagTaken, clean_tag_uid
 from ..settings import clean_presence
 from ..sync.pgstore import ReadOnlyError
-from .auth import manager_from
+from .auth import manager_from, sign_in_token
 
 MAX_FRAME = 400_000  # a 480 px JPEG is 30 to 60 KB; refuse anything that is clearly not a frame
 
@@ -101,6 +101,7 @@ def add_face_signin(app: FastAPI) -> None:
         if result.signed_in is not None:
             photo_for(result, jpeg, device=body.device, photo_store=app.state.photos, taken_at=time.time())
             out["signed_in"]["preferences"] = app.state.preferences.get(result.signed_in.staff_id)
+            out["signed_in"].update(sign_in_token(app.state.tokens, result.signed_in))
         return out
 
     @app.get("/admin/staff")

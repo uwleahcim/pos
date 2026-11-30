@@ -4,8 +4,9 @@ Notes for the shift:
 
 - `GET /notes?staff_id=s1`: the notes that are up, the newest first, each with `id`, `text`, `by`, `at_ms`,
   `until_ms` (null: until taken down), `lasts` (`tonight` or `stays`), `edited_ms` and whether this person
-  has `seen` it; `unseen` counts the ones they have not. Staff have no token: a screen passes who is signed
-  in, as it does for their display settings. 404 `unknown_staff` for an id the hub does not know.
+  has `seen` it; `unseen` counts the ones they have not. This person is whoever signed in at the screen,
+  by the token of their sign-in and not by `staff_id` (`pos.api.auth.acting`): 401 `signed_out` with nobody
+  signed in.
 - `POST /notes/seen` `{staff_id, note_ids}`: this person has seen these; the answer is `GET /notes` again.
 - `GET /notes/board` (manager token): the notes that are up, each with who has `seen` it (`staff_id`,
   `name`, `at_ms`) and who is `waiting`, and the `earlier` ones that came down in the last two weeks.
@@ -36,7 +37,7 @@ from pydantic import BaseModel, Field
 from ..identity.staff import Directory
 from ..identity.tokens import Grant
 from ..notes import ReadOnlyError, Refused, ShiftNotes
-from .auth import holder_from
+from .auth import acting, holder_from
 
 
 class NoteIn(BaseModel):
@@ -70,10 +71,7 @@ def add_shift_notes(app: FastAPI) -> None:
         return HTTPException(status, {"error": err.code, "message": err.message})
 
     def known(staff_id: str) -> str:
-        directory: Directory = app.state.staff
-        if directory.get(staff_id) is None:
-            raise HTTPException(404, {"error": "unknown_staff", "message": "Nobody here has this id."})
-        return staff_id
+        return acting(app.state, staff_id).staff_id  # whoever signed in at the screen
 
     def staff() -> list[tuple[str, str]]:
         directory: Directory = app.state.staff

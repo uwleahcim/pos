@@ -92,12 +92,18 @@ def test_something_that_cannot_be_read_is_news_and_an_order_that_went_on_cleanly
     assert status["news"] == 1
 
 
-def test_who_looked_is_kept_short_and_nothing_else_is_taken_from_the_call():
+def test_who_looked_is_whoever_signed_in_and_nothing_else_is_taken_from_the_call(monkeypatch):
     hub = Hub()
-    assert hub.client.post("/online/seen", json={}).status_code == 200  # nobody named: it still counts
-    assert hub.client.app.state.settings.get("online_seen") == {"at_ms": NOW, "by": ""}
+    # nobody signed in at the screen: nothing is written down (tests/test_signed_in.py)
+    assert hub.client.post("/online/seen", json={}).status_code == 401
+    assert hub.client.app.state.settings.get("online_seen") == {"at_ms": 0, "by": ""}  # as it starts
     assert hub.client.post("/online/seen", json={"by": "x" * 81}).status_code == 422
     assert hub.client.post("/online/seen", json={"by": "Amy", "at_ms": 1}).json()["seen_ms"] == NOW  # the hub's clock
+    assert hub.client.app.state.settings.get("online_seen") == {"at_ms": NOW, "by": "Amy"}
+    # a hub told to let older screens through takes the call as it came, with nobody named too
+    monkeypatch.setenv("POS_UNSIGNED_SCREENS", "1")
+    assert hub.client.post("/online/seen", json={}).status_code == 200
+    assert hub.client.app.state.settings.get("online_seen") == {"at_ms": NOW, "by": ""}
 
 
 def test_the_screens_hear_of_something_to_look_at_and_of_somebody_looking():

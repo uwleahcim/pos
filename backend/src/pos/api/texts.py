@@ -1,9 +1,9 @@
 """The conversations by text on the wire (docs/text-inbox.md). The rules live in `pos.texts`; these are the calls.
 
-Who may: the roles that hold the power `texts` at this location (docs/roles.md). Staff have no token: a
-screen passes who is signed in (`staff_id`), as it does for the notes and for their display settings, and
-the hub looks up that person's role. 404 `unknown_staff` for an id the hub does not know, 403 `not_allowed`
-for a role without the power.
+Who may: the roles that hold the power `texts` at this location (docs/roles.md). Who asks is whoever signed
+in at the screen, by the token of their sign-in and not by `staff_id` (`pos.api.auth.acting`), and the hub
+looks up that person's role. 401 `signed_out` with nobody signed in, 403 `not_allowed` for a role without
+the power.
 
 - `GET /texts?staff_id=&q=&limit=`: the conversations, the one with the newest text first, each with
   `phone` (+17815550142), `digits` (as the orders keep the number), `name`, `unread`, `stopped_ms` and its
@@ -60,7 +60,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from ..identity.powers import holds
-from ..identity.staff import Directory, Staff
+from ..identity.staff import Staff
 from ..online.twilio_way import CALL_MOST, TWIML, Knocks, TwilioWay, same
 from ..texts import (
     BODY_MAX,
@@ -76,7 +76,7 @@ from ..texts import (
     number_of,
 )
 from ..twilio import SERVICE_SID, TEXT_SID, TwilioMessenger
-from .auth import powers_of
+from .auth import acting, powers_of
 
 POWER = "texts"
 SHOWN = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif"})
@@ -110,10 +110,9 @@ def add_texts(app: FastAPI) -> None:
         return messenger if isinstance(messenger, TwilioMessenger) else None
 
     def reader(staff_id: str) -> Staff:
-        directory: Directory = app.state.staff
-        person = directory.get(staff_id)
-        if person is None:
-            raise HTTPException(404, {"error": "unknown_staff", "message": "Nobody here has this id."})
+        """Who reads or writes: whoever signed in at the screen (`pos.api.auth.acting`), when their role
+        may."""
+        person = acting(app.state, staff_id)
         if not holds(powers_of(app.state), person.role, POWER):
             raise HTTPException(403, {"error": "not_allowed", "role": person.role, "power": POWER})
         return person

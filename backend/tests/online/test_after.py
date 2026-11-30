@@ -314,7 +314,8 @@ def test_a_cancelled_order_the_kitchen_never_had_is_voided_with_no_ticket_for_th
 
 def test_a_dish_with_a_number_left_goes_back_on_its_number_when_the_order_is_cancelled():
     hub = Hub()
-    left = hub.client.post("/menu/86", json={"target_id": "L01:regular", "status": "available", "remaining": 3})
+    count = {"target_id": "L01:regular", "status": "available", "remaining": 3, "by": "Mike"}
+    left = hub.client.post("/menu/86", json=count)
     assert left.status_code == 200, left.text
     told = lunch()
     hub.accept(told)

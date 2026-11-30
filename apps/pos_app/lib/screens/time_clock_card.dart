@@ -11,7 +11,7 @@ import 'pin_prompt.dart';
 /// the card's own PIN box.
 String clockPinRefusal(ApiException err) => switch (err.status) {
   401 => 'Wrong PIN',
-  423 => 'Too many tries. Wait a minute.',
+  423 => tooManyTries(err),
   null => 'The hub is not answering',
   _ => err.message == 'off' ? 'The time clock is off' : clockRefusal(err.message, message: _said(err)),
 };

@@ -242,7 +242,8 @@ def test_the_menu_and_the_settings_tell_their_changes():
     feed = Heard()
     menu = MenuService(load_definitions("example"))
     client = TestClient(create_app(OpStore(physical=lambda: T0 + 100), staff=demo_directory(), menu=menu, feed=feed))
-    assert client.post("/menu/86", json={"target_id": "GTC:quart", "status": "sold_out"}).status_code == 200
+    sold_out = {"target_id": "GTC:quart", "status": "sold_out", "by": "Amy"}
+    assert client.post("/menu/86", json=sold_out).status_code == 200
     assert feed.topics == ["menu"]
     token = client.post("/admin/session", json={"device": "t1", "pin": "9999"}).json()["token"]
     auth = {"authorization": f"Bearer {token}"}
@@ -342,7 +343,9 @@ def test_a_screen_hears_of_an_order_the_moment_another_screen_sends_it():
             # a quiet hub still writes: that is how the screen knows it is alive
             assert next(stream) == ("beat", {})
 
-            client.post("/menu/86", json={"target_id": "GTC:quart", "status": "sold_out"})
+            amy = client.post("/signin", json={"device": "mac2", "pin": "1111"}).json()["token"]
+            sold_out = {"target_id": "GTC:quart", "status": "sold_out"}
+            assert client.post("/menu/86", json=sold_out, headers={"authorization": f"Bearer {amy}"}).status_code == 200
             assert news(stream) == ("changed", {"orders": [], "topics": ["menu"]})
         # the screen went away: the hub forgets it
         assert waited(lambda: client.get("/health").json()["screens"] == 0)
