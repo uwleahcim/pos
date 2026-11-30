@@ -399,3 +399,50 @@ def test_a_dish_nobody_on_the_pos_is_called_goes_on_as_written_as_before():
     assert hub.online.round()["placed"] == 1
     line = next(iter(hub.order(302)["lines"].values()))
     assert line["priced"]["online"] == {"as_written": True} and line["priced"]["name"] == "Chef's Surprise Roll"
+
+
+# --- audit of 2026-11-29, 4.3: what one account handed over is written down before the next is asked --------------
+
+
+def test_what_one_account_handed_over_is_written_down_before_the_next_account_is_asked():
+    """GloriaFood hands an order over once: asked again, it has it no more. The hub asked every account
+    first and wrote down after, so what the first accounts had handed over was held in memory for as long as
+    the others took to answer (each up to its timeout), and was gone with a hub that stopped in that time."""
+    hub, first, sushi, testing = three()
+    first.queue.append(order(101, [row(*CHICKEN)], restaurant_key=MAIN_KEY))
+    sushi.queue.append(of_sushi(202))
+    written: list[list[str]] = []
+
+    def then_asked(food):
+        real = food.pop
+
+        def pop():
+            written.append(sorted(arrival.ext_id for arrival in hub.inbox.since(0)))
+            return real()
+
+        food.pop = pop
+
+    then_asked(sushi)
+    then_asked(testing)
+    done = hub.online.round()
+    assert written == [["101"], ["101", "202"]]  # each account's orders are on the hub before the next is asked
+    assert (done["came"], done["placed"]) == (2, 2)
+    assert (online_of(hub, 101)["account"], online_of(hub, 202)["account"]) == (MAIN, "s1")
+
+
+def test_a_round_that_breaks_at_one_account_has_kept_what_the_others_handed_over():
+    hub, first, sushi, testing = three()
+    first.queue.append(order(101, [row(*CHICKEN)], restaurant_key=MAIN_KEY))
+
+    def broken():
+        raise RuntimeError("something nobody thought of")
+
+    real, sushi.pop = sushi.pop, broken
+    with pytest.raises(RuntimeError):
+        hub.online.round()
+    assert first.queue == []  # GloriaFood has handed it over, and will not again
+    assert [arrival.ext_id for arrival in hub.inbox.since(0)] == ["101"]  # and the hub has it written down
+    sushi.pop = real
+    hub.clock += MINUTE
+    assert hub.online.round()["placed"] == 1  # the next round puts it on the POS
+    assert hub.order(101)["status"] == "open"

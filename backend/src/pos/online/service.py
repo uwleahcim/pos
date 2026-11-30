@@ -361,7 +361,7 @@ class OnlineOrders:
             about: dict[str, Any] = {"answered": False, "reason": None, "soon": False}
             if not self.inbox.writable():
                 return done, about
-            answers: list[tuple[str, list[dict[str, Any]] | FetchFailed]] = []
+            said: list[dict[str, Any]] = []
             now = self._now()
             if self.sources:
                 if gap_ms and self._asked_ms is not None and 0 <= now - self._asked_ms < gap_ms:
@@ -369,27 +369,20 @@ class OnlineOrders:
                 done["asked"] = True
                 self._asked_ms = now
                 for source in self.sources:
-                    self._asked.setdefault(_account(source), _Asked()).asked_ms = now
+                    account = _account(source)
+                    self._asked.setdefault(account, _Asked()).asked_ms = now
+                    answer: list[dict[str, Any]] | FetchFailed
                     try:
                         # outside `_lock`: a push is not kept waiting for GloriaFood
-                        answers.append((_account(source), source.pop()))
+                        answer = source.pop()
                     except FetchFailed as err:
-                        answers.append((_account(source), err))
-            said: list[dict[str, Any]] = []
+                        answer = err
+                    # GloriaFood hands an order over once: what this account gave is written down before the
+                    # next account is asked, so that a hub that stops in between has lost none of it
+                    with self._lock:
+                        said.append(self._answered(account, answer, now, done))
             with self._lock:
-                for account, answer in answers:
-                    asked = self._asked.setdefault(account, _Asked())
-                    told: dict[str, Any] = {"id": account, "name": self.store_of(account), "answered": False}
-                    if isinstance(answer, FetchFailed):
-                        self._failed(now, answer, account)
-                        told["reason"] = answer.reason
-                    else:
-                        asked.answered_ms, asked.failure, asked.failing_ms = now, None, None
-                        told["answered"], told["reason"], told["came"] = True, None, len(answer)
-                        done["came"] += len(answer)
-                        done["known"] += self._take([(account, order) for order in answer], now, POLL)[0]
-                    said.append(told)
-                if not answers:
+                if not said:
                     self._write_down()
                 self._settle(done)
                 self._forget()
@@ -405,6 +398,23 @@ class OnlineOrders:
             if len(said) > 1:
                 about["accounts"] = said
             return done, about
+
+    def _answered(
+        self, account: str, answer: list[dict[str, Any]] | FetchFailed, now: int, done: dict[str, Any]
+    ) -> dict[str, Any]:
+        """What one account answered is written down, and counted into `done`. Gives what `ask_now` says
+        of that account."""
+        asked = self._asked.setdefault(account, _Asked())
+        told: dict[str, Any] = {"id": account, "name": self.store_of(account), "answered": False}
+        if isinstance(answer, FetchFailed):
+            self._failed(now, answer, account)
+            told["reason"] = answer.reason
+        else:
+            asked.answered_ms, asked.failure, asked.failing_ms = now, None, None
+            told["answered"], told["reason"], told["came"] = True, None, len(answer)
+            done["came"] += len(answer)
+            done["known"] += self._take([(account, order) for order in answer], now, POLL)[0]
+        return told
 
     def admit(self, authorization: str | None) -> None:
         """Whether a push is let in, by the `Authorization` header it came with, before anything of it is
