@@ -26,6 +26,7 @@ from pos.sync.oplog import Op
 from pos.tax import massachusetts
 from pos.waitlist import Waitlist
 
+from ..conftest import office
 from ..printing.test_bill import paper
 from .test_check_guests import check, put_together, type_number
 from .test_day import BEER, DSN, EGGROLL, WINGS, Hub, _ids, at
@@ -588,7 +589,7 @@ def test_every_report_shows_the_points_as_a_discount_and_no_sale_is_hidden():
     assert Decimal(sales["net"]) == Decimal(was["net"]) + net - 5
     assert [(d["name"], d["amount"]) for d in report["discounts"] if d["name"] == "Points"] == [("Points", "5.00")]
     # the adjustments report: by reason, by who put it on and by who approved it
-    told = h.c.get("/reports/adjustments").json()
+    told = h.c.get("/reports/adjustments", headers=office(h.c)).json()
     points = [d for d in told["discounts"] if d["reason"] == POINTS]
     assert [(d["order_id"], d["name"], d["amount"], d["points"]) for d in points] == [("w-1", "Points", "5.00", 50)]
     assert {"key": POINTS, "amount": "5.00"} in told["by_reason"]

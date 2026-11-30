@@ -3657,6 +3657,14 @@ class Hub {
   Map<String, Map<String, dynamic>>? histories = {};
   final historyAsks = <String>[];
   String? historyAuth;
+
+  /// The token the report of voids and comps (`GET /reports/adjustments`) and a step's picture
+  /// (`GET /events/photos/<id>`) were last asked with. Neither is answered without one (401 `sign_in`).
+  String? reportAuth;
+  String? photoAuth;
+  static const _signIn = {
+    'detail': {'error': 'sign_in', 'message': 'sign in with a manager PIN'},
+  };
   int? refuseHistory;
   final eventPhotos = <String, List<int>>{};
 
@@ -5623,6 +5631,8 @@ class Hub {
       }, 404);
     }
     if (_photo.hasMatch(path) && request.method == 'GET') {
+      photoAuth = request.headers['authorization'];
+      if (photoAuth == null) return json(_signIn, 401); // as the hub: a session of whoever holds `history`
       final picture = eventPhotos[_photo.firstMatch(path)!.group(1)!];
       return picture == null ? json({'detail': 'no such photo'}, 404) : http.Response.bytes(picture, 200);
     }
@@ -6199,7 +6209,10 @@ class Hub {
           'limits': {'reasons': 12, 'reason': 24},
         });
       case '/reports/adjustments':
-        return report == null ? json({'detail': 'Not Found'}, 404) : json(report!);
+        if (report == null) return json({'detail': 'Not Found'}, 404);
+        reportAuth = request.headers['authorization'];
+        if (reportAuth == null) return json(_signIn, 401); // as the hub: a session of whoever holds `reports`
+        return json(report!);
       case '/settings/desk_phones':
         if (request.method == 'PUT') {
           deskPhonesAuth = request.headers['authorization'];

@@ -29,7 +29,7 @@ from pos.settings import DEFAULTS, PgSettingStore, SettingStore
 from pos.sync.oplog import OpStore
 from pos.tax import massachusetts
 
-from .conftest import T0, own_dishes
+from .conftest import T0, office, own_dishes
 from .orders.test_adjustments import DUCK, TEA, payload
 
 STAFF = (
@@ -279,7 +279,7 @@ def test_a_bartender_handed_voids_approves_a_void_and_nothing_else():
     voided = c.get("/orders/o1").json()["lines"]["L2"]["voided"]
     assert voided["approved_by"] == {"staff_id": "s2", "name": "Ben"} and voided["by"] == "Amy"
     # and the report of what came off names who approved it
-    report = c.get("/reports/adjustments").json()
+    report = c.get("/reports/adjustments", headers=office(c)).json()
     assert [(row["approved_by"]["name"], row["by"]) for row in report["voids"]] == [("Ben", "Amy")]
 
 

@@ -42,6 +42,15 @@ def managers_pin(c, order_id: str = "o1") -> dict[str, str]:
     return {"approval": c.post("/approvals", json=body).json()["approval"]}
 
 
+def office(c, pin: str = "9999", device: str = "office") -> dict[str, str]:
+    """The header of a manager's back-office session at the hub behind `c` (the demo manager's PIN): what the
+    report of adjustments, the pictures of a check and the texts that went out are read with
+    (tests/test_open_pages.py)."""
+    answer = c.post("/admin/session", json={"device": device, "pin": pin})
+    assert answer.status_code == 200, answer.text
+    return {"authorization": f"Bearer {answer.json()['token']}"}
+
+
 @pytest.fixture
 def op():
     return make_op

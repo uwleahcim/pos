@@ -24,7 +24,7 @@ from pos.shipday.board import ShipdayBoard
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore
 
-from ..conftest import own_dishes
+from ..conftest import office, own_dishes
 from .fake import ELM, KEY, OAK, TOM, WEI, FakeShipday, at, carrier, order
 
 _ids = itertools.count(1)
@@ -953,7 +953,7 @@ def stands(h: Hub, order_id: str = "o-7") -> tuple:
 
 
 def texts(h: Hub) -> list[str]:
-    return [text["kind"] for text in h.c.get("/messages").json()["messages"]]
+    return [text["kind"] for text in h.c.get("/messages", headers=office(h.c)).json()["messages"]]
 
 
 def test_picked_up_in_shipday_takes_the_check_out_with_shipday_s_driver_and_texts_nobody():

@@ -13,7 +13,7 @@ from pos.identity.photos import EventPhoto, PhotoStore
 from pos.orders.history import history
 from pos.sync.hlc import HLC
 
-from ..conftest import T0, make_op
+from ..conftest import T0, make_op, office
 from .test_day import BEER, EGGROLL, WINGS, Hub, at
 
 DSN = os.environ.get("POS_TEST_DATABASE_URL")
@@ -330,7 +330,7 @@ def test_a_step_that_names_nobody_is_whoever_its_photo_shows_and_carries_the_pho
     sent, closed = steps(h)[-2:]
     assert said(sent, "by", "by_id", "photo") == ("Ben", "s2", "p1")
     assert said(closed, "by", "by_id", "photo") == ("", None, "p2")
-    assert h.c.get("/events/photos/p1").content == JPEG
+    assert h.c.get("/events/photos/p1", headers=office(h.c)).content == JPEG
 
 
 def test_the_photo_store_finds_a_photo_by_its_operation_until_it_lets_the_photo_go():

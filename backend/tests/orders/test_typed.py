@@ -24,7 +24,7 @@ from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore
 from pos.tax import massachusetts
 
-from ..conftest import T0, servers_void
+from ..conftest import T0, office, servers_void
 from ..printing.fake_printer import decode
 
 DINNER = datetime(2026, 11, 16, 19, 0, tzinfo=UTC)
@@ -253,7 +253,7 @@ def test_the_kitchen_reads_what_was_typed_and_the_bill_prints_it():
 
 
 def report(c: TestClient, **params: int) -> dict:
-    return c.get("/reports/adjustments", params=params).json()
+    return c.get("/reports/adjustments", params=params, headers=office(c)).json()
 
 
 def test_the_report_lists_every_dish_sold_at_a_typed_price():

@@ -11,6 +11,8 @@ from pos.api.app import create_app
 from pos.identity.photos import EventPhoto, PhotoStore
 from pos.identity.staff import Directory, Locked, Staff, demo_directory
 
+from ..conftest import office
+
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 100 + b"\xff\xd9"
 
 
@@ -135,13 +137,13 @@ def test_api_sign_in_and_photos():
     }
     assert client.post("/events/photos", json=body).json() == {"photo_id": "ph1", "bytes": len(JPEG)}
     assert client.post("/events/photos", json=body).status_code == 202  # resend is harmless
-    got = client.get("/events/photos/ph1")
+    got = client.get("/events/photos/ph1", headers=office(client))
     assert got.headers["content-type"] == "image/jpeg" and got.content == JPEG
-    listed = client.get("/events/photos").json()["photos"]
+    listed = client.get("/events/photos", headers=office(client)).json()["photos"]
     assert len(listed) == 1 and listed[0]["event"] == "fire" and listed[0]["op_id"] == "op9"
     assert client.post("/events/photos", json={**body, "jpeg_b64": "not base64!"}).status_code == 422
     assert (
         client.post("/events/photos", json={**body, "jpeg_b64": base64.b64encode(b"PNG...").decode()}).status_code
         == 422
     )
-    assert client.get("/events/photos/nope").status_code == 404
+    assert client.get("/events/photos/nope", headers=office(client)).status_code == 404

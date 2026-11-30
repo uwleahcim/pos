@@ -2656,8 +2656,12 @@ def create_app(
     # Counter mode and takeout: the texts that went out -----------------------------------------------------
 
     @app.get("/messages")
-    def read_messages(limit: int = Query(50, ge=1, le=500)) -> dict[str, Any]:
-        """The texts this backend sent (or would have: the log messenger keeps them), newest first."""
+    def read_messages(
+        limit: int = Query(50, ge=1, le=500), authorization: str | None = Header(None)
+    ) -> dict[str, Any]:
+        """The texts this backend sent (or would have: the log messenger keeps them), newest first. They name
+        customers and their numbers: a manager's session reads them, and nobody else's."""
+        manager_from(app.state.tokens, authorization)
         messenger = app.state.messenger
         sent = list(reversed(messenger.sent)) if isinstance(messenger, LogMessenger) else []
         return {"messages": [m.as_json() for m in sent[:limit]], "provider": type(messenger).__name__}
@@ -2699,9 +2703,11 @@ def create_app(
     @app.get("/reports/adjustments")
     def report_adjustments(
         since: int = Query(0, ge=0, description="orders active since this wall-clock ms"),
+        authorization: str | None = Header(None),
     ) -> dict[str, Any]:
         """Every discount and charge on the orders, with totals by reason, by who applied it and by who
         approved it: the manager's look at what came off the register and why (architecture section 9).
+        Read with the session of whoever holds `reports` (401 `sign_in`, 403 `not_allowed`).
         Discounts taken off again are counted, not valued. `voids` lists every dish voided after the kitchen
         had it (since `since`, whatever the age of its order), oldest first, with the same three totals:
         by reason, by who voided and by who approved. `taken_off` lists every dish taken off a check before
@@ -2712,6 +2718,7 @@ def create_app(
         sold at a typed price (an off-menu dish, a market price; rung in since `since`, oldest first): what
         it was called, for how much, who rang it in, on which check; added up by who rang it in. One voided
         since is marked and counts for nothing here."""
+        holder_from(app.state, authorization, "reports")
         store: OpStore | PgOpStore = app.state.store
         discounts: list[dict[str, Any]] = []
         charges: list[dict[str, Any]] = []
@@ -2933,7 +2940,10 @@ def create_app(
         return {"photo_id": photo.photo_id, "bytes": len(jpeg)}
 
     @app.get("/events/photos")
-    def list_photos(limit: int = Query(50, ge=1, le=500)) -> dict[str, Any]:
+    def list_photos(limit: int = Query(50, ge=1, le=500), authorization: str | None = Header(None)) -> dict[str, Any]:
+        """The pictures the screens took, newest first, without the pictures themselves. They are part of a
+        check's history: the session of whoever holds `history` reads them."""
+        holder_from(app.state, authorization, "history")
         photos: PhotoStore = app.state.photos
         return {
             "photos": [
@@ -2951,8 +2961,9 @@ def create_app(
         }
 
     @app.get("/events/photos/{photo_id}")
-    def get_photo(photo_id: str) -> Response:
-        """The picture itself. Viewing is a manager action in phase 1; open in phase 0."""
+    def get_photo(photo_id: str, authorization: str | None = Header(None)) -> Response:
+        """The picture itself, for whoever holds `history` (a manager and an owner always)."""
+        holder_from(app.state, authorization, "history")
         photo = app.state.photos.get(photo_id)
         if photo is None:
             raise HTTPException(404, "no such photo")

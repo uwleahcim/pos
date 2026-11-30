@@ -1682,9 +1682,11 @@ class PosApi {
   );
 
   /// What came off the register since [sinceMs] (wall-clock ms) and why: voids of sent dishes, discounts
-  /// and comps, with totals by reason, by who did it and by who approved it.
-  Future<AdjustmentsReport> adjustmentsReport({required int sinceMs}) async =>
-      AdjustmentsReport.fromJson(await _get('/reports/adjustments', query: {'since': '$sinceMs'}));
+  /// and comps, with totals by reason, by who did it and by who approved it. Read with the session of
+  /// whoever holds `reports` ([token]): the hub answers nobody else.
+  Future<AdjustmentsReport> adjustmentsReport(String token, {required int sinceMs}) async => AdjustmentsReport.fromJson(
+    await _get('/reports/adjustments', query: {'since': '$sinceMs'}, headers: _bearer(token)),
+  );
 
   // The time clock (docs/time-clock.md). --------------------------------------------------------------------
 
@@ -2531,10 +2533,12 @@ class PosApi {
       CheckHistory.fromJson(await _get('/orders/$orderId/history', headers: _bearer(token)));
 
   /// The picture taken with a step (a JPEG), as long as the hub keeps it; null once it is gone, or while no
-  /// hub answers.
-  Future<Uint8List?> eventPhoto(String photoId) async {
+  /// hub answers. Read with the session the history itself was read with ([token]).
+  Future<Uint8List?> eventPhoto(String token, String photoId) async {
     try {
-      final response = await _send((base) => _client.get(Uri.parse('$base/events/photos/$photoId')));
+      final response = await _send(
+        (base) => _client.get(Uri.parse('$base/events/photos/$photoId'), headers: _bearer(token)),
+      );
       return response.statusCode == 200 && response.bodyBytes.isNotEmpty ? response.bodyBytes : null;
     } on ApiException {
       return null;

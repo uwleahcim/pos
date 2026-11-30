@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
+from ..conftest import office
 from ..printing.fake_printer import decode
 from ..printing.test_other_stations import CHICKEN, ROLL, kitchen
 from ..printing.test_other_stations import send as send_dishes
@@ -28,7 +29,7 @@ def test_one_approval_voids_every_sent_dish_of_the_batch_and_the_unsent_one_just
     assert answer["refused"] == [] and answer["accepted"] == ["v1", "v2", "v3"]
     now = lines(c)
     assert [now[i]["status"] for i in ("L1", "L2", "L3")] == ["void", "void", "removed"]
-    report = c.get("/reports/adjustments").json()
+    report = c.get("/reports/adjustments", headers=office(c)).json()
     assert [(v["line_id"], v["reason"], v["by"], v["approved_by"]["name"]) for v in report["voids"]] == [
         ("L1", "guest-changed-mind", "Amy", "Mike"),
         ("L2", "guest-changed-mind", "Amy", "Mike"),

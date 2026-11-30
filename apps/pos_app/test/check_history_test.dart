@@ -501,6 +501,7 @@ void main() {
         'GET /events/photos/ph-void',
         'GET /events/photos/ph-gone',
       ]);
+      expect(t.hub.photoAuth, 'Bearer tok-admin'); // with the session the history was read with
       expect(find.byKey(const ValueKey('history-photo:3')), findsOneWidget);
       expect(find.byKey(const ValueKey('history-photo:0')), findsNothing); // no picture was taken with it
       // the hub no longer has the third: a quiet mark stands in its place
@@ -720,17 +721,6 @@ void main() {
         'void_total': '4.50',
         'void_count': 1,
       };
-      // opened without a manager's session, a row is only read
-      await tester.pumpWidget(
-        MaterialApp(
-          home: AdjustmentsScreen(api: t.api, now: () => noon),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Each void'), findsOneWidget);
-      expect(tester.widget<ListTile>(find.byKey(const ValueKey('void-row:0'))).onTap, isNull);
-
-      await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(
         MaterialApp(
           home: AdjustmentsScreen(api: t.api, token: 'tok-admin', now: () => noon),
@@ -743,6 +733,7 @@ void main() {
       expect(find.byType(CheckHistoryScreen), findsOneWidget);
       expect(t.hub.historyAsks, ['o1']);
       expect(t.hub.historyAuth, 'Bearer tok-admin');
+      expect(t.hub.reportAuth, 'Bearer tok-admin'); // the report itself is a manager's to read
     });
   });
 

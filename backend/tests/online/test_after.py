@@ -15,7 +15,7 @@ import pytest
 from pos.online.after import CANCELLED, REASON, news
 from pos.online.place import BY
 
-from ..conftest import managers_pin
+from ..conftest import managers_pin, office
 from .hub import MINUTE, NOW, Hub
 from .orders import order, reservation, row
 
@@ -47,7 +47,7 @@ def cancelled(told: dict[str, Any]) -> dict[str, Any]:
 def texts(hub: Hub) -> list[tuple[str, str, str]]:
     """The texts the POS sent its customers (a hub with no texting service keeps what would have gone), the
     oldest first: for which order, of which kind, and the words."""
-    sent = hub.client.get("/messages").json()["messages"]
+    sent = hub.client.get("/messages", headers=office(hub.client)).json()["messages"]
     return [(text["order_id"], text["kind"], text["body"]) for text in reversed(sent)]
 
 
@@ -112,7 +112,7 @@ def test_the_customer_of_an_order_marked_ready_in_gloriafoods_app_gets_the_ready
     hub.accept(ready(told))
     words = "Hi Pat Example, order #1 is ready for pickup at The Restaurant. Please pay at pickup."
     assert texts(hub) == [("gf-301", "ready", words)]
-    assert hub.client.get("/messages").json()["messages"][0]["to"] == "+1 781 555 0142"
+    assert hub.client.get("/messages", headers=office(hub.client)).json()["messages"][0]["to"] == "+1 781 555 0142"
     # once: the same copy again, and a later copy that changes nothing, text nobody
     hub.accept(ready(told))
     hub.clock += MINUTE

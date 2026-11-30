@@ -14,7 +14,7 @@ from pos.settings import DEFAULTS, SettingStore, clean_voids
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore
 
-from ..conftest import T0, own_dishes
+from ..conftest import T0, office, own_dishes
 from .test_adjustments import DUCK, TEA, client, payload
 
 
@@ -235,7 +235,7 @@ def test_fewer_of_a_sent_dish_is_a_void_of_the_difference():
     fewer = [{**op, "op_id": op["op_id"] + "2"} for op in fewer]
     assert send(c, *fewer)["refused"] == []
     assert lines(c)["L1"]["status"] == "void" and lines(c)["L3"]["qty"] == 1
-    report = c.get("/reports/adjustments").json()
+    report = c.get("/reports/adjustments", headers=office(c)).json()
     assert [(v["line_id"], v["qty"], v["amount"]) for v in report["voids"]] == [("L1", 2, "20.00")]
 
 
@@ -279,7 +279,7 @@ def test_the_report_says_who_voided_what_and_why():
         order_id="o2",
     )
 
-    report = c.get("/reports/adjustments").json()
+    report = c.get("/reports/adjustments", headers=office(c)).json()
     assert [(v["order_id"], v["line_id"], v["item"], v["qty"], v["amount"]) for v in report["voids"]] == [
         ("o1", "L2", "Duck", 1, "20.00"),
         ("o2", "L1", "Tea", 1, "10.00"),
@@ -300,7 +300,7 @@ def test_the_report_says_who_voided_what_and_why():
     ]
     assert report["voids_by_approver"] == [{"key": "Mike", "amount": "50.00", "count": 3}]
     # only the voids made since then, whatever the age of their order
-    later = c.get("/reports/adjustments", params={"since": T0 + 15}).json()
+    later = c.get("/reports/adjustments", params={"since": T0 + 15}, headers=office(c)).json()
     assert [v["line_id"] for v in later["voids"]] == ["L1", "L1"] and later["void_total"] == "30.00"
 
 
