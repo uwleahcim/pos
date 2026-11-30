@@ -89,6 +89,7 @@ class Line {
     this.request,
     this.itemId,
     this.entryId,
+    this.unitPrice,
     this.zhName,
     this.replaces,
     this.by = '',
@@ -115,6 +116,7 @@ class Line {
     request: json['request'] == null ? null : LineRequest.fromJson(json['request'] as Map<String, dynamic>),
     itemId: (json['priced'] as Map?)?['item'] as String?,
     entryId: (json['priced'] as Map?)?['entry_id'] as String?,
+    unitPrice: (json['priced'] as Map?)?['unit_price'] as String?,
     zhName: chineseLineName(json['priced']),
     replaces: json['replaces'] as String?,
     by: json['by'] as String? ?? '',
@@ -152,6 +154,10 @@ class Line {
   final LineRequest? request;
   final String? itemId;
   final String? entryId;
+
+  /// What one of it costs as the hub priced it ("24.95"); null on a line the hub has not priced or answered
+  /// for yet. A sent dish changed into one that comes to less is a void (docs/voids.md).
+  final String? unitPrice;
 
   /// What the dish is called in Chinese, for a person who reads its names that way (docs/dish-names.md);
   /// null where the menu names it in English only. [item] stays what the line is recorded as.
@@ -227,6 +233,7 @@ class Line {
     request: request,
     itemId: itemId,
     entryId: entryId,
+    unitPrice: unitPrice,
     zhName: zhName,
     replaces: replaces,
     by: by,

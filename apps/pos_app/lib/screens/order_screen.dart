@@ -1881,6 +1881,30 @@ class _OrderScreenState extends State<OrderScreen> {
     return {'reason': reason.id, 'by': ?_staffName, 'by_id': ?_staffId, 'approval': ?approval};
   }
 
+  /// Opens a closed check again. Money was counted on it, so where a void takes a manager's PIN this does
+  /// too: the hub checks the PIN and refuses a reopen without one (docs/voids.md, "What counts as a void").
+  /// Where servers may void, and on a hub older than the rules, it opens as it always did.
+  Future<void> _reopen() async {
+    final VoidRules? rules;
+    try {
+      rules = await widget.api.voidRules();
+    } on ApiException {
+      _say('Opening a closed check again needs a hub or the cloud, and none answers now.');
+      return;
+    }
+    if (!mounted) return;
+    String? approval;
+    if (rules != null && rules.needsManager) {
+      if (!widget.api.connection.value.isOnline) {
+        _say("Opening a closed check again needs a manager's PIN, and no hub or cloud answers to check it.");
+        return;
+      }
+      approval = await _approve('Opening this check again', purpose: 'void');
+      if (approval == null) return;
+    }
+    await _append('reopen', {'by': ?_staffName, 'by_id': ?_staffId, 'approval': ?approval});
+  }
+
   /// The dishes in hand were let go over Comp or Void at the foot of the check: one reason and, where one
   /// is needed, one manager's PIN for all of them, sent as one change (so the kitchen gets one VOID ticket).
   Future<void> _lot(String target, List<Line> picked) async {
@@ -2162,12 +2186,25 @@ class _OrderScreenState extends State<OrderScreen> {
     );
     if (chosen == null || !mounted) return;
     var word = const <String, dynamic>{};
+    // Fewer of a sent dish is a void of the difference, and so is the same number of a dish that comes to
+    // less: the hub asks the reason and the PIN for both (docs/voids.md, "What counts as a void").
+    final was = line.unitPrice, now = chosen.unitPrice;
+    final less = was != null && now != null && cents(now) * chosen.qty < cents(was) * line.qty;
     if (line.fired && chosen.qty < line.qty) {
       final said = await _voidWord(
         what: line.item,
         title: 'Void ${line.qty - chosen.qty} of the ${line.qty} ${line.item}?',
         body:
             'They have gone to the kitchen. A VOID ticket prints for the ${line.qty}, and a new one for ${chosen.qty}.',
+        confirm: false,
+      );
+      if (said == null) return;
+      word = said;
+    } else if (line.fired && less) {
+      final said = await _voidWord(
+        what: line.item,
+        title: 'Change ${line.item} to one that costs less?',
+        body: 'It has gone to the kitchen. Money comes off the check, so it takes a reason, like a void.',
         confirm: false,
       );
       if (said == null) return;
@@ -2449,7 +2486,7 @@ class _OrderScreenState extends State<OrderScreen> {
                   : _Action('Send', Icons.send, () => _sendToGo(order)),
             if (order != null && open) _Action('Discount', Icons.percent, _discount),
             if (order != null && open) _Action('Close', Icons.check, () => _append('close')),
-            if (order != null && order.status == 'closed') _Action('Reopen', Icons.undo, () => _append('reopen')),
+            if (order != null && order.status == 'closed') _Action('Reopen', Icons.undo, _reopen),
             // Where the bar has room for it: a phone holds the title instead.
             if (order != null && !compact(context)) _Action('History', Icons.history, _history),
           ],

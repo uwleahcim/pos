@@ -254,6 +254,84 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('a sent dish changed into a cheaper one is a void too: it takes the reason and the PIN', (tester) async {
+    // the hub holds the quart at more than the menu sells it for now: the dish as it comes back costs less
+    final dear = gtc()..['priced'] = {...gtc()['priced'] as Map<String, dynamic>, 'unit_price': '99.00'};
+    final t = await pumpOrder(tester, {'L1': dear});
+    await tester.tap(find.text("General Tso's Chicken (Quart)").last);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 200)); // the sheet prices the dish as it opens
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Update'));
+    await tester.pumpAndSettle();
+    expect(find.text("Change General Tso's Chicken (Quart) to one that costs less?"), findsOneWidget);
+    expect(t.hub.opsFor('o1'), isEmpty);
+    await tester.tap(find.text('Rung in wrong'));
+    await tester.pumpAndSettle();
+    await pin(tester, '9999');
+    final ops = t.hub.opsFor('o1');
+    expect(ops.map((op) => op['kind']), ['void_line', 'add_line', 'fire']);
+    expect(dataOf(ops[0]), {
+      'line_id': 'L1',
+      'reason': 'rung-in-wrong',
+      'by': 'Amy',
+      'by_id': 's1',
+      'approval': 'tok-o1',
+    });
+    expect(t.hub.purposes, ['void']);
+    await stop(tester);
+  });
+
+  testWidgets('a closed check is opened again with a manager\'s PIN, which goes on the reopen', (tester) async {
+    final t = await terminal(tester);
+    t.session.staff = const Staff(staffId: 's1', name: 'Amy', role: 'server', method: 'pin');
+    t.hub.voids = rules;
+    t.hub.orders.add(table('o1', {'L1': gtc()})..['status'] = 'closed');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OrderScreen(api: t.api, outbox: t.outbox, photos: t.photos, orderId: 'o1', session: t.session),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reopen'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('approval-pin')), findsOneWidget);
+    expect(t.hub.opsFor('o1'), isEmpty); // nothing is sent before the PIN
+    await pin(tester, '9999');
+    final ops = t.hub.opsFor('o1');
+    expect(ops.map((op) => op['kind']), ['reopen']);
+    expect(dataOf(ops[0]), {'by': 'Amy', 'by_id': 's1', 'approval': 'tok-o1'});
+    expect(t.hub.purposes, ['void']);
+    await stop(tester);
+  });
+
+  testWidgets('where servers may void, or on a hub older than the rules, a closed check opens again as before', (
+    tester,
+  ) async {
+    for (final voids in <Map<String, dynamic>?>[
+      {...rules, 'approval': 'none'},
+      null,
+    ]) {
+      final t = await terminal(tester);
+      t.session.staff = const Staff(staffId: 's1', name: 'Amy', role: 'server', method: 'pin');
+      t.hub.voids = voids;
+      t.hub.orders.add(table('o1', {'L1': gtc()})..['status'] = 'closed');
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          home: OrderScreen(api: t.api, outbox: t.outbox, photos: t.photos, orderId: 'o1', session: t.session),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reopen'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('approval-pin')), findsNothing);
+      expect(t.hub.opsFor('o1').map((op) => op['kind']), ['reopen']);
+      expect(t.hub.purposes, isEmpty);
+      await stop(tester);
+    }
+  });
+
   testWidgets('on a phone the reasons are buttons two across, and the PIN follows', (tester) async {
     final t = await pumpOrder(tester, {'L1': line('Egg roll', fired: true)});
     tester.view.physicalSize = const Size(390, 844);
