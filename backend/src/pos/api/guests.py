@@ -147,6 +147,11 @@
   `back_away` (the days on no check before today; null for none), and each party of `GET
   /orders/{order_id}/seated` says `back_due`, a count and nothing else of them. Nothing is kept for it, no
   figure moves by it, and nothing is sent to anybody. A hub from before it says neither.
+- And for a number that is new (docs/points.md, "The first-visit bonus on the order"): the same two calls
+  say `first_due`, what a check of today would earn it for a first visit (`pos.orders.points.first_due`;
+  points, 0 for none): the number was on no check of an earlier day, and no check of today earned it. A
+  number is never due both. A count as well, with nothing kept, moved or sent. A hub from before it says
+  no `first_due`.
 - Slow times (docs/points.md, "Double points on slow days"): `PUT /settings/points` also takes `slow`, the
   whole list of the days and hours that earn so many times the points a dollar, each `{days, times, from,
   until}`; none until somebody sets one, and `GET /settings/points` says them with what a list is held to
@@ -243,6 +248,7 @@ from ..orders.points import (
     back_reach,
     back_visits_of,
     bill_words,
+    first_due,
     first_visit_of,
     reward_words,
     tally,
@@ -568,6 +574,23 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         visits, _, seen, today = counted(digits, now, held)
         return back_due(visits, held, today, seen)
 
+    def first_due_of(phone: object, now_ms: int | None = None) -> int | None:
+        """The bonus for a first visit that a check of today would earn this number
+        (`pos.orders.points.first_due`), for a screen of the staff's: what whoever takes a new guest's
+        order can tell them. None where none is due: no bonus is set in the rules of today, the number is
+        none, was on a check of an earlier day, or a check of today earned it already. Nothing is read
+        where the rules of today give no bonus."""
+        digits = phone_digits(phone)
+        held = rules()
+        if not held.welcomes or len(digits) < SHORTEST:
+            return None
+        now = app.state.store.now_ms() if now_ms is None else now_ms
+        rule = held.on(window(now)[1])
+        if rule is None or not rule.welcomes:
+            return None
+        visits, _, seen, today = counted(digits, now, held)
+        return first_due(visits, held, today, seen)
+
     def counted(digits: str, now_ms: int, held: Points) -> tuple[list[Any], list[PointChange], Seen | None, date]:
         """What a count of this number's points is read off: its visits of the year the guest list reads,
         the changes a manager made by hand in those days, the first checks the number was ever on (`seen_on`;
@@ -623,6 +646,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
 
     app.state.points_of = points_of
     app.state.back_due_of = back_due_of
+    app.state.first_due_of = first_due_of
 
     def bill_points(state: OrderState, check: Mapping[str, Any]) -> tuple[str, ...]:
         """What the bill of this order says about points (`pos.orders.points.bill_words`), where the
@@ -1200,7 +1224,8 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         `payer` says this hub takes that word. `points` is how many points the party's guest has
         (docs/points.md): null where no rate was ever set, or the party left no number. `back_due` is the
         bonus for coming back a check of today would earn that guest (`back_due_of`), 0 where none would:
-        a count as well, and nothing of how long they were away."""
+        a count as well, and nothing of how long they were away. `first_due` is the bonus for a first
+        visit a check of today would earn a number that is new (`first_due_of`), 0 where none would."""
         seated = sits_on(order_id)
         carried = app.state.guest_tags.all() if any(row.phone for _, row in seated) else {}
         try:
@@ -1224,23 +1249,34 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
                 return 0
             return found[0] if found is not None else 0
 
+        def first(row: Any, back: int) -> int:
+            if back > 0:  # a guest who is back is not new: nothing more is read
+                return 0
+            try:
+                return first_due_of(row.phone) or 0
+            except Exception:  # noqa: BLE001 - who sits here is told whether or not the bonus can be read
+                _log.exception("a guest's bonus for a first visit could not be read")
+                return 0
+
+        def party(where: str, row: Any) -> dict[str, Any]:
+            back = due(row)
+            return {
+                "from": where,
+                "name": row.name,
+                "size": row.size,
+                "note": row.note,
+                "tags": tags_together([row.phone], carried),
+                "key": key_of(where, row),
+                "listed": len(phone_digits(row.phone)) >= SHORTEST,
+                "pays": (where, id_of(where, row)) in paying,
+                "points": points(row),
+                "back_due": back,
+                "first_due": first(row, back),
+            }
+
         return {
             "order_id": order_id,
-            "parties": [
-                {
-                    "from": where,
-                    "name": row.name,
-                    "size": row.size,
-                    "note": row.note,
-                    "tags": tags_together([row.phone], carried),
-                    "key": key_of(where, row),
-                    "listed": len(phone_digits(row.phone)) >= SHORTEST,
-                    "pays": (where, id_of(where, row)) in paying,
-                    "points": points(row),
-                    "back_due": due(row),
-                }
-                for where, row in seated
-            ],
+            "parties": [party(where, row) for where, row in seated],
             "tags": tags_together([row.phone for _, row in seated], carried),
             "payer": True,
         }

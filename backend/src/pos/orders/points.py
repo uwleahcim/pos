@@ -1475,6 +1475,27 @@ def back_due(visits: Iterable[Any], rules: Points, today: date, seen: Seen | Non
     return rule.back, (today - before).days
 
 
+def first_due(visits: Iterable[Any], rules: Points, today: date, seen: Seen | None) -> int | None:
+    """The bonus for a first visit that a check of today would earn this number; None where it would earn
+    none. `visits` are the number's own and `seen` the first checks it was ever on, as `first_visit_of`
+    takes them; None, for whoever was not told them, finds none: nobody is taken for new on no evidence.
+
+    It is what whoever takes a new guest's order can tell them, as `back_due` is for a guest who is back:
+    the rules in force today give a bonus, the number was on no check of an earlier day, and no check of
+    today earned it already. So a number with an order still open today, or a beer at the bar that could
+    carry no bonus, still has one due: it goes with the first check of the day they pay that can carry it
+    (`Points.welcome`). Never beside the bonus for coming back: a number that is new was not away. Nothing
+    is kept for it and nothing is promised by it."""
+    rule = rules.on(today)
+    if seen is None or rule is None or not rule.welcomes:
+        return None
+    if any(day < today for day, _ in seen):
+        return None
+    if first_visit_of(visits, rules, today, seen) is not None:
+        return None
+    return rule.first_visit
+
+
 def tally(
     visits: Iterable[Any], rules: Points, today: date, changes: Iterable[Any] = (), seen: Seen | None = None
 ) -> Tally:

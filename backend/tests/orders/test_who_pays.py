@@ -142,6 +142,7 @@ def test_the_check_is_told_who_can_pay_and_who_does_and_never_a_number():
         "pays": False,
         "points": None,  # no rate was ever set here (test_points.py)
         "back_due": 0,  # nor a bonus for coming back (test_bonus_on_order.py)
+        "first_due": 0,  # nor one for a first visit (test_first_visit_on_order.py)
     }
     assert len({party["key"] for party in told["parties"]}) == 3
     words = shown(h.c.get("/orders/t-1/seated")) + shown(say(h, "t-1", linda))
