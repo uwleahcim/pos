@@ -306,7 +306,10 @@ void main() {
       expect(said(tester, 'points-slow-how'), contains('Alcoholic drinks earn no more than on any other day.'));
       expect(
         said(tester, 'points-slow-how'),
-        contains('Catering orders, the bonus for a first visit and points given by hand stay as they are.'),
+        contains(
+          'Catering orders, the bonuses for a first visit and for coming back and points given by hand stay as '
+          'they are.',
+        ),
       );
 
       expect(t.hub.pointsSaves, isEmpty);

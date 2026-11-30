@@ -441,6 +441,12 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   ),
   const SettingEntry(
     'points',
+    'Points for coming back',
+    spot: Spot.key('points-back'),
+    also: 'bonus return returning win back lapsed stopped coming away days absent miss you again reward',
+  ),
+  const SettingEntry(
+    'points',
     'Slow days',
     spot: Spot.key('points-slow'),
     also: 'double triple points slow quiet day days hours happy hour monday tuesday weekday afternoon more times promotion',

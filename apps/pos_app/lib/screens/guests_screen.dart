@@ -684,6 +684,8 @@ class _GuestsScreenState extends State<GuestsScreen> {
                     if (report.hasPoints && visit.points > 0) ?visit.timesSaid,
                     // the bonus of a first visit, on the one visit that carried it
                     if (report.hasPoints) ?visit.firstSaid,
+                    // and the bonus for coming back, on a visit that carried one
+                    if (report.hasPoints) ?visit.backSaid,
                     if (report.hasPoints) ?visit.spentSaid,
                   ].join(' · '),
                   underWide: true,

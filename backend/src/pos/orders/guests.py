@@ -56,6 +56,11 @@ Where the owner set a bonus for a first visit, a number that is new earns it onc
 old (`seen_on`): the closed orders that carry the number, and the first time it sat down on a check. The
 visit the bonus went with says it (`points_first`).
 
+Where the owner set a bonus for coming back, a number that was on no check for the days they set earns it
+the day it comes back (`pos.orders.points`, `back_visits_of`). Whether it was away is read here as well,
+off the same two things (`seen_on` with `since`: every check the number was on in the two years a visit of
+this list can be weighed against). The visit the bonus went with says it (`points_back`).
+
 What one order comes to as a visit (`Visit`, from `visit_of`) is remembered in the hub's memory while its
 log stays as it was (`VisitMemo`), as the sales are: a year of orders with a number is read from the log
 once after the hub starts and from memory after that.
@@ -78,7 +83,7 @@ from ..sync.oplog import OrderEntry, OrderState, phone_digits, promised_ms
 from ..tax import TaxProfile
 from .adjustments import PricingRules
 from .day import TAB, ZERO
-from .points import ONE, Points, Seen, first_visit_of, rate_text, spent_on, tally
+from .points import ONE, Points, Seen, back_visits_of, first_visit_of, rate_text, spent_on, tally
 from .sales import CENT, OrderMemo, _each, _same, sale_of
 
 LOOK_BACK_DAYS = 365
@@ -377,22 +382,32 @@ def _ever(entries: Iterable[OrderEntry]) -> dict[str, tuple[int, int]]:
     return ever
 
 
-def seen_on(entries: Iterable[OrderEntry], seated: Iterable[CheckGuest] = ()) -> dict[str, Seen]:
+def seen_on(
+    entries: Iterable[OrderEntry], seated: Iterable[CheckGuest] = (), since: date | None = None
+) -> dict[str, Seen]:
     """For each number, the first checks it was ever on, each as its day of service and its order: what
     says whether a check is the number's first (`pos.orders.points.first_visit_of`). `entries` are orders
     that carry a number, however old (the index: `with_phone`, or `index(phone=)` for one number); `seated`
     who sat down on a check, at least the first time each number did (`pos.check_guests`, `firsts`).
+
+    With `since`, a day, every check the number was on from that day on stands beside its first ones: what
+    says how long a number was away before a visit (`pos.orders.points.back_visits_of`; the day is
+    `back_reach`). `seated` are then at least who sat down since that day as well.
 
     A number was on a check where it is typed on a closed order, which counts on the day the sales count
     it on (the day it was opened, or the day it is for when that is later), or where it sat down on one,
     on the day it sat down. An order still open says nothing yet, and one voided nothing at all; who sat
     down did, whatever became of the check. Two closed orders are enough, the earliest: a check is
     weighed against the others, so one of the two is another. Of who sat down the first is enough."""
+    floor = localtime.service_day(since)[0] if since is not None else None
     typed: dict[str, list[tuple[int, str]]] = {}
+    late: dict[str, list[tuple[int, str]]] = {}  # every check since `since`, typed or sat down on
     for entry in entries:
         if entry.status != "closed" or entry.first_ms is None or len(entry.phone) < SHORTEST:
             continue
         at = max(entry.first_ms, entry.promised_ms or 0)
+        if floor is not None and at >= floor:
+            late.setdefault(entry.phone, []).append((at, entry.order_id))
         kept = typed.setdefault(entry.phone, [])
         if len(kept) < 2 or (at, entry.order_id) < kept[-1]:
             kept.append((at, entry.order_id))
@@ -400,13 +415,15 @@ def seen_on(entries: Iterable[OrderEntry], seated: Iterable[CheckGuest] = ()) ->
             del kept[2:]
     sat: dict[str, tuple[int, str]] = {}
     for guest in seated:
+        if floor is not None and guest.at_ms >= floor:
+            late.setdefault(guest.phone, []).append((guest.at_ms, guest.order_id))
         was = sat.get(guest.phone)
         if was is None or (guest.at_ms, guest.order_id) < was:
             sat[guest.phone] = (guest.at_ms, guest.order_id)
     seen: dict[str, Seen] = {}
     for phone in typed.keys() | sat.keys():
-        found = [*typed.get(phone, ()), *([sat[phone]] if phone in sat else ())]
-        seen[phone] = tuple((localtime.service_day_of(at), order_id) for at, order_id in found)
+        found = [*typed.get(phone, ()), *([sat[phone]] if phone in sat else ()), *late.get(phone, ())]
+        seen[phone] = tuple((localtime.service_day_of(at), order_id) for at, order_id in dict.fromkeys(found))
     return seen
 
 
@@ -662,7 +679,9 @@ def guest_report(
     with how many (`points`, less than nothing taken), why, who made it and when, and for points given the
     last day they count (`until`) and whether that day is past (`gone`). `seen` are the first checks this
     number was ever on (`seen_on`): told them, the guest's points hold the bonus of their first visit, and
-    the visit it went with says how many (`points_first`) while they still count."""
+    the visit it went with says how many (`points_first`) while they still count. Where they hold every
+    check of two years besides (`seen_on` with `since`), the points hold the bonus of each time the guest
+    came back, and each of those visits says how many (`points_back`), while they count likewise."""
     first, today = window(now_ms)
     guest = _gather((visit for visit in visits if visit.phone == phone), first, today).get(phone)
     words = list((tags or {}).get("tags") or ())
@@ -695,6 +714,12 @@ def guest_report(
     welcome = first_visit_of(latest, points, today, seen) if points is not None else None
     if welcome is not None and not points.counts(welcome[0].day, today):
         welcome = None
+    # and the visits a bonus for coming back went with, each while its points still count
+    backs = {
+        visit.order_id: bonus
+        for visit, bonus in (back_visits_of(latest, points, today, seen) if points is not None else ())
+        if points.counts(visit.day, today)
+    }
     return {
         **_about(first, today, now_ms, points),
         "guest": row,
@@ -736,6 +761,8 @@ def guest_report(
                 "points_why": earned.get(visit.order_id, (0, ""))[1],
                 # what it earned them beside that for being their first visit (`first_visit_of`)
                 "points_first": welcome[1] if welcome is not None and welcome[0].order_id == visit.order_id else 0,
+                # and for coming back after the days away the owner set (`back_visits_of`)
+                "points_back": backs.get(visit.order_id, 0),
                 # how many times the points a dollar it earned at, where it fell in a slow time ("2"); else none
                 "points_times": _times_said(points, visit, earned.get(visit.order_id, (0, ""))[0]),
                 # the points they spent on it, as its check stands (`pos.orders.spend`)
