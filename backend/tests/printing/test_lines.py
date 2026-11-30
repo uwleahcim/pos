@@ -174,7 +174,7 @@ def test_a_line_passes_over_what_a_relay_is_printing():
     wires, store = Wires(), JobStore(clock=lambda: now[0])
     lines = Lines(store, wires)
     a, b = queued(store, WOK, "a", "b")
-    assert store.claim([WOK], relay="ipad1") is a
+    assert store.claim([WOK], relay="ipad1") == a
     assert lines.sweep() == 1 and wires.got == [(WOK, b"b")]
     assert a.status == "leased" and a.leased_to == "ipad1" and a.attempts == 1
     now[0] += 9  # the relay went quiet: the hub's line has it after all

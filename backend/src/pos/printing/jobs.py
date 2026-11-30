@@ -122,12 +122,14 @@ def send_raw(
             write_longest = WRITE_LONGEST + len(data) / WRITE_SLOWEST
         give_up = time.monotonic() + write_longest
         while left:
-            sent = sock.send(left)  # waits `timeout` for room, then hands over what fits
+            wait = min(timeout, give_up - time.monotonic())
+            if wait <= 0:
+                raise TimeoutError("the printer took too long over the job")
+            sock.settimeout(wait)  # never past the end of the job's time: the last wait is what is left of it
+            sent = sock.send(left)  # waits that long for room, then hands over what fits
             if sent <= 0:
                 raise OSError("the printer took none of the job")
             left = left[sent:]
-            if left and time.monotonic() > give_up:
-                raise TimeoutError("the printer took too long over the job")
         try:
             sock.shutdown(socket.SHUT_WR)
         except OSError:
@@ -229,14 +231,17 @@ class JobStore:
             return self._pending_unlocked(printers)
 
     def claim(self, printers: list[str], relay: str) -> PrintJob | None:
-        """Hand the oldest job for one of `printers` to `relay` for a few seconds."""
+        """Hand the oldest job for one of `printers` to `relay` for a few seconds. What is given is the job
+        as it was handed over, a copy taken under the lock: its printer and the bytes drawn for that printer
+        belong together, whatever becomes of the job while the relay is told (it may print elsewhere and
+        let go of its bytes, or move on to its next printer)."""
         with self._lock:
             for job in self._pending_unlocked(printers):
                 job.status = "leased"
                 job.leased_to = relay
                 job.lease_until = self._clock() + self._lease
                 job.attempts += 1
-                return job
+                return replace(job, fallbacks=list(job.fallbacks))
         return None
 
     def _pending_unlocked(self, printers: list[str] | None) -> list[PrintJob]:
@@ -273,9 +278,16 @@ class JobStore:
 
     def failed(self, job_id: str, by: str, error: str) -> PrintJob:
         """The relay could not reach the printer; the job goes back to the queue at once, or on to its next
-        fallback when this printer has failed it enough."""
+        fallback when this printer has failed it enough.
+
+        Only whoever holds the job is heard. A relay that went quiet lost it to the hub or to another relay,
+        and may tell of its own try long after: about a job that printed meanwhile, or one somebody else is
+        printing right now, or one it already told about (a report sent twice). That is no failed try of
+        the job as it stands, and nothing to write down after "printed"."""
         with self._lock:
             job = self._jobs[job_id]
+            if not self._holds_unlocked(job, by):
+                return job
             self._back_unlocked(job, by)
             happened = self._failed_unlocked(job, error)
             seen = self._seen_unlocked(job)
@@ -296,12 +308,21 @@ class JobStore:
             happened.append(("moved", left))
         return happened
 
-    def write(self, job: PrintJob, *, send: Callable[[str, bytes], None] = send_raw, by: str = "hub") -> str:
+    def write(
+        self,
+        job: PrintJob,
+        *,
+        send: Callable[[str, bytes], None] = send_raw,
+        by: str = "hub",
+        at: str | None = None,
+    ) -> str:
         """The hub path: write to the printer now. The job is leased to the hub for as long as the write
         takes, so nobody writes it a second time meanwhile. Says what became of it: `printed`; `failed`,
         and the job is back in the queue for another try, a relay, or on its way to a fallback; or `taken`
         for a job somebody is writing already (this hub on another thread, or a relay whose lease still
-        runs), which is left to them.
+        runs), which is left to them; or `moved` for a job that is no longer at the printer `at`, when the
+        caller says whose line it is writing from (the job is the other printer's line's, and a printer is
+        handed one paper at a time).
 
         Whatever goes wrong with the write is a failed try, an address that cannot be read as much as a
         printer that does not answer: the job is never left as the hub's for good, and one that cannot be
@@ -309,6 +330,8 @@ class JobStore:
         with self._lock:
             if job.status == "done":
                 return "printed"
+            if at is not None and job.printer != at:
+                return "moved"  # looked at here, under the lock: it can move between a line's look and now
             if job.status == "leased" and job.lease_until > self._clock():
                 return "taken"
             job.status = "leased"
@@ -320,6 +343,9 @@ class JobStore:
             send(printer, data)
         except Exception as err:  # noqa: BLE001 - see above
             with self._lock:
+                if not self._holds_unlocked(job, by):
+                    # a relay the hub took it from had printed it after all, and said so during the write
+                    return "printed" if job.status == "done" else "taken"
                 self._back_unlocked(job, by)
                 happened = self._failed_unlocked(job, str(err) or type(err).__name__)
                 seen = self._seen_unlocked(job)
@@ -349,6 +375,11 @@ class JobStore:
                     told.append((self._seen_unlocked(job), happened))
         for seen, happened in told:
             self._tell(seen, happened)
+
+    @staticmethod
+    def _holds_unlocked(job: PrintJob, by: str) -> bool:
+        """Whether the job is `by`'s to report on: handed to it, and not printed or taken over since."""
+        return job.status == "leased" and job.leased_to == by
 
     @staticmethod
     def _back_unlocked(job: PrintJob, by: str) -> None:
@@ -434,7 +465,7 @@ class Lines:
         for nth, job in enumerate(waiting):
             if job.printer != printer:
                 continue  # it moved on meanwhile (a relay reported a failure): it is another line's
-            went = self.store.write(job, send=self._send, by=self._by)
+            went = self.store.write(job, send=self._send, by=self._by, at=printer)
             if went == "printed":
                 printed += 1
             elif went == "failed":

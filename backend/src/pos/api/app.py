@@ -3316,16 +3316,18 @@ def create_app(
     @app.post("/print/jobs/{job_id}/done")
     def job_done(job_id: str, body: ReportIn) -> dict[str, Any]:
         printing: PrintService = app.state.printing
-        if printing.store.get(job_id) is None:
-            raise HTTPException(404, "no such job")
-        return job_out(printing.store.done(job_id, body.by))
+        try:
+            return job_out(printing.store.done(job_id, body.by))
+        except KeyError:  # never made, or printed so long ago that it is forgotten: one look, under the lock
+            raise HTTPException(404, "no such job") from None
 
     @app.post("/print/jobs/{job_id}/failed")
     def job_failed(job_id: str, body: ReportIn) -> dict[str, Any]:
         printing: PrintService = app.state.printing
-        if printing.store.get(job_id) is None:
-            raise HTTPException(404, "no such job")
-        return job_out(printing.store.failed(job_id, body.by, body.error or "relay failed"))
+        try:
+            return job_out(printing.store.failed(job_id, body.by, body.error or "relay failed"))
+        except KeyError:
+            raise HTTPException(404, "no such job") from None
 
     @app.post("/print/test", status_code=202)
     def test_print(body: TestPrintIn) -> dict[str, Any]:

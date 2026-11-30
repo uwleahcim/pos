@@ -139,3 +139,31 @@ def test_a_printer_that_takes_a_job_a_byte_at_a_time_is_given_up_in_the_end(monk
     with pytest.raises(OSError, match="too long"):
         send_raw("10.0.0.1", b"t" * 200_000, timeout=4.0)
     assert trickle.took < 1000  # minutes of the printer's line, not days
+
+
+class Waits(Trickle):
+    """Writes down how long each of its waits may be, and when it was told."""
+
+    def __init__(self, clock: list[float]) -> None:
+        super().__init__(clock)
+        self.may_wait: list[tuple[float, float]] = []
+
+    def settimeout(self, seconds: float) -> None:
+        self.may_wait.append((self.clock[0], seconds))
+
+
+def test_no_wait_for_the_printer_is_allowed_to_run_past_the_end_of_the_job_s_time(monkeypatch):
+    """Review of PR #234: the time for the whole job was looked at between two waits, and each wait could
+    still be the full four seconds: the last one ran past the end."""
+    clock = [1000.0]
+    waits = Waits(clock)
+    monkeypatch.setattr("pos.printing.jobs.socket.create_connection", lambda *a, **k: waits)
+    monkeypatch.setattr("pos.printing.jobs.time.monotonic", lambda: clock[0])
+    with pytest.raises(OSError, match="too long"):
+        send_raw("10.0.0.1", b"t" * 100, timeout=4.0, write_longest=10.0)
+    assert waits.took == 3  # at 0, 3.9 and 7.8 seconds; by 11.7 the ten seconds are over
+    assert [(round(at - 1000.0, 1), round(seconds, 1)) for at, seconds in waits.may_wait] == [
+        (0.0, 4.0),
+        (3.9, 4.0),
+        (7.8, 2.2),  # what is left of the ten seconds, not four more
+    ]
