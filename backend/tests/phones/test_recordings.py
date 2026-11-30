@@ -739,6 +739,7 @@ class LocalPbx(CommandPbx):
             "POS_RECORDINGS_KEEP_ROOT": "1",
             "POS_STEREO_SCRIPT": str(self.folder / "no-such-program"),
             "POS_DIALPLAN_CUSTOM": str(self.folder / "no-such-file"),
+            "POS_RECORDINGS_DAYS": "99999",  # these tests' calls are of November 2026, whenever they are run
             **self.more,
         }
         return ["sh", str(PROGRAM)], env
@@ -777,7 +778,7 @@ def test_the_program_says_what_it_is_and_lists_what_changed(tmp_path):
     os.utime(file, (began / 1000 + 95, began / 1000 + 95))
     pbx = LocalPbx(folder)
     about = pbx.about()
-    assert about["pos-recordings"] == "1" and about["folder"] == str(folder)
+    assert about["pos-recordings"] == "2" and about["folder"] == str(folder)
     assert about["stereo-script"] == "no" and about["stereo-dialplan"] == "no"
     assert pbx.list(0) == [Listed(began / 1000 + 95, 60 + 1625 * 95, own_name(began))]
     assert pbx.list(began // 1000 + 95) == []  # nothing newer than that second
