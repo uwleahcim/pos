@@ -1124,9 +1124,14 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     // thing about earning that changed
     String slowly(PointsRules rules) => [
       ...rules.earning.slow.map((one) => one.said),
+      ...rules.earning.dates.map((one) => one.bare.said),
+      ...rules.earning.yearly.map((one) => 'every ${one.bare.said}'),
+    ].join(';');
+    // the names the dates carry, which are no part of what earns
+    List<String> names(PointsRules rules) => [
       ...rules.earning.dates.map((one) => one.said),
       ...rules.earning.yearly.map((one) => 'every ${one.said}'),
-    ].join(';');
+    ];
     final sameRate = saved.earning.perDollar == was.earning.perDollar && saved.on;
     final sameBonus = saved.earning.firstVisit == was.earning.firstVisit;
     final sameBack = saved.earning.back == was.earning.back && saved.earning.backDays == was.earning.backDays;
@@ -1138,6 +1143,21 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     // whether the bills name the slow days, where it is the one thing that changed
     final told = saved.slowOnBill != was.slowOnBill;
     final toldAlone = told && !bill && !ask && !named && !dishes && !slowed && !welcome && !returned;
+    // a date's name typed, changed or taken off, where it is the one thing that changed: nobody earns
+    // otherwise for it
+    final renamed =
+        names(saved).join(';') != names(was).join(';') &&
+        slowly(saved) == slowly(was) &&
+        sameRate &&
+        sameBonus &&
+        sameBack &&
+        !told &&
+        !bill &&
+        !ask &&
+        !named &&
+        !dishes;
+    final anyName =
+        saved.earning.dates.any((one) => one.name.isNotEmpty) || saved.earning.yearly.any((one) => one.name.isNotEmpty);
     // where all there is to name is a date of every year that is still too far off for any bill
     final farOff =
         saved.earning.slow.isEmpty &&
@@ -1152,6 +1172,8 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
               ? 'Points saved: bills name a date that comes back every year in the ${saved.yearlyBillDays} days '
                     'before it'
               : 'Points saved: the next bill printed names the slow days')
+        : renamed
+        ? (anyName ? 'Points saved: a bill that names a date says its name' : 'Points saved: no date has a name')
         : slowed && !bill && !ask && !named && !dishes
         ? (!saved.earning.multiplies
               ? 'Points saved: every day earns alike again'

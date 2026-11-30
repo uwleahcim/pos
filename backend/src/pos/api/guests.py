@@ -158,6 +158,13 @@
   (`yearly_most`) and how many days before one falls a bill starts to name it (`yearly_bill_days`). A
   list of its own, so a screen from before it that saves `dates` whole leaves it alone. A hub from before
   them sends no `yearly`.
+- A name for a date (docs/points.md, "A name for a date"): each date of `dates` and of `yearly` can carry
+  a `name`, up to `date_name_most` characters (`GET /settings/points` says that, which is how a screen
+  knows this hub keeps names). The bill says it beside the date's day where the bills name the dates, and
+  beside "today" on the day itself (`Points.date_name`). `PUT /settings/points` also takes `names`: true
+  from a screen that says the names of its dates, so that one it says without a name has none; a screen
+  from before names leaves it out, and each of its dates keeps the name its day has. A name earns nothing
+  and makes no version of the rules. A hub from before it says no `date_name_most`.
 - Slow days on the bill: `PUT /settings/points` also takes `slow_on_bill` (off until somebody turns it on)
   and `GET /settings/points` says it. Where it is on, a bill that says what its check earns also names the
   slow times of today's rules, a line each (`pos.orders.points.Points.slow_said`): under what the check
@@ -433,13 +440,20 @@ class PointsIn(BaseModel):
         None,
         max_length=500,
         description="the single dates that earn at another rate, the whole list: each its `date` as "
-        "YYYY-MM-DD, `times` the points, and `from` and `until` as HH:MM or neither for all day",
+        "YYYY-MM-DD, `times` the points, `from` and `until` as HH:MM or neither for all day, and the `name` "
+        "the bill says beside its day where it carries one",
     )
     yearly: list[dict[str, Any]] | None = Field(
         None,
         max_length=500,
         description="the dates that come back every year, the whole list: each its `month` (1 to 12) and "
-        "`day`, `times` the points, and `from` and `until` as HH:MM or neither for all day",
+        "`day`, `times` the points, `from` and `until` as HH:MM or neither for all day, and the `name` the "
+        "bill says beside its day where it carries one",
+    )
+    names: bool | None = Field(
+        None,
+        description="whether `dates` and `yearly` say the names of their dates: where true, a date that "
+        "says no `name` has none; left out, as by a screen from before names, it keeps the one its day has",
     )
     days: int | None = None
     worth: str | float | None = Field(None, description="the dollars 100 points take off, 0 to 100; 0 is off")
@@ -637,6 +651,8 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         worth = held.spend.worth if held.spend.on else Decimal(0)
         # how many times the points a dollar the check earns, where it falls in a slow time of its day
         times = held.times(visit) if visit is not None and earns > 0 else ONE
+        # and what the owner calls the date it earns that by, where it is a date with a name
+        named = held.date_name(visit) if times > ONE else ""
         # and whether that is today: an order for a later day earns by the day it is for
         now = localtime.service_day_of(app.state.store.now_ms())
         today = visit is None or visit.day == now
@@ -654,6 +670,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
                 times=times,
                 today=today,
                 slow=slow,
+                named=named,
             )
         if payer == typed:
             name = "" if is_tab(state.fields) else state.fields.get("customer_name")
@@ -676,6 +693,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
                 today=today,
                 slow=slow,
                 back=back_on(payer, visit, held) if visit is not None else 0,
+                named=named,
             )
         if dishes and not apart:
             words += reward_words(name=name, has=has, dishes=dishes)
