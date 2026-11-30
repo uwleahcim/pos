@@ -43,6 +43,8 @@ from pos.texts import (
 )
 from pos.twilio import TwilioConfig, TwilioMessenger
 
+from .conftest import own_dishes
+
 DSN = os.environ.get("POS_TEST_DATABASE_URL")
 
 ACCOUNT = "AC" + "0123456789abcdef" * 2
@@ -854,7 +856,7 @@ def test_an_order_s_ready_text_and_the_customer_s_answer_are_one_conversation():
         op("b", "add_line", 1, line_id="L1", item="Tea", qty=1, priced=tea),
         op("c", "set_field", 2, stage="ready"),
     ]
-    answer = api.post("/orders/o1/ops", json=made)
+    answer = api.post("/orders/o1/ops", json=own_dishes(api, made))
     assert answer.status_code == 202 and answer.json()["refused"] == [], answer.text
     messenger.run_due()
     assert len(twilio.posts) == 1 and "is ready for pickup at China Sky" in twilio.posts[0]["Body"]

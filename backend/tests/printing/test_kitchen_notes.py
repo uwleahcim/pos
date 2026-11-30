@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from pos.settings import STANDARD_KITCHEN_NOTES, clean_kitchen_notes
 
+from ..conftest import own_dishes
 from ..orders.test_menu_orders import payload
 from .fake_printer import decode
 from .test_other_stations import kitchen
@@ -60,8 +61,8 @@ def test_what_the_setting_refuses():
 
 
 def post(c: TestClient, *ops: dict, order_id: str = "o1") -> None:
-    told = c.post(f"/orders/{order_id}/ops", json=[{**op, "order_id": order_id} for op in ops])
-    assert told.status_code == 202, told.text
+    told = c.post(f"/orders/{order_id}/ops", json=own_dishes(c, [{**op, "order_id": order_id} for op in ops]))
+    assert told.status_code == 202 and told.json()["refused"] == [], told.text
 
 
 def test_the_words_tapped_print_under_the_dish_like_a_typed_note():

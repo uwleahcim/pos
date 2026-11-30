@@ -29,7 +29,7 @@ from pos.settings import DEFAULTS, PgSettingStore, SettingStore
 from pos.sync.oplog import OpStore
 from pos.tax import massachusetts
 
-from .conftest import T0
+from .conftest import T0, own_dishes
 from .orders.test_adjustments import DUCK, TEA, payload
 
 STAFF = (
@@ -88,7 +88,7 @@ def supper(c: TestClient, order_id: str = "o1") -> None:
         payload(f"{order_id}-c", "add_line", 2, order_id, line_id="L2", item="Duck", qty=1, priced=DUCK, by="Amy"),
         payload(f"{order_id}-d", "fire", 3, order_id, course="*"),
     ]
-    assert c.post(f"/orders/{order_id}/ops", json=ops).json()["refused"] == []
+    assert c.post(f"/orders/{order_id}/ops", json=own_dishes(c, ops)).json()["refused"] == []
 
 
 def send(c: TestClient, *ops: dict, order_id: str = "o1") -> dict:

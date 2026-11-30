@@ -17,7 +17,7 @@ from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore
 from pos.tax import massachusetts
 
-from ..conftest import T0
+from ..conftest import T0, own_dishes
 from .test_menu_orders import DINNER, GTC_QUART
 
 DAY = 24 * 60 * 60_000
@@ -162,14 +162,12 @@ def test_the_note_records_who_wrote_it_and_when():
 def test_same_again_is_the_order_s_dishes_as_the_menu_sells_them_now():
     c = client()
     order(c, "o1", 0, GTC_QUART, ROLL, ROLL)
-    c.post(
-        "/orders/o1/ops",
-        json=[
-            payload("o1", "more", "set_line", 10, line_id="L1", qty=2, note="extra crispy"),
-            payload("o1", "typed", "add_line", 11, line_id="T1", item="Birthday candle", qty=1),
-            payload("o1", "off", "void_line", 12, line_id="L3", reason="changed"),
-        ],
-    )
+    changes = [
+        payload("o1", "more", "set_line", 10, line_id="L1", qty=2, note="extra crispy"),
+        payload("o1", "typed", "add_line", 11, line_id="T1", item="Birthday candle", qty=1),  # an old log's
+        payload("o1", "off", "void_line", 12, line_id="L3", reason="changed"),
+    ]
+    c.post("/orders/o1/ops", json=own_dishes(c, changes))
     again = c.get("/orders/o1/again").json()
     assert again["order_id"] == "o1"
     chicken, roll = again["lines"]

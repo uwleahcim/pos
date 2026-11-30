@@ -12,7 +12,7 @@ from pos.printing.service import Printer, PrintService, printers_from_env, ticke
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore, replay
 
-from ..conftest import T0
+from ..conftest import T0, own_dishes
 from .fake_printer import FakePrinter, decode
 
 
@@ -38,6 +38,12 @@ ORDER = [
     op("d", "add_line", 3, line_id="L3", item="Tsingtao", qty=2, course="drinks"),
     op("e", "void_line", 4, line_id="L3", reason="changed mind"),
 ]
+
+
+def rung_in(client: TestClient) -> dict:
+    """The table's order is in the log, its typed dishes as the hub's own (a screen rings a dish in from the
+    menu, tests/orders/test_prices.py); what the hub answered to the rest."""
+    return client.post("/orders/o1/ops", json=own_dishes(client, [payload(o) for o in ORDER])).json()
 
 
 def test_printer_specs():
@@ -120,7 +126,7 @@ def test_hub_prints_on_fire_and_unrouted_lines_go_to_the_first_printer():
     try:
         service = PrintService([Printer("kitchen", epson.address), Printer("bar", star.address, "star")])
         client = TestClient(create_app(OpStore(physical=lambda: T0 + 100), printing=service))
-        assert client.post("/orders/o1/ops", json=[payload(o) for o in ORDER]).json()["print_jobs"] == []
+        assert rung_in(client)["print_jobs"] == []
         fired = client.post("/orders/o1/ops", json=[payload(op("f", "fire", 5, course="*"))]).json()
         assert fired["print_jobs"] == ["f:kitchen"]  # typed lines carry no station: the first printer
         wait_for(lambda: len(epson.jobs) == 1)
@@ -155,7 +161,7 @@ def test_a_ticket_slow_to_hand_over_prints_once():
 
     service = PrintService([Printer("kitchen", "10.0.0.5")], send=busy)
     client = TestClient(create_app(OpStore(physical=lambda: T0 + 100), printing=service))
-    client.post("/orders/o1/ops", json=[payload(o) for o in ORDER])
+    rung_in(client)
     fired = client.post("/orders/o1/ops", json=[payload(op("f", "fire", 5, course="*"))]).json()
     assert fired["print_jobs"] == ["f:kitchen"]
     assert taking.wait(5)  # the printer has begun to take it
@@ -174,7 +180,7 @@ def test_cloud_leaves_jobs_for_a_relay():
     try:
         service = PrintService([Printer("kitchen", printer.address)], direct=False)
         client = TestClient(create_app(OpStore(physical=lambda: T0 + 100), printing=service))
-        client.post("/orders/o1/ops", json=[payload(o) for o in ORDER])
+        rung_in(client)
         client.post("/orders/o1/ops", json=[payload(op("f", "fire", 5, course="*"))])
         listed = client.get("/print/printers").json()
         assert listed["direct"] is False and listed["printers"][0]["address"] == printer.address

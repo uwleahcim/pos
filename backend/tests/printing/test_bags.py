@@ -351,7 +351,7 @@ def test_an_order_that_left_or_was_voided_gets_no_slip():
         (
             payload("g1", "set_field", 20, stage="picked_up"),
             payload("g1", "set_field", 20, stage="out"),
-            payload("g1", "void_order", 20, reason="customer-cancelled"),
+            payload("g1", "void_order", 20, reason="guest-changed-mind"),
         )
     ):
         clock = [T0 + 100]

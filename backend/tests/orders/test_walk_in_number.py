@@ -25,6 +25,7 @@ from pos.reservations import Reservations
 from pos.tax import massachusetts
 from pos.waitlist import Waitlist
 
+from ..conftest import own_dishes
 from ..printing.fake_printer import decode
 from ..printing.test_bill import paper
 from .test_check_guests import NOVAK, check, latest, tally, type_number
@@ -196,7 +197,7 @@ def test_a_number_left_at_a_table_is_never_sent_a_text():
         payload("t1-c", "add_line", 2, "t1", line_id="L1", item="Tea", qty=1),
         payload("t1-d", "fire", 3, "t1"),
     ]
-    assert c.post("/orders/t1/ops", json=table).json()["refused"] == []
+    assert c.post("/orders/t1/ops", json=own_dishes(c, table)).json()["refused"] == []
     # whatever a screen sets on it afterwards: a stage, a time that moves later
     for n, fields in enumerate(
         ({"stage": "ready"}, {"promised_at": 1_900_000_000_000}, {"promised_at": 1_900_000_600_000}, {"stage": "out"})

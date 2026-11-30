@@ -18,7 +18,7 @@ from pos.settings import DEFAULTS, clean_delivery_fee
 from pos.sync.oplog import replay
 from pos.tax import massachusetts
 
-from ..conftest import make_op
+from ..conftest import make_op, own_dishes
 from ..printing.test_bill import AT, paper
 from .test_counter import TEA, client, manager, payload, takeout
 from .test_day import EGGROLL, Hub, at
@@ -359,8 +359,8 @@ def test_an_order_taken_with_its_fee_already_picked():
         payload("o2-a", "create", 10, "o2", order_type="takeout", handover="delivery", delivery_fee={"up_to": 99}),
         payload("o2-b", "add_line", 11, "o2", line_id="L1", item="Tea", qty=1, priced=TEA),
     ]
-    answer = c.post("/orders/o2/ops", json=ops).json()
-    assert [r["op_id"] for r in answer["refused"]] == ["o2-a"] and len(answer["accepted"]) == 2
+    answer = c.post("/orders/o2/ops", json=own_dishes(c, ops)).json()
+    assert [r["op_id"] for r in answer["refused"]] == ["o2-a"] and answer["accepted"] == ["o2-a"]
     assert carried(c, "o2") is None and check(c, "o2")["total"] == "10.71"
 
 

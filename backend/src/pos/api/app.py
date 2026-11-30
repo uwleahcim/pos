@@ -150,7 +150,7 @@ from ..settings import (
 from ..shipday.board import ShipdayBoard
 from ..shipday.follow import own_word as shipday_word
 from ..sync.hlc import HLC
-from ..sync.oplog import KINDS, ClockDriftError, Discount, Op, OpStore, OrderState, apply
+from ..sync.oplog import KINDS, MAX_QTY, ClockDriftError, Discount, Op, OpStore, OrderState, apply, good_qty
 from ..tax import TaxProfile, load_profile
 from ..texts import Listener, Texts, default_text_store
 from ..timeclock import TimeClock, default_clock_store
@@ -767,26 +767,83 @@ def _money(value: Any) -> Decimal | None:
         return None
 
 
-def price_lines(menu: MenuService, ops: list[Op]) -> tuple[list[Op], list[dict[str, Any]]]:
-    """Price every new `add_line` that carries a menu request. The terminal's own `priced`, if any, is
-    dropped: prices come from the hub's menu, never from a screen. A line the menu refuses (a required
-    choice missing, an 86'd dish, an unknown id) is left out and reported with its problems; the rest of
-    the batch is kept, so a terminal's outbox never loses good operations behind a bad one. A dish that came
-    from another check (`pos.orders.moves`) keeps the price it was sold at there, whatever the menu says now."""
+def price_lines(menu: MenuService, store: OpStore | PgOpStore, ops: list[Op]) -> tuple[list[Op], list[dict[str, Any]]]:
+    """Price every new `add_line` a screen sends, and check how many of the dish it says.
+
+    Prices come from the hub's menu, never from a screen: whatever a line says of its own price (`priced`) is
+    dropped, and the line is priced from the choices it carries (`request`). A line the menu refuses (a
+    required choice missing, an 86'd dish, an unknown id) is left out and reported with its problems; the
+    rest of the batch is kept, so a terminal's outbox never loses good operations behind a bad one.
+
+    A line with no choices is no dish of the menu's, and is refused (`no_request`): it would be on the check
+    for nothing, or for whatever its screen said. Two kinds of line need none. A dish that came from another
+    check (`pos.orders.moves`) keeps the price it was sold at there, whatever the menu says now: the hub
+    filled it in from that check. And a dish that takes the place of one on the same check (`replaces`)
+    without choices of its own is that dish, at the price it was sold at: fewer of a dish the hub wrote
+    itself (an online order's, read as it was written) is rung this way. The hub's own dishes never come
+    through here.
+
+    How many of a dish is a whole number from 1 to `MAX_QTY`, on a new line and on a changed one
+    (`set_line`); anything else is refused (`bad_qty`)."""
     out: list[Op] = []
     refused: list[dict[str, Any]] = []
+    placed: dict[tuple[str, Any], dict[str, Any]] = {}  # the dishes this batch has priced so far, by check and line
+
+    def refuse(op: Op, code: str, message: str) -> None:
+        refused.append({"op_id": op.op_id, "error": "invalid_line", "problems": [{"code": code, "message": message}]})
+
     for op in ops:
-        if op.kind == "add_line" and isinstance(op.data.get("request"), dict) and not carried(op):
+        if op.kind == "set_line" and "qty" in op.data and not good_qty(op.data["qty"]):
+            refuse(op, "bad_qty", QTY_WORDS)
+            continue
+        if op.kind == "add_line" and not carried(op):
             data = {k: v for k, v in op.data.items() if k != "priced"}
-            priced, blocking = sellable(menu, data["request"], counted_out=False)
-            if priced is None:
-                refused.append({"op_id": op.op_id, "error": "invalid_line", "problems": blocking})
+            if not good_qty(data.get("qty", 1)):
+                refuse(op, "bad_qty", QTY_WORDS)
                 continue
-            data["priced"] = priced
-            data["item"] = priced["name"]
+            if isinstance(data.get("request"), dict):
+                priced, blocking = sellable(menu, data["request"], counted_out=False)
+                if priced is None:
+                    refused.append({"op_id": op.op_id, "error": "invalid_line", "problems": blocking})
+                    continue
+                data["priced"] = priced
+                data["item"] = priced["name"]
+            else:
+                was = _replaced(store, placed, op)
+                if was is None:
+                    refuse(op, "no_request", "A dish is rung in from the menu: this one names no choices.")
+                    continue
+                data.update(was)
             op = replace(op, data=data)
+            placed[(op.order_id, data.get("line_id"))] = data
         out.append(op)
     return out, refused
+
+
+QTY_WORDS = f"How many of a dish is a whole number from 1 to {MAX_QTY}."
+
+
+def _replaced(
+    store: OpStore | PgOpStore, placed: Mapping[tuple[str, Any], Mapping[str, Any]], op: Op
+) -> dict[str, Any] | None:
+    """What a line that names no choices takes over from the dish it replaces on the same check: what it is
+    called, the price it was sold at and the choices it was rung with, if any. None when it replaces nothing,
+    or nothing this check holds with a price."""
+    line_id = op.data.get("replaces")
+    if not isinstance(line_id, str) or not line_id:
+        return None
+    here = placed.get((op.order_id, line_id))
+    if here is not None:
+        item, priced, request = here.get("item"), here.get("priced"), here.get("request")
+    else:
+        state = store.view(op.order_id)
+        line = state.lines.get(line_id) if state is not None else None
+        if line is None:
+            return None
+        item, priced, request = line.item, line.priced, line.request
+    if not isinstance(priced, dict) or not priced:
+        return None
+    return {"item": priced.get("name") or item, "priced": priced, **({"request": request} if request else {})}
 
 
 WARNINGS: frozenset[str] = frozenset()
@@ -1416,7 +1473,7 @@ def create_app(
         # said of it (pos.shipday.follow): a screen's word for either is dropped
         fresh = [shipday_word(own_word(op.to_op())) for op in ops if op.op_id not in store]
         fresh, refused_moves = carry_ops(store, fresh)
-        fresh, refused = price_lines(app.state.menu, fresh)
+        fresh, refused = price_lines(app.state.menu, store, fresh)
         refused = refused_moves + refused
         fresh, refused_voids = void_ops(lambda: app.state.settings.get("voids"), app.state.tokens, store, fresh, may)
         # a check marked tax exempt: a manager's PIN, the organisation and its certificate, before any money

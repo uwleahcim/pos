@@ -157,6 +157,9 @@ LINE_FIELDS = frozenset({"qty", "seat", "course", "note", "rank", "checks"})
 Like `rank` it is the check's business alone: the kitchen hears nothing when a sent dish changes checks."""
 MAX_CHECKS = 20
 """The most checks one table splits into: a check's number, and the ways of an even split, stop here."""
+MAX_QTY = 999
+"""The most of one dish a line holds. The hub refuses a screen's line that says more, or fewer than one; a
+log that holds either all the same is read as this many at the most, and as none at the least (`_qty`)."""
 KITCHEN_FIELDS = frozenset({"qty", "seat", "course", "note"})
 """The line fields the kitchen cares about. Changing the quantity, seat or note of a line it has marks the
 line modified; a line not sent yet counts as a late addition while its course has already gone. A line's
@@ -513,7 +516,7 @@ def apply(state: OrderState, op: Op) -> None:
         line = Line(
             line_id=line_id,
             item=data["item"],
-            qty=int(data.get("qty", 1)),
+            qty=_qty(data.get("qty", 1), 1),
             seat=data.get("seat"),
             course=data.get("course"),
             note=data.get("note", ""),
@@ -560,6 +563,8 @@ def apply(state: OrderState, op: Op) -> None:
                     value = _checks(value)  # nothing usable puts the dish back where the split places it
                 if value is None and name == "rank":
                     continue  # not a number: the line keeps its place
+                if name == "qty":
+                    value = _qty(value, line.qty)  # not a number: the line keeps how many it holds
                 if name == "qty" and line.fired_at is None:
                     # fewer of a dish the kitchen has not seen: they came off the check, and the log says so
                     fewer = _count(line.qty) - _count(value)
@@ -786,6 +791,24 @@ def _stamp(value: Any) -> HLC | None:
 def _count(value: Any) -> int:
     """How many of a dish, as a terminal sent it; 0 for anything that is not a whole number."""
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def good_qty(value: Any) -> bool:
+    """Whether this is how many of a dish a screen may say: a whole number from 1 to `MAX_QTY`."""
+    return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= MAX_QTY
+
+
+def _qty(value: Any, otherwise: int) -> int:
+    """How many of a dish a line holds, as an operation in the log says it. The hub refuses a screen's word
+    that is no whole number from 1 to `MAX_QTY` (`good_qty`); this reads a log that holds such a word all the
+    same, so that replaying it never fails and no check comes to less than nothing. A number is read as it
+    always was (2.9 is 2, "4" is 4), anything else is `otherwise`, and the answer is none at the least and
+    `MAX_QTY` at the most."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return otherwise
+    return min(max(number, 0), MAX_QTY)
 
 
 WENT_WITH_MAX = 120

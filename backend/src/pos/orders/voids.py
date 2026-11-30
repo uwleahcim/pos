@@ -10,30 +10,54 @@ made, so the location's void rules (`settings.voids`) apply, like the pricing ru
   hub swaps the token for `approved_by`, who it was; nothing a terminal says about approval itself is kept.
 
 Changing a sent dish is not a void: the terminal voids the line and adds the changed dish in its place
-(`replaces`) in one batch, and as long as what takes its place holds as many, nothing is asked. Fewer of a
-sent dish goes the same way with a smaller quantity, and that is a void of the difference.
+(`replaces`) in one batch, and as long as what takes its place holds as many and is worth as much, nothing
+is asked. Fewer of a sent dish goes the same way with a smaller quantity, and that is a void of the
+difference; so is a cheaper dish in its place, at the price the hub gave it.
 
 A void the rules refuse is left out and reported with its problems, like a refused discount; the line that
 would have taken the dish's place is left out with it, so the check stays as it was.
+
+The same rules judge every other road to a sent dish leaving a check for nothing:
+
+- **Fewer, set on the line.** A `set_line` that leaves fewer of a sent dish is refused (`sent_fewer`): it is
+  a void, and goes the way above, with its reason.
+- **What took a sent dish's place.** The dish put in a sent one's place is not sent itself until its `fire`
+  arrives. Until then it stands for the dish the kitchen made: it comes off, and is changed into fewer or
+  into less, only by the void rules, like the dish it stands for (`counts_as_sent`).
+- **The whole check.** A `void_order` on a check with a dish the kitchen has, or with money taken on it,
+  names a reason and is approved like the void of a dish. An empty check, or one with nothing sent and
+  nothing paid, is voided with nothing asked. The hub's own (a cancelled online order, `pos.online.after`)
+  never comes this way.
+- **A closed check opened again.** A `reopen` of a closed check is approved the same way (a manager's PIN,
+  purpose `void`, unless the location lets servers void); it names no reason.
+
+And a check that was voided whole takes no dish, payment, discount or charge after that (`SHUT`): those are
+refused (`voided`), so no ticket prints and no money is recorded against a check that is no sale.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import replace
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any
 
 from ..identity.powers import May, standard
 from ..identity.tokens import Tokens
-from ..sync.oplog import Op, OpStore, OrderState, apply
+from ..sync.oplog import Line, Op, OpStore, OrderState, apply
 
 if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
 
 CENT = Decimal("0.01")
+ZERO = Decimal(0)
 HUB_ONLY = ("approval", "approved_by", "reason_name")
-"""What a terminal's `void_line` never brings into the log itself: the token, and what the hub writes."""
+"""What a terminal's `void_line`, `void_order` or `reopen` never brings into the log itself: the token, and
+what the hub writes."""
+JUDGED = frozenset({"void_line", "void_order", "reopen"})
+"""The kinds the void rules judge; a `set_line` that says how many is judged too."""
+SHUT = frozenset({"add_line", "pay", "discount", "charge"})
+"""What a check that was voided whole no longer takes."""
 
 
 def void_ops(
@@ -43,22 +67,39 @@ def void_ops(
     ops: list[Op],
     may: May = standard,
 ) -> tuple[list[Op], list[dict[str, Any]]]:
-    """Check every new void of a sent dish against the location's void rules before it is stored. `rules`
-    reads them, and is asked only when a batch holds such a void. `may` says whether a role holds the power
-    to approve one (`void`) at this location. The operations earlier in the same batch count: a dish added,
-    sent and voided in one batch (a terminal back from an outage) is a sent dish."""
-    if not any(op.kind == "void_line" for op in ops):
+    """Check every new void against the location's void rules before it is stored: of a sent dish, of what
+    stands in a sent dish's place, of a whole check, and the opening again of a closed one (see the head of
+    this file). `rules` reads them, and is asked only when a batch holds something they judge. `may` says
+    whether a role holds the power to approve one (`void`) at this location. The operations earlier in the
+    same batch count: a dish added, sent and voided in one batch (a terminal back from an outage) is a sent
+    dish. Nothing is read for a batch that holds none of these on a check that still stands."""
+    judged = any(op.kind in JUDGED or (op.kind == "set_line" and "qty" in op.data) for op in ops)
+    gone: set[str] = set()  # the checks voided whole: before this batch, and by it so far
+    for order_id in {op.order_id for op in ops if op.kind in SHUT}:
+        view = store.view(order_id)
+        if view is not None and view.status == "void":
+            gone.add(order_id)
+    if not judged and not gone:
         return ops, []
-    in_place: dict[tuple[str, str], int] = {}  # (order, line) -> how many the line this batch puts in its place holds
+    # (order, line) -> how many the line this batch puts in its place holds, and what they come to
+    in_place: dict[tuple[str, str], tuple[int, Decimal]] = {}
     for op in ops:
         if op.kind == "add_line" and isinstance(op.data.get("replaces"), str):
-            in_place[(op.order_id, op.data["replaces"])] = _qty(op.data.get("qty", 1))
+            qty = _qty(op.data.get("qty", 1))
+            in_place[(op.order_id, op.data["replaces"])] = (qty, _worth(op.data.get("priced"), qty))
     kept: list[Op] = []
     refused: list[dict[str, Any]] = []
     stays: set[tuple[str, str]] = set()  # (order, line) whose void was refused: nothing takes its place
     states: dict[str, OrderState] = {}
     current: Mapping[str, Any] | None = None
+
+    def refuse(op: Op, error: str, problems: list[dict[str, str]]) -> None:
+        refused.append({"op_id": op.op_id, "error": error, "problems": problems})
+
     for op in ops:
+        if op.order_id in gone and op.kind in SHUT:
+            refuse(op, "order_voided", [dict(_VOIDED)])
+            continue
         state = states.get(op.order_id)
         if state is None:
             state = states[op.order_id] = store.state(op.order_id)
@@ -66,47 +107,135 @@ def void_ops(
             data = {k: v for k, v in op.data.items() if k not in HUB_ONLY}
             line_id = data.get("line_id")
             line = state.lines.get(line_id) if isinstance(line_id, str) else None
-            sent = line is not None and line.active and line.fired_at is not None
-            if sent and in_place.get((op.order_id, line_id), 0) < line.qty:
+            sent = line is not None and line.active and counts_as_sent(state, line)
+            if sent and not _covered(in_place.get((op.order_id, line_id)), line):
                 if current is None:
                     current = rules()
                 problems = _problems(current, tokens, op, data, may)
                 if problems:
-                    refused.append({"op_id": op.op_id, "error": "invalid_void", "problems": problems})
+                    refuse(op, "invalid_void", problems)
                     stays.add((op.order_id, line_id))
                     continue
             op = replace(op, data=data)
+        elif op.kind == "set_line" and "qty" in op.data:
+            line = state.lines.get(op.data["line_id"]) if isinstance(op.data.get("line_id"), str) else None
+            if line is not None and line.active and counts_as_sent(state, line) and _qty(op.data["qty"]) < line.qty:
+                message = "Fewer of a dish the kitchen has is a void: take them off with a reason."
+                refuse(op, "invalid_void", [{"code": "sent_fewer", "message": message}])
+                continue
+        elif op.kind == "void_order":
+            data = {k: v for k, v in op.data.items() if k not in HUB_ONLY}
+            if state.status != "void" and _costs(state):
+                if current is None:
+                    current = rules()
+                problems = _problems(current, tokens, op, data, may, what="a check the kitchen or the till has seen")
+                if problems:
+                    refuse(op, "invalid_void", problems)
+                    continue
+            op = replace(op, data=data)
+        elif op.kind == "reopen":
+            data = {k: v for k, v in op.data.items() if k not in HUB_ONLY}
+            if state.status == "closed":
+                if current is None:
+                    current = rules()
+                grant = _grant(tokens, op, may)
+                if current.get("approval", "manager") != "none" and grant is None:
+                    message = "Opening a closed check again needs a manager's PIN."
+                    refuse(op, "invalid_reopen", [{"code": "needs_approval", "message": message}])
+                    continue
+                if grant is not None:
+                    data["approved_by"] = {"staff_id": grant.staff_id, "name": grant.name}
+            op = replace(op, data=data)
         elif op.kind == "add_line" and (op.order_id, op.data.get("replaces")) in stays:
-            problems = [{"code": "void_refused", "message": "the dish this one replaces could not be voided"}]
-            refused.append({"op_id": op.op_id, "error": "invalid_line", "problems": problems})
+            refuse(op, "invalid_line", [dict(_VOID_REFUSED)])
             continue
         apply(state, op)
         kept.append(op)
+        if state.status == "void":
+            gone.add(op.order_id)
     for op in [op for op in kept if op.kind == "add_line" and (op.order_id, op.data.get("replaces")) in stays]:
         # sent ahead of the void it goes with (no terminal of ours does): it comes out all the same
         kept.remove(op)
-        problems = [{"code": "void_refused", "message": "the dish this one replaces could not be voided"}]
-        refused.append({"op_id": op.op_id, "error": "invalid_line", "problems": problems})
+        refuse(op, "invalid_line", [dict(_VOID_REFUSED)])
     return kept, refused
 
 
-def _problems(rules: Mapping[str, Any], tokens: Tokens, op: Op, data: dict[str, Any], may: May) -> list[dict[str, str]]:
-    """What stops this void of a sent dish; when nothing does, `data` gains what the hub adds to it: the
-    reason's name as the location has it now and, when a manager approved, who."""
-    problems = []
-    reason = next((r for r in rules.get("reasons", ()) if r.get("id") == data.get("reason")), None)
-    if reason is None:
-        problems.append({"code": "unknown_reason", "message": "a void of a sent dish needs a reason from the list"})
+_VOID_REFUSED = {"code": "void_refused", "message": "the dish this one replaces could not be voided"}
+_VOIDED = {"code": "voided", "message": "This check was voided: nothing more goes on it."}
+
+
+def counts_as_sent(state: OrderState, line: Line) -> bool:
+    """Whether taking this dish off is taking off a dish the kitchen has: it was sent, or it stands in the
+    place of one that was (it replaces a dish voided after it was sent, itself or through others put in
+    that dish's place and never sent). The kitchen made the dish it stands for, so until its own `fire` it is
+    worth that dish to the register."""
+    seen: set[str] = set()
+    while line.fired_at is None:
+        was = state.lines.get(line.replaces) if line.replaces else None
+        if was is None or was.line_id in seen:
+            return False
+        if was.fired_at is not None:
+            return was.status == "void"
+        seen.add(line.line_id)
+        line = was
+    return True
+
+
+def _covered(placed: tuple[int, Decimal] | None, line: Line) -> bool:
+    """Whether what this batch puts in a dish's place makes taking the dish off no void: as many, and worth
+    as much at the price the hub gave them."""
+    if placed is None:
+        return False
+    qty, worth = placed
+    return qty >= line.qty and worth >= _worth(line.priced, line.qty)
+
+
+def _costs(state: OrderState) -> bool:
+    """Whether voiding this check whole takes something off the register: a dish the kitchen has is on it,
+    or money was taken on it."""
+    return bool(state.payments) or any(line.active and counts_as_sent(state, line) for line in state.lines.values())
+
+
+def _worth(priced: Any, qty: int) -> Decimal:
+    """What `qty` of a dish come to at the price it carries; nothing for one with no price that can be read."""
+    try:
+        unit = Decimal(str(priced.get("unit_price", "0"))) if isinstance(priced, Mapping) else ZERO
+    except InvalidOperation:
+        return ZERO
+    return unit * qty if unit.is_finite() else ZERO
+
+
+def _grant(tokens: Tokens, op: Op, may: May) -> Any:
+    """The approval an operation carries, when it is one for a void on this very check by somebody who may
+    approve one; None for anything else."""
     token = op.data.get("approval")
     grant = tokens.verify(token) if isinstance(token, str) else None
     approved = grant is not None and grant.scope == f"void:{op.order_id}" and may(grant.role, "void")
-    if rules.get("approval", "manager") != "none" and not approved:
-        problems.append({"code": "needs_approval", "message": "a void of a sent dish needs a manager's PIN"})
+    return grant if approved else None
+
+
+def _problems(
+    rules: Mapping[str, Any],
+    tokens: Tokens,
+    op: Op,
+    data: dict[str, Any],
+    may: May,
+    what: str = "a sent dish",
+) -> list[dict[str, str]]:
+    """What stops this void of `what`; when nothing does, `data` gains what the hub adds to it: the reason's
+    name as the location has it now and, when a manager approved, who."""
+    problems = []
+    reason = next((r for r in rules.get("reasons", ()) if r.get("id") == data.get("reason")), None)
+    if reason is None:
+        problems.append({"code": "unknown_reason", "message": f"a void of {what} needs a reason from the list"})
+    grant = _grant(tokens, op, may)
+    if rules.get("approval", "manager") != "none" and grant is None:
+        problems.append({"code": "needs_approval", "message": f"a void of {what} needs a manager's PIN"})
     if problems:
         return problems
     if reason is not None:
         data["reason_name"] = str(reason.get("name") or "")
-    if grant is not None and approved:
+    if grant is not None:
         data["approved_by"] = {"staff_id": grant.staff_id, "name": grant.name}
     return []
 

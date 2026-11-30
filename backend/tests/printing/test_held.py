@@ -21,7 +21,7 @@ from pos.settings import SettingStore, clean_ticket_skips
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore
 
-from ..conftest import T0, servers_void
+from ..conftest import T0, managers_pin, own_dishes, servers_void
 from ..orders.test_menu_orders import payload
 from .fake_printer import Decoded, decode
 from .test_other_stations import BEER, CHICKEN, ROLL, send
@@ -66,7 +66,7 @@ def hub(
 
 
 def post(c: TestClient, *ops: dict, order_id: str = "o1") -> dict:
-    sent = c.post(f"/orders/{order_id}/ops", json=[{**op, "order_id": order_id} for op in ops])
+    sent = c.post(f"/orders/{order_id}/ops", json=own_dishes(c, [{**op, "order_id": order_id} for op in ops]))
     assert sent.status_code == 202 and sent.json()["refused"] == []
     return sent.json()
 
@@ -207,7 +207,7 @@ def test_an_order_voided_whole_prints_nothing():
     clock = [T0 + 100]
     c = hub(clock)
     send(c, "o1", CHICKEN, **CATERING)
-    post(c, payload("gone", "void_order", 200))
+    post(c, payload("gone", "void_order", 200, reason="guest-changed-mind", **managers_pin(c)))
     assert waiting(c) == []
     clock[0] = START
     assert release(c) == [] and printed(c) == []
@@ -332,7 +332,7 @@ def test_a_starting_hub_takes_on_the_orders_sent_ahead_that_nothing_holds(monkey
     send(old, "o2", CHICKEN, **{**CATERING, "promised_at": T0 + 2 * HOUR})
     send(old, "o3", BEER, order_type="takeout", channel="counter", customer_name="Ann")  # for now: on paper
     send(old, "o4", CHICKEN, **CATERING)
-    post(old, payload("gone", "void_order", 900), order_id="o4")
+    post(old, payload("gone", "void_order", 900, reason="guest-changed-mind", **managers_pin(old, "o4")), order_id="o4")
     clock[0] = T0 + 90 * MINUTE  # o2's time came and went on the old hub: it is on paper too
 
     new = hub(clock, log=log)  # nothing of what waited came with it

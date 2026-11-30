@@ -14,7 +14,7 @@ from pos.settings import DEFAULTS, SettingStore, clean_voids
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore
 
-from ..conftest import T0
+from ..conftest import T0, own_dishes
 from .test_adjustments import DUCK, TEA, client, payload
 
 
@@ -26,7 +26,7 @@ def table(c: TestClient, order_id: str = "o1", *, tea: int = 1) -> None:
         payload(f"{order_id}-c", "add_line", 2, order_id, line_id="L2", item="Duck", qty=1, priced=DUCK, by="Amy"),
         payload(f"{order_id}-d", "fire", 3, order_id, course="*"),
     ]
-    assert c.post(f"/orders/{order_id}/ops", json=ops).json()["refused"] == []
+    assert c.post(f"/orders/{order_id}/ops", json=own_dishes(c, ops)).json()["refused"] == []
 
 
 def approval(c: TestClient, order_id: str = "o1", pin: str = "9999", purpose: str = "void") -> str:
@@ -40,7 +40,7 @@ def manager(c: TestClient) -> dict[str, str]:
 
 
 def send(c: TestClient, *ops: dict, order_id: str = "o1") -> dict:
-    return c.post(f"/orders/{order_id}/ops", json=list(ops)).json()
+    return c.post(f"/orders/{order_id}/ops", json=own_dishes(c, ops)).json()
 
 
 def codes(answer: dict) -> list[list[str]]:

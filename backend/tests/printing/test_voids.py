@@ -10,7 +10,7 @@ from pos.printing.service import Printer, PrintService
 from pos.printing.ticket import Ticket, TicketLine, render
 from pos.sync.oplog import OpStore, replay
 
-from ..conftest import T0, servers_void
+from ..conftest import T0, own_dishes, seed, servers_void
 from .fake_printer import decode
 from .test_service import op, payload
 
@@ -24,7 +24,7 @@ START = [
 def setup():
     service = PrintService([Printer("kitchen", "10.0.0.1")], direct=False)
     client = TestClient(create_app(OpStore(physical=lambda: T0 + 100), printing=service, settings=servers_void()))
-    client.post("/orders/o1/ops", json=[payload(o) for o in START])
+    client.post("/orders/o1/ops", json=own_dishes(client, [payload(o) for o in START]))
     return client, service
 
 
@@ -33,7 +33,8 @@ def tickets(service: PrintService) -> list:
 
 
 def post(client: TestClient, *ops) -> dict:
-    return client.post("/orders/o1/ops", json=[payload(o) for o in ops]).json()
+    """What the hub answers to a screen's operations; a typed dish among them is the hub's own (conftest)."""
+    return client.post("/orders/o1/ops", json=own_dishes(client, [payload(o) for o in ops])).json()
 
 
 def test_a_line_taken_off_before_it_is_fired_is_just_removed():
@@ -77,21 +78,11 @@ def test_each_fire_sends_only_the_lines_not_sent_yet():
 def test_changing_a_fired_line_prints_the_void_and_the_new_dish_on_one_ticket():
     client, service = setup()
     post(client, op("d", "fire", 3, course="2"))
-    change = post(
-        client,
-        op("e", "void_line", 4, line_id="L1", reason="changed"),
-        op(
-            "f",
-            "add_line",
-            5,
-            line_id="L4",
-            item="Sweet & Sour Chicken - brown rice",
-            course="2",
-            seat=1,
-            replaces="L1",
-        ),
-        op("g", "fire", 6, course="2"),
-    )
+    # the new dish is the hub's own here, as the typed ones are: a screen's is priced from the menu
+    again = {"line_id": "L4", "item": "Sweet & Sour Chicken - brown rice", "course": "2", "seat": 1, "replaces": "L1"}
+    seed(client, payload(op("f", "add_line", 5, **again)))
+    change = post(client, op("e", "void_line", 4, line_id="L1", reason="rung-in-wrong"), op("g", "fire", 6, course="2"))
+    assert change["refused"] == []
     assert change["print_jobs"] == ["e:kitchen"]
     _, ticket = tickets(service)
     assert ticket.text[0] == "*** MODIFY *** KITCHEN"

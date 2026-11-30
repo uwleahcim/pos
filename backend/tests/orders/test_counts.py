@@ -232,7 +232,9 @@ def test_a_void_of_a_sent_dish_and_a_voided_order_give_back_too():
     )
     assert send(c, "o1", void)["refused"] == []
     assert left(c) == 2 and qtys(c, "o1")["L1"] == (1, "void")
-    send(c, "o1", payload("o1", "gone", "void_order", 5, reason="walked out"))
+    token = c.post("/approvals", json={"device": "t1", "pin": "9999", "order_id": "o1", "purpose": "void"}).json()
+    gone = payload("o1", "gone", "void_order", 5, reason="guest-changed-mind", approval=token["approval"])
+    assert send(c, "o1", gone)["refused"] == []
     assert left(c) == 3
 
 
