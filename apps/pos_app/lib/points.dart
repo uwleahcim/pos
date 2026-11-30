@@ -378,6 +378,98 @@ class SpendOffer {
   };
 }
 
+/// The days of the week as a slow time names them, Monday 0 to Sunday 6: on a button, and in a sentence.
+const slowDayShort = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const slowDayLong = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
+
+/// The days of a slow time in words: "Mondays", "Mondays and Tuesdays", "Mondays to Thursdays" for three or
+/// more in a row, "every day" for all seven.
+String slowDaysWords(List<int> days) {
+  final sorted = {...days}.toList()..sort();
+  if (sorted.isEmpty) return 'no day';
+  if (sorted.length == 7) return 'every day';
+  final names = [for (final day in sorted) slowDayLong[day]];
+  if (sorted.length >= 3 && sorted.last - sorted.first == sorted.length - 1) return '${names.first} to ${names.last}';
+  if (names.length == 1) return names.single;
+  return '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+}
+
+/// A time of day in a line that has no screen to ask how the device writes one: "2 PM", "2:30 PM"; the end
+/// of the day is "midnight".
+String clockWords(int minutes) {
+  if (minutes >= 24 * 60) return 'midnight';
+  final hour = minutes ~/ 60, minute = minutes % 60;
+  final twelve = hour % 12 == 0 ? 12 : hour % 12;
+  return '$twelve${minute == 0 ? '' : ':${minute.toString().padLeft(2, '0')}'} ${hour < 12 ? 'AM' : 'PM'}';
+}
+
+/// "14:00", as the hub is told an hour; the end of the day is "24:00".
+String clockSent(int minutes) =>
+    '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
+
+/// The minutes after midnight of an hour as the hub says it ("14:00", "24:00"); null for what is none.
+int? _clock(Object? value) {
+  if (value is! String) return null;
+  final match = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(value);
+  if (match == null) return null;
+  final hour = int.parse(match.group(1)!), minute = int.parse(match.group(2)!);
+  final minutes = hour * 60 + minute;
+  return minute < 60 && minutes <= 24 * 60 ? minutes : null;
+}
+
+/// How a rate of so many times the points is called, as the hub's bill calls it: "double", "triple",
+/// "1.5 times the".
+String timesWords(String times) => switch (rateOf(times)) {
+  2 => 'double',
+  3 => 'triple',
+  _ => '$times times the',
+};
+
+/// One slow time of the earning rules (docs/points.md, "Double points on slow days"): the days of the week
+/// it holds on (Monday 0 to Sunday 6, of the day of service), its hours by the wall clock where it has any
+/// ([from] and [until], minutes after midnight; both null is all day), and how many times the points a
+/// dollar a check opened then earns ([times], in the hub's words: "2", "1.5").
+class SlowTime {
+  const SlowTime({required this.days, this.times = '2', this.from, this.until});
+
+  /// Null for what is no slow time: no day, or a rate that is not above 1.
+  static SlowTime? of(Object? json) {
+    if (json is! Map) return null;
+    final days = <int>{
+      if (json['days'] case final List all)
+        for (final day in all)
+          if (day is int && day >= 0 && day <= 6) day,
+    }.toList()..sort();
+    final times = _s(json['times']);
+    if (days.isEmpty || rateOf(times) <= 1) return null;
+    final from = _clock(json['from']), until = _clock(json['until']);
+    final hours = from != null && until != null && from < until;
+    return SlowTime(days: days, times: times, from: hours ? from : null, until: hours ? until : null);
+  }
+
+  final List<int> days;
+  final String times;
+  final int? from;
+  final int? until;
+
+  bool get allDay => from == null || until == null;
+
+  /// "Mondays", "Mondays and Tuesdays, 2 PM to 5 PM".
+  String get when => '${slowDaysWords(days)}${allDay ? '' : ', ${clockWords(from!)} to ${clockWords(until!)}'}';
+
+  /// "double points on Mondays", "1.5 times the points every day, 2 PM to 5 PM".
+  String get words => '${timesWords(times)} points ${days.length == 7 ? '' : 'on '}$when';
+
+  /// One line that is the same for two slow times that are the same.
+  String get said => '${days.join(',')}|$times|${allDay ? '' : '$from-$until'}';
+
+  Map<String, dynamic> toJson() => {
+    'days': days,
+    'times': times,
+    if (!allDay) ...{'from': clockSent(from!), 'until': clockSent(until!)},
+  };
+}
+
 /// What earns, as a rule set says it: the kinds of order, and whether alcoholic drinks do.
 class PointsEarning {
   const PointsEarning({
@@ -388,6 +480,7 @@ class PointsEarning {
     this.catering = true,
     this.alcohol = false,
     this.firstVisit = 0,
+    this.slow = const [],
   });
 
   factory PointsEarning.fromJson(Map<String, dynamic> json) => PointsEarning(
@@ -398,6 +491,10 @@ class PointsEarning {
     catering: json['catering'] != false,
     alcohol: json['alcohol'] == true,
     firstVisit: _i(json['first_visit']),
+    slow: [
+      if (json['slow'] case final List rows)
+        for (final row in rows) ?SlowTime.of(row),
+    ],
   );
 
   /// How many points a dollar earns, in the hub's own words ("1.5"); "0" is off.
@@ -420,6 +517,18 @@ class PointsEarning {
 
   /// "50 points for a first visit"; null where no bonus is set, or nobody earns so none is given.
   String? get firstVisitWords => earns && firstVisit > 0 ? '${pointsWords(firstVisit)} for a first visit' : null;
+
+  /// The slow times: the days and hours a check earns so many times the points a dollar (docs/points.md,
+  /// "Double points on slow days"). None, as it is until the owner adds one, and every day earns alike.
+  final List<SlowTime> slow;
+
+  /// "double points on Mondays" for the one slow time, "more points at 3 slow times" for several; null
+  /// where there is none, or nobody earns so nothing is multiplied.
+  String? get slowWords => !earns || slow.isEmpty
+      ? null
+      : slow.length == 1
+      ? slow.single.words
+      : 'more points at ${slow.length} slow times';
 
   /// What does not earn, for one line: "no points on to-go orders, catering or alcoholic drinks". Empty
   /// when everything earns.
@@ -489,6 +598,8 @@ class PointsRules {
     this.namesDishes = false,
     this.welcomes = false,
     this.firstVisitMost = 10000,
+    this.slows = false,
+    this.slowMost = 4,
     this.byHand,
   });
 
@@ -527,6 +638,8 @@ class PointsRules {
     namesDishes: json['rewards_on_bill'] is bool,
     welcomes: json['first_visit'] is int,
     firstVisitMost: _i(json['first_visit_most'], 10000),
+    slows: json['slow'] is List,
+    slowMost: _i(json['slow_most'], 4),
     byHand: HandRules.of(json['by_hand']),
   );
 
@@ -609,6 +722,13 @@ class PointsRules {
   /// The most points a first visit can earn.
   final int firstVisitMost;
 
+  /// The hub knows of slow times at all (one older than that says nothing, and is not asked to save any).
+  /// The slow times themselves are part of what earns: `earning.slow`.
+  final bool slows;
+
+  /// How many slow times a set of rules holds at the most.
+  final int slowMost;
+
   /// "1 dish for points", "3 dishes for points"; null where none is listed.
   String? get rewardsWords =>
       rewards.isEmpty ? null : '${rewards.length} ${rewards.length == 1 ? 'dish' : 'dishes'} for points';
@@ -639,6 +759,7 @@ class PointsRules {
       'The guest who pays earns ${rateWords(earning.perDollar)}',
       if (except.isNotEmpty) except,
       ?earning.firstVisitWords,
+      ?earning.slowWords,
       'points last ${lastWords(days)}',
       ?spending,
       ?rewardsWords,
@@ -659,7 +780,8 @@ class PointsRules {
 /// one that knows of dishes for points, the whole list of them where it changed ([rewards]; null leaves
 /// it as it is). For one that can name those dishes on the bill, whether it does ([rewardsOnBill]; null
 /// leaves it as it is). For one that knows of a bonus for a first visit, how many points it is
-/// ([firstVisit], 0 for none; null leaves it as it is).
+/// ([firstVisit], 0 for none; null leaves it as it is). For one that knows of slow times, the whole list of
+/// them ([slow], empty for none; null leaves it as it is).
 class PointsChange {
   const PointsChange({
     required this.perDollar,
@@ -677,6 +799,7 @@ class PointsChange {
     this.rewards,
     this.rewardsOnBill,
     this.firstVisit,
+    this.slow,
   });
 
   final String perDollar;
@@ -694,6 +817,7 @@ class PointsChange {
   final List<PointsReward>? rewards;
   final bool? rewardsOnBill;
   final int? firstVisit;
+  final List<SlowTime>? slow;
 
   Map<String, dynamic> toJson() => {
     'per_dollar': perDollar,
@@ -709,6 +833,7 @@ class PointsChange {
     if (rewards != null) 'rewards': [for (final reward in rewards!) reward.toJson()],
     'rewards_on_bill': ?rewardsOnBill,
     'first_visit': ?firstVisit,
+    if (slow != null) 'slow': [for (final one in slow!) one.toJson()],
   };
 }
 

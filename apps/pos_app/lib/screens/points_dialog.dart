@@ -27,6 +27,10 @@ import 'dish_finder.dart';
 /// Beside the rate, for a hub that knows of it: the points a number that is new earns with its first paid
 /// check, once (empty or 0 is none, as it is until somebody sets one). It is part of what earns, so it
 /// counts from the day it is saved like the rate.
+///
+/// Under that, for a hub that knows of them: the slow times, each the days of the week, all day or some
+/// hours, and how many times the points a check opened then earns (none until somebody adds one, and every
+/// day earns alike). They are part of what earns too, and count from the day they are saved.
 class PointsDialog extends StatefulWidget {
   const PointsDialog({super.key, required this.api, required this.token, required this.rules});
 
@@ -50,6 +54,36 @@ class _RewardRow {
   final TextEditingController cost;
 }
 
+/// One slow time as the dialog holds it while it is set: its days, its rate, and its hours where it is
+/// not all day (minutes after midnight).
+class _SlowRow {
+  _SlowRow([SlowTime? slow])
+    : days = {...?slow?.days},
+      times = slow?.times ?? '2',
+      allDay = slow?.allDay ?? true,
+      from = slow?.from ?? 14 * 60,
+      until = slow?.until ?? 17 * 60;
+
+  final Set<int> days;
+  String times;
+  bool allDay;
+  int from;
+  int until;
+
+  /// What keeps it from being saved as it stands; null where nothing does.
+  String? get problem => days.isEmpty
+      ? 'Pick at least one day, or take this slow time off'
+      : !allDay && from >= until
+      ? 'The hours end after they start, on the same day'
+      : null;
+
+  SlowTime get slow =>
+      SlowTime(days: days.toList()..sort(), times: times, from: allDay ? null : from, until: allDay ? null : until);
+}
+
+/// The rates a slow time is offered at; one the hub holds beside them is shown with them.
+const _slowTimes = ['1.5', '2', '3'];
+
 class _PointsDialogState extends State<PointsDialog> {
   late final _rate = TextEditingController(text: widget.rules.on ? widget.rules.earning.perDollar : '');
   late final _days = TextEditingController(text: '${widget.rules.days}');
@@ -68,6 +102,7 @@ class _PointsDialogState extends State<PointsDialog> {
   late bool _askNumber = widget.rules.askNumber;
   late bool _rewardsOnBill = widget.rules.rewardsOnBill;
   late final List<_RewardRow> _rewards = [for (final reward in widget.rules.rewards) _RewardRow(reward)];
+  late final List<_SlowRow> _slow = [for (final one in widget.rules.earning.slow) _SlowRow(one)];
   String? _rewardMessage;
   String? _message;
   bool _busy = false;
@@ -185,6 +220,37 @@ class _PointsDialogState extends State<PointsDialog> {
   String? get _firstProblem =>
       _typedFirst == null ? 'A whole number of points, from 0 to ${manyWords(widget.rules.firstVisitMost)}' : null;
 
+  bool get _slowBad => _slow.any((row) => row.problem != null);
+
+  /// An hour as this device writes one; the end of the day is midnight.
+  String _hour(int minutes) => minutes >= 24 * 60
+      ? 'midnight'
+      : MaterialLocalizations.of(context).formatTimeOfDay(
+          TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60),
+          alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+        );
+
+  /// The hour a slow time starts or ends at, picked on the device's clock. Midnight as an end is the end
+  /// of the day.
+  Future<void> _pickHour(_SlowRow row, {required bool start}) async {
+    final was = start ? row.from : row.until;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: (was ~/ 60) % 24, minute: was % 60),
+      helpText: start ? 'More points from' : 'More points until',
+    );
+    if (picked == null || !mounted) return;
+    final minutes = picked.hour * 60 + picked.minute;
+    setState(() {
+      _message = null;
+      if (start) {
+        row.from = minutes;
+      } else {
+        row.until = minutes == 0 ? 24 * 60 : minutes;
+      }
+    });
+  }
+
   /// What 100 points take off, as typed: an empty box is 0, which is off.
   String? get _typedWorth => _worth.text.trim().isEmpty ? '0' : rateTyped(_worth.text, most: widget.rules.worthMost);
 
@@ -196,7 +262,9 @@ class _PointsDialogState extends State<PointsDialog> {
 
   Future<void> _save() async {
     final rate = _typedRate, days = _typedDays, worth = _typedWorth, first = _typedFirst;
-    if (rate == null || days == null || worth == null || first == null || _nothingEarns || _rewardsBad) return;
+    if (rate == null || days == null || worth == null || first == null || _nothingEarns || _rewardsBad || _slowBad) {
+      return;
+    }
     setState(() {
       _busy = true;
       _message = null;
@@ -226,6 +294,8 @@ class _PointsDialogState extends State<PointsDialog> {
           rewardsOnBill: widget.rules.namesDishes ? _rewardsOnBill : null,
           // nor one older than the bonus for a first visit of that
           firstVisit: widget.rules.welcomes ? first : null,
+          // nor one older than slow times of those: the whole list, empty for none
+          slow: widget.rules.slows ? [for (final row in _slow) row.slow] : null,
         ),
       );
       if (mounted) Navigator.of(context).pop(saved);
@@ -351,6 +421,178 @@ class _PointsDialogState extends State<PointsDialog> {
                   onChanged: (_) => setState(() => _message = null),
                 ),
               ],
+              if (rules.slows) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Slow days',
+                  key: const ValueKey('points-slow'),
+                  style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _slow.isEmpty
+                      ? 'Every day earns alike. Add a slow time and a check opened then earns more points a '
+                            'dollar, such as double on Mondays, so guests come when it is quiet.'
+                      : 'A check opened on these days, in these hours, earns more points a dollar.',
+                  key: const ValueKey('points-slow-says'),
+                  style: quiet,
+                ),
+                for (final (i, row) in _slow.indexed)
+                  Container(
+                    key: ValueKey('points-slow:$i'),
+                    margin: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.fromLTRB(10, 2, 2, 8),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: row.problem == null ? scheme.outlineVariant : scheme.error),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                row.problem ?? _slowSays(row.slow, earns ? rate : null),
+                                key: ValueKey('points-slow-words:$i'),
+                                style: row.problem == null
+                                    ? theme.textTheme.bodyMedium
+                                    : theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
+                              ),
+                            ),
+                            IconButton(
+                              key: ValueKey('points-slow-remove:$i'),
+                              tooltip: 'Take this slow time off',
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.close),
+                              onPressed: () => setState(() {
+                                _message = null;
+                                _slow.remove(row);
+                              }),
+                            ),
+                          ],
+                        ),
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 8),
+                          child: Wrap(
+                            spacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              for (var day = 0; day < 7; day++)
+                                FilterChip(
+                                  key: ValueKey('points-slow-day:$i:$day'),
+                                  label: Text(slowDayShort[day]),
+                                  showCheckmark: false,
+                                  visualDensity: VisualDensity.compact,
+                                  selected: row.days.contains(day),
+                                  onSelected: (on) => setState(() {
+                                    _message = null;
+                                    on ? row.days.add(day) : row.days.remove(day);
+                                  }),
+                                ),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 8),
+                          child: Wrap(
+                            spacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              for (final times in [..._slowTimes, if (!_slowTimes.contains(row.times)) row.times])
+                                ChoiceChip(
+                                  key: ValueKey('points-slow-times:$i:$times'),
+                                  label: Text(_timesLabel(times)),
+                                  showCheckmark: false,
+                                  visualDensity: VisualDensity.compact,
+                                  selected: row.times == times,
+                                  onSelected: (_) => setState(() {
+                                    _message = null;
+                                    row.times = times;
+                                  }),
+                                ),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 8),
+                          child: Wrap(
+                            spacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              ChoiceChip(
+                                key: ValueKey('points-slow-all-day:$i'),
+                                label: const Text('All day'),
+                                showCheckmark: false,
+                                visualDensity: VisualDensity.compact,
+                                selected: row.allDay,
+                                onSelected: (_) => setState(() {
+                                  _message = null;
+                                  row.allDay = true;
+                                }),
+                              ),
+                              ChoiceChip(
+                                key: ValueKey('points-slow-hours:$i'),
+                                label: const Text('Some hours'),
+                                showCheckmark: false,
+                                visualDensity: VisualDensity.compact,
+                                selected: !row.allDay,
+                                onSelected: (_) => setState(() {
+                                  _message = null;
+                                  row.allDay = false;
+                                }),
+                              ),
+                              if (!row.allDay) ...[
+                                OutlinedButton(
+                                  key: ValueKey('points-slow-from:$i'),
+                                  style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                                  onPressed: () => _pickHour(row, start: true),
+                                  child: Text('From ${_hour(row.from)}'),
+                                ),
+                                OutlinedButton(
+                                  key: ValueKey('points-slow-until:$i'),
+                                  style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                                  onPressed: () => _pickHour(row, start: false),
+                                  child: Text('Until ${_hour(row.until)}'),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('points-slow-add'),
+                    onPressed: _slow.length >= rules.slowMost
+                        ? null
+                        : () => setState(() {
+                            _message = null;
+                            _slow.add(_SlowRow());
+                          }),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Add a slow time'),
+                  ),
+                ),
+                if (_slow.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    [
+                      if (_slow.length >= rules.slowMost) '${rules.slowMost} slow times at the most.',
+                      'The day is the day of service, and the hour is when the check was opened; an order for '
+                          'a later day goes by the hour it is for. Where two slow times hold, the higher one '
+                          'counts. Alcoholic drinks earn no more than on any other day. Catering orders, the '
+                          'bonus for a first visit and points given by hand stay as they are.',
+                    ].join(' '),
+                    key: const ValueKey('points-slow-how'),
+                    style: quiet,
+                  ),
+                ],
+                const SizedBox(height: 6),
+              ],
               const SizedBox(height: 10),
               TextField(
                 key: const ValueKey('points-days'),
@@ -387,7 +629,7 @@ class _PointsDialogState extends State<PointsDialog> {
               for (final was in rules.earlier)
                 Text(
                   '${local.formatShortDate(was.from)} to ${local.formatShortDate(was.until)}: '
-                  '${[was.earning.earns ? rateWords(was.earning.perDollar) : 'off', ?was.earning.firstVisitWords].join(', ')}',
+                  '${[was.earning.earns ? rateWords(was.earning.perDollar) : 'off', ?was.earning.firstVisitWords, ?was.earning.slowWords].join(', ')}',
                   key: ValueKey('points-earlier:${was.from.toIso8601String().substring(0, 10)}'),
                   style: quiet,
                 ),
@@ -643,7 +885,8 @@ class _PointsDialogState extends State<PointsDialog> {
                   _typedWorth == null ||
                   _typedFirst == null ||
                   _nothingEarns ||
-                  _rewardsBad
+                  _rewardsBad ||
+                  _slowBad
               ? null
               : _save,
           child: const Text('Save'),
@@ -651,4 +894,21 @@ class _PointsDialogState extends State<PointsDialog> {
       ],
     );
   }
+}
+
+/// What a rate is called on its button: "Double", "Triple", "1.5 times".
+String _timesLabel(String times) => switch (rateOf(times)) {
+  2 => 'Double',
+  3 => 'Triple',
+  _ => '$times times',
+};
+
+/// One slow time in a line, with what a check of $20.00 earns in it at the rate typed ([rate]; null where
+/// nobody earns): "Mondays: a $20.00 check earns 40 points".
+String _slowSays(SlowTime slow, String? rate) {
+  final when = slow.when;
+  final said = '${when[0].toUpperCase()}${when.substring(1)}';
+  return rate == null
+      ? '$said: ${timesWords(slow.times)} points, once a dollar earns points'
+      : '$said: a \$20.00 check earns ${pointsWords((rateOf(rate) * rateOf(slow.times) * 20).floor())}';
 }

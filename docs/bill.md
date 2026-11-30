@@ -23,8 +23,9 @@ The bill reads, from the top:
 - **The guest's points**, where you turned that on (Location › Points › Points on the bill; off to
   start): how many the guest who pays has, what they are worth and what the check earns, as words in the
   middle of the paper (`points.md`, "Points on the bill"), with the bonus of a guest's first check
-  where you set one (`points.md`, "Points for a first visit"). Under them, where you turned that on
-  (Location › Points › Free dishes on the bill; off to start): the dishes of your list the guest's
+  where you set one (`points.md`, "Points for a first visit"), and "Double points today" where the
+  check earns at a slow time you set (`points.md`, "Double points on slow days"). Under them, where you
+  turned that on (Location › Points › Free dishes on the bill; off to start): the dishes of your list the guest's
   points already get, or how many more points the nearest one takes (`points.md`, "Free dishes on the
   bill"). On the bill of a check with no guest on it,
   where you turned that on instead (Location › Points › Ask for a number on the bill; off to start):
