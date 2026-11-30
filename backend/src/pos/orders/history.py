@@ -349,7 +349,9 @@ def history(
         elif kind == "void_line":
             if line is None or not was_active:
                 continue  # never on the check, or already off it
-            if was_sent:
+            if was_sent or line.status == "void":
+                # sent, or a void on the hub's word: a slow clock's void of a sent dish, or a dish that
+                # stood in a sent one's place (`pos.orders.voids`)
                 voided = line.voided or {}
                 reason = str(voided.get("reason_name") or voided.get("reason") or "")
                 step("voided", line_id=line.line_id, dish=dish_name(line), qty=line.qty, reason=reason)

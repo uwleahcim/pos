@@ -21,10 +21,12 @@ from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
 from pos.menu.service import MenuService, load_definitions
-from pos.printing.service import PrintService
+from pos.orders.taken_off import taken_off_rows
+from pos.orders.voids import void_rows
+from pos.printing.service import PrintService, kitchen_changes
 from pos.settings import DEFAULTS
 from pos.sync.hlc import HLC
-from pos.sync.oplog import OpStore
+from pos.sync.oplog import OpStore, replay
 from pos.tax import massachusetts
 
 from ..conftest import T0, seed, servers_void
@@ -198,9 +200,38 @@ def test_what_took_a_sent_dishs_place_does_not_come_off_unsent_with_nothing_aske
     assert lines(c)["L4"]["status"] == "active"
     answer = send(c, payload("h", "void_line", 21, line_id="L4", reason=REASON, approval=approval(c), by="Amy"))
     assert answer["refused"] == []
-    assert lines(c)["L4"]["status"] == "removed"
     kept = stored(c, "h")
     assert kept["approved_by"] == {"staff_id": "s3", "name": "Mike"} and kept["reason_name"] and "approval" not in kept
+
+
+def test_taken_off_by_the_rules_it_is_a_void_on_the_report_with_its_reason_and_who_approved():
+    # the three teas the kitchen made left the check here: the voids report says so, not "taken off unsent"
+    c = client()
+    stand_in(c)
+    word = {"reason": REASON, "approval": approval(c), "by": "Amy"}
+    assert send(c, payload("h", "void_line", 21, line_id="L4", **word))["refused"] == []
+    assert lines(c)["L4"]["status"] == "void"
+    state = c.app.state.store.state("o1")
+    (row,) = void_rows(state)
+    assert (row["line_id"], row["item"], row["qty"], row["amount"]) == ("L4", "Tea", 3, "30.00")
+    assert (row["reason"], row["by"], row["approved_by"]) == (REASON, "Amy", {"staff_id": "s3", "name": "Mike"})
+    assert taken_off_rows(state) == []
+    token = c.post("/admin/session", json={"device": "t1", "pin": "9999"}).json()["token"]
+    steps = c.get("/orders/o1/history", headers={"authorization": f"Bearer {token}"}).json()["steps"]
+    step = next(s for s in steps if s["op_id"] == "h")
+    assert (step["what"], step["qty"], step["approved_by"]) == ("voided", 3, "Mike") and step["reason"]
+    # the kitchen never had this one: it is told nothing, and a fire that comes after sends nothing of it
+    before = replay([op for op in c.app.state.store.for_order("o1") if op.op_id != "h"])
+    assert kitchen_changes(before, state) == ([], [])
+    assert send(c, payload("i", "fire", 30, course="*"))["refused"] == []
+    assert not lines(c)["L4"]["fired"]
+    # and only the hub says a dish stood in a sent one's place: from a screen the word is dropped
+    c2 = client()
+    table(c2, tea=3, sent=False)
+    assert send(c2, payload("e", "void_line", 10, line_id="L1", stood_in=True))["refused"] == []
+    assert lines(c2)["L1"]["status"] == "removed" and "stood_in" not in next(
+        op.data for op in c2.app.state.store.for_order("o1") if op.op_id == "e"
+    )
 
 
 def test_nor_can_fewer_of_it_be_set_on_its_line_or_it_be_changed_again_into_less():
@@ -228,6 +259,84 @@ def test_a_dish_that_was_never_sent_still_comes_off_and_changes_with_nothing_ask
     )
     assert answer["refused"] == []
     assert [line["status"] for line in lines(c).values()] == ["removed", "removed", "removed"]
+
+
+# --- what is put in a sent dish's place covers it only if it is there and stays ------------------------------
+
+
+def test_a_stand_in_taken_off_in_the_same_batch_covers_nothing():
+    # one batch: a dish in the duck's place, that dish off again while the duck still stands, then the duck
+    c = client()
+    table(c)
+    answer = send(
+        c,
+        payload("e", "add_line", 10, line_id="L3", item="?", qty=1, request=CHICKEN, replaces="L2"),
+        payload("f", "void_line", 11, line_id="L3"),
+        payload("g", "void_line", 12, line_id="L2", reason="changed"),
+    )
+    assert dict(codes(answer)) == {
+        "g": ["unknown_reason", "needs_approval"],
+        "e": ["void_refused"],
+        "f": ["void_refused"],
+    }
+    assert lines(c)["L2"]["status"] == "active" and "L3" not in lines(c)
+    assert c.get("/orders/o1/check").json()["subtotal"] == "30.00"
+
+
+def test_nor_one_made_fewer_in_the_same_batch():
+    c = client()
+    table(c, tea=3)
+    answer = send(
+        c,
+        payload("e", "add_line", 10, line_id="L4", item="Tea", qty=3, replaces="L1"),
+        payload("f", "set_line", 11, line_id="L4", qty=1),
+        payload("g", "void_line", 12, line_id="L1", reason="changed"),
+    )
+    assert dict(codes(answer)) == {
+        "g": ["unknown_reason", "needs_approval"],
+        "e": ["void_refused"],
+        "f": ["void_refused"],
+    }
+    assert (lines(c)["L1"]["status"], lines(c)["L1"]["qty"]) == ("active", 3) and "L4" not in lines(c)
+
+
+def test_a_line_already_on_the_check_takes_no_dishs_place():
+    # the "new" line is the tea that is there already: nothing is added, so nothing covers the duck
+    c = client()
+    table(c)
+    answer = send(
+        c,
+        payload("e", "add_line", 10, line_id="L1", item="?", qty=1, request=CHICKEN, replaces="L2"),
+        payload("f", "void_line", 11, line_id="L2", reason="changed"),
+    )
+    assert dict(codes(answer)) == {"f": ["unknown_reason", "needs_approval"], "e": ["void_refused"]}
+    assert lines(c)["L2"]["status"] == "active" and lines(c)["L1"]["priced"] == TEA
+    # nor does a line rung twice in the batch under one name
+    answer = send(
+        c,
+        payload("g", "add_line", 20, line_id="L5", item="?", qty=1, request=HOT_TEA),
+        payload("h", "add_line", 21, line_id="L5", item="?", qty=1, request=CHICKEN, replaces="L2"),
+        payload("i", "void_line", 22, line_id="L2", reason="changed"),
+    )
+    assert ("i", ["unknown_reason", "needs_approval"]) in codes(answer)
+    assert lines(c)["L2"]["status"] == "active"
+
+
+def test_a_stand_in_does_not_leave_for_another_check_before_it_is_sent():
+    # on another check nothing would say it stands for a dish the kitchen made, and it would come off free
+    c = client()
+    stand_in(c)
+    seed(c, payload("o2-a", "create", 5, "o2", table="14", guests=2, order_type="dine_in"))
+    came = {"order_id": "o1", "line_id": "L4"}
+    answer = send(c, payload("m", "add_line", 30, "o2", line_id="M1", item="?", **{"from": came}), order_id="o2")
+    assert codes(answer) == [("m", ["not_sent"])] and lines(c, "o2") == {}
+    # sent, it goes like any dish, and arrives as a dish the kitchen has
+    assert send(c, payload("n", "fire", 31, course="*"))["refused"] == []
+    answer = send(c, payload("p", "add_line", 32, "o2", line_id="M1", item="?", **{"from": came}), order_id="o2")
+    assert answer["refused"] == [] and lines(c, "o2")["M1"]["fired"]
+    assert codes(send(c, payload("q", "void_line", 33, "o2", line_id="M1"), order_id="o2")) == [
+        ("q", ["unknown_reason", "needs_approval"])
+    ]
 
 
 # --- the whole check voided ----------------------------------------------------------------------------------
@@ -345,6 +454,7 @@ def test_a_reopen_of_a_check_that_is_not_closed_changes_nothing_and_asks_nothing
         ("pay", {"payment_id": "P1", "method": "cash", "amount": "5.00"}),
         ("discount", {"discount_id": "D1", "reason": "loyalty", "kind": "percent", "value": "10"}),
         ("charge", {"charge_id": "C1", "code": "delivery_fee"}),
+        ("set_line", {"line_id": "L1", "qty": 5}),
     ],
 )
 def test_a_voided_check_takes_no_dish_payment_discount_or_charge(kind, data):

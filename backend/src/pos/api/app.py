@@ -14,7 +14,7 @@ import logging
 import os
 import threading
 import time
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping, Set
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import date
@@ -807,14 +807,15 @@ def price_lines(menu: MenuService, store: OpStore | PgOpStore, ops: list[Op]) ->
     check (`pos.orders.moves`) keeps the price it was sold at there, whatever the menu says now: the hub
     filled it in from that check. And a dish that takes the place of one on the same check (`replaces`)
     without choices of its own is that dish, at the price it was sold at: fewer of a dish the hub wrote
-    itself (an online order's, read as it was written) is rung this way. The hub's own dishes never come
-    through here.
+    itself (an online order's, read as it was written) is rung this way, and nothing else is (`_replaced`).
+    The hub's own dishes never come through here.
 
     How many of a dish is a whole number from 1 to `MAX_QTY`, on a new line and on a changed one
     (`set_line`); anything else is refused (`bad_qty`)."""
     out: list[Op] = []
     refused: list[dict[str, Any]] = []
     placed: dict[tuple[str, Any], dict[str, Any]] = {}  # the dishes this batch has priced so far, by check and line
+    off = {(op.order_id, op.data.get("line_id")) for op in ops if op.kind == "void_line"}  # and the ones it takes off
 
     def refuse(op: Op, code: str, message: str) -> None:
         refused.append({"op_id": op.op_id, "error": "invalid_line", "problems": [{"code": code, "message": message}]})
@@ -836,7 +837,7 @@ def price_lines(menu: MenuService, store: OpStore | PgOpStore, ops: list[Op]) ->
                 data["priced"] = priced
                 data["item"] = priced["name"]
             else:
-                was = _replaced(store, placed, op)
+                was = _replaced(store, placed, off, op)
                 if was is None:
                     refuse(op, "no_request", "A dish is rung in from the menu: this one names no choices.")
                     continue
@@ -851,26 +852,37 @@ QTY_WORDS = f"How many of a dish is a whole number from 1 to {MAX_QTY}."
 
 
 def _replaced(
-    store: OpStore | PgOpStore, placed: Mapping[tuple[str, Any], Mapping[str, Any]], op: Op
+    store: OpStore | PgOpStore,
+    placed: Mapping[tuple[str, Any], Mapping[str, Any]],
+    off: Set[tuple[str, Any]],
+    op: Op,
 ) -> dict[str, Any] | None:
     """What a line that names no choices takes over from the dish it replaces on the same check: what it is
-    called, the price it was sold at and the choices it was rung with, if any. None when it replaces nothing,
-    or nothing this check holds with a price."""
+    called and the price it was sold at. None when it may not: the line is refused then.
+
+    This is the one road onto a check that the menu does not judge, so it is no wider than what it is for,
+    fewer of a dish the hub wrote itself. The dish it replaces is on the check now (or was rung this way
+    earlier in the batch), has a price and no choices of its own (a dish rung from the menu is rung again
+    with its choices, and the menu says whether it is still sold and at what price), is taken off by this
+    same batch (`off`), and held at least as many. So nothing is ever added this way: not more of a dish,
+    not a dish that is off the check already, not one beside the dish it names."""
     line_id = op.data.get("replaces")
-    if not isinstance(line_id, str) or not line_id:
+    if not isinstance(line_id, str) or not line_id or (op.order_id, line_id) not in off:
         return None
     here = placed.get((op.order_id, line_id))
     if here is not None:
-        item, priced, request = here.get("item"), here.get("priced"), here.get("request")
+        item, priced, request, held = here.get("item"), here.get("priced"), here.get("request"), here.get("qty", 1)
     else:
         state = store.view(op.order_id)
         line = state.lines.get(line_id) if state is not None else None
-        if line is None:
+        if line is None or not line.active:
             return None
-        item, priced, request = line.item, line.priced, line.request
-    if not isinstance(priced, dict) or not priced:
+        item, priced, request, held = line.item, line.priced, line.request, line.qty
+    if request or not isinstance(priced, dict) or not priced:
         return None
-    return {"item": priced.get("name") or item, "priced": priced, **({"request": request} if request else {})}
+    if not good_qty(held) or op.data.get("qty", 1) > held:
+        return None
+    return {"item": priced.get("name") or item, "priced": priced}
 
 
 WARNINGS: frozenset[str] = frozenset()

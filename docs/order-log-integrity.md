@@ -13,7 +13,10 @@ changing checks in `moves.md`, for charges in `discounts.md`.
   this one names no choices."). Two kinds of line need none: a dish that came from another check keeps the
   price it was sold at there, and a dish that takes another's place on the same check (`replaces`) without
   choices of its own is that dish, at its price. That is how fewer of an online order's dish is rung when
-  the menu has no such dish.
+  the menu has no such dish, and it is no wider than that: the dish it replaces is on the check, has a
+  price and no choices of its own, is taken off by the same batch (`void_line`), and held at least as
+  many. A dish rung from the menu is replaced with its choices, so the menu judges it again (86'd, the
+  price now). Nothing is ever added this way.
 - The hub's own dishes (an online order's, `pos.online.place`) are written straight into the log and are
   not asked.
 - How many of a dish is a whole number from 1 to 999 (`MAX_QTY`), on a new line and on a changed one

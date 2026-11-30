@@ -145,6 +145,75 @@ def test_a_dish_cannot_take_the_place_of_one_that_is_not_on_the_check_or_has_no_
     assert set(lines(c)) == {"L1"}
 
 
+def test_it_takes_that_place_only_as_fewer_of_a_dish_the_hub_wrote_voided_in_the_same_batch():
+    c = client()
+    seed(
+        c,
+        payload("a", "create", 0, table="12"),
+        payload("b", "add_line", 1, line_id="L1", item="Lobster", qty=3, priced=LOBSTER),
+    )
+    # nothing takes the lobster off: this would be three more of it, at no word of the menu's
+    more = payload("c", "add_line", 10, line_id="L2", item="Lobster", qty=3, replaces="L1")
+    assert codes(send(c, more)) == [("c", "invalid_line", "no_request")]
+    # nor more of it than the line held
+    answer = send(
+        c,
+        payload("d", "void_line", 11, line_id="L1"),
+        payload("e", "add_line", 12, line_id="L3", item="Lobster", qty=4, replaces="L1"),
+    )
+    assert codes(answer) == [("e", "invalid_line", "no_request")]
+    # and a dish that is off the check already gives its price to nothing
+    answer = send(
+        c,
+        payload("f", "void_line", 13, line_id="L1"),
+        payload("g", "add_line", 14, line_id="L4", item="Lobster", qty=1, replaces="L1"),
+    )
+    assert codes(answer) == [("g", "invalid_line", "no_request")]
+    assert [line["status"] for line in lines(c).values()] == ["removed"]
+    assert c.get("/orders/o1/check").json()["subtotal"] == "0.00"
+
+
+def test_a_dish_rung_from_the_menu_is_replaced_only_by_one_that_names_its_choices():
+    # the menu judges it again (an 86'd dish, a price that changed): its copy brings the choices, as the app's does
+    c = client()
+    rung = [
+        payload("a", "create", 0, table="12"),
+        payload("b", "add_line", 1, line_id="L1", item="?", qty=2, request=GTC_QUART),
+    ]
+    assert send(c, *rung)["refused"] == []
+    answer = send(
+        c,
+        payload("c", "void_line", 10, line_id="L1"),
+        payload("d", "add_line", 11, line_id="L2", item="?", qty=1, replaces="L1"),
+    )
+    assert codes(answer) == [("d", "invalid_line", "no_request")]
+    assert set(lines(c)) == {"L1"}
+    # with its choices it is priced by the menu as it is now
+    again = payload("e", "add_line", 12, line_id="L3", item="?", qty=1, replaces="L1", request=GTC_QUART)
+    assert send(c, again)["refused"] == []
+    assert lines(c)["L3"]["priced"]["unit_price"] == "25.95"
+
+
+def test_fewer_and_fewer_of_the_hubs_dish_in_one_batch_is_still_that_dish():
+    # a screen back from an outage sends two changes of the same dish at once
+    c = client()
+    seed(
+        c,
+        payload("a", "create", 0, table="12"),
+        payload("b", "add_line", 1, line_id="L1", item="Lobster", qty=3, priced=LOBSTER),
+    )
+    answer = send(
+        c,
+        payload("c", "void_line", 10, line_id="L1"),
+        payload("d", "add_line", 11, line_id="L2", item="Lobster", qty=2, replaces="L1"),
+        payload("e", "void_line", 12, line_id="L2"),
+        payload("f", "add_line", 13, line_id="L3", item="Lobster", qty=1, replaces="L2"),
+    )
+    assert answer["refused"] == []
+    assert (lines(c)["L3"]["qty"], lines(c)["L3"]["priced"]) == (1, LOBSTER)
+    assert c.get("/orders/o1/check").json()["subtotal"] == "48.00"
+
+
 # --- how many -------------------------------------------------------------------------------------------
 
 

@@ -110,7 +110,8 @@ It is one batch of `discount` operations, one for each dish, each with its own `
   dine-in parties of six or more (a gratuity: paid to staff, not taxed), and a $4 delivery fee on orders of
   the old `delivery` type (taxed as a service charge). No screen makes such an order any more: a delivery
   is a to-go order that is brought, and what it costs is the fee picked by distance (`delivery.md`, "The
-  delivery fee"). An order that carries that fee is never charged the fixed one as well.
+  delivery fee"). An order that carries that fee is never charged the fixed one as well, open or closed:
+  the fixed one is not among what such a check closes with.
 - **A closed check keeps the automatic charges it was closed with.** The hub writes them into the `close`
   (`charges`: each with its name, kind, value and tax class, `pos.orders.check.closing_charges`), and the
   check reads those from then on, so a gratuity the owner changes next month moves no earlier day's

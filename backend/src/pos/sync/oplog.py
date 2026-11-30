@@ -207,6 +207,9 @@ class Line:
     # For a line voided after the kitchen had it: why (the reason's id and the name it had then), who
     # (`by`, `by_id`), the manager who approved it (`approved_by`, or None) and when (`at_ms`).
     voided: dict[str, Any] | None = None
+    # A void of a dish the kitchen never had itself: it stood in the place of a sent dish (`replaces`) and
+    # came off before its own fire. A void by the rules all the same, but no later fire sends it anywhere.
+    stood_in: bool = False
     # For a line taken off before the kitchen saw it: who (`by`, `by_id`; empty from an app that did not
     # say), on which screen (`device`) and when (`at_ms`).
     removed: dict[str, Any] | None = None
@@ -561,7 +564,7 @@ def apply(state: OrderState, op: Op) -> None:
             line.done_stamps = dict.fromkeys(line.done, op.hlc)
         if ghost is not None:
             line.status, line.void_reason, line.voided = ghost.status, ghost.void_reason, ghost.voided
-            line.removed, line.moved_to = ghost.removed, ghost.moved_to
+            line.removed, line.moved_to, line.stood_in = ghost.removed, ghost.moved_to, ghost.stood_in
             if line.status == "void":
                 line.modified_after_fire = True
         state.lines[line_id] = line
@@ -607,8 +610,13 @@ def apply(state: OrderState, op: Op) -> None:
             # Before the kitchen has it, a line just comes off the order (still in the log for the audit);
             # once it has been sent it is a void, which the kitchen is told about. `sent` is the hub's word,
             # written when the void arrived, that the kitchen had the dish then (pos.orders.voids): it is a
-            # void even where the stamps put it before the fire, or before the dish itself.
+            # void even where the stamps put it before the fire, or before the dish itself. `stood_in` is
+            # the hub's word that the dish, not sent itself, stood in the place of one the kitchen made:
+            # taking it off is that dish leaving the check, so it is a void too, with its reason and who
+            # approved it, though the kitchen hears nothing and no fire is waited for.
             sent = line.fired_at is not None or data.get("sent") is True
+            line.stood_in = not sent and data.get("stood_in") is True
+            sent = sent or line.stood_in
             line.status = "void" if sent else "removed"
             line.void_reason = data.get("reason")
             if sent:
@@ -677,7 +685,7 @@ def apply(state: OrderState, op: Op) -> None:
         for line in state.lines.values():
             # the dishes on the check that were not sent yet, and the ones a void reached first by its stamp
             # though the hub says the kitchen had them: this is the fire that took them there
-            waits = line.active or (line.status == "void" and line.added_at is not None)
+            waits = line.active or (line.status == "void" and line.added_at is not None and not line.stood_in)
             if waits and line.fired_at is None and (course == "*" or line.course == course):
                 line.fired_at = op.hlc
 

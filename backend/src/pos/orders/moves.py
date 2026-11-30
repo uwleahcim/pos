@@ -33,6 +33,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from ..sync.oplog import Line, Op, OpStore, OrderState
+from .voids import counts_as_sent
 
 if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
@@ -57,7 +58,8 @@ def carry_ops(store: OpStore | PgOpStore, ops: list[Op]) -> tuple[list[Op], list
     a second check that asks for it then is told it is taken (`taken`): some check that is not voided holds
     it already, or this batch took it. The caller holds one lock from here until the batch is stored
     (`moving`), so two screens asking in the same moment cannot both be told yes. And a check that is closed
-    or voided gives up no dish (`not_open`): what was paid for stays where it was paid."""
+    or voided gives up no dish (`not_open`): what was paid for stays where it was paid. Nor does a dish
+    that stands in the place of a sent one leave before it is sent itself (`not_sent`, `pos.orders.voids`)."""
     if not any(op.kind == "move_line" or "from" in op.data for op in ops):
         return ops, []
     out: list[Op] = []
@@ -87,6 +89,11 @@ def carry_ops(store: OpStore | PgOpStore, ops: list[Op]) -> tuple[list[Op], list
                 continue
             if source.status != "open":
                 refuse(op, "invalid_line", "not_open", "That check is closed: its dishes stay on it.")
+                continue
+            if line.fired_at is None and counts_as_sent(source, line):
+                # it stands in the place of a dish the kitchen made and has not been sent itself: on
+                # another check nothing would say so, and it would come off there with nothing asked
+                refuse(op, "invalid_line", "not_sent", "Send that dish to the kitchen before it changes checks.")
                 continue
             here = (op.order_id, str(op.data.get("line_id")))
             if came in took or _holders(store, came, line) - {here}:

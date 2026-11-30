@@ -14,7 +14,7 @@ from datetime import date
 from decimal import Decimal
 
 from pos.orders.adjustments import PricingRules, default_rules
-from pos.orders.check import check_for, day_of
+from pos.orders.check import check_for, closing_charges, day_of
 from pos.orders.day import kind_of, order_day
 from pos.orders.guests import visit_of
 from pos.orders.points import Rule
@@ -81,6 +81,25 @@ def test_the_old_fixed_delivery_fee_is_never_charged_on_top_of_the_one_picked():
     today = {"order_type": "takeout", "handover": "delivery", "delivery_fee": fee}
     now = check_for(replay(log(("create", today), dish)), massachusetts(), rules)
     assert [(c["charge_id"], c["amount"]) for c in now["charges"]] == [("fee:delivery", "3.00")]
+
+
+def test_nor_is_it_once_the_check_is_closed():
+    # the hub writes down what a check closes with: the fixed fee it never charged is not among it
+    rules = default_rules()
+    fee = {"by": "miles", "up_to": "2", "amount": "3.00", "taxed": False}
+    dish = ("add_line", {"line_id": "L1", "item": "Tea", "priced": TEN})
+    both = ("create", {"order_type": "delivery", "handover": "delivery", "delivery_fee": fee})
+    kept = closing_charges(replay(log(both, dish)), rules)
+    assert kept == []
+    shut = check_for(replay(log(both, dish, ("close", {"charges": kept}))), massachusetts(), rules)
+    assert [(c["charge_id"], c["amount"]) for c in shut["charges"]] == [("fee:delivery", "3.00")]
+    assert shut["total"] == check_for(replay(log(both, dish)), massachusetts(), rules)["total"]
+    # an order of the old kind with no fee picked closes with its fixed fee, and keeps it
+    old = ("create", {"order_type": "delivery"})
+    kept = closing_charges(replay(log(old, dish)), rules)
+    assert [(row["code"], row["value"]) for row in kept] == [("delivery_fee", "4.00")]
+    shut = check_for(replay(log(old, dish, ("close", {"charges": kept}))), massachusetts(), rules)
+    assert [(c["charge_id"], c["amount"]) for c in shut["charges"]] == [("delivery_fee", "4.00")]
 
 
 # --- a check is taxed by the rates of its own day -------------------------------------------------------------------

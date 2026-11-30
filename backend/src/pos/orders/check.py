@@ -186,10 +186,6 @@ def check_for(
     taxable = [TaxableLine(line_id, tax_classes[line_id], amount) for line_id, amount in net.items()]
     fee = fee_charged(state.fields)
     for rule in _automatic(state, rules, order_type):
-        if fee is not None and rule.order_types and set(rule.order_types) <= {"delivery"}:
-            # the list's own fixed fee for deliveries, from before the fee went by how far it is: an order
-            # that carries the fee picked for it is charged that one, once
-            continue
         placeholder = state.charges.get(rule.code)
         if placeholder is not None and not placeholder.active:
             continue  # taken off, with whatever approval the rule asked for
@@ -402,10 +398,21 @@ def _automatic(state: OrderState, rules: PricingRules, order_type: str) -> list[
 
 
 def _listed(state: OrderState, rules: PricingRules, order_type: str) -> list[ChargeRule]:
-    """The automatic charges of the location's list whose conditions hold on this check now."""
+    """The automatic charges of the location's list whose conditions hold on this check now.
+
+    The list's own fixed fee for deliveries (a charge for deliveries alone) is from before the fee went by
+    how far it is: an order that carries the fee picked for it is charged that one, once, so the fixed one
+    is not among these. It is left out here, where the check is read and where its close is written down
+    (`closing_charges`), so a closed check never gets it back."""
     guests = state.fields.get("guests")
     party = guests if isinstance(guests, int) and not isinstance(guests, bool) else None
-    return [rule for rule in rules.charges.values() if rule.applies(order_type, party)]
+    picked = fee_charged(state.fields) is not None
+    return [
+        rule
+        for rule in rules.charges.values()
+        if rule.applies(order_type, party)
+        and not (picked and rule.order_types and set(rule.order_types) <= {"delivery"})
+    ]
 
 
 def closing_charges(state: OrderState, rules: PricingRules | None) -> list[dict[str, Any]]:

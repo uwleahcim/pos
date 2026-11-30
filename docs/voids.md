@@ -128,18 +128,29 @@ Since the audit of 2026-11-29 the hub judges every road to the same end by the r
   app never sends one; it voids and sends again, which is judged as a void.
 - **A sent dish changed into a cheaper one** is a void: the line that takes its place must hold as many
   and come to as much, or the batch needs the reason and the PIN.
+- **What takes its place has to be there, and stay.** The line that covers a sent dish is a new dish on the
+  check: one sent under the name of a line the check already holds, or rung twice in the batch, adds
+  nothing and covers nothing. And it covers only as the batch leaves it: taken off again or made fewer
+  further down the same batch, it covers nothing, and the sent dish needs its own reason and PIN. A refused
+  void takes the line that was to replace the dish out with it, and whatever the batch said of that line.
 - **The dish that took a sent dish's place** counts as sent while it stands in for it, sent itself or not:
   taking it off is a void. Otherwise a dish could be swapped for another and that one taken off for free.
+  The hub writes `stood_in: true` into such a void when the dish was never sent itself, so it reads as a
+  void (reason, who approved, the Voids report and the check's history) and not as a dish taken off before
+  the kitchen saw it; the kitchen is told nothing, for it never had that one. Until it is sent it does
+  not go to another check either (`invalid_line` / `not_sent`, `moves.md`): there nothing would say what
+  it stands for.
 - **The whole check voided** (`void_order`) needs the reason and the PIN once the kitchen or the till has
   seen it: a sent dish still on it, or a payment. An empty check is voided freely. The hub's own voids (an
   online order cancelled at the restaurant's site) are written by the hub and are not asked.
 - **A closed check opened again** (`reopen`) needs a manager's PIN (`POST /approvals`, purpose `void`)
   where voids do, and the hub writes who it was (`approved_by`) for the check's history. Where the location
   lets servers void with a reason alone, they open a closed check again without one.
-- **A voided check takes nothing more**: a dish, a payment, a discount or a charge sent to it is refused
-  (`order_voided`).
+- **A voided check takes nothing more**: a dish, a change to a dish (`set_line`), a payment, a discount
+  or a charge sent to it is refused (`order_voided`).
 
-The hub also writes `sent: true` into the void of a dish the kitchen has. Replaying the log goes by the
+The hub also writes `sent: true` into the void of a dish the kitchen has (only the hub writes `sent` and
+`stood_in`: from a screen both are dropped). Replaying the log goes by the
 stamps, and a screen whose clock runs slow can stamp its void before the fire, or before the dish itself:
 with the hub's word the line is a void on every later reading all the same, with its dish, its reason and
 who approved it (`backend/tests/test_skewed_void.py`).

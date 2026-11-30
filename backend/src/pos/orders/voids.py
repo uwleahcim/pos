@@ -23,7 +23,9 @@ The same rules judge every other road to a sent dish leaving a check for nothing
   a void, and goes the way above, with its reason.
 - **What took a sent dish's place.** The dish put in a sent one's place is not sent itself until its `fire`
   arrives. Until then it stands for the dish the kitchen made: it comes off, and is changed into fewer or
-  into less, only by the void rules, like the dish it stands for (`counts_as_sent`).
+  into less, only by the void rules, like the dish it stands for (`counts_as_sent`). Its void says so
+  (`stood_in`, the hub's word like `sent`), and reads as a void in the reports. And what is put in a sent
+  dish's place covers it only if it is a new dish on the check and the batch leaves it as it was rung.
 - **The whole check.** A `void_order` on a check with a dish the kitchen has, or with money taken on it,
   names a reason and is approved like the void of a dish. An empty check, or one with nothing sent and
   nothing paid, is voided with nothing asked. The hub's own (a cancelled online order, `pos.online.after`)
@@ -31,8 +33,9 @@ The same rules judge every other road to a sent dish leaving a check for nothing
 - **A closed check opened again.** A `reopen` of a closed check is approved the same way (a manager's PIN,
   purpose `void`, unless the location lets servers void); it names no reason.
 
-And a check that was voided whole takes no dish, payment, discount or charge after that (`SHUT`): those are
-refused (`voided`), so no ticket prints and no money is recorded against a check that is no sale.
+And a check that was voided whole takes no dish, change to a dish, payment, discount or charge after that
+(`SHUT`): those are refused (`voided`), so no ticket prints and no money is recorded against a check that is
+no sale.
 """
 
 from __future__ import annotations
@@ -51,13 +54,15 @@ if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
 
 ZERO = Decimal(0)
-HUB_ONLY = ("approval", "approved_by", "reason_name", "sent")
+HUB_ONLY = ("approval", "approved_by", "reason_name", "sent", "stood_in")
 """What a terminal's `void_line`, `void_order` or `reopen` never brings into the log itself: the token, and
 what the hub writes."""
 JUDGED = frozenset({"void_line", "void_order", "reopen"})
 """The kinds the void rules judge; a `set_line` that says how many is judged too."""
-SHUT = frozenset({"add_line", "pay", "discount", "charge"})
+SHUT = frozenset({"add_line", "set_line", "pay", "discount", "charge"})
 """What a check that was voided whole no longer takes."""
+ON_A_LINE = ("void_line", "set_line")
+"""What is said of one dish by its `line_id`: left out with the dish, when the dish itself is left out."""
 
 
 def void_ops(
@@ -81,28 +86,54 @@ def void_ops(
             gone.add(order_id)
     if not judged and not gone:
         return ops, []
-    # (order, line) -> how many the line this batch puts in its place holds, and what they come to
-    in_place: dict[tuple[str, str], tuple[int, Decimal]] = {}
-    for op in ops:
-        if op.kind == "add_line" and isinstance(op.data.get("replaces"), str):
-            qty = _qty(op.data.get("qty", 1))
-            in_place[(op.order_id, op.data["replaces"])] = (qty, _worth(op.data.get("priced"), qty))
     kept: list[Op] = []
     refused: list[dict[str, Any]] = []
     stays: set[tuple[str, str]] = set()  # (order, line) whose void was refused: nothing takes its place
+    dropped: set[tuple[str, Any]] = set()  # (order, line) of the dishes left out with a refused void
     states: dict[str, OrderState] = {}
     current: Mapping[str, Any] | None = None
 
     def refuse(op: Op, error: str, problems: list[dict[str, str]]) -> None:
         refused.append({"op_id": op.op_id, "error": error, "problems": problems})
 
+    def check(order_id: str) -> OrderState:
+        if order_id not in states:
+            states[order_id] = store.state(order_id)
+        return states[order_id]
+
+    # What this batch puts in a dish's place. `stands_for`: (order, new line) -> the line it replaces.
+    # `in_place`: (order, replaced line) -> how many the new line holds and what they come to. A line covers
+    # the dish it replaces only if it is a new dish on the check (under a name the check already holds, or
+    # one the batch rings twice, nothing is added), and only while the batch leaves it as it was rung:
+    # taken off again or made fewer further down, it covers nothing (see the loop).
+    rung: dict[tuple[str, Any], int] = {}
+    for op in ops:
+        if op.kind == "add_line":
+            rung[(op.order_id, op.data.get("line_id"))] = rung.get((op.order_id, op.data.get("line_id")), 0) + 1
+    stands_for: dict[tuple[str, Any], str] = {}
+    in_place: dict[tuple[str, str], tuple[int, Decimal]] = {}
+    for op in ops:
+        if op.kind == "add_line" and isinstance(op.data.get("replaces"), str):
+            new = (op.order_id, op.data.get("line_id"))
+            stands_for.setdefault(new, op.data["replaces"])
+            if rung[new] == 1 and isinstance(new[1], str) and new[1] not in check(op.order_id).lines:
+                qty = _qty(op.data.get("qty", 1))
+                in_place[(op.order_id, op.data["replaces"])] = (qty, _worth(op.data.get("priced"), qty))
+
     for op in ops:
         if op.order_id in gone and op.kind in SHUT:
             refuse(op, "order_voided", [dict(_VOIDED)])
             continue
-        state = states.get(op.order_id)
-        if state is None:
-            state = states[op.order_id] = store.state(op.order_id)
+        named = (op.order_id, op.data.get("line_id"))
+        if op.kind in ON_A_LINE and named in dropped:
+            refuse(op, "invalid_line", [dict(_VOID_REFUSED)])
+            continue
+        if named in stands_for and (op.kind == "void_line" or (op.kind == "set_line" and "qty" in op.data)):
+            # what was to stand in a dish's place is taken off, or changed in number, by this same batch:
+            # it covers nothing from here on. (After the dish it replaces is voided it stands for that dish
+            # and is judged like it, below; before, it comes off freely and the dish then needs its own word.)
+            in_place.pop((op.order_id, stands_for[named]), None)
+        state = check(op.order_id)
         if op.kind == "void_line":
             data = {k: v for k, v in op.data.items() if k not in HUB_ONLY}
             line_id = data.get("line_id")
@@ -116,10 +147,12 @@ def void_ops(
                     refuse(op, "invalid_void", problems)
                     stays.add((op.order_id, line_id))
                     continue
-            if line is not None and line.active and line.fired_at is not None:
+            if sent and line is not None:
                 # the kitchen has this dish now, as the hub reads the check: said in the log, so the void
-                # is one wherever a slow clock's stamp puts it on a later reading (`pos.sync.oplog.apply`)
-                data["sent"] = True
+                # is one wherever a slow clock's stamp puts it on a later reading (`pos.sync.oplog.apply`).
+                # A dish that stands in a sent one's place and was never sent itself is said to be that:
+                # a void for the register and the reports, and nothing the kitchen ever had
+                data["sent" if line.fired_at is not None else "stood_in"] = True
             op = replace(op, data=data)
         elif op.kind == "set_line" and "qty" in op.data:
             line = state.lines.get(op.data["line_id"]) if isinstance(op.data.get("line_id"), str) else None
@@ -152,15 +185,23 @@ def void_ops(
             op = replace(op, data=data)
         elif op.kind == "add_line" and (op.order_id, op.data.get("replaces")) in stays:
             refuse(op, "invalid_line", [dict(_VOID_REFUSED)])
+            dropped.add(named)
             continue
         apply(state, op)
         kept.append(op)
         if state.status == "void":
             gone.add(op.order_id)
-    for op in [op for op in kept if op.kind == "add_line" and (op.order_id, op.data.get("replaces")) in stays]:
-        # sent ahead of the void it goes with (no terminal of ours does): it comes out all the same
-        kept.remove(op)
-        refuse(op, "invalid_line", [dict(_VOID_REFUSED)])
+    # sent ahead of the void it goes with (no terminal of ours does): it comes out all the same, and with
+    # it whatever the batch had already said of that line
+    ahead = {
+        (op.order_id, op.data.get("line_id"))
+        for op in kept
+        if op.kind == "add_line" and (op.order_id, op.data.get("replaces")) in stays
+    }
+    for op in [op for op in kept if (op.order_id, op.data.get("line_id")) in ahead]:
+        if op.kind == "add_line" or op.kind in ON_A_LINE:
+            kept.remove(op)
+            refuse(op, "invalid_line", [dict(_VOID_REFUSED)])
     return kept, refused
 
 
