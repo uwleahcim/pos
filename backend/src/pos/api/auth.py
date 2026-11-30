@@ -9,12 +9,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 from ..identity.powers import SETTINGS, holds
 from ..identity.tokens import Grant, Tokens
 
 MANAGERS = frozenset({"manager", "owner"})
+
+
+def address_of(request: Request) -> str | None:
+    """Where a call came from, as the hub's own socket saw it: what wrong PINs are counted against besides
+    the device's name, which the caller picks (`pos.identity.lockout`). Never a header: anybody writes
+    `X-Forwarded-For`, and the server takes it only from a proxy on the hub itself."""
+    return request.client.host if request.client is not None else None
 
 
 def manager_from(tokens: Tokens, authorization: str | None) -> Grant:

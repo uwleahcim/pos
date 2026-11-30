@@ -21,7 +21,7 @@ from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from fastapi import FastAPI, Header, HTTPException, Query, Response
+from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -159,7 +159,7 @@ from ..twilio import TwilioMessenger
 from ..waitlist import Waitlist, default_wait_store
 from ..waste import WasteLog, default_waste_store
 from .addresses import add_address_list
-from .auth import holder_from, manager_from, powers_of
+from .auth import address_of, holder_from, manager_from, powers_of
 from .calls import add_calls
 from .conditional import ConditionalGet
 from .contests import add_contests
@@ -2670,7 +2670,7 @@ def create_app(
         return rules.as_json()
 
     @app.post("/approvals")
-    def approve(body: ApprovalIn) -> dict[str, Any]:
+    def approve(body: ApprovalIn, request: Request) -> dict[str, Any]:
         """A PIN on the spot for one thing on one order: a discount or a charge (`adjust`), the void of a sent
         dish (`void`), marking the check tax exempt (`exempt`). A manager's or an owner's always, and that of
         anyone whose role the location handed that power to (`GET /settings/powers`); 403 `not_allowed` for
@@ -2678,7 +2678,7 @@ def create_app(
         hub records who it was, never the token."""
         directory: Directory = app.state.staff
         try:
-            found = directory.by_pin(body.pin, device=body.device)
+            found = directory.by_pin(body.pin, device=body.device, address=address_of(request))
         except Locked as err:
             raise HTTPException(423, {"error": "locked", "seconds": round(err.seconds_left)}) from err
         if found is None:
@@ -2859,13 +2859,13 @@ def create_app(
         return {"ops": [op_out(op) for op in ops], "cursor": since + len(ops)}
 
     @app.post("/signin")
-    def sign_in(body: SignInIn) -> dict[str, Any]:
+    def sign_in(body: SignInIn, request: Request) -> dict[str, Any]:
         """Who this PIN or tag belongs to. The app shows the name; it never sees the staff list."""
         app.state.devices.heard(body.device)
         directory: Directory = app.state.staff
         try:
             if body.pin is not None:
-                found = directory.by_pin(body.pin, device=body.device)
+                found = directory.by_pin(body.pin, device=body.device, address=address_of(request))
             elif body.tag_uid is not None:
                 found = sign_in_by_tag(app.state.tags, directory, body.tag_uid, device=body.device)
             else:

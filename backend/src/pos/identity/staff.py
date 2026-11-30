@@ -1,6 +1,7 @@
 """Staff sign-in: a list of staff with PINs, checked by the backend, never by the app.
 
-PINs are stored as salted hashes. Five wrong tries on one device lock that device's PIN pad for a minute.
+PINs are stored as salted hashes. Five wrong tries on one device lock that device's PIN pad for a minute, and
+the address they came from and everybody together are counted too (`pos.identity.lockout`).
 Tags and face signatures plug into the same `Directory`.
 
 Who is on the list: what a manager keeps in the app (Location, Staff and PINs; `pos.identity.staff_list`,
@@ -21,12 +22,14 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from .lockout import DEVICE, Misses
+from .lockout import Locked as Locked  # where everything that checks a PIN has always found it
 from .powers import ALWAYS, HANDED, holds
 
 log = logging.getLogger(__name__)
 
-LOCK_AFTER = 5
-LOCK_SECONDS = 60.0
+LOCK_AFTER = DEVICE.tries
+LOCK_SECONDS = DEVICE.lock
 
 
 @dataclass(frozen=True)
@@ -61,12 +64,6 @@ class SignIn:
     at: float
 
 
-class Locked(Exception):
-    def __init__(self, seconds_left: float) -> None:
-        super().__init__(f"locked for {seconds_left:.0f} s")
-        self.seconds_left = seconds_left
-
-
 class Directory:
     """The staff of one location and the sign-in checks against it."""
 
@@ -74,7 +71,7 @@ class Directory:
         self._staff = {s.staff_id: s for s in staff}
         self._gone: dict[str, str] = {}
         self._clock = clock
-        self._failures: dict[str, list[float]] = {}
+        self._misses = Misses(clock)
 
     def __len__(self) -> int:
         return len(self._staff)
@@ -101,15 +98,17 @@ class Directory:
         """Every staff member, as listed: the back office shows them by name."""
         return list(self._staff.values())
 
-    def by_pin(self, pin: str, *, device: str) -> SignIn | None:
-        """The staff member whose PIN this is, or None. Raises Locked after too many misses on `device`."""
-        self._check_lock(device)
-        for staff in self._staff.values():
-            if staff.pin_matches(pin):
-                self._failures.pop(device, None)
-                return SignIn(staff.staff_id, staff.name, staff.role, "pin", device, self._clock())
-        self._failures.setdefault(device, []).append(self._clock())
-        return None
+    def by_pin(self, pin: str, *, device: str, address: str | None = None) -> SignIn | None:
+        """The staff member whose PIN this is, or None. Raises Locked after too many misses on `device`, from
+        `address` (where the call came from, as the hub saw it: a caller picks its device's name and not
+        this) or by everybody together (`pos.identity.lockout`)."""
+        with self._misses.trying(device, address) as attempt:
+            for staff in self._staff.values():
+                if staff.pin_matches(pin):
+                    attempt.right()
+                    return SignIn(staff.staff_id, staff.name, staff.role, "pin", device, self._clock())
+            attempt.missed()
+            return None
 
     def by_tag(self, tag_uid: str, *, device: str) -> SignIn | None:
         for staff in self._staff.values():
@@ -124,13 +123,6 @@ class Directory:
         if staff is None:
             return None
         return SignIn(staff.staff_id, staff.name, staff.role, method, device, self._clock())
-
-    def _check_lock(self, device: str) -> None:
-        now = self._clock()
-        recent = [t for t in self._failures.get(device, []) if now - t < LOCK_SECONDS]
-        self._failures[device] = recent
-        if len(recent) >= LOCK_AFTER:
-            raise Locked(LOCK_SECONDS - (now - recent[-1]))
 
 
 def staff_from_env() -> tuple[list[Staff], str]:

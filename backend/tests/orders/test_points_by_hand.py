@@ -11,7 +11,9 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 import pytest
+from fastapi.testclient import TestClient
 
+from pos.identity.lockout import ADDRESS
 from pos.orders.points import HAND_MOST, HAND_REASON_MAX, Points, Rule, tally
 from pos.point_changes import PointChange, PointChanges, ReadOnlyError, Refused, clean_points, clean_reason
 
@@ -136,6 +138,24 @@ def test_too_many_wrong_pins_lock_the_terminal_for_a_minute():
     assert locked.status_code == 423, locked.text
     assert locked.json()["detail"]["error"] == "locked"
     assert has(h, LINDA) == 99
+
+
+def test_a_new_device_name_does_not_get_round_the_lock_here_either():
+    # the address the tries came from is counted too (tests/identity/test_pin_lockout.py)
+    h = a_year_of_points()
+    here = TestClient(h.c.app, client=("10.0.0.5", 50_000))
+    body = {"points": 50, "reason": "Sorry", "pin": "0000"}
+    for i in range(ADDRESS.tries):
+        wrong = here.post(f"/reports/guests/{LINDA}/points", json={**body, "device": f"dev-{i // 4}"})
+        assert wrong.status_code == 401, wrong.text
+    locked = here.post(f"/reports/guests/{LINDA}/points", json={**body, "pin": MIKE, "device": "never-seen"})
+    assert locked.status_code == 423, locked.text
+    assert locked.json()["detail"] == {"error": "locked", "seconds": 60}
+    assert has(h, LINDA) == 99
+    # the office's own screen, at another address, makes the change
+    there = TestClient(h.c.app, client=("10.0.0.6", 50_000))
+    made = there.post(f"/reports/guests/{LINDA}/points", json={**body, "pin": MIKE, "device": "office"})
+    assert made.status_code == 200 and has(h, LINDA) == 149
 
 
 def test_who_holds_the_guest_list_reads_the_changes_and_does_not_make_them():

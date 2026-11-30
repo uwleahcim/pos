@@ -117,7 +117,37 @@ hub's terminal").
   it (sudo hubctl update)", and the staff stay as the hub's file has them until then.
 - **A hub newer than an app** changes nothing for that app: it signs in as before, with whatever PINs are
   in force.
-- Five wrong PINs on one device lock its pad for a minute, as before.
+- Wrong PINs lock the pad: see "Wrong PINs" below.
+
+## Wrong PINs
+
+A PIN is four digits, so what keeps it is how few guesses anybody gets. The hub counts a wrong PIN three
+ways, at every place a PIN is typed (sign-in, the time clock, a manager's approval, the back office, points
+by hand):
+
+| Counted for | Locks after | For | A right PIN starts it again |
+|---|---|---|---|
+| the **device** (the name the screen gives itself) | 5 within a minute | 1 minute | yes |
+| the **address** the call came from on the network | 20 within 10 minutes | 1 minute, then 2, 4, 8 and 15 | no |
+| **everybody** together | 40 within 10 minutes | half a minute, then 1, 2, 4, 8 and 10 | no |
+
+- **Why three.** A screen picks its own name, so a lock by the name alone is no lock: a program that gave
+  a new name every four tries could walk through all ten thousand PINs in minutes. It cannot pick the
+  address the hub sees it at, and whoever has many addresses is counted with everybody.
+- **What the staff see** is what they saw before: "locked, try again in a minute" on the pad. One person
+  mistyping at one screen only ever locks that screen. The address lock takes four screens' worth of
+  mistakes within ten minutes, and the lock on everybody twice that.
+- **A lock that doubles** goes back to its shortest after an hour without another. A try while locked is
+  not counted and does not make the lock longer.
+- **A tag or a face** is not weighed against these: nobody guesses one.
+- **What it does not do.** It slows guessing down to a few dozen tries an hour; it does not make four
+  digits a secret from somebody who can sit on the restaurant's network for days, or who watches a PIN
+  being typed. Whoever can reach the hub can also lock everybody's pad for a while by sending wrong PINs.
+- **A hub that sees one address for every screen** (Docker Desktop on a Mac, a proxy in front of the hub)
+  counts the whole restaurant as one address: twenty wrong PINs in ten minutes lock every pad for a
+  minute. The hub as `bootstrap.sh` installs it sees each screen at its own address.
+
+(`pos/identity/lockout.py`; `tests/identity/test_pin_lockout.py`.)
 
 ## Not built
 

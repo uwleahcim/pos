@@ -23,7 +23,7 @@ from ..menu import admin
 from ..menu.defs import Definitions, StaleMenu
 from ..menu.service import MenuService
 from ..menu.sheet import export_workbook, import_workbook
-from .auth import holder_from, powers_of
+from .auth import address_of, holder_from, powers_of
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -69,14 +69,14 @@ def add_menu_admin(app: FastAPI) -> None:
         return {**saved, **checked}
 
     @app.post("/admin/session")
-    def start_session(body: SessionIn) -> dict[str, Any]:
+    def start_session(body: SessionIn, request: Request) -> dict[str, Any]:
         """A PIN for a token the back office sends with each call. Lasts an hour. A manager's or an owner's
         always; anyone else's when their role holds `power` at this location (`GET /settings/powers`), or,
         with no `power` named, anything the back office is for. The answer says which `powers` they hold, so
         a screen shows them only what they may open. Each call weighs the token against the table again."""
         directory: Directory = app.state.staff
         try:
-            found = directory.by_pin(body.pin, device=body.device)
+            found = directory.by_pin(body.pin, device=body.device, address=address_of(request))
         except Locked as err:
             raise HTTPException(423, {"error": "locked", "seconds": round(err.seconds_left)}) from err
         if found is None:

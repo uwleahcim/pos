@@ -160,7 +160,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field, StrictInt
 
 from .. import localtime
@@ -208,7 +208,7 @@ from ..point_changes import ReadOnlyError as ChangesReadOnly
 from ..point_changes import Refused as ChangeRefused
 from ..sync.oplog import OrderState, is_tab, phone_digits
 from ..sync.pgstore import ReadOnlyError as SettingsReadOnly
-from .auth import MANAGERS, holder_from, manager_from
+from .auth import MANAGERS, address_of, holder_from, manager_from
 
 MERGES_FOLLOWED = 20
 """How many merges in a row a party is followed through: far more than a night puts tables together."""
@@ -882,7 +882,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         return closely(phone_digits(phone), app.state.store.now_ms())
 
     @app.post("/reports/guests/{phone}/points")
-    def change_by_hand(phone: str, body: HandPointsIn) -> dict[str, Any]:
+    def change_by_hand(phone: str, body: HandPointsIn, request: Request) -> dict[str, Any]:
         """A manager gives the guest at this number points, or takes some away, by hand: for a complaint,
         for a visit rung on the wrong number, for a mistake. Their PIN is typed for this one change, and it
         is kept under their name with the reason, for good: nothing changes or takes out a change, and one
@@ -911,7 +911,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             raise HTTPException(409, {"error": "points_off", "message": words})
         # whose change it is: the PIN typed for it, and a manager's or an owner's only
         try:
-            found = app.state.staff.by_pin(body.pin, device=body.device)
+            found = app.state.staff.by_pin(body.pin, device=body.device, address=address_of(request))
         except Locked as err:
             raise HTTPException(423, {"error": "locked", "seconds": round(err.seconds_left)}) from err
         if found is None:
