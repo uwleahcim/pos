@@ -460,6 +460,9 @@ class SlowTime {
   /// "double points on Mondays", "1.5 times the points every day, 2 PM to 5 PM".
   String get words => '${timesWords(times)} points ${days.length == 7 ? '' : 'on '}$when';
 
+  /// As the hub's bill names it where the bills name the slow days: "Double points on Mondays".
+  String get billWords => '${words[0].toUpperCase()}${words.substring(1)}';
+
   /// One line that is the same for two slow times that are the same.
   String get said => '${days.join(',')}|$times|${allDay ? '' : '$from-$until'}';
 
@@ -600,6 +603,8 @@ class PointsRules {
     this.firstVisitMost = 10000,
     this.slows = false,
     this.slowMost = 4,
+    this.slowOnBill = false,
+    this.namesSlow = false,
     this.byHand,
   });
 
@@ -640,6 +645,8 @@ class PointsRules {
     firstVisitMost: _i(json['first_visit_most'], 10000),
     slows: json['slow'] is List,
     slowMost: _i(json['slow_most'], 4),
+    slowOnBill: json['slow_on_bill'] == true,
+    namesSlow: json['slow_on_bill'] is bool,
     byHand: HandRules.of(json['by_hand']),
   );
 
@@ -729,6 +736,14 @@ class PointsRules {
   /// How many slow times a set of rules holds at the most.
   final int slowMost;
 
+  /// A bill that says what its check earns also names the slow times ("Double points on Mondays"), so a
+  /// guest hears of them on any day. Off until the owner turns it on; nothing is named until one is set.
+  final bool slowOnBill;
+
+  /// The hub can name the slow times on the bill at all (one older than that says nothing, and is not
+  /// asked to).
+  final bool namesSlow;
+
   /// "1 dish for points", "3 dishes for points"; null where none is listed.
   String? get rewardsWords =>
       rewards.isEmpty ? null : '${rewards.length} ${rewards.length == 1 ? 'dish' : 'dishes'} for points';
@@ -768,6 +783,8 @@ class PointsRules {
       if (rewardsOnBill && rewards.isNotEmpty) 'free dishes on the bill',
       // only where somebody earns: a check that would earn nothing is asked for nothing
       if (askNumber) 'bills ask for a number',
+      // only where a slow time is set, and a bill says what its check earns: else nothing names one
+      if (slowOnBill && earning.slow.isNotEmpty && (onBill || askNumber)) 'slow days on the bill',
     ].join(' · ');
   }
 }
@@ -781,7 +798,8 @@ class PointsRules {
 /// it as it is). For one that can name those dishes on the bill, whether it does ([rewardsOnBill]; null
 /// leaves it as it is). For one that knows of a bonus for a first visit, how many points it is
 /// ([firstVisit], 0 for none; null leaves it as it is). For one that knows of slow times, the whole list of
-/// them ([slow], empty for none; null leaves it as it is).
+/// them ([slow], empty for none; null leaves it as it is). For one that can name them on the bill, whether
+/// it does ([slowOnBill]; null leaves it as it is).
 class PointsChange {
   const PointsChange({
     required this.perDollar,
@@ -800,6 +818,7 @@ class PointsChange {
     this.rewardsOnBill,
     this.firstVisit,
     this.slow,
+    this.slowOnBill,
   });
 
   final String perDollar;
@@ -818,6 +837,7 @@ class PointsChange {
   final bool? rewardsOnBill;
   final int? firstVisit;
   final List<SlowTime>? slow;
+  final bool? slowOnBill;
 
   Map<String, dynamic> toJson() => {
     'per_dollar': perDollar,
@@ -834,7 +854,25 @@ class PointsChange {
     'rewards_on_bill': ?rewardsOnBill,
     'first_visit': ?firstVisit,
     if (slow != null) 'slow': [for (final one in slow!) one.toJson()],
+    'slow_on_bill': ?slowOnBill,
   };
+}
+
+/// What stands under the switch that names the slow days on the bill (Location › Points › On the bill):
+/// what a bill will say, by the slow times as they stand in the dialog ([slow]) and whether any bill says
+/// what its check earns ([earnsSaid]: points on the bill, or asking for a number there).
+String slowOnBillWords({required bool on, required List<SlowTime> slow, required bool earnsSaid}) {
+  if (!on) return 'Off: no bill names the days that earn more';
+  if (slow.isEmpty) return 'No slow time is set above: the bill names none until one is';
+  if (!earnsSaid) {
+    return 'No bill says what a check earns yet: turn on Points on the bill, or Ask for a number on the bill';
+  }
+  final more = slow.length - 1;
+  return [
+    'Under what a check earns, the bill says "${slow.first.billWords}"',
+    if (more > 0) ', and ${more == 1 ? 'the other slow time' : 'the $more other slow times'}',
+    '. Not on a bill of alcoholic drinks alone or of a catering order',
+  ].join();
 }
 
 /// A rate as somebody typed it, in the hub's own words: "1.50" is "1.5", "2." is "2", ".5" is "0.5". Null
