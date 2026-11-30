@@ -25,6 +25,13 @@ def day_of(wall_ms: int) -> date:
     return datetime.fromtimestamp(wall_ms / 1000, zone()).date()
 
 
+def minute_of(wall_ms: int) -> int:
+    """How many minutes after local midnight a wall-clock stamp (milliseconds since the epoch) falls: what
+    the clock on the wall reads then."""
+    at = datetime.fromtimestamp(wall_ms / 1000, zone())
+    return at.hour * 60 + at.minute
+
+
 def start_ms(day: date) -> int:
     """The wall-clock stamp (milliseconds since the epoch) at which a local calendar day begins."""
     return int(datetime.combine(day, time.min, zone()).timestamp() * 1000)

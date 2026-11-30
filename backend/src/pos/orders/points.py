@@ -100,6 +100,11 @@ HAND_REASON_MAX = 120
 """The most letters of the reason a change by hand is made for."""
 FIRST_VISIT_MOST = 10_000
 """The most points a first visit can earn: what one change by hand is held to."""
+SLOW_MOST = 4
+"""How many slow times (days and hours that earn at another rate) the rules hold."""
+TIMES_MOST = Decimal("10")
+"""The most times the points a dollar a slow time can earn."""
+ONE = Decimal(1)
 REWARDS_MOST = 30
 """How many dishes can be listed to be had for points."""
 REWARDS_SHOWN = 3
@@ -122,6 +127,33 @@ nothing on it earns (comped, or drinks alone); or its points are older than they
 
 
 @dataclass(frozen=True)
+class Slow:
+    """Days and hours on which a check earns at another rate: so many times the points a dollar. The days
+    are days of service (a check opened after midnight belongs to the evening before); the hours are by the
+    clock on the wall, and none is all day."""
+
+    days: tuple[int, ...]  # of the week, Monday 0 to Sunday 6
+    times: Decimal  # how many times the points a dollar
+    start: int | None = None  # minutes after midnight; None with `end`: all day
+    end: int | None = None  # the first minute that is out again
+
+    def holds(self, day: date, minute: int | None) -> bool:
+        """Whether a check of this day of service, counted at this minute of the clock, earns by it. A
+        check with no minute known earns by an all-day one only."""
+        if day.weekday() not in self.days:
+            return False
+        if self.start is None or self.end is None:
+            return True
+        return minute is not None and self.start <= minute < self.end
+
+    def stored(self) -> dict[str, Any]:
+        stored: dict[str, Any] = {"days": list(self.days), "times": rate_text(self.times)}
+        if self.start is not None and self.end is not None:
+            stored |= {"from": _clock(self.start), "until": _clock(self.end)}
+        return stored
+
+
+@dataclass(frozen=True)
 class Rule:
     """What earns, from one day on."""
 
@@ -134,10 +166,16 @@ class Rule:
     catering: bool = True
     by: str = ""
     first_visit: int = 0  # the points a number that is new earns beside its first check's; 0 is none
+    slow: tuple[Slow, ...] = ()  # the days and hours that earn at another rate; none until somebody sets one
 
     @property
     def on(self) -> bool:
         return self.per_dollar > ZERO
+
+    def times(self, day: date, minute: int | None) -> Decimal:
+        """How many times the points a dollar a check of this day and minute earns: the most of the slow
+        times that hold, never one on top of another; 1 where none does."""
+        return max((slow.times for slow in self.slow if slow.holds(day, minute)), default=ONE)
 
     @property
     def welcomes(self) -> bool:
@@ -157,12 +195,15 @@ class Rule:
             "delivery": self.delivery,
             "catering": self.catering,
             "first_visit": self.first_visit,
+            "slow": [slow.stored() for slow in self.slow],
         }
 
     def stored(self) -> dict[str, Any]:
         stored = {"from": self.since.isoformat(), **self.earning(), "by": self.by}
         if not self.first_visit:  # absent until somebody sets one, as it always was
             del stored["first_visit"]
+        if not self.slow:
+            del stored["slow"]
         return stored
 
     def earns_kind(self, kind: str) -> bool:
@@ -214,7 +255,71 @@ def _rule(held: Any) -> Rule | None:
         catering=held.get("catering") is not False,
         by=" ".join(str(held.get("by") or "").split())[:120],
         first_visit=_bonus(held.get("first_visit")) or 0,
+        slow=_slows_held(held.get("slow")),
     )
+
+
+def _clock(minutes: int) -> str:
+    """Minutes after midnight as the clock says them: "14:00"; "24:00" for the end of the day."""
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def _minutes(value: Any) -> int | None:
+    """An hour of the clock read, "14:00" or "9:30", as minutes after midnight; "24:00" is the end of the
+    day. None for anything else."""
+    if not isinstance(value, str):
+        return None
+    hour, colon, minute = value.strip().partition(":")
+    if not colon or not hour.isdigit() or not minute.isdigit() or len(hour) > 2 or len(minute) != 2:
+        return None
+    at = int(hour) * 60 + int(minute)
+    return at if int(minute) < 60 and at <= 24 * 60 else None
+
+
+def _times(value: Any) -> Decimal | None:
+    """How many times the points read: above 1, `TIMES_MOST` at most, two decimals at most. None for
+    anything else."""
+    times = _rate(value)
+    if times is None or not ONE < times <= TIMES_MOST:
+        return None
+    return times
+
+
+def slow_of(held: Any) -> Slow:
+    """One slow time read, or ValueError with the sentence a manager reads."""
+    if not isinstance(held, Mapping):
+        raise ValueError("a slow time is its days, its hours and how many times the points")
+    days = held.get("days")
+    if (
+        not isinstance(days, list | tuple)
+        or not days
+        or any(isinstance(day, bool) or not isinstance(day, int) or not 0 <= day <= 6 for day in days)
+    ):
+        raise ValueError("a slow time names at least one day of the week, Monday 0 to Sunday 6")
+    times = _times(held.get("times"))
+    if times is None:
+        raise ValueError(
+            f"a slow time earns more than 1 and at most {rate_text(TIMES_MOST)} times the points, to two decimals"
+        )
+    start, end = held.get("from"), held.get("until")
+    if start is None and end is None:
+        return Slow(tuple(sorted(set(days))), times)
+    start, end = _minutes(start), _minutes(end)
+    if start is None or end is None or start >= end:
+        raise ValueError("a slow time's hours are from and until by the clock, as 14:00, from before until")
+    return Slow(tuple(sorted(set(days))), times, start, end)
+
+
+def _slows_held(held: Any) -> tuple[Slow, ...]:
+    """The stored slow times, read with care: one that is no slow time is left out, and so is what is past
+    `SLOW_MOST`."""
+    found = []
+    for one in held if isinstance(held, list | tuple) else ():
+        try:
+            found.append(slow_of(one))
+        except ValueError:
+            continue
+    return tuple(found[:SLOW_MOST])
 
 
 def _bonus(value: Any) -> int | None:
@@ -460,11 +565,26 @@ class Points:
             return 0, CATERING
         if not rule.earns_kind(visit.kind):
             return 0, KIND
-        base = visit.net - (ZERO if rule.alcohol else visit.alcohol)
-        points = int((max(base, ZERO) * rule.per_dollar).to_integral_value(rounding=ROUND_FLOOR))
+        # what is no alcoholic drink, and the drinks where those earn: a slow time multiplies the first
+        # alone, so no drink ever earns more for the hour it was poured in
+        food = max(visit.net - visit.alcohol, ZERO)
+        drinks = max(min(visit.alcohol, visit.net), ZERO) if rule.alcohol else ZERO
+        counted = (food * self.times(visit) + drinks) * rule.per_dollar
+        points = int(counted.to_integral_value(rounding=ROUND_FLOOR))
         if points <= 0:
             return 0, NOTHING
         return points, ""
+
+    def times(self, visit: Any) -> Decimal:
+        """How many times the points a dollar this visit earns by the rules of its day: more than 1 on a
+        slow day or hour the owner set (`Rule.times`), by the day of service and the minute the visit
+        counts at. A catering order earns the plain rate whenever it is for: it is booked ahead, and no
+        slow evening is filled by it. So does a check of alcoholic drinks alone: a slow time multiplies
+        what is no alcoholic drink (`made`), and such a check has nothing else."""
+        rule = self.on(visit.day)
+        if rule is None or not rule.slow or visit.catering or visit.net - visit.alcohol <= ZERO:
+            return ONE
+        return rule.times(visit.day, getattr(visit, "minute", None))
 
     def about(self, today: date) -> dict[str, Any]:
         """The rules in force today, for whoever reads a guest's points: whether anybody earns (`on`),
@@ -523,6 +643,9 @@ class Points:
             "reward_points_most": REWARD_POINTS_MOST,
             # the most a first visit can earn
             "first_visit_most": FIRST_VISIT_MOST,
+            # how many slow times the rules hold, and the most times the points one can earn
+            "slow_most": SLOW_MOST,
+            "times_most": rate_text(TIMES_MOST),
         }
 
     def saved(self, data: Mapping[str, Any], *, today: date, by: str = "") -> Points:
@@ -583,12 +706,19 @@ class Points:
         days = self.days if data.get("days") is None else data["days"]
         if isinstance(days, bool) or not isinstance(days, int) or not DAYS_LEAST <= days <= DAYS_MOST:
             raise ValueError(f"points last a whole number of days, from {DAYS_LEAST} to {DAYS_MOST}")
-        wanted = Rule(today, rate, by=" ".join(by.split())[:120], first_visit=bonus, **switches)
+        slow = was.slow
+        if data.get("slow") is not None:
+            asked = data["slow"]
+            if not isinstance(asked, list | tuple) or len(asked) > SLOW_MOST:
+                raise ValueError(f"slow times are a list of {SLOW_MOST} at most")
+            slow = tuple(slow_of(one) for one in asked)
+        wanted = Rule(today, rate, by=" ".join(by.split())[:120], first_visit=bonus, slow=slow, **switches)
         # what was saved for a day still to come has no say once today's is saved
         rules = [rule for rule in self.rules if rule.since < today]
         before = rules[-1] if rules else None
         if before is None:
-            if wanted.on or wanted.first_visit:  # a bonus typed before a rate is kept for when one is set
+            # a bonus or a slow time typed before a rate is kept for when one is set
+            if wanted.on or wanted.first_visit or wanted.slow:
                 rules.append(wanted)
         elif not wanted.same_as(before):
             rules.append(wanted)
@@ -749,6 +879,25 @@ FOR_A_FIRST_VISIT = "for a first visit"
 """What the bill calls the bonus, wherever it says one."""
 
 
+def times_words(times: Decimal) -> str:
+    """How a rate of so many times the points is called: "double", "triple", "1.5 times the"."""
+    if times == 2:
+        return "double"
+    if times == 3:
+        return "triple"
+    return f"{rate_text(times)} times the"
+
+
+def _slow_line(times: Decimal, past: bool) -> tuple[str, ...]:
+    """The line a bill says where its check earns at a slow time's rate: "Double points today"; "that day"
+    on the copy of a closed check, and on the bill of a check that counts on another day than today's
+    (`past`)."""
+    if times <= ONE:
+        return ()
+    words = times_words(times)
+    return (f"{words[0].upper()}{words[1:]} points {'that day' if past else 'today'}",)
+
+
 def _points(count: int, more: bool = False) -> str:
     return f"{count:,} {'more ' if more else ''}point{'' if count == 1 else 's'}"
 
@@ -763,6 +912,8 @@ def bill_words(
     closed: bool = False,
     several: str = "",
     first: int = 0,
+    times: Decimal = ONE,
+    today: bool = True,
 ) -> tuple[str, ...]:
     """What the guest's bill says about points, a line each; nothing where there is nothing to say.
 
@@ -772,7 +923,10 @@ def bill_words(
     what is left; `earns` what the check earns them (0: nothing is said), and `closed` whether it has
     earned it already. `first` is the bonus the check earns them beside that for being their first (0 where
     it is not, or no bonus is set): said on a line of its own under what the check earns, so a guest reads
-    what the bonus is for.
+    what the bonus is for. `times` is how many times the points a dollar the check earns where it falls in a
+    slow time the owner set (1 where it does not): said on a line of its own, last, where the check earns.
+    `today` is whether the check counts on the day the bill is printed: an order for a later day says "that
+    day".
 
     `several` is where the check's other checks are, on a bill of a table that pays on several checks ("at
     this table", "on this tab", "on this order"). Every one of those bills carries the words and only one
@@ -782,6 +936,7 @@ def bill_words(
     Words only, and no number of anybody's: the bill's right-hand column is money and adds up."""
     first = max(first, 0)
     also = (f"and {_points(first, more=True)} {FOR_A_FIRST_VISIT}",) if first else ()
+    also += _slow_line(times, closed or not today) if earns > 0 else ()
     if several:
         whom = f"The checks {several} {'earned' if closed else 'earn'} {name or 'a guest'}"
         if earns <= 0:
@@ -813,7 +968,14 @@ def bill_words(
 
 
 def ask_words(
-    *, earns: int = 0, worth: Decimal = ZERO, closed: bool = False, several: str = "", first: int = 0
+    *,
+    earns: int = 0,
+    worth: Decimal = ZERO,
+    closed: bool = False,
+    several: str = "",
+    first: int = 0,
+    times: Decimal = ONE,
+    today: bool = True,
 ) -> tuple[str, ...]:
     """What the bill of a check with no guest on it says, where the location's bills ask for a number: what
     the check would earn somebody who gave one, what those points take off a later check where points can
@@ -824,7 +986,9 @@ def ask_words(
     closed, so that it would have earned and the number is for next time. `first` is the bonus a number
     that is new would earn beside it (0 where none is set): the bill cannot know whether whoever holds it
     was here before, so it says what the bonus is for and promises it to nobody, and what the points are
-    worth is of both.
+    worth is of both. `times` is how many times the points a dollar the check would earn in a slow time
+    the owner set (1 outside one): said on a line of its own under what the check would earn; "that day"
+    where the check counts on another day than the one the bill is printed on (`today` false).
 
     `several` is what the check's other checks are of, on a bill of a table that pays on several checks
     ("table", "tab", "order"). Each of those bills is in somebody else's hands and one number earns the
@@ -840,6 +1004,7 @@ def ask_words(
         lines = [f"{what} {would} {_points(earns)}"]
         if first:
             lines.append(f"and {_points(first, more=True)} {FOR_A_FIRST_VISIT}")
+        lines.extend(_slow_line(times, closed or not today))
     else:
         lines = [f"A first visit {would} {_points(first)}"]
     money = money_of(earns + first, worth)
@@ -891,6 +1056,12 @@ __all__ = [
     "DAYS_LEAST",
     "DAYS_MOST",
     "FIRST_VISIT_MOST",
+    "ONE",
+    "SLOW_MOST",
+    "TIMES_MOST",
+    "Slow",
+    "slow_of",
+    "times_words",
     "GONE",
     "HAND_MOST",
     "HAND_REASON_MAX",

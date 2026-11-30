@@ -522,6 +522,7 @@ class GuestVisit {
     this.pointsWhy = '',
     this.pointsSpent = 0,
     this.pointsFirst = 0,
+    this.pointsTimes = '',
   });
 
   factory GuestVisit.fromJson(Map<String, dynamic> json) => GuestVisit(
@@ -540,6 +541,7 @@ class GuestVisit {
     pointsWhy: _s(json['points_why']),
     pointsSpent: _i(json['points_spent']),
     pointsFirst: _i(json['points_first']),
+    pointsTimes: _s(json['points_times']),
   );
 
   final String orderId;
@@ -580,11 +582,18 @@ class GuestVisit {
   /// bonus (docs/points.md, "Points for a first visit"), while they still count. 0 for every other visit.
   final int pointsFirst;
 
+  /// How many times the points a dollar this visit earned at, where its check fell in a slow time the owner
+  /// set ("2", "1.5"; docs/points.md, "Double points on slow days"). Empty for every other visit.
+  final String pointsTimes;
+
   /// What the visit says of points: "13 points", or why it has none; null where there is nothing to add.
   String? get pointsSaid => points > 0 ? pointsWords(points) : whyNoPoints(pointsWhy);
 
   /// "50 points for a first visit", on the visit that carried the bonus; null on every other.
   String? get firstSaid => pointsFirst > 0 ? '${pointsWords(pointsFirst)} for a first visit' : null;
+
+  /// "double points", on a visit whose check earned at a slow time's rate; null on every other.
+  String? get timesSaid => rateOf(pointsTimes) > 1 ? '${timesWords(pointsTimes)} points' : null;
 
   /// "spent 50 points", where the guest spent points on it; null where they spent none.
   String? get spentSaid => pointsSpent > 0 ? 'spent ${pointsWords(pointsSpent)}' : null;

@@ -162,7 +162,9 @@ merges after any disconnect.
 - Points (the guest who pays a check earns points on it, so many a dollar of what it came to before tax,
   less comps and discounts, once the check is closed; the rate, what earns and how long points last are
   the owner's settings under Location, and nobody earns until a rate is set; a number that is new earns
-  a bonus the owner sets with its first paid check, once, and none until a number is set; shown in the
+  a bonus the owner sets with its first paid check, once, and none until a number is set; a check opened
+  on the days and in the hours the owner picks earns double, or 1.5 or 3 times, on all but alcoholic
+  drinks, and every day earns alike until a slow time is added; shown in the
   guest list, at
   the table beside a seated guest and on the to-go form; where the owner set what points are worth, the
   points of the guest whose number is on a check take money off it, as a discount called Points that the
