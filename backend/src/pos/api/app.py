@@ -1753,6 +1753,7 @@ def create_app(
                     raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
                 except ReadOnlyError as err:
                     # A standby hub: the terminal moves to the next address and comes back when this one is promoted.
+                    app.state.numbers.forget()  # and the day's numbers are the other hub's to give meanwhile
                     raise HTTPException(503, {"error": "read_only"}) from err
                 app.state.menu.take(taken)
         if accepted:
