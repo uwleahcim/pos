@@ -22,7 +22,7 @@ from ..identity.powers import held, holds, opens_back_office
 from ..identity.staff import Directory, Locked
 from ..identity.tokens import Grant, Tokens
 from ..menu import admin
-from ..menu.defs import Definitions, StaleMenu
+from ..menu.defs import Definitions, ReadOnlyError, StaleMenu
 from ..menu.service import MenuService
 from ..menu.sheet import export_workbook, import_workbook
 from .auth import address_of, holder_from, powers_of
@@ -125,6 +125,8 @@ def add_menu_admin(app: FastAPI) -> None:
             saved = menu.save(defs, actor=f"{grant.name} ({grant.staff_id})", expect=revision)
         except StaleMenu as err:
             raise HTTPException(409, {"error": "stale", "revision": err.current}) from err
+        except ReadOnlyError as err:  # a standby hub: the menu is saved through the hub in charge
+            raise HTTPException(503, {"error": "read_only"}) from err
         except ValueError as err:  # a reference the database refused, which the checks above missed
             raise HTTPException(
                 422, {"error": "menu_problems", "errors": [{"code": "store", "message": str(err)}]}

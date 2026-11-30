@@ -27,6 +27,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
+from psycopg import errors
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
@@ -49,6 +50,7 @@ from .defs import (
     Localizer,
     Menu,
     Option,
+    ReadOnlyError,
     Recipe,
     Section,
     StaleMenu,
@@ -407,6 +409,18 @@ class MenuStore:
             row = conn.execute("SELECT COALESCE(MAX(id), 0) AS rev FROM audit_log").fetchone()
         return int(row["rev"]) if row else 0
 
+    def marks(self) -> tuple[int, str]:
+        """The revision, and a mark of the 86 board that moves when anything on it does (a dish 86'd or
+        brought back, a number left that went down): what a hub looks at every couple of seconds to know
+        whether to read either again. One question of the database for both."""
+        with self._pool.connection() as conn:
+            row = conn.execute(
+                """SELECT (SELECT COALESCE(MAX(id), 0) FROM audit_log) AS rev,
+                          (SELECT COALESCE(md5(string_agg(a::text, '|' ORDER BY a.target_id)), '')
+                           FROM availability_state a) AS board"""
+            ).fetchone()
+        return (int(row["rev"]), str(row["board"])) if row else (0, "")
+
     def is_empty(self) -> bool:
         with self._pool.connection() as conn:
             return conn.execute("SELECT 1 FROM item LIMIT 1").fetchone() is None
@@ -414,7 +428,12 @@ class MenuStore:
     # --- reading --------------------------------------------------------------------------------
 
     def load(self, localizer: Localizer | None = None) -> Definitions:
-        with self._pool.connection() as conn:
+        """The menu as it stands at one moment. It is some thirty tables read one after another: read as
+        each stood when its turn came, a save that landed in between gave a menu that never was (the dishes
+        of before it with the sizes and prices of after). One picture of the database for all of them, which
+        a standby gives as well."""
+        with self._pool.connection() as conn, conn.transaction():
+            conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             rows = {name: _all(conn, name) for name in ORDER}
         return _definitions(rows, localizer)
 
@@ -442,7 +461,13 @@ class MenuStore:
 
     def set_availability(self, state: Availability | None, target: str) -> None:
         """Store one 86 change (`None` = back to available). A dish with a number left is kept as an
-        available row that carries the number."""
+        available row that carries the number. `ReadOnlyError` on a standby."""
+        try:
+            self._set_availability(state, target)
+        except errors.ReadOnlySqlTransaction as err:
+            raise ReadOnlyError("the menu's database is a standby") from err
+
+    def _set_availability(self, state: Availability | None, target: str) -> None:
         with self._pool.connection() as conn, conn.transaction():
             row_id = _target_ids(conn).get(target)
             if row_id is None:
@@ -473,8 +498,15 @@ class MenuStore:
     def save(self, defs: Definitions, *, actor: str | None = None, expect: int | None = None) -> SaveResult:
         """Make the stored menu equal `defs`, in one transaction: rows are inserted, updated or deleted
         only where they differ, ids are kept, and each change is written to the audit log. With `expect`,
-        the save is refused (StaleMenu) unless the menu is still at that revision."""
+        the save is refused (StaleMenu) unless the menu is still at that revision. `ReadOnlyError` on a
+        standby."""
         _check_ids(defs)
+        try:
+            return self._save(defs, actor, expect)
+        except errors.ReadOnlySqlTransaction as err:
+            raise ReadOnlyError("the menu's database is a standby") from err
+
+    def _save(self, defs: Definitions, actor: str | None, expect: int | None) -> SaveResult:
         with self._pool.connection() as conn, conn.transaction():
             conn.execute("SET CONSTRAINTS ALL DEFERRED")
             conn.execute("SELECT pg_advisory_xact_lock(7032)")  # one menu writer at a time

@@ -83,6 +83,7 @@ from ..maps import (
     origin_mark,
     turned_on,
 )
+from ..menu.defs import ReadOnlyError as MenuReadOnly
 from ..menu.service import MenuService
 from ..messaging import LogMessenger, Messenger, Notifier
 from ..money import money
@@ -2964,7 +2965,10 @@ def create_app(
         menu.refresh()
         if item_id not in menu.defs.items:
             raise HTTPException(404, "no such item")
-        return menu.item(item_id, entry, locale)
+        try:
+            return menu.item(item_id, entry, locale)
+        except KeyError:  # taken off the menu by a save that landed between the look above and this one
+            raise HTTPException(404, "no such item") from None
 
     @app.get("/menu/search")
     def search_menu(q: str, channel: str = "pos", locale: str = "en") -> dict[str, Any]:
@@ -2993,7 +2997,12 @@ def create_app(
         if body.remaining is not None and (body.status != "available" or body.target_id not in menu.defs.variants):
             # a number left is for a dish that is on sale; a choice that is only a word has none
             raise HTTPException(422, {"error": "bad_count", "id": body.target_id})
-        menu.set_availability(body.target_id, body.status, reason=body.reason, by=by, remaining=body.remaining)
+        try:
+            menu.set_availability(body.target_id, body.status, reason=body.reason, by=by, remaining=body.remaining)
+        except MenuReadOnly as err:
+            # A standby hub: the screen moves to the next address, as it does with an order (and this hub's
+            # own board is as it was).
+            raise HTTPException(503, {"error": "read_only"}) from err
         return {"items": menu.eighty_sixed()}
 
     @app.post("/menu/price")

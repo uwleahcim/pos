@@ -284,14 +284,31 @@ class MenuEngine:
         remaining: int | None = None,
     ) -> None:
         """86 a size or an option, bring it back, or (`available` with `remaining`) put a number left on it."""
+        self.put_availability(target_id, self.availability_for(target_id, status, until, reason, by, remaining))
+
+    def availability_for(
+        self,
+        target_id: str,
+        status: str,
+        until: datetime | None = None,
+        reason: str | None = None,
+        by: str | None = None,
+        remaining: int | None = None,
+    ) -> Availability | None:
+        """What `set_availability` would put on the board, without putting it there: None for a size or an
+        option brought back with no number on it. For whoever has to write it down first."""
         if status == "available" and remaining is None:
-            self.availability.pop(target_id, None)
-            return
+            return None
         if status != "available":
             remaining = None  # sold out by hand: nothing is left to count
-        self.availability[target_id] = Availability(
-            target_id, status, until, reason, by, self._now(), remaining, remaining
-        )
+        return Availability(target_id, status, until, reason, by, self._now(), remaining, remaining)
+
+    def put_availability(self, target_id: str, state: Availability | None) -> None:
+        """Puts on the board what `availability_for` made (None takes the size or the option off it)."""
+        if state is None:
+            self.availability.pop(target_id, None)
+        else:
+            self.availability[target_id] = state
 
     def count_of(self, target_id: str, at: datetime | None = None) -> Availability | None:
         """The number left on a dish, or None: it has none, it was 86'd by hand, or its count has cleared."""
