@@ -4,6 +4,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show OSError, SocketException;
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,6 +32,16 @@ class Backends {
   /// What `/health` says each is; `primary` when not said.
   final roles = <String, String>{};
 
+  /// These were made the standby: they answer what is read, and say of anything else that they only read.
+  final readsOnly = <String>{};
+
+  /// Calls (`POST /orders/o1/bill`) the door in front of these answers itself, with this status and a page of
+  /// its own: the hub behind it has the call and says nothing, or is not there.
+  final door = <String, Map<String, int>>{};
+
+  /// What the device says of a call to these instead of sending it: nothing reaches them.
+  final fails = <String, Object>{};
+
   /// Every call that reached an address, as it came: the address and `GET /health`.
   final asked = <(String, String)>[];
 
@@ -44,6 +55,7 @@ class Backends {
     final base = '${url.scheme}://${url.host}:${url.port}';
     final call = '${request.method} ${url.path}';
     if (down.contains(base)) throw http.ClientException('Connection refused', url);
+    if (fails[base] case final Object error) throw error;
     asked.add((base, call));
     final ignores = deaf[base] ?? const <String>{};
     if (ignores.contains('*') || ignores.contains(call)) await Completer<void>().future;
@@ -52,6 +64,10 @@ class Backends {
     }
     final wait = slow[base];
     if (wait != null) await Future<void>.delayed(wait);
+    if (door[base]?[call] case final int status) return http.Response('<html>the door: $status</html>', status);
+    if (readsOnly.contains(base) && request.method != 'GET') {
+      return http.Response('{"detail":{"error":"read_only"}}', 503, headers: {'content-type': 'application/json'});
+    }
     final Map<String, dynamic> body = switch (url.path) {
       '/health' => {'status': 'ok', 'role': roles[base] ?? 'primary'},
       '/menu/revision' => {'revision': 3},
@@ -288,6 +304,58 @@ void main() {
     });
   });
 
+  group('a hub made the standby under the terminal', () {
+    const step = {'op_id': 'a', 'order_id': 'o1', 'kind': 'add_line'};
+
+    test('is left at the first step it refuses, although it answers what the screens read meanwhile', () {
+      fakeAsync((async) {
+        final (backends, api) = device(async);
+        read(async, api);
+        expect(on(api), hub);
+        // The other hub took over: this one reads only now, and says so of every step.
+        backends
+          ..roles[hub] = 'replica'
+          ..readsOnly.add(hub)
+          ..slow[hub] = const Duration(milliseconds: 300);
+        AppendResult? result;
+        unawaited(api.appendOps('o1', [step]).then((r) => result = r));
+        async.elapse(const Duration(milliseconds: 100));
+        backends.slow.remove(hub);
+        expect(read(async, api)(), isTrue); // a screen's read, which the standby answers while the step is out
+        async.elapse(const Duration(milliseconds: 300));
+        expect(result?.accepted, ['a'], reason: 'the hub that takes orders now took the step');
+        expect(on(api), hub2, reason: 'stayed on a hub that only reads: every step is refused there first');
+
+        use(async, api, 40);
+        expect(on(api), hub2, reason: 'and it is not gone back to while it says it is the standby');
+        unawaited(api.appendOps('o1', [step]));
+        async.flushMicrotasks();
+        expect(backends.at(hub).where((call) => call.startsWith('POST')), hasLength(1), reason: 'no step goes there');
+        api.dispose();
+      });
+    });
+
+    test('a hub that fails a step for a reason of its own, and answers the rest, is still not left', () {
+      fakeAsync((async) {
+        final (backends, api) = device(async);
+        read(async, api);
+        backends
+          ..door[hub] =
+              {'POST /orders/o1/ops': 503} // busy with that one, by its door's word: not "I only read"
+          ..slow[hub] = const Duration(milliseconds: 300);
+        AppendResult? result;
+        unawaited(api.appendOps('o1', [step]).then((r) => result = r));
+        async.elapse(const Duration(milliseconds: 100));
+        backends.slow.remove(hub);
+        expect(read(async, api)(), isTrue);
+        async.elapse(const Duration(milliseconds: 300));
+        expect(result?.accepted, ['a']);
+        expect(on(api), hub, reason: 'one call it could not do moved the whole terminal');
+        api.dispose();
+      });
+    });
+  });
+
   group('sent once', () {
     final once = <String, Future<Object?> Function(PosApi api)>{
       'POST /orders/o1/bill': (api) => api.printBill('o1'),
@@ -363,6 +431,110 @@ void main() {
         async.flushMicrotasks();
         expect(printed, 'Front');
         expect(backends.at(hub2), ['POST /orders/o1/bill']);
+        api.dispose();
+      });
+    });
+
+    test('a hub that is switched off, as a Mac or an iPad says it, still lets a bill print through the standby', () {
+      fakeAsync((async) {
+        final (backends, api) = device(async);
+        backends.fails[hub] = http.ClientException(
+          'SocketException: Host is down (OS Error: Host is down, errno = 64), address = hub, port = 8000',
+        );
+        String? printed;
+        Object? failed;
+        unawaited(api.printBill('o1').then((bill) => printed = bill.at, onError: (Object err) => failed = err));
+        async.flushMicrotasks();
+        expect(failed, isNull, reason: 'taken for a hub that has the bill and is slow with it');
+        expect(printed, 'Front');
+        expect(backends.at(hub2), ['POST /orders/o1/bill']);
+        api.dispose();
+      });
+    });
+
+    test('what the device says of a call tells whether it can have reached a hub at all', () {
+      SocketException socket(String words, int number) =>
+          SocketException(words, osError: OSError(words, number), port: 8000);
+      // By its words, on any device.
+      for (final words in [
+        'Connection refused',
+        'Host is down',
+        'No route to host',
+        'Network is unreachable',
+        'Network is down',
+        'Failed host lookup: \'hub\'',
+      ]) {
+        expect(PosApi.neverReached(http.ClientException('SocketException: $words')), isTrue, reason: words);
+      }
+      // By the system's number, whatever words came with it: Apple's numbers on a Mac, an iPad, an iPhone ...
+      for (final number in [50, 51, 61, 64, 65]) {
+        expect(PosApi.neverReached(socket('?', number), apple: true), isTrue, reason: 'Apple $number');
+        expect(PosApi.neverReached(socket('?', number), apple: false), isFalse, reason: 'not Linux\'s $number');
+      }
+      // ... and Linux's on the Android tablet.
+      for (final number in [100, 101, 111, 112, 113]) {
+        expect(PosApi.neverReached(socket('?', number), apple: false), isTrue, reason: 'Linux $number');
+        expect(PosApi.neverReached(socket('?', number), apple: true), isFalse, reason: 'not Apple\'s $number');
+      }
+      // What may have come after the hub read the call is not "never reached".
+      for (final Object after in [
+        TimeoutException('no answer in time'),
+        http.ClientException('Connection closed before full header was received'),
+        socket('Connection reset by peer', 54),
+        socket('Connection reset by peer', 104),
+        socket('Broken pipe', 32),
+      ]) {
+        expect(PosApi.neverReached(after, apple: true), isFalse, reason: '$after');
+        expect(PosApi.neverReached(after, apple: false), isFalse, reason: '$after');
+      }
+    });
+
+    for (final status in [502, 504]) {
+      test('a bill the hub\'s door answers $status for is not sent again to the standby', () {
+        fakeAsync((async) {
+          final (backends, api) = device(async);
+          read(async, api);
+          // The door in front of the hub passed the bill on, and the hub said nothing back (in time, or at
+          // all): the printer may be at it.
+          backends.door[hub] = {'POST /orders/o1/bill': status};
+          Object? failed;
+          var done = false;
+          unawaited(api.printBill('o1').then((_) => done = true, onError: (Object err) => failed = err));
+          async.flushMicrotasks();
+          expect(backends.at(hub2), isNot(contains('POST /orders/o1/bill')), reason: 'printed a second time');
+          expect(done, isFalse);
+          expect(failed, isA<ApiException>().having((e) => e.unsure, 'unsure', isTrue));
+          expect(
+            tookTooLong(failed! as ApiException, may: 'The bill may still have printed', again: 'printing'),
+            'The hub took too long to answer. The bill may still have printed: look before printing again.',
+          );
+          api.dispose();
+        });
+      });
+    }
+
+    for (final status in [500, 503]) {
+      test('a bill the hub fails with $status, by its own word, still prints through the standby', () {
+        fakeAsync((async) {
+          final (backends, api) = device(async);
+          read(async, api);
+          backends.door[hub] = {'POST /orders/o1/bill': status};
+          String? printed;
+          unawaited(api.printBill('o1').then((bill) => printed = bill.at));
+          async.flushMicrotasks();
+          expect(printed, 'Front');
+          expect(backends.at(hub2), ['POST /orders/o1/bill']);
+          api.dispose();
+        });
+      });
+    }
+
+    test('what is read is still answered by the standby when the hub\'s door answers 502 or 504', () {
+      fakeAsync((async) {
+        final (backends, api) = device(async);
+        backends.door[hub] = {'GET /menu/revision': 504};
+        expect(read(async, api)(), isTrue);
+        expect(backends.at(hub2), ['GET /menu/revision']);
         api.dispose();
       });
     });

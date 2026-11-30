@@ -15,6 +15,7 @@ first answer is the answer. A refusal (4xx) is an answer: another backend would 
 | What happens | What the screen does |
 | --- | --- |
 | A call to the backend it is on fails, and that backend has answered nothing since the call was sent | Moves to the backend that did answer, at once |
+| The backend it is on says of a step that it only reads now (503 `read_only`: the hub was made the standby) | Moves to the backend that took the step, at once, whatever else the first one still answers |
 | One call is slow while the same backend answers the others (a heavy report) | Stays. That call is answered by a backup, or fails by itself; with one hub it is not shown as an outage |
 | An answer comes late from a backend the screen already left | Stays where it went |
 | The address it is on is taken off the list in Settings | Counts as being on none: the next answer, or the next call nothing answers, decides |
@@ -22,6 +23,11 @@ first answer is the answer. A refusal (4xx) is an answer: another backend would 
 
 Before, any answer from any backend moved the screen to it: one slow read threw every screen to the cloud,
 a late answer threw it back, and each move started the change feed and every screen's reads over.
+
+A hub that was made the standby goes on answering everything the screens read. Counted as "it answers the
+others", a screen would stay on it for good, with every step sent there first, refused, and sent on. So its
+own word, `read_only`, moves the screen without that count. Any other failure of one call (a 500, a busy
+503) still moves nothing while the hub answers the rest.
 
 ## Going back to the usual hub
 
@@ -41,14 +47,18 @@ Some calls cannot be taken back or told apart from a second time: a bill, a pack
 list, the day's report, a test ticket, a reprint, a bill sample, a text to a customer, a try of the texts,
 and a delivery made in Shipday.
 
-When a backend **has** such a call and does not answer (no answer in time, or the connection is cut after
-the call left), nobody at the screen can tell whether it was done. No other backend is asked, since that
-would print or send it a second time, and the screen says so:
+When a backend **has** such a call and does not answer (no answer in time, the connection cut after the
+call left, or the door in front of the hub answering 502 or 504 for a hub that said nothing back), nobody at
+the screen can tell whether it was done. No other backend is asked, since that would print or send it a
+second time, and the screen says so:
 
 > The hub took too long to answer. The bill may still have printed: look before printing again.
 
-When a backend could not be reached at all (nothing listens at the address), nothing can have happened
-there, and the next backend is asked as for any call. The steps of a check (`outbox.md`) and the audit
+When a backend could not be reached at all, nothing can have happened there, and the next backend is asked
+as for any call: nothing listens at the address (refused), the hub is switched off ("Host is down", which
+is what a Mac or an iPad says of a hub on its own network), or there is no way to it. The app tells by the
+words of the error and by the system's number for it, which Apple's systems and Android count differently.
+A hub that answers with a failure of its own (500, or 503) did not do it either. The steps of a check (`outbox.md`) and the audit
 photos carry an id of their own, which a hub takes once however often it is sent: those still go to every
 backend in turn.
 
@@ -62,9 +72,10 @@ used to be asked again every second.
 
 ## For whoever changes this
 
-- `apps/pos_app/lib/api.dart`: `PosApi._send` is every call; `_answeredBy` and `_aliveSince` decide a move;
-  `_askAhead` and `_goBack` are the way back (`probeEvery`, `failbackAfter`); `once:` on `_post` marks a
-  call sent once, and `ApiException.unsure` with `tookTooLong` are what a screen says of it.
+- `apps/pos_app/lib/api.dart`: `PosApi._send` is every call; `_answeredBy` and `_aliveSince` decide a move,
+  and `_readsOnly` is the standby's word; `_askAhead` and `_goBack` are the way back (`probeEvery`,
+  `failbackAfter`); `once:` on `_post` marks a call sent once, `neverReached` says whether a failed call can
+  have reached a hub at all, and `ApiException.unsure` with `tookTooLong` are what a screen says of it.
 - A new call that prints, texts or reaches an outside service passes `once: true`, and its screen words
   the failure with `tookTooLong`.
 - `apps/pos_app/lib/live.dart`: `LiveFeed._lost` is the wait, `steadyAfter` the ten seconds.

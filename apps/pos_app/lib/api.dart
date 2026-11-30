@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform, SocketException;
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -3506,9 +3507,9 @@ class PosApi {
   /// on first, then the others in the configured order.
   ///
   /// [once]: the call must not be done twice. A backend that took it and did not answer (in time, or because
-  /// the connection was cut) may have done it, so no other is asked and the caller is told so
-  /// ([ApiException.unsure]). A backend that could not be reached at all, or that answered with a failure
-  /// of its own, did not: the next is asked.
+  /// the connection was cut, or by the word of the door in front of it: 502, 504) may have done it, so no
+  /// other is asked and the caller is told so ([ApiException.unsure]). A backend that could not be reached
+  /// at all, or that answered with a failure of its own (500, 503), did not: the next is asked.
   Future<http.Response> _send(
     Future<http.Response> Function(String base) send, {
     Duration? timeout,
@@ -3516,23 +3517,14 @@ class PosApi {
   }) async {
     Object? lastError;
     final failed = <String, int>{}; // each backend that failed this call -> what it had answered when asked
+    final standby = <String>{}; // each backend that said it only reads now
     for (final base in _candidates()) {
       final had = _answered[base] ?? 0;
+      final http.Response response;
       try {
-        final response = await send(base).timeout(timeout ?? this.timeout);
-        if (response.statusCode >= 500) {
-          lastError = ApiException('server error at $base', status: response.statusCode);
-          failed[base] = had;
-          _back.remove(base);
-          continue;
-        }
-        _answered[base] = (_answered[base] ?? 0) + 1;
-        _answeredBy(base, failed);
-        _hearClock(response.headers['date']);
-        _askAhead();
-        return response;
+        response = await send(base).timeout(timeout ?? this.timeout);
       } catch (err) {
-        if (once && !_neverReached(err)) {
+        if (once && !neverReached(err)) {
           // It has the call (it ran out of time, or the connection was cut after it left): done or not,
           // nobody here can tell, and another backend would do it a second time.
           throw ApiException('no answer from $base: it may still have gone through', unsure: true);
@@ -3540,7 +3532,26 @@ class PosApi {
         lastError = err;
         failed[base] = had;
         _back.remove(base);
+        continue;
       }
+      final status = response.statusCode;
+      if (status >= 500) {
+        if (once && (status == 502 || status == 504)) {
+          // Not the hub's word but its door's: the door passed the call on and the hub behind it said
+          // nothing back, in time or at all. The hub may be doing it all the same.
+          throw ApiException('no answer from $base: it may still have gone through', status: status, unsure: true);
+        }
+        if (_readsOnly(response)) standby.add(base);
+        lastError = ApiException('server error at $base', status: status);
+        failed[base] = had;
+        _back.remove(base);
+        continue;
+      }
+      _answered[base] = (_answered[base] ?? 0) + 1;
+      _answeredBy(base, failed, standby);
+      _hearClock(response.headers['date']);
+      _askAhead();
+      return response;
     }
     final message = settings.endpoints.isEmpty ? 'no backend address configured' : 'no backend answers: $lastError';
     // One call nothing answered is an outage unless the backend in use answered another call meanwhile.
@@ -3551,6 +3562,19 @@ class PosApi {
     throw ApiException(message);
   }
 
+  /// Whether a backend's 503 is its own word that it takes nothing but reads just now (`read_only`): a hub
+  /// that was made the standby.
+  static bool _readsOnly(http.Response response) {
+    if (response.statusCode != 503) return false;
+    try {
+      final said = jsonDecode(response.body);
+      final detail = said is Map ? said['detail'] : null;
+      return detail is Map && detail['error'] == 'read_only';
+    } on FormatException {
+      return false; // a page that is not the hub's
+    }
+  }
+
   /// The backend the terminal is on, as far as the calls go: none once its address is off the list in
   /// Settings, since no call is sent there any more and nothing it once answered counts.
   String? get _on {
@@ -3558,18 +3582,31 @@ class PosApi {
     return current != null && settings.endpoints.contains(current) ? current : null;
   }
 
+  /// The system's numbers for "nothing was reached": the network is down, the network or the host cannot be
+  /// reached, the host is down (switched off: what a Mac or an iPad says of a hub on its own network that
+  /// does not answer), the connection was refused. Apple's systems and Linux (Android) number them apart.
+  static const _unreachedApple = {50, 51, 61, 64, 65};
+  static const _unreachedLinux = {100, 101, 111, 112, 113};
+
   /// Whether a call failed before it could reach the backend at all: nothing listens at the address, or
   /// there is no way to it. Anything else (no answer in time, a connection cut) may have come after the
-  /// backend read the call.
-  static bool _neverReached(Object err) {
+  /// backend read the call. Told by the error's words, and by the system's number for it where the error
+  /// carries one ([apple]: whose numbers, this device's when not said).
+  @visibleForTesting
+  static bool neverReached(Object err, {bool? apple}) {
     final text = err.toString().toLowerCase();
-    return const [
+    const words = [
       'refused',
       'unreachable',
       'no route to host',
+      'host is down',
       'failed host lookup',
       'network is down',
-    ].any(text.contains);
+    ];
+    if (words.any(text.contains)) return true;
+    final number = err is SocketException ? err.osError?.errorCode : null;
+    if (number == null) return false;
+    return (apple ?? (Platform.isMacOS || Platform.isIOS) ? _unreachedApple : _unreachedLinux).contains(number);
   }
 
   /// Whether [base], which failed a call, has answered another one since that call was sent to it (or was
@@ -3580,11 +3617,15 @@ class PosApi {
   }
 
   /// [base] answered a call that the backends in [failed] did not. The terminal moves to it when it is on
-  /// none, or when the one it is on failed this call and has answered nothing since.
-  void _answeredBy(String base, Map<String, int> failed) {
+  /// none, or when the one it is on failed this call and has answered nothing since, or said of this call
+  /// that it only reads now ([standby]): a hub made the standby goes on answering what the screens read,
+  /// and would be stayed on, with every step sent to it first and refused.
+  void _answeredBy(String base, Map<String, int> failed, Set<String> standby) {
     final current = _on;
     if (current == base) return;
-    if (current != null && (!failed.containsKey(current) || _aliveSince(current, failed))) return;
+    if (current != null && !standby.contains(current)) {
+      if (!failed.containsKey(current) || _aliveSince(current, failed)) return;
+    }
     _become(Connection(endpoint: base));
   }
 
