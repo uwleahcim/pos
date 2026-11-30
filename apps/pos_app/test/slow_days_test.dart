@@ -30,9 +30,10 @@ const afternoons = {
   'until': '17:00',
 };
 
+// the last sentence is there since the hub knows of dates that earn more (one_date_points_test.dart)
 const noneWords =
     'Every day earns alike. Add a slow time and a check opened then earns more points a dollar, such as double on '
-    'Mondays, so guests come when it is quiet.';
+    'Mondays, so guests come when it is quiet. Or add one date, such as a snow day.';
 const noDayWords = 'Pick at least one day, or take this slow time off';
 const hoursWords = 'The hours end after they start, on the same day';
 

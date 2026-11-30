@@ -473,6 +473,75 @@ class SlowTime {
   };
 }
 
+/// The months as a date that earns more names them, as the hub's bill does.
+const _monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// A day of the calendar as the hub's bill names it: "Thu, Dec 24". No year: a date that earns more is
+/// within a year of the day it is set.
+String dateWords(DateTime day) => '${slowDayShort[day.weekday - 1]}, ${_monthShort[day.month - 1]} ${day.day}';
+
+/// "2026-12-24", as the hub is told a day.
+String daySent(DateTime day) =>
+    '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+
+/// One date that earns more (docs/points.md, "More points on one date"): a single day of the calendar, of
+/// the day of service, that counts like a slow time on that day alone: its hours by the wall clock where it
+/// has any ([from] and [until], minutes after midnight; both null is all day), and how many times the
+/// points a dollar a check opened then earns ([times], in the hub's words: "2", "1.5").
+class SlowDate {
+  const SlowDate({required this.date, this.times = '2', this.from, this.until});
+
+  /// Null for what is no date that earns more: no day of the calendar, or a rate that is not above 1.
+  static SlowDate? of(Object? json) {
+    if (json is! Map) return null;
+    final day = switch (json['date']) {
+      final String text when RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(text) => DateTime.tryParse(text),
+      _ => null,
+    };
+    final times = _s(json['times']);
+    if (day == null || rateOf(times) <= 1) return null;
+    final from = _clock(json['from']), until = _clock(json['until']);
+    final hours = from != null && until != null && from < until;
+    return SlowDate(date: day, times: times, from: hours ? from : null, until: hours ? until : null);
+  }
+
+  /// The day, at its midnight by the wall clock.
+  final DateTime date;
+  final String times;
+  final int? from;
+  final int? until;
+
+  bool get allDay => from == null || until == null;
+
+  /// "Thu, Dec 24", "Thu, Dec 24, 2 PM to 5 PM".
+  String get when => '${dateWords(date)}${allDay ? '' : ', ${clockWords(from!)} to ${clockWords(until!)}'}';
+
+  /// "double points on Thu, Dec 24", "1.5 times the points on Fri, Jan 1, 2 PM to 5 PM".
+  String get words => '${timesWords(times)} points on $when';
+
+  /// As the hub's bill names it where the bills name the slow days: "Double points on Thu, Dec 24".
+  String get billWords => '${words[0].toUpperCase()}${words.substring(1)}';
+
+  /// The order the hub keeps them in and a bill names them in: the soonest first, then by their hours.
+  static int soonest(SlowDate a, SlowDate b) {
+    final days = a.date.compareTo(b.date);
+    if (days != 0) return days;
+    final starts = (a.from ?? 0).compareTo(b.from ?? 0);
+    if (starts != 0) return starts;
+    final ends = (a.until ?? 0).compareTo(b.until ?? 0);
+    return ends != 0 ? ends : rateOf(a.times).compareTo(rateOf(b.times));
+  }
+
+  /// One line that is the same for two dates that are the same.
+  String get said => '${daySent(date)}|$times|${allDay ? '' : '$from-$until'}';
+
+  Map<String, dynamic> toJson() => {
+    'date': daySent(date),
+    'times': times,
+    if (!allDay) ...{'from': clockSent(from!), 'until': clockSent(until!)},
+  };
+}
+
 /// What earns, as a rule set says it: the kinds of order, and whether alcoholic drinks do.
 class PointsEarning {
   const PointsEarning({
@@ -486,6 +555,7 @@ class PointsEarning {
     this.slow = const [],
     this.back = 0,
     this.backDays = 60,
+    this.dates = const [],
   });
 
   factory PointsEarning.fromJson(Map<String, dynamic> json) => PointsEarning(
@@ -502,6 +572,10 @@ class PointsEarning {
     ],
     back: _i(json['back']),
     backDays: _i(json['back_days'], 60),
+    dates: [
+      if (json['dates'] case final List rows)
+        for (final row in rows) ?SlowDate.of(row),
+    ],
   );
 
   /// How many points a dollar earns, in the hub's own words ("1.5"); "0" is off.
@@ -541,13 +615,24 @@ class PointsEarning {
   /// "Double points on slow days"). None, as it is until the owner adds one, and every day earns alike.
   final List<SlowTime> slow;
 
-  /// "double points on Mondays" for the one slow time, "more points at 3 slow times" for several; null
-  /// where there is none, or nobody earns so nothing is multiplied.
-  String? get slowWords => !earns || slow.isEmpty
-      ? null
-      : slow.length == 1
-      ? slow.single.words
-      : 'more points at ${slow.length} slow times';
+  /// The dates that earn more: single days of the calendar that count like a slow time on that day alone
+  /// (docs/points.md, "More points on one date"). None, as it is until the owner adds one. The rules of
+  /// today hold today's and the ones to come; an earlier set of rules holds the ones it had.
+  final List<SlowDate> dates;
+
+  /// "double points on Mondays" for the one slow time, "more points at 3 slow times" for several; "double
+  /// points on Thu, Dec 24" for the one date, "more points on 3 dates" for several, and "more points at 2
+  /// slow times and on 1 date" for both; null where there is none, or nobody earns so nothing is multiplied.
+  String? get slowWords {
+    if (!earns || (slow.isEmpty && dates.isEmpty)) return null;
+    if (slow.length + dates.length == 1) return slow.isEmpty ? dates.single.words : slow.single.words;
+    return [
+      'more points',
+      if (slow.isNotEmpty) 'at ${slow.length} slow ${slow.length == 1 ? 'time' : 'times'}',
+      if (slow.isNotEmpty && dates.isNotEmpty) 'and',
+      if (dates.isNotEmpty) 'on ${dates.length} ${dates.length == 1 ? 'date' : 'dates'}',
+    ].join(' ');
+  }
 
   /// What does not earn, for one line: "no points on to-go orders, catering or alcoholic drinks". Empty
   /// when everything earns.
@@ -625,6 +710,10 @@ class PointsRules {
     this.backMost = 10000,
     this.backDaysLeast = 7,
     this.backDaysMost = 365,
+    this.dated = false,
+    this.datesMost = 12,
+    this.datesAhead = 365,
+    this.today,
     this.byHand,
   });
 
@@ -671,6 +760,10 @@ class PointsRules {
     backMost: _i(json['back_most'], 10000),
     backDaysLeast: _i(json['back_days_least'], 7),
     backDaysMost: _i(json['back_days_most'], 365),
+    dated: json['dates'] is List,
+    datesMost: _i(json['dates_most'], 12),
+    datesAhead: _i(json['dates_ahead'], 365),
+    today: _day(json['today']),
     byHand: HandRules.of(json['by_hand']),
   );
 
@@ -777,6 +870,18 @@ class PointsRules {
   final int backDaysLeast;
   final int backDaysMost;
 
+  /// The hub knows of dates that earn more at all (one older than that says nothing, and is not asked to
+  /// save any). The dates themselves are part of what earns: `earning.dates`.
+  final bool dated;
+
+  /// How many dates a set of rules holds at the most, and how many days after today one can be.
+  final int datesMost;
+  final int datesAhead;
+
+  /// The hub's day of service as it answered: what a date that earns more is counted from. Null from a hub
+  /// that did not say.
+  final DateTime? today;
+
   /// "1 dish for points", "3 dishes for points"; null where none is listed.
   String? get rewardsWords =>
       rewards.isEmpty ? null : '${rewards.length} ${rewards.length == 1 ? 'dish' : 'dishes'} for points';
@@ -817,8 +922,9 @@ class PointsRules {
       if (rewardsOnBill && rewards.isNotEmpty) 'free dishes on the bill',
       // only where somebody earns: a check that would earn nothing is asked for nothing
       if (askNumber) 'bills ask for a number',
-      // only where a slow time is set, and a bill says what its check earns: else nothing names one
-      if (slowOnBill && earning.slow.isNotEmpty && (onBill || askNumber)) 'slow days on the bill',
+      // only where a slow time or a date is set, and a bill says what its check earns: else nothing names one
+      if (slowOnBill && (earning.slow.isNotEmpty || earning.dates.isNotEmpty) && (onBill || askNumber))
+        'slow days on the bill',
     ].join(' · ');
   }
 }
@@ -835,7 +941,8 @@ class PointsRules {
 /// them ([slow], empty for none; null leaves it as it is). For one that can name them on the bill, whether
 /// it does ([slowOnBill]; null leaves it as it is). For one that knows of a bonus for coming back, how
 /// many points it is ([back], 0 for none) and after how many days away ([backDays]); null leaves each as
-/// it is.
+/// it is. For one that knows of dates that earn more, the whole list of them ([dates], empty for none; null
+/// leaves it as it is).
 class PointsChange {
   const PointsChange({
     required this.perDollar,
@@ -857,6 +964,7 @@ class PointsChange {
     this.slowOnBill,
     this.back,
     this.backDays,
+    this.dates,
   });
 
   final String perDollar;
@@ -878,6 +986,7 @@ class PointsChange {
   final bool? slowOnBill;
   final int? back;
   final int? backDays;
+  final List<SlowDate>? dates;
 
   Map<String, dynamic> toJson() => {
     'per_dollar': perDollar,
@@ -897,25 +1006,54 @@ class PointsChange {
     'slow_on_bill': ?slowOnBill,
     'back': ?back,
     'back_days': ?backDays,
+    if (dates != null) 'dates': [for (final one in dates!) one.toJson()],
   };
 }
 
 /// "60 days", "1 day": how long a guest was away, as a line says it.
 String daysAwayWords(int days) => '$days ${days == 1 ? 'day' : 'days'}';
 
+/// How many dates that earn more a bill names at the most, as the hub does: the soonest ones.
+const billDates = 3;
+
 /// What stands under the switch that names the slow days on the bill (Location › Points › On the bill):
-/// what a bill will say, by the slow times as they stand in the dialog ([slow]) and whether any bill says
-/// what its check earns ([earnsSaid]: points on the bill, or asking for a number there).
-String slowOnBillWords({required bool on, required List<SlowTime> slow, required bool earnsSaid}) {
+/// what a bill will say, by the slow times as they stand in the dialog ([slow]), the dates after today as
+/// they stand there ([dates], the soonest first; a hub that knows of none is not [dated]), and whether any
+/// bill says what its check earns ([earnsSaid]: points on the bill, or asking for a number there).
+String slowOnBillWords({
+  required bool on,
+  required List<SlowTime> slow,
+  required bool earnsSaid,
+  List<SlowDate> dates = const [],
+  bool dated = false,
+}) {
   if (!on) return 'Off: no bill names the days that earn more';
-  if (slow.isEmpty) return 'No slow time is set above: the bill names none until one is';
+  if (slow.isEmpty && dates.isEmpty) {
+    return dated
+        ? 'No slow time or later date is set above: the bill names none until one is'
+        : 'No slow time is set above: the bill names none until one is';
+  }
   if (!earnsSaid) {
     return 'No bill says what a check earns yet: turn on Points on the bill, or Ask for a number on the bill';
   }
-  final more = slow.length - 1;
+  final cut = dates.length > billDates; // more dates than a bill names
+  final named = cut ? billDates : dates.length;
+  final first = slow.isNotEmpty ? slow.first.billWords : dates.first.billWords;
+  // what else is named: the slow times after the first, then the dates
+  final times = slow.isEmpty ? 0 : slow.length - 1;
+  final days = slow.isEmpty ? named - 1 : named;
+  final others = [
+    if (times > 0) times == 1 ? 'the other slow time' : 'the $times other slow times',
+    if (days > 0)
+      slow.isEmpty
+          ? '${days == 1 ? 'the date after it' : 'the $days dates after it'}${cut ? ', $billDates at the most' : ''}'
+          : cut
+          ? 'the $billDates soonest dates'
+          : (days == 1 ? 'the date to come' : 'the $days dates to come'),
+  ];
   return [
-    'Under what a check earns, the bill says "${slow.first.billWords}"',
-    if (more > 0) ', and ${more == 1 ? 'the other slow time' : 'the $more other slow times'}',
+    'Under what a check earns, the bill says "$first"',
+    if (others.isNotEmpty) ', and ${others.join(' and ')}',
     '. Not on a bill of alcoholic drinks alone or of a catering order',
   ].join();
 }

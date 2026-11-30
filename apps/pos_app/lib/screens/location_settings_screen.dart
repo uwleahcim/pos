@@ -1120,8 +1120,9 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     String listed(PointsRules rules) => rules.rewards.map((one) => '${one.id}:${one.points}').join(',');
     final dishes = listed(saved) != listed(was);
     final named = saved.rewardsOnBill != was.rewardsOnBill;
-    // the slow times, where they are the one thing about earning that changed
-    String slowly(PointsRules rules) => rules.earning.slow.map((one) => one.said).join(';');
+    // the slow times and the dates that earn more, where they are the one thing about earning that changed
+    String slowly(PointsRules rules) =>
+        [...rules.earning.slow.map((one) => one.said), ...rules.earning.dates.map((one) => one.said)].join(';');
     final sameRate = saved.earning.perDollar == was.earning.perDollar && saved.on;
     final sameBonus = saved.earning.firstVisit == was.earning.firstVisit;
     final sameBack = saved.earning.back == was.earning.back && saved.earning.backDays == was.earning.backDays;
@@ -1136,11 +1137,11 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     final words = toldAlone && saved.earning.perDollar == was.earning.perDollar
         ? (!saved.slowOnBill
               ? 'Points saved: bills name no slow day'
-              : saved.earning.slow.isEmpty
+              : saved.earning.slow.isEmpty && saved.earning.dates.isEmpty
               ? 'Points saved: bills name the slow days once one is set'
               : 'Points saved: the next bill printed names the slow days')
         : slowed && !bill && !ask && !named && !dishes
-        ? (saved.earning.slow.isEmpty
+        ? (saved.earning.slow.isEmpty && saved.earning.dates.isEmpty
               ? 'Points saved: every day earns alike again'
               : 'Points saved: ${saved.earning.slowWords}, from today')
         : welcome && !bill && !ask && !named && !dishes

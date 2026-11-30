@@ -50,6 +50,16 @@ And since 30 November 2026 a guest can earn **a bonus for coming back** (from th
 "Points for coming back"): 50 points, say, with the check they pay after 60 days away. **Nobody gets one
 until you set a number**, and a number that is new gets none. See "Points for coming back" below.
 
+And since 30 November 2026 **one date** can earn more points, beside the days of the week (the owner's
+pick "More points on one date"): double on a snow day or a quiet holiday, say, without touching your
+weekdays. **No date earns more until you add one.** See "More points on one date" below.
+
+And since 30 November 2026 the guest list says **the bonus that waits** for a guest who stopped coming
+(from the Toast comparison, "The bonus beside who stopped coming"): "50 points if they come back" beside
+each guest who is away the days you set, and a list of all of them, so whoever rings them up can say it.
+**Nothing is sent to anybody, and there is no word of it until you set a bonus for coming back.** See
+"The bonus that waits" under "Points for coming back" below.
+
 ## Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points**.
@@ -71,6 +81,8 @@ Orders screen › **Location** (manager PIN) › **Points**.
   away**: from 7 to 365, 60 to start. See "Points for coming back" below.
 - **Slow days.** **None to start: every day earns alike.** The days and hours a check earns double, or
   1.5 or 3 times, the points a dollar. See "Double points on slow days" below.
+- **Add a date**, beside **Add a slow time**. **None to start.** One day of the calendar that earns
+  double, or 1.5 or 3 times, like a slow day of the week. See "More points on one date" below.
 - **Points last (days).** From 30 to 365, 365 to start. A check's points count from the day of the check
   for that many days. A year is the most, because the guest list reads a year of checks.
 
@@ -282,9 +294,11 @@ seated on a check from a reservation or the waitlist.
   became of its check.
 - The hub reads back two years for it, not only the year the guest list shows, so a guest whose last
   check is older than a year still comes back, and no bonus comes or goes by itself as checks age.
-- **Who they are**: the guest list's **Stopped coming** names the guests with three visits or more in the
-  year and none for 60 days (`guest-list.md`). The bonus is wider than that list: it is for any number
-  that was away the days you set, after one visit or after twenty.
+- **Who they are**: the guest list says it. Once a bonus is set, **Bonus waits** is a list of its own
+  there: every guest who is away the days you set today (see "The bonus that waits" below). The list
+  **Stopped coming** is another thing: the guests with three visits or more in the year and none for 60
+  days (`guest-list.md`). The bonus is wider: it is for any number that was away the days you set, after
+  one visit or after twenty.
 
 ### Which check carries it
 
@@ -338,6 +352,47 @@ several checks say it under their one line.
 
 **A bill that asks for a number says nothing of coming back**, and neither does the sample bill: with no
 number on the check, nobody the hub knows was away, and the bill promises a bonus to nobody.
+
+### The bonus that waits
+
+**The guest list says who is away now, and what waits for each.** So whoever rings a guest up, or sees
+them on the street, can say "50 points are waiting for you". Location › **Guests** (`guest-list.md`):
+
+- **Beside the guest**, at the end of the line under their name: "last Aug 20 · 50 points if they come
+  back". Only beside a guest who is on no check for the days you set, as of today.
+- **Bonus waits** is a list of its own, after All, Regulars, Stopped coming and New, with how many guests
+  are on it ("Bonus waits 12"). Pick it and the list is those guests alone, the one who spent most first;
+  **Latest**, **Visits**, **Points**, a tag and "Find a name or a number" work on it as on any list. The
+  line over the list says what it is: "12 guests: on no check for 60 days or more, so the next check
+  they pay earns 50 points for coming back".
+- **Under an open guest**, under their points: "On no check for 88 days: 50 points wait for them, on the
+  next check they pay." Their number is on the line above, as it always was.
+
+What it is, and what it is not:
+
+- **It is what a check of today would earn them for coming back**, by the bonus and the days as they stand
+  today. Change 50 to 100 and the list says 100 from that moment; take the bonus off and the list, the
+  words and the button are gone. Nothing is written down for it and nothing is promised by it: a guest
+  who comes back next month earns what you have set on that day.
+- **Away is counted as it is for the bonus** (see "Who was away"): on no check, typed or seated, for that
+  many days. A guest who sat at a friend's table last week is not away, though the list shows an older
+  day as their last visit. A guest who is here today is not away either.
+- **Anybody who was here before**, after one visit or after twenty. A guest who carries a tag and has no
+  visit in the 12 months the list reads has it too, where they were ever on a check ("no visit in the last
+  12 months · 50 points if they come back"). A number that never ordered is new, and what waits for it is
+  the bonus for a first visit, which this list does not say.
+- **Only the guests the list has**: a number with a visit in the last 12 months, or with a tag. A guest
+  whose last visit is older than that and who carries no tag still earns the bonus the day they come
+  back; they are just not in the list to be rung up.
+- **Which check carries it** is as above: the first one they pay that day, closed, and not a check of
+  alcoholic drinks alone unless you said drinks earn. The list says "on the next check they pay" for
+  short.
+- **Nothing is sent to anybody.** No text, no e-mail, no print. The list is for managers, behind the PIN,
+  like all of the guest list. Whether and how you may ring a guest up about an offer is for you to
+  decide; nothing here is legal advice.
+- **No count and no report moves.** What waits is in nobody's points and in no total until the day the
+  guest comes back and pays.
+- **None while the points a dollar are 0**, as no bonus is given then.
 
 ### What the hub keeps for it
 
@@ -430,6 +485,68 @@ on a double day, 26 at 1.5 times and 52 on a triple day.
 
 **No sale moves by it.** A slow time takes nothing off any check and changes no report. What it costs
 you shows later, as the discounts of the guests who spend the points.
+
+## More points on one date
+
+A slow time is a day of the week, every week. A date is **one day of the calendar**: the snow day, the
+quiet Thursday before a holiday, the night the street is closed. A check opened on it earns more points
+a dollar, as on a slow day, and the day after is a day like any other. **No date earns more until you
+add one.**
+
+### Turning it on
+
+Orders screen › **Location** (manager PIN) › **Points** › **Slow days** › **Add a date**, beside **Add a
+slow time**. A calendar opens: pick the day, from today to a year from today. Then, in the row it gets:
+
+- **The day**, on a button ("Thu, Dec 24"): tap it to pick another.
+- **How much**: **1.5 times**, **Double** (picked to start) or **Triple**.
+- **All day** (picked to start) or **Some hours**: tap **From** and **Until** and pick each on the clock,
+  as for a slow time.
+
+The line at the top of the row says it in words with what a $20.00 check would earn: "Thu, Dec 24: a
+$20.00 check earns 40 points". A day of next year says its year in the box: "Fri, Jan 1, 2027". The
+**x** takes a date off. **Twelve dates at the most.** Save.
+
+- The Points row under Location then says it: "double points on Thu, Dec 24", "more points on 3 dates",
+  or "more points at 2 slow times and on 3 dates" where you have both.
+- **Today is a day you can add.** It then counts for every check of today, also the ones opened before
+  you saved, once they are paid: the snow started at noon and you added the day at two. Like everything
+  about earning it counts from the day it is saved, and no check of an earlier day changes.
+- **A date that is past goes off the list by itself.** The checks of that day keep what they earned.
+- **Taking a date off before its day** means nothing earns more on it. Taking today's off on the day
+  itself takes the more points back from today's checks, as changing today's rate would.
+- **It goes with a rate.** While the points a dollar are 0 nobody earns, and nothing is multiplied. The
+  dates are kept, and count from the day you set a rate.
+- Two rows can name the same day with other hours: double at lunch and triple at dinner.
+
+### Which checks earn more, and what is multiplied
+
+**Just as on a slow day** ("Double points on slow days" above), on that one day:
+
+- The day is the **day of service**, and the hour is the one on the clock **when the check was opened**.
+  An order for a later day goes by the day and the hour it is for: an order rung today for the 24th
+  earns by the 24th.
+- **Where a date and a slow time hold at once, the higher one counts.** They are never added up: a
+  double date that falls on a triple Tuesday is triple.
+- **An alcoholic drink never earns more for the day.** Where you said drinks earn, they earn the plain
+  rate on that date too, and a check of drinks alone earns what it earns any day. This is my caution, as
+  with the slow days: what may be offered with alcoholic drinks is for your licence and your town to
+  say, and nothing here is legal advice.
+- **A catering order earns the plain rate.** The bonuses for a first visit and for coming back are not
+  multiplied, and points given by hand are what the manager typed.
+- Spending is not changed.
+
+### Where it shows
+
+- **On the bill of that day**, where **Points on the bill** is on: "Double points today" under what the
+  check earns, as on a slow day. The copy of a closed check, and the bill of an order for that day, say
+  "that day".
+- **On the bills of the days before**, where **Slow days on the bill** is on: "Double points on Thu, Dec
+  24" under your slow days. See "Slow days on the bill" below.
+- **In the guest list**, beside what the visit earned: "34 points · double points".
+
+**No sale moves by it.** A date takes nothing off any check and changes no report. What it costs you
+shows later, as the discounts of the guests who spend the points.
 
 ## Spending points
 
@@ -888,7 +1005,8 @@ check earns, the bill says "Double points on Mondays"".
 
 It needs two things besides, and says so under the switch while one is missing:
 
-- **A slow time**, set further up under **Slow days**. With none there is nothing to name.
+- **A slow time**, set further up under **Slow days**, or **a date** there that is still to come. With
+  none there is nothing to name.
 - **A bill that says what its check earns**: **Points on the bill** for the guests you know, **Ask for a
   number on the bill** for the guests you do not, or both. The line stands with those words and on no
   other bill.
@@ -933,6 +1051,12 @@ A line for each slow time, in the order you listed them, in the middle of the pa
   that do not hold for that check. With Mondays alone, a Monday's bill says "Double points today" and no
   more. On a Monday evening, with "Mondays, 2 PM to 5 PM", it names the afternoon.
 - The copy of a closed check, and the bill of an order for a later day, name them the same way.
+- **The dates that earn more** ("More points on one date" above) are named after the slow times, the
+  soonest first, **three at the most**: "Double points on Thu, Dec 24", "Triple points on Fri, Jan 1"
+  (the day of the week, the month and the day; no year, since a date is within a year). With hours:
+  "Double points on Fri, Nov 20" and "from 2 PM to 5 PM" on the next line. **Only the dates after
+  today**: a bill of the date itself says "Double points today" where its check earns by it, and names
+  that date no more. Once a date is past, the next one takes its place.
 
 ### Which bills name them
 
@@ -954,10 +1078,10 @@ Every bill that says what its check earns, **but for the checks a slow time give
   copy of an older check: the lines are about the days to come.
 - **Words only.** Nothing is earned, counted or moved by them: no check, sale or report changes, and a
   guest's points are what they were.
-- Up to four slow times, so up to four lines (eight where each has long hours). A slow time listed twice
-  is named once.
+- Up to four slow times, so up to four lines (eight where each has long hours), and up to three dates
+  after them (six lines where each has hours). A slow time listed twice is named once.
 - **Print a sample** (Location › The bill) prints the lines while the switch is on. The sample is of no
-  day, so it names every slow time.
+  day, so it names every slow time, and the dates after today.
 - No phone number is printed, and nothing is sent to anybody.
 
 ## Points given or taken by hand
@@ -1042,7 +1166,7 @@ enough: the PIN is asked for again each time, and the change is kept under the n
   closed", "its points ran out", "this kind of order earns no points", "catering earns no points",
   "nothing on it earns points", "no points were given that day"). The visit that carried a bonus says
   "50 points for a first visit" or "50 points for coming back" beside that, and a visit that earned at a
-  slow time's rate says "double points".
+  slow time's rate, or a date's, says "double points".
 - **At the table**: on the check of a table, beside the name of each seated party that left a number:
   "99 pts". A party that left no number has none to show. A guest whose number is typed on the check or
   the tab has theirs beside their name, and the box the number is typed in says them too.
@@ -1096,6 +1220,14 @@ sent nowhere.
   points and prints the bill, so a device that is not rebuilt shows the right count and prints the line
   once a bonus is set; it only cannot set one, and its guest list does not say which visit carried it.
   **A device that is not rebuilt leaves the bonus and its days alone when it saves the other rules.**
+- The bonus that waits likewise: an app on a hub from before it has no **Bonus waits** list and no such
+  words. A device that is not rebuilt shows the guest list as it was. Nothing is saved for it, so there
+  is nothing a device could leave behind.
+- More points on one date likewise: an app on a hub from before it has no **Add a date** button. The
+  hub counts the points and prints the bill, so a device that is not rebuilt shows the right count and
+  prints the lines once a date is added; it only cannot add one, and its Points row does not say them.
+  **A device that is not rebuilt leaves the dates alone when it saves the other rules**, the slow times
+  among them: the dates are a list of their own.
 
 ## Not built
 
@@ -1128,16 +1260,23 @@ sent nowhere.
 - A first visit: a bonus for the guests you already know (give those by hand); a bonus for giving a
   number before any check is paid; a least a first check must come to; another bonus for some kinds of
   order; telling the guest by text.
-- Coming back: telling the guests who stayed away, by text or any other way (the bonus waits for them
-  to come in); a list of just the guests it waits for (the guest list's Stopped coming is the nearest);
+- Coming back: telling the guests who stayed away, by text or any other way (the guest list says who
+  they are and what waits, for whoever rings them up); the guests it waits for whose last visit is older
+  than a year and who carry no tag (the list reads a year); a note of who was rung up and when; the bonus
+  that waits on the to-go form or at the table (the bill says it once they are back); the bonus for a
+  first visit beside a number that never ordered; printing the list or sending it anywhere;
   a bigger bonus the longer they were away; fewer than 7 days or more than a year; a least the check
   must come to, or a least number of visits before; a bonus for some kinds of order only; a bonus for a
   day back on which the guest paid nothing that can carry it; the bonus on a bill that asks for a
   number.
-- Slow days: telling guests of them by text; a slow time
-  for one date (a holiday), or between two dates; hours that run past midnight (set two slow times);
+- Slow days: telling guests of them by text; a slow time between two dates (add each date: "More
+  points on one date"); hours that run past midnight (set two slow times);
   the hour a check was paid at, not opened; a rate for some kinds of order only; more than four slow
   times, or more than 10 times the points; more points on alcoholic drinks.
+- More points on one date: a date that comes back every year (add it again each year); a run of days
+  as one row (add each day, twelve at the most); a date more than a year ahead; a date that earns less,
+  or nothing; a date for some kinds of order only; a name for the date on the bill ("Snow day"); more
+  than three dates on a bill; telling guests of a date by text; more points on alcoholic drinks.
 - Slow days on the bill: on a bill that says nothing of what its check earns (turn on Points on the
   bill, or Ask for a number on the bill); your own words for the lines; only the next slow day, or only
   some of them; a slow day named on the bill of drinks alone or of a catering order; the slow days on
@@ -1236,6 +1375,27 @@ Coming back:
 - Tests: `backend/tests/orders/test_coming_back_points.py`,
   `apps/pos_app/test/coming_back_points_test.dart`.
 
+The bonus that waits:
+
+- `back_waiting(rules, today, seen)` (`pos/orders/points.py`): `(bonus, days away)` or None. The rule in
+  force today must give one (`Rule.returns`), and the latest day in `seen` that is not after today must be
+  at least that rule's `back_days` back; `seen` None or with no such day is None. It agrees with what
+  `back_visits_of` finds for a check of today (tested side by side). Nothing is stored.
+- `pos/orders/guests.py`: each row of `guests_report` and the row of `guest_report` say `back_waits`
+  (points, 0 for none) and `back_away` (days, null for none), the `tagged` rows too (`_waiting`,
+  `_tagged_row(waits=)`); `totals.back_waiting` counts the rows and the tagged that have one. They read
+  the `seen` the list already builds where a bonus for coming back was ever set (`read_guests`,
+  `seen_of`), so the list costs no more reading than before.
+- No new route and no new setting. `GET /reports/guests` and `/reports/guests/{phone}` carry the new
+  keys; an app from before them ignores them.
+- App: `Guest.backWaits`, `backAway`, `backSaid` and `backWords`, `GuestTotals.backWaiting` (null from a
+  hub that does not say), `GuestsReport.saysBackWaiting` (the hub says it and `earning.backWords` is not
+  null), `GuestList.backWaiting` (`lib/guests_report.dart`); the chip `guests:back-waiting`, the line
+  `guest-back:<phone>`, `_backNote` and the row's words in `screens/guests_screen.dart`. A list picked
+  that is no longer offered falls back to All (`_reshow`).
+- Tests: `backend/tests/orders/test_bonus_waiting.py`, `apps/pos_app/test/bonus_waiting_test.dart`. One
+  expected line of `apps/pos_app/test/guests_report_test.dart` changed on purpose (the lists by name).
+
 Slow days:
 
 - Setting: `slow` on each version of `points.rules`, absent where there is none: up to `SLOW_MOST` (4)
@@ -1259,6 +1419,35 @@ Slow days:
   `GuestVisit.pointsTimes` (`guests_report.dart`); one line in `setting_search.dart`;
   `Hub.pointsBeforeSlow` in `test/hub.dart`.
 - Tests: `backend/tests/orders/test_slow_days.py`, `apps/pos_app/test/slow_days_test.dart`.
+
+More points on one date:
+
+- Setting: `dates` on each version of `points.rules`, a list of its own beside `slow` and absent where
+  there is none: up to `DATES_MOST` (12) of `{"date": "2026-12-24", "times": "2", "from"?: "14:00",
+  "until"?: "17:00"}`, sorted by day and hours. A date is a `Slow` with `on_date` set (`date_of`,
+  `dates_of(asked, today)`, `date_words`); `Slow.holds(day, minute)` goes by the day alone then.
+  `Rule.dates`; `Rule.times(day, minute)` is the most of the slow times and the dates that hold.
+- A list of its own, and not more rows of `slow`, so that an app from before it, which sends the whole
+  of `slow` on every save, neither loses the dates nor is shown rows it cannot read.
+- **Dates that are past.** `dates_of` leaves out, without a word, a date before `today` (a list read
+  before midnight may be saved after), and refuses one more than `DATES_AHEAD` (365) days ahead.
+  `Rule.live(today)` is a rule without its past dates: `about(today)` says those, and `saved` compares
+  against them, so the passing of a date alone makes no new version. The version that was in force on a
+  date keeps it, which is what the checks of that day are counted by.
+- On the bill: `Points.slow_said(visit, today)` adds, after the slow times, the dates after `today` that
+  do not hold for the check, the soonest `BILL_DATES` (3); `Slow.lines()` breaks the hours onto a line
+  of their own past `BILL_LINE`. "Double points today" and "that day" are `times_said`, as for a slow
+  time.
+- API: `PUT /settings/points` takes `dates`, the whole list (422 `bad_value` with words; a save that says
+  nothing of it keeps the ones still to come); `GET /settings/points` says `dates` (`[]` for none; today's
+  and later), `dates_most` and `dates_ahead`, which is how an app knows the hub has them, and `today`.
+- App: `SlowDate` (`dateWords`, `daySent`, `SlowDate.soonest`), `PointsEarning.dates` and `slowWords`,
+  `PointsRules.dated`, `datesMost`, `datesAhead` and `today`, `PointsChange.dates`, `slowOnBillWords(dates:,
+  dated:)` and `billDates` (`lib/points.dart`); the rows `points-date:N` and the button `points-date-add`
+  in `screens/points_dialog.dart` (`_MoreRow` is what a slow time's row and a date's have alike); the
+  words of a save in `screens/location_settings_screen.dart`; one line in `setting_search.dart`;
+  `Hub.pointsBeforeDates` in `test/hub.dart`.
+- Tests: `backend/tests/orders/test_one_date_points.py`, `apps/pos_app/test/one_date_points_test.dart`.
 
 Slow days on the bill:
 

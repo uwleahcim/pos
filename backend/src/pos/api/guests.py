@@ -145,6 +145,12 @@
   whole list of the days and hours that earn so many times the points a dollar, each `{days, times, from,
   until}`; none until somebody sets one, and `GET /settings/points` says them with what a list is held to
   (`slow_most`, `times_most`). Part of what earns, like the rate. A guest's visit says `points_times`.
+- Dates that earn more (docs/points.md, "More points on one date"): `PUT /settings/points` also takes
+  `dates`, the whole list of single days of the calendar that earn so many times the points, each `{date,
+  times, from, until}`; none until somebody adds one. `GET /settings/points` says the ones of today and
+  after (`dates`), with what a list is held to (`dates_most`, `dates_ahead`). They count with the slow
+  times in every way, and a bill that names the slow times names the next of them too. A hub from before
+  them sends no `dates`.
 - Slow days on the bill: `PUT /settings/points` also takes `slow_on_bill` (off until somebody turns it on)
   and `GET /settings/points` says it. Where it is on, a bill that says what its check earns also names the
   slow times of today's rules, a line each (`pos.orders.points.Points.slow_said`): under what the check
@@ -415,6 +421,12 @@ class PointsIn(BaseModel):
         None,
         description="the days and hours that earn at another rate, the whole list: each its `days` "
         "(Monday 0 to Sunday 6), `times` the points, and `from` and `until` as HH:MM or neither for all day",
+    )
+    dates: list[dict[str, Any]] | None = Field(
+        None,
+        max_length=500,
+        description="the single dates that earn at another rate, the whole list: each its `date` as "
+        "YYYY-MM-DD, `times` the points, and `from` and `until` as HH:MM or neither for all day",
     )
     days: int | None = None
     worth: str | float | None = Field(None, description="the dollars 100 points take off, 0 to 100; 0 is off")
