@@ -424,12 +424,18 @@ class TwilioMessenger:
         with self._lock:
             return len(self._due)
 
-    def close(self) -> None:
-        """No more texts are taken, and the ones still in the line are dropped: the account was exchanged."""
+    def close(self, timeout: float = 2.0) -> None:
+        """No more texts are taken, and the ones still in the line are dropped: the account was exchanged, or
+        the hub stops. The thread that works the line is waited for, `timeout` seconds at most: the text it
+        is in the middle of is told what became of it before whoever closes goes on (and lets go of the
+        database, when it is the hub that stops)."""
         with self._lock:
             self._closed = True
             self._due.clear()
             self._lock.notify_all()
+            worker = self._thread
+        if worker is not None and worker is not threading.current_thread():
+            worker.join(timeout)
         self._client.close()
 
     # --- one text ----------------------------------------------------------------------------------------

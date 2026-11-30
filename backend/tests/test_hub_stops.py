@@ -8,17 +8,21 @@ middle of its wait, and the hub tells them all as it stops."""
 
 from __future__ import annotations
 
+import asyncio
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 
 import httpx
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
+from pos.api.feed import ChangeFeed
 from pos.maps import Lookups
 from pos.menu.service import MenuService, load_definitions
+from pos.messaging import Message
 from pos.online.inbox import Inbox
 from pos.online.service import OnlineOrders
 from pos.online.wayin import WayIn
@@ -310,3 +314,162 @@ def test_one_loop_that_will_not_stop_does_not_keep_the_others_running(tmp_path):
     assert hub.left() == ["texts-in"]
     assert hub.food.closed == 1, "and the hub goes on to close what it holds"
     hub.app.state.text_listener.__class__.stop(hub.app.state.text_listener)
+
+
+# --- review of PR #234: all of it stops, whatever one part does ---------------------------------------------------
+
+
+class Phones:
+    """A PBX watcher that does as it is told when the hub stops."""
+
+    on_call_end = None
+
+    def __init__(self, stopping) -> None:
+        self._stopping = stopping
+
+    def start(self) -> None:
+        return None
+
+    async def stop(self) -> None:
+        self._stopping()
+
+
+def test_the_three_watchers_are_over_before_anything_else_is_stopped(tmp_path, monkeypatch):
+    """They were told to end and not waited for: the hub went on stopping the rest beside them."""
+    watchers: list[asyncio.Task] = []
+    over: list[list[bool]] = []
+
+    async def watching(app: FastAPI) -> None:
+        watchers.append(asyncio.current_task())
+        await asyncio.Event().wait()  # for as long as the API runs
+
+    monkeypatch.setattr("pos.api.app.watch_door", watching)
+    hub = Serving(tmp_path)
+    hub.app.state.watcher = Phones(lambda: over.append([task.done() for task in watchers]))
+    hub.serve()
+    assert over == [[True]]  # the PBX is the first thing the hub stops
+
+
+class Looking:
+    """A log whose look takes as long as the test says."""
+
+    def __init__(self) -> None:
+        self.began, self.may_end, self.over = threading.Event(), threading.Event(), threading.Event()
+
+    def arrivals(self, cursor: int, limit: int = 2000) -> list[tuple[int, str]]:
+        self.began.set()
+        self.may_end.wait(PATIENCE)
+        self.over.set()
+        return []
+
+
+def test_a_feed_told_to_stop_waits_for_the_look_at_the_log_it_is_in_the_middle_of():
+    async def scenario() -> None:
+        feed, log = ChangeFeed(heartbeat=30.0, every=30.0), Looking()
+        feed.follow(log)
+        stream = feed.stream({"cursor": 0})
+        await anext(stream)  # greeted: somebody listens, and the log is looked at
+        assert await asyncio.to_thread(log.began.wait, PATIENCE)
+        stopping = asyncio.create_task(feed.stop(timeout=PATIENCE))
+        for _ in range(20):
+            await asyncio.sleep(0)  # as far as it gets by itself
+        assert not stopping.done(), "the look is still asking the database"
+        log.may_end.set()
+        await asyncio.wait_for(stopping, PATIENCE)
+        assert log.over.is_set()
+        assert [frame async for frame in stream] == []  # and the stream has ended
+
+    asyncio.run(scenario())
+
+
+def test_a_feed_that_stopped_does_not_wait_for_a_look_longer_than_it_is_given():
+    async def scenario() -> None:
+        feed, log = ChangeFeed(heartbeat=30.0, every=30.0), Looking()
+        feed.follow(log)
+        stream = feed.stream({"cursor": 0})
+        await anext(stream)
+        assert await asyncio.to_thread(log.began.wait, PATIENCE)
+        await asyncio.wait_for(feed.stop(timeout=0.01), PATIENCE)  # a database that does not answer
+        assert not log.over.is_set()
+        log.may_end.set()
+        await stream.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_a_hub_that_stops_ends_its_feed_before_it_lets_go_of_the_database_and_tells_again_when_it_serves_again(
+    tmp_path,
+):
+    hub = Serving(tmp_path)
+    order: list[str] = []
+    feed, close = hub.app.state.feed, hub.app.state.close_stores
+    real = feed.stop
+
+    async def stop(*args, **kwargs) -> None:
+        order.append("the feed")
+        await real(*args, **kwargs)
+
+    feed.stop = stop
+    hub.app.state.close_stores = lambda: (order.append("the database"), close())[1]
+    hub.serve()
+    assert order == ["the feed", "the database"] and feed.closing is True
+    with TestClient(hub.app) as again:
+        assert again.get("/health").status_code == 200
+        assert feed.closing is False, "a hub that serves again tells its screens again"
+
+
+class Broken:
+    """Something of the hub's that cannot be stopped."""
+
+    on_call_end = None
+
+    def start(self) -> None:
+        return None
+
+    async def stop(self) -> None:
+        raise RuntimeError("the PBX watcher will not stop")
+
+    async def close(self) -> None:
+        raise RuntimeError("it will not close")
+
+
+def never(*args: object, **kwargs: object) -> None:
+    raise RuntimeError("it will not close")
+
+
+@pytest.mark.parametrize("part", ["the PBX watcher", "the push relay", "the way in", "the texts' line"])
+def test_one_part_that_will_not_end_does_not_keep_the_hub_from_stopping_the_rest(tmp_path, part):
+    hub = Serving(tmp_path)
+    state = hub.app.state
+    closed: list[str] = []
+    close = state.close_stores
+    state.close_stores = lambda: (closed.append("the database"), close())[1]
+    if part == "the PBX watcher":
+        state.watcher = Broken()
+    elif part == "the push relay":
+        state.relay.close = Broken().close
+    elif part == "the way in":
+        state.wayin.close = Broken().close
+    else:
+        state.messenger.close = never
+    hub.serve()  # and stopping raises nothing
+    assert hub.left() == [], "the loops are stopped"
+    assert (hub.food.closed, hub.shipday_closed) == (1, ["closed"])
+    assert (hub.atlas.closed, hub.lister.closed) == (1, 1) and closed == ["the database"]
+
+
+def test_closing_the_texts_line_waits_for_the_thread_that_works_it():
+    took = threading.Event()
+
+    def twilio(request: httpx.Request) -> httpx.Response:
+        took.set()
+        return httpx.Response(201, json={"sid": "SM" + "a" * 32, "status": "queued"})
+
+    before = set(threading.enumerate())
+    messenger = TwilioMessenger(TwilioConfig(ACCOUNT, TOKEN, FROM), transport=httpx.MockTransport(twilio))
+    messenger.send(Message("+16175550100", "Your order is ready", "en", "o1", "ready"))
+    assert took.wait(PATIENCE)
+    workers = [thread for thread in threading.enumerate() if thread not in before and thread.name == "texts"]
+    assert len(workers) == 1
+    messenger.close()
+    assert not workers[0].is_alive(), "closed, with its thread still running into whatever the hub lets go of next"

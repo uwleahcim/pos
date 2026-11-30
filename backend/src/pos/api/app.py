@@ -16,7 +16,7 @@ import os
 import re
 import threading
 import time
-from collections.abc import AsyncIterator, Callable, Mapping, Set
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Set
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import date
@@ -1194,6 +1194,14 @@ def _end(what: str, part: object, how: str = "stop") -> None:
         log.warning("stopping the hub: %s did not end as it should (%s)", what, type(err).__name__)
 
 
+async def _ended(what: str, end: Callable[[], Awaitable[object]]) -> None:
+    """`_end` for a part that is stopped on the server's own loop. Never raises either."""
+    try:
+        await end()
+    except Exception as err:  # noqa: BLE001 - nothing must keep a hub from stopping the rest
+        log.warning("stopping the hub: %s did not end as it should (%s)", what, type(err).__name__)
+
+
 def closing_its_stores[**P](build: Callable[P, FastAPI]) -> Callable[P, FastAPI]:
     """What a hub opens of the database on its way up, it lets go of as it stops. Every store the hub makes
     for itself takes its hold on the one pool of connections while the hub is built (`pos.db`); they are
@@ -1276,12 +1284,15 @@ def create_app(
         the orders to try again); the push relay's connection to Apple closes with the API; the screens'
         streams end when the server is told to stop, so it can.
 
-        What runs beside the API ends with it (`_end`): the five loops (the asking for texts, the online
-        orders' round, Shipday's round, the look at the call recordings, the printers' second chance) are
-        told to stop together and each is waited for a moment, so that none runs into a database the hub
-        has let go of; then the connections the hub opened to the services it asks are closed, and last
-        its hold on the database. What the hub was handed (a test's, another program's) is stopped with it
-        and left open for whoever handed it in."""
+        What runs beside the API ends with it (`_end`, `_ended`): the three watchers (of the keys, the push
+        door and the staff) are told to end and waited for; the five loops (the asking for texts, the online
+        orders' round, Shipday's round, the look at the call recordings, the printers' second chance) and
+        the screens' feed are told to stop together and each is waited for a moment, so that none runs into
+        a database the hub has let go of; then the connections the hub opened to the services it asks are
+        closed, and last its hold on the database. One part that will not end is written to the log, and
+        the rest is stopped all the same. What the hub was handed (a test's, another program's) is stopped
+        with it and left open for whoever handed it in."""
+        app.state.feed.open()  # a hub that stopped and serves again tells its screens again
         pbx: AmiWatcher | None = app.state.watcher
         if pbx is not None:
             pbx.start()
@@ -1330,15 +1341,15 @@ def create_app(
             yield
         finally:
             unhook()
-            if watching is not None:
-                watching.cancel()
-            if hearing is not None:
-                hearing.cancel()
-            if watching_staff is not None:
-                watching_staff.cancel()
+            told = [task for task in (watching, hearing, watching_staff) if task is not None]
+            for task in told:
+                task.cancel()
+            # Over, and not only told, before anything else is stopped. (A read of the database one of them
+            # has on a thread right now is not theirs to wait for any more: it ends by itself.)
+            await asyncio.gather(*told, return_exceptions=True)
             try:
                 if pbx is not None:
-                    await pbx.stop()
+                    await _ended("the PBX watcher", pbx.stop)
                 # a key typed from here on starts nothing: the hub serves no more
                 app.state.listens_texts = app.state.asks_online = app.state.asks_shipday = False
                 loops = (
@@ -1348,12 +1359,17 @@ def create_app(
                     ("the look at the call recordings", app.state.recordings),
                     ("the printers' second chance", app.state.printing),
                 )
-                await asyncio.gather(*(run_in_threadpool(_end, what, loop) for what, loop in loops))
-                await app.state.relay.close()
-                await app.state.wayin.close()
-                hang_up = getattr(app.state.messenger, "close", None)
-                if callable(hang_up):
-                    hang_up()  # the texts still in the line are dropped with the hub
+                await asyncio.gather(
+                    # the screens are let go, and the look at the log that is under way is over
+                    _ended("the screens' feed", app.state.feed.stop),
+                    *(run_in_threadpool(_end, what, loop) for what, loop in loops),
+                )
+                await _ended("the push relay", app.state.relay.close)
+                await _ended("the way in", app.state.wayin.close)
+                if callable(getattr(app.state.messenger, "close", None)):
+                    # the texts still in the line are dropped with the hub; the one on its way is waited
+                    # for a moment, on a thread: the server's loop does not stand still for it
+                    await run_in_threadpool(_end, "the texts' line", app.state.messenger, "close")
                 for made, what, service in (
                     (online is None, "GloriaFood's connections", app.state.online),
                     (shipday is None, "Shipday's connection", app.state.shipday),

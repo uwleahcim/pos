@@ -220,6 +220,19 @@ class ChangeFeed:
                     pass
         self.poke()  # the watcher sees there is nobody left
 
+    async def stop(self, timeout: float = 2.0) -> None:
+        """The hub is stopping: ends every stream (`close`) and waits for the look at the log that is under
+        way, `timeout` seconds at most (a database that does not answer keeps no hub from stopping). Called
+        on the server's loop, before the hub lets go of the database: no look runs into one that is gone."""
+        self.close()
+        watcher = self._watcher
+        if watcher is not None and not watcher.done() and watcher.get_loop() is asyncio.get_running_loop():
+            await asyncio.wait({watcher}, timeout=timeout)
+
+    def open(self) -> None:
+        """A hub that stopped serves again (a test's, mostly): its streams run again."""
+        self.closing = False
+
     def _take(self, screen: _Screen) -> dict[str, Any]:
         with self._lock:
             orders, topics, cursor = list(screen.orders), list(screen.topics), screen.cursor
@@ -246,7 +259,7 @@ class ChangeFeed:
 
     async def _watching(self, seen: int, poked: asyncio.Event) -> None:
         try:
-            while self.screens:
+            while self.screens and not self.closing:  # a hub that is stopping has nobody left to tell
                 poked.clear()  # before the look: a poke that lands during it makes the next look immediate
                 try:
                     seen = await asyncio.to_thread(self._look, seen)
