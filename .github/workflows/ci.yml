@@ -183,7 +183,7 @@ jobs:
         # infra/hub/ci/hub-check.sh says what it asks. The runner is thrown away after the job, so the hub is
         # laid out in /opt/pos as on a mini PC, with systemd, iptables and this machine's sshd as the PBX.
         run: |
-          sudo apt-get install -y --no-install-recommends openssh-server > /dev/null
+          [[ -x /usr/sbin/sshd ]] || { sudo apt-get update > /dev/null && sudo apt-get install -y --no-install-recommends openssh-server > /dev/null; }
           sudo systemctl start ssh
           sudo infra/hub/ci/hub-check.sh
 
