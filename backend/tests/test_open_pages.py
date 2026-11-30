@@ -1,9 +1,10 @@
 """What a manager reads is not read without a manager's session (docs/security.md, "Who may read what").
 
-The voids and discounts with who made them, the pictures taken at the screens, and the texts the hub sent to
-customers were answered to whoever asked. Each now takes the session the back office gives
-(`POST /admin/session`): the report of adjustments from whoever holds `reports`, the pictures from whoever
-holds `history` (they are a check's history), the texts from a manager."""
+The voids and discounts with who made them, the pictures taken at the screens, the texts the hub sent to
+customers and the whole log of operations as it was written were answered to whoever asked. Each now takes
+the session the back office gives (`POST /admin/session`): the report of adjustments from whoever holds
+`reports`, the pictures from whoever holds `history` (they are a check's history), the texts and the log
+from a manager."""
 
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ PAGES = {
     "/events/photos": "history",
     "/events/photos/p1": "history",
     "/messages": "settings",
+    "/ops": "settings",
 }
 """What was open, and the power that reads it now (`settings`: a manager or an owner, and nobody else)."""
 
@@ -76,6 +78,10 @@ def test_what_the_pages_say_is_what_they_said():
     assert c.get("/messages", headers=manager).json()["messages"] == [TEXT.as_json()]
     assert c.get("/reports/adjustments", headers=manager).json()["voids"] == []
     assert c.get("/events/photos/nope", headers=manager).status_code == 404
+    opened = {"op_id": "a", "order_id": "o1", "hlc": "1700000000000-0000-t1", "device": "t1", "kind": "create"}
+    assert c.post("/orders/o1/ops", json=[{**opened, "data": {"table": 4, "customer": "Linda"}}]).status_code == 202
+    log = c.get("/ops", headers=manager).json()
+    assert [op["op_id"] for op in log["ops"]] == ["a"] and log["cursor"] == 1
 
 
 def test_who_the_location_hands_a_power_to_reads_what_it_covers_and_no_more():
@@ -90,6 +96,8 @@ def test_who_the_location_hands_a_power_to_reads_what_it_covers_and_no_more():
     # the texts to customers stay with the managers, whatever the table says
     assert c.get("/messages", headers=holly).status_code == 403
     assert c.get("/messages", headers=amy).status_code == 403
+    # and so does the log of every operation, which no screen reads: a check's history is read by the check
+    assert c.get("/ops", headers=amy).status_code == 403
 
 
 def test_a_picture_is_still_handed_in_by_a_screen_nobody_signed_in_on():

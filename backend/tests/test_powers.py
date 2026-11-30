@@ -302,7 +302,7 @@ def test_a_power_handed_out_approves_a_comp_and_a_tax_exempt_check():
     comp = {"discount_id": "d1", "scope": "check", "reason": "comp", "kind": "comp", "by": "Amy"}
     token = approval(c, "Amy", "adjust").json()["approval"]
     assert send(c, payload("e", "discount", 4, **comp, approval=token))["refused"] == []
-    stored = next(op for op in c.get("/ops").json()["ops"] if op["op_id"] == "e")["data"]
+    stored = next(op for op in c.get("/ops", headers=office(c)).json()["ops"] if op["op_id"] == "e")["data"]
     assert "approval" not in stored and stored["approved_by"] == {"staff_id": "s1", "name": "Amy"}
 
     supper(c, "o2")

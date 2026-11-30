@@ -10,7 +10,7 @@ from pos.menu.service import MenuService, load_definitions
 from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore
 
-from .conftest import T0
+from .conftest import T0, office
 
 
 def payload(op_id: str, kind: str, at: int, **data):
@@ -44,7 +44,7 @@ def test_append_read_and_pull():
     assert order["fields"] == {"table": 4}
     assert order["lines"]["L1"]["qty"] == 2
 
-    pulled = client.get("/ops", params={"since": 1}).json()
+    pulled = client.get("/ops", params={"since": 1}, headers=office(client)).json()
     assert [op["op_id"] for op in pulled["ops"]] == ["b"] and pulled["cursor"] == 2
     assert client.get("/orders/nope").status_code == 404
 

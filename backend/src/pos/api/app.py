@@ -2966,7 +2966,16 @@ def create_app(
             raise HTTPException(404, {"error": "unknown_id", "id": str(err)}) from err
 
     @app.get("/ops")
-    def pull_ops(since: int = Query(0, ge=0), limit: int = Query(500, ge=1, le=5000)) -> dict[str, Any]:
+    def pull_ops(
+        since: int = Query(0, ge=0),
+        limit: int = Query(500, ge=1, le=5000),
+        authorization: str | None = Header(None),
+    ) -> dict[str, Any]:
+        """The log as it was written, operation by operation, from a cursor on: every order, with the names,
+        numbers and addresses on them. A manager's or an owner's session only (`POST /admin/session`): no
+        screen reads this (the hubs copy the log through the database, a screen reads orders), it is there
+        for a person checking a failover drill or looking into a fault."""
+        manager_from(app.state.tokens, authorization)
         store: OpStore | PgOpStore = app.state.store
         ops = store.since(since, limit)
         return {"ops": [op_out(op) for op in ops], "cursor": since + len(ops)}

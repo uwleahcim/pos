@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from pos.api.app import create_app
 from pos.sync.oplog import ClockDriftError, OpStore
 
-from .conftest import T0, make_op
+from .conftest import T0, make_op, office
 
 DSN = os.environ.get("POS_TEST_DATABASE_URL")
 STANDBY = os.environ.get("POS_TEST_STANDBY_URL")  # a streaming standby of DSN, for the replica tests
@@ -86,7 +86,7 @@ def test_api_on_postgres(pg):
     assert (posted["accepted"], posted["cursor"]) == (["a"], 1)
     assert client.get("/orders/o1").json()["fields"] == {"table": 9}
     assert client.get("/orders").json()["orders"][0]["order_id"] == "o1"
-    assert client.get("/ops", params={"since": 0}).json()["cursor"] == 1
+    assert client.get("/ops", params={"since": 0}, headers=office(client)).json()["cursor"] == 1
     health = client.get("/health").json()
     assert health["cursor"] == 1 and health["role"] == "primary"
 

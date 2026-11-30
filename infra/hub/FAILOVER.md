@@ -52,7 +52,9 @@ API (role=primary)  API (role=replica)
 
 1. A terminal loops orders against the address list hub 1, hub 2, cloud. Note the cursor on both hubs.
 2. Pull hub 1's power. Expected: within 10 s hub 2's `/health` says `primary`; the terminal's status bar
-   shows hub 2; no acknowledged operation missing (compare the terminal's sent ids with `GET /ops`).
+   shows hub 2; no acknowledged operation missing (compare the terminal's sent ids with `GET /ops`, which
+   takes a manager's session: the `token` that `POST /admin/session` answers a manager's PIN with, sent as
+   `Authorization: Bearer <token>`).
 3. Power hub 1 back up. Expected: it rejoins as a replica (Patroni uses `pg_rewind` if it diverged) and
    `/health` says `replica`.
 4. Cut the network between the hubs only (unplug hub 2's cable while the Pi stays up). Expected: hub 2 steps

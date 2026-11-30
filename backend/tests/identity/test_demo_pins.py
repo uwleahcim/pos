@@ -207,9 +207,7 @@ def test_a_hub_that_cannot_read_its_staff_at_the_start_takes_no_pin_from_the_gui
     assert [p["name"] for p in c.get("/staff").json()["staff"]] == ["Amy", "Ben", "Mike", "Holly"]
 
 
-def test_a_hub_told_it_is_a_demo_starts_with_the_guides_pins_whether_it_can_read_its_staff_or_not(
-    no_demo, monkeypatch
-):
+def test_a_hub_told_it_is_a_demo_starts_with_the_guides_pins_whether_it_can_read_its_staff_or_not(no_demo, monkeypatch):
     monkeypatch.setenv("POS_DEMO", "1")
     c, _ = hub_that_cannot_read_its_staff(monkeypatch)
     assert sign_in(c, "9999").json()["name"] == "Mike"
