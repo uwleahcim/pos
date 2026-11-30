@@ -142,18 +142,20 @@ steps.
 
 1. **The tunnel.** The card **Cloudflare Tunnel (the way in)** on the same page has to say "Connected to
    Cloudflare". If it has no token yet, follow `online-orders.md`, "Turning push on", step 2: a Cloudflare
-   account (free), a domain name whose DNS is at Cloudflare, a tunnel of the kind "Cloudflared", and its
-   token pasted on that card. GloriaFood's push key is not needed for Twilio.
-2. **The public hostname, at Cloudflare.** Give the tunnel a public hostname: a subdomain (`orders`), your
-   domain, the service type **HTTP** and the address **`door:8090`**. Leave the **Path** box empty. If it
-   says `online/push` from GloriaFood's pushes, empty it: the door lets in GloriaFood's pushes and Twilio's
-   calls and answers "not found" to everything else. (Whoever would rather keep that path adds a second
-   public hostname with the same name, the path `twilio` and the same service.)
+   account (free), a domain name whose DNS is at Cloudflare (one bought at Cloudflare is that from the
+   start), a tunnel made under **Networking › Tunnels**, and its token pasted on that card. GloriaFood's
+   push key is not needed for Twilio.
+2. **The hub's name, at Cloudflare.** In the tunnel, under **Routes**: **Add route**, then **Published
+   application**. A subdomain (`orders`), your domain, no path, and the **Service URL**
+   **`http://door:8090`**. If a route of yours has the path `online/push` from GloriaFood's pushes, empty
+   it: the door lets in GloriaFood's pushes and Twilio's calls and answers "not found" to everything else.
+   (Whoever would rather keep that path adds a second route with the same name, the path `twilio` and the
+   same Service URL.)
 3. **Turn on**, then **Try it**. It asks for the hub's name on the internet (`orders.example.com`, your
    own: the same name GloriaFood's pushes use, and remembered in the same place). The hub then calls its
    own address for Twilio, at its door and from outside, and should say "The whole way in works". Nothing
    is sent to Twilio and nothing goes on the POS. If something is in the way it says what: "lets only
-   GloriaFood's path through" is the Path box of step 2. From outside the try does not use the address
+   GloriaFood's path through" is the path of step 2. From outside the try does not use the address
    Twilio will use: it goes to the same name with a word made for that one try, so whatever answers at a
    mistyped name learns nothing. A name that leads to an address inside a building is not called at all.
 4. **Copy the address**, and paste it at Twilio. In Twilio's console (console.twilio.com): Phone Numbers ›

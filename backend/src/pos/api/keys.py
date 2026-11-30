@@ -302,7 +302,7 @@ def twilio_at_door(came: dict[str, Any], arrived: bool) -> dict[str, Any]:
 def twilio_outside(came: dict[str, Any], arrived: bool) -> dict[str, Any]:
     """What the same knock from outside came to: `ok` when it reached this very hub, or why not, in the
     words of `knocked_outside`. `elsewhere`: something answers, and it is not this hub. `not_routed`: the
-    name is known and leads nowhere for this path (404): at Cloudflare the public hostname lets only
+    name is known and leads nowhere for this path (404): at Cloudflare the tunnel's route lets only
     GloriaFood's path through. `inside`: the name leads to an address inside a building, and was not called."""
     code = came["code"]
     if code == 200 and arrived:

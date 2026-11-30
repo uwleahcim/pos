@@ -167,8 +167,9 @@ hub's terminal does the same, and its command is under each step.
    key from that moment.
 
    In the terminal: `sudo hubctl online push key`, and Enter alone. The hub makes a key and shows it once.
-2. **The tunnel, at Cloudflare.** In Cloudflare's dashboard, under Zero Trust, Networks, Tunnels, create a
-   tunnel of the kind "Cloudflared" and give it a name (`pos-hub1`). Cloudflare shows a command to install
+2. **The tunnel, at Cloudflare.** In Cloudflare's dashboard, under **Networking › Tunnels**, select
+   **Create a tunnel** and give it a name (`pos-hub1`). (Where it asks for a kind, it is "Cloudflared"; where
+   it asks for an operating system, any will do.) Cloudflare shows a command to install
    it, with one very long word in it that starts with `eyJ`. That word is the tunnel's token. Nothing is
    installed by hand: the hub has the program already. On the card **Cloudflare Tunnel (the way in)**:
    **Paste the token**, paste the whole command or only that word, and Save. The card says "On its way to
@@ -177,8 +178,9 @@ hub's terminal does the same, and its command is under each step.
 
    In the terminal: `sudo hubctl online tunnel token`. It asks for the token, does not show it, and says
    when the tunnel has reached Cloudflare.
-3. **The address.** Back at Cloudflare, give the tunnel a public hostname: a subdomain (`orders`), your
-   domain, the path `online/push`, the service type **HTTP** and the address **`door:8090`**. Exactly
+3. **The address.** Back at Cloudflare, in the tunnel, under **Routes**: **Add route**, then **Published
+   application**. A subdomain (`orders`), your domain, the path `online/push` and the **Service URL**
+   **`http://door:8090`**. Exactly
    that address: it is the door, and the only thing of the hub the tunnel should ever be told about.
    (Where Twilio's calls for the texts are to come the same way, leave the path empty instead:
    `text-inbox.md`, "Setting it up". The door answers "not found" to everything that is neither.) Then
@@ -195,7 +197,9 @@ hub's terminal does the same, and its command is under each step.
 5. **Look.** Place a small test order and accept it. It is on the POS before you have put the phone down,
    and the screen Online orders (and `sudo hubctl online status`) counts it as "sent by GloriaFood".
 
-The labels in Cloudflare's and GloriaFood's pages may read a little differently from these.
+Cloudflare's names are as its help pages had them in November 2026 (it renamed "Zero Trust › Networks ›
+Tunnels" and "public hostname" before that). The labels in Cloudflare's and GloriaFood's pages may read a
+little differently from these.
 
 A hub that was set up in the terminal before this goes on as it did: its key and its token show on the page
 as "Set in the hub's terminal", and nothing has to be typed again.
@@ -213,10 +217,10 @@ puts nothing on the POS, and it is not counted as a push turned away.
 | "The whole way in works" | A call to that address reached this very hub. The address is the one for GloriaFood's admin |
 | "The push door is open and leads to this hub. Give the address ..." | No address was given, so only the door was tried |
 | "The push door is not running on this hub" / "is shut" | The hub is older than this, or could not hand the door its key: `sudo hubctl update` |
-| "nothing answers at orders.example.com" | The name does not exist yet. At Cloudflare, the tunnel needs a public hostname of that name (it makes the DNS record itself) |
-| "answers, but not from this hub" | The name leads somewhere else: to another hub, or to a website of yours. The public hostname's service must be `http://door:8090` on this hub's tunnel |
-| "is known, but leads nowhere for /online/push" | The public hostname's path is not `online/push`, or its service is not the door |
-| "Cloudflare answers ... but cannot get to the push door" | The tunnel is not connected (look at its card), or its service is not `http://door:8090` |
+| "nothing answers at orders.example.com" | The name does not exist yet. At Cloudflare, the tunnel needs a route of that name (Routes, Add route, Published application; it makes the DNS record itself) |
+| "answers, but not from this hub" | The name leads somewhere else: to another hub, or to a website of yours. The route of that name must be on this hub's tunnel, with the Service URL `http://door:8090` |
+| "is known, but leads nowhere for /online/push" | The route's path is not `online/push` (or empty), or its Service URL is not the door |
+| "Cloudflare answers ... but cannot get to the push door" | The tunnel is not connected (look at its card), or its Service URL is not `http://door:8090` |
 | "turned the call away (403)" | A security rule at Cloudflare stops the call before the tunnel. It would stop GloriaFood's server too |
 | "sends callers on to another address" | Something redirects (a rule that forces another name, say). GloriaFood does not follow a redirect |
 
