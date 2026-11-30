@@ -568,6 +568,7 @@ class Recordings:
         self._wake = threading.Condition()
         self._due: list[float] = []  # when to look, besides every ten minutes
         self._thread: threading.Thread | None = None
+        self._stopping = threading.Event()  # set to end the loop `start` began; each start has its own
         self._tried: float | None = None  # when the last look began
         self._looked: float | None = None  # when the last look that worked began
         self._problem: PbxError | None = None  # what the last look failed with
@@ -666,11 +667,14 @@ class Recordings:
         """A daemon that looks now, then every `interval` seconds and after each call. Nothing without a PBX."""
         if self._pbx is None or self._thread is not None:
             return
+        stopping = self._stopping = threading.Event()
 
         def loop() -> None:
             next_round = self._clock()
             while True:
                 with self._wake:
+                    if stopping.is_set():
+                        return
                     now = self._clock()
                     at = min([next_round, *self._due])
                     if at > now:
@@ -685,10 +689,23 @@ class Recordings:
                 except ReadOnlyError:
                     pass  # a standby: the hub that serves writes them down
                 except Exception:  # noqa: BLE001 - a look that goes wrong must never be the last one
+                    if stopping.is_set():
+                        return  # the hub is stopping: what the last look met on its way out is no news
                     log.error("call recordings: a look went wrong\n%s", traceback.format_exc(limit=3, chain=False))
 
         self._thread = threading.Thread(target=loop, name="call-recordings", daemon=True)
         self._thread.start()
+
+    def stop(self, timeout: float = 2.0) -> None:
+        """Ends the looking `start` began, in the middle of its wait, and waits `timeout` seconds at the
+        most for the look it is in. Nothing where none runs; `start` begins it again."""
+        with self._wake:
+            thread, self._thread = self._thread, None
+            self._stopping.set()
+            self._due = []
+            self._wake.notify_all()
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout)
 
     # --- an order's calls ------------------------------------------------------------------------
 

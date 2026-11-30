@@ -208,6 +208,7 @@ class OnlineOrders:
         self._born_ms = now()
         self._knocks: dict[str, list[int | bool]] = {}  # the hub's own tries: until when, and whether it came
         self._thread: threading.Thread | None = None
+        self._stopping = threading.Event()  # set to end the loop `start` began; each start has its own
 
     def use(self, source: Source | Sequence[Source] | None, accounts: Sequence[Account] | None = None) -> None:
         """These keys for asking from now on, one for each account, or none: a key was typed, replaced or
@@ -923,17 +924,36 @@ class OnlineOrders:
         would not go on, and drops the old ones."""
         if not (self.configured or self.pushable) or self._thread is not None:
             return
+        stopping = self._stopping = threading.Event()
 
         def loop() -> None:
-            while True:
+            while not stopping.is_set():
                 try:
                     self.round()
                 except Exception:  # noqa: BLE001 - a round that goes wrong must never be the last one
+                    if stopping.is_set():
+                        return  # the hub is stopping: what the last round met on its way out is no news
                     log.error("online orders: a round went wrong\n%s", traceback.format_exc(limit=3, chain=False))
-                time.sleep(interval)
+                stopping.wait(interval)
 
         self._thread = threading.Thread(target=loop, name="online-orders", daemon=True)
         self._thread.start()
+
+    def stop(self, timeout: float = 2.0) -> None:
+        """Ends the rounds `start` began, in the middle of the minute, and waits `timeout` seconds at the
+        most for the round it is in: an order GloriaFood handed over in that round is put on the POS before
+        the hub lets go of its database. Nothing where none runs; `start` begins them again."""
+        thread, self._thread = self._thread, None
+        self._stopping.set()
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout)
+
+    def close(self) -> None:
+        """The hub is stopping: the rounds end, and the connections GloriaFood was asked through are
+        closed (the ones the sources opened for themselves)."""
+        self.stop()
+        for source in list(self.sources):
+            let_go(source)
 
 
 def _kind(order: Mapping[str, Any]) -> str:

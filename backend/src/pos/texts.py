@@ -1215,6 +1215,7 @@ class Listener:
         self._last_round: float | None = None  # by `ticks`; None before the first
         self._tidied_ms = 0
         self._thread: threading.Thread | None = None
+        self._stopping = threading.Event()  # set to end the loop `start` began; each start has its own
         self.ok: bool | None = None
         """Whether the last asking was answered; None before the first."""
         self.at_ms: int | None = None
@@ -1307,21 +1308,34 @@ class Listener:
         return True
 
     def start(self, tick: float = 1.0) -> None:
-        """A daemon that asks whenever it is due, for as long as the hub runs."""
-        if self._thread is not None:
-            return
+        """A daemon that asks whenever it is due, until the hub stops (`stop`). Nothing where it runs."""
+        with self._lock:
+            if self._thread is not None:
+                return
+            stopping = self._stopping = threading.Event()
 
-        def loop() -> None:
-            while True:
-                try:
-                    self.turn()
-                except Exception:  # noqa: BLE001 - an asking that goes wrong must never be the last one
-                    self.ok = False
-                    log.error("texts: asking Twilio went wrong\n%s", traceback.format_exc(limit=3, chain=False))
-                time.sleep(tick)
+            def loop() -> None:
+                while not stopping.is_set():
+                    try:
+                        self.turn()
+                    except Exception:  # noqa: BLE001 - an asking that goes wrong must never be the last one
+                        if stopping.is_set():
+                            return  # the hub is stopping: what the last asking met on its way out is no news
+                        self.ok = False
+                        log.error("texts: asking Twilio went wrong\n%s", traceback.format_exc(limit=3, chain=False))
+                    stopping.wait(tick)
 
-        self._thread = threading.Thread(target=loop, name="texts-in", daemon=True)
-        self._thread.start()
+            self._thread = threading.Thread(target=loop, name="texts-in", daemon=True)
+            self._thread.start()
+
+    def stop(self, timeout: float = 2.0) -> None:
+        """Ends the asking `start` began, in the middle of its wait, and waits `timeout` seconds at the most
+        for the asking it is in. Nothing where none runs; `start` begins it again."""
+        with self._lock:
+            thread, self._thread = self._thread, None
+            self._stopping.set()
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout)
 
 
 __all__ = [

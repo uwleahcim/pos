@@ -235,6 +235,7 @@ class ShipdayBoard:
         self._lock = threading.Lock()  # the picture, which a round swaps and a screen's call reads
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
+        self._stopping = threading.Event()  # set to end the loop `start` began; each start has its own
         self._watched_ms = 0
         self._seen_ms = 0
         self._forget()
@@ -936,18 +937,40 @@ class ShipdayBoard:
         nothing where it already runs: a key typed later starts it (`pos.api.keys.use_keys`)."""
         if self.source is None or self._thread is not None:
             return
+        stopping = self._stopping = threading.Event()
 
         def loop() -> None:
-            while True:
+            while not stopping.is_set():
                 self._wake.clear()
                 try:
                     self.round()
                 except Exception:  # noqa: BLE001 - a round that goes wrong must never be the last one
+                    if stopping.is_set():
+                        return  # the hub is stopping: what the last round met on its way out is no news
                     log.error("shipday: a round went wrong\n%s", traceback.format_exc(limit=3, chain=False))
+                if stopping.is_set():
+                    return  # told to stop during the round: the wake that came with it was cleared above
                 self._wake.wait(self.pause())
 
         self._thread = threading.Thread(target=loop, name="shipday", daemon=True)
         self._thread.start()
+
+    def stop(self, timeout: float = 2.0) -> None:
+        """Ends the rounds `start` began, in the middle of the pause, and waits `timeout` seconds at the
+        most for the round it is in. Nothing where none runs; `start` begins them again."""
+        thread, self._thread = self._thread, None
+        self._stopping.set()
+        self._wake.set()
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout)
+
+    def close(self) -> None:
+        """The hub is stopping: the rounds end, and the connection Shipday was asked through is closed,
+        with the one of the key before it (where they opened one for themselves)."""
+        self.stop()
+        over, self._retired = self._retired, None
+        let_go(over)
+        let_go(self.source)
 
 
 __all__ = [

@@ -1813,12 +1813,13 @@ class PrintService:
         """A daemon that every `interval` seconds makes the tickets of the orders sent ahead whose time has
         come (`release_due`), and on a hub wakes the line of every printer that has papers waiting: one
         that failed them is tried again. Neither waits for a printer, so one that is off holds up nothing
-        here."""
-
-        self._stopping.clear()
+        here. Nothing where it already runs: a hub that serves again after it stopped starts it again."""
+        if self._retrying is not None and self._retrying.is_alive():
+            return
+        stopping = self._stopping = threading.Event()  # this loop's own: one that was told to stop stays told
 
         def loop() -> None:
-            while not self._stopping.wait(interval):
+            while not stopping.wait(interval):
                 self.retry_step()
 
         self._retrying = threading.Thread(target=loop, name="print-retry", daemon=True)

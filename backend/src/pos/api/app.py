@@ -1185,6 +1185,15 @@ def job_out(job: PrintJob, *, with_data: bool = False, due_in: float = 0.0) -> d
     return out
 
 
+def _end(what: str, part: object, how: str = "stop") -> None:
+    """Stops one part of a hub that is stopping (`how`: "stop" for a loop, "close" for what it holds open).
+    Never raises: the parts after it are stopped too, and the hub's hold on the database is given up."""
+    try:
+        getattr(part, how)()
+    except Exception as err:  # noqa: BLE001 - nothing must keep a hub from stopping the rest
+        log.warning("stopping the hub: %s did not end as it should (%s)", what, type(err).__name__)
+
+
 def closing_its_stores[**P](build: Callable[P, FastAPI]) -> Callable[P, FastAPI]:
     """What a hub opens of the database on its way up, it lets go of as it stops. Every store the hub makes
     for itself takes its hold on the one pool of connections while the hub is built (`pos.db`); they are
@@ -1265,10 +1274,19 @@ def create_app(
         on a thread meanwhile, when the hub has them (POS_FACE_MODELS); GloriaFood is asked for online orders
         every minute, when the hub has its key (with only the key for its pushes the round still runs, for
         the orders to try again); the push relay's connection to Apple closes with the API; the screens'
-        streams end when the server is told to stop, so it can."""
+        streams end when the server is told to stop, so it can.
+
+        What runs beside the API ends with it (`_end`): the five loops (the asking for texts, the online
+        orders' round, Shipday's round, the look at the call recordings, the printers' second chance) are
+        told to stop together and each is waited for a moment, so that none runs into a database the hub
+        has let go of; then the connections the hub opened to the services it asks are closed, and last
+        its hold on the database. What the hub was handed (a test's, another program's) is stopped with it
+        and left open for whoever handed it in."""
         pbx: AmiWatcher | None = app.state.watcher
         if pbx is not None:
             pbx.start()
+        if printing is None:
+            app.state.printing.start_retrying()  # runs since the hub was built: only a hub that serves again
         if recordings is None:
             app.state.recordings.start()  # looks at the PBX's call recordings, where the hub is linked to them
         if faces is None:
@@ -1318,15 +1336,35 @@ def create_app(
                 hearing.cancel()
             if watching_staff is not None:
                 watching_staff.cancel()
-            if pbx is not None:
-                await pbx.stop()
-            await app.state.relay.close()
-            await app.state.wayin.close()
-            hang_up = getattr(app.state.messenger, "close", None)
-            if callable(hang_up):
-                hang_up()  # the texts still in the line are dropped with the hub
-            # last, what the hub holds of the database: nothing of it stays open behind a hub that stopped
-            await run_in_threadpool(app.state.close_stores)
+            try:
+                if pbx is not None:
+                    await pbx.stop()
+                # a key typed from here on starts nothing: the hub serves no more
+                app.state.listens_texts = app.state.asks_online = app.state.asks_shipday = False
+                loops = (
+                    ("the asking for texts", app.state.text_listener),
+                    ("the online orders' round", app.state.online),
+                    ("Shipday's round", app.state.shipday),
+                    ("the look at the call recordings", app.state.recordings),
+                    ("the printers' second chance", app.state.printing),
+                )
+                await asyncio.gather(*(run_in_threadpool(_end, what, loop) for what, loop in loops))
+                await app.state.relay.close()
+                await app.state.wayin.close()
+                hang_up = getattr(app.state.messenger, "close", None)
+                if callable(hang_up):
+                    hang_up()  # the texts still in the line are dropped with the hub
+                for made, what, service in (
+                    (online is None, "GloriaFood's connections", app.state.online),
+                    (shipday is None, "Shipday's connection", app.state.shipday),
+                    (lookups is None, "the map services' connections", app.state.lookups),
+                    (suggester is None, "the address services' connections", app.state.suggester),
+                ):
+                    if made:
+                        _end(what, service, "close")
+            finally:
+                # last, what the hub holds of the database: nothing of it stays open behind a hub that stopped
+                await run_in_threadpool(app.state.close_stores)
 
     app = FastAPI(title="POS backend", version="0.1.0 (phase 1)", lifespan=lifespan)
     app.state.menu = menu if menu is not None else default_menu()
