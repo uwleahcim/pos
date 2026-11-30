@@ -441,6 +441,12 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   ),
   const SettingEntry(
     'points',
+    'Slow days',
+    spot: Spot.key('points-slow'),
+    also: 'double triple points slow quiet day days hours happy hour monday tuesday weekday afternoon more times promotion',
+  ),
+  const SettingEntry(
+    'points',
     'Free dishes on the bill',
     spot: Spot.key('points-rewards-on-bill'),
     also: 'print receipt reward free dish for points how many more guest can have redeem',

@@ -38,6 +38,10 @@ And since 29 November 2026 a guest can earn **a bonus for a first visit** (the o
 first visit"): 50 points, say, the first time their number is on a paid check. **Nobody gets one until you
 set a number**, and a number that was here before gets none. See "Points for a first visit" below.
 
+And since 29 November 2026 a check can earn **more points on the days and hours you pick** (from the Toast
+comparison, "Double points on slow days"): double on Mondays, say, so guests have a reason to come when
+it is quiet. **Every day earns alike until you add a slow time.** See "Double points on slow days" below.
+
 ## Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points**.
@@ -54,6 +58,8 @@ Orders screen › **Location** (manager PIN) › **Points**.
     licence and your town to say; nothing here is legal advice.
 - **Points for a first visit.** From 0 to 10,000, **0 to start: no bonus.** What a number that is new
   earns with its first paid check, beside what the check earns. See "Points for a first visit" below.
+- **Slow days.** **None to start: every day earns alike.** The days and hours a check earns double, or
+  1.5 or 3 times, the points a dollar. See "Double points on slow days" below.
 - **Points last (days).** From 30 to 365, 365 to start. A check's points count from the day of the check
   for that many days. A year is the most, because the guest list reads a year of checks.
 
@@ -73,6 +79,8 @@ in one line.
 - A discount on the whole check comes off the food and the drinks in proportion, so a check of $20.00 of
   food and $20.00 of drinks with $10.00 off earns on $15.00 of food where drinks do not earn.
 - A check comped whole, or a check of drinks alone where drinks do not earn, earns nothing.
+- On a slow day or in a slow hour you set, what is no alcoholic drink earns so many times that ("Double
+  points on slow days" below).
 
 ## Who earns
 
@@ -220,6 +228,88 @@ is kept longer than before. The hub used to forget who sat on which check after 
 the first time each number sat down for good** (the rest still goes after 400 days), because that one
 line is what says a seated guest was here before. It is the number, the name, the table's check and the
 day, and it is read by the hub alone.
+
+## Double points on slow days
+
+A check opened on the days and in the hours you pick earns more points a dollar: double on Mondays, or
+1.5 times on weekday afternoons. It gives the guests in your list a reason to come when tables are empty.
+**Every day earns alike until you add a slow time.**
+
+### Turning it on
+
+Orders screen › **Location** (manager PIN) › **Points** › **Slow days** › **Add a slow time**. Then:
+
+- **The days**: tap each day of the week it holds on. A slow time with no day cannot be saved, and says
+  so.
+- **How much**: **1.5 times**, **Double** (picked to start) or **Triple**.
+- **All day** (picked to start) or **Some hours**: tap **From** and **Until** and pick each on the clock.
+  The hours start and end on the same day; pick 12:00 AM as the end for "until midnight".
+
+The line at the top of each slow time says it in words with what a $20.00 check would earn: "Mondays and
+Tuesdays, 2 PM to 5 PM: a $20.00 check earns 40 points". The **x** takes a slow time off. **Four slow
+times at the most.** Save.
+
+- The Points row under Location then says it: "double points on Mondays", or "more points at 2 slow
+  times" where there are several.
+- **It counts from today**, like everything about earning (see "Changing the rate"). A check of an
+  earlier day keeps what it earned: a Monday of last month is not doubled because you set Mondays now,
+  and taking a slow time off takes nothing back.
+- **It goes with a rate.** While the points a dollar are 0 nobody earns, and nothing is multiplied. The
+  slow times are kept, and count again from the day you set a rate.
+
+### Which checks earn more
+
+**A check that was opened on one of the days, in the hours.**
+
+- **The day is the day of service**, the one your reports count the check on. A table opened at half
+  past midnight on what is still Monday's night is Monday's.
+- **The hour is the one on the clock when the check was opened**: when the table was seated or the tab
+  started, or when the to-go order or the delivery was taken. A table seated at 4:50 in a slow time that
+  ends at 5:00 earns more whenever it pays; one seated at 5:00 does not. The hours end where they say:
+  "2 PM to 5 PM" holds from 2:00 through 4:59.
+- **An order for a later day goes by the day and the hour it is for.** An order rung on Sunday for
+  Monday at three is Monday's sale and earns by Monday at three.
+- **Where two slow times hold at once, the higher one counts.** They are never added up: double on
+  Mondays and triple on Monday afternoons is triple in the afternoon and double the rest of the day.
+
+### What is multiplied
+
+**What the check earns on everything that is no alcoholic drink**: so many times the points a dollar,
+rounded down to whole points once, at the end. $17.45 at 1 point a dollar earns 17 on a plain day, 34
+on a double day, 26 at 1.5 times and 52 on a triple day.
+
+- **An alcoholic drink never earns more for the hour it was poured in.** Where you said drinks earn,
+  they earn the plain rate on a slow day too: dinner of $17.45 with a $6.50 beer on a double day earns
+  41 points, twice the dinner and once the beer. A check of drinks alone earns what it earns any day.
+  Where drinks earn nothing they still earn nothing. More of a reward at set hours can look like a
+  happy hour, and what may be offered with alcoholic drinks is for your licence and your town to say;
+  nothing here is legal advice.
+- **A catering order earns the plain rate**, whatever day it is for. It is booked ahead, and fills no
+  slow evening.
+- **The bonus for a first visit is not multiplied**: 50 points are 50 on any day.
+- **Points given or taken by hand** are what the manager typed.
+- What earns nothing still earns nothing: a kind of order you switched off, a check comped whole.
+- **Spending is not changed.** Points are worth the same on every day, and a dish costs the same points.
+
+### Where it shows
+
+- **On the bill**, where **Points on the bill** is on, on a line of its own under what the check earns:
+
+  ```
+  ------------------------------------------------
+          Novak earns 34 points on this check
+                  Double points today
+  ------------------------------------------------
+  ```
+
+  "Triple points today", "1.5 times the points today". The copy of a closed check, and the bill of an
+  order for a later day, say "that day". The bill of a check with no guest, where **Ask for a number on
+  the bill** is on, says the same line under what the check would earn. A check that earns the plain
+  rate says nothing of it, and so does the sample bill, which is of no day.
+- **In the guest list**, beside what the visit earned: "34 points · double points".
+
+**No sale moves by it.** A slow time takes nothing off any check and changes no report. What it costs
+you shows later, as the discounts of the guests who spend the points.
 
 ## Spending points
 
@@ -740,7 +830,8 @@ enough: the PIN is asked for again each time, and the change is kept under the n
   nothing ("no points until the check is
   closed", "its points ran out", "this kind of order earns no points", "catering earns no points",
   "nothing on it earns points", "no points were given that day"). The visit that carried a bonus says
-  "50 points for a first visit" beside that.
+  "50 points for a first visit" beside that, and a visit that earned at a slow time's rate says "double
+  points".
 - **At the table**: on the check of a table, beside the name of each seated party that left a number:
   "99 pts". A party that left no number has none to show. A guest whose number is typed on the check or
   the tab has theirs beside their name, and the box the number is typed in says them too.
@@ -782,6 +873,10 @@ kitchen ticket and are sent nowhere.
 - Points for a first visit likewise: an app on a hub from before it has no such box. The hub counts the
   points, so a device that is not rebuilt shows the right count once a bonus is set; it only cannot set
   one, and its guest list does not say which visit carried it.
+- Slow days likewise: an app on a hub from before them has no such section. The hub counts the points
+  and prints the bill, so a device that is not rebuilt shows the right count and prints the line; it
+  only cannot set a slow time, and its guest list does not say which visit earned at one. **A device that
+  is not rebuilt leaves the slow times alone when it saves the other rules.**
 
 ## Not built
 
@@ -814,7 +909,11 @@ kitchen ticket and are sent nowhere.
 - A first visit: a bonus for the guests you already know (give those by hand); a bonus for giving a
   number before any check is paid; a least a first check must come to; a bonus again after a long time
   away; another bonus for some kinds of order; telling the guest by text.
-- Another rate for some days, hours, dishes or tagged guests; levels ("gold"); a bonus for a birthday.
+- Slow days: telling guests on the bills of other days which days earn more, or by text; a slow time
+  for one date (a holiday), or between two dates; hours that run past midnight (set two slow times);
+  the hour a check was paid at, not opened; a rate for some kinds of order only; more than four slow
+  times, or more than 10 times the points; more points on alcoholic drinks.
+- Another rate for some dishes or tagged guests; levels ("gold"); a bonus for a birthday.
 - A page where a guest looks up their own points.
 
 ## For developers
@@ -872,6 +971,30 @@ A first visit:
   `screens/guests_screen.dart`; one line in `setting_search.dart`; `Hub.pointsBeforeFirstVisit` in
   `test/hub.dart`.
 - Tests: `backend/tests/orders/test_first_visit_points.py`, `apps/pos_app/test/first_visit_points_test.dart`.
+
+Slow days:
+
+- Setting: `slow` on each version of `points.rules`, absent where there is none: up to `SLOW_MOST` (4)
+  of `{"days": [0..6], "times": "2", "from": "14:00", "until": "17:00"}` (Monday 0; `from`/`until`
+  together or not at all, from before until, `until` up to "24:00"; `times` above 1 up to `TIMES_MOST`,
+  two decimals). `Slow` and `slow_of` in `pos/orders/points.py`; `Rule.slow`, so it is versioned with
+  what earns; `Rule.times(day, minute)` is the most of the slow times that hold, 1 where none does.
+- `Points.times(visit)`: 1 for a catering order and for a check with nothing but alcoholic drinks.
+  `Points.made` multiplies `net - alcohol` by it and adds the drinks at the plain rate where the rule's
+  `alcohol` is on, then rounds down once.
+- `Visit.minute` (`pos/orders/guests.py`): minutes after local midnight (`localtime.minute_of`) of the
+  moment the order counts at (`_counts_at`): when it was opened, or its `promised_at` where that is on a
+  later day of service.
+- API: `PUT /settings/points` takes `slow`, the whole list (422 `bad_value` with words; a save that says
+  nothing of it keeps it); `GET /settings/points` says `slow` (`[]` for none), `slow_most` and
+  `times_most`, which is how an app knows the hub has slow times. `GET /reports/guests/{phone}` says
+  `points_times` on each visit ("2", or null). `bill_points` passes `times=` and `today=` to
+  `bill_words` and `ask_words`.
+- App: `SlowTime`, `PointsEarning.slow` and `slowWords`, `PointsRules.slows` and `slowMost`,
+  `PointsChange.slow` (`lib/points.dart`); the section `points-slow` in `screens/points_dialog.dart`;
+  `GuestVisit.pointsTimes` (`guests_report.dart`); one line in `setting_search.dart`;
+  `Hub.pointsBeforeSlow` in `test/hub.dart`.
+- Tests: `backend/tests/orders/test_slow_days.py`, `apps/pos_app/test/slow_days_test.dart`.
 
 Spending:
 

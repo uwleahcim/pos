@@ -74,11 +74,11 @@ from ..check_guests import CheckGuest
 from ..customers import NOTE_MAX, SHORTEST
 from ..guest_tags import TAG_MAX, TAGS_MOST, offered
 from ..menu.defs import Definitions
-from ..sync.oplog import OrderEntry, OrderState, phone_digits
+from ..sync.oplog import OrderEntry, OrderState, phone_digits, promised_ms
 from ..tax import TaxProfile
 from .adjustments import PricingRules
 from .day import TAB, ZERO
-from .points import Points, Seen, first_visit_of, spent_on, tally
+from .points import ONE, Points, Seen, first_visit_of, rate_text, spent_on, tally
 from .sales import CENT, OrderMemo, _each, _same, sale_of
 
 LOOK_BACK_DAYS = 365
@@ -117,6 +117,8 @@ class Visit(NamedTuple):
     spent: int = 0  # the points spent on the check as it stands (`pos.orders.spend`),
     spender: str = ""  # the digits of the number whose points they are: the one typed on the check,
     spent_day: date | None = None  # and the day of service they were put on
+    minute: int | None = None  # what the clock read (minutes after midnight) at the moment it counts at:
+    # when it was opened, or when it is promised for where that is on a later day of service
 
 
 def visit_of(state: OrderState, taxes: TaxProfile, rules: PricingRules | None, one: Any = _same) -> Visit | None:
@@ -162,7 +164,25 @@ def _visit(state: OrderState, taxes: TaxProfile, rules: PricingRules | None, one
         spent=sale.spent,
         spender=sale.spender,
         spent_day=localtime.service_day_of(sale.spent_ms) if sale.spent and sale.spent_ms is not None else None,
+        minute=localtime.minute_of(_counts_at(state)),
     )
+
+
+def _times_said(points: Points, visit: Visit, earned: int) -> str | None:
+    """How many times the points a dollar a visit earned at, as it is written ("2", "1.5"), where it earned
+    and fell in a slow time; None for the plain rate."""
+    times = points.times(visit) if earned > 0 else ONE
+    return rate_text(times) if times > ONE else None
+
+
+def _counts_at(state: OrderState) -> int:
+    """The moment an order counts at for what its hour earns: when it was opened, or when it is promised
+    for where that is on a later day of service (the day its sale counts on, `pos.orders.day.order_day`)."""
+    opened = state.first.wall_ms
+    promised = promised_ms(state.fields.get("promised_at"))
+    if promised is not None and localtime.service_day_of(promised) > localtime.service_day_of(opened):
+        return promised
+    return opened
 
 
 class VisitMemo(OrderMemo):
@@ -716,6 +736,8 @@ def guest_report(
                 "points_why": earned.get(visit.order_id, (0, ""))[1],
                 # what it earned them beside that for being their first visit (`first_visit_of`)
                 "points_first": welcome[1] if welcome is not None and welcome[0].order_id == visit.order_id else 0,
+                # how many times the points a dollar it earned at, where it fell in a slow time ("2"); else none
+                "points_times": _times_said(points, visit, earned.get(visit.order_id, (0, ""))[0]),
                 # the points they spent on it, as its check stands (`pos.orders.spend`)
                 "points_spent": spent_on(visit),
                 "dishes": _favourites({(item, name): qty for item, name, qty in visit.dishes}, defs, len(visit.dishes)),

@@ -1120,12 +1120,18 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     String listed(PointsRules rules) => rules.rewards.map((one) => '${one.id}:${one.points}').join(',');
     final dishes = listed(saved) != listed(was);
     final named = saved.rewardsOnBill != was.rewardsOnBill;
+    // the slow times, where they are the one thing about earning that changed
+    String slowly(PointsRules rules) => rules.earning.slow.map((one) => one.said).join(';');
+    final sameRate = saved.earning.perDollar == was.earning.perDollar && saved.on;
+    final sameBonus = saved.earning.firstVisit == was.earning.firstVisit;
+    final slowed = slowly(saved) != slowly(was) && sameRate && sameBonus;
     // the bonus for a first visit, where it is the one thing about earning that changed
-    final welcome =
-        saved.earning.firstVisit != was.earning.firstVisit &&
-        saved.earning.perDollar == was.earning.perDollar &&
-        saved.on;
-    final words = welcome && !bill && !ask && !named && !dishes
+    final welcome = !sameBonus && sameRate && slowly(saved) == slowly(was);
+    final words = slowed && !bill && !ask && !named && !dishes
+        ? (saved.earning.slow.isEmpty
+              ? 'Points saved: every day earns alike again'
+              : 'Points saved: ${saved.earning.slowWords}, from today')
+        : welcome && !bill && !ask && !named && !dishes
         ? (saved.earning.firstVisit > 0
               ? 'Points saved: a new number earns ${pointsWords(saved.earning.firstVisit)} with its first paid check, '
                     'from today'

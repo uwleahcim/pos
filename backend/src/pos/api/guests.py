@@ -189,6 +189,7 @@ from ..orders.guests import (
 from ..orders.points import (
     HAND_MOST,
     HAND_REASON_MAX,
+    ONE,
     Points,
     Seen,
     ask_words,
@@ -387,6 +388,11 @@ class PointsIn(BaseModel):
     first_visit: StrictInt | None = Field(
         None, description="the points a first visit earns beside its check's, a whole number; 0 is none"
     )
+    slow: list[dict[str, Any]] | None = Field(
+        None,
+        description="the days and hours that earn at another rate, the whole list: each its `days` "
+        "(Monday 0 to Sunday 6), `times` the points, and `from` and `until` as HH:MM or neither for all day",
+    )
     days: int | None = None
     worth: str | float | None = Field(None, description="the dollars 100 points take off, 0 to 100; 0 is off")
     spend_alcohol: bool | None = None
@@ -543,6 +549,10 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         apart = len(check.get("checks") or ()) > 1
         whole = "table" if state.fields.get("table") else "tab" if is_tab(state.fields) else "order"
         worth = held.spend.worth if held.spend.on else Decimal(0)
+        # how many times the points a dollar the check earns, where it falls in a slow time of its day
+        times = held.times(visit) if visit is not None and earns > 0 else ONE
+        # and whether that is today: an order for a later day earns by the day it is for
+        today = visit is None or visit.day == localtime.service_day_of(app.state.store.now_ms())
         if not payer:
             # what a number that is new would earn beside it: the bill cannot know whether this one is
             first = held.welcome(visit._replace(paid=True, closed=True)) if visit is not None else 0
@@ -552,6 +562,8 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
                 closed=state.status == "closed",
                 several=whole if apart else "",
                 first=first,
+                times=times,
+                today=today,
             )
         if payer == typed:
             name = "" if is_tab(state.fields) else state.fields.get("customer_name")
@@ -570,6 +582,8 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
                 closed=state.status == "closed",
                 several=f"{'at' if whole == 'table' else 'on'} this {whole}" if apart else "",
                 first=first_visit_on(payer, visit, held) if visit is not None else 0,
+                times=times,
+                today=today,
             )
         if dishes and not apart:
             words += reward_words(name=name, has=has, dishes=dishes)
