@@ -6,6 +6,7 @@ screens do and read what a manager gets."""
 
 from __future__ import annotations
 
+import threading
 from datetime import date
 from decimal import Decimal
 
@@ -640,3 +641,17 @@ def test_the_sales_are_the_same_from_postgres():
         h.store.close()
     with psycopg.connect(DSN) as conn:
         conn.execute("DROP TABLE IF EXISTS ops, orders")
+
+
+def test_the_one_copy_of_a_choice_is_kept_under_the_memo_s_lock():
+    """Two reports read at once work out their orders side by side, and each asks for the one copy of every
+    choice: the table of copies is read and let go under the lock that guards the rest of what is kept."""
+    memo = SaleMemo()
+    got: list[object] = []
+    with memo._lock:
+        asking = threading.Thread(target=lambda: got.append(memo._one(("spice", "extra"))))
+        asking.start()
+        asking.join(0.2)
+        assert asking.is_alive() and got == []  # it waits its turn
+    asking.join(2)
+    assert not asking.is_alive() and memo._one(("spice", "extra")) is got[0]

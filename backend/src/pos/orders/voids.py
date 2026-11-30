@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
 
 ZERO = Decimal(0)
-HUB_ONLY = ("approval", "approved_by", "reason_name")
+HUB_ONLY = ("approval", "approved_by", "reason_name", "sent")
 """What a terminal's `void_line`, `void_order` or `reopen` never brings into the log itself: the token, and
 what the hub writes."""
 JUDGED = frozenset({"void_line", "void_order", "reopen"})
@@ -116,6 +116,10 @@ def void_ops(
                     refuse(op, "invalid_void", problems)
                     stays.add((op.order_id, line_id))
                     continue
+            if line is not None and line.active and line.fired_at is not None:
+                # the kitchen has this dish now, as the hub reads the check: said in the log, so the void
+                # is one wherever a slow clock's stamp puts it on a later reading (`pos.sync.oplog.apply`)
+                data["sent"] = True
             op = replace(op, data=data)
         elif op.kind == "set_line" and "qty" in op.data:
             line = state.lines.get(op.data["line_id"]) if isinstance(op.data.get("line_id"), str) else None

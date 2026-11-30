@@ -27,10 +27,12 @@ is the MOVED slip (`pos.printing.service`).
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from ..sync.oplog import Op, OpStore, OrderState
+from ..sync.oplog import Line, Op, OpStore, OrderState
 
 if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
@@ -49,13 +51,20 @@ def carry_ops(store: OpStore | PgOpStore, ops: list[Op]) -> tuple[list[Op], list
     """Check every dish changing checks in a batch. An `add_line` that names where it comes from is filled
     in from there; one that names a check or dish this hub does not know, or a dish no longer on its check,
     is left out and reported, like a line the menu refuses. A `move_line` is left out and reported unless
-    its dish is on the other check. The rest of the batch goes through."""
+    its dish is on the other check. The rest of the batch goes through.
+
+    A dish goes to one check. Between arriving on the new check and leaving the old one it is on both, and
+    a second check that asks for it then is told it is taken (`taken`): some check that is not voided holds
+    it already, or this batch took it. The caller holds one lock from here until the batch is stored
+    (`moving`), so two screens asking in the same moment cannot both be told yes. And a check that is closed
+    or voided gives up no dish (`not_open`): what was paid for stays where it was paid."""
     if not any(op.kind == "move_line" or "from" in op.data for op in ops):
         return ops, []
     out: list[Op] = []
     refused: list[dict[str, Any]] = []
     seen: dict[str, OrderState | None] = {}
     arriving: set[tuple[str, str, str, str]] = set()  # (to order, to line, from order, from line) in this batch
+    took: set[tuple[str, str]] = set()  # the dishes (order, line) this batch has taken from their checks
 
     def order(order_id: str) -> OrderState | None:
         if order_id not in seen:
@@ -76,6 +85,14 @@ def carry_ops(store: OpStore | PgOpStore, ops: list[Op]) -> tuple[list[Op], list
             if not line.active:
                 refuse(op, "invalid_line", "gone", "That dish is no longer on the check it was to come from.")
                 continue
+            if source.status != "open":
+                refuse(op, "invalid_line", "not_open", "That check is closed: its dishes stay on it.")
+                continue
+            here = (op.order_id, str(op.data.get("line_id")))
+            if came in took or _holders(store, came, line) - {here}:
+                refuse(op, "invalid_line", "taken", "That dish is already going to another check.")
+                continue
+            took.add(came)
             data = {k: v for k, v in op.data.items() if k not in CARRIED and k not in ("sent", "done")}
             data.update({name: getattr(line, name) for name in CARRIED})
             table = source.fields.get("table")
@@ -115,6 +132,31 @@ def carry_ops(store: OpStore | PgOpStore, ops: list[Op]) -> tuple[list[Op], list
     return out, refused
 
 
+DAY_MS = 24 * 60 * 60 * 1000
+
+
+def _holders(store: OpStore | PgOpStore, came: tuple[str, str], line: Line) -> set[tuple[str, str]]:
+    """The checks' lines (order, line) that hold the dish `came` names now: active lines that say they came
+    from it, on a check that is not voided. Only a check that changed since the dish was rung in can hold
+    it (a day is allowed for a screen whose clock runs slow), so the search stays the size of a shift."""
+    since = (line.added_at.wall_ms if line.added_at is not None else 0) - DAY_MS
+    holders: set[tuple[str, str]] = set()
+    for state in store.views(store.index(active_since=max(since, 0))):
+        if state.status == "void":
+            continue
+        for other in state.lines.values():
+            origin = other.moved_from
+            if other.active and origin is not None and (origin["order_id"], origin["line_id"]) == came:
+                holders.add((state.order_id, other.line_id))
+    return holders
+
+
+def moving(lock: AbstractContextManager[Any], ops: Sequence[Op]) -> AbstractContextManager[Any]:
+    """`lock` where these operations bring a dish over from another check, and nothing otherwise: it is held
+    from asking who holds the dish until the batch is stored, so two checks cannot both take it."""
+    return lock if any(op.kind == "add_line" and "from" in op.data for op in ops) else nullcontext()
+
+
 def _where(value: Any) -> tuple[str, str] | None:
     """The check and the dish on it an operation names (`order_id`, `line_id`), or None when it names none."""
     if not isinstance(value, dict):
@@ -125,4 +167,4 @@ def _where(value: Any) -> tuple[str, str] | None:
     return order_id, line_id
 
 
-__all__ = ["CARRIED", "carried", "carry_ops"]
+__all__ = ["CARRIED", "carried", "carry_ops", "moving"]

@@ -93,11 +93,11 @@ from ..orders.ahead import orders_ahead
 from ..orders.bag import bag_ops
 from ..orders.bags import names_ops
 from ..orders.callers import last_order, phone_digits
-from ..orders.check import POINTS, charge_snapshot, check_for
+from ..orders.check import POINTS, charge_snapshot, check_for, closing_charges
 from ..orders.counts import count_ops
 from ..orders.delivery_fee import band_for, fee_ops
 from ..orders.exempt import exempt_ops
-from ..orders.moves import carried, carry_ops
+from ..orders.moves import carried, carry_ops, moving
 from ..orders.numbers import OrderNumbers
 from ..orders.points import Points
 from ..orders.rewards import MOVED as REWARD_STAYS
@@ -732,6 +732,26 @@ def number_orders(numbers: OrderNumbers, ops: list[Op]) -> list[Op]:
     return out
 
 
+def settle_ops(rules: PricingRules, store: OpStore | PgOpStore, ops: list[Op]) -> list[Op]:
+    """Write into every `close` the automatic charges its check closes with (`pos.orders.check`): a large
+    party's gratuity as the location's list has it today. The closed check keeps them, whatever the list says
+    later, so no earlier day's totals move when the owner changes a charge. What a screen says they were is
+    dropped; the operations before the close in the same batch count (a party made six, then closed)."""
+    if not any(op.kind == "close" for op in ops):
+        return ops
+    out: list[Op] = []
+    states: dict[str, OrderState] = {}
+    for op in ops:
+        state = states.get(op.order_id)
+        if state is None:
+            state = states[op.order_id] = store.state(op.order_id)
+        if op.kind == "close":
+            op = replace(op, data={**op.data, "charges": closing_charges(state, rules)})
+        apply(state, op)
+        out.append(op)
+    return out
+
+
 def _stamped(hlc: str) -> bool:
     """Whether an operation's stamp reads as one (`wall_ms-counter-node`): one that does not is the screen's
     mistake, and is told so, where reading it later would have been the hub's fault."""
@@ -1168,6 +1188,7 @@ def create_app(
     app.state.taxes = taxes if taxes is not None else load_profile()
     app.state.pricing = pricing if pricing is not None else load_rules()
     app.state.spending = threading.Lock()  # held while a guest's points are read and spent (pos.orders.spend)
+    app.state.moving = threading.Lock()  # held while a dish is taken from another check (pos.orders.moves)
     app.state.floor = floor if floor is not None else load_floor()
     app.state.store = store if store is not None else default_store()
     # The staff: the list a manager keeps in the app once anything was changed there, and until then the
@@ -1479,48 +1500,55 @@ def create_app(
         # where an order came from online is the hub's to say (pos.online.place), and so is what Shipday
         # said of it (pos.shipday.follow): a screen's word for either is dropped
         fresh = [shipday_word(own_word(op.to_op())) for op in ops if op.op_id not in store]
-        fresh, refused_moves = carry_ops(store, fresh)
-        fresh, refused = price_lines(app.state.menu, store, fresh)
-        refused = refused_moves + refused
-        fresh, refused_voids = void_ops(lambda: app.state.settings.get("voids"), app.state.tokens, store, fresh, may)
-        # a check marked tax exempt: a manager's PIN, the organisation and its certificate, before any money
-        fresh, refused_exemptions = exempt_ops(app.state.tokens, store, fresh, may)
-        # what goes in the bag with a to-go order: the answer is tidied, or left out when it cannot be read
-        fresh, refused_bags = bag_ops(fresh)
-        # what the bags of a to-go order are called: tidied the same way
-        fresh, refused_names = names_ops(fresh)
-        refused_bags += refused_names
-        # what a delivery costs: a screen names the band, the hub fills in what that band costs here now
-        fresh, refused_fees = fee_ops(lambda: app.state.settings.get("delivery_fee"), fresh)
-        refused += refused_exemptions + refused_bags + refused_fees
-        # The numbers left on counted dishes: weighed, stored and taken off as one step, so two screens cannot
-        # both sell the last one. While no dish has a number nothing is held and nothing is read.
-        # A guest's points are read and spent as one step too, so two screens cannot both spend them.
-        with app.state.menu.counting(), spending(app.state.spending, fresh):
-            fresh, refused_counts, taken = count_ops(app.state.menu, store, fresh)
-            # a guest's points on a check: the hub says what they take off, by the rules of the points
-            fresh, refused_points = spend_ops(
-                lambda: Points.of(app.state.settings.get("points")),
-                lambda phone: app.state.points_of(phone),
-                app.state.taxes,
-                app.state.pricing,
-                app.state.tokens,
-                store,
-                fresh,
-                may,
+        # a dish goes to one check: who holds it is asked and the batch is stored as one step, so two
+        # screens cannot both take it (pos.orders.moves)
+        with moving(app.state.moving, fresh):
+            fresh, refused_moves = carry_ops(store, fresh)
+            fresh, refused = price_lines(app.state.menu, store, fresh)
+            refused = refused_moves + refused
+            fresh, refused_voids = void_ops(
+                lambda: app.state.settings.get("voids"), app.state.tokens, store, fresh, may
             )
-            fresh, refused_adjustments = adjust_ops(app.state.pricing, app.state.tokens, store, fresh, may)
-            fresh, refused_payments = pay_ops(fresh)
-            fresh = number_orders(app.state.numbers, fresh)
-            refused += refused_voids + refused_counts + refused_points + refused_adjustments + refused_payments
-            try:
-                accepted = store.append(fresh)
-            except ClockDriftError as err:
-                raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
-            except ReadOnlyError as err:
-                # A standby hub: the terminal moves to the next address and comes back when this one is promoted.
-                raise HTTPException(503, {"error": "read_only"}) from err
-            app.state.menu.take(taken)
+            # a check marked tax exempt: a manager's PIN, the organisation and its certificate, before any money
+            fresh, refused_exemptions = exempt_ops(app.state.tokens, store, fresh, may)
+            # what goes in the bag with a to-go order: the answer is tidied, or left out when it cannot be read
+            fresh, refused_bags = bag_ops(fresh)
+            # what the bags of a to-go order are called: tidied the same way
+            fresh, refused_names = names_ops(fresh)
+            refused_bags += refused_names
+            # what a delivery costs: a screen names the band, the hub fills in what that band costs here now
+            fresh, refused_fees = fee_ops(lambda: app.state.settings.get("delivery_fee"), fresh)
+            refused += refused_exemptions + refused_bags + refused_fees
+            # The numbers left on counted dishes: weighed, stored and taken off as one step, so two screens cannot
+            # both sell the last one. While no dish has a number nothing is held and nothing is read.
+            # A guest's points are read and spent as one step too, so two screens cannot both spend them.
+            with app.state.menu.counting(), spending(app.state.spending, fresh):
+                fresh, refused_counts, taken = count_ops(app.state.menu, store, fresh)
+                # a guest's points on a check: the hub says what they take off, by the rules of the points
+                fresh, refused_points = spend_ops(
+                    lambda: Points.of(app.state.settings.get("points")),
+                    lambda phone: app.state.points_of(phone),
+                    app.state.taxes,
+                    app.state.pricing,
+                    app.state.tokens,
+                    store,
+                    fresh,
+                    may,
+                )
+                fresh, refused_adjustments = adjust_ops(app.state.pricing, app.state.tokens, store, fresh, may)
+                fresh, refused_payments = pay_ops(fresh)
+                # a check closes with the automatic charges of this day, written down: the hub's word
+                fresh = settle_ops(app.state.pricing, store, fresh)
+                fresh = number_orders(app.state.numbers, fresh)
+                refused += refused_voids + refused_counts + refused_points + refused_adjustments + refused_payments
+                try:
+                    accepted = store.append(fresh)
+                except ClockDriftError as err:
+                    raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
+                except ReadOnlyError as err:
+                    # A standby hub: the terminal moves to the next address and comes back when this one is promoted.
+                    raise HTTPException(503, {"error": "read_only"}) from err
+                app.state.menu.take(taken)
         if accepted:
             # two tables put together: the party seated on the emptied check sits on the one that was kept
             follow_merges(app.state, accepted)

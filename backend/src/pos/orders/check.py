@@ -22,8 +22,9 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from .. import localtime
 from ..money import cents, read
-from ..sync.oplog import Discount, OrderState, phone_digits
+from ..sync.oplog import Discount, OrderState, phone_digits, promised_ms
 from ..tax import TaxableLine, TaxProfile
 from .adjustments import ChargeRule, PricingRules
 from .delivery_fee import CHARGE_ID as FEE_ID
@@ -45,11 +46,28 @@ location's list: the hub alone puts it on a check, and the rules of the points s
 POINTS_NAME = "Points"
 
 
+def day_of(state: OrderState) -> date | None:
+    """The day of service a check counts on: the one it was opened in, or the one it is promised for when
+    that is later. None for an order with nothing in its log."""
+    if state.first is None:
+        return None
+    opened = localtime.service_day_of(state.first.wall_ms)
+    promised = promised_ms(state.fields.get("promised_at"))
+    if promised is not None:
+        wanted = localtime.service_day_of(promised)
+        if wanted > opened:
+            return wanted
+    return opened
+
+
 def check_for(
     state: OrderState, taxes: TaxProfile, rules: PricingRules | None = None, on: date | None = None
 ) -> dict[str, Any]:
     order_type = str(state.fields.get("order_type") or "dine_in")
     rules = rules or PricingRules()
+    # taxed by the rates of its own day of service, whenever it is read: a rate that changes later rewrites
+    # no earlier day (today's rates only for an order with nothing in its log)
+    on = on or day_of(state)
     exempt = exemption_of(state.fields)
     lines: list[dict[str, Any]] = []
     net: dict[str, Decimal] = {}  # what each line is worth after discounts
@@ -166,9 +184,11 @@ def check_for(
     charge_classes: list[str | None] = []  # beside each row: the class it is taxed as (None: it is not taxed)
     charge_total = ZERO
     taxable = [TaxableLine(line_id, tax_classes[line_id], amount) for line_id, amount in net.items()]
-    guests = state.fields.get("guests")
-    for rule in rules.charges.values():
-        if not rule.applies(order_type, guests if isinstance(guests, int) else None):
+    fee = fee_charged(state.fields)
+    for rule in _automatic(state, rules, order_type):
+        if fee is not None and rule.order_types and set(rule.order_types) <= {"delivery"}:
+            # the list's own fixed fee for deliveries, from before the fee went by how far it is: an order
+            # that carries the fee picked for it is charged that one, once
             continue
         placeholder = state.charges.get(rule.code)
         if placeholder is not None and not placeholder.active:
@@ -195,7 +215,6 @@ def check_for(
         charge_classes.append(charge_class)
     # What a delivery costs, as it was picked when the order was taken (pos.orders.delivery_fee): a charge of
     # its own, last, taxed only when the location says its fee is. `delivery` says which band it was.
-    fee = fee_charged(state.fields)
     if fee is not None:
         amount = cents(Decimal(fee["amount"]))
         fee_class = FEE_TAX_CLASS if fee["taxed"] and _taxed(taxes, FEE_TAX_CLASS, order_type, on) else None
@@ -368,6 +387,36 @@ def _charge_row(
     }
 
 
+def _automatic(state: OrderState, rules: PricingRules, order_type: str) -> list[ChargeRule]:
+    """The charges that go on this check by themselves: the ones it was closed with, when the hub wrote them
+    down then (`closing_charges`), and otherwise the ones of the location's list whose conditions hold now."""
+    if state.settled is not None:
+        kept = []
+        for row in state.settled:
+            try:
+                kept.append(ChargeRule.from_json({**row, "automatic": True}))
+            except (ValueError, KeyError, TypeError):
+                continue  # a row nobody can read charges nothing
+        return kept
+    return _listed(state, rules, order_type)
+
+
+def _listed(state: OrderState, rules: PricingRules, order_type: str) -> list[ChargeRule]:
+    """The automatic charges of the location's list whose conditions hold on this check now."""
+    guests = state.fields.get("guests")
+    party = guests if isinstance(guests, int) and not isinstance(guests, bool) else None
+    return [rule for rule in rules.charges.values() if rule.applies(order_type, party)]
+
+
+def closing_charges(state: OrderState, rules: PricingRules | None) -> list[dict[str, Any]]:
+    """The automatic charges a check closes with, as the hub writes them into its `close`: each with what it
+    is called and what it charges on this day. A closed check is charged these and no others, so a gratuity
+    the owner changes next month changes no check that was closed with the old one."""
+    rules = rules if rules is not None else PricingRules()
+    order_type = str(state.fields.get("order_type") or "dine_in")
+    return [{"code": rule.code, **charge_snapshot(rule)} for rule in _listed(state, rules, order_type)]
+
+
 def charge_snapshot(rule: ChargeRule) -> dict[str, Any]:
     """What the hub writes into a `charge` operation so the check keeps the charge as it was when added."""
     return {
@@ -379,4 +428,4 @@ def charge_snapshot(rule: ChargeRule) -> dict[str, Any]:
     }
 
 
-__all__ = ["POINTS", "POINTS_NAME", "UNTAXED", "charge_snapshot", "check_for"]
+__all__ = ["POINTS", "POINTS_NAME", "UNTAXED", "charge_snapshot", "check_for", "closing_charges", "day_of"]

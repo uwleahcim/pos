@@ -397,6 +397,10 @@ class OrderState:
     first: HLC | None = None  # when the order was opened
     last: HLC | None = None
     closed_at: HLC | None = None  # when it was last closed (kept while it is reopened: `status` says which)
+    # The automatic charges it was closed with (a large party's gratuity), as the hub wrote them into the
+    # `close` (pos.orders.check): the check keeps them whatever the location's list says later. None while it
+    # is open, and for a check closed before they were written, which reads the list as it is.
+    settled: tuple[dict[str, Any], ...] | None = None
 
     @property
     def is_tab(self) -> bool:
@@ -513,8 +517,11 @@ def apply(state: OrderState, op: Op) -> None:
 
     elif kind == "add_line":
         line_id = data["line_id"]
-        if line_id in state.lines:
-            return  # already there, or voided first: a void always wins
+        ghost = state.lines.get(line_id)
+        if ghost is not None and ghost.added_at is not None:
+            return  # already there: the same dish twice is one dish
+        # (a ghost: a void or a move that was stamped before its dish, by a screen whose clock runs slow. It
+        # still wins, and the dish is off the check; but it is the dish it was, by name, price and how many)
         line = Line(
             line_id=line_id,
             item=data["item"],
@@ -552,6 +559,11 @@ def apply(state: OrderState, op: Op) -> None:
             # and what its stations had already made of it stays made: nothing comes back onto a screen
             line.done = _made(data.get("done"))
             line.done_stamps = dict.fromkeys(line.done, op.hlc)
+        if ghost is not None:
+            line.status, line.void_reason, line.voided = ghost.status, ghost.void_reason, ghost.voided
+            line.removed, line.moved_to = ghost.removed, ghost.moved_to
+            if line.status == "void":
+                line.modified_after_fire = True
         state.lines[line_id] = line
 
     elif kind == "set_line":
@@ -593,10 +605,13 @@ def apply(state: OrderState, op: Op) -> None:
             state.lines[line_id] = line
         if line.active:
             # Before the kitchen has it, a line just comes off the order (still in the log for the audit);
-            # once it has been sent it is a void, which the kitchen is told about.
-            line.status = "void" if line.fired_at is not None else "removed"
+            # once it has been sent it is a void, which the kitchen is told about. `sent` is the hub's word,
+            # written when the void arrived, that the kitchen had the dish then (pos.orders.voids): it is a
+            # void even where the stamps put it before the fire, or before the dish itself.
+            sent = line.fired_at is not None or data.get("sent") is True
+            line.status = "void" if sent else "removed"
             line.void_reason = data.get("reason")
-            if line.fired_at is not None:
+            if sent:
                 line.modified_after_fire = True
                 approved = data.get("approved_by")
                 line.voided = {
@@ -660,18 +675,27 @@ def apply(state: OrderState, op: Op) -> None:
         course = data.get("course", "*")
         state.fired.setdefault(course, op.hlc)
         for line in state.lines.values():
-            if line.active and line.fired_at is None and (course == "*" or line.course == course):
+            # the dishes on the check that were not sent yet, and the ones a void reached first by its stamp
+            # though the hub says the kitchen had them: this is the fire that took them there
+            waits = line.active or (line.status == "void" and line.added_at is not None)
+            if waits and line.fired_at is None and (course == "*" or line.course == course):
                 line.fired_at = op.hlc
 
     elif kind == "close":
         if state.status == "open":
             state.closed_at = op.hlc  # a second close of a closed check changes nothing, its time neither
+            charges = data.get("charges")
+            if isinstance(charges, list):
+                state.settled = tuple(
+                    dict(c) for c in charges if isinstance(c, Mapping) and isinstance(c.get("code"), str)
+                )
         if state.status != "void":
             state.status = "closed"
 
     elif kind == "reopen":
         if state.status == "closed":
             state.status = "open"
+            state.settled = None  # it is a check like any other again, charged by the list as it is now
 
     elif kind == "void_order":
         state.status = "void"
