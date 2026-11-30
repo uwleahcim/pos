@@ -457,7 +457,7 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
     spot: Spot.key('points-date-add'),
     also:
         'double triple points date dates day one single calendar holiday snow christmas eve special event promotion '
-        'every year yearly annual anniversary comes back repeat opened',
+        'every year yearly annual anniversary comes back repeat opened name named call it title label birthday',
   ),
   const SettingEntry(
     'points',

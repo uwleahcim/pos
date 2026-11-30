@@ -665,6 +665,7 @@ class Hub {
     'yearly': <Map<String, dynamic>>[],
     'yearly_most': 12,
     'yearly_bill_days': 30,
+    'date_name_most': 30,
   };
 
   /// A hub from before points on the bill: it spends points and says no `on_bill`.
@@ -678,8 +679,12 @@ class Hub {
     ..remove('first_visit')
     ..remove('first_visit_most');
 
+  /// A hub from before a name for a date: its dates can come back every year, and it says no
+  /// `date_name_most`.
+  static Map<String, dynamic> get pointsBeforeNames => {...pointsSpent}..remove('date_name_most');
+
   /// A hub from before dates that come back every year: single dates earn more, and it says no `yearly`.
-  static Map<String, dynamic> get pointsBeforeYearly => {...pointsSpent}
+  static Map<String, dynamic> get pointsBeforeYearly => {...pointsBeforeNames}
     ..remove('yearly')
     ..remove('yearly_most')
     ..remove('yearly_bill_days');
@@ -781,6 +786,7 @@ class Hub {
     'yearly': <Map<String, dynamic>>[],
     'yearly_most': 12,
     'yearly_bill_days': 30,
+    'date_name_most': 30,
   };
 
   /// What a hub answers about spending points on a check (`GET /orders/{id}/points`): by default Linda's 240
@@ -1085,12 +1091,23 @@ class Hub {
       if (had.containsKey('yearly')) 'yearly',
     ];
     final on = (double.tryParse('${body['per_dollar'] ?? had['per_dollar']}') ?? 0) > 0;
-    final changed = earning.any((name) => body.containsKey(name) && jsonEncode(body[name]) != jsonEncode(had[name]));
+    // a date's name is no part of what earns: one typed or taken off makes no version of the rules, and a
+    // hub from before names keeps none
+    final names = had.containsKey('date_name_most');
+    Object? bare(Object? value) => value is List
+        ? [
+            for (final one in value)
+              if (one is Map) ({...one}..remove('name')) else one,
+          ]
+        : value;
+    final changed = earning.any(
+      (name) => body.containsKey(name) && jsonEncode(bare(body[name])) != jsonEncode(bare(had[name])),
+    );
     final was = had['on'] == true || had['ever'] == true;
     points = {
       ...had,
       for (final name in [...earning, 'days'])
-        if (body.containsKey(name)) name: body[name],
+        if (body.containsKey(name)) name: names ? body[name] : bare(body[name]),
       'on': on,
       'ever': was || on,
       // whether the bill says points, on a hub that can

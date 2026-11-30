@@ -173,7 +173,8 @@ merges after any disconnect.
   owner ticks Every year, such as the day the restaurant opened, stays and earns more on that day of
   every year, and none comes back until one is ticked; where the owner
   turns that on, a bill that says what its check earns also names those slow days, "Double points on
-  Mondays", and the dates to come; shown in the
+  Mondays", and the dates to come, each with the name the owner typed for it where there is one ("Double
+  points on Our birthday, Fri, Nov 20"; no date has a name until one is typed); shown in the
   guest list, at
   the table beside a seated guest and on the to-go form; where the owner set what points are worth, the
   points of the guest whose number is on a check take money off it, as a discount called Points that the
