@@ -25,6 +25,13 @@ abstract interface class QueueStore {
   Future<void> replace(List<Map<String, dynamic>> items);
 }
 
+/// A store that reads back one item without the others: a queue of large items (the audit photos) keeps
+/// only what names them in memory, and reads each one when its turn comes.
+abstract interface class ItemReader {
+  /// The item named [id] as it was kept, or null when it is not there or cannot be read.
+  Future<Map<String, dynamic>?> read(Object? id);
+}
+
 /// Keeps nothing between runs: for tests, and for a queue that may forget.
 class MemoryStore implements QueueStore {
   final items = <Map<String, dynamic>>[];
@@ -152,7 +159,7 @@ class JournalStore implements QueueStore {
 
 /// A queue of large items (a photo each), one file per item in a folder of its own, numbered in the order
 /// they were added: adding writes one file, removing deletes one, and nothing else is touched.
-class FolderStore implements QueueStore {
+class FolderStore implements QueueStore, ItemReader {
   FolderStore(this.folder, {required this.id});
 
   final Directory folder;
@@ -198,6 +205,21 @@ class FolderStore implements QueueStore {
       }
     }
     return items;
+  });
+
+  @override
+  Future<Map<String, dynamic>?> read(Object? id) => _next(() async {
+    final name = _files[id];
+    if (name == null) return null;
+    try {
+      return (jsonDecode(await File('${folder.path}/$name').readAsString()) as Map).cast<String, dynamic>();
+    } on FormatException {
+      return null;
+    } on FileSystemException {
+      return null;
+    } on TypeError {
+      return null;
+    }
   });
 
   @override
