@@ -27,7 +27,9 @@ The bill reads, from the top:
   after the days away you set (`points.md`, "Points for coming back"), and "Double points today" where the
   check earns at a slow time you set (`points.md`, "Double points on slow days"). Where you turned that
   on (Location › Points › Slow days on the bill; off to start), a bill that says what its check earns
-  also names your slow days, "Double points on Mondays" (`points.md`, "Slow days on the bill"). Under them, where you
+  also names your slow days, "Double points on Mondays", and after them the dates to come that earn
+  more, "Double points on Thu, Dec 24" (`points.md`, "Slow days on the bill" and "More points on one
+  date"). Under them, where you
   turned that on (Location › Points › Free dishes on the bill; off to start): the dishes of your list the guest's
   points already get, or how many more points the nearest one takes (`points.md`, "Free dishes on the
   bill"). On the bill of a check with no guest on it,

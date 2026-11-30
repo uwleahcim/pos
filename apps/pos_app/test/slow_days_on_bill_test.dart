@@ -18,6 +18,8 @@ import 'spend_points_test.dart' show key, said, tapKey;
 
 const offWords = 'Off: no bill names the days that earn more';
 const noneWords = 'No slow time is set above: the bill names none until one is';
+// the same under Location, since the hub knows of dates that earn more (one_date_points_test.dart)
+const noneSetWords = 'No slow time or later date is set above: the bill names none until one is';
 const noBillWords = 'No bill says what a check earns yet: turn on Points on the bill, or Ask for a number on the bill';
 const onWords =
     'Under what a check earns, the bill says "Double points on Mondays". Not on a bill of alcoholic drinks alone '
@@ -192,10 +194,10 @@ void main() {
       final t = await pumpLocation(tester, points: {...Hub.pointsSpent, 'on_bill': true});
       await tapKey(tester, 'points');
       await tapKey(tester, 'points-slow-on-bill');
-      expect(under(tester), noneWords);
+      expect(under(tester), noneSetWords);
       // a slow time added above with no day yet is none, and one with a day is named as the bill will
       await tapKey(tester, 'points-slow-add');
-      expect(under(tester), noneWords);
+      expect(under(tester), noneSetWords);
       await tapKey(tester, 'points-slow-day:0:0');
       expect(under(tester), onWords);
       await tapKey(tester, 'points-slow-times:0:3');

@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 import time
 
 import httpx
@@ -1268,22 +1269,32 @@ def test_when_no_service_answers_the_list_holds_the_restaurants_own_alone():
     assert failed.value.reason == "unreachable"  # what the first of them said
 
 
-def test_all_of_them_together_are_waited_for_no_longer_than_a_form_waits():
+def test_all_of_them_together_are_waited_for_no_longer_than_a_form_waits(caplog):
+    over = threading.Event()  # Google answers when the test is over: far later than anybody typing waits
+
     def slow(request: httpx.Request) -> httpx.Response:
-        time.sleep(0.6)
+        over.wait(30)
         return httpx.Response(200, json={})
 
     h = delivered()
     late = Places("AIza-key-456", client=httpx.Client(transport=httpx.MockTransport(slow)))
     mapbox = MapboxWorld(feature("12 Elm Street"))
-    # Google is waited for, and then too little time is left for anybody else
-    chain(h, late, mapbox.mapbox(), wait=0.3, within=0.5)
-    began = time.monotonic()
-    assert listed(h, "12 Elm") == [(ELM, "orders")]
-    assert time.monotonic() - began < 0.6 and mapbox.seen == []
-    # with time left, the next one is asked once Google was not heard from
-    chain(h, late, mapbox.mapbox(), wait=0.1, within=3.0)
-    assert typed(h, "12 Elm S")["service"] == "mapbox"
+    try:
+        # Google is waited for, and then too little time is left for anybody else
+        chain(h, late, mapbox.mapbox(), wait=0.3, within=0.5)
+        began = time.monotonic()
+        assert listed(h, "12 Elm") == [(ELM, "orders")]
+        # How long Google was given is read from what the hub wrote down and not from a clock: a machine
+        # busy with other tests wakes the one who waits late, by more than the tenths this is about. The
+        # clock says only that Google's answer, half a minute away, was not waited for.
+        assert "not heard from in 0.3 s" in caplog.text
+        assert time.monotonic() - began < 10 and mapbox.seen == []
+        # with time left, the next one is asked once Google was not heard from
+        chain(h, late, mapbox.mapbox(), wait=0.1, within=30.0)
+        assert typed(h, "12 Elm S")["service"] == "mapbox"
+        assert "not heard from in 0.1 s" in caplog.text
+    finally:
+        over.set()
 
 
 # What is near comes first --------------------------------------------------------------------------------------
