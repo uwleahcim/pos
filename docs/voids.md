@@ -131,8 +131,14 @@ Since the audit of 2026-11-29 the hub judges every road to the same end by the r
 - **What takes its place has to be there, and stay.** The line that covers a sent dish is a new dish on the
   check: one sent under the name of a line the check already holds, or rung twice in the batch, adds
   nothing and covers nothing. And it covers only as the batch leaves it: taken off again or made fewer
-  further down the same batch, it covers nothing, and the sent dish needs its own reason and PIN. A refused
-  void takes the line that was to replace the dish out with it, and whatever the batch said of that line.
+  further down the same batch, it covers nothing, and the sent dish needs its own reason and PIN. Nor does
+  one the batch takes off before it rings it: the log reads a dish taken off ahead of itself as one that
+  never came. A refused void takes the line that was to replace the dish out with it, and whatever the
+  batch said of that line, before it or after.
+- **A batch is judged in the order of its stamps**, the order the log reads it in, whatever order a screen
+  lists it in (ours list as they stamp). So a void listed first and stamped last is judged after the dish
+  and the `fire` it follows: the void of a sent dish. A dish changed twice while no hub answered still
+  arrives as one batch and is still no void, each change worth as much as the dish before it.
 - **The dish that took a sent dish's place** counts as sent while it stands in for it, sent itself or not:
   taking it off is a void. Otherwise a dish could be swapped for another and that one taken off for free.
   The hub writes `stood_in: true` into such a void when the dish was never sent itself, so it reads as a

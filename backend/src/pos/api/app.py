@@ -1512,6 +1512,10 @@ def create_app(
         # where an order came from online is the hub's to say (pos.online.place), and so is what Shipday
         # said of it (pos.shipday.follow): a screen's word for either is dropped
         fresh = [shipday_word(own_word(op.to_op())) for op in ops if op.op_id not in store]
+        # and a batch is judged in the order the log will read it, by its stamps: the order a screen listed
+        # it in says nothing (ours list as they stamp), so a void listed ahead of the dish and the `fire` it
+        # is stamped after is the void of a sent dish (docs/order-log-integrity.md)
+        fresh.sort(key=lambda op: op.sort_key)
         # a dish goes to one check: who holds it is asked and the batch is stored as one step, so two
         # screens cannot both take it (pos.orders.moves)
         with moving(app.state.moving, fresh):

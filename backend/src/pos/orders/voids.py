@@ -77,7 +77,9 @@ def void_ops(
     this file). `rules` reads them, and is asked only when a batch holds something they judge. `may` says
     whether a role holds the power to approve one (`void`) at this location. The operations earlier in the
     same batch count: a dish added, sent and voided in one batch (a terminal back from an outage) is a sent
-    dish. Nothing is read for a batch that holds none of these on a check that still stands."""
+    dish. `ops` come in the order of their stamps, the order the log reads them in (`append_ops` sorts what
+    a screen lists), so "earlier" here is earlier there. Nothing is read for a batch that holds none of
+    these on a check that still stands."""
     judged = any(op.kind in JUDGED or (op.kind == "set_line" and "qty" in op.data) for op in ops)
     gone: set[str] = set()  # the checks voided whole: before this batch, and by it so far
     for order_id in {op.order_id for op in ops if op.kind in SHUT}:
@@ -105,18 +107,24 @@ def void_ops(
     # `in_place`: (order, replaced line) -> how many the new line holds and what they come to. A line covers
     # the dish it replaces only if it is a new dish on the check (under a name the check already holds, or
     # one the batch rings twice, nothing is added), and only while the batch leaves it as it was rung:
-    # taken off again or made fewer further down, it covers nothing (see the loop).
+    # taken off again or made fewer further down, it covers nothing (see the loop). Nor does one the batch
+    # takes off before it rings it (`early`): the log reads a dish taken off ahead of itself as one that
+    # never came (the void wins, `pos.sync.oplog.apply`), and no terminal takes off a dish it has not rung.
     rung: dict[tuple[str, Any], int] = {}
     for op in ops:
         if op.kind == "add_line":
             rung[(op.order_id, op.data.get("line_id"))] = rung.get((op.order_id, op.data.get("line_id")), 0) + 1
     stands_for: dict[tuple[str, Any], str] = {}
     in_place: dict[tuple[str, str], tuple[int, Decimal]] = {}
+    early: set[tuple[str, Any]] = set()
     for op in ops:
-        if op.kind == "add_line" and isinstance(op.data.get("replaces"), str):
-            new = (op.order_id, op.data.get("line_id"))
+        new = (op.order_id, op.data.get("line_id"))
+        if op.kind == "void_line":
+            early.add(new)
+        elif op.kind == "add_line" and isinstance(op.data.get("replaces"), str):
             stands_for.setdefault(new, op.data["replaces"])
-            if rung[new] == 1 and isinstance(new[1], str) and new[1] not in check(op.order_id).lines:
+            fresh = rung[new] == 1 and isinstance(new[1], str) and new[1] not in check(op.order_id).lines
+            if fresh and new not in early:
                 qty = _qty(op.data.get("qty", 1))
                 in_place[(op.order_id, op.data["replaces"])] = (qty, _worth(op.data.get("priced"), qty))
 
@@ -192,8 +200,9 @@ def void_ops(
         if state.status == "void":
             gone.add(op.order_id)
     # sent ahead of the void it goes with (no terminal of ours does): it comes out all the same, and with
-    # it whatever the batch had already said of that line
-    ahead = {
+    # it whatever the batch had already said of that line; so does what the batch said of a dish before
+    # the dish itself was left out, so nothing stays in the log of a dish that never came
+    ahead = dropped | {
         (op.order_id, op.data.get("line_id"))
         for op in kept
         if op.kind == "add_line" and (op.order_id, op.data.get("replaces")) in stays

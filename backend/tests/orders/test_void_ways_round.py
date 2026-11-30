@@ -14,6 +14,7 @@ And a check that was voided whole takes no dish, payment, discount or charge aft
 
 from __future__ import annotations
 
+import itertools
 from datetime import UTC, datetime
 
 import pytest
@@ -21,8 +22,9 @@ from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
 from pos.menu.service import MenuService, load_definitions
+from pos.money import read
 from pos.orders.taken_off import taken_off_rows
-from pos.orders.voids import void_rows
+from pos.orders.voids import counts_as_sent, void_rows
 from pos.printing.service import PrintService, kitchen_changes
 from pos.settings import DEFAULTS
 from pos.sync.hlc import HLC
@@ -322,6 +324,106 @@ def test_a_line_already_on_the_check_takes_no_dishs_place():
     assert lines(c)["L2"]["status"] == "active"
 
 
+def test_nor_does_a_stand_in_that_the_batch_takes_off_before_it_rings_it():
+    # the duck off, what stands in for it off, and only then the stand-in rung in: the log reads a dish
+    # that was off before it came, so nothing ever stood in the duck's place
+    c = client()
+    table(c)
+    answer = send(
+        c,
+        payload("e", "void_line", 10, line_id="L2", reason="changed"),
+        payload("f", "void_line", 11, line_id="L3"),
+        payload("g", "add_line", 12, line_id="L3", item="?", qty=1, request=CHICKEN, replaces="L2"),
+    )
+    assert dict(codes(answer)) == {
+        "e": ["unknown_reason", "needs_approval"],
+        "f": ["void_refused"],
+        "g": ["void_refused"],
+    }
+    assert lines(c)["L2"]["status"] == "active" and "L3" not in lines(c)
+    assert c.get("/orders/o1/check").json()["subtotal"] == "30.00"
+
+
+def test_nor_one_taken_off_first_of_all():
+    c = client()
+    table(c)
+    answer = send(
+        c,
+        payload("e", "void_line", 10, line_id="L3"),
+        payload("f", "void_line", 11, line_id="L2", reason="changed"),
+        payload("g", "add_line", 12, line_id="L3", item="?", qty=1, request=CHICKEN, replaces="L2"),
+    )
+    assert dict(codes(answer)) == {
+        "f": ["unknown_reason", "needs_approval"],
+        "e": ["void_refused"],
+        "g": ["void_refused"],
+    }
+    # and nothing is left in the log of a dish that never came
+    assert lines(c)["L2"]["status"] == "active" and "L3" not in lines(c)
+
+
+def test_a_batch_is_judged_in_the_order_of_its_stamps_not_the_order_it_lists_them():
+    # as a review sent it: the stand-in's removal listed before the stand-in, stamped after it. The log
+    # reads by the stamps: the chicken took the duck's place, and then it is the chicken that would go
+    c = client()
+    table(c)
+    answer = send(
+        c,
+        payload("e", "void_line", 10, line_id="L2", reason="changed"),
+        payload("f", "void_line", 20, line_id="L3"),
+        payload("g", "add_line", 15, line_id="L3", item="?", qty=1, request=CHICKEN, replaces="L2"),
+    )
+    assert codes(answer) == [("f", ["unknown_reason", "needs_approval"])]
+    assert (lines(c)["L2"]["status"], lines(c)["L3"]["status"]) == ("void", "active")
+    assert c.get("/orders/o1/check").json()["subtotal"] == "34.95"
+
+
+def test_nor_is_fewer_of_a_stand_in_slipped_in_ahead_of_it():
+    c = client()
+    table(c, tea=3)
+    answer = send(
+        c,
+        payload("e", "void_line", 10, line_id="L1", reason="changed"),
+        payload("f", "set_line", 20, line_id="L4", qty=1),
+        payload("g", "add_line", 15, line_id="L4", item="Tea", qty=3, replaces="L1"),
+    )
+    assert codes(answer) == [("f", ["sent_fewer"])]
+    assert (lines(c)["L1"]["status"], lines(c)["L4"]["qty"]) == ("void", 3)
+
+
+def test_a_dish_rung_sent_and_voided_in_one_batch_is_a_sent_dish_however_the_batch_lists_them():
+    c = client()
+    table(c)
+    answer = send(
+        c,
+        payload("e", "void_line", 50, line_id="L3"),
+        payload("f", "add_line", 30, line_id="L3", item="?", qty=1, request=CHICKEN),
+        payload("g", "fire", 40, course="*"),
+    )
+    assert codes(answer) == [("e", ["unknown_reason", "needs_approval"])]
+    assert lines(c)["L3"]["status"] == "active" and lines(c)["L3"]["fired"]
+
+
+@pytest.mark.parametrize("sent_between", [True, False])
+def test_a_dish_changed_twice_while_no_hub_answered_is_still_no_void(sent_between):
+    # a terminal back from an outage sends everything it holds for a check as one batch (the app's
+    # outbox): the duck changed into chicken, and the chicken changed again, each worth as much
+    c = client()
+    table(c)
+    answer = send(
+        c,
+        payload("e", "void_line", 10, line_id="L2", reason="changed"),
+        payload("f", "add_line", 11, line_id="L3", item="?", qty=1, request=CHICKEN, replaces="L2"),
+        *([payload("g", "fire", 12, course="*")] if sent_between else []),
+        payload("h", "void_line", 13, line_id="L3", reason="changed"),
+        payload("i", "add_line", 14, line_id="L4", item="?", qty=1, request=CHICKEN, replaces="L3"),
+        payload("j", "fire", 15, course="*"),
+    )
+    assert answer["refused"] == []
+    assert [lines(c)[name]["status"] for name in ("L2", "L3", "L4")] == ["void", "void", "active"]
+    assert c.get("/orders/o1/check").json()["subtotal"] == "34.95"
+
+
 def test_a_stand_in_does_not_leave_for_another_check_before_it_is_sent():
     # on another check nothing would say it stands for a dish the kitchen made, and it would come off free
     c = client()
@@ -337,6 +439,42 @@ def test_a_stand_in_does_not_leave_for_another_check_before_it_is_sent():
     assert codes(send(c, payload("q", "void_line", 33, "o2", line_id="M1"), order_id="o2")) == [
         ("q", ["unknown_reason", "needs_approval"])
     ]
+
+
+# --- and no order of saying it gets round them ---------------------------------------------------------------
+
+IN_THE_DUCKS_PLACE = {
+    "the duck off": ("void_line", {"line_id": "L2", "reason": "changed"}),
+    "two chickens in its place": (
+        "add_line",
+        {"line_id": "L3", "item": "?", "qty": 2, "request": CHICKEN, "replaces": "L2"},
+    ),
+    "the chickens off": ("void_line", {"line_id": "L3"}),
+    "one chicken": ("set_line", {"line_id": "L3", "qty": 1}),
+    "send": ("fire", {"course": "*"}),
+}
+
+
+def test_no_order_of_a_batch_leaves_less_of_what_the_kitchen_made_on_the_check():
+    # every choice of these on a sent table of its own, in every order, with no reason from the list and
+    # no PIN: 325 batches, and after each the check holds the tea and the duck, or what stands for the duck
+    c = client()
+    tables = itertools.count(1)
+    for size in range(1, len(IN_THE_DUCKS_PLACE) + 1):
+        for chosen in itertools.permutations(IN_THE_DUCKS_PLACE, size):
+            order_id = f"t{next(tables)}"
+            table(c, order_id)
+            ops = [
+                payload(
+                    f"{order_id}-{at}", IN_THE_DUCKS_PLACE[name][0], 10 + at, order_id, **IN_THE_DUCKS_PLACE[name][1]
+                )
+                for at, name in enumerate(chosen)
+            ]
+            answer = send(c, *ops, order_id=order_id)
+            state = c.app.state.store.state(order_id)
+            made = [line for line in state.lines.values() if line.active and counts_as_sent(state, line)]
+            worth = sum(read(line.priced["unit_price"]) * line.qty for line in made)
+            assert worth >= 30, (chosen, answer["refused"])
 
 
 # --- the whole check voided ----------------------------------------------------------------------------------

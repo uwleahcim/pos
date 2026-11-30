@@ -45,6 +45,14 @@ A stamp (`hlc`) that does not read as `wall_ms-counter-node` is refused with 422
 
 `backend/tests/orders/test_money.py`.
 
+## A batch is read in the order of its stamps
+
+The log reads operations by their stamps, never by the order they were sent in. So `POST /orders/{id}/ops`
+sorts a batch by its stamps before any rule judges it (`append_ops`): what the rules see is what every
+later reading of the log sees. A screen of ours stamps as it lists, so nothing changes for it; a batch
+listed in another order gains nothing by it (`voids.md`, "What counts as a void";
+`backend/tests/orders/test_void_ways_round.py` tries every order of one such batch).
+
 ## A day keeps what it said
 
 - A check is taxed by the rates of its own day of service (`pos.orders.check.day_of`: the day it was
