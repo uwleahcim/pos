@@ -83,6 +83,11 @@ And since 30 November 2026 a slow time of the week can carry **a name** too (the
 for a slow time too"): "Early bird", say, and the bill says it with its days. **No slow time has a name
 until you type one.** See "A name for a slow time" below.
 
+And since 30 November 2026 **the host's book and the waitlist say the bonus that is due a party** before
+it sits (from the Toast comparison, "The bonus in the host's book"): "+50 pts for coming back" or "+50 pts
+for a first visit" on a reservation of today and on a party that waits, so the host can say it at the
+door. **Neither says it until you set a bonus.** See "The bonus in the host's book" below.
+
 ## Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points**.
@@ -284,6 +289,9 @@ as the bonus for coming back ("The bonus on the order" under "Points for coming 
 - **At the table**: beside each party the host seated whose number is new, after its points: "+50 pts
   for a first visit". A party that was here before, or left no number, has none.
 
+Before the party sits, the host's book and the waitlist say it too ("The bonus in the host's book"
+below).
+
 What it is, and what it is not:
 
 - **It is what a check of today would earn the number for a first visit**, by the bonus as it stands
@@ -480,6 +488,9 @@ serves the table, can say "you get 50 points for coming back today". It shows:
 - **At the table**: beside each party the host seated that left a number and was away, after its
   points: "+50 pts for coming back". A party that was not away, or left no number, has none.
 
+Before the party sits, the host's book and the waitlist say it too ("The bonus in the host's book"
+below).
+
 What it is, and what it is not:
 
 - **It is what a check of today would earn them for coming back**, by the bonus and the days as they
@@ -523,6 +534,65 @@ is kept longer than before. **Who sat down on which check is now kept 765 days, 
 month, up from 400**, on the hub alone. A visit of the past year is weighed against the checks before
 it, so those are needed for as long as the guest list reads that visit; without them a bonus could show
 up or go away by itself a year later. Each number's first time is still kept for good.
+
+## The bonus in the host's book
+
+**The host's book and the waitlist say the bonus that is due a party before it sits.** So the host can
+say it at the door: "welcome back, you get 50 points with dinner tonight". It is the same count the table
+says once the party sits ("The bonus on the order" and "The first-visit bonus on the order" above), said
+one step earlier.
+
+From the Toast comparison ("The bonus in the host's book"). Hub and app. Nothing to turn on: it shows
+wherever you set a bonus for coming back or for a first visit, and nowhere until then.
+
+### Where it shows
+
+- **In the reservation book** (`reservations.md`), on each reservation **of today** that left a phone
+  number: on its row, after the guest's tags and before the note, "+50 pts for coming back" for a guest
+  who was away the days you set, or "+50 pts for a first visit" for a number that is new. A small gift
+  stands before the words, as on a check.
+- **On the waitlist** (`waitlist.md`), on each party still waiting that left a number: the same words in
+  the same place.
+- **On the reservation or the party opened** (a tap on its row): under the phone number and the tags,
+  in full: "50 points for coming back, on the next check they pay", or "50 points for a first visit, on
+  the first check they pay".
+- On a narrow phone the words go onto a line of their own under the time, with the tags and the note.
+
+### What it is, and what it is not
+
+- **It is what a check of today would earn that number**, by the bonuses and the days as they stand
+  today: the very figure the check says beside the party once it sits, and the one the to-go form says
+  for the same number. A guest is due one or the other, never both: a guest who is back is not new.
+- **It is said until a check of today earned it.** A guest who waits for a table and pays a to-go order
+  meanwhile has it in their points, and the book says it no more the next time it is read.
+- **Today's book alone.** A reservation for Saturday says nothing until Saturday: by then the guest may
+  have come in, the days away are others, and you may have changed the bonus. On the day itself it shows.
+- **Only where a number was left.** A table booked or a party added without a phone number says none:
+  nobody is taken for new, or for away, on no number. The number is compared by its digits, however the
+  host wrote it down.
+- **Only while they wait.** A reservation that ended (seated, cancelled, no-show) and a party that went
+  off the list say none. Once a party sits, its check says it.
+- **A count and nothing else.** Not how long the guest was away, not what they spent, not how many
+  points they have. The host stand is a screen many people pass.
+- **Whoever keeps the book sees it**: anybody signed in, with no PIN, like the book and the list
+  themselves, and like the count at the table.
+- **It promises nothing by itself.** The bonus is earned with the check the guest pays, as it always
+  was: the first one of the day they pay, closed, and not a check of alcoholic drinks alone unless you
+  said drinks earn ("Which check carries it" above).
+- **Nothing is sent, printed or kept.** No text to the guest, nothing on a ticket, no report. No count
+  moves until the guest pays, and a number that is looked up becomes no guest of the guest list by it.
+- **No switch of its own.** None while the points a dollar are 0, as no bonus is given then.
+
+### When it is read
+
+- **The book and the waitlist ask the hub for it each time they read**: when the screen is opened, when
+  anybody changes the book or the list on any screen, and after each change you make there. So a bonus
+  you set or change, or a check the guest paid somewhere else, shows the next time the screen reads, and
+  not by itself while nothing in the book changes. Open the book again to be sure.
+- **The button that counts who waits does not ask.** The number on the waitlist's button, and the row
+  of booked tables at the top of the waitlist, count parties and look no number up.
+- **With the hub away** the book and the list show as they were last read, as before, and what was due
+  as it was last read with them.
 
 ## Double points on slow days
 
@@ -1549,10 +1619,13 @@ enough: the PIN is asked for again each time, and the change is kept under the n
 - **The bonus that is due a number that is new**, in those places too, where you set a bonus for a
   first visit: "50 points for a first visit, on the first check they pay" on the to-go form and in the
   box, "+50 pts for a first visit" on the check ("The first-visit bonus on the order" above).
+- **Either bonus before the party sits**, in the reservation book and on the waitlist: "+50 pts for
+  coming back" or "+50 pts for a first visit" on a reservation of today and on a party that waits, and
+  in full on the one opened ("The bonus in the host's book" above).
 
 The guest list is behind the manager's PIN (or whoever you gave the guest list to). The check of a table
-and the to-go form are seen by whoever serves the table or takes the call. They see **a count and
-nothing else**: no number, no money. (A number somebody typed on a check is in the box it was typed in,
+and the to-go form are seen by whoever serves the table or takes the call, and the book and the waitlist
+by whoever keeps them. They see **a count and nothing else**: no number, no money. (A number somebody typed on a check is in the box it was typed in,
 for whoever opens that check.) Mind that a count says roughly what a guest paid: 240 points at one
 point a dollar is about $240 in a year.
 
@@ -1604,6 +1677,10 @@ sent nowhere.
 - The bonus on the order likewise, for coming back and for a first visit: an app on a hub from before
   it says no such words, and neither does a device that is not rebuilt; both work as before. Nothing is
   saved for it, so there is nothing a device could leave behind.
+- The bonus in the host's book likewise: an app on a hub from before it shows the book and the waitlist
+  as they were, and so does a device that is not rebuilt. The hub looks a number up for it only where a
+  screen asks, so a device that is not rebuilt asks for nothing and is answered as before. Nothing is
+  saved for it.
 - More points on one date likewise: an app on a hub from before it has no **Add a date** button. The
   hub counts the points and prints the bill, so a device that is not rebuilt shows the right count and
   prints the lines once a date is added; it only cannot add one, and its Points row does not say them.
@@ -1646,9 +1723,12 @@ sent nowhere.
 - Carrying the points over when two tables are put together.
 - Points on the screen of a to-go order once it is open (the form says them when the call is taken).
 - The bonus on the order, for coming back or for a first visit: the bonus on the banner of a call that
-  still rings, in the host's book or on the waitlist before the party sits, on the list of open orders
-  or on a kitchen ticket; a switch to hide it from the staff; your own words for the lines; a sound or
-  a pop-up for it.
+  still rings, on the list of open orders or on a kitchen ticket; a switch to hide it from the staff;
+  your own words for the lines; a sound or a pop-up for it.
+- The bonus in the host's book: the bonus on a reservation of another day; on a table held on the floor
+  map, on the strip that seats a party there, or in the row of booked tables at the top of the waitlist;
+  how many days the guest was away, or their points, at the host stand; the book reading it again by
+  itself when a check is paid elsewhere; a switch to hide it from the host; telling the guest by text.
 - By hand: a change from the check of a table or from the to-go form (it is made in the guest list); a
   change by anybody but a manager or the owner, or a power to hand that to others; changing or taking
   out a change; a most a manager may give in a day; a change for a number that is not in the guest list;
@@ -1854,6 +1934,36 @@ The first-visit bonus on the order:
   whole row have the new key (`test_who_pays.py`, `test_guest_tags.py`).
   Older hub tests that spell out a party's whole row have the new key (`test_who_pays.py`,
   `test_guest_tags.py`).
+
+The bonus in the host's book:
+
+- `pos/api/guests.py`: `dues_of(phone, now_ms=None)` reads both bonuses for one number in one go
+  (`counted` once; `back_due`, then `first_due` where the guest is not back) and answers `(back, first)`,
+  0 for none and never both; nothing is read where the rules of today give neither.
+  `app.state.dues_of`. `with_dues(state, rows)` puts `back_due` and `first_due` on each row by its
+  `phone`, a number read once however many rows carry it; a read that fails is logged without the number
+  and says none.
+- `GET /reservations?bonus=true` and `GET /waitlist?bonus=true` (`pos/api/reservations.py`,
+  `pos/api/waitlist.py`, each its `due`): the standing reservations of today's book, and the parties
+  still waiting, say the two counts. Every change of either (`POST`, `PUT`, `/arrived`, `/called`,
+  `/seat`, `/cancel`, `/left`, `/back`) takes `bonus=true` in its address too, and its answer then says
+  them the same way, the row changed among them where it still stands. **Without the ask every answer is
+  what it was, to the byte**: no key is added, so an app from before it, and the screens that only count
+  (the waitlist's button reads both lists up to twice a minute on every device), cost the hub nothing.
+  Asking is a few reads a number (`counted`), so ask only from a screen that shows it.
+- Another day's book, an ended reservation and a party off the list are told neither key. The answer
+  still says no clock: a book nobody changed is a 304 until what is due changes.
+- No new route, no new setting, nothing stored. A hub from before it takes no notice of `bonus`.
+- App: `Booking.backDue`, `firstDue` and `dueSaid` (`lib/reservations.dart`), the same three on
+  `WaitParty` (`lib/waitlist.dart`), `bonusDueWords` (`lib/points.dart`). `PosApi.reservations(bonus:)`
+  and `PosApi.waitlist(bonus:)`; every change of the book or the list asks (`_bonus`).
+  `ReservationsScreen` and `WaitlistScreen` read with `bonus: true`; `orders_screen.dart` and the
+  waitlist's own read of the book do not. `BonusDue` (`lib/screens/bonus_due.dart`) draws the small line
+  wherever a bonus is said, the check's strip among them (`_due` in `screens/order_screen.dart` builds
+  it), and `BonusDueLine` the full one on a sheet: `booking-back-due:<id>`, `booking-first-due:<id>`,
+  `booking-sheet-due`, `party-back-due:<id>`, `party-first-due:<id>`, `party-sheet-due`.
+  `Hub.hostBonus` and `Hub.bonusAsks` in `test/hub.dart` (false is a hub from before it).
+- Tests: `backend/tests/orders/test_bonus_in_book.py`, `apps/pos_app/test/bonus_in_book_test.dart`.
 
 Slow days:
 

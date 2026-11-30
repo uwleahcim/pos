@@ -169,7 +169,8 @@ merges after any disconnect.
   up, and nothing is sent to anybody; the order of a guest who is back says the bonus that is due them,
   on the to-go form, where their number is typed on a check and beside them at the table, for whoever
   takes the order to say, and the order of a number that is new says the bonus for a first visit the
-  same way; a check opened
+  same way; before a party sits, the host's book and the waitlist say either bonus on a reservation of
+  today and on a party that waits, a count for the host to say at the door; a check opened
   on the days and in the hours the owner picks earns double, or 1.5 or 3 times, on all but alcoholic
   drinks, and every day earns alike until a slow time is added; a single date the owner adds, such as a
   snow day, earns more the same way on that day alone, and none does until one is added; a date the

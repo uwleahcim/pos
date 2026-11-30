@@ -38,6 +38,16 @@ String pointsWords(int points) => '${manyWords(points)} ${points == 1 ? 'point' 
 /// The short form for where room is scarce, beside a name on a check: "1,240 pts".
 String pointsShort(int points) => '${manyWords(points)} ${points == 1 ? 'pt' : 'pts'}';
 
+/// The bonus that is due a party before it sits, in full, as the host's book and the waitlist say it on
+/// the party opened (docs/points.md, "The bonus in the host's book"): "50 points for coming back, on the
+/// next check they pay", or "50 points for a first visit, on the first check they pay" for a number that
+/// is new. Null where neither is due. A guest who is back is not new: [back] comes first.
+String? bonusDueWords({int back = 0, int first = 0}) => back > 0
+    ? '${pointsWords(back)} for coming back, on the next check they pay'
+    : first > 0
+    ? '${pointsWords(first)} for a first visit, on the first check they pay'
+    : null;
+
 /// A rate as the hub writes it ("1", "1.5", "0.25") read as a number; 0 for one that is none.
 double rateOf(String rate) => double.tryParse(rate) ?? 0;
 

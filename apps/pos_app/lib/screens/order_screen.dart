@@ -42,6 +42,7 @@ import '../voids.dart';
 import 'allergy_dialog.dart';
 import 'bag_labels_dialog.dart';
 import 'bag_sheet.dart';
+import 'bonus_due.dart';
 import 'calls_sheet.dart';
 import 'check_history_screen.dart';
 import 'check_list.dart';
@@ -4170,10 +4171,10 @@ class _CustomerStripState extends State<_CustomerStrip> {
               if (party.points case final points?) _points(theme, ValueKey('seated-points:$at'), points),
               // and the bonus that is due them for coming back, for whoever serves the table to say
               if (party.backDue > 0)
-                _due(theme, ValueKey('seated-back-due:$at'), party.backDue, _forComingBack)
+                _due(ValueKey('seated-back-due:$at'), party.backDue, _forComingBack)
               // or, for a party whose number is new, the bonus for a first visit
               else if (party.firstDue > 0)
-                _due(theme, ValueKey('seated-first-due:$at'), party.firstDue, _forAFirstVisit),
+                _due(ValueKey('seated-first-due:$at'), party.firstDue, _forAFirstVisit),
               for (final tag in party.tags) GuestTagMark(tag, key: ValueKey('seated-tag:$at:$tag')),
               if (party.note.isNotEmpty)
                 Text(
@@ -4228,8 +4229,8 @@ class _CustomerStripState extends State<_CustomerStrip> {
               children: [
                 who,
                 back
-                    ? _due(theme, const ValueKey('check-guest-back-due'), due, _forComingBack, then: pencil)
-                    : _due(theme, const ValueKey('check-guest-first-due'), due, _forAFirstVisit, then: pencil),
+                    ? _due(const ValueKey('check-guest-back-due'), due, _forComingBack, then: pencil)
+                    : _due(const ValueKey('check-guest-first-due'), due, _forAFirstVisit, then: pencil),
               ],
             ),
     );
@@ -4252,29 +4253,14 @@ class _CustomerStripState extends State<_CustomerStrip> {
     ],
   );
 
-  static const _forComingBack = 'for coming back';
-  static const _forAFirstVisit = 'for a first visit';
+  static const _forComingBack = BonusDue.forComingBack;
+  static const _forAFirstVisit = BonusDue.forAFirstVisit;
 
   /// The bonus that is due a guest, beside their points: "+50 pts for coming back", or "+50 pts for a
   /// first visit" where their number is new ([what] says which). It goes with the next check they pay, so
   /// whoever serves them can say it. [then] stands after the words and stays on their line.
-  Widget _due(ThemeData theme, Key key, int points, String what, {Widget? then}) => Row(
-    key: key,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(Icons.redeem_outlined, size: 13, color: theme.colorScheme.onSurface),
-      const SizedBox(width: 2),
-      Flexible(
-        child: Text(
-          '+${pointsShort(points)} $what',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurface, fontWeight: FontWeight.w600),
-        ),
-      ),
-      if (then != null) ...[const SizedBox(width: 6), then],
-    ],
-  );
+  Widget _due(Key key, int points, String what, {Widget? then}) =>
+      BonusDue(key: key, points: points, what: what, then: then);
 
   /// The name of a party that can be the one who pays: a tap opens a menu of one line, "Linda Chen pays",
   /// ticked when they do. The one who pays carries a "Pays" label beside the name. The little arrow says

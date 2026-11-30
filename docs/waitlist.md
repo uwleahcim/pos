@@ -95,6 +95,11 @@ far, what they were told ("told 20 min", or "no time told"), the guest's tags an
 shown as small labels (`guest-list.md`, "Where the tags show"). The list knows the guest by the **phone
 number** typed for the party, so a party added without a number shows none. They are only read here.
 
+**The bonus that is due the guest** stands after the tags, where you set a bonus for coming back or for a
+first visit: "+50 pts for coming back", or "+50 pts for a first visit" for a number that is new, so the
+host can say it at the door (`points.md`, "The bonus in the host's book"). It is the count the check
+says once the party sits. None for a party added without a number, or while no bonus is set.
+
 - **The wait is plain** while there is time.
 - **Amber** in the last 5 minutes before the time they were told.
 - **Red** from that time on.
@@ -106,7 +111,8 @@ screen says how the list adds up: "4 parties · 14 guests".
 ## A party's buttons
 
 A tap on a row opens the party: when they came, how long they have waited, who added them, the phone
-number, the guest's tags under it and the note, over a grid of buttons.
+number, the guest's tags under it, the bonus that is due them in full ("50 points for coming back, on the
+next check they pay") and the note, over a grid of buttons.
 
 - **Seat**: the same as the Seat button on the row (below).
 - **Called**: they were told their table is ready. The row then says "called just now", "called 3 min
@@ -191,6 +197,8 @@ it as any check opened by mistake.
 - **A guest's tags are not written into the list.** They are read from the guest list each time the
   waitlist is, by the party's number, and a tag a manager puts on or takes off shows at once on every
   screen that has the list open.
+- **Nor is the bonus that is due them.** The hub reads it each time the waitlist itself is read, for the
+  parties still waiting, and keeps nothing (`points.md`, "The bonus in the host's book").
 - **A party is not a check and not a sale.** Nothing on the list is in the sales, the day's report or the
   guest list. The check opened when a party sits down is a table's check like any other.
 - **The list is kept on the hub.** With the hub away the screen shows the list as it was last read and
@@ -225,7 +233,10 @@ it as any check opened by mistake.
   `read_only`. The answer carries no clock, so an unchanged list is a 304; `due_ms` and `amber_ms` are
   stamped by the hub and the app counts against `PosApi.nowMs()`. Every party in an answer carries `tags`:
   the tags its number carries in the guest list, put on as the answer is made (`tagged`, with
-  `pos.guest_tags.with_tags`) and stored nowhere; `guest-list.md` has the rest.
+  `pos.guest_tags.with_tags`) and stored nowhere; `guest-list.md` has the rest. With `bonus=true` in the
+  address, on the read and on every change, each party still waiting also says `back_due` and
+  `first_due` (`due`, with `pos.api.guests.with_dues`); without it the answer is what it was
+  (`points.md`, "The bonus in the host's book").
 - The suggested wait: `pos.waitlist.suggestions` (the rule, with `SIZE_BANDS`, `SUGGEST_LAST`,
   `SUGGEST_WITHIN_MIN`, `SUGGEST_LIKE_NEEDS`, `SUGGEST_NEEDS`) and `GET /waitlist/suggest`, which answers
   `suggest`: a row for each band of sizes the list says enough about, with `from`, `to`, `minutes`,

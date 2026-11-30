@@ -606,6 +606,30 @@ class Hub {
   /// as on a hub from before it, says nothing of it there.
   Map<String, int>? guestFirstDue;
 
+  /// Whether this hub says the bonus that is due a party before it sits, where a screen asks for it
+  /// (`bonus=true` on the book and the waitlist; docs/points.md, "The bonus in the host's book"): each
+  /// standing reservation of today and each party still waiting then says `back_due` and `first_due`, by
+  /// [guestBackDue] and [guestFirstDue] (a number in neither is due none, and one in both is back). False
+  /// is a hub from before it, which takes no notice of the ask.
+  bool hostBonus = true;
+
+  /// Every call that asked for it, as its method and path: `GET /waitlist`, `POST /reservations/b1/arrived`.
+  final bonusAsks = <String>[];
+
+  /// A row of the book or the list with what is due its number, as a hub that was asked says it.
+  Map<String, dynamic> _withDue(Map<String, dynamic> row) {
+    final digits = phoneDigits(row['phone'] as String?);
+    final back = guestBackDue?[digits] ?? 0;
+    return {...row, 'back_due': back, 'first_due': back > 0 ? 0 : guestFirstDue?[digits] ?? 0};
+  }
+
+  /// Whether this call asked for the bonus, and this hub says it. The ask is noted either way.
+  bool _bonusAsked(http.Request request) {
+    if (request.url.queryParameters['bonus'] != 'true') return false;
+    bonusAsks.add('${request.method} ${request.url.path}');
+    return hostBonus;
+  }
+
   /// What a hub says of the points before anybody set a rate.
   static Map<String, dynamic> get pointsOff => {
     'on': false,
@@ -4591,12 +4615,13 @@ class Hub {
   static final _partyPath = RegExp(r'^/waitlist/([^/]+)(?:/(called|seat|left|back))?$');
 
   /// Tonight's list as the hub answers it, with the [party] a change was made to.
-  Map<String, dynamic> _waitOut([Map<String, dynamic>? party]) {
+  Map<String, dynamic> _waitOut([Map<String, dynamic>? party, bool bonus = false]) {
     int ended(Map<String, dynamic> p) => (p['seated_ms'] ?? p['left_ms']) as int;
     final waiting = [
       for (final p in parties!)
-        if (p['status'] == 'waiting') p,
+        if (p['status'] == 'waiting') bonus ? _withDue(p) : p,
     ];
+    if (bonus && party != null && party['status'] == 'waiting') party = _withDue(party);
     final earlier = [
       for (final p in parties!)
         if (p['status'] != 'waiting') p,
@@ -4634,7 +4659,7 @@ class Hub {
     }, status);
     if (path == '/waitlist' && request.method == 'GET') {
       waitAsks += 1;
-      return json(_waitOut());
+      return json(_waitOut(null, _bonusAsked(request)));
     }
     if (path == '/waitlist/suggest' && request.method == 'GET') {
       suggestAsks += 1;
@@ -4672,7 +4697,7 @@ class Hub {
       if ((body['name'] as String).trim().isEmpty) return refused(422, 'no_name', 'The name cannot be left empty.');
       final party = told(waitParty('p${parties!.length + 1}', '', 1, atMs: clockNow, by: who));
       parties!.add(party);
-      return json(_waitOut(party));
+      return json(_waitOut(party, _bonusAsked(request)));
     }
     final match = _partyPath.firstMatch(path);
     final party = match == null ? null : parties!.where((p) => p['id'] == match.group(1)).firstOrNull;
@@ -4723,13 +4748,14 @@ class Hub {
           'waited_minutes': null,
         });
     }
-    return json(_waitOut(party));
+    return json(_waitOut(party, _bonusAsked(request)));
   }
 
   static final _bookingPath = RegExp(r'^/reservations/([^/]+)(?:/(arrived|seat|cancel|back))?$');
 
   /// A day's book as the hub answers it, with the [changed] reservation a change was made to.
-  Map<String, dynamic> _bookOut(String day, [Map<String, dynamic>? changed]) {
+  Map<String, dynamic> _bookOut(String day, [Map<String, dynamic>? changed, bool bonus = false]) {
+    bonus = bonus && day == bookToday; // what a check of today would earn says nothing of another day
     int at(Map<String, dynamic> b) => b['at_ms'] as int;
     int ended(Map<String, dynamic> b) => (b['seated_ms'] ?? b['ended_ms']) as int;
     final ofDay = [
@@ -4751,7 +4777,7 @@ class Hub {
             if ((at(other) - at(b)).abs() < 90 * 60000) other,
       ]..sort((x, y) => (at(x) - at(b)).abs().compareTo((at(y) - at(b)).abs()));
       return {
-        ...b,
+        ...(bonus && b['status'] == 'booked' ? _withDue(b) : b),
         'clash': near.isEmpty ? null : {'id': near.first['id'], 'name': near.first['name'], 'at_ms': at(near.first)},
       };
     }
@@ -4806,7 +4832,7 @@ class Hub {
     if (path == '/reservations' && request.method == 'GET') {
       final day = request.url.queryParameters['day'];
       bookAsks.add(day);
-      return json(_bookOut(day ?? bookToday));
+      return json(_bookOut(day ?? bookToday, null, _bonusAsked(request)));
     }
     if (path == '/reservations/caller' && request.method == 'GET') {
       if (callersOld) return json({'detail': 'Method Not Allowed'}, 405);
@@ -4854,7 +4880,7 @@ class Hub {
       }
       final made = told(booking('b${bookings!.length + 1}', '', 1, time: '12:00', by: who))..['made_ms'] = clockNow;
       bookings!.add(made);
-      return json(_bookOut(made['day'] as String, made));
+      return json(_bookOut(made['day'] as String, made, _bonusAsked(request)));
     }
     final match = _bookingPath.firstMatch(path);
     final b = match == null ? null : bookings!.where((b) => b['id'] == match.group(1)).firstOrNull;
@@ -4900,7 +4926,7 @@ class Hub {
           'ended_by': '',
         });
     }
-    return json(_bookOut(b['day'] as String, b));
+    return json(_bookOut(b['day'] as String, b, _bonusAsked(request)));
   }
 
   static final _note = RegExp(r'^/notes/([^/]+)$');

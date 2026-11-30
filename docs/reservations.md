@@ -124,6 +124,12 @@ as small labels (`guest-list.md`, "Where the tags show"). The book knows the gue
 on the reservation, so a table booked without a number shows none. They are only read here. On a narrow
 phone the labels and the note go onto lines of their own under the time, so nothing is cut short.
 
+**The bonus that is due the guest** stands after the tags on a reservation of today, where you set a
+bonus for coming back or for a first visit: "+50 pts for coming back", or "+50 pts for a first visit" for
+a number that is new, so the host can say it at the door (`points.md`, "The bonus in the host's book").
+It is the count the check says once the party sits. None for a table booked without a number, for
+another day's book, or while no bonus is set.
+
 - **The time is plain** until a quarter of an hour before it.
 - **Amber** from a quarter of an hour before.
 - **Red** from a quarter of an hour after it, with nobody seated: they are late, or they are not coming.
@@ -135,7 +141,8 @@ held for Garcia at 19:15". The book warns and does not refuse: you may well mean
 ## A reservation's buttons
 
 A tap on a row opens the reservation: the day and the time, the table held, who took the booking, the phone
-number, the guest's tags under it and the note, over a grid of buttons.
+number, the guest's tags under it, the bonus that is due them in full ("50 points for coming back, on the
+next check they pay") and the note, over a grid of buttons.
 
 - **Seat**: the same as the Seat button on the row (below). Today's reservations only.
 - **Here**: the party has come and waits for its table. The row then says "here since 18:22", so nobody
@@ -291,6 +298,8 @@ and what the guest wrote as the note.
   manager puts on a guest, or takes off.
 - **A guest's tags are not written into the book.** They are read from the guest list each time the book
   is, by the number on the reservation. A reservation that ended shows them when it is opened.
+- **Nor is the bonus that is due them.** The hub reads it each time the book itself is read, for today's
+  standing reservations, and keeps nothing (`points.md`, "The bonus in the host's book").
 - A day takes 200 standing reservations, and a table can be booked a year ahead.
 - An app that is not rebuilt has no Reservations. A hub that is not updated: the screen says the hub is
   older than reservations.
@@ -336,7 +345,10 @@ and what the guest wrote as the note.
   `no_table`; 503 `read_only`. `soon_ms`, `late_ms` and `clash` are stamped by the hub and the app counts
   against `PosApi.nowMs()`; "today" is the hub's `today`, never the device's clock. Every reservation in
   an answer carries `tags`: the tags its number carries in the guest list, put on as the answer is made
-  (`tagged`, with `pos.guest_tags.with_tags`) and stored nowhere; `guest-list.md` has the rest.
+  (`tagged`, with `pos.guest_tags.with_tags`) and stored nowhere; `guest-list.md` has the rest. With
+  `bonus=true` in the address, on the read and on every change, each standing reservation of today's
+  book also says `back_due` and `first_due` (`due`, with `pos.api.guests.with_dues`); without it the
+  answer is what it was (`points.md`, "The bonus in the host's book").
 - App: `lib/reservations.dart` (`Book`, `Booking`, `BookCounts`, `bookDayWords`, `serviceMinute`,
   `serviceHours`), `lib/screens/reservations_screen.dart` (`ReservationsScreen`, pops a `SeatBooking` or an
   `OpenWaitlist`), `lib/screens/booking_dialog.dart` (`BookingDialog`, `TimeGrid`, `TablePicker`),
