@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/api.dart';
+import 'package:pos_app/call_player.dart';
 import 'package:pos_app/powers.dart';
 import 'package:pos_app/screens/order_screen.dart';
+import 'package:pos_app/screens/text_files.dart' show LinkOpen, VideoShow;
 import 'package:pos_app/screens/texts_screen.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
@@ -56,6 +58,9 @@ Future<(Terminal, List<Object?>)> pumpTexts(
   String? open,
   bool only = false,
   PicturePick? pick,
+  CallPlayer Function()? player,
+  LinkOpen? openLink,
+  VideoShow? showVideo,
 }) async {
   final t = await terminal(tester);
   tester.view.physicalSize = size;
@@ -79,6 +84,9 @@ Future<(Terminal, List<Object?>)> pumpTexts(
                       only: only,
                       nowMs: () => t.hub.clockNow,
                       pick: pick,
+                      player: player,
+                      openLink: openLink,
+                      showVideo: showVideo,
                     ),
                   ),
                 ),
@@ -369,17 +377,18 @@ void main() {
         hub: (hub) {
           hub.conversation(pat, name: 'Pat', [
             Hub.aText('t1', pat, 'Is this the dish?', atMs: at(15, 40), channel: 'mms', pictures: ['image/png']),
-            Hub.aText('t2', pat, '', atMs: at(15, 42), channel: 'mms', pictures: ['text/vcard']),
+            Hub.aText('t2', pat, '', atMs: at(15, 42), channel: 'mms', pictures: ['application/zip']),
           ]);
           hub.textPictures['t1/0'] = dot;
         },
       );
-      expect(find.text('A picture'), findsOneWidget); // the last text's line: it has no words
+      expect(find.text('A file'), findsOneWidget); // the last text's line: it has no words
       await tapKey(tester, 'text-thread:$pat');
       expect(t.hub.requests, contains('GET /texts/picture/t1/0?staff_id=s1'));
       expect(find.descendant(of: key('text-picture:t1/0'), matching: find.byType(Image)), findsOneWidget);
-      expect(find.text('A file the POS does not show (text/vcard)'), findsOneWidget);
+      expect(find.text('A file the POS does not show (application/zip)'), findsOneWidget);
       expect(t.hub.requests.where((r) => r.startsWith('GET /texts/picture/t2')), isEmpty);
+      expect(t.hub.textFileAsks, isEmpty, reason: 'nothing is asked of the hub about a file it cannot read');
       await stop(tester);
     });
 

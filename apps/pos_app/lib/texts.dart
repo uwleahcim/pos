@@ -9,11 +9,17 @@ library;
 import 'phone.dart' show formatPhoneNumber;
 import 'shift_notes.dart' show dayWords;
 import 'takeout.dart' show clockTime;
+import 'text_files.dart';
 
 String _s(Object? value, [String or = '']) => value is String ? value : or;
 int _i(Object? value) => value is num ? value.toInt() : 0;
 int? _ms(Object? value) => value is num ? value.toInt() : null;
 Map<String, dynamic> _map(Object? value) => value is Map ? value.cast<String, dynamic>() : const {};
+List<String> _strings(Object? value) => [
+  if (value is List)
+    for (final one in value)
+      if (one is String) one,
+];
 List<Map<String, dynamic>> _rows(Object? value) => [
   if (value is List)
     for (final row in value)
@@ -25,18 +31,32 @@ const textMax = 1600;
 
 /// A picture (or another file) a text carries. The hub hands it over by the text's id and [n].
 class TextPicture {
-  const TextPicture({required this.n, this.type = '', this.image = false});
+  const TextPicture({required this.n, this.type = '', this.image = false, String? kind})
+    : kind = kind ?? (image ? FileKind.picture : FileKind.file);
 
-  factory TextPicture.fromJson(Map<String, dynamic> json) =>
-      TextPicture(n: _i(json['n']), type: _s(json['type']), image: json['image'] == true);
+  factory TextPicture.fromJson(Map<String, dynamic> json) {
+    final image = json['image'] == true;
+    final kind = json['kind'];
+    return TextPicture(
+      n: _i(json['n']),
+      type: _s(json['type']),
+      image: image,
+      // a hub from before the kinds says only whether it is a picture: anything else is then a file
+      kind: kind is String && kind.isNotEmpty ? kind : null,
+    );
+  }
 
   final int n;
 
   /// What it is, as Twilio names it: `image/jpeg`, `video/mp4`, `text/vcard`.
   final String type;
 
-  /// Whether a screen can show it. Anything else is named and not opened.
+  /// Whether it is a picture, which a screen shows as it is.
   final bool image;
+
+  /// What it is to a screen ([FileKind]): a picture, a sound, a video, a card, an invitation, pages, words,
+  /// or a file, which is named and not opened.
+  final String kind;
 }
 
 /// One text, in or out.
@@ -51,6 +71,7 @@ class TextMessage {
     this.channel = 'sms',
     this.pictures = const [],
     this.picturesN = 0,
+    this.links = const [],
     this.code,
     this.said = '',
     this.kind = '',
@@ -68,6 +89,7 @@ class TextMessage {
     channel: _s(json['channel'], 'sms'),
     pictures: [for (final row in _rows(json['pictures'])) TextPicture.fromJson(row)],
     picturesN: _i(json['pictures_n']),
+    links: _strings(json['links']),
     code: _ms(json['code']),
     said: _s(json['said']),
     kind: _s(json['kind']),
@@ -93,6 +115,9 @@ class TextMessage {
   final List<TextPicture> pictures;
   final int picturesN;
 
+  /// The links in its words that the hub looks at for a preview; none from a hub from before previews.
+  final List<String> links;
+
   /// For one that failed: Twilio's number for why, and the hub's words for it.
   final int? code;
   final String said;
@@ -110,7 +135,14 @@ class TextMessage {
 
 /// The newest text of a conversation, for its line in the list.
 class TextLast {
-  const TextLast({this.body = '', this.atMs = 0, this.inbound = false, this.state = '', this.picturesN = 0});
+  const TextLast({
+    this.body = '',
+    this.atMs = 0,
+    this.inbound = false,
+    this.state = '',
+    this.picturesN = 0,
+    this.kinds = const [],
+  });
 
   factory TextLast.fromJson(Map<String, dynamic> json) => TextLast(
     body: _s(json['body']),
@@ -118,6 +150,7 @@ class TextLast {
     inbound: json['inbound'] == true,
     state: _s(json['state']),
     picturesN: _i(json['pictures_n']),
+    kinds: _strings(json['kinds']),
   );
 
   final String body;
@@ -125,6 +158,9 @@ class TextLast {
   final bool inbound;
   final String state;
   final int picturesN;
+
+  /// What each of its files is ([FileKind]); none from a hub from before the kinds.
+  final List<String> kinds;
 }
 
 /// Everything with one number.
@@ -282,6 +318,7 @@ class TextPage {
     this.before = '',
     this.after = '',
     this.sends = const TextSends(),
+    this.previews = const TextPreviews(),
   });
 
   factory TextPage.fromJson(Map<String, dynamic> json) {
@@ -294,6 +331,7 @@ class TextPage {
       before: _s(wrap['before']),
       after: _s(wrap['after']),
       sends: TextSends.fromJson(json['send']),
+      previews: TextPreviews.fromJson(json['previews']),
     );
   }
 
@@ -314,6 +352,9 @@ class TextPage {
   /// What a text typed here can carry.
   final TextSends sends;
 
+  /// Whether the hub looks at the links in a text and draws a place's small map.
+  final TextPreviews previews;
+
   bool get wraps => before.isNotEmpty || after.isNotEmpty;
 
   /// This conversation with other [texts], and whether there are [more] before them.
@@ -325,6 +366,7 @@ class TextPage {
     before: before,
     after: after,
     sends: sends,
+    previews: previews,
   );
 
   /// These texts with [older] ones in front (a page further back), each text once.
@@ -376,13 +418,14 @@ String threadWhen(int atMs, DateTime now) {
   return day == 'today' ? clockTime(atMs) : day;
 }
 
-/// The words for what a text carries besides words.
+/// The words for the files of a text that Twilio has not listed yet: what they are is not known, and most
+/// are pictures.
 String picturesWords(int n) => n == 1 ? 'A picture' : '$n pictures';
 
 /// A conversation's newest text as one line of the list.
 String lastWords(TextLast last) {
   final body = last.body.replaceAll(RegExp(r'\s+'), ' ').trim();
-  final said = body.isEmpty && last.picturesN > 0 ? picturesWords(last.picturesN) : body;
+  final said = body.isEmpty && last.picturesN > 0 ? filesWords(last.kinds, last.picturesN) : body;
   if (last.inbound) return said;
   return last.state == 'failed' ? 'Not sent: $said' : 'You: $said';
 }

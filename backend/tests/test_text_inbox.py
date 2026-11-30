@@ -277,6 +277,7 @@ def test_a_customer_s_text_is_written_down_once_under_the_name_the_orders_know()
         "inbound": True,
         "state": "received",
         "pictures_n": 0,
+        "kinds": [],
         "kind": "",
     }
     assert bench.told == 1, "the screens are told that a text came"
@@ -671,8 +672,8 @@ def test_a_text_with_pictures_lists_them_and_a_picture_is_fetched_without_the_ke
     (text,) = bench.thread()["texts"]
     assert text["channel"] == "mms" and text["pictures_n"] == 2
     assert text["pictures"] == [
-        {"n": 0, "type": "image/jpeg", "image": True},
-        {"n": 1, "type": "audio/amr", "image": False},
+        {"n": 0, "type": "image/jpeg", "image": True, "kind": "picture"},
+        {"n": 1, "type": "audio/amr", "image": False, "kind": "sound"},
     ]
     assert bench.messenger.picture(sid(1, "MM"), sid(1, "ME")) == ("image/jpeg", JPEG)
     assert twilio.picture_keys == [""], "the account's key stays with Twilio's own address"
@@ -687,7 +688,7 @@ def test_pictures_twilio_could_not_list_yet_are_asked_for_again():
     assert bench.thread()["texts"][0]["pictures"] == [] and bench.thread()["texts"][0]["pictures_n"] == 1
     twilio.pictures[sid(1, "MM")] = [(sid(1, "ME"), "image/png", b"png")]
     assert bench.ask(5) == 1
-    assert bench.thread()["texts"][0]["pictures"] == [{"n": 0, "type": "image/png", "image": True}]
+    assert bench.thread()["texts"][0]["pictures"] == [{"n": 0, "type": "image/png", "image": True, "kind": "picture"}]
     asked = len(twilio.asked)
     bench.ask(5)
     assert len(twilio.asked) == asked, "once they are known Twilio is not asked again"
@@ -959,7 +960,9 @@ def test_the_conversations_are_the_same_in_postgresql_and_are_there_after_a_rest
         assert store.writable()
         assert bench.ask() == 3 and bench.ask(5) == 0
         assert bench.bodies() == ["One General Tso", "Two egg rolls too"]
-        assert bench.thread()["texts"][1]["pictures"] == [{"n": 0, "type": "image/jpeg", "image": True}]
+        assert bench.thread()["texts"][1]["pictures"] == [
+            {"n": 0, "type": "image/jpeg", "image": True, "kind": "picture"}
+        ]
         listed = bench.texts.threads()
         assert listed["unread"] == 2 and [t["phone"] for t in listed["threads"]] == [LEE, PAT]
         assert [t["name"] for t in listed["threads"]] == ["", "Pat"]

@@ -956,7 +956,7 @@ void main() {
       final t = await pumpKeys(tester, told: told);
       await tapKey(tester, 'key-online_tunnel-type');
       expect(find.text("The token, or Cloudflare's command"), findsOneWidget);
-      expect(find.textContaining('Zero Trust, Networks, Tunnels'), findsOneWidget);
+      expect(find.textContaining('Networking, Tunnels'), findsOneWidget);
       expect(find.byKey(const ValueKey('key-make')), findsNothing);
       await tapKey(tester, 'key-save');
       expect(textOf(tester, 'key-problem'), 'Paste the token, or the command Cloudflare shows, first.');
@@ -1105,7 +1105,7 @@ void main() {
       expect(
         textOf(tester, 'key-online_tunnel-said'),
         'The push door is open, but from outside orders.example.com answers, but not from this hub. At Cloudflare, '
-        'the public hostname must be handed to http://door:8090.',
+        "the route of that name must be on this hub's tunnel, with the Service URL http://door:8090.",
       );
       final theme = Theme.of(tester.element(find.byType(HubKeysScreen)));
       expect(

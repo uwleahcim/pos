@@ -43,6 +43,8 @@ dependencies:
   sip_ua: ^1.1.0
   audioplayers: ^6.8.1
   image_picker: ^1.2.4
+  video_player: ^2.14.1
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
@@ -55,6 +57,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  video_player_platform_interface: ^6.9.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

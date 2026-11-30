@@ -53,6 +53,7 @@ import 'shipday.dart';
 import 'staff_list.dart';
 import 'suggestions_report.dart';
 import 'takeout.dart';
+import 'text_files.dart';
 import 'texts.dart';
 import 'timeclock.dart';
 import 'today.dart';
@@ -2751,6 +2752,130 @@ class PosApi {
       return null;
     }
   }
+
+  /// A file of a text as the hub makes it for a screen (docs/text-inbox.md, "What a text can carry"): [as]
+  /// is `sound` (an MP3), `video` (an MP4), `still` (a JPEG of a video), `page` (a JPEG of a PDF's [page],
+  /// the first is 1) or `map` (the small map of a place that came as a contact card). The hub makes it the
+  /// first time somebody asks, which takes seconds for a voice clip and longer for a video, and keeps it.
+  /// Null when it cannot be had: a file the hub cannot read, a hub without the program for it or from
+  /// before all this, or no hub answering. Asked of one hub and no other: a second would make it again.
+  Future<Uint8List?> textFile(String staffId, String textId, int n, {required String as, int page = 1}) async {
+    try {
+      final response = await _send(
+        (base) => _client.get(
+          Uri.parse('$base/texts/picture/${Uri.encodeComponent(textId)}/$n')
+              .replace(queryParameters: {'staff_id': staffId, 'as': as, if (as == 'page') 'page': '$page'}),
+        ),
+        // a video is made playable before it is handed over
+        timeout: Duration(seconds: as == 'video' ? 120 : 60),
+        once: true,
+      );
+      final type = response.headers['content-type'] ?? '';
+      // a hub from before all this hands the file over as it came, whatever was asked: that is not it
+      final made = type.startsWith(as == 'sound' ? 'audio/mpeg' : (as == 'video' ? 'video/mp4' : 'image/jpeg'));
+      return response.statusCode == 200 && made && response.bodyBytes.isNotEmpty ? response.bodyBytes : null;
+    } on ApiException {
+      return null;
+    }
+  }
+
+  /// What a file of a text that is no picture is, read by the hub: a sound or a video and how long, a
+  /// contact, a place, an invitation, words, a PDF's pages. A [TextCard.unread] for one the hub cannot read
+  /// (with the hub's words where it said why: no program for it), and from a hub from before the cards;
+  /// one marked [TextCard.again] where the hub was only busy. Null while no hub answers: whoever asks may
+  /// ask again.
+  Future<TextCard?> textCard(String staffId, String textId, int n) async {
+    try {
+      final response = await _send(
+        (base) => _client.get(
+          Uri.parse('$base/texts/card/${Uri.encodeComponent(textId)}/$n')
+              .replace(queryParameters: {'staff_id': staffId}),
+        ),
+        timeout: const Duration(seconds: 30), // the hub fetches the file from Twilio first
+        once: true,
+      );
+      if (response.statusCode >= 400) {
+        final refused = _refused(response);
+        // busy with other files: that passes, so whoever asks may ask again
+        final busy = refused.detail?['error'] == 'busy';
+        return TextCard.unread(refused.detail?['message'] as String? ?? '', busy);
+      }
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      return decoded is Map ? TextCard.fromJson(decoded.cast<String, dynamic>()) : const TextCard.unread();
+    } on ApiException {
+      return null;
+    } on FormatException {
+      return const TextCard.unread();
+    }
+  }
+
+  /// What the link number [n] of a text leads to, as the hub found it: a video, a place or a page.
+  /// [LinkPreview.none] for a link the hub can show nothing of, where the location turned previews off, and
+  /// from a hub from before previews. Null while no hub answers. The hub looks the first time somebody
+  /// asks, on the internet, which takes seconds; asked of one hub and no other.
+  Future<LinkPreview?> textLink(String staffId, String textId, int n) async {
+    try {
+      final response = await _send(
+        (base) => _client.get(
+          Uri.parse('$base/texts/link/${Uri.encodeComponent(textId)}/$n')
+              .replace(queryParameters: {'staff_id': staffId}),
+        ),
+        timeout: const Duration(seconds: 30),
+        once: true,
+      );
+      if (response.statusCode >= 400) return LinkPreview.none;
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      return decoded is Map ? LinkPreview.fromJson(decoded.cast<String, dynamic>()) : LinkPreview.none;
+    } on ApiException {
+      return null;
+    } on FormatException {
+      return LinkPreview.none;
+    }
+  }
+
+  /// The picture that goes with a link (a JPEG): a video's still, a page's picture, a place's small map.
+  /// Null when there is none.
+  Future<Uint8List?> textLinkImage(String staffId, String textId, int n) async {
+    try {
+      final response = await _send(
+        (base) => _client.get(
+          Uri.parse('$base/texts/link/${Uri.encodeComponent(textId)}/$n/image')
+              .replace(queryParameters: {'staff_id': staffId}),
+        ),
+        timeout: const Duration(seconds: 30),
+        once: true,
+      );
+      final type = response.headers['content-type'] ?? '';
+      return response.statusCode == 200 && type.startsWith('image/') && response.bodyBytes.isNotEmpty
+          ? response.bodyBytes
+          : null;
+    } on ApiException {
+      return null;
+    }
+  }
+
+  /// Whether the hub looks at the links in a text for a preview, and whether it draws a place's small map
+  /// (docs/text-inbox.md, "Links in a text"), for the screen that sets them: null from a hub older than
+  /// the setting.
+  Future<TextPreviews?> textPreviewsSetting() async {
+    try {
+      return TextPreviews.fromJson(await _get('/settings/text_previews'));
+    } on ApiException catch (err) {
+      if (err.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// A manager (token from [adminSession]) says whether the hub looks at links and draws maps.
+  Future<TextPreviews> saveTextPreviews(String token, TextPreviews previews) async => TextPreviews.fromJson(
+    await _withFailover(
+      (base) => _client.put(
+        Uri.parse('$base/settings/text_previews'),
+        headers: {'content-type': 'application/json', ..._bearer(token)},
+        body: jsonEncode({'links': previews.links, 'maps': previews.maps}),
+      ),
+    ),
+  );
 
   // An order's recorded calls (docs/call-recordings.md). -----------------------------------------------------
 

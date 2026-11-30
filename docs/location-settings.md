@@ -11,7 +11,7 @@ Every setting is saved the same way, here and on the screens and dialogs this sc
 takes effect as it is changed.**
 
 - **On the screen itself** (the courses, the seat numbers, the time clock, what the tickets say, the desk
-  phones, face sign-in, the hands-free switching): flip a switch, type a name or pick from a list, and a bar
+  phones, face sign-in, the hands-free switching, auto-confirm, the links in texts): flip a switch, type a name or pick from a list, and a bar
   comes up at the bottom of the screen with **Save** on it. The bar says what is waiting ("Not saved: courses, time
   clock") and stays at the bottom however the screen is scrolled, above the keyboard too. Scrolled all the
   way down it rests at the end of the screen; scrolled back up it follows. One **Save** keeps everything
@@ -63,6 +63,10 @@ the menu, and behind their own PIN only the rows they may open. The screen holds
   in its terminal. A manager's and an owner's only, never handed to another role (see `hub-keys.md`).
 - **Auto-confirm PINs**, on the same card, under Staff and PINs: on or off (on to start). Whether a PIN is
   taken the moment its fourth digit is typed, or waits for OK (see "Auto-confirm PINs" below).
+- **Preview links in texts** and **Maps in texts**, on the same card, under Keys and connections: each on
+  or off (both on to start). Whether the hub looks up what a link in a customer's text leads to, and
+  whether a place a customer shares is drawn on a small map (see `text-inbox.md`, "Links in a text"). A
+  hub older than link previews shows neither.
 - **Course the dishes**: on or off.
 - **The courses**, when on: as many as the kitchen serves, in the order it serves them. Rename, add,
   remove, drag to reorder; the star marks the course a new dish goes to.
@@ -387,6 +391,10 @@ empty. The kitchen ticket, the check on every terminal and the receipt list the 
   it with nobody signed in. A `PUT` has to say `auto_confirm`; a bad body is 422, a standby hub 503
   `read_only`. A terminal keeps the last answer for when no hub answers, and takes a hub that has no such
   setting (404) as one that says true.
+- `GET /settings/text_previews` and `PUT /settings/text_previews` (the manager Bearer token):
+  `{"links": true, "maps": true}`, whether the hub looks at the links in a text and whether it draws a
+  place's small map. The `GET` takes no token. A `PUT` has to say both; a bad body is 422, a standby hub 503
+  `read_only`. A hub that has no such setting (404) looks at nothing, and the screen shows no switch.
 - `GET /settings/table_timers` and `PUT /settings/table_timers` (the manager Bearer token): `{"enabled":
   true, "stages": {"sat": {"warn": 5, "late": 10}, "unsent": {"warn": 5, "late": 10}, "held": {"warn": 15,
   "late": 25}, "fired": {"warn": 25, "late": 0}}}`, whole minutes, 0 for never, at most 1440, `late` after

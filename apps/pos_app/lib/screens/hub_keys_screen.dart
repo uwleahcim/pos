@@ -1670,9 +1670,9 @@ class _WayInDialogState extends State<WayInDialog> {
                   labelText: twilio ? "The hub's name on the internet" : 'Address GloriaFood sends to',
                   hintText: 'orders.example.com',
                   helperText: twilio
-                      ? "The public hostname you gave the tunnel at Cloudflare, the same one GloriaFood's pushes "
+                      ? "The name you gave the tunnel's route at Cloudflare, the same one GloriaFood's pushes "
                             'use. Leave it empty to try the push door alone'
-                      : 'The public hostname you gave the tunnel at Cloudflare. Leave it empty to try the push door '
+                      : "The name you gave the tunnel's route at Cloudflare. Leave it empty to try the push door "
                             'alone',
                   helperMaxLines: 4,
                 ),
@@ -1716,15 +1716,16 @@ class TextsWayHelp extends StatelessWidget {
     (
       'The tunnel',
       'On this page, the card Cloudflare Tunnel (the way in) has to say "Connected to Cloudflare". If it has no '
-          'token yet: at Cloudflare, under Zero Trust, Networks, Tunnels, create a tunnel of the kind '
-          'Cloudflared, and paste its token on that card. It needs a Cloudflare account (free) and a domain '
-          'name that Cloudflare looks after.',
+          'token yet: at Cloudflare, under Networking, Tunnels, create a tunnel, copy the command it shows for '
+          'installing it and paste that on the card. It needs a Cloudflare account (free) and a domain name '
+          'that Cloudflare looks after.',
     ),
     (
-      'The public hostname, at Cloudflare',
-      'Give the tunnel a public hostname: a subdomain (orders), your domain, the service type HTTP and the '
-          'address door:8090. Leave the Path box empty. If it says online/push from GloriaFood\'s pushes, empty '
-          'it: the hub\'s door lets in GloriaFood\'s pushes and Twilio\'s calls and turns everything else away.',
+      "The hub's name, at Cloudflare",
+      'In the tunnel, under Routes: Add route, then Published application. A subdomain (orders), your domain, '
+          'no path, and the Service URL http://door:8090. If a route of yours has the path online/push from '
+          'GloriaFood\'s pushes, empty it: the hub\'s door lets in GloriaFood\'s pushes and Twilio\'s calls '
+          'and turns everything else away.',
     ),
     (
       'Turn it on, and try it',

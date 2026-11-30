@@ -197,6 +197,18 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
     spot: Spot.words('Instant delivery and pictures'),
     also: 'twilio texts sms mms photo webhook address cloudflare tunnel customer',
   ),
+  const SettingEntry(
+    'text-links',
+    'Preview links in texts',
+    about: 'Whether a link a customer texts shows what it leads to: a video, a place, a page',
+    also: 'link preview thumbnail youtube url website web page texts sms messages privacy fetch',
+  ),
+  const SettingEntry(
+    'text-maps',
+    'Maps in texts',
+    about: 'Whether a place a customer shares shows on a small map',
+    also: 'map location place pin address openstreetmap google apple maps texts sms messages',
+  ),
 
   // how a table's order is taken
   const SettingEntry(

@@ -556,7 +556,10 @@ def test_a_text_with_a_picture_that_twilio_calls_about_lists_its_pictures(tmp_pa
     word = rig.ready()
     rig.calls(word, MessageSid=sid(3, "MM"), NumMedia="1", MediaUrl0="https://elsewhere.example/x.jpg")
     (text,) = rig.texts()
-    assert (text["channel"], text["pictures"]) == ("mms", [{"n": 0, "type": "image/jpeg", "image": True}])
+    assert (text["channel"], text["pictures"]) == (
+        "mms",
+        [{"n": 0, "type": "image/jpeg", "image": True, "kind": "picture"}],
+    )
     shown = rig.api.get(f"/texts/picture/{text['id']}/0", params=AMY)
     assert (shown.status_code, shown.content) == (200, JPEG), "from Twilio, never from the address in the call"
 
@@ -661,8 +664,8 @@ def test_a_text_goes_out_with_its_pictures_and_twilio_fetches_each_from_the_hub_
     text = sent.json()
     assert (text["state"], text["channel"], text["pictures_n"]) == ("waiting", "mms", 2)
     assert text["pictures"] == [
-        {"n": 0, "type": "image/jpeg", "image": True},
-        {"n": 1, "type": "image/png", "image": True},
+        {"n": 0, "type": "image/jpeg", "image": True, "kind": "picture"},
+        {"n": 1, "type": "image/png", "image": True, "kind": "picture"},
     ]
     assert rig.work() == 1
     (form,) = rig.twilio.forms

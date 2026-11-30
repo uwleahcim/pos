@@ -4,10 +4,13 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../call_player.dart';
 import '../live.dart';
 import '../phone.dart' show formatPhoneNumber;
+import '../text_files.dart';
 import '../text_pictures.dart';
 import '../texts.dart';
+import 'text_files.dart';
 import 'theme.dart';
 
 /// What the Texts screen was left with when the customer of a conversation wants food: a to-go order is
@@ -39,6 +42,10 @@ class BookTableFor {
 /// A text carries pictures too (the button beside the box): from the device's photos or its camera, made to
 /// fit a text before they leave the device (`text_pictures.dart`). The hub says whether a picture can go.
 ///
+/// What a customer sends besides pictures shows as what it is (`text_files.dart`): a voice clip plays, a
+/// video plays over the screen, a contact, a place, an invitation, a PDF and a text file are read out, and a
+/// link in a text gets a card of what it leads to where the location looks at links.
+///
 /// The hub keeps the texts and tells this screen when one came or went. With [only], the screen is one
 /// conversation and nothing else: the one an order's **Text** button opens.
 class TextsScreen extends StatefulWidget {
@@ -52,6 +59,9 @@ class TextsScreen extends StatefulWidget {
     this.only = false,
     this.nowMs,
     this.pick,
+    this.player,
+    this.openLink,
+    this.showVideo,
   });
 
   final PosApi api;
@@ -77,6 +87,15 @@ class TextsScreen extends StatefulWidget {
   /// How pictures for a text are chosen; the device's own way ([pickPictures]) when null.
   final PicturePick? pick;
 
+  /// What a text's sound plays through; the device's speaker when null.
+  final CallPlayer Function()? player;
+
+  /// How a link or a place is opened; the device's browser or maps ([openOnDevice]) when null.
+  final LinkOpen? openLink;
+
+  /// How a text's video is shown; over the screen, by the device's player ([showTextVideo]) when null.
+  final VideoShow? showVideo;
+
   @override
   State<TextsScreen> createState() => _TextsScreenState();
 }
@@ -97,7 +116,14 @@ class _TextsScreenState extends State<TextsScreen> {
   final _q = TextEditingController();
   final _draft = TextEditingController();
   final _draftFocus = FocusNode();
-  final _pictures = <String, Future<Uint8List?>>{}; // a text's id and the picture's place: its bytes
+  // the files and the links of the texts on the screen, each asked of the hub once, and the one player
+  late final _files = TextFiles(
+    api: widget.api,
+    staffId: widget.staffId,
+    player: widget.player,
+    open: widget.openLink,
+    show: widget.showVideo,
+  );
   Timer? _timer;
   Timer? _typing; // the search waits until the typing stops
   late final _poll = SafetyPoll(widget.api.live);
@@ -127,6 +153,7 @@ class _TextsScreenState extends State<TextsScreen> {
     _typing?.cancel();
     unawaited(_live?.cancel());
     _reader.cancel();
+    _files.dispose();
     _q.dispose();
     _draft.dispose();
     _draftFocus.dispose();
@@ -197,6 +224,7 @@ class _TextsScreenState extends State<TextsScreen> {
 
   void _openThread(String phone, {String name = ''}) {
     if (phone == _open) return;
+    _files.quiet(); // a voice clip does not go on under another conversation
     setState(() {
       _open = phone;
       _openName = name.trim();
@@ -209,6 +237,7 @@ class _TextsScreenState extends State<TextsScreen> {
   }
 
   void _closeThread() {
+    _files.quiet();
     setState(() {
       _open = null;
       _page = null;
@@ -333,7 +362,7 @@ class _TextsScreenState extends State<TextsScreen> {
       if (!mounted) return;
       // what was just sent is shown from here, not fetched back from the hub
       for (final (n, picture) in pictures.indexed) {
-        _pictures['${text.id}/$n'] = Future.value(picture);
+        _files.keep(text.id, n, picture);
       }
       setState(() {
         _draft.clear();
@@ -383,9 +412,6 @@ class _TextsScreenState extends State<TextsScreen> {
       if (mounted) setState(() => _fetching = false);
     }
   }
-
-  Future<Uint8List?> _picture(TextMessage text, TextPicture picture) =>
-      _pictures['${text.id}/${picture.n}'] ??= widget.api.textPicture(widget.staffId, text.id, picture.n);
 
   void _showPicture(Uint8List bytes) {
     unawaited(
@@ -698,7 +724,10 @@ class _TextsScreenState extends State<TextsScreen> {
                         text: text,
                         now: now,
                         room: box.maxWidth,
-                        picture: (picture) => _picture(text, picture),
+                        files: _files,
+                        previews: page.previews,
+                        // a contact's number opens its own conversation, where the screen has more than one
+                        onText: widget.only ? null : (number, name) => _openThread(number, name: name),
                         onPicture: _showPicture,
                       );
                     },
@@ -985,14 +1014,17 @@ class _ThreadRow extends StatelessWidget {
   }
 }
 
-/// One text: the customer's on the left, ours on the right, with its pictures and what became of it.
+/// One text: the customer's on the left, ours on the right, with its pictures, its other files, what its
+/// links lead to and what became of it.
 class _Bubble extends StatelessWidget {
   const _Bubble({
     super.key,
     required this.text,
     required this.now,
     required this.room,
-    required this.picture,
+    required this.files,
+    required this.previews,
+    required this.onText,
     required this.onPicture,
   });
 
@@ -1001,7 +1033,11 @@ class _Bubble extends StatelessWidget {
 
   /// How wide the conversation is: a text takes most of it and no more.
   final double room;
-  final Future<Uint8List?> Function(TextPicture picture) picture;
+  final TextFiles files;
+
+  /// Whether the hub looks at links and draws maps.
+  final TextPreviews previews;
+  final void Function(String number, String name)? onText;
   final void Function(Uint8List bytes) onPicture;
 
   @override
@@ -1044,12 +1080,24 @@ class _Bubble extends StatelessWidget {
                         runSpacing: 6,
                         children: [
                           for (final one in text.pictures)
-                            _PictureTile(
-                              key: ValueKey('text-picture:${text.id}/${one.n}'),
-                              picture: one,
-                              bytes: one.image ? picture(one) : null,
-                              onOpen: onPicture,
-                            ),
+                            if (one.kind == FileKind.picture || one.kind == FileKind.file)
+                              _PictureTile(
+                                key: ValueKey('text-picture:${text.id}/${one.n}'),
+                                picture: one,
+                                bytes: one.image ? files.picture(text.id, one.n) : null,
+                                onOpen: onPicture,
+                              )
+                            else
+                              TextFileTile(
+                                key: ValueKey('text-file:${text.id}/${one.n}'),
+                                files: files,
+                                text: text,
+                                file: one,
+                                now: now,
+                                maps: previews.maps,
+                                onText: onText,
+                                onPicture: onPicture,
+                              ),
                         ],
                       ),
                     ),
@@ -1060,6 +1108,9 @@ class _Bubble extends StatelessWidget {
                     ),
                   if (text.body.isNotEmpty)
                     SelectableText(text.body, style: theme.textTheme.bodyLarge?.copyWith(color: ink)),
+                  if (previews.links)
+                    for (final n in Iterable<int>.generate(text.links.length))
+                      LinkCard(key: ValueKey('text-link-card:${text.id}/$n'), files: files, text: text, n: n),
                 ],
               ),
             ),
