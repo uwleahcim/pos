@@ -1919,7 +1919,9 @@ def create_app(
         number that never ordered and has no note and no tag. `points` is how many points they have
         (`pos.orders.points`), or null where the owner never set a rate. `back_due` is the bonus for coming
         back a check of today would earn them (0 for none) and `back_away` the days they were on no check
-        before today (null for none): what whoever takes the order can tell them (`pos.api.guests`)."""
+        before today (null for none): what whoever takes the order can tell them (`pos.api.guests`).
+        `first_due` is the bonus for a first visit a check of today would earn a number that is new (0 for
+        none); a number is never due both."""
         store: OpStore | PgOpStore = app.state.store
         card = customer_card(
             store,
@@ -1941,6 +1943,13 @@ def create_app(
             log.exception("a customer's bonus for coming back could not be read")
             due = None
         card["back_due"], card["back_away"] = due if due is not None else (0, None)
+        # or, for a number that is new, the bonus for a first visit; a guest who is back is not new
+        try:
+            first = app.state.first_due_of(card["phone"]) if due is None else None
+        except Exception:  # noqa: BLE001 - the card is told whether or not the bonus can be read
+            log.exception("a customer's bonus for a first visit could not be read")
+            first = None
+        card["first_due"] = first or 0
         return card
 
     @app.get("/customers/tags")

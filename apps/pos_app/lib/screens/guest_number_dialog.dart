@@ -185,6 +185,16 @@ class _GuestNumberDialogState extends State<GuestNumberDialog> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                // or, for a number that is new, the bonus for a first visit
+                if (card.firstSaid case final first?)
+                  Text(
+                    first,
+                    key: const ValueKey('guest-number-first-due'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 if (card.tags.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),

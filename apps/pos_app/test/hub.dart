@@ -601,6 +601,11 @@ class Hub {
   /// on a hub from before it, says nothing of it there.
   Map<String, int>? guestBackDue;
 
+  /// The bonus for a first visit that is due each number that is new, by its digits, for who sits on a
+  /// check (`first_due` of a party in `GET /orders/{id}/seated`): a number not listed is due none. Null,
+  /// as on a hub from before it, says nothing of it there.
+  Map<String, int>? guestFirstDue;
+
   /// What a hub says of the points before anybody set a rate.
   static Map<String, dynamic> get pointsOff => {
     'on': false,
@@ -4305,6 +4310,8 @@ class Hub {
                   : null,
             // and the bonus that is due them for coming back: a count too
             if (guestBackDue != null) 'back_due': guestBackDue![phoneDigits(row['phone'] as String?)] ?? 0,
+            // or, where their number is new, the one for a first visit
+            if (guestFirstDue != null) 'first_due': guestFirstDue![phoneDigits(row['phone'] as String?)] ?? 0,
           },
       ],
       'tags': all.values.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())),

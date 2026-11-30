@@ -171,6 +171,7 @@ class _OrderScreenState extends State<OrderScreen> {
   String? _noteFor; // the number's digits it was read for
   int? _customerPoints; // and the points they have, where the owner set a rate (docs/points.md)
   int _customerBackDue = 0; // and the bonus for coming back a check of today would earn them; 0 for none
+  int _customerFirstDue = 0; // or, for a number that is new, the bonus for a first visit; 0 for none
   String _pointsSpent = ''; // the check's state and the points spent on it as last read: a change reads the count again
   String _customerName = ''; // and the name the hub knows them by: who a bar tab's number is of
   OrderCalls _calls = OrderCalls.none; // the recorded calls with this order's number (docs/call-recordings.md)
@@ -436,11 +437,13 @@ class _OrderScreenState extends State<OrderScreen> {
     final tags = customer?.tags ?? const <String>[];
     final points = customer?.points;
     final backDue = customer?.backDue ?? 0;
+    final firstDue = customer?.firstDue ?? 0;
     final name = customer?.name.trim() ?? '';
     if (note == _customerNote &&
         listEquals(tags, _customerTags) &&
         points == _customerPoints &&
         backDue == _customerBackDue &&
+        firstDue == _customerFirstDue &&
         name == _customerName) {
       return;
     }
@@ -449,6 +452,7 @@ class _OrderScreenState extends State<OrderScreen> {
       _customerTags = tags;
       _customerPoints = points;
       _customerBackDue = backDue;
+      _customerFirstDue = firstDue;
       _customerName = name;
     });
   }
@@ -2531,6 +2535,7 @@ class _OrderScreenState extends State<OrderScreen> {
                 guest: _hasGuestNumber(order) ? (order.isTab ? _customerName : order.customerName.trim()) : null,
                 guestPoints: _customerPoints,
                 guestBackDue: _customerBackDue,
+                guestFirstDue: _customerFirstDue,
                 onGuest: open ? () => _guestNumber(order) : null,
                 // two or more guests of the check left a number: a tap on a name says which of them pays
                 onPays: _asksPayer ? _sayPayer : null,
@@ -4014,6 +4019,7 @@ class _CustomerStrip extends StatefulWidget {
     this.guest,
     this.guestPoints,
     this.guestBackDue = 0,
+    this.guestFirstDue = 0,
     this.onGuest,
   });
 
@@ -4032,6 +4038,10 @@ class _CustomerStrip extends StatefulWidget {
   /// The bonus for coming back that a check of today would earn that guest (docs/points.md, "The bonus on
   /// the order"); 0 where none is due.
   final int guestBackDue;
+
+  /// The bonus for a first visit that a check of today would earn that guest's number (docs/points.md,
+  /// "The first-visit bonus on the order"); 0 where none is due. Never beside [guestBackDue].
+  final int guestFirstDue;
 
   /// Opens the number to change it or take it off; null on a check that is closed.
   final VoidCallback? onGuest;
@@ -4159,7 +4169,11 @@ class _CustomerStripState extends State<_CustomerStrip> {
               // what the guest has earned (docs/points.md): a count, where the owner set a rate
               if (party.points case final points?) _points(theme, ValueKey('seated-points:$at'), points),
               // and the bonus that is due them for coming back, for whoever serves the table to say
-              if (party.backDue > 0) _backDue(theme, ValueKey('seated-back-due:$at'), party.backDue),
+              if (party.backDue > 0)
+                _due(theme, ValueKey('seated-back-due:$at'), party.backDue, _forComingBack)
+              // or, for a party whose number is new, the bonus for a first visit
+              else if (party.firstDue > 0)
+                _due(theme, ValueKey('seated-first-due:$at'), party.firstDue, _forAFirstVisit),
               for (final tag in party.tags) GuestTagMark(tag, key: ValueKey('seated-tag:$at:$tag')),
               if (party.note.isNotEmpty)
                 Text(
@@ -4174,11 +4188,14 @@ class _CustomerStripState extends State<_CustomerStrip> {
   }
 
   /// The guest whose number is typed on the check: the name typed with it ("Guest" for none), their points,
-  /// the bonus that is due them for coming back, and a small pencil where a tap changes the number (the
-  /// box it opens says the bonus in full). The room above and under it is for a finger.
+  /// the bonus that is due them for coming back or for a first visit, and a small pencil where a tap
+  /// changes the number (the box it opens says the bonus in full). The room above and under it is for a
+  /// finger.
   Widget _guest(ThemeData theme, String guest) {
     final scheme = theme.colorScheme;
-    final due = widget.guestBackDue;
+    // a guest who is back is not new: one bonus at most
+    final back = widget.guestBackDue > 0;
+    final due = back ? widget.guestBackDue : widget.guestFirstDue;
     final pencil = widget.onGuest == null ? null : Icon(Icons.edit_outlined, size: 13, color: scheme.onSurfaceVariant);
     final who = Row(
       mainAxisSize: MainAxisSize.min,
@@ -4210,7 +4227,9 @@ class _CustomerStripState extends State<_CustomerStrip> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 who,
-                _backDue(theme, const ValueKey('check-guest-back-due'), due, then: pencil),
+                back
+                    ? _due(theme, const ValueKey('check-guest-back-due'), due, _forComingBack, then: pencil)
+                    : _due(theme, const ValueKey('check-guest-first-due'), due, _forAFirstVisit, then: pencil),
               ],
             ),
     );
@@ -4233,10 +4252,13 @@ class _CustomerStripState extends State<_CustomerStrip> {
     ],
   );
 
-  /// The bonus that is due a guest for coming back, beside their points: "+50 pts for coming back". It
-  /// goes with the next check they pay, so whoever serves them can say it. [then] stands after the words
-  /// and stays on their line.
-  Widget _backDue(ThemeData theme, Key key, int points, {Widget? then}) => Row(
+  static const _forComingBack = 'for coming back';
+  static const _forAFirstVisit = 'for a first visit';
+
+  /// The bonus that is due a guest, beside their points: "+50 pts for coming back", or "+50 pts for a
+  /// first visit" where their number is new ([what] says which). It goes with the next check they pay, so
+  /// whoever serves them can say it. [then] stands after the words and stays on their line.
+  Widget _due(ThemeData theme, Key key, int points, String what, {Widget? then}) => Row(
     key: key,
     mainAxisSize: MainAxisSize.min,
     children: [
@@ -4244,7 +4266,7 @@ class _CustomerStripState extends State<_CustomerStrip> {
       const SizedBox(width: 2),
       Flexible(
         child: Text(
-          '+${pointsShort(points)} for coming back',
+          '+${pointsShort(points)} $what',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurface, fontWeight: FontWeight.w600),

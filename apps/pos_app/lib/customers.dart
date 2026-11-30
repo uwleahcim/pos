@@ -86,6 +86,7 @@ class CustomerCard {
     this.points,
     this.backDue = 0,
     this.backAway,
+    this.firstDue = 0,
   });
 
   factory CustomerCard.fromJson(Map<String, dynamic> json) => CustomerCard(
@@ -108,6 +109,7 @@ class CustomerCard {
     points: json['points'] is num ? (json['points'] as num).toInt() : null,
     backDue: json['back_due'] is num ? (json['back_due'] as num).toInt() : 0,
     backAway: json['back_away'] is num ? (json['back_away'] as num).toInt() : null,
+    firstDue: json['first_due'] is num ? (json['first_due'] as num).toInt() : 0,
   );
 
   /// The number's digits, as the hub keeps them.
@@ -162,6 +164,16 @@ class CustomerCard {
     final away = backAway;
     return away == null || away <= 0 ? bonus : 'Away ${daysAwayWords(away)}: $bonus';
   }
+
+  /// The bonus for a first visit that a check of today would earn this number (docs/points.md, "The
+  /// first-visit bonus on the order"): it was on no check of an earlier day. 0 where none is due, and
+  /// from a hub older than this. Never beside [backDue]: a number that is new was not away.
+  final int firstDue;
+
+  /// What whoever takes a new guest's order can tell them: "50 points for a first visit, on the first
+  /// check they pay". Null where no bonus is due.
+  String? get firstSaid =>
+      firstDue <= 0 ? null : '${pointsWords(firstDue)} for a first visit, on the first check they pay';
 
   /// One line on how well the restaurant knows them: `12 orders since Mar 2025, the last on 3 Nov`.
   String summary(DateTime now) {
