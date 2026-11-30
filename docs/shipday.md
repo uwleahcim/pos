@@ -18,7 +18,8 @@ a delivery as it goes**: started, picked up, delivered, or failed ("Marking a de
 fourth lets Shipday move the check**: a delivery picked up in Shipday takes its check Out on the POS, and one
 delivered there closes it, by itself ("Shipday moves the check"). **The fifth says that a delivery is ready
 for pickup**: the food is made and waits for its driver. The hub says it by itself when the delivery's check
-is marked Ready on the POS, and a button says it for the odd one ("Saying it is ready for pickup"). **The
+is marked Ready on the POS, and a button says it for the odd one, which marks the check Ready in turn
+("Saying it is ready for pickup"). **The
 sixth sends a delivery taken at the POS to Shipday**: a phone order, or one rung up at the counter, which
 Shipday did not know of, becomes a delivery there by a tap on **Send to Shipday** ("Sending a POS delivery to
 Shipday"). **The seventh puts it all on the Deliveries screen**: Shipday's deliveries and the POS's own stand
@@ -299,7 +300,28 @@ stands where it stood ("Accepted", "Started"): ready for pickup is no step of Sh
 moved by it. Where the delivery has a check, the check's history says who told Shipday ("Told Shipday it is
 ready for pickup", by Amy), and the hub does not tell Shipday again when that check is marked Ready later.
 
-**The button tells Shipday and marks nothing on the POS.** The check is marked Ready on the POS itself.
+**The button marks the check Ready too.** The owner asked for it on 2026-11-30: "make a shipday order
+ready doesn't make the order ready in the pos. They should be sync." So a tap on **Ready for pickup** on a
+delivery whose check is still cooking marks that check **Ready** on the POS, once Shipday answered yes: the
+card says "ready", the list of orders shows it under Ready, the kitchen's screen lets go of it, and the
+check's history says who marked it, with the line that Shipday was told. The screen says "Shipday was told
+it is ready for pickup, and check #14 is marked Ready." So Ready goes both ways: mark the check and Shipday
+is told, or tap the button and the check is marked.
+
+- **Only a check somebody could have marked Ready at the POS.** It is an open delivery that stands at
+  cooking, and the kitchen has it. A check nobody sent to the kitchen, and one sent ahead for a later time
+  whose ticket has not printed yet, stay as they are: the POS's own **Ready** button is not offered for
+  those either. So do a check that is out, closed or voided.
+- **No text is sent**, as for any delivery marked Ready: it is brought to the customer.
+- **What a person does afterwards stands.** A check taken back to cooking is not marked Ready again.
+- **Whatever the two switches under Location say.** They are about what the hub does by itself; this is a
+  person saying at the POS that the food is made.
+- **Not when Shipday refused or did not answer.** Then nothing was told as far as the hub knows, and the
+  check stays as it is.
+
+**Ready made in Shipday's own app does not reach the POS.** Shipday's list, its order and its webhooks have
+no word that says a delivery was marked ready (read again on 2026-11-30), so the hub cannot see it. Tap
+**Ready for pickup** on the card here, or mark the check Ready, and both sides say the same.
 
 The hub is as careful as with a mark: it asks Shipday for its list first and sends nothing for a delivery
 that was picked up in the meantime ("It was picked up already. Nothing was changed.") or left the list; then
@@ -313,8 +335,9 @@ Shipday's number and nothing of the customer.
 marked ready, so the hub cannot read it back: it writes down that Shipday answered yes, and when. Three
 things follow:
 
-- **A delivery marked ready in Shipday's own app shows nothing here**, still has the button, and is told once
-  more by the hub when its check is marked Ready. Telling Shipday twice does no harm as far as its pages say.
+- **A delivery marked ready in Shipday's own app shows nothing here**, still has the button, its check is
+  not marked Ready, and it is told once more by the hub when its check is marked Ready. Telling Shipday
+  twice does no harm as far as its pages say.
 - **Of a delivery that has no check here, only the hub's memory knows.** A hub that restarts offers the
   button for it again. The same after midnight of the day of service, and with another key. One that has a
   check keeps the word on the check.
@@ -712,12 +735,12 @@ app then shows the first switch alone.
 
 | Call | What it does |
 | --- | --- |
-| `GET /shipday` | The picture: `on`, `read`, `trouble` (null, or `since_ms`, `reason`, `said`), `eta` (`off`, `on`, `plan`), `can` (what this hub changes in Shipday when asked: `driver`, `status`, `ready`, `send`), `moves_checks` (whether what Shipday says moves the checks), `tells_ready` (whether a check marked Ready tells Shipday by itself), `orders`, `done`, `drivers`. Every delivery has Shipday's `id`, `number` and `state`, its `steps` (what it can be marked as from there, in Shipday's words; none on a finished one), `can_ready` (whether it can be said ready for pickup) and `ready_ms` (when Shipday was told so, by a tap or by the hub itself, as the hub remembers or the delivery's check says; or null), the customer's `name`, `address` and `phone`, its `driver` or null, its times in ms, `eta_ms` or `eta_said`, `total`, `fee`, `tip`, `payment`, `items`, `note`, `tracking`, `scheduled`, and `pos`: the check (`order_id`, `order_no`, `status`, `stage`, `by`: `sent`, `number` or `phone`) or null. And `unsent`: the POS's own deliveries that are not in Shipday, each with `order_id`, `order_no`, `name`, `address`, `phone`, `promised_ms`, `total`, `due`, `items` and `why` (null, or what it lacks: `no_phone`, `no_pickup`); and `pickup`: the restaurant's `name` and `address` as Shipday would be told them. `?looking=true` says a screen shows it. Anyone at a terminal reads it, like the list of orders |
+| `GET /shipday` | The picture: `on`, `read`, `trouble` (null, or `since_ms`, `reason`, `said`), `eta` (`off`, `on`, `plan`), `can` (what this hub changes in Shipday when asked: `driver`, `status`, `ready`, `send`), `moves_checks` (whether what Shipday says moves the checks), `tells_ready` (whether a check marked Ready tells Shipday by itself), `ready_marks` (true: Ready for pickup marks the delivery's check Ready too), `orders`, `done`, `drivers`. Every delivery has Shipday's `id`, `number` and `state`, its `steps` (what it can be marked as from there, in Shipday's words; none on a finished one), `can_ready` (whether it can be said ready for pickup) and `ready_ms` (when Shipday was told so, by a tap or by the hub itself, as the hub remembers or the delivery's check says; or null), the customer's `name`, `address` and `phone`, its `driver` or null, its times in ms, `eta_ms` or `eta_said`, `total`, `fee`, `tip`, `payment`, `items`, `note`, `tracking`, `scheduled`, and `pos`: the check (`order_id`, `order_no`, `status`, `stage`, `by`: `sent`, `number` or `phone`) or null. And `unsent`: the POS's own deliveries that are not in Shipday, each with `order_id`, `order_no`, `name`, `address`, `phone`, `promised_ms`, `total`, `due`, `items` and `why` (null, or what it lacks: `no_phone`, `no_pickup`); and `pickup`: the restaurant's `name` and `address` as Shipday would be told them. `?looking=true` says a screen shows it. Anyone at a terminal reads it, like the list of orders |
 | `POST /shipday/ask` | Asks Shipday now. Not passed on within ten seconds of the last asking (`soon`). 409 `no_key` |
 | `POST /shipday/orders/{id}/driver` | `{staff_id, driver_id}`: gives the delivery with Shipday's id `{id}` to that driver. Answers `done`, `sent` (Shipday was asked to), `shown` (its list shows it), why not (`reason`, `said`, and `told`: Shipday's own words) and the picture after it (`shipday`). `reason` when nothing was sent: `not_listed`, `has_driver`, `unsure`, `unknown_driver`, or why Shipday could not be asked first; when it was: `rejected`, `not_found`, or why no answer came. 409 `no_key`, 404 `unknown_staff` |
 | `POST /shipday/orders/{id}/driver/back` | `{staff_id, driver_id}`: takes it back from the driver the screen showed it with. The same answer; `reason` when nothing was sent: `not_listed`, `no_driver`, `other_driver`, `on_its_way`, `unsure` |
 | `POST /shipday/orders/{id}/status` | `{staff_id, status, was}`: marks it `status` (`STARTED`, `PICKED_UP`, `READY_TO_DELIVER`, `ALREADY_DELIVERED`, `FAILED_DELIVERY`, `INCOMPLETE`), where `was` is the `state` the screen showed. The same answer; `reason` when nothing was sent: `not_listed`, `moved` (it stands elsewhere by now), `not_a_step` (not one of its `steps`). 422 for a word that is none of the six |
-| `POST /shipday/orders/{id}/ready` | `{staff_id}`: tells Shipday it is ready for pickup. The same answer, except that `shown` is always false (Shipday's list has no place for it) and `done` is Shipday's own answer; `reason` when nothing was sent: `not_listed`, `on_its_way` (it was picked up), `unsure`. A delivery it was told of has `ready_ms` from then on, and where it has a check, the check is written on (below) |
+| `POST /shipday/orders/{id}/ready` | `{staff_id}`: tells Shipday it is ready for pickup. The same answer, except that `shown` is always false (Shipday's list has no place for it) and `done` is Shipday's own answer; `reason` when nothing was sent: `not_listed`, `on_its_way` (it was picked up), `unsure`. A delivery it was told of has `ready_ms` from then on, and where it has a check, the check is written on (below). `check` is `ready` where the tap marked the delivery's check Ready, else null |
 | `POST /shipday/send` | `{staff_id, order_id}`: makes a delivery in Shipday of that check. Answers `done` (Shipday has it), `sent` (it was sent now), `shown`, `id` (Shipday's), `number` (what it went under), why not (`reason`, `said`, `told`) and the picture after it. `reason` with `done`: `already` (Shipday had it under that number; nothing was sent). `reason` when nothing was sent: `not_delivery`, `closed`, `online`, `sent`, `left`, `empty`, `no_phone`, `no_address` (the check is not one to send), `listed` (Shipday has a delivery for it), `no_pickup`, `standby` (this hub stands by), `unsure_sent` (sent within the last three minutes, and no answer came), or why Shipday could not be asked first; when it was sent: `rejected`, or why no answer came. 409 `no_key`, 404 `unknown_staff`, `unknown_order` |
 | `GET /settings/shipday` | `moves_checks`, `tells_ready`: whether what Shipday says moves the checks, and whether a check marked Ready tells Shipday its delivery is ready for pickup; each on until a manager says otherwise. `pickup_name`, `pickup_address`: what a manager typed of the restaurant for Shipday, empty where nobody did; `pickup`: what Shipday would be told as it stands; `pickup_default`: what the hub knows anyway (its own name for the restaurant, the delivery fee's address), which stands in for what is empty |
 | `PUT /settings/shipday` | Any of the four, a manager's (the Bearer token of Location); one that is left out stays as it stands. Answers as the `GET`. 422 unless a switch is true or false, a name is at most 80 characters and an address at most 200; 503 on a hub that cannot write |
@@ -741,7 +764,7 @@ order's own log by the device `shipday`, each with a fixed id so that it is writ
 | Out | `shipday-out-{delivery}-{driver}` | `stage: out`, `driver` (Shipday's name for them, or "Shipday driver"), `driver_id` (`shipday:{driver}`), `out_at`, `by: Shipday`, `shipday` |
 | Delivered | `shipday-delivered-{delivery}`, then `shipday-closed-{delivery}` (a `close`) | `stage: picked_up`, `by: Shipday`, `shipday` |
 | What Shipday said, the check left as it is | `shipday-said-{delivery}-{word}` | `shipday`, `by: Shipday` |
-| Shipday was told it is ready for pickup | `shipday-ready-{delivery}` | `shipday_ready`, and `by`: Shipday where the hub told it by itself, else who tapped the button |
+| Shipday was told it is ready for pickup | `shipday-ready-{delivery}` | `shipday_ready`, and `by`: Shipday where the hub told it by itself, else who tapped the button; with a person's tap on a check that is still cooking also `stage: ready` |
 | The check was sent to Shipday | `shipday-sent` | `shipday_sent`, and `by`: who tapped Send to Shipday, or Shipday where the hub found the delivery on Shipday's list |
 
 `shipday` is an order field of its own: `{id, number, state, at_ms}`, Shipday's id and number for the

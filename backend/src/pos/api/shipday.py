@@ -41,7 +41,10 @@
   driver ("ready for pickup"), with a driver or without one, as long as it was not picked up. Shipday's
   list never says whether a delivery was marked so: `shown` is always false here, `done` is Shipday's own
   answer, and the hub remembers that it told (`ready_ms` on the delivery: in memory for the day, and
-  written on the delivery's check where it has one, so a hub that restarted still knows).
+  written on the delivery's check where it has one, so a hub that restarted still knows). The tap marks
+  the delivery's check Ready as well, where it is still cooking and somebody could have marked it Ready at
+  the POS (`pos.shipday.ready.marks`): the answer's `check` is then `ready`, and null where the check
+  stays as it stands or there is none. `GET /shipday` says that this hub does so (`ready_marks`).
 
   All four: the hub asks Shipday for its list first and sends nothing where the delivery no longer stands
   as the screen showed it; after the change it asks once more. The answer says `done` (Shipday made the
@@ -102,6 +105,11 @@ check, once (an operation with a fixed id), so neither a restart nor the locatio
 twice. A hub that stands by tells nothing. No text is sent. That is the one thing the POS tells Shipday by
 itself: nothing else a person does to a check on the POS is told to Shipday.
 
+**Ready for pickup marks the check Ready** (`write_told`). The other way round, which the restaurant asked
+for on 2026-11-30 ("They should be sync"): a person's tap on Ready for pickup, once Shipday answered that
+it is, marks the delivery's check Ready with the operation that writes down who told Shipday. Ready made in
+Shipday's own app cannot be followed: nothing Shipday answers says that a delivery was marked ready there.
+
 The key is one of the hub's (`shipday`; `pos.keys`, `pos.api.keys`): `GET /hub/keys` says how the asking
 goes (`shipday`) and `POST /hub/shipday/try` tries the key.
 
@@ -112,7 +120,9 @@ hub sent it, or a sending whose answer never came made it after all), so no hub 
 Reading changes nothing in Shipday. The four changes above and a delivery that is sent are the only things
 the hub ever does there: all only because a person tapped exactly that, but for ready for pickup, which the
 hub also says by itself for a check marked Ready while that setting is on. What Shipday says changes one
-thing on the POS: where a delivery's check stands, as above, while its setting is on.
+thing on the POS: where a delivery's check stands, as above, while its setting is on. And a person's tap on
+Ready for pickup marks the delivery's check Ready, whatever the settings: it is somebody saying at the POS
+that the food is made.
 """
 
 from __future__ import annotations
@@ -135,8 +145,8 @@ from ..shipday.board import ShipdayBoard
 from ..shipday.client import Shipday
 from ..shipday.follow import DELIVERED, DEVICE, DUE, FOLLOWED, NOTED, OUT, ops_following
 from ..shipday.match import BY_SENT, OnPos, on_pos
+from ..shipday.ready import marks, op_told, waits
 from ..shipday.ready import op_id as ready_op_id
-from ..shipday.ready import op_told, waits
 from ..shipday.send import MENDED_ON_THE_CHECK, NOT_DELIVERY, body_for, cannot, number_for, op_sent
 from ..shipday.send import op_id as sent_op_id
 from ..sync.hlc import Clock
@@ -296,26 +306,37 @@ def tells_ready(app: FastAPI) -> bool:
     return settings.get(SETTING)["tells_ready"] is True
 
 
-def write_told(app: FastAPI, clock: Clock, order_id: str, delivery: int, at_ms: int, *, by: str | None) -> bool:
+def write_told(
+    app: FastAPI, clock: Clock, order_id: str, delivery: int, at_ms: int, *, by: str | None
+) -> tuple[bool, bool]:
     """Writes on a check that Shipday was told its delivery is ready for pickup (`pos.shipday.ready`): once
     for a check and a delivery, whoever told. `by` is the person who tapped it; None where the hub told
-    Shipday by itself. Stored and told to the screens as a screen's own operation is; no ticket and no text
-    come of it. Answers whether it was written now."""
+    Shipday by itself. Stored and told to the screens as a screen's own operation is; no text comes of it.
+
+    A person's tap marks the check Ready with the same operation, where it is one somebody could have
+    marked Ready at the POS (`pos.shipday.ready.marks`): ready in Shipday is Ready here. The tickets hear of
+    that as of a screen's own Ready; the texts do not, and a delivery marked Ready gets none anyway.
+
+    Answers whether it was written now, and whether that marked the check Ready."""
     store = app.state.store
     if ready_op_id(order_id, delivery) in store:
-        return False
+        return False, False
     state = store.view(order_id)
     if state is None or state.first is None:
-        return False
+        return False, False
     if state.last is not None:
         clock.observe(state.last)  # after everything a screen wrote on it
+    ready = by is not None and marks(state, store.now_ms())
     try:
-        accepted = store.append([op_told(order_id, delivery, at_ms, by=by, stamp=clock.now)])
+        accepted = store.append([op_told(order_id, delivery, at_ms, by=by, stamp=clock.now, ready=ready)])
     except ReadOnlyError:
-        return False  # a hub that stands by writes nothing
-    if accepted:
-        app.state.feed.poke()
-    return bool(accepted)
+        return False, False  # a hub that stands by writes nothing
+    if not accepted:
+        return False, False
+    app.state.feed.poke()
+    if ready:
+        app.state.printing.on_ops(store.for_order, list(accepted))
+    return True, ready
 
 
 def tell_ready(app: FastAPI, clock: Clock) -> int:
@@ -353,7 +374,7 @@ def tell_ready(app: FastAPI, clock: Clock) -> int:
             continue
         told += 1
         # Shipday was told. Where the check cannot be written on, the hub remembers it until it restarts
-        wrote = write_told(app, clock, on["order_id"], ident, at, by=None)
+        wrote, _ = write_told(app, clock, on["order_id"], ident, at, by=None)
         log.warning(
             "shipday: check #%s %s that Shipday was told it is ready (its order %s)",
             on["order_no"] or "?",
@@ -583,6 +604,7 @@ def add_shipday(app: FastAPI) -> None:
             **picture,
             "moves_checks": moves_checks(app),
             "tells_ready": tells_ready(app),
+            "ready_marks": True,
             "unsent": unsent_of(app, deliveries, taken) if picture["on"] and picture["read"] else [],
             "pickup": pickup_of(app),
         }
@@ -647,14 +669,23 @@ def add_shipday(app: FastAPI) -> None:
 
         def tell() -> dict[str, Any]:
             answer = board.ready(order_id, by=person.name)
+            marked = False
             if answer["done"]:
                 # written on its check where it has one: its history says who told Shipday, and the hub
-                # does not tell it again by itself
+                # does not tell it again by itself. A check that is still cooking is marked Ready with it
                 listed = next((each for each in board.said()["orders"] if each["id"] == order_id), None)
                 if listed is not None and listed["pos"] is not None and listed["ready_ms"] is not None:
+                    on = listed["pos"]
                     with writing:
-                        write_told(app, clock, listed["pos"]["order_id"], order_id, listed["ready_ms"], by=person.name)
-            return answer
+                        _, marked = write_told(app, clock, on["order_id"], order_id, listed["ready_ms"], by=person.name)
+                    if marked:
+                        log.warning(
+                            "shipday: check #%s marked Ready with its delivery (its order %s), asked by %s",
+                            on["order_no"] or "?",
+                            order_id,
+                            person.name,
+                        )
+            return {**answer, "check": "ready" if marked else None}
 
         answer = await run_in_threadpool(tell)
         return {**answer, "shipday": await run_in_threadpool(pictured)}

@@ -26,6 +26,17 @@ the customer is not asked to come); and what Shipday says back moves the check a
 
 The same field is written when a person taps Ready for pickup on the Deliveries screen and the delivery has a
 check, so the check's history says who told Shipday and the hub does not tell it a second time.
+
+**The tap marks the check Ready too.** The restaurant asked for it (Mike, 2026-11-30): "make a shipday order
+ready doesn't make the order ready in the pos. They should be sync." So where a person taps Ready for pickup
+on a delivery whose check is still cooking, the same operation that writes down that Shipday was told marks
+the check Ready, by that person, once Shipday answered that it is. Only a check somebody could have marked
+Ready at the POS (`marks`): an open delivery standing at cooking that the kitchen has, and not one sent
+ahead whose ticket still waits for its time. Any other check stays where it stands. No text is sent, as for
+any delivery marked Ready, and what a person does to the check afterwards stands.
+
+Ready made in Shipday's own app is another matter: nothing Shipday answers says that a delivery was marked
+ready there (its list, its order object and its webhooks have no word for it), so the hub cannot follow it.
 """
 
 from __future__ import annotations
@@ -33,6 +44,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from ..printing.service import lead_delay
 from ..sync.hlc import HLC
 from ..sync.oplog import Op, OrderState, is_delivery
 from .follow import BY, DEVICE
@@ -49,6 +61,17 @@ def waits(state: OrderState) -> bool:
     if state.first is None or state.status != "open" or not is_delivery(state.fields):
         return False
     return str(state.fields.get("stage") or "new") == "ready"
+
+
+def marks(state: OrderState, now_ms: int) -> bool:
+    """Whether a tap on Ready for pickup marks this check Ready as well: an open delivery standing at
+    cooking, for which the POS's own Ready button is offered. The kitchen has some of it, and it is not an
+    order sent ahead whose ticket still waits for its time (the kitchen has seen nothing of that one)."""
+    if state.first is None or state.status != "open" or not is_delivery(state.fields):
+        return False
+    if str(state.fields.get("stage") or "new") != "new" or not state.fired:
+        return False
+    return lead_delay(state, now_ms) <= 0
 
 
 def told(fields: Mapping[str, Any]) -> tuple[int, int] | None:
@@ -70,11 +93,18 @@ def op_id(order_id: str, delivery: int) -> str:
     return f"{order_id}:shipday-ready-{int(delivery)}"
 
 
-def op_told(order_id: str, delivery: int, at_ms: int, *, by: str | None, stamp: Callable[[], HLC]) -> Op:
+def op_told(
+    order_id: str, delivery: int, at_ms: int, *, by: str | None, stamp: Callable[[], HLC], ready: bool = False
+) -> Op:
     """The operation that writes it on the check. `by` is who tapped Ready for pickup on the Deliveries screen;
-    None where the hub told Shipday by itself, which the check's history then says."""
+    None where the hub told Shipday by itself, which the check's history then says. With `ready` the same
+    operation marks the check Ready (`marks`): only for a person's tap, since a check the hub tells Shipday
+    of by itself is Ready already."""
     word = {"id": int(delivery), "at_ms": int(at_ms), "auto": by is None}
-    return Op(op_id(order_id, delivery), order_id, stamp(), DEVICE, "set_field", {FIELD: word, "by": by or BY})
+    data: dict[str, Any] = {FIELD: word, "by": by or BY}
+    if ready and by is not None:
+        data["stage"] = "ready"
+    return Op(op_id(order_id, delivery), order_id, stamp(), DEVICE, "set_field", data)
 
 
-__all__ = ["FIELD", "op_id", "op_told", "told", "waits"]
+__all__ = ["FIELD", "marks", "op_id", "op_told", "told", "waits"]

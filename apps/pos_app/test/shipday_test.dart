@@ -1260,6 +1260,11 @@ void main() {
 
     String said(WidgetTester tester) => textOf(tester, 'shipday-said-words');
 
+    /// What a delivery's card says of the check it is on the POS.
+    String checkOn(WidgetTester tester, int id) => tester
+        .widget<Text>(find.descendant(of: find.byKey(ValueKey('shipday-check-$id')), matching: find.byType(Text)))
+        .data!;
+
     test('what can be said ready is what the hub says, and what came of it is said in words', () {
       final board = ShipdayBoard.fromJson(evening());
       expect(board.saysReady, isTrue);
@@ -1281,6 +1286,13 @@ void main() {
       )!;
       expect(told.canBeSaidReady, isFalse);
       expect(told.toldReady, 'Ready for pickup · told ${clockTime(at(18, 12))}');
+      // whether the tap marks the check Ready too is the hub's to say, of itself and of each tap
+      expect(board.readyMarks, isTrue);
+      expect(ShipdayBoard.fromJson(Hub.shipdayStands(readyMarks: null)).readyMarks, isFalse, reason: 'an older hub');
+      expect(const ShipdayBoard().readyMarks, isFalse);
+      expect(ShipdayChanged.fromJson({'done': true, 'sent': true, 'check': 'ready'}).markedReady, isTrue);
+      expect(ShipdayChanged.fromJson({'done': true, 'sent': true, 'check': null}).markedReady, isFalse);
+      expect(ShipdayChanged.fromJson({'done': true, 'sent': true}).markedReady, isFalse);
 
       // Shipday's list has no place for it: its own answer is all there is to go by
       String words(Map<String, dynamic> answer) => ShipdayChanged.fromJson(answer).words(did, listed: false);
@@ -1316,12 +1328,16 @@ void main() {
         find.descendant(of: find.byKey(const ValueKey('shipday-ready-7002')), matching: find.text('Ready for pickup')),
         findsOne,
       );
-      expect(textOf(tester, 'shipday-foot'), contains('The Ready for pickup button stays for the odd one.'));
+      expect(textOf(tester, 'shipday-foot'), contains('Ready for pickup on a card marks its check Ready.'));
+      expect(checkOn(tester, 7002), 'Check #14');
 
       await tapKey(tester, 'shipday-ready-7002');
       expect(t.hub.shipdayChanges, ['ready 7002 s3']);
       expect(find.byType(AlertDialog), findsNothing, reason: 'it is sent on the tap');
-      expect(said(tester), did);
+      // The owner, 2026-11-30: "make a shipday order ready doesn't make the order ready in the pos. They
+      // should be sync." The hub marked its check Ready with it, and the screen says so
+      expect(said(tester), 'Shipday was told it is ready for pickup, and check #14 is marked Ready.');
+      expect(checkOn(tester, 7002), 'Check #14 · ready');
       // the picture the hub answered with is on the screen at once: told, with when, and not offered again
       expect(
         textOf(tester, 'shipday-ready-told-7002'),
@@ -1338,10 +1354,35 @@ void main() {
       // one nobody has yet: the food can be made before a driver is found
       await tapKey(tester, 'shipday-ready-7001');
       expect(t.hub.shipdayChanges.last, 'ready 7001 s3');
-      expect(said(tester), did);
+      expect(said(tester), 'Shipday was told it is ready for pickup, and check #12 is marked Ready.');
       expect(find.byKey(const ValueKey('shipday-ready-told-7001')), findsOneWidget);
       expect(find.byKey(const ValueKey('shipday-give-7001')), findsOneWidget, reason: 'it still needs its driver');
       expect(find.text('Waiting · 1'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await stop(tester);
+    });
+
+    testWidgets('only that Shipday was told is said where the hub marked no check', (tester) async {
+      // a check that is Ready already (or out, or closed) stays as it stands, and so does the screen's word
+      final picture = evening();
+      final orders = (picture['orders'] as List).cast<Map<String, dynamic>>();
+      orders[1] = {...orders[1], 'pos': Hub.shipdayCheck('o-7', 14, stage: 'ready', by: 'phone')};
+      var t = await pumpShipday(tester, picture: picture, size: tall, staffId: 's3');
+      await tapKey(tester, 'shipday-ready-7002');
+      expect(said(tester), did);
+      expect(checkOn(tester, 7002), 'Check #14 · ready');
+      await stop(tester);
+
+      // a hub from before the tap marked the check: Shipday is told, the check is left, and nothing more
+      // is claimed at the foot
+      await tester.pumpWidget(const SizedBox());
+      t = await pumpShipday(tester, picture: evening()..remove('ready_marks'), size: tall, staffId: 's3');
+      expect(textOf(tester, 'shipday-foot'), contains('The Ready for pickup button stays for the odd one.'));
+      expect(textOf(tester, 'shipday-foot'), isNot(contains('marks its check Ready')));
+      await tapKey(tester, 'shipday-ready-7002');
+      expect(t.hub.shipdayChanges, ['ready 7002 s3']);
+      expect(said(tester), did);
+      expect(checkOn(tester, 7002), 'Check #14');
       expect(tester.takeException(), isNull);
       await stop(tester);
     });
@@ -1418,7 +1459,7 @@ void main() {
       t.hub.shipdayChangeHeld!.complete();
       await tester.pumpAndSettle();
       expect(t.hub.shipdayChanges, ['ready 7002 s3']);
-      expect(said(tester), did);
+      expect(said(tester), 'Shipday was told it is ready for pickup, and check #14 is marked Ready.');
       await stop(tester);
     });
 
