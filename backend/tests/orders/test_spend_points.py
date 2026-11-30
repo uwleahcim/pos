@@ -18,7 +18,7 @@ import pytest
 from pos.orders.check import POINTS, check_for
 from pos.orders.guests import Visit
 from pos.orders.points import WORTH_MOST, Points, Rule, Spend, money_of, points_for, tally
-from pos.orders.spend import CLOSED, HELD, NO_GUEST, NO_POINTS, NOTHING, OFF, SPENT
+from pos.orders.spend import CLOSED, HELD, NO_GUEST, NO_POINTS, NOTHING, OFF, SPENT, spend_ops
 from pos.printing.bill import bill_for
 from pos.reservations import Reservations
 from pos.sync.hlc import HLC
@@ -344,6 +344,32 @@ def test_a_guests_points_cannot_be_spent_twice():
     assert has(h, LINDA) == 0
     assert can(h, "w-2")["why"] == NO_POINTS and why(ask(h, "w-2", 1)) == NO_POINTS
     assert row(h, "w-2") is None
+
+
+def test_one_batch_cannot_spend_a_guests_points_on_two_checks():
+    """The hub judges a batch against the points as they stood before it: the ones its own earlier
+    operations spent are counted off, so two checks in one batch cannot both have them all."""
+    h = spending()
+    lindas(h, "w-1", GTC)
+    lindas(h, "w-2", GTC)
+    state = h.c.app.state
+
+    def all_of_them(order_id: str) -> Op:
+        data = {"discount_id": "pts", "reason": POINTS, "points": LINDAS, "applied_by": "Amy"}
+        stamp = HLC(h.now + 1_000, next(_ids), "t1")
+        return Op(f"{order_id}-pts", order_id, stamp, "t1", "discount", {**data, "approval": pin(h, order_id)})
+
+    kept, refused = spend_ops(
+        lambda: Points.of(state.settings.get("points")),
+        state.points_of,
+        state.taxes,
+        state.pricing,
+        state.tokens,
+        state.store,
+        [all_of_them("w-1"), all_of_them("w-2")],
+    )
+    assert [(op.order_id, op.data["points"]) for op in kept] == [("w-1", LINDAS)]
+    assert [(r["op_id"], r["problems"][0]["code"]) for r in refused] == [("w-2-pts", NO_POINTS)]
 
 
 def test_a_seated_partys_points_are_spent_once_their_number_is_typed_on_the_check():

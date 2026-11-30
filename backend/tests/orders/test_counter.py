@@ -24,7 +24,7 @@ from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore, replay
 from pos.tax import massachusetts
 
-from ..conftest import T0, make_op, servers_void
+from ..conftest import T0, make_op, own_dishes, servers_void
 from ..printing.fake_printer import decode
 
 TEA = {"unit_price": "10.00", "tax_class": "prepared_food", "name": "Tea"}
@@ -75,7 +75,7 @@ def takeout(c: TestClient, order_id: str, at: int, **fields) -> dict:
         payload(f"{order_id}-a", "create", at, order_id, **fields),
         payload(f"{order_id}-b", "add_line", at + 1, order_id, line_id="L1", item="Tea", qty=1, priced=TEA),
     ]
-    r = c.post(f"/orders/{order_id}/ops", json=ops).json()
+    r = c.post(f"/orders/{order_id}/ops", json=own_dishes(c, ops)).json()
     assert r["refused"] == []
     return r
 

@@ -17,7 +17,7 @@ from pos.settings import DEFAULTS, SettingStore
 from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore, replay
 
-from ..conftest import T0, make_op, servers_void
+from ..conftest import T0, make_op, managers_pin, servers_void
 from .test_held import CATERING, SATURDAY, START, hub, post, release
 from .test_other_stations import BEER, CHICKEN, ROLL, kitchen
 from .test_stations import manager, menu_with_takeout
@@ -333,12 +333,12 @@ def test_a_closed_table_and_a_voided_order_are_off_the_screen():
     send(c, "o3", CHICKEN, table="8", order_type="dine_in")
     assert [order for order, _ in on(c, "wok")] == ["o1", "o2", "o3"]
     assert c.post("/orders/o1/ops", json=[{**op("t1", "o1-close", "close", 60), "order_id": "o1"}]).status_code == 202
-    assert (
-        c.post("/orders/o2/ops", json=[{**op("t1", "o2-void", "void_order", 61), "order_id": "o2"}]).status_code == 202
-    )
+    void = op("t1", "o2-void", "void_order", 61, reason="guest-changed-mind", **managers_pin(c, "o2"))
+    assert c.post("/orders/o2/ops", json=[{**void, "order_id": "o2"}]).json()["refused"] == []
     assert [order for order, _ in on(c, "wok")] == ["o3"]
     # reopened, a table's dishes nobody marked are the kitchen's again
-    assert c.post("/orders/o1/ops", json=[{**op("t1", "o1-again", "reopen", 62), "order_id": "o1"}]).status_code == 202
+    again = op("t1", "o1-again", "reopen", 62, **managers_pin(c, "o1"))
+    assert c.post("/orders/o1/ops", json=[{**again, "order_id": "o1"}]).json()["refused"] == []
     assert [order for order, _ in on(c, "wok")] == ["o1", "o3"]
 
 

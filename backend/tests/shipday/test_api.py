@@ -24,6 +24,7 @@ from pos.shipday.board import ShipdayBoard
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore
 
+from ..conftest import own_dishes
 from .fake import ELM, KEY, OAK, TOM, WEI, FakeShipday, at, carrier, order
 
 _ids = itertools.count(1)
@@ -73,8 +74,13 @@ class Hub:
             "kind": op_kind,
             "data": data,
         }
-        answer = self.c.post(f"/orders/{order_id}/ops", json=[body])
+        answer = self.c.post(f"/orders/{order_id}/ops", json=own_dishes(self.c, [body]))
         assert answer.status_code == 202 and answer.json()["refused"] == [], answer.text
+
+    def pin(self, order_id: str) -> dict[str, str]:
+        """A manager's PIN for a void on this check, as an operation carries it."""
+        body = {"device": "t1", "pin": "9999", "order_id": order_id, "purpose": "void"}
+        return {"approval": self.c.post("/approvals", json=body).json()["approval"]}
 
     def delivery(self, order_id: str, name: str, phone: str, address: str) -> int:
         """A delivery rung up at the POS, and the number the hub gave it."""
@@ -1101,7 +1107,7 @@ def test_each_step_is_written_once_and_what_a_person_does_afterwards_stands():
     # closed by Shipday, opened again by a manager: it is not closed behind their back a second time
     heard(h, ended=raj("ALREADY_DELIVERED", WEI, delivered=h.now + 20_000))
     assert stands(h)[0] == "closed"
-    h.op("o-7", "reopen", by="Mike", by_id="s3")
+    h.op("o-7", "reopen", by="Mike", by_id="s3", **h.pin("o-7"))
     heard(h)
     heard(h)
     assert stands(h)[0] == "open"
@@ -1323,7 +1329,8 @@ def test_nothing_is_told_by_itself_of_a_delivery_that_left_or_has_no_ready_check
         h = Hub(key=True)
         cooking(h, paid=True)
         bagged(h)
-        h.op("o-7", end, **({"reason": "customer cancelled", "by": "Mike"} if end == "void_order" else {"by": "Amy"}))
+        voided = {"reason": "guest-changed-mind", "by": "Mike", **h.pin("o-7")}
+        h.op("o-7", end, **(voided if end == "void_order" else {"by": "Amy"}))
         heard(h, raj("STARTED"))
         assert h.shipday.changes() == [] and told_on(h) is None, end
     # an order that comes to the counter is no delivery, whatever Shipday lists under its phone number

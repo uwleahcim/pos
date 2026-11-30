@@ -14,11 +14,11 @@ import logging
 import os
 import threading
 import time
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping, Set
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI, Header, HTTPException, Query, Response
@@ -80,6 +80,7 @@ from ..maps import (
 )
 from ..menu.service import MenuService
 from ..messaging import LogMessenger, Messenger, Notifier
+from ..money import money
 from ..notes import ShiftNotes, default_note_store
 from ..online.gloriafood import push_key_from_env
 from ..online.inbox import default_inbox
@@ -92,11 +93,11 @@ from ..orders.ahead import orders_ahead
 from ..orders.bag import bag_ops
 from ..orders.bags import names_ops
 from ..orders.callers import last_order, phone_digits
-from ..orders.check import POINTS, charge_snapshot, check_for
+from ..orders.check import POINTS, charge_snapshot, check_for, closing_charges
 from ..orders.counts import count_ops
 from ..orders.delivery_fee import band_for, fee_ops
 from ..orders.exempt import exempt_ops
-from ..orders.moves import carried, carry_ops
+from ..orders.moves import carried, carry_ops, moving
 from ..orders.numbers import OrderNumbers
 from ..orders.points import Points
 from ..orders.rewards import MOVED as REWARD_STAYS
@@ -150,7 +151,7 @@ from ..settings import (
 from ..shipday.board import ShipdayBoard
 from ..shipday.follow import own_word as shipday_word
 from ..sync.hlc import HLC
-from ..sync.oplog import KINDS, ClockDriftError, Discount, Op, OpStore, OrderState, apply
+from ..sync.oplog import KINDS, MAX_QTY, ClockDriftError, Discount, Op, OpStore, OrderState, apply, good_qty
 from ..tax import TaxProfile, load_profile
 from ..texts import Listener, Texts, default_text_store
 from ..timeclock import TimeClock, default_clock_store
@@ -731,9 +732,40 @@ def number_orders(numbers: OrderNumbers, ops: list[Op]) -> list[Op]:
     return out
 
 
+def settle_ops(rules: PricingRules, store: OpStore | PgOpStore, ops: list[Op]) -> list[Op]:
+    """Write into every `close` the automatic charges its check closes with (`pos.orders.check`): a large
+    party's gratuity as the location's list has it today. The closed check keeps them, whatever the list says
+    later, so no earlier day's totals move when the owner changes a charge. What a screen says they were is
+    dropped; the operations before the close in the same batch count (a party made six, then closed)."""
+    if not any(op.kind == "close" for op in ops):
+        return ops
+    out: list[Op] = []
+    states: dict[str, OrderState] = {}
+    for op in ops:
+        state = states.get(op.order_id)
+        if state is None:
+            state = states[op.order_id] = store.state(op.order_id)
+        if op.kind == "close":
+            op = replace(op, data={**op.data, "charges": closing_charges(state, rules)})
+        apply(state, op)
+        out.append(op)
+    return out
+
+
+def _stamped(hlc: str) -> bool:
+    """Whether an operation's stamp reads as one (`wall_ms-counter-node`): one that does not is the screen's
+    mistake, and is told so, where reading it later would have been the hub's fault."""
+    try:
+        stamp = HLC.parse(hlc)
+    except ValueError:
+        return False
+    return 0 <= stamp.wall_ms < 2**62 and 0 <= stamp.counter < 2**31
+
+
 def pay_ops(ops: list[Op]) -> tuple[list[Op], list[dict[str, Any]]]:
     """A `pay` names its method and an amount above zero; cash may say what was tendered (at least the
-    amount). A bad one is refused with its problems; the rest of the batch goes through."""
+    amount). Both are dollars and cents (`pos.money`): infinity, not-a-number and a fraction of a cent are
+    no amount. A bad one is refused with its problems; the rest of the batch goes through."""
     out: list[Op] = []
     refused: list[dict[str, Any]] = []
     for op in ops:
@@ -746,12 +778,14 @@ def pay_ops(ops: list[Op]) -> tuple[list[Op], list[dict[str, Any]]]:
             problems.append({"code": "bad_request", "message": "a payment needs its id"})
         if data.get("method", "cash") not in PAYMENT_METHODS:
             problems.append({"code": "bad_method", "message": f"no payment method called {data.get('method')!r}"})
-        amount = _money(data.get("amount"))
+        amount = money(data.get("amount"))
         if amount is None or amount <= 0:
-            problems.append({"code": "bad_value", "message": "an amount above zero is needed"})
+            problems.append({"code": "bad_value", "message": "an amount above zero, in dollars and cents, is needed"})
         elif data.get("tendered") is not None:
-            tendered = _money(data["tendered"])
-            if tendered is None or tendered < amount:
+            tendered = money(data["tendered"])
+            if tendered is None:
+                problems.append({"code": "bad_value", "message": "what was tendered is no amount of money"})
+            elif tendered < amount:
                 problems.append({"code": "bad_value", "message": "what was tendered is less than the amount"})
         if problems:
             refused.append({"op_id": op.op_id, "error": "invalid_payment", "problems": problems})
@@ -760,33 +794,95 @@ def pay_ops(ops: list[Op]) -> tuple[list[Op], list[dict[str, Any]]]:
     return out, refused
 
 
-def _money(value: Any) -> Decimal | None:
-    try:
-        return Decimal(str(value))
-    except (InvalidOperation, ValueError, TypeError):
-        return None
+def price_lines(menu: MenuService, store: OpStore | PgOpStore, ops: list[Op]) -> tuple[list[Op], list[dict[str, Any]]]:
+    """Price every new `add_line` a screen sends, and check how many of the dish it says.
 
+    Prices come from the hub's menu, never from a screen: whatever a line says of its own price (`priced`) is
+    dropped, and the line is priced from the choices it carries (`request`). A line the menu refuses (a
+    required choice missing, an 86'd dish, an unknown id) is left out and reported with its problems; the
+    rest of the batch is kept, so a terminal's outbox never loses good operations behind a bad one.
 
-def price_lines(menu: MenuService, ops: list[Op]) -> tuple[list[Op], list[dict[str, Any]]]:
-    """Price every new `add_line` that carries a menu request. The terminal's own `priced`, if any, is
-    dropped: prices come from the hub's menu, never from a screen. A line the menu refuses (a required
-    choice missing, an 86'd dish, an unknown id) is left out and reported with its problems; the rest of
-    the batch is kept, so a terminal's outbox never loses good operations behind a bad one. A dish that came
-    from another check (`pos.orders.moves`) keeps the price it was sold at there, whatever the menu says now."""
+    A line with no choices is no dish of the menu's, and is refused (`no_request`): it would be on the check
+    for nothing, or for whatever its screen said. Two kinds of line need none. A dish that came from another
+    check (`pos.orders.moves`) keeps the price it was sold at there, whatever the menu says now: the hub
+    filled it in from that check. And a dish that takes the place of one on the same check (`replaces`)
+    without choices of its own is that dish, at the price it was sold at: fewer of a dish the hub wrote
+    itself (an online order's, read as it was written) is rung this way, and nothing else is (`_replaced`).
+    The hub's own dishes never come through here.
+
+    How many of a dish is a whole number from 1 to `MAX_QTY`, on a new line and on a changed one
+    (`set_line`); anything else is refused (`bad_qty`)."""
     out: list[Op] = []
     refused: list[dict[str, Any]] = []
+    placed: dict[tuple[str, Any], dict[str, Any]] = {}  # the dishes this batch has priced so far, by check and line
+    off = {(op.order_id, op.data.get("line_id")) for op in ops if op.kind == "void_line"}  # and the ones it takes off
+
+    def refuse(op: Op, code: str, message: str) -> None:
+        refused.append({"op_id": op.op_id, "error": "invalid_line", "problems": [{"code": code, "message": message}]})
+
     for op in ops:
-        if op.kind == "add_line" and isinstance(op.data.get("request"), dict) and not carried(op):
+        if op.kind == "set_line" and "qty" in op.data and not good_qty(op.data["qty"]):
+            refuse(op, "bad_qty", QTY_WORDS)
+            continue
+        if op.kind == "add_line" and not carried(op):
             data = {k: v for k, v in op.data.items() if k != "priced"}
-            priced, blocking = sellable(menu, data["request"], counted_out=False)
-            if priced is None:
-                refused.append({"op_id": op.op_id, "error": "invalid_line", "problems": blocking})
+            if not good_qty(data.get("qty", 1)):
+                refuse(op, "bad_qty", QTY_WORDS)
                 continue
-            data["priced"] = priced
-            data["item"] = priced["name"]
+            if isinstance(data.get("request"), dict):
+                priced, blocking = sellable(menu, data["request"], counted_out=False)
+                if priced is None:
+                    refused.append({"op_id": op.op_id, "error": "invalid_line", "problems": blocking})
+                    continue
+                data["priced"] = priced
+                data["item"] = priced["name"]
+            else:
+                was = _replaced(store, placed, off, op)
+                if was is None:
+                    refuse(op, "no_request", "A dish is rung in from the menu: this one names no choices.")
+                    continue
+                data.update(was)
             op = replace(op, data=data)
+            placed[(op.order_id, data.get("line_id"))] = data
         out.append(op)
     return out, refused
+
+
+QTY_WORDS = f"How many of a dish is a whole number from 1 to {MAX_QTY}."
+
+
+def _replaced(
+    store: OpStore | PgOpStore,
+    placed: Mapping[tuple[str, Any], Mapping[str, Any]],
+    off: Set[tuple[str, Any]],
+    op: Op,
+) -> dict[str, Any] | None:
+    """What a line that names no choices takes over from the dish it replaces on the same check: what it is
+    called and the price it was sold at. None when it may not: the line is refused then.
+
+    This is the one road onto a check that the menu does not judge, so it is no wider than what it is for,
+    fewer of a dish the hub wrote itself. The dish it replaces is on the check now (or was rung this way
+    earlier in the batch), has a price and no choices of its own (a dish rung from the menu is rung again
+    with its choices, and the menu says whether it is still sold and at what price), is taken off by this
+    same batch (`off`), and held at least as many. So nothing is ever added this way: not more of a dish,
+    not a dish that is off the check already, not one beside the dish it names."""
+    line_id = op.data.get("replaces")
+    if not isinstance(line_id, str) or not line_id or (op.order_id, line_id) not in off:
+        return None
+    here = placed.get((op.order_id, line_id))
+    if here is not None:
+        item, priced, request, held = here.get("item"), here.get("priced"), here.get("request"), here.get("qty", 1)
+    else:
+        state = store.view(op.order_id)
+        line = state.lines.get(line_id) if state is not None else None
+        if line is None or not line.active:
+            return None
+        item, priced, request, held = line.item, line.priced, line.request, line.qty
+    if request or not isinstance(priced, dict) or not priced:
+        return None
+    if not good_qty(held) or op.data.get("qty", 1) > held:
+        return None
+    return {"item": priced.get("name") or item, "priced": priced}
 
 
 WARNINGS: frozenset[str] = frozenset()
@@ -1104,6 +1200,7 @@ def create_app(
     app.state.taxes = taxes if taxes is not None else load_profile()
     app.state.pricing = pricing if pricing is not None else load_rules()
     app.state.spending = threading.Lock()  # held while a guest's points are read and spent (pos.orders.spend)
+    app.state.moving = threading.Lock()  # held while a dish is taken from another check (pos.orders.moves)
     app.state.floor = floor if floor is not None else load_floor()
     app.state.store = store if store is not None else default_store()
     # The staff: the list a manager keeps in the app once anything was changed there, and until then the
@@ -1408,55 +1505,66 @@ def create_app(
                 raise HTTPException(400, f"op {op.op_id} belongs to order {op.order_id}")
             if op.kind not in KINDS:
                 raise HTTPException(422, {"error": "unknown_kind", "op_id": op.op_id})
-            if not op.device or not op.hlc.endswith(f"-{op.device}"):
+            if not op.device or not op.hlc.endswith(f"-{op.device}") or not _stamped(op.hlc):
                 raise HTTPException(422, {"error": "bad_stamp", "op_id": op.op_id})
         app.state.menu.refresh()
         # a dish changing checks first: it is filled in from the check it comes from, and keeps its price
         # where an order came from online is the hub's to say (pos.online.place), and so is what Shipday
         # said of it (pos.shipday.follow): a screen's word for either is dropped
         fresh = [shipday_word(own_word(op.to_op())) for op in ops if op.op_id not in store]
-        fresh, refused_moves = carry_ops(store, fresh)
-        fresh, refused = price_lines(app.state.menu, fresh)
-        refused = refused_moves + refused
-        fresh, refused_voids = void_ops(lambda: app.state.settings.get("voids"), app.state.tokens, store, fresh, may)
-        # a check marked tax exempt: a manager's PIN, the organisation and its certificate, before any money
-        fresh, refused_exemptions = exempt_ops(app.state.tokens, store, fresh, may)
-        # what goes in the bag with a to-go order: the answer is tidied, or left out when it cannot be read
-        fresh, refused_bags = bag_ops(fresh)
-        # what the bags of a to-go order are called: tidied the same way
-        fresh, refused_names = names_ops(fresh)
-        refused_bags += refused_names
-        # what a delivery costs: a screen names the band, the hub fills in what that band costs here now
-        fresh, refused_fees = fee_ops(lambda: app.state.settings.get("delivery_fee"), fresh)
-        refused += refused_exemptions + refused_bags + refused_fees
-        # The numbers left on counted dishes: weighed, stored and taken off as one step, so two screens cannot
-        # both sell the last one. While no dish has a number nothing is held and nothing is read.
-        # A guest's points are read and spent as one step too, so two screens cannot both spend them.
-        with app.state.menu.counting(), spending(app.state.spending, fresh):
-            fresh, refused_counts, taken = count_ops(app.state.menu, store, fresh)
-            # a guest's points on a check: the hub says what they take off, by the rules of the points
-            fresh, refused_points = spend_ops(
-                lambda: Points.of(app.state.settings.get("points")),
-                lambda phone: app.state.points_of(phone),
-                app.state.taxes,
-                app.state.pricing,
-                app.state.tokens,
-                store,
-                fresh,
-                may,
+        # and a batch is judged in the order the log will read it, by its stamps: the order a screen listed
+        # it in says nothing (ours list as they stamp), so a void listed ahead of the dish and the `fire` it
+        # is stamped after is the void of a sent dish (docs/order-log-integrity.md)
+        fresh.sort(key=lambda op: op.sort_key)
+        # a dish goes to one check: who holds it is asked and the batch is stored as one step, so two
+        # screens cannot both take it (pos.orders.moves)
+        with moving(app.state.moving, fresh):
+            fresh, refused_moves = carry_ops(store, fresh)
+            fresh, refused = price_lines(app.state.menu, store, fresh)
+            refused = refused_moves + refused
+            fresh, refused_voids = void_ops(
+                lambda: app.state.settings.get("voids"), app.state.tokens, store, fresh, may
             )
-            fresh, refused_adjustments = adjust_ops(app.state.pricing, app.state.tokens, store, fresh, may)
-            fresh, refused_payments = pay_ops(fresh)
-            fresh = number_orders(app.state.numbers, fresh)
-            refused += refused_voids + refused_counts + refused_points + refused_adjustments + refused_payments
-            try:
-                accepted = store.append(fresh)
-            except ClockDriftError as err:
-                raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
-            except ReadOnlyError as err:
-                # A standby hub: the terminal moves to the next address and comes back when this one is promoted.
-                raise HTTPException(503, {"error": "read_only"}) from err
-            app.state.menu.take(taken)
+            # a check marked tax exempt: a manager's PIN, the organisation and its certificate, before any money
+            fresh, refused_exemptions = exempt_ops(app.state.tokens, store, fresh, may)
+            # what goes in the bag with a to-go order: the answer is tidied, or left out when it cannot be read
+            fresh, refused_bags = bag_ops(fresh)
+            # what the bags of a to-go order are called: tidied the same way
+            fresh, refused_names = names_ops(fresh)
+            refused_bags += refused_names
+            # what a delivery costs: a screen names the band, the hub fills in what that band costs here now
+            fresh, refused_fees = fee_ops(lambda: app.state.settings.get("delivery_fee"), fresh)
+            refused += refused_exemptions + refused_bags + refused_fees
+            # The numbers left on counted dishes: weighed, stored and taken off as one step, so two screens cannot
+            # both sell the last one. While no dish has a number nothing is held and nothing is read.
+            # A guest's points are read and spent as one step too, so two screens cannot both spend them.
+            with app.state.menu.counting(), spending(app.state.spending, fresh):
+                fresh, refused_counts, taken = count_ops(app.state.menu, store, fresh)
+                # a guest's points on a check: the hub says what they take off, by the rules of the points
+                fresh, refused_points = spend_ops(
+                    lambda: Points.of(app.state.settings.get("points")),
+                    lambda phone: app.state.points_of(phone),
+                    app.state.taxes,
+                    app.state.pricing,
+                    app.state.tokens,
+                    store,
+                    fresh,
+                    may,
+                )
+                fresh, refused_adjustments = adjust_ops(app.state.pricing, app.state.tokens, store, fresh, may)
+                fresh, refused_payments = pay_ops(fresh)
+                # a check closes with the automatic charges of this day, written down: the hub's word
+                fresh = settle_ops(app.state.pricing, store, fresh)
+                fresh = number_orders(app.state.numbers, fresh)
+                refused += refused_voids + refused_counts + refused_points + refused_adjustments + refused_payments
+                try:
+                    accepted = store.append(fresh)
+                except ClockDriftError as err:
+                    raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
+                except ReadOnlyError as err:
+                    # A standby hub: the terminal moves to the next address and comes back when this one is promoted.
+                    raise HTTPException(503, {"error": "read_only"}) from err
+                app.state.menu.take(taken)
         if accepted:
             # two tables put together: the party seated on the emptied check sits on the one that was kept
             follow_merges(app.state, accepted)

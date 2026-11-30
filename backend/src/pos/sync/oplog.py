@@ -16,6 +16,8 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..money import number
+from ..money import text as amount_text
 from .hlc import HLC
 
 MAX_DRIFT_MS = 5 * 60 * 1000
@@ -157,6 +159,9 @@ LINE_FIELDS = frozenset({"qty", "seat", "course", "note", "rank", "checks"})
 Like `rank` it is the check's business alone: the kitchen hears nothing when a sent dish changes checks."""
 MAX_CHECKS = 20
 """The most checks one table splits into: a check's number, and the ways of an even split, stop here."""
+MAX_QTY = 999
+"""The most of one dish a line holds. The hub refuses a screen's line that says more, or fewer than one; a
+log that holds either all the same is read as this many at the most, and as none at the least (`_qty`)."""
 KITCHEN_FIELDS = frozenset({"qty", "seat", "course", "note"})
 """The line fields the kitchen cares about. Changing the quantity, seat or note of a line it has marks the
 line modified; a line not sent yet counts as a late addition while its course has already gone. A line's
@@ -202,6 +207,9 @@ class Line:
     # For a line voided after the kitchen had it: why (the reason's id and the name it had then), who
     # (`by`, `by_id`), the manager who approved it (`approved_by`, or None) and when (`at_ms`).
     voided: dict[str, Any] | None = None
+    # A void of a dish the kitchen never had itself: it stood in the place of a sent dish (`replaces`) and
+    # came off before its own fire. A void by the rules all the same, but no later fire sends it anywhere.
+    stood_in: bool = False
     # For a line taken off before the kitchen saw it: who (`by`, `by_id`; empty from an app that did not
     # say), on which screen (`device`) and when (`at_ms`).
     removed: dict[str, Any] | None = None
@@ -392,6 +400,10 @@ class OrderState:
     first: HLC | None = None  # when the order was opened
     last: HLC | None = None
     closed_at: HLC | None = None  # when it was last closed (kept while it is reopened: `status` says which)
+    # The automatic charges it was closed with (a large party's gratuity), as the hub wrote them into the
+    # `close` (pos.orders.check): the check keeps them whatever the location's list says later. None while it
+    # is open, and for a check closed before they were written, which reads the list as it is.
+    settled: tuple[dict[str, Any], ...] | None = None
 
     @property
     def is_tab(self) -> bool:
@@ -508,17 +520,20 @@ def apply(state: OrderState, op: Op) -> None:
 
     elif kind == "add_line":
         line_id = data["line_id"]
-        if line_id in state.lines:
-            return  # already there, or voided first: a void always wins
+        ghost = state.lines.get(line_id)
+        if ghost is not None and ghost.added_at is not None:
+            return  # already there: the same dish twice is one dish
+        # (a ghost: a void or a move that was stamped before its dish, by a screen whose clock runs slow. It
+        # still wins, and the dish is off the check; but it is the dish it was, by name, price and how many)
         line = Line(
             line_id=line_id,
             item=data["item"],
-            qty=int(data.get("qty", 1)),
+            qty=_qty(data.get("qty", 1), 1),
             seat=data.get("seat"),
             course=data.get("course"),
             note=data.get("note", ""),
             request=data.get("request"),
-            priced=data.get("priced"),
+            priced=_priced(data.get("priced")),
             replaces=data.get("replaces") if isinstance(data.get("replaces"), str) else None,
             by=str(data.get("by") or ""),
             by_id=data.get("by_id") if isinstance(data.get("by_id"), str) else None,
@@ -547,6 +562,11 @@ def apply(state: OrderState, op: Op) -> None:
             # and what its stations had already made of it stays made: nothing comes back onto a screen
             line.done = _made(data.get("done"))
             line.done_stamps = dict.fromkeys(line.done, op.hlc)
+        if ghost is not None:
+            line.status, line.void_reason, line.voided = ghost.status, ghost.void_reason, ghost.voided
+            line.removed, line.moved_to, line.stood_in = ghost.removed, ghost.moved_to, ghost.stood_in
+            if line.status == "void":
+                line.modified_after_fire = True
         state.lines[line_id] = line
 
     elif kind == "set_line":
@@ -560,6 +580,8 @@ def apply(state: OrderState, op: Op) -> None:
                     value = _checks(value)  # nothing usable puts the dish back where the split places it
                 if value is None and name == "rank":
                     continue  # not a number: the line keeps its place
+                if name == "qty":
+                    value = _qty(value, line.qty)  # not a number: the line keeps how many it holds
                 if name == "qty" and line.fired_at is None:
                     # fewer of a dish the kitchen has not seen: they came off the check, and the log says so
                     fewer = _count(line.qty) - _count(value)
@@ -586,10 +608,18 @@ def apply(state: OrderState, op: Op) -> None:
             state.lines[line_id] = line
         if line.active:
             # Before the kitchen has it, a line just comes off the order (still in the log for the audit);
-            # once it has been sent it is a void, which the kitchen is told about.
-            line.status = "void" if line.fired_at is not None else "removed"
+            # once it has been sent it is a void, which the kitchen is told about. `sent` is the hub's word,
+            # written when the void arrived, that the kitchen had the dish then (pos.orders.voids): it is a
+            # void even where the stamps put it before the fire, or before the dish itself. `stood_in` is
+            # the hub's word that the dish, not sent itself, stood in the place of one the kitchen made:
+            # taking it off is that dish leaving the check, so it is a void too, with its reason and who
+            # approved it, though the kitchen hears nothing and no fire is waited for.
+            sent = line.fired_at is not None or data.get("sent") is True
+            line.stood_in = not sent and data.get("stood_in") is True
+            sent = sent or line.stood_in
+            line.status = "void" if sent else "removed"
             line.void_reason = data.get("reason")
-            if line.fired_at is not None:
+            if sent:
                 line.modified_after_fire = True
                 approved = data.get("approved_by")
                 line.voided = {
@@ -653,18 +683,27 @@ def apply(state: OrderState, op: Op) -> None:
         course = data.get("course", "*")
         state.fired.setdefault(course, op.hlc)
         for line in state.lines.values():
-            if line.active and line.fired_at is None and (course == "*" or line.course == course):
+            # the dishes on the check that were not sent yet, and the ones a void reached first by its stamp
+            # though the hub says the kitchen had them: this is the fire that took them there
+            waits = line.active or (line.status == "void" and line.added_at is not None and not line.stood_in)
+            if waits and line.fired_at is None and (course == "*" or line.course == course):
                 line.fired_at = op.hlc
 
     elif kind == "close":
         if state.status == "open":
             state.closed_at = op.hlc  # a second close of a closed check changes nothing, its time neither
+            charges = data.get("charges")
+            if isinstance(charges, list):
+                state.settled = tuple(
+                    dict(c) for c in charges if isinstance(c, Mapping) and isinstance(c.get("code"), str)
+                )
         if state.status != "void":
             state.status = "closed"
 
     elif kind == "reopen":
         if state.status == "closed":
             state.status = "open"
+            state.settled = None  # it is a check like any other again, charged by the list as it is now
 
     elif kind == "void_order":
         state.status = "void"
@@ -676,7 +715,7 @@ def apply(state: OrderState, op: Op) -> None:
                 discount_id=did,
                 reason=str(data.get("reason", "")),
                 kind=str(data.get("kind", "percent")),
-                value=str(data.get("value", "0")),
+                value=amount_text(data.get("value", "0")),
                 line_id=data.get("line_id"),
                 note=str(data.get("note", "")),
                 applied_by=str(data.get("applied_by", "")),
@@ -704,7 +743,7 @@ def apply(state: OrderState, op: Op) -> None:
                 code=str(data.get("code", cid)),
                 name=str(data.get("name", "")),
                 kind=str(data.get("kind", "amount")),
-                value=str(data.get("value", "0")),
+                value=amount_text(data.get("value", "0")),
                 tax_class=str(data.get("tax_class", "service_charge")),
                 gratuity=bool(data.get("gratuity", False)),
                 applied_by=str(data.get("applied_by", "")),
@@ -725,8 +764,8 @@ def apply(state: OrderState, op: Op) -> None:
             state.payments[pid] = Payment(
                 payment_id=pid,
                 method=str(data.get("method", "cash")),
-                amount=str(data.get("amount", "0")),
-                tendered=None if data.get("tendered") is None else str(data["tendered"]),
+                amount=amount_text(data.get("amount", "0")),
+                tendered=None if data.get("tendered") is None else amount_text(data["tendered"]),
                 note=str(data.get("note", "")),
                 by=str(data.get("by", "")),
                 check=(_checks(data.get("check")) or [None])[0],
@@ -786,6 +825,35 @@ def _stamp(value: Any) -> HLC | None:
 def _count(value: Any) -> int:
     """How many of a dish, as a terminal sent it; 0 for anything that is not a whole number."""
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def _priced(priced: Any) -> dict[str, Any] | None:
+    """What a dish was sold as, as the log holds it: a price that cannot be read (words, infinity) is nothing,
+    so adding up a check never fails on it. The hub prices every dish itself (`pos.api.app.price_lines`); this
+    is for a log from before it did."""
+    if not isinstance(priced, Mapping):
+        return None
+    if "unit_price" in priced and number(priced["unit_price"]) is None:
+        return {**priced, "unit_price": "0"}
+    return priced  # type: ignore[return-value]
+
+
+def good_qty(value: Any) -> bool:
+    """Whether this is how many of a dish a screen may say: a whole number from 1 to `MAX_QTY`."""
+    return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= MAX_QTY
+
+
+def _qty(value: Any, otherwise: int) -> int:
+    """How many of a dish a line holds, as an operation in the log says it. The hub refuses a screen's word
+    that is no whole number from 1 to `MAX_QTY` (`good_qty`); this reads a log that holds such a word all the
+    same, so that replaying it never fails and no check comes to less than nothing. A number is read as it
+    always was (2.9 is 2, "4" is 4), anything else is `otherwise`, and the answer is none at the least and
+    `MAX_QTY` at the most."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return otherwise
+    return min(max(number, 0), MAX_QTY)
 
 
 WENT_WITH_MAX = 120

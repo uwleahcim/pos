@@ -24,9 +24,17 @@ def payload(op_id: str, kind: str, at: int, **data):
     }
 
 
+def dinner() -> MenuService:
+    """The restaurant's menu on a Friday evening: a screen rings its dishes in from it."""
+    return MenuService(load_definitions("restaurant"), now=lambda: datetime(2026, 10, 30, 19, 0, tzinfo=UTC))
+
+
+BEER = {"variant_id": "TSINGTAO:bottle", "entry_id": "dinner:B1"}
+
+
 def test_append_read_and_pull():
-    client = TestClient(create_app(OpStore(physical=lambda: T0 + 100)))
-    ops = [payload("a", "create", 0, table=4), payload("b", "add_line", 1, line_id="L1", item="Tsingtao", qty=2)]
+    client = TestClient(create_app(OpStore(physical=lambda: T0 + 100), menu=dinner()))
+    ops = [payload("a", "create", 0, table=4), payload("b", "add_line", 1, line_id="L1", qty=2, request=BEER)]
     first = client.post("/orders/o1/ops", json=ops).json()
     assert (first["accepted"], first["cursor"], first["print_jobs"]) == (["a", "b"], 2, [])
     second = client.post("/orders/o1/ops", json=ops).json()
@@ -63,7 +71,7 @@ def test_big_reads_come_compressed_for_a_client_that_accepts_it():
 def test_a_read_that_has_not_changed_is_answered_with_no_body():
     """The screens ask for the open orders, the floor and the open check every two seconds: an answer the
     screen already has comes back as 304 with nothing in it, and the full answer again once it changed."""
-    client = TestClient(create_app(OpStore(physical=lambda: T0 + 100)))
+    client = TestClient(create_app(OpStore(physical=lambda: T0 + 100), menu=dinner()))
     client.post("/orders/o1/ops", json=[payload("a", "create", 0, table=4)])
     for path in ("/orders?status=open", "/orders/o1", "/orders/o1/check", "/floor", "/menu", "/settings/coursing"):
         first = client.get(path)
@@ -81,7 +89,7 @@ def test_a_read_that_has_not_changed_is_answered_with_no_body():
     assert client.get("/menu", headers={"accept-encoding": "gzip", "if-none-match": etag}).status_code == 304
 
     etag = client.get("/orders/o1").headers["etag"]
-    client.post("/orders/o1/ops", json=[payload("b", "add_line", 1, line_id="L1", item="Tsingtao", qty=2)])
+    client.post("/orders/o1/ops", json=[payload("b", "add_line", 1, line_id="L1", qty=2, request=BEER)])
     changed = client.get("/orders/o1", headers={"if-none-match": etag})
     assert changed.status_code == 200 and changed.headers["etag"] != etag and changed.json()["lines"]["L1"]["qty"] == 2
     # refusals and writes are left alone
@@ -164,8 +172,7 @@ def test_a_day_s_checks_are_the_ones_opened_during_its_service(monkeypatch):
 def test_a_list_can_leave_out_what_only_the_order_s_own_screen_reads():
     """`brief` drops each line's `request` and `priced` (most of an order's bytes); everything a list shows
     stays: the fields, each line's quantity and status, what was fired, what was paid."""
-    menu = MenuService(load_definitions("restaurant"), now=lambda: datetime(2026, 10, 30, 19, 0, tzinfo=UTC))
-    client = TestClient(create_app(OpStore(physical=lambda: T0 + 100), menu=menu))
+    client = TestClient(create_app(OpStore(physical=lambda: T0 + 100), menu=dinner()))
     request = {
         "variant_id": "GTC:quart",
         "entry_id": "dinner:87",

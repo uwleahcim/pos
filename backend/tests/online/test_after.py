@@ -15,6 +15,7 @@ import pytest
 from pos.online.after import CANCELLED, REASON, news
 from pos.online.place import BY
 
+from ..conftest import managers_pin
 from .hub import MINUTE, NOW, Hub
 from .orders import order, reservation, row
 
@@ -329,7 +330,7 @@ def test_a_cancelled_order_somebody_voided_already_is_marked_and_nothing_more_is
     hub = Hub()
     told = lunch()
     hub.accept(told)
-    write(hub, 301, ("void_order", {"reason": "The customer rang"}))
+    write(hub, 301, ("void_order", {"reason": "guest-changed-mind", **managers_pin(hub.client, "gf-301")}))
     hub.clock += MINUTE
     before = (tickets(hub), hub.slips())
     assert hub.accept(cancelled(told)) == AGAIN

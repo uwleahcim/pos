@@ -32,10 +32,10 @@ from typing import Any
 
 from .. import localtime
 from ..menu.defs import Definitions
-from ..sync.oplog import OrderState, Payment, promised_ms
+from ..sync.oplog import OrderState, Payment, is_delivery
 from ..tax import TaxProfile
 from .adjustments import PricingRules
-from .check import check_for
+from .check import check_for, day_of
 from .taken_off import taken_off_rows
 from .typed import typed_rows
 from .voids import void_rows
@@ -64,18 +64,9 @@ def how_paid(payment: Payment) -> str:
     return WEBSITE if method == "elsewhere" and payment.note == PAID_ONLINE else method
 
 
-def order_day(state: OrderState) -> date | None:
-    """The day of service a check counts on: the one it was opened in, or the one it is promised for when
-    that is later. None for an order with nothing in its log."""
-    if state.first is None:
-        return None
-    opened = localtime.service_day_of(state.first.wall_ms)
-    promised = promised_ms(state.fields.get("promised_at"))
-    if promised is not None:
-        wanted = localtime.service_day_of(promised)
-        if wanted > opened:
-            return wanted
-    return opened
+order_day = day_of
+"""The day of service a check counts on (`pos.orders.check.day_of`): the day its sales are in, and the day
+whose tax rates it is taxed by."""
 
 
 class _Tally:
@@ -106,11 +97,19 @@ TAB = "tab"
 """The kind a sale counts under when its check is a bar tab that never sat down: neither a table nor to go."""
 
 
+DELIVERY = "delivery"
+"""The kind a sale counts under when its order is brought to the customer, whatever its `order_type` says."""
+
+
 def kind_of(state: OrderState, check: Mapping[str, Any]) -> str:
     """The kind of order a check's sales count under: how it was eaten (`order_type`), with the bar's tabs
-    apart from the tables. A tab that was given a table is that table's check, and counts with the tables;
-    so does one whose drinks all went onto a table's check (`merged_into`), which is left empty."""
-    return TAB if state.is_tab and not state.fields.get("merged_into") else str(check["order_type"])
+    apart from the tables and the deliveries apart from the pickups. A tab that was given a table is that
+    table's check, and counts with the tables; so does one whose drinks all went onto a table's check
+    (`merged_into`), which is left empty."""
+    if state.is_tab and not state.fields.get("merged_into"):
+        return TAB
+    # a delivery is a to-go order that is brought (docs/delivery.md): its own kind here, and for the points
+    return DELIVERY if is_delivery(state.fields) else str(check["order_type"])
 
 
 def _guests(state: OrderState) -> int:

@@ -18,7 +18,7 @@ from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore, replay
 from pos.tax import massachusetts
 
-from ..conftest import T0, make_op
+from ..conftest import T0, make_op, own_dishes
 
 TEA = {"unit_price": "10.00", "tax_class": "prepared_food", "name": "Tea"}
 DUCK = {"unit_price": "20.00", "tax_class": "prepared_food", "name": "Duck"}
@@ -55,7 +55,7 @@ def tea_and_duck(c: TestClient, order_id: str = "o1", **fields) -> None:
         payload(f"{order_id}-b", "add_line", 1, order_id, line_id="L1", item="Tea", qty=1, priced=TEA),
         payload(f"{order_id}-c", "add_line", 2, order_id, line_id="L2", item="Duck", qty=1, priced=DUCK),
     ]
-    assert c.post(f"/orders/{order_id}/ops", json=ops).json()["refused"] == []
+    assert c.post(f"/orders/{order_id}/ops", json=own_dishes(c, ops)).json()["refused"] == []
 
 
 def approval(c: TestClient, order_id: str = "o1", pin: str = "9999") -> str:

@@ -11,7 +11,7 @@ from pos.api.app import create_app
 from pos.printing.service import LATE_AFTER_MS, Printer, PrintService, taken_offline
 from pos.sync.oplog import OpStore
 
-from ..conftest import T0
+from ..conftest import T0, own_dishes, seed
 from .fake_printer import decode
 from .test_service import op, payload
 
@@ -32,7 +32,8 @@ def test_a_batch_flagged_offline_prints_headed_late_with_the_time_it_was_taken()
         op("b", "add_line", taken + 1, line_id="L1", item="Spring Roll", course="1", offline=True),
         op("c", "fire", taken + 2, course="*", offline=True),
     ]
-    assert client.post("/orders/o1/ops", json=[payload(o) for o in batch]).json()["print_jobs"] == ["c:kitchen"]
+    sent = own_dishes(client, [payload(o) for o in batch])
+    assert client.post("/orders/o1/ops", json=sent).json()["print_jobs"] == ["c:kitchen"]
     ticket = decode(service.store.all()[0].data)
     assert ticket.text[0].strip() == "*** LATE ***" and ticket.text[1] == "KITCHEN"
     when = datetime.fromtimestamp((T0 + taken) / 1000).strftime("%H:%M")
@@ -45,15 +46,13 @@ def test_an_old_unflagged_batch_is_late_too_and_a_fresh_one_is_not():
     client, service = setup()
     old = NOW - T0 - LATE_AFTER_MS - 60_000  # stamped a minute past the limit by an app that does not flag
     client.post("/orders/o1/ops", json=[payload(o) for o in [op("a", "create", old, table="B2")]])
-    client.post("/orders/o1/ops", json=[payload(op("b", "add_line", old + 1, line_id="L1", item="Tea"))])
+    seed(client, payload(op("b", "add_line", old + 1, line_id="L1", item="Tea")))
     client.post("/orders/o1/ops", json=[payload(op("c", "fire", old + 2, course="*"))])
     assert decode(service.store.all()[0].data).text[0].strip() == "*** LATE ***"
 
     fresh = NOW - T0 - 5_000  # five seconds ago: an ordinary fire
     client.post("/orders/o2/ops", json=[{**payload(op("d", "create", fresh, table="B3")), "order_id": "o2"}])
-    client.post(
-        "/orders/o2/ops", json=[{**payload(op("e", "add_line", fresh + 1, line_id="L1", item="Tea")), "order_id": "o2"}]
-    )
+    seed(client, {**payload(op("e", "add_line", fresh + 1, line_id="L1", item="Tea")), "order_id": "o2"})
     client.post("/orders/o2/ops", json=[{**payload(op("f", "fire", fresh + 2, course="*")), "order_id": "o2"}])
     jobs = service.store.all()
     assert len(jobs) == 2

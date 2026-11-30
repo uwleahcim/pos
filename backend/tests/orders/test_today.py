@@ -132,10 +132,10 @@ def test_the_pace_is_the_dishes_before_comps_and_only_of_checks_that_are_sales()
     h.to_go("o5", at(18, 41), name="Kim")
     h.ring("o5", "L1", SODA, at(18, 42))
     assert today(h)["pace"]["now"] == "11.90"
-    h.op("o5", "void_order", at(18, 45))
+    h.op("o5", "void_order", at(18, 45), reason="rung-in-wrong")
     assert today(h)["pace"]["now"] == "8.95"
     # Last Monday's check voided whole tonight is no longer in what last Monday had come to.
-    h.op("w2", "void_order", at(18, 50))
+    h.op("w2", "void_order", at(18, 50), reason="rung-in-wrong")
     h.now = at(21)
     answer = today(h)
     assert (answer["pace"]["before"], answer["before"]["sales"]["gross"]) == ("24.40", "24.40")
@@ -229,7 +229,7 @@ def test_what_a_check_comes_to_is_remembered_until_the_check_changes():
     assert kept is not None and kept.lines == ((at(17, 5), Decimal("8.95")),)
     h.ring("o1", "L2", BEER, at(17, 40))
     assert read() == Decimal("15.45")  # the check that changed is read again, the others are not
-    h.op("o1", "void_order", at(17, 45))
+    h.op("o1", "void_order", at(17, 45), reason="rung-in-wrong")
     assert read() == Decimal("0.00") and rung_of(h.store.view("o1"), taxes, None) is None
 
 

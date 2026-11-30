@@ -15,7 +15,7 @@ from pos.printing.service import describe
 from pos.sync.oplog import replay
 from pos.tax import massachusetts
 
-from ..conftest import make_op
+from ..conftest import make_op, own_dishes
 from ..orders.test_adjustments import DUCK, TEA, adj
 from ..orders.test_menu_orders import payload
 from ..orders.test_split import LOBSTER, SEAT
@@ -212,7 +212,7 @@ def split_table(c: TestClient, split: dict) -> None:
         payload("c", "add_line", 3, line_id="L3", item="Lobster", qty=1, priced=LOBSTER),
         payload("s", "set_field", 4, split=split),
     ]
-    assert c.post("/orders/o1/ops", json=ops).json()["refused"] == []
+    assert c.post("/orders/o1/ops", json=own_dishes(c, ops)).json()["refused"] == []
 
 
 def printed(c: TestClient, job: dict) -> list[str]:

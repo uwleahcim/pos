@@ -26,6 +26,7 @@ from pos.sync.oplog import OpStore
 from pos.tax import massachusetts
 from pos.timeclock import TimeClock
 
+from ..conftest import own_dishes
 from ..printing.fake_printer import decode
 
 DSN = os.environ.get("POS_TEST_DATABASE_URL")
@@ -94,7 +95,7 @@ class Hub:
             "kind": op_kind,
             "data": data,
         }
-        answer = self.c.post(f"/orders/{order_id}/ops", json=[body])
+        answer = self.c.post(f"/orders/{order_id}/ops", json=own_dishes(self.c, [body]))
         assert answer.status_code == 202 and answer.json()["refused"] == [], answer.text
 
     def table(self, order_id: str, when: int, table: str = "12", guests: int = 2) -> None:
@@ -161,7 +162,7 @@ def evening(h: Hub | None = None) -> Hub:
     h.op("y2", "close", at(17, 11))
     h.to_go("o5", at(17, 30), name="Kim")
     h.ring("o5", "L1", SODA, at(17, 31))
-    h.op("o5", "void_order", at(17, 40))
+    h.op("o5", "void_order", at(17, 40), reason="rung-in-wrong")
     h.ring("o1", "L3", BEER, at(18, 10), by="Ben")
     h.op("o1", "fire", at(18, 11))
     h.op(
@@ -485,7 +486,7 @@ def test_money_on_a_check_voided_since_is_said():
     h.to_go("o1", at(18))
     h.ring("o1", "L1", SODA, at(18, 1))
     h.pay("o1", at(18, 2), "3.00", "cash")
-    h.op("o1", "void_order", at(18, 5))
+    h.op("o1", "void_order", at(18, 5), reason="rung-in-wrong")
     report = h.report()
     assert (report["checks"], report["sales"]["gross"]) == (0, "0.00")
     assert report["money"]["taken_total"] == "3.00" and report["money"]["on_voided"] == "3.00"

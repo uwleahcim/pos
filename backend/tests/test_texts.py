@@ -41,6 +41,8 @@ from pos.twilio import (
     said_of,
 )
 
+from .conftest import own_dishes
+
 ACCOUNT = "AC" + "0123456789abcdef" * 2
 TOKEN = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
 API_KEY = "SK" + "fedcba9876543210" * 2
@@ -516,7 +518,7 @@ def pickup_made_ready(api: TestClient, order_id: str = "o1", phone: str = "(781)
         op(f"{order_id}-b", "add_line", 1, order_id, line_id="L1", item="Tea", qty=1, priced=TEA),
         op(f"{order_id}-c", "set_field", 2, order_id, stage="ready"),
     ]
-    answer = api.post(f"/orders/{order_id}/ops", json=made)
+    answer = api.post(f"/orders/{order_id}/ops", json=own_dishes(api, made))
     assert answer.status_code == 202 and answer.json()["refused"] == [], answer.text
 
 

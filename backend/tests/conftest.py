@@ -34,6 +34,46 @@ def servers_void() -> SettingStore:
     return settings
 
 
+def managers_pin(c, order_id: str = "o1") -> dict[str, str]:
+    """What an operation carries once a manager typed the PIN for it at the hub behind `c` (the demo
+    manager's): the void of a sent dish or of a whole check, a closed check opened again
+    (tests/orders/test_voids.py, test_void_ways_round.py). For the tests about what comes after."""
+    body = {"device": "t1", "pin": "9999", "order_id": order_id, "purpose": "void"}
+    return {"approval": c.post("/approvals", json=body).json()["approval"]}
+
+
 @pytest.fixture
 def op():
     return make_op
+
+
+def seed(c, *ops: dict) -> None:
+    """Operations the hub wrote itself, put straight into the log of the app behind `c` (a TestClient, or the
+    app): how an online order's dishes arrive (`pos.online.place`), each with the price it carries. A screen
+    cannot say what a dish costs (tests/orders/test_prices.py), so a test that wants a dish at a price of its
+    own, with no menu behind it, puts it on the check this way. `ops` are the dicts a test would post."""
+    app = getattr(c, "app", c)
+    app.state.store.append(
+        [
+            Op(o["op_id"], o["order_id"], HLC.parse(o["hlc"]), o["device"], o["kind"], dict(o.get("data") or {}))
+            for o in ops
+        ]
+    )
+
+
+def no_menu(op: dict) -> bool:
+    """Whether an operation a test would post is a dish with no menu behind it: a new line that names no
+    choices, comes from no other check and takes no dish's place. The hub refuses one from a screen."""
+    data = op.get("data") or {}
+    plain = not isinstance(data.get("request"), dict) and "from" not in data and "replaces" not in data
+    return op.get("kind") == "add_line" and plain
+
+
+def own_dishes(c, ops) -> list[dict]:
+    """A batch a test would post, less its dishes with no menu behind them: those are written into the log as
+    the hub's own first (`seed`), and what comes back is what a screen may send. For the many tests that are
+    about something else than how a dish is priced, and want tea at ten dollars with no menu to say so; what
+    the hub makes of a screen's own dishes is in tests/orders/test_menu_orders.py and test_prices.py."""
+    ops = list(ops)
+    seed(c, *(op for op in ops if no_menu(op)))
+    return [op for op in ops if not no_menu(op)]

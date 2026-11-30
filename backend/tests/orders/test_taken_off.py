@@ -10,14 +10,14 @@ from fastapi.testclient import TestClient
 from pos.orders.taken_off import taken_off_rows
 from pos.sync.oplog import replay
 
-from ..conftest import T0, make_op, servers_void
+from ..conftest import T0, make_op, own_dishes, servers_void
 from .test_adjustments import DUCK, TEA, client, payload
 
 MINUTE = 60_000
 
 
 def send(c: TestClient, *ops: dict, order_id: str = "o1") -> dict:
-    return c.post(f"/orders/{order_id}/ops", json=list(ops)).json()
+    return c.post(f"/orders/{order_id}/ops", json=own_dishes(c, ops)).json()
 
 
 def rung(c: TestClient, order_id: str = "o1", *, table: str = "12", tea: int = 1) -> None:

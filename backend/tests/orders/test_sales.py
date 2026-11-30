@@ -6,6 +6,7 @@ screens do and read what a manager gets."""
 
 from __future__ import annotations
 
+import threading
 from datetime import date
 from decimal import Decimal
 
@@ -170,7 +171,7 @@ def test_how_long_a_table_stood_is_the_middle_one_of_the_closed_tables():
     assert sales(h)["span"]["turn"] == {"tables": 2, "minutes": 165}
     h.op("b", "close", at(18, 30))  # and closed again: it stood until then
     assert sales(h)["span"]["turn"] == {"tables": 3, "minutes": 300}
-    h.op("c", "void_order", at(18, 40))  # a check voided whole is no table served
+    h.op("c", "void_order", at(18, 40), reason="rung-in-wrong")  # a check voided whole is no table served
     assert sales(h)["span"]["turn"] == {"tables": 2, "minutes": 210}
 
 
@@ -218,7 +219,7 @@ def test_a_check_voided_whole_is_no_sale_and_money_taken_on_it_is_still_money_ta
     h.table("o2", at(18, 10))
     h.ring("o2", "L1", EGGROLL, at(18, 11))
     assert sales(h)["span"]["checks"] == 2
-    h.op("o1", "void_order", at(18, 20))
+    h.op("o1", "void_order", at(18, 20), reason="rung-in-wrong")
     span = sales(h)["span"]
     assert (span["checks"], span["sales"]["gross"], span["money"]["taken_total"]) == (1, "3.50", "5.00")
 
@@ -300,7 +301,7 @@ def test_a_check_is_replayed_again_only_when_it_changed_and_reads_the_same_eithe
     assert (read()["sales"]["discounts"], asked) == ("3.00", [["o3"]])
     h.op("o1", "reopen", at(21, 15))
     assert (first["turn"]["tables"], read()["turn"]["tables"], asked) == (4, 3, [["o1"]])
-    h.op("o2", "void_order", at(21, 20))
+    h.op("o2", "void_order", at(21, 20), reason="rung-in-wrong")
     assert (read()["checks"], asked) == (first["checks"] - 1, [["o2"]])
     h.table("o9", at(21, 30))
     h.ring("o9", "L1", WINGS, at(21, 31))
@@ -581,7 +582,7 @@ def test_what_came_off_and_the_money_are_on_the_line_of_the_day_they_happened():
     h.to_go("o1", at(18))
     h.ring("o1", "L1", WINGS, at(18, 1))
     h.pay("o1", at(18, 2), "5.00", "cash")
-    h.op("o1", "void_order", at(18, 5))
+    h.op("o1", "void_order", at(18, 5), reason="rung-in-wrong")
     line = lines(sheet(h))["2026-11-16"]
     assert (line["Checks"], line["Dishes sold"], line["Total"]) == ("0", "0.00", "0.00")
     assert (line["Checks voided whole"], line["Checks voided whole, amount"], line["Cash"]) == ("1", "8.95", "5.00")
@@ -640,3 +641,17 @@ def test_the_sales_are_the_same_from_postgres():
         h.store.close()
     with psycopg.connect(DSN) as conn:
         conn.execute("DROP TABLE IF EXISTS ops, orders")
+
+
+def test_the_one_copy_of_a_choice_is_kept_under_the_memo_s_lock():
+    """Two reports read at once work out their orders side by side, and each asks for the one copy of every
+    choice: the table of copies is read and let go under the lock that guards the rest of what is kept."""
+    memo = SaleMemo()
+    got: list[object] = []
+    with memo._lock:
+        asking = threading.Thread(target=lambda: got.append(memo._one(("spice", "extra"))))
+        asking.start()
+        asking.join(0.2)
+        assert asking.is_alive() and got == []  # it waits its turn
+    asking.join(2)
+    assert not asking.is_alive() and memo._one(("spice", "extra")) is got[0]

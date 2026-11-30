@@ -13,9 +13,10 @@ import typing
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields, is_dataclass, replace
 from datetime import datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Any
 
+from ..money import money, number
 from . import defs as d
 from . import linked
 from .defs import Definitions
@@ -111,6 +112,17 @@ def decode(cls: type, data: Mapping[str, Any]) -> Any:
         raise ChangeError(f"{cls.__name__}: {err}") from None
 
 
+PRICES = {
+    "Variant.base_price": False,
+    "Entry.price_overrides": False,
+    "Option.price": True,
+    "Attachment.overrides.prices": True,
+}
+"""The fields that hold money, and whether one may be below zero (a choice may take money off a dish). They
+are dollars and cents (`pos.money`); every other number of the menu's is a measure (a factor, a weight, a
+yield), which may have more places but is finite all the same."""
+
+
 def _value(tp: Any, value: Any, where: str) -> Any:
     origin, args = typing.get_origin(tp), typing.get_args(tp)
     if origin in (types.UnionType, typing.Union):
@@ -121,10 +133,12 @@ def _value(tp: Any, value: Any, where: str) -> Any:
     if tp is Any:
         return value
     if tp is Decimal:
-        try:
-            return Decimal(str(value))
-        except InvalidOperation:
-            raise ChangeError(f"{where}: {value!r} is not a number") from None
+        got = number(value)
+        if got is None:
+            raise ChangeError(f"{where}: {value!r} is not a number")
+        if where in PRICES and money(value, signed=PRICES[where]) is None:
+            raise ChangeError(f"{where}: {value!r} is not an amount in dollars and cents")
+        return got
     if tp is datetime:
         try:
             return datetime.fromisoformat(str(value))

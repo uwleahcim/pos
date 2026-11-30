@@ -321,9 +321,10 @@ class OrderMemo:
     def _one(self, thing: Any) -> Any:
         """The one copy kept of this choice or list of choices. A menu has a few thousand of them at most;
         past very many (a menu rewritten again and again) they are let go and gathered afresh."""
-        if len(self._ones) > 200_000:
-            self._ones = {}
-        return self._ones.setdefault(thing, thing)
+        with self._lock:  # `each` works its orders out with the lock let go, several readers at once
+            if len(self._ones) > 200_000:
+                self._ones = {}
+            return self._ones.setdefault(thing, thing)
 
     def each(
         self,

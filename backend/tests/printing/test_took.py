@@ -163,7 +163,7 @@ def test_late_is_the_locations_red_minutes_and_none_when_it_has_none():
 def test_a_dish_voided_and_an_order_voided_whole_are_left_out():
     h = evening()
     h.op("o1", "void_line", at(18, 20), line_id="L3", reason="kitchen-error", by="Amy", by_id="s1")
-    h.op("o2", "void_order", at(19))
+    h.op("o2", "void_order", at(19), reason="rung-in-wrong")
     h.now = at(21)
     report = times(h)
     assert stations(report) == {"Fryer": (1, 9, 9, 9, 0, 0)}

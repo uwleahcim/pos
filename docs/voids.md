@@ -108,8 +108,9 @@ in. The older key `removed` of the same report is something else: discounts take
   `void` for that order. The hub swaps the token for `approved_by` (who it was) and adds `reason_name`;
   nothing a terminal says about approval itself is kept, and the token never reaches the log. The token is
   no sign-in: every back-office call turns it away (`roles.md`, "An approval is not a sign-in").
-- It is not a void when the same batch adds a line that `replaces` the voided one and holds at least as
-  many: that is a change. Fewer in its place is a void of the difference.
+- It is not a void when the same batch adds a line that `replaces` the voided one, holds at least as many
+  and comes to at least as much: that is a change. Fewer in its place, or a cheaper dish, is a void, and
+  takes the reason and the PIN (see "What counts as a void").
 - A void the rules refuse is left out and reported back with its problems (`unknown_reason`,
   `needs_approval`), like a refused discount. The line that would have replaced the dish is left out with
   it, so the check stays as it was.
@@ -118,8 +119,47 @@ in. The older key `removed` of the same report is something else: discounts take
 An app that has not been rebuilt since this change still sends voids without a reason. The hub refuses
 them and the dish stays on the check, with the refusal in the status bar: rebuild the app.
 
-Not covered: `void_order` (no screen offers it) and a quantity lowered on a sent line by `set_line` (the
-app never sends one; it voids and sends again).
+## What counts as a void
+
+Since the audit of 2026-11-29 the hub judges every road to the same end by the rules above
+(`backend/tests/orders/test_void_ways_round.py`):
+
+- **Fewer of a sent dish, set on its line** (`set_line` with a lower `qty`) is refused (`sent_fewer`): the
+  app never sends one; it voids and sends again, which is judged as a void.
+- **A sent dish changed into a cheaper one** is a void: the line that takes its place must hold as many
+  and come to as much, or the batch needs the reason and the PIN.
+- **What takes its place has to be there, and stay.** The line that covers a sent dish is a new dish on the
+  check: one sent under the name of a line the check already holds, or rung twice in the batch, adds
+  nothing and covers nothing. And it covers only as the batch leaves it: taken off again or made fewer
+  further down the same batch, it covers nothing, and the sent dish needs its own reason and PIN. Nor does
+  one the batch takes off before it rings it: the log reads a dish taken off ahead of itself as one that
+  never came. A refused void takes the line that was to replace the dish out with it, and whatever the
+  batch said of that line, before it or after.
+- **A batch is judged in the order of its stamps**, the order the log reads it in, whatever order a screen
+  lists it in (ours list as they stamp). So a void listed first and stamped last is judged after the dish
+  and the `fire` it follows: the void of a sent dish. A dish changed twice while no hub answered still
+  arrives as one batch and is still no void, each change worth as much as the dish before it.
+- **The dish that took a sent dish's place** counts as sent while it stands in for it, sent itself or not:
+  taking it off is a void. Otherwise a dish could be swapped for another and that one taken off for free.
+  The hub writes `stood_in: true` into such a void when the dish was never sent itself, so it reads as a
+  void (reason, who approved, the Voids report and the check's history) and not as a dish taken off before
+  the kitchen saw it; the kitchen is told nothing, for it never had that one. Until it is sent it does
+  not go to another check either (`invalid_line` / `not_sent`, `moves.md`): there nothing would say what
+  it stands for.
+- **The whole check voided** (`void_order`) needs the reason and the PIN once the kitchen or the till has
+  seen it: a sent dish still on it, or a payment. An empty check is voided freely. The hub's own voids (an
+  online order cancelled at the restaurant's site) are written by the hub and are not asked.
+- **A closed check opened again** (`reopen`) needs a manager's PIN (`POST /approvals`, purpose `void`)
+  where voids do, and the hub writes who it was (`approved_by`) for the check's history. Where the location
+  lets servers void with a reason alone, they open a closed check again without one.
+- **A voided check takes nothing more**: a dish, a change to a dish (`set_line`), a payment, a discount
+  or a charge sent to it is refused (`order_voided`).
+
+The hub also writes `sent: true` into the void of a dish the kitchen has (only the hub writes `sent` and
+`stood_in`: from a screen both are dropped). Replaying the log goes by the
+stamps, and a screen whose clock runs slow can stamp its void before the fire, or before the dish itself:
+with the hub's word the line is a void on every later reading all the same, with its dish, its reason and
+who approved it (`backend/tests/test_skewed_void.py`).
 
 Several dishes voided together are one batch of `void_line` operations with the same `reason` and the same
 `approval` token. Nothing in the hub is special for it: a token is good for every void on its order until
