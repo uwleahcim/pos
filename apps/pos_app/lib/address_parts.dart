@@ -96,6 +96,83 @@ String? _stateOf(String said, {bool names = false}) {
 
 const _zipShape = r'\d{5}(?:-\d{4})?';
 final _zipAtEnd = RegExp('(?:^|\\s)($_zipShape)\$');
+final _zipAlone = RegExp('^$_zipShape\$');
+
+/// The state a ZIP is in, by its first three digits: the Postal Service gives each state its own run of
+/// them, from the first of the run to the last. A few stand inside another state's run (055 is Andover in
+/// Massachusetts among Vermont's, 201 Virginia's beside Washington's, 733 Austin's among Oklahoma's, 885 El
+/// Paso's after New Mexico's), and they are listed before the run they stand in. What is no state's is not
+/// here: the forces' mail (090 to 099, 340, 962 to 966), Puerto Rico and the islands (006 to 009, 969).
+const _zipRuns = <(int, int, String)>[
+  (5, 5, 'NY'),
+  (10, 27, 'MA'),
+  (28, 29, 'RI'),
+  (30, 38, 'NH'),
+  (39, 49, 'ME'),
+  (55, 55, 'MA'),
+  (50, 59, 'VT'),
+  (60, 69, 'CT'),
+  (70, 89, 'NJ'),
+  (100, 149, 'NY'),
+  (150, 196, 'PA'),
+  (197, 199, 'DE'),
+  (201, 201, 'VA'),
+  (200, 205, 'DC'),
+  (206, 219, 'MD'),
+  (220, 246, 'VA'),
+  (247, 268, 'WV'),
+  (270, 289, 'NC'),
+  (290, 299, 'SC'),
+  (300, 319, 'GA'),
+  (320, 339, 'FL'),
+  (341, 349, 'FL'),
+  (350, 369, 'AL'),
+  (370, 385, 'TN'),
+  (386, 397, 'MS'),
+  (398, 399, 'GA'),
+  (400, 427, 'KY'),
+  (430, 459, 'OH'),
+  (460, 479, 'IN'),
+  (480, 499, 'MI'),
+  (500, 528, 'IA'),
+  (530, 549, 'WI'),
+  (550, 567, 'MN'),
+  (570, 577, 'SD'),
+  (580, 588, 'ND'),
+  (590, 599, 'MT'),
+  (600, 629, 'IL'),
+  (630, 658, 'MO'),
+  (660, 679, 'KS'),
+  (680, 693, 'NE'),
+  (700, 714, 'LA'),
+  (716, 729, 'AR'),
+  (733, 733, 'TX'),
+  (730, 749, 'OK'),
+  (750, 799, 'TX'),
+  (800, 816, 'CO'),
+  (820, 831, 'WY'),
+  (832, 838, 'ID'),
+  (840, 847, 'UT'),
+  (850, 865, 'AZ'),
+  (870, 884, 'NM'),
+  (885, 885, 'TX'),
+  (889, 898, 'NV'),
+  (900, 961, 'CA'),
+  (967, 968, 'HI'),
+  (970, 979, 'OR'),
+  (980, 994, 'WA'),
+  (995, 999, 'AK'),
+];
+
+/// The state's two letters for a ZIP ([_zipRuns]); null for one that is in no state.
+String? _stateOfZip(String zip) {
+  final first = int.tryParse(zip.length < 3 ? '' : zip.substring(0, 3));
+  if (first == null) return null;
+  for (final (from, to, state) in _zipRuns) {
+    if (first >= from && first <= to) return state;
+  }
+  return null;
+}
 
 /// The words an apartment or a unit is named with: "Apt 3B", "Unit 12", "Ste 200", "Fl 2".
 const _unitWords = 'apt|apartment|unit|suite|ste|rm|room|fl|floor|bldg|building|lot|ph|penthouse';
@@ -146,6 +223,12 @@ class AddressParts {
   /// - The parts are what stands between its commas. The last one is the state and the ZIP ("MA 01890",
   ///   "MA", "01890", "Massachusetts 01890"), or the town with them ("Winchester MA 01890"); the one before
   ///   it the town; the first one the street. A country at the very end is left off.
+  /// - A website writes the ZIP before the town and names no state: "12 Elm St, 01890, Winchester". Five
+  ///   digits alone between two commas are the ZIP there, and what follows them the town, where the end of
+  ///   the line names no ZIP of its own. (Read as a unit's number, they stood in the unit's box and left the
+  ///   ZIP's box empty: the owner, 2026-11-30.)
+  /// - A line that names no state has the state its ZIP is in ([_zipRuns]): a website's address never says
+  ///   it. A state the line names is the state, whatever its ZIP.
   /// - A unit is told apart where it is named by its word or a number sign: at the end of the street
   ///   ("12 Elm St Apt 3B", "12 Elm St #3B") or between two commas ("12 Elm St, Apt 3B, Winchester").
   /// - A line with no comma is a street and nothing else: "12 Elm Ct" does not end with Connecticut.
@@ -162,6 +245,15 @@ class AddressParts {
     if (parts.isEmpty) return const AddressParts();
     if (parts.length > 1 && _countries.contains(parts.last.toLowerCase().replaceAll('.', ''))) parts.removeLast();
     var state = '', zip = '', city = '', unit = '';
+    // the ZIP by itself before the town, as a website writes it: "12 Elm St, 01890, Winchester"
+    var town = -1;
+    if (parts.length > 2 && !_zipAtEnd.hasMatch(parts.last)) {
+      final at = parts.indexWhere(_zipAlone.hasMatch, 1);
+      if (at > 0 && at < parts.length - 1) {
+        zip = parts.removeAt(at);
+        town = at; // what followed the ZIP, which is the town unless it is a state's two letters
+      }
+    }
     if (parts.length > 1) {
       var last = parts.last;
       final zipped = _zipAtEnd.firstMatch(last);
@@ -176,8 +268,10 @@ class AddressParts {
           state = before;
           parts.removeLast();
         }
-      } else if (_stateOf(last, names: zip.isNotEmpty || parts.length > 2) case final code?) {
-        // a state's name alone after one comma could as well be a town: "12 W 4th St, New York"
+      } else if (_stateOf(last, names: town != parts.length - 1 && (zip.isNotEmpty || parts.length > 2))
+          case final code?) {
+        // a state's name alone after one comma could as well be a town: "12 W 4th St, New York", and so
+        // could one right after the ZIP: "12 W 4th St, 10012, New York"
         state = code;
         parts.removeLast();
       } else {
@@ -221,6 +315,7 @@ class AddressParts {
         unit = ends.group(2)!;
       }
     }
+    if (state.isEmpty && zip.isNotEmpty) state = _stateOfZip(zip) ?? '';
     return AddressParts(street: street, unit: _bare(unit), city: city, state: state, zip: zip);
   }
 
