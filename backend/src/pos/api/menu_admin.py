@@ -8,7 +8,9 @@ names the revision the editor started from, so two managers editing at once cann
 
 from __future__ import annotations
 
+import io
 import tempfile
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +40,31 @@ class ChangesIn(BaseModel):
     changes: list[dict[str, Any]]
     revision: int | None = Field(None, description="the revision the editor read; refused if the menu moved")
     dry_run: bool = False
+
+
+WORKBOOK_MOST = 4_000_000
+"""The most an uploaded workbook may weigh as it comes, in bytes. The restaurant's whole menu is under a
+hundred thousand."""
+UNPACKED_MOST = 16_000_000
+"""The most it may weigh unzipped. A workbook is a zip file, and a few thousand bytes of zip can unfold into
+gigabytes: its own list of what is in it is read first, and the sizes said there are the most that is ever
+unzipped of each part. The restaurant's menu unzips to under a million."""
+PARTS_MOST = 2_000
+"""The most parts (sheets, styles, and so on) a workbook's zip may hold. The menu's has eleven."""
+
+TOO_LARGE = {"error": "too_large", "most": WORKBOOK_MOST, "message": "That file is too big to be a menu workbook."}
+
+
+def _weighed(data: bytes) -> None:
+    """Refuses (413) a workbook that would be too much once unzipped, before anything of it is unzipped.
+    What is no zip file at all is left to the reader, which says so as it always did."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as packed:
+            parts = packed.infolist()
+    except zipfile.BadZipFile:
+        return
+    if len(parts) > PARTS_MOST or sum(part.file_size for part in parts) > UNPACKED_MOST:
+        raise HTTPException(413, TOO_LARGE)
 
 
 def _checked(defs: Definitions) -> dict[str, Any]:
@@ -152,7 +179,18 @@ def add_menu_admin(app: FastAPI) -> None:
     ) -> dict[str, Any]:
         """An edited spreadsheet. By default a dry run that lists every change; `dry_run=false` saves it."""
         grant = manager(authorization)
-        data = await request.body()
+        # Weighed as it comes, then as it would unzip, and only then opened (docs/security.md, "How much the
+        # hub takes").
+        said = request.headers.get("content-length", "")
+        if said.isdigit() and int(said) > WORKBOOK_MOST:
+            raise HTTPException(413, TOO_LARGE)
+        came = bytearray()
+        async for piece in request.stream():
+            came += piece
+            if len(came) > WORKBOOK_MOST:
+                raise HTTPException(413, TOO_LARGE)
+        data = bytes(came)
+        _weighed(data)
         return await run_in_threadpool(_import, data, dry_run, revision, grant)
 
     def _import(data: bytes, dry_run: bool, revision: int | None, grant: Grant) -> dict[str, Any]:

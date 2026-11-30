@@ -48,6 +48,9 @@ from typing import Any, Protocol
 
 log = logging.getLogger(__name__)
 
+SCREENS_MOST = 256
+"""The most streams held open at once. A location has some twenty screens, and each holds one; past this
+somebody is opening them for their own sake, and a new one is told the hub is busy (`GET /live`, 503)."""
 MANY = 200  # more orders than this waiting for one screen: it is told to read everything again instead
 
 
@@ -79,7 +82,8 @@ class _Screen:
 class ChangeFeed:
     """Who is listening, and the telling. `orders_changed` and `changed` may be called from any thread."""
 
-    def __init__(self, *, heartbeat: float = 1.0, every: float = 1.0) -> None:
+    def __init__(self, *, heartbeat: float = 1.0, every: float = 1.0, most: int = SCREENS_MOST) -> None:
+        self._most = most
         self.heartbeat = heartbeat  # seconds between two lines on a stream with no news
         self.every = every  # seconds between two looks at the log when nobody poked
         self.closing = False  # the hub is stopping: every stream ends, a new one ends after its hello
@@ -102,6 +106,12 @@ class ChangeFeed:
         """How many streams are open now."""
         with self._lock:
             return len(self._screens)
+
+    @property
+    def full(self) -> bool:
+        """As many streams are open as the hub holds: another is not opened."""
+        with self._lock:
+            return len(self._screens) >= self._most
 
     # Telling ----------------------------------------------------------------------------------------------
 

@@ -33,6 +33,7 @@ import os
 import secrets
 import threading
 import time
+import warnings
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -72,6 +73,10 @@ MIN_FACE = 72
 DET_SCORE = 0.60
 MIN_SHARPNESS = 40.0
 """Variance of the Laplacian of the aligned crop below which an enrollment view is refused as blurry."""
+FRAME_PIXELS = 6_000_000
+"""The most pixels a frame may say it has (3000 by 2000; a screen sends 480 px frames). A few thousand bytes
+of JPEG can say they are tens of millions of pixels, and unfolding them is what costs: a frame is measured
+by its first bytes (`measured`) before any of it is unfolded."""
 MAX_SIDE = 640
 """Frames are shrunk to this many pixels on the long side before anything is done with them."""
 DEFAULT_DETECTOR = "det_500m.onnx"
@@ -117,8 +122,36 @@ class Engine(Protocol):
     def sharpness(self, rgb: np.ndarray, face: Face) -> float: ...
 
 
+Image.MAX_IMAGE_PIXELS = 4 * FRAME_PIXELS
+"""Pillow's own net, for every picture this program opens: one that says it is more than this is not opened
+(Pillow's own most is ninety million pixels, a quarter of a gigabyte once unfolded)."""
+
+
+class TooManyPixels(ValueError):
+    """A picture that says it has more pixels than a frame may: it is not unfolded."""
+
+
+def measured(jpeg: bytes) -> tuple[int, int]:
+    """The picture's width and height as its first bytes say them; nothing of it is unfolded for that.
+    Raises `TooManyPixels` for more than `FRAME_PIXELS`, and ValueError for what is no picture at all."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(jpeg)) as image:
+                width, height = image.size
+    except (Image.DecompressionBombError, Image.DecompressionBombWarning) as err:
+        raise TooManyPixels("the picture has too many pixels") from err
+    except (OSError, SyntaxError, ValueError) as err:
+        raise ValueError("not a picture") from err
+    if width * height > FRAME_PIXELS:
+        raise TooManyPixels(f"the picture has too many pixels ({width} by {height})")
+    return width, height
+
+
 def load_rgb(jpeg: bytes, *, max_side: int = MAX_SIDE) -> np.ndarray:
-    """A frame as the engine wants it: upright (EXIF honoured), RGB, at most `max_side` px on the long side."""
+    """A frame as the engine wants it: upright (EXIF honoured), RGB, at most `max_side` px on the long side.
+    Raises ValueError for a picture of too many pixels (`TooManyPixels`) and for what is no picture."""
+    measured(jpeg)
     image = Image.open(io.BytesIO(jpeg))
     image = ImageOps.exif_transpose(image) or image
     image = image.convert("RGB")

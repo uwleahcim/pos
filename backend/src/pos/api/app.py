@@ -59,6 +59,7 @@ from ..floor import (
 from ..guest_display import Showing
 from ..guest_tags import GuestTags, default_guest_tags
 from ..identity.faces import FaceEngine, FaceSignIn, default_face_store
+from ..identity.photos import MAX_BYTES as PHOTO_BYTES
 from ..identity.photos import EventPhoto, PhotoStore
 from ..identity.powers import ALWAYS, May, clean_powers, holds, standard, table
 from ..identity.preferences import PreferenceStore
@@ -184,6 +185,7 @@ from .keys import (
     watch_keys,
 )
 from .kitchen import add_kitchen
+from .limits import OPS_MOST, BodyCap
 from .menu_admin import add_menu_admin
 from .notes import add_shift_notes
 from .online import add_online_orders
@@ -376,13 +378,17 @@ class PreferencesIn(BaseModel):
     my_tables: bool | None = Field(None, description="the floor map picks out this person's own tables")
 
 
+PHOTO_LETTERS = -(-PHOTO_BYTES // 3) * 4
+"""The most letters a screen's picture has as it comes (base64 of the most it may weigh)."""
+
+
 class PhotoIn(BaseModel):
-    photo_id: str
-    device: str
-    event: str
+    photo_id: str = Field(max_length=200)
+    device: str = Field(max_length=200)
+    event: str = Field(max_length=200)
     jpeg_b64: str
-    op_id: str | None = None
-    staff_id: str | None = None
+    op_id: str | None = Field(None, max_length=200)
+    staff_id: str | None = Field(None, max_length=200)
     taken_at: float | None = None
 
 
@@ -1514,6 +1520,8 @@ def create_app(
     # levels cost the hub four times the work for a twentieth off the size (7.5 ms against 1.9 ms for forty
     # checks, measured 2026-11-12).
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
+    # The first thing a call meets: it is weighed before anything of it is read (pos.api.limits).
+    app.add_middleware(BodyCap)
 
     @app.get("/health")
     def health() -> dict[str, Any]:
@@ -1537,6 +1545,9 @@ def create_app(
         `settings`) whenever something does, and a comment line every `heartbeat` seconds otherwise. The
         screen reads what changed with the calls it always used, and reads everything once on `hello` (and
         on a `changed` with `everything`). See `pos.api.feed`."""
+        if app.state.feed.full:
+            # as many screens hold it open as a location could have: this one asks as it did before the feed
+            raise HTTPException(503, {"error": "busy", "message": "Too many screens are listening."})
         if device:
             app.state.devices.heard(device)
         store = app.state.store
@@ -1559,6 +1570,9 @@ def create_app(
 
     @app.post("/orders/{order_id}/ops", status_code=202)
     def append_ops(order_id: str, ops: list[OpIn]) -> dict[str, Any]:
+        if len(ops) > OPS_MOST:
+            message = f"One call carries at most {OPS_MOST} operations."
+            raise HTTPException(413, {"error": "too_many", "most": OPS_MOST, "message": message})
         store: OpStore | PgOpStore = app.state.store
         for op in ops:
             if op.order_id != order_id:
@@ -2985,6 +2999,9 @@ def create_app(
 
     @app.post("/events/photos", status_code=202)
     def put_photo(body: PhotoIn) -> dict[str, Any]:
+        if len(body.jpeg_b64) > PHOTO_LETTERS:
+            # by its letters, before it is decoded: more than a picture of a screen's may weigh
+            raise HTTPException(413, {"error": "too_large"})
         try:
             jpeg = base64.b64decode(body.jpeg_b64, validate=True)
         except binascii.Error as err:

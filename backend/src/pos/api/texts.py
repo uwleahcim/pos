@@ -201,6 +201,10 @@ def add_texts(app: FastAPI) -> None:
         if body.pictures and out is None:
             message = "A picture needs the hub's way in from the internet: Location, Keys and connections."
             raise HTTPException(409, {"error": "no_way", "message": message})
+        # Weighed as the letters they come as, before any is decoded: each four letters are three bytes,
+        # give or take two at a picture's end (docs/security.md, "How much the hub takes").
+        if sum(len(typed) // 4 * 3 - 2 for typed in body.pictures) > SEND_BYTES:
+            raise refused(Refused("too_big", "Those pictures are too big together for one text."))
         try:
             pictures = [base64.b64decode(typed, validate=True) for typed in body.pictures]
         except (binascii.Error, ValueError):

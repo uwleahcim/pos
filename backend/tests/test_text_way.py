@@ -755,6 +755,22 @@ def test_what_a_text_cannot_carry_is_refused_before_anything_is_written_down(tmp
     assert too_many.value.code == "too_many"
 
 
+def test_pictures_too_big_together_are_turned_away_before_any_of_them_is_decoded(tmp_path, monkeypatch):
+    """Five pictures of the most letters each are thirty million letters: weighed as letters, decoded only
+    when they could fit (docs/security.md, "How much the hub takes")."""
+    rig = Rig(tmp_path)
+    rig.ready()
+    decoded: list[int] = []
+    real = base64.b64decode
+    monkeypatch.setattr(base64, "b64decode", lambda data, *a, **k: decoded.append(len(data)) or real(data, *a, **k))
+    half = b64(JPEG + b"\0" * (SEND_BYTES // 2))
+    answer = rig.say("x", pictures=[half] * 2)
+    assert (answer.status_code, answer.json()["detail"]["error"]) == (422, "too_big")
+    assert [n for n in decoded if n >= len(half)] == [], "neither was decoded"
+    small = b64(JPEG)
+    assert rig.say("x", pictures=[small]).status_code == 200 and len(small) in decoded, "what fits is decoded"
+
+
 def test_a_tap_sent_twice_is_one_text_with_its_pictures_once(tmp_path):
     rig = Rig(tmp_path)
     rig.ready()

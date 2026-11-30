@@ -13,22 +13,32 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+NAMES_MOST = 500
+"""The most names kept. A location has some twenty screens; a name is whatever a caller sends, so past this
+the one heard from longest ago is forgotten for each new one."""
+NAME_LONGEST = 120
+"""A name longer than this is nobody's screen, and is not kept."""
+
 
 class DevicesSeen:
     """Device names as the app sends them, each once (regardless of case, spelled as last heard), with when
-    the hub last heard from it."""
+    the hub last heard from it. The `most` heard from last."""
 
-    def __init__(self, *, clock: Callable[[], float] = time.time) -> None:
+    def __init__(self, *, clock: Callable[[], float] = time.time, most: int = NAMES_MOST) -> None:
         self._clock = clock
-        self._seen: dict[str, tuple[str, int]] = {}
+        self._most = most
+        self._seen: dict[str, tuple[str, int]] = {}  # in the order they were heard from, the latest last
         self._lock = threading.Lock()
 
     def heard(self, device: str) -> None:
         name = device.strip()
-        if not name:
+        if not name or len(name) > NAME_LONGEST:
             return
         with self._lock:
+            self._seen.pop(name.casefold(), None)
             self._seen[name.casefold()] = (name, int(self._clock() * 1000))
+            while len(self._seen) > self._most:
+                del self._seen[next(iter(self._seen))]
 
     def last_heard(self, device: str) -> int | None:
         """When the hub last heard from this screen (ms), or None for one it never heard from."""

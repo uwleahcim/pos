@@ -1,0 +1,291 @@
+"""Nothing a caller sends makes the hub work or grow without end (docs/security.md, "How much the hub takes").
+
+A call is weighed before it is read: by what it says of itself, and by what actually comes. A picture is
+measured before it is decoded, by its letters and then by its pixels. A workbook is measured before it is
+opened, zipped and unzipped. A batch of operations has a most. And the two lists the hub keeps of whoever
+called (the screens holding the change feed open, the names of the devices it heard from) have an end."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import io
+import json
+import zipfile
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+import pos.api.app as api_app
+import pos.api.faces as api_faces
+import pos.api.menu_admin as menu_admin
+from pos.api.app import create_app
+from pos.api.feed import SCREENS_MOST, ChangeFeed
+from pos.api.limits import BODY_MOST, OPS_MOST, SMALLER, BodyCap
+from pos.api.menu_admin import UNPACKED_MOST, WORKBOOK_MOST
+from pos.devices import NAMES_MOST, DevicesSeen
+from pos.identity.faces import FRAME_PIXELS, load_rgb
+from pos.identity.photos import MAX_BYTES
+from pos.menu.service import MenuService, load_definitions
+from pos.settings import SettingStore
+from pos.sync.oplog import OpStore
+
+from .conftest import office
+from .identity.test_faces import client as face_client
+from .identity.test_faces import jpeg_of
+
+
+def b64(data: bytes) -> str:
+    return base64.b64encode(data).decode()
+
+
+def hub(**more: Any) -> TestClient:
+    return TestClient(create_app(OpStore(), settings=SettingStore(), **more))
+
+
+class Decoded:
+    """Every base64 that is decoded while this stands, by how many letters it had."""
+
+    def __init__(self, monkeypatch, module) -> None:
+        self.letters: list[int] = []
+        real = base64.b64decode
+
+        def spy(data, *args, **kwargs):
+            self.letters.append(len(data))
+            return real(data, *args, **kwargs)
+
+        monkeypatch.setattr(module.base64, "b64decode", spy)
+
+
+# --- a picture is measured before it is decoded ---------------------------------------------------------------------
+
+
+def photo(jpeg: bytes) -> dict[str, Any]:
+    return {"photo_id": "p1", "device": "t1", "event": "void", "jpeg_b64": b64(jpeg)}
+
+
+def test_a_screen_s_picture_that_is_too_big_is_turned_away_before_it_is_decoded(monkeypatch):
+    c = hub()
+    decoded = Decoded(monkeypatch, api_app)
+    fits = b"\xff\xd8" + b"0" * (MAX_BYTES - 2)
+    assert c.post("/events/photos", json=photo(fits)).status_code == 202
+    assert len(decoded.letters) == 1
+    for too_big in (fits + b"0" * 3, fits * 4):
+        answer = c.post("/events/photos", json={**photo(too_big), "photo_id": "p2"})
+        assert (answer.status_code, answer.json()["detail"]["error"]) == (413, "too_large")
+    assert len(decoded.letters) == 1, "nothing that big was decoded"
+    assert c.app.state.photos.get("p2") is None
+    # letters that are no base64 at all are not decoded for being long either
+    junk = c.post("/events/photos", json={**photo(b""), "jpeg_b64": "!" * (MAX_BYTES * 2)})
+    assert junk.status_code == 413 and len(decoded.letters) == 1
+
+
+def test_a_frame_for_the_face_sign_in_that_is_too_big_is_turned_away_before_it_is_decoded(monkeypatch):
+    api, _, _ = face_client()
+    auth = office(api, device="t1")
+    decoded = Decoded(monkeypatch, api_faces)
+    fits = jpeg_of((200, 30, 30))
+    assert api.post("/signin/face", json={"device": "mac1", "jpeg_b64": b64(fits)}).status_code == 200
+    assert len(decoded.letters) == 1
+    too_big = b"\xff\xd8" + b"0" * (api_faces.MAX_FRAME + 4)
+    answer = api.post("/signin/face", json={"device": "mac1", "jpeg_b64": b64(too_big)})
+    assert (answer.status_code, answer.json()["detail"]["error"]) == (413, "too_large")
+    assert len(decoded.letters) == 1, "it was not decoded"
+    # the same goes for a view sent to enroll somebody
+    sample = api.post("/admin/staff/s1/face/samples", json={"device": "mac1", "jpeg_b64": b64(too_big)}, headers=auth)
+    assert (sample.status_code, sample.json()["detail"]["error"]) == (413, "too_large")
+    # (the manager's token is base64 too, and is decoded to be read: nothing the size of the frame was)
+    assert [n for n in decoded.letters if n > api_faces.MAX_FRAME] == []
+
+
+def test_a_small_file_that_unfolds_into_a_huge_picture_is_not_unfolded(monkeypatch):
+    """A JPEG of a few thousand bytes can say it is tens of millions of pixels: decoding it is what costs."""
+    still = io.BytesIO()
+    Image.new("L", (6000, 5000)).save(still, "JPEG", quality=20)
+    bomb = still.getvalue()
+    assert len(bomb) < api_faces.MAX_FRAME and 6000 * 5000 > FRAME_PIXELS, "small enough to get past its weight"
+    with pytest.raises(ValueError, match="pixels"):
+        load_rgb(bomb)
+    api, svc, _ = face_client()
+    seen: list[Any] = []
+    monkeypatch.setattr(svc.engine, "faces", lambda rgb, **more: seen.append(rgb.shape) or [])
+    answer = api.post("/signin/face", json={"device": "mac1", "jpeg_b64": b64(bomb)})
+    assert (answer.status_code, answer.json()["detail"]["error"]) == (413, "too_large")
+    assert seen == [], "it never reached the engine"
+    broken = api.post("/signin/face", json={"device": "mac1", "jpeg_b64": b64(b"\xff\xd8 not a picture at all")})
+    assert (broken.status_code, broken.json()["detail"]["error"]) == (422, "not_jpeg")
+    assert Image.MAX_IMAGE_PIXELS is not None and Image.MAX_IMAGE_PIXELS <= 24_000_000, "and Pillow's own net"
+
+
+# --- a call is weighed before it is read ----------------------------------------------------------------------------
+
+
+def test_a_call_that_says_it_weighs_too_much_is_answered_without_being_read():
+    c = hub()
+    heavy = c.post(
+        "/orders/o1/ops", content=b"[" + b" " * BODY_MOST + b"]", headers={"content-type": "application/json"}
+    )
+    assert (heavy.status_code, heavy.json()["detail"]["error"]) == (413, "too_large")
+    # the calls that carry one small picture have a smaller most of their own
+    assert SMALLER["/events/photos"] < BODY_MOST and SMALLER["/signin/face"] < BODY_MOST
+    padded = json.dumps({**photo(b"\xff\xd8"), "more": "x" * SMALLER["/events/photos"]})
+    answer = c.post("/events/photos", content=padded, headers={"content-type": "application/json"})
+    assert (answer.status_code, answer.json()["detail"]["error"]) == (413, "too_large")
+    assert c.post("/events/photos", json=photo(b"\xff\xd8\xff")).status_code == 202
+
+
+class Caller:
+    """A caller that sends its body in pieces and never says how much is coming."""
+
+    def __init__(self, pieces: int, piece: bytes = b"x" * 1_000_000) -> None:
+        self._left, self._piece = pieces, piece
+        self.sent = 0
+        self.answer: list[dict[str, Any]] = []
+
+    async def receive(self) -> dict[str, Any]:
+        if self._left == 0:
+            return {"type": "http.disconnect"}
+        self._left -= 1
+        self.sent += len(self._piece)
+        return {"type": "http.request", "body": self._piece, "more_body": self._left > 0}
+
+    async def send(self, message: dict[str, Any]) -> None:
+        self.answer.append(message)
+
+    @property
+    def status(self) -> int:
+        return next(m["status"] for m in self.answer if m["type"] == "http.response.start")
+
+
+def scope(path: str = "/anything", method: str = "POST") -> dict[str, Any]:
+    return {"type": "http", "method": method, "path": path, "headers": []}
+
+
+def test_a_call_that_does_not_say_what_it_weighs_is_cut_off_when_it_has_sent_too_much():
+    taken: list[int] = []
+
+    async def reads_everything(scope, receive, send) -> None:
+        got = 0
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                raise RuntimeError("the caller went away")  # as a server's own code finds it
+            got += len(message.get("body", b""))
+            taken.append(got)
+            if not message.get("more_body"):
+                break
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    capped = BodyCap(reads_everything, most=3_000_000)
+    fits = Caller(3)
+    asyncio.run(capped(scope(), fits.receive, fits.send))
+    assert fits.status == 200
+    endless = Caller(500)
+    asyncio.run(capped(scope(), endless.receive, endless.send))
+    assert endless.status == 413 and len([m for m in endless.answer if m["type"] == "http.response.start"]) == 1
+    assert json.loads(endless.answer[-1]["body"]) == {"detail": {"error": "too_large", "most": 3_000_000}}
+    assert max(taken) <= 3_000_000, "no more than the most was handed to the hub's own code"
+    assert endless.sent <= 4_000_000, "and the rest was never asked for"
+    # a call that is only read from (no body to speak of) is none of its business
+    asyncio.run(capped(scope(method="GET"), Caller(1, b"").receive, (quiet := Caller(0)).send))
+    assert quiet.status == 200
+
+
+# --- a batch of operations has a most -------------------------------------------------------------------------------
+
+
+def test_one_call_carries_no_more_operations_than_a_long_evening_offline_makes():
+    c = TestClient(create_app(OpStore(physical=lambda: 1_800_000_100_000), settings=SettingStore()))
+
+    def op(n: int) -> dict[str, Any]:
+        stamp = f"{1_800_000_000_000 + n}-0-t1"
+        return {"op_id": f"op{n}", "order_id": "o1", "hlc": stamp, "device": "t1", "kind": "set_field", "data": {}}
+
+    answer = c.post("/orders/o1/ops", json=[op(n) for n in range(OPS_MOST + 1)])
+    assert (answer.status_code, answer.json()["detail"]["error"]) == (413, "too_many")
+    assert answer.json()["detail"]["most"] == OPS_MOST
+    assert c.app.state.store.cursor == 0, "none of it was stored"
+    assert c.post("/orders/o1/ops", json=[op(n) for n in range(50)]).status_code == 202
+    assert OPS_MOST >= 1_000, "an order rung in offline all evening is far below it"
+
+
+# --- the lists of whoever called have an end ------------------------------------------------------------------------
+
+
+def test_no_more_screens_hold_the_change_feed_open_than_a_location_has():
+    async def scenario() -> None:
+        feed = ChangeFeed(heartbeat=30, most=2)
+        one, two = feed.stream({}), feed.stream({})
+        await one.__anext__(), await two.__anext__()
+        assert feed.full is True and feed.screens == 2
+        await one.aclose()
+        assert feed.full is False
+        await two.aclose()
+
+    asyncio.run(scenario())
+    assert SCREENS_MOST >= 100
+    c = hub(feed=ChangeFeed(most=0))
+    answer = c.get("/live")
+    assert (answer.status_code, answer.json()["detail"]["error"]) == (503, "busy")
+    assert c.get("/health").json()["screens"] == 0
+
+
+def test_the_hub_remembers_the_devices_it_heard_from_last_and_not_every_name_ever_sent():
+    now = [1_000.0]
+    seen = DevicesSeen(clock=lambda: now[0], most=3)
+    for name in ("mac1", "mac2", "ipad1"):
+        now[0] += 1
+        seen.heard(name)
+    now[0] += 1
+    seen.heard("MAC1")  # the same screen, heard again
+    now[0] += 1
+    seen.heard("iphone1")
+    assert [row["device"] for row in seen.listed()] == ["ipad1", "iphone1", "MAC1"], "mac2 was heard longest ago"
+    seen.heard("x" * 121)
+    seen.heard("   ")
+    assert len(seen.listed()) == 3 and seen.last_heard("x" * 121) is None
+    assert NAMES_MOST >= 200
+    # a stranger making up names costs the hub nothing that lasts
+    c = hub()
+    for n in range(NAMES_MOST + 50):
+        c.app.state.devices.heard(f"made-up-{n}")
+    assert len(c.app.state.devices.listed()) == NAMES_MOST
+
+
+# --- a workbook is measured before it is opened ---------------------------------------------------------------------
+
+
+def test_a_workbook_is_measured_zipped_and_unzipped_before_it_is_opened(monkeypatch):
+    c = TestClient(create_app(OpStore(), menu=MenuService(load_definitions("example")), settings=SettingStore()))
+    auth = office(c, device="mac1")
+    opened: list[int] = []
+    real = menu_admin.import_workbook
+    monkeypatch.setattr(menu_admin, "import_workbook", lambda *a, **k: opened.append(1) or real(*a, **k))
+    sheet = c.get("/admin/menu/workbook", headers=auth).content
+    assert len(sheet) * 10 < WORKBOOK_MOST, "the real menu's workbook is nowhere near the most"
+    assert c.post("/admin/menu/workbook", content=sheet, headers=auth).status_code == 200 and opened == [1]
+    # too heavy as it comes
+    heavy = c.post("/admin/menu/workbook", content=b"PK" + b"0" * WORKBOOK_MOST, headers=auth)
+    assert (heavy.status_code, heavy.json()["detail"]["error"]) == (413, "too_large")
+    # light as it comes, and enormous once unzipped
+    folded = io.BytesIO()
+    with zipfile.ZipFile(folded, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+        z.writestr("xl/worksheets/sheet1.xml", b"0" * (UNPACKED_MOST + 1))
+    assert len(folded.getvalue()) < WORKBOOK_MOST
+    bomb = c.post("/admin/menu/workbook", content=folded.getvalue(), headers=auth)
+    assert (bomb.status_code, bomb.json()["detail"]["error"]) == (413, "too_large")
+    # a thousand little sheets
+    many = io.BytesIO()
+    with zipfile.ZipFile(many, "w", zipfile.ZIP_DEFLATED) as z:
+        for n in range(2_001):
+            z.writestr(f"xl/worksheets/sheet{n}.xml", "<x/>")
+    crowd = c.post("/admin/menu/workbook", content=many.getvalue(), headers=auth)
+    assert (crowd.status_code, crowd.json()["detail"]["error"]) == (413, "too_large")
+    assert opened == [1], "none of the three was opened"
+    # and what is no workbook at all is said as before
+    junk = c.post("/admin/menu/workbook", content=b"not a workbook", headers=auth)
+    assert (junk.status_code, junk.json()["detail"]["error"]) == (422, "bad_workbook")
