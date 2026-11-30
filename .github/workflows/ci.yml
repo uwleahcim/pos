@@ -6,9 +6,17 @@ on:
   pull_request:
   workflow_dispatch: # Actions, ci, Run workflow: builds the APK from any branch on demand
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   backend:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: backend
@@ -21,6 +29,7 @@ jobs:
           POSTGRES_DB: pos
         ports: ["5432:5432"]
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw
           --health-cmd "pg_isready -U pos -d pos" --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       POS_TEST_DATABASE_URL: postgresql://pos:pos@localhost:5432/pos
@@ -38,12 +47,33 @@ jobs:
       - name: What the PBX reads a call recording with (tests/phones/test_recordings.py runs the PBX's own programs)
         run: sudo apt-get install -y --no-install-recommends sox lame
       - name: Lint
+        if: matrix.shard == 1
         run: .venv/bin/ruff check .
-      - name: Test
-        run: .venv/bin/pytest
+      - name: Test (shard ${{ matrix.shard }}/4)
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: 4
+        run: |
+          .venv/bin/python - <<'PY'
+          import os, pathlib, subprocess, sys
+
+          shards, idx = int(os.environ["SHARDS"]), int(os.environ["SHARD"]) - 1
+          files = sorted(pathlib.Path("tests").rglob("test_*.py"), key=lambda p: (-p.stat().st_size, str(p)))
+          buckets: list[list[str]] = [[] for _ in range(shards)]
+          weights = [0] * shards
+          for f in files:
+              k = min(range(shards), key=weights.__getitem__)
+              buckets[k].append(str(f))
+              weights[k] += f.stat().st_size
+          chosen = sorted(buckets[idx])
+          print(f"Shard {idx + 1}/{shards}: {len(chosen)} files ({weights[idx] // 1024} KiB)", flush=True)
+          sys.exit(subprocess.call([".venv/bin/pytest", *chosen]))
+          PY
       - name: Sync simulation (pulled cables)
+        if: matrix.shard == 1
         run: .venv/bin/python -m pos.sync.simulate --replicas 4 --rounds 400 --drop 0.4 --dup 0.2 --seed 7
       - name: Sync simulation (every backend dead mid-service, ADR 6)
+        if: matrix.shard == 1
         run: .venv/bin/python -m pos.sync.simulate --outage --replicas 4 --rounds 300 --drop 0.4 --dup 0.2 --seed 7
 
   hub:
@@ -118,6 +148,10 @@ jobs:
 
   app:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         working-directory: apps/pos_app
@@ -133,11 +167,15 @@ jobs:
       - name: Packages
         run: flutter pub get
       - name: Format
+        if: matrix.shard == 1
         run: dart format -l 120 --set-exit-if-changed lib test
       - name: Analyze
+        if: matrix.shard == 1
         run: flutter analyze
-      - name: Test
-        run: flutter test
+      - name: Test (shard ${{ matrix.shard }}/6)
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: flutter test --total-shards=6 --shard-index="$((SHARD - 1))"
       # macOS and iOS builds need a Mac runner (10x minutes): see apple-build.yml, run weekly and on demand.
       # Android builds in the android job below.
 

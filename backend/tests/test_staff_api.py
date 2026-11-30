@@ -399,3 +399,15 @@ def test_use_staff_keeps_the_one_directory_everything_holds():
     use_staff(api.app)
     assert api.app.state.staff is directory and directory.get("s5").name == "Kim"
     assert api.app.state.faces.staff("s5").name == "Kim", "the face sign-in asks the same directory"
+
+
+def test_pin_hashing_uses_full_pbkdf2_rounds_in_production(monkeypatch):
+    import hashlib
+
+    from pos.identity import staff as staff_mod
+    from tests.conftest import PROD_PIN_HASH_ITERATIONS
+
+    assert PROD_PIN_HASH_ITERATIONS == 50_000
+    monkeypatch.setattr(staff_mod, "PIN_HASH_ITERATIONS", PROD_PIN_HASH_ITERATIONS)
+    expected = hashlib.pbkdf2_hmac("sha256", b"4827", b"0123456789abcdef", 50_000).hex()
+    assert hash_pin("4827", "0123456789abcdef") == expected
