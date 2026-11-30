@@ -1269,7 +1269,9 @@ def create_app(
     else:
         own, source = staff_from_env()
         app.state.staff_list = StaffList(default_staff_store(), own=own, source=source)
-        app.state.staff = Directory(own)
+        # as they sign in before the list was read: the guide's PINs are no PINs here, whether the read
+        # that follows goes through or not
+        app.state.staff = Directory(app.state.staff_list.own())
     try:
         use_staff(app, sweep=False)
         if staff is None and app.state.staff_list.source() == "app" and (os.environ.get("POS_STAFF") or "").strip():
@@ -1284,7 +1286,8 @@ def create_app(
             )
     except Exception as err:  # noqa: BLE001 - the hub starts with its own list, and looks again within the minute
         log.warning("staff: the list could not be read at the start (%s)", type(err).__name__)
-        app.state.staff_mark = ""
+        # no mark at all: a list that holds nobody has the mark "", and that one is to be put in force too
+        app.state.staff_mark = None
     app.state.photos = photos if photos is not None else PhotoStore()
     app.state.preferences = preferences if preferences is not None else default_preferences()
     app.state.tokens = tokens if tokens is not None else Tokens()
@@ -2955,7 +2958,12 @@ def create_app(
         except Locked as err:
             raise HTTPException(423, {"error": "locked", "seconds": round(err.seconds_left)}) from err
         if found is None:
-            if body.pin is not None and app.state.staff_list.guide_pin(body.pin):
+            try:
+                guides = body.pin is not None and app.state.staff_list.guide_pin(body.pin)
+            except Exception as err:  # noqa: BLE001 - a list that cannot be read just now: a wrong PIN, no error
+                log.warning("staff: could not look whether a PIN is the guide's (%s)", type(err).__name__)
+                guides = False
+            if guides:
                 raise HTTPException(401, {"error": "demo_pin", "message": DEMO_PIN})
             raise HTTPException(401, {"error": "unknown_credential"})
         return {

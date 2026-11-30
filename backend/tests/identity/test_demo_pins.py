@@ -8,6 +8,7 @@ show. The way in is the one for a manager who forgot their PIN: `sudo hubctl sta
 
 from __future__ import annotations
 
+import asyncio
 import io
 
 import pytest
@@ -17,10 +18,11 @@ from pos.api.app import create_app
 from pos.api.staff import use_staff
 from pos.identity import staffctl
 from pos.identity.staff import DEMO_PINS, Staff, demo_allowed, staff_from_env
-from pos.identity.staff_list import StaffList
+from pos.identity.staff_list import Member, StaffList, StaffStore
 from pos.sync.oplog import OpStore
 
 from ..conftest import office
+from ..test_staff_api import one_look
 
 
 @pytest.fixture
@@ -168,3 +170,74 @@ def test_a_pin_from_the_guide_is_nobodys_new_pin(no_demo, monkeypatch):
     # a hub told it is a demo takes them, as a bench always did
     monkeypatch.setenv("POS_DEMO", "1")
     assert c.put("/hub/staff/s3", json={"pin": "9999"}, headers=mike).status_code == 200
+
+
+# --- a hub that cannot read its staff when it starts ---------------------------------------------------------------
+
+
+class Away(StaffStore):
+    """A staff list whose database does not answer, until it is `back`."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.back = False
+
+    def all(self) -> list[Member]:
+        if not self.back:
+            raise ConnectionError("the database does not answer")
+        return super().all()
+
+
+def hub_that_cannot_read_its_staff(monkeypatch) -> tuple[TestClient, Away]:
+    """The hub as it is installed (it makes its own staff list), with the list's database away at the start."""
+    store = Away()
+    monkeypatch.setattr("pos.api.app.default_staff_store", lambda: store)
+    return hub(), store
+
+
+def test_a_hub_that_cannot_read_its_staff_at_the_start_takes_no_pin_from_the_guide(no_demo, monkeypatch):
+    c, _ = hub_that_cannot_read_its_staff(monkeypatch)
+    for n, pin in enumerate(DEMO_PINS.values()):
+        answer = sign_in(c, pin, f"t{n}")
+        assert answer.status_code == 401, answer.text
+    assert c.post("/admin/session", json={"device": "office", "pin": "9999"}).status_code == 401
+    approve = {"device": "t9", "pin": "9999", "purpose": "void", "order_id": "o1"}
+    assert c.post("/approvals", json=approve).status_code == 401
+    # the people are there all the same, for the tables and the history
+    assert [p["name"] for p in c.get("/staff").json()["staff"]] == ["Amy", "Ben", "Mike", "Holly"]
+
+
+def test_a_hub_told_it_is_a_demo_starts_with_the_guides_pins_whether_it_can_read_its_staff_or_not(
+    no_demo, monkeypatch
+):
+    monkeypatch.setenv("POS_DEMO", "1")
+    c, _ = hub_that_cannot_read_its_staff(monkeypatch)
+    assert sign_in(c, "9999").json()["name"] == "Mike"
+
+
+def test_a_hub_with_staff_of_its_own_starts_with_them_whether_it_can_read_its_list_or_not(no_demo, monkeypatch):
+    monkeypatch.setenv("POS_STAFF", "o1:Mei:owner:9999,k1:Kai:kitchen:1111")
+    c, _ = hub_that_cannot_read_its_staff(monkeypatch)
+    assert sign_in(c, "9999").json()["name"] == "Mei"
+    assert sign_in(c, "1111").json()["name"] == "Kai"
+
+
+def test_once_the_list_answers_the_hub_puts_it_in_force_even_when_nothing_is_kept_in_it(no_demo, monkeypatch):
+    c, store = hub_that_cannot_read_its_staff(monkeypatch)
+    store.back = True  # the database is there now, and no manager ever changed the staff: it holds nobody
+    asyncio.run(one_look(c.app, within=3.0))  # raises when the hub never looks at what the list holds
+    assert c.app.state.staff_mark == store.mark() == ""
+    answer = sign_in(c, "9999")
+    assert (answer.status_code, answer.json()["detail"]["error"]) == (401, "demo_pin")
+    assert "hubctl staff pin" in answer.json()["detail"]["message"]
+
+
+def test_once_the_list_answers_the_people_kept_in_it_sign_in(no_demo, monkeypatch):
+    c, store = hub_that_cannot_read_its_staff(monkeypatch)
+    store.back = True
+    out = io.StringIO()  # at the hub's terminal, meanwhile
+    assert staffctl.main(["pin", "Mike"], staff=c.app.state.staff_list, stdin=io.StringIO("4071\n"), out=out) == 0
+    assert sign_in(c, "4071").status_code == 401, "not yet"
+    asyncio.run(one_look(c.app, within=3.0))
+    assert sign_in(c, "4071", "t2").json()["name"] == "Mike"
+    assert sign_in(c, "1111", "t3").json()["detail"]["error"] == "demo_pin"

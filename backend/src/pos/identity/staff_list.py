@@ -275,6 +275,15 @@ class StaffList:
         """Everybody on the staff now, in the order they came."""
         return [m for m in self._read()[0] if not m.removed]
 
+    def own(self) -> list[Staff]:
+        """The hub's own people as they sign in while the app's list holds nobody, read from nothing but the
+        hub's own file: what a hub starts with before it has read its list, so that a list it cannot read
+        at the start opens no door `in_force` keeps shut. The demo staff have no PIN here unless the hub
+        was told it is a demo."""
+        if self._source == "demo" and not demo_allowed():
+            return [replace(s, pin_salt="", pin_hash="") for s in self._own]
+        return list(self._own)
+
     def in_force(self) -> tuple[list[Staff], dict[str, str]]:
         """Who signs in, and who was on the staff once (id and name): what `Directory.use` takes.
 
@@ -284,9 +293,7 @@ class StaffList:
         everybody, kept = self._read()
         barred = not demo_allowed()
         if not kept:  # the hub's own people, as it named them
-            if barred and self._source == "demo":
-                return [replace(s, pin_salt="", pin_hash="") for s in self._own], {}
-            return list(self._own), {}
+            return self.own(), {}
         # a tag the hub's own list gave somebody stays theirs; the tags a manager hands out are kept elsewhere
         listed = {s.staff_id: s.tag_uid for s in self._own if s.tag_uid}
 
