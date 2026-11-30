@@ -811,3 +811,28 @@ def test_the_log_is_kept_in_postgresql():
         with log._pool.connection() as conn:
             conn.execute("DELETE FROM print_log WHERE printer = %s", (run,))
         log.close()
+
+
+@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+def test_a_search_that_begins_with_a_number_finds_the_same_prints_in_postgresql_as_in_memory():
+    """Audit of 2026-11-29, 4.1, took PostgreSQL to refuse the lookbehind that holds a number typed first to
+    a whole number (`pattern_of`). PostgreSQL has had lookbehind since 9.6 and the hub runs 16: nothing
+    crashes, and a search finds the same prints in the database as in a hub's memory. Kept as a test so
+    that a database that did refuse it, or a pattern that drifted between the two, is seen here."""
+    kept, memory = PgPrintLog(DSN), PrintLog()
+    run = uuid.uuid4().hex
+    titles = ("Table 12", "Table 2", "Order #451", "12 Main St", "Order #3412")
+    try:
+        for n, title in enumerate(titles):
+            entry = Print(f"{run}:{n}", T0 + n * MINUTE, printer=run, name="Wok", address="10.9.8.7", title=title)
+            assert kept.add(entry, []) and memory.add(entry, [])  # no paper: the log's own line is searched
+        for q in ("12", "2", "451", "45", "51", "3412", "412", "341", "12 main", "2 main", "7", "10.9.8.7", "0"):
+            assert jobs_of(kept.list(printer=run, q=q)) == jobs_of(memory.list(printer=run, q=q)), q
+        assert jobs_of(kept.list(printer=run, q="12")) == [f"{run}:3", f"{run}:0"]  # not #3412
+        assert jobs_of(kept.list(printer=run, q="2")) == [f"{run}:1"]  # not 12, not 3412
+        assert jobs_of(kept.list(printer=run, q="451")) == [f"{run}:2"] and kept.list(printer=run, q="45") == []
+        assert jobs_of(kept.list(printer=run, q="3412")) == [f"{run}:4"] and kept.list(printer=run, q="412") == []
+    finally:
+        with kept._pool.connection() as conn:
+            conn.execute("DELETE FROM print_log WHERE printer = %s", (run,))
+        kept.close()

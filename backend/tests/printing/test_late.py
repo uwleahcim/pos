@@ -7,6 +7,7 @@ from datetime import datetime
 
 from fastapi.testclient import TestClient
 
+from pos import localtime
 from pos.api.app import create_app
 from pos.printing.service import LATE_AFTER_MS, Printer, PrintService, taken_offline
 from pos.sync.oplog import OpStore
@@ -36,7 +37,7 @@ def test_a_batch_flagged_offline_prints_headed_late_with_the_time_it_was_taken()
     assert client.post("/orders/o1/ops", json=sent).json()["print_jobs"] == ["c:kitchen"]
     ticket = decode(service.store.all()[0].data)
     assert ticket.text[0].strip() == "*** LATE ***" and ticket.text[1] == "KITCHEN"
-    when = datetime.fromtimestamp((T0 + taken) / 1000).strftime("%H:%M")
+    when = datetime.fromtimestamp((T0 + taken) / 1000, localtime.zone()).strftime("%H:%M")
     assert any(t.startswith(f"taken {when} offline, printed ") for t in ticket.text)
     assert "*** LATE ***" in ticket.inverted
     assert "1 x Spring Roll" in ticket.text
@@ -63,6 +64,6 @@ def test_taken_offline_picks_the_earliest_late_stamp():
     assert taken_offline([op("a", "create", 0)], NOW, late_after_ms=LATE_AFTER_MS) is not None  # half an hour old
     assert taken_offline([op("a", "create", NOW - T0 - 1000)], NOW) is None
     flagged = taken_offline([op("a", "create", NOW - T0 - 1000, offline=True)], NOW)
-    assert flagged == datetime.fromtimestamp((NOW - 1000) / 1000)
+    assert flagged == datetime.fromtimestamp((NOW - 1000) / 1000, localtime.zone())
     both = taken_offline([op("b", "fire", 5000, offline=True), op("a", "create", 2000, offline=True)], NOW)
-    assert both == datetime.fromtimestamp((T0 + 2000) / 1000)
+    assert both == datetime.fromtimestamp((T0 + 2000) / 1000, localtime.zone())

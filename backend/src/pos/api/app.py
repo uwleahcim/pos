@@ -1169,7 +1169,7 @@ def job_out(job: PrintJob, *, with_data: bool = False, due_in: float = 0.0) -> d
         "printer": job.printer,
         "status": job.status,
         "attempts": job.attempts,
-        "bytes": len(job.data),
+        "bytes": job.bytes,  # a job that printed has let go of its paper, and still says how big it was
         "leased_to": job.leased_to,
         "done_by": job.done_by,
         "last_error": job.last_error,

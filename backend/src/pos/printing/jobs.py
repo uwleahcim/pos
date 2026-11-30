@@ -27,12 +27,15 @@ a try failed, that the job moved on to a fallback, that it printed.
 
 from __future__ import annotations
 
+import logging
 import socket
 import threading
 import time
 import uuid
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+
+log = logging.getLogger(__name__)
 
 LEASE_SECONDS = 8.0
 PRINTER_PORT = 9100
@@ -59,14 +62,40 @@ class PrintJob:
     order; the printer it leaves joins the end, so the job rounds them all until one prints."""
     failures: int = 0  # failed attempts at the printer it is on now
     moved: int = 0  # how many times it moved to a fallback
+    size: int = 0
+    """How many bytes the paper that printed was: a job that is done has let go of them (`JobStore.done`)."""
 
+    @property
+    def bytes(self) -> int:
+        """How big the job's paper is, or was when it printed."""
+        return self.size or len(self.data)
+
+
+DONE_KEPT_SECONDS = 6 * 3600.0
+"""How long a job that printed is still known by its id (so that asked for again it is the same job, and
+prints once), without its bytes. After that it is forgotten: the print log has what became of it."""
+DONE_KEPT = 2000
+"""And no more printed jobs than this are remembered, the oldest going first: more than a busy night makes."""
 
 DRAIN_LONGEST = 30.0
 """How long a printer that keeps talking is listened to after a job, in all: a paper is long out by then."""
 
 
+WRITE_LONGEST = 60.0
+WRITE_SLOWEST = 2048
+"""A job may take a minute, and a second more for every `WRITE_SLOWEST` bytes of it: fifty times slower than
+paper comes out of a printer. One that is still taking the job then is not printing it (a byte every few
+seconds never stands still for long enough to time out), and holds up every paper behind it."""
+
+
 def send_raw(
-    printer: str, data: bytes, *, timeout: float = 4.0, linger: float = 2.0, longest: float = DRAIN_LONGEST
+    printer: str,
+    data: bytes,
+    *,
+    timeout: float = 4.0,
+    linger: float = 2.0,
+    longest: float = DRAIN_LONGEST,
+    write_longest: float | None = None,
 ) -> None:
     """Write the job to the printer's raw port. Raises OSError when the printer cannot be reached, or stops
     taking the job.
@@ -75,7 +104,9 @@ def send_raw(
     connection, and then to take some more of the job. A printer prints as it reads, so a long ticket (a
     catering order's) is handed over at the speed of the paper and can take longer than any fixed time; as
     long as it keeps going in, it is going well. Given up halfway, it would be sent again whole and come
-    out twice.
+    out twice. There is an end to it all the same, far beyond any paper's: `write_longest` seconds for the
+    whole job (`WRITE_LONGEST` and its size, unless given). And a printer whose end of the wire takes
+    nothing at all has failed the job at once.
 
     Printers answer on this port with status bytes (Star sends them unasked). Closing a socket that still
     holds unread input makes the kernel send a reset instead of an orderly close, and a printer that sees
@@ -87,8 +118,16 @@ def send_raw(
     host, _, port = printer.partition(":")
     with socket.create_connection((host, int(port or PRINTER_PORT)), timeout=timeout) as sock:
         left = memoryview(data)
+        if write_longest is None:
+            write_longest = WRITE_LONGEST + len(data) / WRITE_SLOWEST
+        give_up = time.monotonic() + write_longest
         while left:
-            left = left[sock.send(left) :]  # waits `timeout` for room, then hands over what fits
+            sent = sock.send(left)  # waits `timeout` for room, then hands over what fits
+            if sent <= 0:
+                raise OSError("the printer took none of the job")
+            left = left[sent:]
+            if left and time.monotonic() > give_up:
+                raise TimeoutError("the printer took too long over the job")
         try:
             sock.shutdown(socket.SHUT_WR)
         except OSError:
@@ -110,18 +149,40 @@ class JobStore:
         self._clock = clock
         self._lease = lease
         self._lock = threading.Lock()
+        self._done: dict[str, None] = {}  # the jobs that printed, the one that printed first at the front
         self.watch: Callable[[PrintJob, str, str], None] | None = None
         """Told what happens to a job, after it happened: `failed` with what went wrong and `moved` with the
         address the job left (it is at its next printer by then), `printed` with who printed it. Called
-        outside the store's lock, from whichever thread it happened on; what it raises is dropped, since a
-        job prints whether or not anybody is writing it down."""
+        outside the store's lock, from whichever thread it happened on, with the job as it stood when it
+        happened (a copy without its bytes: the job itself may have moved on by then); what it raises is
+        dropped, since a job prints whether or not anybody is writing it down."""
 
-    def _tell(self, job: PrintJob, happened: list[tuple[str, str]]) -> None:
+    @staticmethod
+    def _seen_unlocked(job: PrintJob) -> PrintJob:
+        """The job as it stands now, for whoever watches: taken under the lock, since the job itself may be
+        on its way to another printer by the time they read it. Without its bytes, which nobody watching
+        has a use for."""
+        return replace(job, data=b"", fallbacks=[(address, b"") for address, _ in job.fallbacks], size=job.bytes)
+
+    def _tell(self, seen: PrintJob, happened: list[tuple[str, str]]) -> None:
+        """`seen` is the job as it stood when it happened (`_seen_unlocked`)."""
         for what, detail in happened if self.watch is not None else ():
             try:
-                self.watch(job, what, detail)
-            except Exception:  # noqa: BLE001 - see `watch`
-                pass
+                self.watch(seen, what, detail)
+            except Exception as err:  # noqa: BLE001 - see `watch`
+                log.debug("a print job's watcher failed on %s (%s)", what, type(err).__name__)
+
+    def _forget_unlocked(self) -> None:
+        """Drops the jobs that printed long enough ago, and the oldest of them past `DONE_KEPT`. A job that
+        has not printed is never dropped: it still has to."""
+        before = self._clock() - DONE_KEPT_SECONDS
+        while self._done:
+            job_id = next(iter(self._done))
+            job = self._jobs.get(job_id)
+            if job is not None and len(self._done) <= DONE_KEPT and (job.done_at or 0.0) > before:
+                break  # in the order they printed: every one behind this is newer
+            del self._done[job_id]
+            self._jobs.pop(job_id, None)
 
     def create(
         self,
@@ -135,6 +196,7 @@ class JobStore:
         """Queues a job; `delay` seconds keeps it from every printer and relay until then (a future order);
         `fallbacks` are the printers it moves to, with the ticket rendered for each, when this one fails."""
         with self._lock:
+            self._forget_unlocked()
             job_id = job_id or uuid.uuid4().hex
             if job_id in self._jobs:
                 return self._jobs[job_id]  # the same job asked for twice is one job
@@ -198,8 +260,15 @@ class JobStore:
                 job.status = "done"
                 job.done_by = by
                 job.done_at = self._clock()
+                # on paper: its bytes, and the same ticket drawn for every fallback, are of no more use;
+                # where it could have gone is still said (the list of jobs shows it)
+                job.size, job.data = len(job.data), b""
+                job.fallbacks = [(address, b"") for address, _ in job.fallbacks]
+                self._done[job_id] = None
+                seen = self._seen_unlocked(job)
+                self._forget_unlocked()
         if first:
-            self._tell(job, [("printed", by)])
+            self._tell(seen, [("printed", by)])
         return job
 
     def failed(self, job_id: str, by: str, error: str) -> PrintJob:
@@ -209,7 +278,8 @@ class JobStore:
             job = self._jobs[job_id]
             self._back_unlocked(job, by)
             happened = self._failed_unlocked(job, error)
-        self._tell(job, happened)
+            seen = self._seen_unlocked(job)
+        self._tell(seen, happened)
         return job
 
     def _failed_unlocked(self, job: PrintJob, error: str) -> list[tuple[str, str]]:
@@ -252,7 +322,8 @@ class JobStore:
             with self._lock:
                 self._back_unlocked(job, by)
                 happened = self._failed_unlocked(job, str(err) or type(err).__name__)
-            self._tell(job, happened)
+                seen = self._seen_unlocked(job)
+            self._tell(seen, happened)
             return "failed"
         except BaseException:
             with self._lock:
@@ -274,9 +345,10 @@ class JobStore:
             for job in jobs:
                 if job.status == "queued" and job.printer == printer:
                     job.attempts += 1
-                    told.append((job, self._failed_unlocked(job, error)))
-        for job, happened in told:
-            self._tell(job, happened)
+                    happened = self._failed_unlocked(job, error)
+                    told.append((self._seen_unlocked(job), happened))
+        for seen, happened in told:
+            self._tell(seen, happened)
 
     @staticmethod
     def _back_unlocked(job: PrintJob, by: str) -> None:

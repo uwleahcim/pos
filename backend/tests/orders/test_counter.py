@@ -288,7 +288,7 @@ def test_a_future_order_prints_at_its_lead_time_and_a_void_at_once():
     assert c.get("/print/jobs").json()["held"] == []
     # The ticket carries the number, the name and the promised time, big, for the shelf.
     text = decode(store.get("f:kitchen").data).text
-    assert "#1  LINDA" in text and f"READY BY {datetime.fromtimestamp(promised / 1000):%H:%M}" in text
+    assert "#1  LINDA" in text and f"READY BY {datetime.fromtimestamp(promised / 1000, localtime.zone()):%H:%M}" in text
     assert "Counter" in text and not any("No table" in t for t in text)
     # A void of a dish that is on paper does not wait.
     c.app.state.settings = servers_void()  # no manager at hand: this is about when the void prints
@@ -335,7 +335,7 @@ def test_the_ready_text_goes_once_in_the_customers_language_and_a_delay_sends_th
     takeout(c, "o3", 20, channel="phone", phone="+16175559999", promised_at=NOW + HOUR, quoted_minutes=20)
     r = c.post("/orders/o3/ops", json=[payload("d1", "set_field", 22, "o3", promised_at=later)]).json()
     assert [m["kind"] for m in r["texts"]] == ["delayed"]
-    at = f"{datetime.fromtimestamp(later / 1000):%H:%M}"
+    at = f"{datetime.fromtimestamp(later / 1000, localtime.zone()):%H:%M}"
     assert messenger.sent[-1].body == f"Hi Linda, order #3 at China Sky will be ready at {at}. Sorry for the wait."
     c.post("/orders/o3/ops", json=[payload("d2", "set_field", 23, "o3", promised_at=NOW + HOUR)])
     takeout(c, "o4", 30, promised_at=NOW + HOUR)

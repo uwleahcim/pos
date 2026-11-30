@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol
 
+from . import localtime
 from .sync.oplog import Op, OrderState, is_delivery, replay
 
 log = logging.getLogger("pos.messaging")
@@ -176,5 +177,7 @@ class Notifier:
             # an order that just became a delivery takes longer because the customer asked for that
             asked = is_delivery(after.fields) and not is_delivery(before.fields)
             if not first_send and not asked and after.fields.get("stage") not in ("ready", "out", "picked_up"):
-                return text_for("delayed", after, location=self.location, at=datetime.fromtimestamp(now / 1000))
+                # the new time as the restaurant's own clock reads it, wherever the hub runs
+                at = datetime.fromtimestamp(now / 1000, localtime.zone())
+                return text_for("delayed", after, location=self.location, at=at)
         return None

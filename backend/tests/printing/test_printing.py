@@ -78,10 +78,12 @@ def test_drawer_kick_bytes():
 
 def test_hub_path_prints_directly_and_marks_the_job_done(printer):
     store = JobStore()
-    job = store.create(printer.address, render(DEMO))
+    paper = render(DEMO)
+    job = store.create(printer.address, paper)
     assert store.deliver_direct(job) is True
     time.sleep(0.05)
-    assert printer.jobs == [job.data] and job.status == "done" and job.done_by == "hub"
+    assert printer.jobs == [paper] and job.status == "done" and job.done_by == "hub"
+    assert job.data == b"" and job.bytes == len(paper)  # printed: the hub keeps how big it was, not the bytes
     assert store.claim([printer.address], relay="ipad1") is None  # nothing left for a relay
 
 

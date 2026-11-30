@@ -42,7 +42,6 @@ import itertools
 import logging
 import os
 import threading
-import time
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -286,7 +285,7 @@ def taken_offline(ops: Iterable[Op], now_ms: int, late_after_ms: int = LATE_AFTE
     late = [op for op in ops if op.data.get("offline") or now_ms - op.hlc.wall_ms > late_after_ms]
     if not late:
         return None
-    return datetime.fromtimestamp(min(op.hlc.wall_ms for op in late) / 1000)
+    return _local(min(op.hlc.wall_ms for op in late))
 
 
 def starts_ms(state: OrderState, *, default_lead_minutes: int = DEFAULT_LEAD_MINUTES) -> int | None:
@@ -358,12 +357,10 @@ def _told(state: OrderState) -> list[tuple[Any, ...]]:
     return [(told["seat"], tuple(told["allergens"]), told["note"]) for told in state.allergy_list()]
 
 
-def _when(ms: Any) -> datetime | None:
-    return datetime.fromtimestamp(ms / 1000) if isinstance(ms, int) else None
-
-
 def _local(ms: Any) -> datetime | None:
-    """A wall-clock stamp on the restaurant's own clock, as its reports read one."""
+    """A wall-clock stamp on the restaurant's own clock (`POS_TIMEZONE`), as its papers and its reports read
+    one: never the clock of the machine the hub runs on, which is the restaurant's on a hub and UTC in the
+    cloud. Only a whole number is a stamp (`true` is not one millisecond past 1970)."""
     if isinstance(ms, bool) or not isinstance(ms, int):
         return None
     return datetime.fromtimestamp(ms / 1000, localtime.zone())
@@ -508,7 +505,7 @@ def ticket_for(
         order_no=fields.get("order_no") if isinstance(fields.get("order_no"), int) else None,
         customer=str(fields.get("customer_name", "")),
         channel=str(fields.get("channel", "")),
-        promised=_when(fields.get("promised_at")),
+        promised=_local(fields.get("promised_at")),
         allergies=allergy_lines(state, names),
         was_at=was_at,
         tab=state.is_tab,
@@ -724,6 +721,9 @@ class PrintService:
         """Called when the print log has something new to show (a print, or how one ended): the API tells
         the screens that have it open."""
         self._written: dict[str, tuple[str, int]] = {}  # the last failure written of a job, and when
+        self._complained: dict[str, int] = {}  # the last time a failing step of the loop was written down
+        self._stopping = threading.Event()
+        self._retrying: threading.Thread | None = None
         self._pruned = 0  # when the log was last cleared of old prints (the hub's clock, ms)
         self.held = held if held is not None else HeldTickets()
         """What waits of the orders sent ahead of their time (`pos.printing.held`): kept in the database on a
@@ -844,6 +844,10 @@ class PrintService:
         printer that prints a ticket a station (`Takes.named`)."""
         names = [self.station_name(code) for code in stations or printer.stations]
         return " + ".join(names) if len(names) <= 3 else f"{names[0]} + {len(names) - 1} more"
+
+    def _at(self) -> datetime:
+        """Now, as a paper says it: the hub's own clock (`now`), read on the restaurant's."""
+        return datetime.fromtimestamp(self._now() / 1000, localtime.zone())
 
     @staticmethod
     def _job_id(key: str, printer: Printer, takes: Takes) -> str:
@@ -983,7 +987,8 @@ class PrintService:
         with self._holding:
             try:
                 held = self.held.get(after.order_id)
-            except Exception:  # noqa: BLE001 - what waits cannot be read: the order call goes through all the same
+            except Exception as err:  # noqa: BLE001 - what waits cannot be read: the order call goes through
+                self._complain("reading what waits of an order sent ahead", err)
                 held = None
             waits = after.status != "void" and lead_delay(after, now) > 0
             if held is None and not (waits and sent):
@@ -1001,15 +1006,15 @@ class PrintService:
                     if now_held != held:
                         self.held.put(now_held)
                     return [], now_held.lines, frozenset(), [], voided
-                except Exception:  # noqa: BLE001 - what waits could not be written down
+                except Exception as err:  # noqa: BLE001 - what waits could not be written down
                     # A ticket that prints early is on paper, with its day on it; one that was never written
                     # down would be lost. So it prints now, and from here on it is an order the kitchen has.
-                    pass
+                    self._complain("writing down what waits of an order sent ahead (its ticket prints now)", err)
             jobs = self._print_held(now_held, after) if after.status != "void" else []
             try:
                 self.held.drop(after.order_id)
-            except Exception:  # noqa: BLE001 - still written down: it prints again at its time, never not at all
-                pass
+            except Exception as err:  # noqa: BLE001 - still written down: it prints again at its time
+                self._complain("crossing off what waited of an order sent ahead (it may print twice)", err)
             return jobs, frozenset(), now_held.lines, [], voided
 
     def _print_held(self, held: Held, state: OrderState) -> list[PrintJob]:
@@ -1166,7 +1171,7 @@ class PrintService:
             allergies=allergy_lines(state, names),
             money=self.money(state),
             bag=self.bag(state),
-            at=_local(self._now()) or datetime.now(),
+            at=self._at(),
             store=online_store(state)[0],
             test=online_store(state)[1],
             bags=bags_on_paper(state),
@@ -1200,8 +1205,8 @@ class PrintService:
             order_no=fields.get("order_no") if isinstance(fields.get("order_no"), int) else None,
             customer=" ".join(str(fields.get("customer_name") or "").split()),
             delivery=is_delivery(fields),
-            promised=_when(fields.get("promised_at")),
-            at=datetime.fromtimestamp(self._now() / 1000),
+            promised=_local(fields.get("promised_at")),
+            at=self._at(),
             names=tuple(sorted(bag_names(fields).items())) if each else (),
         )
 
@@ -1268,7 +1273,7 @@ class PrintService:
         with self._lock:
             ticket_no = next(self._tickets)
         printers = self.printers
-        printed_at = datetime.fromtimestamp(self._now() / 1000)  # by the hub's clock, like the times it reckons by
+        printed_at = self._at()  # by the hub's clock, like the times it reckons by
         courses = self.course_names() if self.course_names is not None else {}
         allergens = self.allergen_names()
         words = self.ticket_words() if kind is None else {}  # a notice is no send: nothing new is cooking
@@ -1434,7 +1439,7 @@ class PrintService:
             )
             if ticket is None:
                 continue
-            at = datetime.fromtimestamp(self._now() / 1000)
+            at = self._at()
             # which bag is what this slip says; the bars are there even when the last dish left its bag
             ticket = replace(ticket, at=at, by_bag=True, bags=ticket.bags or (), course=None)
             job_id = self._job_id(key, printer, routes)
@@ -1460,7 +1465,7 @@ class PrintService:
             ticket_no=ticket_no,
             table="",
             lines=(),
-            at=datetime.fromtimestamp(self._now() / 1000),
+            at=self._at(),
             words=tuple(words),
         )
         return [self.queue(slip, printer, job_id=f"{key}:notice:{printer.id}", printers=printers)]
@@ -1810,16 +1815,44 @@ class PrintService:
         that failed them is tried again. Neither waits for a printer, so one that is off holds up nothing
         here."""
 
-        def loop() -> None:
-            while True:
-                time.sleep(interval)
-                for step in (self.release_due, self.wake_lines):
-                    try:
-                        step()
-                    except Exception:  # noqa: BLE001 - a printing hiccup must never stop the loop
-                        pass
+        self._stopping.clear()
 
-        threading.Thread(target=loop, name="print-retry", daemon=True).start()
+        def loop() -> None:
+            while not self._stopping.wait(interval):
+                self.retry_step()
+
+        self._retrying = threading.Thread(target=loop, name="print-retry", daemon=True)
+        self._retrying.start()
+
+    def retry_step(self) -> None:
+        """One turn of the loop `start_retrying` runs. A step that fails never stops the other, nor the
+        loop; what went wrong is written down, once a minute for a step that keeps failing (a database that
+        is away fails it every three seconds)."""
+        for name in ("release_due", "wake_lines"):
+            try:
+                getattr(self, name)()
+            except Exception as err:  # noqa: BLE001 - a printing hiccup must never stop the loop
+                self._complain(name, err)
+
+    def _complain(self, what: str, err: Exception) -> None:
+        """Writes down that something of the hub's own printing work failed: the first time, and then once a
+        minute for as long as it goes on failing."""
+        now = self._now()
+        with self._lock:
+            last = self._complained.get(what)
+            if last is not None and 0 <= now - last < 60_000:
+                return
+            self._complained[what] = now
+        log.warning("printing: %s failed (%s: %s)", what, type(err).__name__, err)
+
+    def stop(self, timeout: float = 2.0) -> None:
+        """Ends the loop `start_retrying` began, and waits `timeout` seconds at the most for the turn it is
+        in. The hub is stopping: a paper that is being handed to a printer still is (its line's thread is
+        left alone), and one that waits prints after the next start if its order asks for it again."""
+        self._stopping.set()
+        retrying, self._retrying = self._retrying, None
+        if retrying is not None and retrying is not threading.current_thread():
+            retrying.join(timeout)
 
     def wake_lines(self) -> None:
         """The hub's second chance for jobs its first write could not deliver: their printers' lines are

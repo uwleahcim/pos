@@ -21,6 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from .. import localtime
 from ..orders.bags import bag_title, by_bag
 from .escpos import Builder
 from .ticket import TEST_WORDS, Money, TicketLine, builder
@@ -47,7 +48,7 @@ class PackSheet:
     allergies: tuple[str, ...] = ()
     money: Money | None = None
     bag: tuple[str, ...] | None = None  # as on the takeout station's ticket
-    at: datetime = field(default_factory=datetime.now)
+    at: datetime = field(default_factory=localtime.now)
     reprinted_from: str | None = None  # the printer this was for, on the copy a fallback printer gets
     store: str = ""  # which of the restaurant's websites the order came from, where it has several
     test: bool = False  # it came from the account the restaurant tests with: nobody's food
