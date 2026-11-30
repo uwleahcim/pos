@@ -288,11 +288,14 @@ void main() {
         'A check opened on these days, in these hours, earns more points a dollar.',
       );
       expect(said(tester, 'points-slow-how'), contains('Alcoholic drinks earn no more than on any other day.'));
+      // and, on a hub that knows of dates of every year, how one is made to come back
+      // (yearly_date_points_test.dart)
       expect(
         said(tester, 'points-slow-how'),
         endsWith(
           'A date counts like a slow time, on that day alone: one of today from the first check of the day. It goes '
-          'off this list by itself once it is past.',
+          'off this list by itself once it is past. Tick Every year on one and it stays, and counts on that day of '
+          'every year.',
         ),
       );
 
@@ -424,7 +427,11 @@ void main() {
       expect(said(tester, 'points-slow-how'), isNot(contains('dates at the most')));
       await pickDay(tester, 'points-date-add', '12/24/2026');
       expect(canAdd(tester), isFalse);
-      expect(said(tester, 'points-slow-how'), startsWith('12 dates at the most. The day is the day of service'));
+      // "of one year": the ones that come back every year have twelve of their own
+      expect(
+        said(tester, 'points-slow-how'),
+        startsWith('12 dates of one year at the most. The day is the day of service'),
+      );
       expect(said(tester, 'points-date-words:11'), 'Thu, Dec 24: a \$20.00 check earns 40 points');
       // one taken off, and there is room again
       await tapKey(tester, 'points-date-remove:0');
@@ -512,6 +519,7 @@ void main() {
       await tapKey(tester, 'points-save');
       final saved = t.hub.pointsSaves.single;
       expect(saved.keys, isNot(contains('dates')));
+      expect(saved.keys, isNot(contains('yearly')));
       expect((saved['slow'] as List).single, mondays);
       await stop(tester);
     });

@@ -94,17 +94,37 @@ class _SlowRow extends _MoreRow {
       SlowTime(days: days.toList()..sort(), times: times, from: allDay ? null : from, until: allDay ? null : until);
 }
 
-/// One date that earns more as the dialog holds it while it is set: its day, its rate, and its hours.
+/// One date that earns more as the dialog holds it while it is set: its day, its rate, its hours, and
+/// whether it comes back every year ([yearly]; its [date] is then the day it next falls on).
 class _DateRow extends _MoreRow {
-  _DateRow(this.date, [SlowDate? one])
+  _DateRow(this.date, [SlowDate? one, this.yearly = false, this.leapDay = false])
     : super(times: one?.times, allDay: one?.allDay, from: one?.from, until: one?.until);
 
   DateTime date;
+  bool yearly;
+
+  /// The hub holds it as February 29, which falls on the 28th in a year that has none: [date] is then that
+  /// 28th, and the 29th is what is saved for as long as nobody picks it another day.
+  bool leapDay;
 
   /// What keeps it from being saved as it stands; null where nothing does.
   String? get problem => hoursProblem;
 
   SlowDate get slow => SlowDate(date: date, times: times, from: allDay ? null : from, until: allDay ? null : until);
+
+  /// As a date of every year: its month and its day, with its rate and its hours.
+  YearlyDate get every {
+    final one = YearlyDate.from(slow);
+    return leapDay && one.month == 2 && one.day == 28
+        ? YearlyDate(month: 2, day: 29, times: one.times, from: one.from, until: one.until)
+        : one;
+  }
+
+  /// "Every Dec 24": how its row names it while it comes back every year.
+  String get everySaid {
+    final one = every;
+    return 'Every ${one.dayWords}${one.month == 2 && one.day == 29 ? ' (Feb 28 in a year with none)' : ''}';
+  }
 }
 
 /// The rates a slow time or a date is offered at; one the hub holds beside them is shown with them.
@@ -132,7 +152,21 @@ class _PointsDialogState extends State<PointsDialog> {
   late bool _slowOnBill = widget.rules.slowOnBill;
   late final List<_RewardRow> _rewards = [for (final reward in widget.rules.rewards) _RewardRow(reward)];
   late final List<_SlowRow> _slow = [for (final one in widget.rules.earning.slow) _SlowRow(one)];
-  late final List<_DateRow> _dates = [for (final one in widget.rules.earning.dates) _DateRow(one.date, one)];
+
+  /// The dates of one year and the ones that come back every year, each of those as the day it next falls
+  /// on, in one list by the calendar from today.
+  late final List<_DateRow> _dates = [
+    for (final one in widget.rules.earning.dates) _DateRow(one.date, one),
+    for (final one in widget.rules.earning.yearly)
+      _DateRow(one.next(_today), one.dated(_today), true, one.month == 2 && one.day == 29),
+  ]..sort((a, b) => SlowDate.soonest(a.slow, b.slow));
+
+  /// How many of the dates are of one year, and how many come back every year: each list has its most.
+  int get _single => _dates.where((row) => !row.yearly).length;
+  int get _yearly => _dates.where((row) => row.yearly).length;
+
+  /// Whether this date's tick can be changed: not where the list it would go to is full.
+  bool _canTick(_DateRow row) => row.yearly ? _single < widget.rules.datesMost : _yearly < widget.rules.yearlyMost;
 
   /// The hub's day, which a date that earns more is counted from; this device's where the hub said none.
   late final DateTime _today = () {
@@ -347,11 +381,23 @@ class _PointsDialogState extends State<PointsDialog> {
     setState(() {
       _message = null;
       row.date = day;
+      row.leapDay = false;
     });
   }
 
   /// A date as its row says it: "Thu, Dec 24", with its year where that is not this one.
   String _dateSaid(DateTime day) => '${dateWords(day)}${day.year == _today.year ? '' : ', ${day.year}'}';
+
+  /// The day after the hub's today: the first day a bill of today can name.
+  DateTime get _tomorrow => DateTime(_today.year, _today.month, _today.day + 1);
+
+  /// Whether a bill of today names this date that comes back every year: the day it next falls on after
+  /// today is within the days the hub names one in.
+  bool _nearOnBill(_DateRow row) {
+    final next = row.every.next(_tomorrow);
+    final last = DateTime(_today.year, _today.month, _today.day + widget.rules.yearlyBillDays);
+    return !next.isAfter(last);
+  }
 
   /// The rates of a slow time or a date ([kind]: `slow` or `date`) as buttons.
   Widget _ratesOf(String kind, int i, _MoreRow row) => Padding(
@@ -470,7 +516,19 @@ class _PointsDialogState extends State<PointsDialog> {
           // nor one older than slow times of those: the whole list, empty for none
           slow: widget.rules.slows ? [for (final row in _slow) row.slow] : null,
           // nor one older than dates that earn more of those: the whole list too
-          dates: widget.rules.dated ? [for (final row in _dates) row.slow] : null,
+          dates: widget.rules.dated
+              ? [
+                  for (final row in _dates)
+                    if (!row.yearly) row.slow,
+                ]
+              : null,
+          // nor one older than dates that come back every year of those: a list of its own
+          yearly: widget.rules.yearly
+              ? [
+                  for (final row in _dates)
+                    if (row.yearly) row.every,
+                ]
+              : null,
           // nor one older than naming them on the bill of that
           slowOnBill: widget.rules.namesSlow ? _slowOnBill : null,
           // nor one older than the bonus for coming back of that; with no bonus the days stay as they are
@@ -740,7 +798,12 @@ class _PointsDialogState extends State<PointsDialog> {
                           children: [
                             Expanded(
                               child: Text(
-                                row.problem ?? _dateSays(row.slow, _dateSaid(row.date), earns ? rate : null),
+                                row.problem ??
+                                    _dateSays(
+                                      row.slow,
+                                      row.yearly ? row.everySaid : _dateSaid(row.date),
+                                      earns ? rate : null,
+                                    ),
                                 key: ValueKey('points-date-words:$i'),
                                 style: row.problem == null
                                     ? theme.textTheme.bodyMedium
@@ -759,13 +822,38 @@ class _PointsDialogState extends State<PointsDialog> {
                             ),
                           ],
                         ),
-                        // its day, on a line of its own: the calendar opens behind it
-                        OutlinedButton.icon(
-                          key: ValueKey('points-date-day:$i'),
-                          style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
-                          onPressed: () => _changeDate(row),
-                          icon: const Icon(Icons.event, size: 18),
-                          label: Text(_dateSaid(row.date)),
+                        // its day, on a line of its own: the calendar opens behind it. Beside it, for a hub
+                        // that knows of those, the tick that makes it come back every year
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 8),
+                          child: Wrap(
+                            spacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              OutlinedButton.icon(
+                                key: ValueKey('points-date-day:$i'),
+                                style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                                onPressed: () => _changeDate(row),
+                                icon: const Icon(Icons.event, size: 18),
+                                label: Text(_dateSaid(row.date)),
+                              ),
+                              if (rules.yearly)
+                                FilterChip(
+                                  key: ValueKey('points-date-yearly:$i'),
+                                  label: const Text('Every year'),
+                                  visualDensity: VisualDensity.compact,
+                                  // a tick of its own: on or off, where the buttons under it are a choice
+                                  showCheckmark: true,
+                                  selected: row.yearly,
+                                  onSelected: _canTick(row)
+                                      ? (on) => setState(() {
+                                          _message = null;
+                                          row.yearly = on;
+                                        })
+                                      : null,
+                                ),
+                            ],
+                          ),
                         ),
                         _ratesOf('date', i, row),
                         _hoursOf('date', i, row),
@@ -792,7 +880,7 @@ class _PointsDialogState extends State<PointsDialog> {
                     if (rules.dated)
                       OutlinedButton.icon(
                         key: const ValueKey('points-date-add'),
-                        onPressed: _dates.length >= rules.datesMost ? null : _addDate,
+                        onPressed: _single >= rules.datesMost ? null : _addDate,
                         icon: const Icon(Icons.event, size: 18),
                         label: const Text('Add a date'),
                       ),
@@ -803,7 +891,12 @@ class _PointsDialogState extends State<PointsDialog> {
                   Text(
                     [
                       if (_slow.length >= rules.slowMost) '${rules.slowMost} slow times at the most.',
-                      if (rules.dated && _dates.length >= rules.datesMost) '${rules.datesMost} dates at the most.',
+                      if (rules.dated && _single >= rules.datesMost)
+                        rules.yearly
+                            ? '${rules.datesMost} dates of one year at the most.'
+                            : '${rules.datesMost} dates at the most.',
+                      if (rules.yearly && _yearly >= rules.yearlyMost)
+                        '${rules.yearlyMost} dates that come back every year at the most.',
                       'The day is the day of service, and the hour is when the check was opened; an order for '
                           'a later day goes by the hour it is for. Where two slow times hold, the higher one '
                           'counts. Alcoholic drinks earn no more than on any other day. Catering orders, the '
@@ -812,6 +905,11 @@ class _PointsDialogState extends State<PointsDialog> {
                       if (_dates.isNotEmpty)
                         'A date counts like a slow time, on that day alone: one of today from the first check of '
                             'the day. It goes off this list by itself once it is past.',
+                      if (_dates.isNotEmpty && rules.yearly)
+                        _yearly > 0
+                            ? 'One ticked Every year stays, and counts on that day of every year; it shows the day '
+                                  'it next falls on.'
+                            : 'Tick Every year on one and it stays, and counts on that day of every year.',
                     ].join(' '),
                     key: const ValueKey('points-slow-how'),
                     style: quiet,
@@ -1105,12 +1203,18 @@ class _PointsDialogState extends State<PointsDialog> {
                         for (final row in _slow)
                           if (row.problem == null) row.slow,
                       ],
-                      // and the dates after today, the soonest first: today's own is named on no bill
+                      // and the dates after today, the soonest first: today's own is named on no bill. One
+                      // that comes back every year is named as the day it next falls on after today, once
+                      // that day is near
                       dates: [
                         for (final row in _dates)
-                          if (row.problem == null && row.date.isAfter(_today)) row.slow,
+                          if (row.problem == null && !row.yearly && row.date.isAfter(_today)) row.slow,
+                        for (final row in _dates)
+                          if (row.problem == null && row.yearly && _nearOnBill(row)) row.every.dated(_tomorrow),
                       ]..sort(SlowDate.soonest),
                       dated: rules.dated,
+                      yearlyFar: _dates.where((row) => row.problem == null && row.yearly && !_nearOnBill(row)).length,
+                      yearlyBillDays: rules.yearlyBillDays,
                       earnsSaid: _onBill || (rules.asks && _askNumber),
                     ),
                   ),
