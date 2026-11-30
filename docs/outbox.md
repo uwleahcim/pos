@@ -57,6 +57,21 @@ A full or read-only disk no longer stops a tap. The step is sent from memory, th
 mark, and the card says "This screen cannot save what it takes ... Keep the app open until everything is
 sent." The row goes when a write works again.
 
+The same goes for what the screen saves to work without a hub (the menu, the dishes, the floor, the tax
+rates: ADR 6). A write the disk refuses costs the saved copy, never the read it was a copy of: the menu a
+hub just answered is on the screen all the same, the last copy that was saved stays the one used with no
+hub, and the next save is tried as if nothing had happened.
+
+## The files
+
+- `outbox.log` and `outbox_refused.log` are only ever added to: a line for what joined, a line for what
+  left. They are written out as the list alone when the app starts and after every 500 steps that left, so
+  a list that never empties does not grow its file for ever.
+- The audit photos are a file each. A list of them is replaced by writing the new files first and removing
+  the old ones after; cut short, each photo is still there once.
+- A saved read is written beside the copy it replaces, put on the disk, then moved over it: a power cut
+  leaves the old copy or the new one, whole.
+
 ## For whoever changes this
 
 - `apps/pos_app/lib/outbox.dart`: `Outbox._flush` holds the whole decision, in the order of the table

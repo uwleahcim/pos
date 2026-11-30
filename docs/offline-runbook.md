@@ -54,6 +54,14 @@ or when it is back up."
 - Everything taken offline is flagged in the order log, so it can be listed afterwards.
 - If the status card (the cloud icon) says "the hub did not take, kept here", nothing is lost: the hub is
   older than the app. Update the hub, then tap **Try again** on that row (`outbox.md`).
+- A screen that worked through a backup goes back to its usual hub by itself, some half a minute after the
+  hub answers again. Nobody taps anything (`which-backend.md`).
+
+## "The hub took too long to answer"
+
+A bill, a ticket or a text that the hub had in hand when it stopped answering may have gone out all the
+same. The screen then says so ("The bill may still have printed: look before printing again") instead of
+"nothing printed". Look at the printer, or at the conversation, before pressing the button again.
 
 ## Who to call
 
