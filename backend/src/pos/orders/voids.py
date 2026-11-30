@@ -39,17 +39,17 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import replace
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from ..identity.powers import May, standard
 from ..identity.tokens import Tokens
+from ..money import cents, read
 from ..sync.oplog import Line, Op, OpStore, OrderState, apply
 
 if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
 
-CENT = Decimal("0.01")
 ZERO = Decimal(0)
 HUB_ONLY = ("approval", "approved_by", "reason_name")
 """What a terminal's `void_line`, `void_order` or `reopen` never brings into the log itself: the token, and
@@ -198,11 +198,7 @@ def _costs(state: OrderState) -> bool:
 
 def _worth(priced: Any, qty: int) -> Decimal:
     """What `qty` of a dish come to at the price it carries; nothing for one with no price that can be read."""
-    try:
-        unit = Decimal(str(priced.get("unit_price", "0"))) if isinstance(priced, Mapping) else ZERO
-    except InvalidOperation:
-        return ZERO
-    return unit * qty if unit.is_finite() else ZERO
+    return read(priced.get("unit_price", "0")) * qty if isinstance(priced, Mapping) else ZERO
 
 
 def _grant(tokens: Tokens, op: Op, may: May) -> Any:
@@ -267,7 +263,7 @@ def void_rows(state: OrderState, since: int = 0) -> list[dict[str, Any]]:
         if qty <= 0 or at_ms < since:
             continue
         priced = line.priced or {}
-        unit = Decimal(str(priced.get("unit_price", "0")))
+        unit = read(priced.get("unit_price", "0"))
         rows.append(
             {
                 "order_id": state.order_id,
@@ -276,7 +272,7 @@ def void_rows(state: OrderState, since: int = 0) -> list[dict[str, Any]]:
                 "line_id": line.line_id,
                 "item": priced.get("name") or line.item,
                 "qty": qty,
-                "amount": str((unit * qty).quantize(CENT)),
+                "amount": str(cents(unit * qty)),
                 "reason": voided.get("reason"),
                 "reason_name": voided.get("reason_name") or "",
                 "by": voided.get("by") or "",

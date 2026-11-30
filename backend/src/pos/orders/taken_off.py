@@ -17,9 +17,8 @@ from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any
 
+from ..money import cents, read
 from ..sync.oplog import Line, OrderState
-
-CENT = Decimal("0.01")
 
 
 def taken_off_rows(state: OrderState, since: int = 0) -> list[dict[str, Any]]:
@@ -47,7 +46,7 @@ def _row(
     if qty <= 0 or at_ms < since:
         return
     priced = line.priced or {}
-    unit = Decimal(str(priced.get("unit_price", "0")))
+    unit = read(priced.get("unit_price", "0"))
     added_ms = line.added_at.wall_ms if line.added_at is not None else at_ms
     rows.append(
         {
@@ -58,7 +57,7 @@ def _row(
             "line_id": line.line_id,
             "item": priced.get("name") or line.item,
             "qty": qty,
-            "amount": str((unit * qty).quantize(CENT)),
+            "amount": str(cents(unit * qty)),
             "by": took.get("by") or "",
             "by_id": took.get("by_id"),
             "rung_by": line.by,

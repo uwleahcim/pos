@@ -16,6 +16,8 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..money import number
+from ..money import text as amount_text
 from .hlc import HLC
 
 MAX_DRIFT_MS = 5 * 60 * 1000
@@ -521,7 +523,7 @@ def apply(state: OrderState, op: Op) -> None:
             course=data.get("course"),
             note=data.get("note", ""),
             request=data.get("request"),
-            priced=data.get("priced"),
+            priced=_priced(data.get("priced")),
             replaces=data.get("replaces") if isinstance(data.get("replaces"), str) else None,
             by=str(data.get("by") or ""),
             by_id=data.get("by_id") if isinstance(data.get("by_id"), str) else None,
@@ -681,7 +683,7 @@ def apply(state: OrderState, op: Op) -> None:
                 discount_id=did,
                 reason=str(data.get("reason", "")),
                 kind=str(data.get("kind", "percent")),
-                value=str(data.get("value", "0")),
+                value=amount_text(data.get("value", "0")),
                 line_id=data.get("line_id"),
                 note=str(data.get("note", "")),
                 applied_by=str(data.get("applied_by", "")),
@@ -709,7 +711,7 @@ def apply(state: OrderState, op: Op) -> None:
                 code=str(data.get("code", cid)),
                 name=str(data.get("name", "")),
                 kind=str(data.get("kind", "amount")),
-                value=str(data.get("value", "0")),
+                value=amount_text(data.get("value", "0")),
                 tax_class=str(data.get("tax_class", "service_charge")),
                 gratuity=bool(data.get("gratuity", False)),
                 applied_by=str(data.get("applied_by", "")),
@@ -730,8 +732,8 @@ def apply(state: OrderState, op: Op) -> None:
             state.payments[pid] = Payment(
                 payment_id=pid,
                 method=str(data.get("method", "cash")),
-                amount=str(data.get("amount", "0")),
-                tendered=None if data.get("tendered") is None else str(data["tendered"]),
+                amount=amount_text(data.get("amount", "0")),
+                tendered=None if data.get("tendered") is None else amount_text(data["tendered"]),
                 note=str(data.get("note", "")),
                 by=str(data.get("by", "")),
                 check=(_checks(data.get("check")) or [None])[0],
@@ -791,6 +793,17 @@ def _stamp(value: Any) -> HLC | None:
 def _count(value: Any) -> int:
     """How many of a dish, as a terminal sent it; 0 for anything that is not a whole number."""
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def _priced(priced: Any) -> dict[str, Any] | None:
+    """What a dish was sold as, as the log holds it: a price that cannot be read (words, infinity) is nothing,
+    so adding up a check never fails on it. The hub prices every dish itself (`pos.api.app.price_lines`); this
+    is for a log from before it did."""
+    if not isinstance(priced, Mapping):
+        return None
+    if "unit_price" in priced and number(priced["unit_price"]) is None:
+        return {**priced, "unit_price": "0"}
+    return priced  # type: ignore[return-value]
 
 
 def good_qty(value: Any) -> bool:

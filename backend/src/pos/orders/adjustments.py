@@ -16,9 +16,11 @@ import json
 import os
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
+
+from ..money import money
 
 DISCOUNT_KINDS = ("percent", "amount", "comp")
 SCOPES = ("line", "check")
@@ -26,11 +28,16 @@ APPROVAL_TTL = 10 * 60
 """Seconds a manager's approval stays good for: long enough to finish the discount, not a whole shift."""
 
 
-def _money(value: Any) -> Decimal | None:
-    try:
-        return Decimal(str(value))
-    except (InvalidOperation, ValueError, TypeError):
+def _listed(data: Mapping[str, Any], name: str, default: Any = None) -> Decimal | None:
+    """An amount or a percentage of a rule in the location's list, as it is written there ("18" stays 18).
+    One that is no amount (`pos.money`) is a mistake in the list, and stops it loading: a charge of
+    infinity would fail every check it goes on."""
+    value = data.get(name, default)
+    if value is None:
         return None
+    if money(value) is None:
+        raise ValueError(f"{data.get('code')}: {name} {value!r} is no amount in dollars and cents")
+    return Decimal(str(value).strip())
 
 
 @dataclass(frozen=True)
@@ -67,9 +74,9 @@ class DiscountRule:
             name=data.get("name", data["code"]),
             kinds=tuple(data.get("kinds", ("percent", "amount"))),
             scopes=tuple(data.get("scopes", ("line", "check"))),
-            max_percent=_money(data["max_percent"]) if data.get("max_percent") is not None else None,
-            max_amount=_money(data["max_amount"]) if data.get("max_amount") is not None else None,
-            fixed_percent=_money(data["fixed_percent"]) if data.get("fixed_percent") is not None else None,
+            max_percent=_listed(data, "max_percent"),
+            max_amount=_listed(data, "max_amount"),
+            fixed_percent=_listed(data, "fixed_percent"),
             approval=data.get("approval", "manager"),
             stacks=bool(data.get("stacks", False)),
         )
@@ -118,7 +125,7 @@ class ChargeRule:
             code=data["code"],
             name=data.get("name", data["code"]),
             kind=data.get("kind", "percent"),
-            value=Decimal(str(data.get("value", "0"))),
+            value=_listed(data, "value", "0") or Decimal(0),
             tax_class=data.get("tax_class", "service_charge"),
             gratuity=bool(data.get("gratuity", False)),
             order_types=tuple(data.get("order_types", ())),
@@ -189,7 +196,7 @@ class PricingRules:
         scope = "line" if data.get("line_id") else "check"
         if scope not in rule.scopes:
             out.append({"code": "bad_scope", "message": f"{rule.name} does not apply to a {scope}"})
-        value = _money(data.get("value"))
+        value = money(data.get("value"))  # dollars and cents, or a percentage to two places: nothing else
         if kind == "percent":
             if value is None or value <= 0 or value > 100:
                 out.append({"code": "bad_value", "message": "a percentage between 0 and 100 is needed"})

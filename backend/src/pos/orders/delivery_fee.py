@@ -58,6 +58,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from ..maps import may_keep, miles_text
+from ..money import money as read_money
 from ..sync.oplog import ORDER_FIELDS, Op, is_delivery
 
 FIELD = "delivery_fee"
@@ -113,15 +114,7 @@ def measure_text(number: Decimal) -> str:
 
 def money(value: Any) -> Decimal | None:
     """A fee, read: dollars and cents, nothing below zero. None when it is no such amount."""
-    if isinstance(value, bool) or not isinstance(value, int | float | str | Decimal):
-        return None
-    try:
-        amount = Decimal(str(value).strip())
-    except InvalidOperation:
-        return None
-    if not amount.is_finite() or amount < ZERO or amount > FEE_MAX or amount != amount.quantize(CENT):
-        return None
-    return amount.quantize(CENT)
+    return read_money(value, most=FEE_MAX)
 
 
 def band_of(setting: Mapping[str, Any], up_to: Any) -> dict[str, str] | None:

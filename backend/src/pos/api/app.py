@@ -18,7 +18,7 @@ from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI, Header, HTTPException, Query, Response
@@ -80,6 +80,7 @@ from ..maps import (
 )
 from ..menu.service import MenuService
 from ..messaging import LogMessenger, Messenger, Notifier
+from ..money import money
 from ..notes import ShiftNotes, default_note_store
 from ..online.gloriafood import push_key_from_env
 from ..online.inbox import default_inbox
@@ -731,9 +732,20 @@ def number_orders(numbers: OrderNumbers, ops: list[Op]) -> list[Op]:
     return out
 
 
+def _stamped(hlc: str) -> bool:
+    """Whether an operation's stamp reads as one (`wall_ms-counter-node`): one that does not is the screen's
+    mistake, and is told so, where reading it later would have been the hub's fault."""
+    try:
+        stamp = HLC.parse(hlc)
+    except ValueError:
+        return False
+    return 0 <= stamp.wall_ms < 2**62 and 0 <= stamp.counter < 2**31
+
+
 def pay_ops(ops: list[Op]) -> tuple[list[Op], list[dict[str, Any]]]:
     """A `pay` names its method and an amount above zero; cash may say what was tendered (at least the
-    amount). A bad one is refused with its problems; the rest of the batch goes through."""
+    amount). Both are dollars and cents (`pos.money`): infinity, not-a-number and a fraction of a cent are
+    no amount. A bad one is refused with its problems; the rest of the batch goes through."""
     out: list[Op] = []
     refused: list[dict[str, Any]] = []
     for op in ops:
@@ -746,25 +758,20 @@ def pay_ops(ops: list[Op]) -> tuple[list[Op], list[dict[str, Any]]]:
             problems.append({"code": "bad_request", "message": "a payment needs its id"})
         if data.get("method", "cash") not in PAYMENT_METHODS:
             problems.append({"code": "bad_method", "message": f"no payment method called {data.get('method')!r}"})
-        amount = _money(data.get("amount"))
+        amount = money(data.get("amount"))
         if amount is None or amount <= 0:
-            problems.append({"code": "bad_value", "message": "an amount above zero is needed"})
+            problems.append({"code": "bad_value", "message": "an amount above zero, in dollars and cents, is needed"})
         elif data.get("tendered") is not None:
-            tendered = _money(data["tendered"])
-            if tendered is None or tendered < amount:
+            tendered = money(data["tendered"])
+            if tendered is None:
+                problems.append({"code": "bad_value", "message": "what was tendered is no amount of money"})
+            elif tendered < amount:
                 problems.append({"code": "bad_value", "message": "what was tendered is less than the amount"})
         if problems:
             refused.append({"op_id": op.op_id, "error": "invalid_payment", "problems": problems})
             continue
         out.append(op)
     return out, refused
-
-
-def _money(value: Any) -> Decimal | None:
-    try:
-        return Decimal(str(value))
-    except (InvalidOperation, ValueError, TypeError):
-        return None
 
 
 def price_lines(menu: MenuService, store: OpStore | PgOpStore, ops: list[Op]) -> tuple[list[Op], list[dict[str, Any]]]:
@@ -1465,7 +1472,7 @@ def create_app(
                 raise HTTPException(400, f"op {op.op_id} belongs to order {op.order_id}")
             if op.kind not in KINDS:
                 raise HTTPException(422, {"error": "unknown_kind", "op_id": op.op_id})
-            if not op.device or not op.hlc.endswith(f"-{op.device}"):
+            if not op.device or not op.hlc.endswith(f"-{op.device}") or not _stamped(op.hlc):
                 raise HTTPException(422, {"error": "bad_stamp", "op_id": op.op_id})
         app.state.menu.refresh()
         # a dish changing checks first: it is filled in from the check it comes from, and keeps its price

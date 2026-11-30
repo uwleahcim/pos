@@ -19,9 +19,10 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from typing import Any
 
+from ..money import cents, read
 from ..sync.oplog import Discount, OrderState, phone_digits
 from ..tax import TaxableLine, TaxProfile
 from .adjustments import ChargeRule, PricingRules
@@ -44,10 +45,6 @@ location's list: the hub alone puts it on a check, and the rules of the points s
 POINTS_NAME = "Points"
 
 
-def cents(value: Decimal) -> Decimal:
-    return value.quantize(CENT, rounding=ROUND_HALF_UP)
-
-
 def check_for(
     state: OrderState, taxes: TaxProfile, rules: PricingRules | None = None, on: date | None = None
 ) -> dict[str, Any]:
@@ -63,8 +60,8 @@ def check_for(
         if line.status != "active":
             continue
         priced = line.priced or {}
-        unit = Decimal(priced.get("unit_price", "0"))
-        total = (unit * line.qty).quantize(CENT)
+        unit = read(priced.get("unit_price", "0"))
+        total = cents(unit * line.qty)
         if not priced:
             unpriced.append(line.line_id)
         subtotal += total
@@ -186,7 +183,7 @@ def check_for(
     for charge in state.charges.values():
         if not charge.active or charge.charge_id in rules.charges:
             continue
-        amount = _charge_amount(charge.kind, Decimal(charge.value or "0"), discounted)
+        amount = _charge_amount(charge.kind, read(charge.value or "0"), discounted)
         charge_total += amount
         charge_class = None if charge.tax_class == UNTAXED else charge.tax_class
         if charge_class is not None:
@@ -220,7 +217,7 @@ def check_for(
         tax_lines = [replace(t, base=cents(ZERO), amount=cents(ZERO)) for t in tax_lines]
     tax = sum((t.amount for t in tax_lines), ZERO)
     total = cents(discounted + charge_total + tax)
-    paid = sum((Decimal(p.amount or "0") for p in state.payments.values()), ZERO)
+    paid = sum((read(p.amount or "0") for p in state.payments.values()), ZERO)
     split = split_of(state.fields)
     checks = split_checks(
         state,
@@ -289,10 +286,7 @@ def shown_modifiers(rows: Any) -> list[dict[str, Any]]:
 
 
 def _money(value: Any) -> Decimal:
-    try:
-        return Decimal(str(value if value is not None else 0))
-    except ArithmeticError:
-        return ZERO
+    return read(value)
 
 
 def _discount_amount(discount: Discount, net: dict[str, Decimal], line_id: str | None) -> Decimal:
@@ -306,10 +300,7 @@ def _discount_amount(discount: Discount, net: dict[str, Decimal], line_id: str |
         return ZERO
     if discount.kind == "comp":
         return base
-    try:
-        value = Decimal(discount.value)
-    except ArithmeticError:
-        return ZERO
+    value = read(discount.value)  # a value nobody can read takes nothing off
     amount = cents(base * value / 100) if discount.kind == "percent" else cents(value)
     return min(max(amount, ZERO), base)
 
