@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 import numpy as np
 from PIL import Image, ImageOps
 
+from .. import db
 from ..keys import Vault, vault_from_env
 from .staff import SignIn, Staff
 
@@ -456,18 +457,15 @@ class PgFaceStore(FaceStore):
         dsn: str,
         *,
         vault: Vault | None = None,
-        pool_size: int = 2,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        from psycopg.rows import tuple_row
-        from psycopg_pool import ConnectionPool
 
         super().__init__()
         self._vault = vault
         self._seals = vault is not None and vault.kept
         self.unreadable = 0
         """How many templates in the database this hub cannot open (another hub's secret sealed them)."""
-        self._pool = ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True, kwargs={"row_factory": tuple_row})
+        self._pool = db.pool(dsn)
         self._clock = clock
         self._read_at: float | None = None
         with self._pool.connection() as conn:

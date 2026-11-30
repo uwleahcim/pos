@@ -28,17 +28,19 @@ from __future__ import annotations
 import logging
 import os
 import re
+import secrets
 import subprocess
 import tempfile
 import threading
 import time
 import traceback
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from .. import localtime
+from .. import db, localtime
 from ..sync.oplog import phone_digits
 
 log = logging.getLogger("pos.phones.recordings")
@@ -351,6 +353,15 @@ class RecordingStore:
         with self._lock:
             self._rows.pop(call_id, None)
 
+    def measure(self, call_id: str, seconds: int, measured: int) -> None:
+        """Writes down the length measured on a call's recording, and the size of the file it was measured
+        on, and nothing else of the call: what a look wrote down meanwhile stays. Nothing for a call that
+        is not known (any more)."""
+        with self._lock:
+            row = self._rows.get(call_id)
+            if row is not None:
+                self._rows[call_id] = replace(row, seconds=seconds, measured=measured)
+
     def count(self) -> int:
         with self._lock:
             return sum(1 for row in self._rows.values() if row.number)
@@ -411,12 +422,10 @@ def _row_of(row: Sequence[Any]) -> Recording:
 class PgRecordingStore(RecordingStore):
     """The same calls, in PostgreSQL, so they are there after a restart and on the hub that takes over."""
 
-    def __init__(self, dsn: str, *, pool_size: int = 2) -> None:
+    def __init__(self, dsn: str) -> None:
         super().__init__()
-        from psycopg.rows import tuple_row
-        from psycopg_pool import ConnectionPool
 
-        self._pool = ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True, kwargs={"row_factory": tuple_row})
+        self._pool = db.pool(dsn)
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
             if row is not None and not row[0]:
@@ -492,6 +501,11 @@ class PgRecordingStore(RecordingStore):
     def delete(self, call_id: str) -> None:
         self._write("DELETE FROM call_recording WHERE call_id = %s", (call_id,))
 
+    def measure(self, call_id: str, seconds: int, measured: int) -> None:
+        self._write(
+            "UPDATE call_recording SET seconds = %s, measured = %s WHERE call_id = %s", (seconds, measured, call_id)
+        )
+
     def count(self) -> int:
         rows = self._read("SELECT count(*) FROM call_recording WHERE number <> ''", ())
         return int(rows[0][0]) if rows else 0
@@ -512,6 +526,12 @@ def default_recording_store() -> RecordingStore:
     """PostgreSQL when DATABASE_URL is set (every hub and the cloud), memory otherwise (tests, a laptop)."""
     dsn = os.environ.get("DATABASE_URL")
     return PgRecordingStore(dsn) if dsn else RecordingStore()
+
+
+PART = ".part"
+"""How the name of a recording ends while it is being written onto the shelf."""
+PART_SECONDS = 3600.0
+"""One that old is nobody's any more: the hub that was writing it stopped in the middle."""
 
 
 def default_cache() -> Path:
@@ -541,10 +561,14 @@ class Recordings:
         self._cache = cache if cache is not None else default_cache()
         self._clock = clock
         self._looking = threading.Lock()  # one look at a time
-        self._fetching = threading.Lock()  # one recording at a time
+        # One fetch of a call's recording at a time, and each call by itself: a recording that is slow to
+        # come holds up nobody who listens to another. By call: the lock, and how many hold or wait for it.
+        self._fetching: dict[str, tuple[threading.Lock, list[int]]] = {}
+        self._minding = threading.Lock()  # held for a look at `_fetching` and the shelf's hour, never longer
         self._wake = threading.Condition()
         self._due: list[float] = []  # when to look, besides every ten minutes
         self._thread: threading.Thread | None = None
+        self._stopping = threading.Event()  # set to end the loop `start` began; each start has its own
         self._tried: float | None = None  # when the last look began
         self._looked: float | None = None  # when the last look that worked began
         self._problem: PbxError | None = None  # what the last look failed with
@@ -643,11 +667,14 @@ class Recordings:
         """A daemon that looks now, then every `interval` seconds and after each call. Nothing without a PBX."""
         if self._pbx is None or self._thread is not None:
             return
+        stopping = self._stopping = threading.Event()
 
         def loop() -> None:
             next_round = self._clock()
             while True:
                 with self._wake:
+                    if stopping.is_set():
+                        return
                     now = self._clock()
                     at = min([next_round, *self._due])
                     if at > now:
@@ -662,10 +689,23 @@ class Recordings:
                 except ReadOnlyError:
                     pass  # a standby: the hub that serves writes them down
                 except Exception:  # noqa: BLE001 - a look that goes wrong must never be the last one
+                    if stopping.is_set():
+                        return  # the hub is stopping: what the last look met on its way out is no news
                     log.error("call recordings: a look went wrong\n%s", traceback.format_exc(limit=3, chain=False))
 
         self._thread = threading.Thread(target=loop, name="call-recordings", daemon=True)
         self._thread.start()
+
+    def stop(self, timeout: float = 2.0) -> None:
+        """Ends the looking `start` began, in the middle of its wait, and waits `timeout` seconds at the
+        most for the look it is in. Nothing where none runs; `start` begins it again."""
+        with self._wake:
+            thread, self._thread = self._thread, None
+            self._stopping.set()
+            self._due = []
+            self._wake.notify_all()
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout)
 
     # --- an order's calls ------------------------------------------------------------------------
 
@@ -717,7 +757,7 @@ class Recordings:
             pass
         if self._pbx is None:
             raise PbxError("unreachable", "this hub is not linked to the PBX's recordings")
-        with self._fetching:
+        with self._fetch_of(call_id):
             try:
                 return kept.read_bytes()  # somebody else fetched it meanwhile
             except OSError:
@@ -734,10 +774,28 @@ class Recordings:
         told = mp3_info(data)
         if told is not None:
             try:
-                self._store.put([replace(row, seconds=round(told[0]), measured=size)])
+                # the length alone: the row as it read before the fetch may be an old one by now (a look
+                # found the stereo file meanwhile), and used to be written back whole
+                self._store.measure(call_id, round(told[0]), size)
             except ReadOnlyError:
                 pass
         return data
+
+    @contextmanager
+    def _fetch_of(self, call_id: str) -> Iterator[None]:
+        """Held while one call's recording is fetched and put on the shelf: the next who wants the same call
+        waits and finds it there, and whoever wants another call does not wait at all."""
+        with self._minding:
+            lock, held = self._fetching.setdefault(call_id, (threading.Lock(), [0]))
+            held[0] += 1
+        try:
+            with lock:
+                yield
+        finally:
+            with self._minding:
+                held[0] -= 1
+                if not held[0]:
+                    self._fetching.pop(call_id, None)
 
     def _forget(self, call_id: str) -> None:
         try:
@@ -747,23 +805,39 @@ class Recordings:
 
     def _keep(self, kept: Path, data: bytes) -> None:
         """Puts a fetched recording on the hub's shelf; a hub that cannot (no room, no folder) plays it all
-        the same."""
+        the same, and leaves no half of it there. It is written beside its place under a name of its own
+        and moved there whole."""
         try:
             self._cache.mkdir(parents=True, exist_ok=True)
-            part = kept.with_suffix(".part")
-            part.write_bytes(data)
-            part.replace(kept)
+            part = kept.with_name(f"{kept.name}.{secrets.token_hex(4)}{PART}")
+            try:
+                part.write_bytes(data)
+                part.replace(kept)
+            except OSError:
+                try:
+                    part.unlink(missing_ok=True)
+                except OSError:
+                    pass  # the next tidying of the shelf takes it (`_prune`)
+                raise
             self._prune()
         except OSError as err:
             log.warning("call recordings: could not keep a recording on the hub (%s)", type(err).__name__)
 
     def _prune(self) -> None:
         """Takes the recordings nobody listened to for a month off the shelf, and the oldest ones while the
-        shelf is over its size. At most once an hour."""
+        shelf is over its size; and the halves of recordings a hub that stopped in the middle left behind
+        (`PART`), once they are an hour old. At most once an hour."""
         now = self._clock()
-        if self._pruned is not None and 0 <= now - self._pruned < 3600:
-            return
-        self._pruned = now
+        with self._minding:
+            if self._pruned is not None and 0 <= now - self._pruned < 3600:
+                return
+            self._pruned = now
+        for half in self._cache.glob(f"*{PART}"):
+            try:
+                if now - half.stat().st_mtime > PART_SECONDS:
+                    half.unlink()
+            except OSError:
+                pass
         files = []
         for file in self._cache.glob("*.mp3"):
             try:

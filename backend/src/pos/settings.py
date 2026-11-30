@@ -132,15 +132,16 @@ import copy
 import itertools
 import os
 import re
-from collections.abc import Mapping
+import threading
+import time
+from collections.abc import Callable, Mapping
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from psycopg import errors
-from psycopg.rows import tuple_row
 from psycopg.types.json import Jsonb
-from psycopg_pool import ConnectionPool
 
+from . import db
 from .floor.plan import STAGES
 from .identity.powers import STANDARD as STANDARD_POWERS
 from .orders import delivery_fee as fees
@@ -1307,10 +1308,31 @@ CREATE TABLE IF NOT EXISTS setting (
 """
 
 
+FRESH_SECONDS = 2.0
+"""How long a setting read from the database is taken as read. The screens ask for the same few settings
+many times a second (the floor map alone asked for `ticket_skips` once for every dish the kitchen had marked),
+and each asking was a call to the database. What a manager saves on this hub is in force here at once; what
+was saved through the location's other hub, or with `hubctl`, is in force here within this long."""
+
+
 class PgSettingStore(SettingStore):
-    def __init__(self, dsn: str, *, pool_size: int = 2) -> None:
+    """In PostgreSQL, one row for each setting. What was read is remembered for `FRESH_SECONDS`, each setting
+    by itself; a save here is remembered as it is written. Whoever asks is handed their own copy, to change
+    as they like."""
+
+    def __init__(
+        self, dsn: str, *, clock: Callable[[], float] = time.monotonic, fresh_for: float = FRESH_SECONDS
+    ) -> None:
         super().__init__()
-        self._pool = ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True, kwargs={"row_factory": tuple_row})
+        self._pool = db.pool(dsn)
+        self._clock = clock
+        self._fresh_for = fresh_for
+        self._lock = threading.Lock()
+        self._read: dict[str, tuple[float, Any]] = {}  # setting -> when it was read, and the row (None: no row)
+        # setting -> how many times it was saved here: a read that set out before a save and comes back
+        # after it brings the old row, which is not to be remembered over the new one
+        self._saves: dict[str, int] = {}
+        self._saving = threading.Lock()  # one save at a time, so the last one written is the one remembered
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
             if row is not None and not row[0]:
@@ -1319,25 +1341,45 @@ class PgSettingStore(SettingStore):
     def close(self) -> None:
         self._pool.close()
 
+    def forget(self) -> None:
+        """Whoever asks next reads the database, whatever was read a moment ago."""
+        with self._lock:
+            self._read.clear()
+
     def get(self, key: str) -> dict[str, Any]:
+        now = self._clock()
+        with self._lock:
+            kept = self._read.get(key)
+            saves = self._saves.get(key, 0)
+        if kept is not None and 0 <= now - kept[0] < self._fresh_for:
+            return _merged(key, copy.deepcopy(kept[1]))
         with self._pool.connection() as conn:
             row = conn.execute("SELECT data FROM setting WHERE key = %s", (key,)).fetchone()
-        return _merged(key, row[0] if row else None)
+        stored = row[0] if row else None
+        with self._lock:
+            if self._saves.get(key, 0) == saves:
+                self._read[key] = (now, copy.deepcopy(stored))
+        return _merged(key, stored)
 
     def put(self, key: str, data: Mapping[str, Any]) -> dict[str, Any]:
-        try:
-            with self._pool.connection() as conn:
-                row = conn.execute(
-                    """
-                    INSERT INTO setting (key, data) VALUES (%s, %s)
-                    ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = now()
-                    RETURNING data
-                    """,
-                    (key, Jsonb(dict(data))),
-                ).fetchone()
-        except errors.ReadOnlySqlTransaction as err:
-            raise ReadOnlyError("this database is a standby") from err
-        return _merged(key, row[0] if row else None)
+        with self._saving:
+            try:
+                with self._pool.connection() as conn:
+                    row = conn.execute(
+                        """
+                        INSERT INTO setting (key, data) VALUES (%s, %s)
+                        ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = now()
+                        RETURNING data
+                        """,
+                        (key, Jsonb(dict(data))),
+                    ).fetchone()
+            except errors.ReadOnlySqlTransaction as err:
+                raise ReadOnlyError("this database is a standby") from err
+            stored = row[0] if row else None
+            with self._lock:  # written and committed: in force on this hub from here on
+                self._saves[key] = self._saves.get(key, 0) + 1
+                self._read[key] = (self._clock(), copy.deepcopy(stored))
+        return _merged(key, stored)
 
 
 def default_settings() -> SettingStore:

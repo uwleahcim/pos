@@ -200,11 +200,12 @@ class Bench:
             TwilioConfig(ACCOUNT, TOKEN, sender),
             transport=self.twilio.transport,
             now=lambda: self.now,
+            ticks=lambda: self.now,
             background=False,
             sleep=self.wait,
             keeper=self.texts,
         )
-        self.listener = Listener(self.texts, lambda: self.messenger, now=lambda: self.now)
+        self.listener = Listener(self.texts, lambda: self.messenger, now=lambda: self.now, ticks=lambda: self.now)
 
     def _tell(self) -> None:
         self.told += 1
@@ -639,7 +640,13 @@ def test_a_hub_without_twilio_asks_nobody():
 def test_asking_is_quick_with_a_screen_on_and_slow_with_none():
     bench = Bench()
     screens = 1
-    listener = Listener(bench.texts, lambda: bench.messenger, now=lambda: bench.now, screens=lambda: screens)
+    listener = Listener(
+        bench.texts,
+        lambda: bench.messenger,
+        now=lambda: bench.now,
+        ticks=lambda: bench.now,
+        screens=lambda: screens,
+    )
     listener._last_round = bench.now  # noqa: SLF001 - it has just asked
     bench.now += 4
     assert not listener.due()
@@ -705,7 +712,11 @@ def wired(twilio: FakeTwilio | None = None) -> tuple[TestClient, FakeTwilio, Lis
     twilio = twilio if twilio is not None else FakeTwilio()
     store = OpStore(physical=lambda: NOW_MS)
     messenger = TwilioMessenger(
-        TwilioConfig(ACCOUNT, TOKEN, FROM), transport=twilio.transport, now=lambda: float(T0), background=False
+        TwilioConfig(ACCOUNT, TOKEN, FROM),
+        transport=twilio.transport,
+        now=lambda: float(T0),
+        ticks=lambda: 0.0,
+        background=False,
     )
     app = create_app(
         store,

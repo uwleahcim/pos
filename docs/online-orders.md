@@ -260,7 +260,8 @@ order while the asking is on.
 
 A restaurant can have more than one account with GloriaFood: a second website (the sushi bar's own, say),
 and an account it only tests with. The hub asks **every** account, each with its own key, and every order
-goes on the same POS.
+goes on the same POS. GloriaFood hands an order over once, so what one account gave is written down
+before the next account is asked: a hub that stops in the middle of a round has lost none.
 
 **Adding one.** In the app: Location › **Keys and connections**. Under the GloriaFood card is **Add another
 GloriaFood account**. It asks for:

@@ -16,7 +16,9 @@ the power.
 - `GET /texts/unread?staff_id=`: `on` and `unread` alone, for a button's badge.
 - `GET /texts/with/{number}?staff_id=&before_ms=&limit=`: one conversation: `thread`, its `texts` the oldest
   first (the newest hundred, or those before `before_ms`), `more`, and `wrap` (`before`, `after`): what the
-  first text to a number that has no conversation yet is sent with around it. Each text: `id`, `inbound`,
+  first text to a number that has no conversation yet is sent with around it. A page never ends in the
+  middle of the texts of one moment (it is then longer than `limit`), so the page before it, asked for
+  by the moment of its oldest text, leaves none out. Each text: `id`, `inbound`,
   `body`, `at_ms`, `state` (`received`, `waiting`, `sent`, `delivered`, `read`, `failed`), `channel` (`sms`,
   `mms`, `rcs`), `pictures` (`n`, `type`, `image`), `code` and `said` for one that failed, `kind` (empty: a
   person typed it; `ready`, `out`, `delayed`: the POS's own text to an order; `elsewhere`: sent from the
@@ -58,6 +60,7 @@ from typing import Annotated, Any
 from urllib.parse import parse_qsl
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -318,7 +321,8 @@ def add_texts(app: FastAPI) -> None:
         if knock and knocks.came(knock):
             # the hub's own try of the way in, at its door: nothing is asked of Twilio for it
             return Response(TWIML, media_type="text/xml")
-        if not from_twilio(what, fields, request.headers.get("x-twilio-signature")):
+        # the hub's own address is a setting, read from the database: on a thread, never on the server's loop
+        if not await run_in_threadpool(from_twilio, what, fields, request.headers.get("x-twilio-signature")):
             return Response(status_code=403)
         sid = form.get("MessageSid") or form.get("SmsSid") or ""
         if TEXT_SID.fullmatch(sid):

@@ -107,7 +107,7 @@ class Hub:
                 taxes=massachusetts(),
                 pricing=rules,
                 printing=self.printing,
-                numbers=OrderNumbers(self.store, today=lambda: localtime.day_of(self.clock)),
+                numbers=OrderNumbers(self.store, now_ms=lambda: self.clock),
                 today=lambda: localtime.day_of(self.clock),
                 settings=SettingStore(),
                 online=self.online,

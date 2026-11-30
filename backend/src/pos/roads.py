@@ -84,8 +84,15 @@ class MapboxRoads:
     def __init__(self, token: str, *, base: str = MAPBOX, client: httpx.Client | None = None) -> None:
         self._token = token
         self._base = base.rstrip("/")
+        self._own = client is None
         self._client = client if client is not None else httpx.Client(timeout=STEP_SECONDS)
         _quiet(self._base)
+
+    def close(self) -> None:
+        """Gives back the connection this one opened for itself, as the hub stops or its key is replaced.
+        One that was handed in is whoever handed it in's to close. Closing twice is closing once."""
+        if self._own:
+            self._client.close()
 
     @staticmethod
     def searches(told: bool) -> int:
@@ -167,8 +174,15 @@ class AzureRoads:
     def __init__(self, key: str, *, base: str = AZURE, client: httpx.Client | None = None) -> None:
         self._key = key
         self._base = base.rstrip("/")
+        self._own = client is None
         self._client = client if client is not None else httpx.Client(timeout=STEP_SECONDS)
         _quiet(self._base)
+
+    def close(self) -> None:
+        """Gives back the connection this one opened for itself, as the hub stops or its key is replaced.
+        One that was handed in is whoever handed it in's to close. Closing twice is closing once."""
+        if self._own:
+            self._client.close()
 
     @staticmethod
     def searches(told: bool) -> int:

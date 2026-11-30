@@ -25,6 +25,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from .. import db
 from .script import Script, clean
 
 KEEP_DAYS = 14
@@ -416,12 +417,10 @@ class PgPrintLog(PrintLog):
     """The same calls, in PostgreSQL, so the log is there after a restart. A standby has the log its primary
     writes and writes nothing itself."""
 
-    def __init__(self, dsn: str, *, pool_size: int = 2) -> None:
+    def __init__(self, dsn: str) -> None:
         super().__init__()
-        from psycopg.rows import tuple_row
-        from psycopg_pool import ConnectionPool
 
-        self._pool = ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True, kwargs={"row_factory": tuple_row})
+        self._pool = db.pool(dsn)
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
             if row is not None and not row[0]:

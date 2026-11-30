@@ -123,7 +123,9 @@ answers from whichever hub it talks to, and the same call is one call on both.
   it), reads the caller off the trunk's `Newchannel` (before FreePBX's caller-name rewrite) and counts a
   `DialEnd` with `DialStatus: ANSWER` whose dialed channel is an extension's (`PJSIP/200-...`, not a
   trunk's). It reconnects with a growing pause (1 to 10 seconds) after a drop, and runs for as long as the
-  API does. Code: `backend/src/pos/phones/deskphones.py`; the app side: `apps/pos_app/lib/desk_phone.dart`,
+  API does. A PBX that says nothing for 30 seconds is asked whether it is still there (the manager
+  interface's `Ping`); one that does not answer within 5 is taken for gone and connected to again, so a
+  router that dropped the connection without a word does not leave the hub listening to nothing. Code: `backend/src/pos/phones/deskphones.py`; the app side: `apps/pos_app/lib/desk_phone.dart`,
   `desk_phone_watcher.dart`.
 
 ## Limiting the hub's key

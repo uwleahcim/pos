@@ -56,7 +56,8 @@ caller ──▶ PBX (FreePBX) records the call ──▶ /var/spool/asterisk/mo
   `.WAV`, which phones and tablets do not play, so the PBX program turns the one asked for into an MP3 on
   the way (about a quarter of a second). The hub keeps what was played for 30 days, up to 1 GB, so a
   second listen does not go back to the PBX. Nothing of it stays on the phone or tablet after the sheet
-  closes.
+  closes. Two people who play the same call fetch it once; a recording that is slow to come holds up
+  nobody who listens to another. A recording goes onto the hub's shelf whole or not at all.
 - **The PBX stays the place the recordings live.** The hub deletes nothing there. A recording removed on
   the PBX drops off its order the next time someone tries to play it.
 

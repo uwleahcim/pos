@@ -569,6 +569,15 @@ the hub stops trying for an hour, the card under Keys and connections says the p
 screen shows whatever arrival time Shipday put on the order itself, which may be none.
 
 Shipday is never hurried: told that it is asked too often, the hub waits a minute, then two, up to ten.
+Told so about one order that left its list, the hub goes on reading the list, rests only that question
+for a minute and does not ask "when it is there" in that round; such an answer is not counted as a try,
+so an order is not taken for gone because Shipday was busy.
+
+A round a person asked for (the circle arrow, a tap that changes a delivery, trying the key) reads the
+list and the drivers, and what became of the one delivery the tap is about. What became of the other
+orders that left and how far away each driver is are asked by the hub's own round, which comes at once
+where an order left. When Shipday gives the list and then no answer for the drivers, the list is shown
+as it gave it and the trouble is said.
 
 A screen that marks a delivery's check Ready also has Shipday asked at once, while the hub tells Shipday of
 such checks by itself ("Saying it is ready for pickup").

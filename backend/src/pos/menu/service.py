@@ -7,9 +7,12 @@ kitchen text it was sold at, whatever the menu says later.
 
 from __future__ import annotations
 
+import copy
+import functools
 import os
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, replace
@@ -116,6 +119,23 @@ def local_now() -> datetime:
     return localtime.now()
 
 
+KEPT_MOST = 8
+"""How many answers to "the menus open now" are kept, one for each channel and language asked for: the
+screens ask for two or three between them, and a caller that makes up more gets no memory for it."""
+
+
+def _of_one_menu(view: Callable[..., Any]) -> Callable[..., Any]:
+    """An answer is worked out from one menu. The service is read as it stands when the answer is asked for
+    (a copy that holds on to that menu), so a save that lands while the answer is half made, and exchanges
+    the menu, does not have a dish of the old one looked up in the new one."""
+
+    @functools.wraps(view)
+    def answered(self: MenuService, *args: Any, **kwargs: Any) -> Any:
+        return view(self._picture(), *args, **kwargs)
+
+    return answered
+
+
 class MenuService:
     """The menu the hub sells from. With a `store` (every hub and the cloud) the menu lives in PostgreSQL:
     an empty database is seeded once from `POS_MENU` (the GloriaFood export by default), and from then on
@@ -132,32 +152,66 @@ class MenuService:
         # board. The API tells the screens through it (`pos.api.feed`).
         self.on_change: Callable[[], object] | None = None
         self._changes = 0  # counts them: an answer kept from before a change is not given again
-        self._kept: dict[tuple[str, str], tuple[MenuEngine, int, datetime, list[dict[str, Any]]]] = {}
+        self._kept: OrderedDict[tuple[str, str], tuple[MenuEngine, int, datetime, list[dict[str, Any]]]]
+        self._kept = OrderedDict()  # the last asked for last; no more than KEPT_MOST
         self._keeping = threading.Lock()
-        self._counting = threading.RLock()  # the numbers left: read, checked and taken down by one at a time
+        # The numbers left: read, checked and taken down by one at a time. Held too while the board is read
+        # from the database and put in force, so no dish is rung in between and counted on a board that is
+        # about to be thrown away.
+        self._counting = threading.RLock()
+        self._refreshing = threading.Lock()  # one look at the database for news at a time
+        self._still = False  # True on the copy an answer is worked out from (`_of_one_menu`)
+        self._board = ""  # the 86 board's mark as this hub last read it (`MenuStore.marks`)
         if store is not None:
             if store.role == "primary" and store.is_empty():
                 store.save(defs if defs is not None else load_definitions(), actor="import")
+            # the marks before what they mark: a save that lands in between is read again at the next look
+            self.revision, self._board = store.marks()
             defs = store.load()
-            self.revision = store.revision()
         self.engine = MenuEngine(defs if defs is not None else load_definitions(), now=self._now)
         if store is not None:
             self.engine.availability = store.availability()
 
+    def _picture(self) -> MenuService:
+        """This service holding on to the menu as it stands now: a copy, which `refresh` and `save` do not
+        reach when they exchange the menu. What one answer is worked out from (`_of_one_menu`)."""
+        if self._still:
+            return self
+        still = copy.copy(self)
+        still._still = True
+        return still
+
     def refresh(self, *, force: bool = False) -> bool:
-        """Reload from the store when its revision moved; checked at most every REFRESH_SECONDS."""
+        """Reads the menu again when its revision moved, and the 86 board when anything on it did: an 86 or
+        a number left set through the location's other hub, which this one would otherwise sell from until
+        it is restarted. Looked for at most every REFRESH_SECONDS, by one caller at a time. True when
+        either was news to this hub."""
         if self.store is None:
             return False
         now = time.monotonic()
         if not force and now - self._checked < self.REFRESH_SECONDS:
             return False
-        self._checked = now
-        revision = self.store.revision()
-        if revision == self.revision:
-            return False
-        engine = MenuEngine(self.store.load(self.defs.localizer), now=self._now)
-        engine.availability = self.store.availability()
-        self.engine, self.revision = engine, revision
+        if not self._refreshing.acquire(blocking=force):
+            return False  # somebody is looking already; a forced look (after a save) waits its turn
+        try:
+            self._checked = now
+            revision, board = self.store.marks()
+            if revision != self.revision:
+                engine = MenuEngine(self.store.load(self.defs.localizer), now=self._now)
+                with self._counting:
+                    engine.availability = self.store.availability()
+                    self.engine, self.revision, self._board = engine, revision, board
+            elif board != self._board:
+                with self._counting:
+                    fresh = self.store.availability()
+                    self._board = board
+                    if fresh == self.engine.availability:
+                        return False  # this hub's own doing: no news, and no screen reads the menu again
+                    self.engine.availability = fresh
+            else:
+                return False
+        finally:
+            self._refreshing.release()
         self._changed()
         return True
 
@@ -182,9 +236,13 @@ class MenuService:
         counted = status == "available" and remaining is not None
         until = localtime.night_end(self._now()) if counted else None
         with self._counting:
-            self.engine.set_availability(target_id, status, until=until, reason=reason, by=by, remaining=remaining)
+            engine = self.engine
+            state = engine.availability_for(target_id, status, until, reason, by, remaining)
             if self.store is not None:
-                self.store.set_availability(self.engine.availability.get(target_id), target_id)
+                # Written down first. An 86 the database would not take (a standby, a database that went
+                # away) is told to the screen as failed, and must not be on this hub's board either.
+                self.store.set_availability(state, target_id)
+            engine.put_availability(target_id, state)
         self._changed()
 
     # --- the numbers left ----------------------------------------------------------------------
@@ -204,23 +262,29 @@ class MenuService:
         """Take what a stored batch took of each counted dish off its number left. A negative number gives
         back (a dish removed or voided), never above the number that was typed. Screens are told once."""
         moved = False
-        with self._counting:
-            for target, n in taken.items():
-                state = self.engine.count_of(target)
-                if state is None or not n:
-                    continue
-                most = state.total if state.total is not None else state.remaining
-                left = min(most, max(0, state.remaining - n))
-                if left == state.remaining:
-                    continue
-                state = replace(state, remaining=left)
-                self.engine.availability[target] = state
-                if self.store is not None:
-                    self.store.set_availability(state, target)
-                moved = True
-        if moved:
-            self._changed()
+        try:
+            with self._counting:
+                engine = self.engine
+                for target, n in taken.items():
+                    state = engine.count_of(target)
+                    if state is None or not n:
+                        continue
+                    most = state.total if state.total is not None else state.remaining
+                    left = min(most, max(0, state.remaining - n))
+                    if left == state.remaining:
+                        continue
+                    state = replace(state, remaining=left)
+                    if self.store is not None:
+                        # Written down first, like an 86 (`set_availability`): a number the database would
+                        # not take down stays as it is on this hub's board too, so the two say the same.
+                        self.store.set_availability(state, target)
+                    engine.put_availability(target, state)
+                    moved = True
+        finally:
+            if moved:
+                self._changed()  # also when a later dish of the batch failed: the ones before it did move
 
+    @_of_one_menu
     def target_name(self, target: str) -> str:
         """What an 86'd size or option is called on a screen: the dish, with its size where it has several."""
         loc = self.defs.localizer
@@ -240,10 +304,11 @@ class MenuService:
             if expect is not None and expect != self.revision:
                 raise StaleMenu(expect, self.revision)
             engine = MenuEngine(defs, now=self._now)
-            engine.availability = {
-                k: v for k, v in self.engine.availability.items() if k in defs.variants or k in defs.options
-            }
-            self.engine, self.revision = engine, self.revision + 1
+            with self._counting:
+                engine.availability = {
+                    k: v for k, v in self.engine.availability.items() if k in defs.variants or k in defs.options
+                }
+                self.engine, self.revision = engine, self.revision + 1
             self._changed()
             return {"revision": self.revision}
         result = self.store.save(defs, actor=actor, expect=expect)
@@ -270,15 +335,21 @@ class MenuService:
         if at is not None:
             return self._menus(channel, locale, at)
         with self._keeping:
+            still = self._picture()  # the menu as it stands now: the answer is of this one, and kept as its
             now = self._now().replace(microsecond=0)
+            engine, changes = still.engine, still._changes
             kept = self._kept.get((channel, locale))
-            if kept is not None and kept[0] is self.engine and kept[1] == self._changes and kept[2] == now:
+            if kept is not None and kept[0] is engine and kept[1] == changes and kept[2] == now:
+                self._kept.move_to_end((channel, locale))
                 return kept[3]
-            engine, changes = self.engine, self._changes
-            answer = self._menus(channel, locale, None)
+            answer = still._menus(channel, locale, None)
             self._kept[(channel, locale)] = (engine, changes, now, answer)
+            self._kept.move_to_end((channel, locale))
+            while len(self._kept) > KEPT_MOST:
+                self._kept.popitem(last=False)  # the one nobody asked for the longest
             return answer
 
+    @_of_one_menu
     def _menus(self, channel: str, locale: str, at: datetime | None) -> list[dict[str, Any]]:
         return [
             {
@@ -383,6 +454,7 @@ class MenuService:
         search finds a dish by it too."""
         return self.defs.items[item_code].names.get("kitchen") or None
 
+    @_of_one_menu
     def item(self, item_id: str, entry_id: str | None = None, locale: str = "en") -> dict[str, Any]:
         detail = self.engine.item_detail(item_id, entry_id, locale=locale)
         out = _plain(asdict(detail))
@@ -390,6 +462,7 @@ class MenuService:
         out.update(self._asks(item_id))
         return out
 
+    @_of_one_menu
     def details(self, channel: str = "pos", locale: str = "en", at: datetime | None = None) -> list[dict[str, Any]]:
         """`item` for every entry on the menus open now, each with its `entry_id`: what a terminal keeps on
         disk so a dish with choices can still be configured when no backend answers (ADR 6)."""
@@ -410,9 +483,11 @@ class MenuService:
             walk(menu["sections"])
         return out
 
+    @_of_one_menu
     def search(self, query: str, channel: str = "pos", locale: str = "en") -> list[dict[str, Any]]:
         return [asdict(h) for h in self.engine.search(query, channel, locale=locale)]
 
+    @_of_one_menu
     def eighty_sixed(self) -> list[dict[str, Any]]:
         """The 86 board: what cannot be sold now, and every dish with a number left (`left` of the `total`
         typed, and when the count clears), still `available` while any is left. What is out comes first,
@@ -433,6 +508,7 @@ class MenuService:
 
     # --- pricing -------------------------------------------------------------------------------
 
+    @_of_one_menu
     def resolve(self, request: Mapping[str, Any], at: datetime | None = None) -> ResolvedLine:
         return self.engine.resolve(request_from(request), at)
 
@@ -505,6 +581,7 @@ class MenuService:
             out["name"] = line.names.get("en", "")
         return out
 
+    @_of_one_menu
     def priced(self, request: Mapping[str, Any], at: datetime | None = None) -> dict[str, Any]:
         """The snapshot an order line keeps: names, the price of one, tax class, kitchen lines, problems."""
         line = self.resolve(request, at)

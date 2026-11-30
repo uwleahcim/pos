@@ -62,6 +62,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 from .. import localtime
+from ..maps import let_go
 from .accounts import MAIN, Account
 from .after import After
 from .book import RESERVATION_TYPES, Booked
@@ -207,14 +208,17 @@ class OnlineOrders:
         self._born_ms = now()
         self._knocks: dict[str, list[int | bool]] = {}  # the hub's own tries: until when, and whether it came
         self._thread: threading.Thread | None = None
+        self._stopping = threading.Event()  # set to end the loop `start` began; each start has its own
 
     def use(self, source: Source | Sequence[Source] | None, accounts: Sequence[Account] | None = None) -> None:
         """These keys for asking from now on, one for each account, or none: a key was typed, replaced or
         removed while the hub runs (`pos.keys`), or an account was added, named or taken away (`accounts`,
         when they are given). Never in the middle of a round. What the last key of an account was answered
         says nothing about its new one, so that account's status starts over, and whoever asks now is served
-        at once. An account whose key is the one it had keeps what is known of it."""
+        at once. An account whose key is the one it had keeps what is known of it. A source that is asked
+        no longer gives its connection back (`close`): no round is asking with it, and nothing else does."""
         with self._asking:
+            had = list(self.sources)
             before = {_account(old): old for old in self.sources}
             self.sources = _listed(source)
             kept: dict[str, _Asked] = {}
@@ -230,6 +234,9 @@ class OnlineOrders:
                 self.accounts = {account.id: account for account in accounts}
                 with self._minding:
                     self._restaurants = {}
+            for old in had:
+                if not any(old is new for new in self.sources):
+                    let_go(old)
 
     def use_push_key(self, key: str | None) -> None:
         """This key for pushes from now on, or none: one was typed, replaced or removed while the hub runs
@@ -361,7 +368,7 @@ class OnlineOrders:
             about: dict[str, Any] = {"answered": False, "reason": None, "soon": False}
             if not self.inbox.writable():
                 return done, about
-            answers: list[tuple[str, list[dict[str, Any]] | FetchFailed]] = []
+            said: list[dict[str, Any]] = []
             now = self._now()
             if self.sources:
                 if gap_ms and self._asked_ms is not None and 0 <= now - self._asked_ms < gap_ms:
@@ -369,27 +376,23 @@ class OnlineOrders:
                 done["asked"] = True
                 self._asked_ms = now
                 for source in self.sources:
-                    self._asked.setdefault(_account(source), _Asked()).asked_ms = now
+                    account = _account(source)
+                    self._asked.setdefault(account, _Asked()).asked_ms = now
+                    answer: list[dict[str, Any]] | FetchFailed
                     try:
                         # outside `_lock`: a push is not kept waiting for GloriaFood
-                        answers.append((_account(source), source.pop()))
+                        answer = source.pop()
                     except FetchFailed as err:
-                        answers.append((_account(source), err))
-            said: list[dict[str, Any]] = []
+                        answer = err
+                    # GloriaFood hands an order over once: what this account gave is written down before the
+                    # next account is asked, so that a hub that stops in between has lost none of it
+                    with self._lock:
+                        said.append(self._answered(account, answer, now, done))
             with self._lock:
-                for account, answer in answers:
-                    asked = self._asked.setdefault(account, _Asked())
-                    told: dict[str, Any] = {"id": account, "name": self.store_of(account), "answered": False}
-                    if isinstance(answer, FetchFailed):
-                        self._failed(now, answer, account)
-                        told["reason"] = answer.reason
-                    else:
-                        asked.answered_ms, asked.failure, asked.failing_ms = now, None, None
-                        told["answered"], told["reason"], told["came"] = True, None, len(answer)
-                        done["came"] += len(answer)
-                        done["known"] += self._take([(account, order) for order in answer], now, POLL)[0]
-                    said.append(told)
-                if not answers:
+                # what an earlier round could not write down is tried again by every round, once: an account
+                # that answered has tried it already (`_take`), and a round in which none did (or that has
+                # no account to ask) tries it here
+                if self._unwritten and not any(told["answered"] for told in said):
                     self._write_down()
                 self._settle(done)
                 self._forget()
@@ -405,6 +408,23 @@ class OnlineOrders:
             if len(said) > 1:
                 about["accounts"] = said
             return done, about
+
+    def _answered(
+        self, account: str, answer: list[dict[str, Any]] | FetchFailed, now: int, done: dict[str, Any]
+    ) -> dict[str, Any]:
+        """What one account answered is written down, and counted into `done`. Gives what `ask_now` says
+        of that account."""
+        asked = self._asked.setdefault(account, _Asked())
+        told: dict[str, Any] = {"id": account, "name": self.store_of(account), "answered": False}
+        if isinstance(answer, FetchFailed):
+            self._failed(now, answer, account)
+            told["reason"] = answer.reason
+        else:
+            asked.answered_ms, asked.failure, asked.failing_ms = now, None, None
+            told["answered"], told["reason"], told["came"] = True, None, len(answer)
+            done["came"] += len(answer)
+            done["known"] += self._take([(account, order) for order in answer], now, POLL)[0]
+        return told
 
     def admit(self, authorization: str | None) -> None:
         """Whether a push is let in, by the `Authorization` header it came with, before anything of it is
@@ -907,17 +927,36 @@ class OnlineOrders:
         would not go on, and drops the old ones."""
         if not (self.configured or self.pushable) or self._thread is not None:
             return
+        stopping = self._stopping = threading.Event()
 
         def loop() -> None:
-            while True:
+            while not stopping.is_set():
                 try:
                     self.round()
                 except Exception:  # noqa: BLE001 - a round that goes wrong must never be the last one
+                    if stopping.is_set():
+                        return  # the hub is stopping: what the last round met on its way out is no news
                     log.error("online orders: a round went wrong\n%s", traceback.format_exc(limit=3, chain=False))
-                time.sleep(interval)
+                stopping.wait(interval)
 
         self._thread = threading.Thread(target=loop, name="online-orders", daemon=True)
         self._thread.start()
+
+    def stop(self, timeout: float = 2.0) -> None:
+        """Ends the rounds `start` began, in the middle of the minute, and waits `timeout` seconds at the
+        most for the round it is in: an order GloriaFood handed over in that round is put on the POS before
+        the hub lets go of its database. Nothing where none runs; `start` begins them again."""
+        thread, self._thread = self._thread, None
+        self._stopping.set()
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout)
+
+    def close(self) -> None:
+        """The hub is stopping: the rounds end, and the connections GloriaFood was asked through are
+        closed (the ones the sources opened for themselves)."""
+        self.stop()
+        for source in list(self.sources):
+            let_go(source)
 
 
 def _kind(order: Mapping[str, Any]) -> str:

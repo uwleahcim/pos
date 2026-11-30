@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
+from .. import localtime
 from ..orders.bags import bag_title, by_bag
 from .escpos import Builder
 from .script import ScriptBuilder
@@ -79,7 +80,7 @@ class Ticket:
     order_type: str = "dine in"  # dine in | takeout | delivery | phone | catering
     guests: int | None = None
     course: str | None = None
-    at: datetime = field(default_factory=datetime.now)
+    at: datetime = field(default_factory=localtime.now)
     reprinted_from: str | None = None  # "Wok 1" on the copy a fallback printer gets when Wok 1's is down
     late: datetime | None = None  # when the operator took it, if it reached the backend late (ADR 6)
     order_no: int | None = None  # counter mode: the number called at the shelf

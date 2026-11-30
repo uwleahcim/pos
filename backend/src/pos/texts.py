@@ -45,6 +45,7 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any, Protocol
 
+from . import db
 from .sync.oplog import phone_digits
 
 log = logging.getLogger(__name__)
@@ -373,11 +374,21 @@ class TextStore:
             if old is not None and old.sid and self._by_sid.get(old.sid) == text_id:
                 del self._by_sid[old.sid]
 
-    def texts(self, phone: str, *, before_ms: int | None = None, limit: int = PAGE) -> list[Text]:
+    def texts(
+        self, phone: str, *, before_ms: int | None = None, before_seq: int | None = None, limit: int = PAGE
+    ) -> list[Text]:
         """A conversation's texts, the oldest first: the newest `limit` of them, or of those before
-        `before_ms`."""
+        `before_ms`. With `before_seq` beside it, those before the text of that moment written down as
+        that one: the texts of one moment have an order too (the one they were written down in), and a
+        reader that goes back by the moment alone passes over the rest of a moment it stopped inside."""
+
+        def before(text: Text) -> bool:
+            if before_ms is None or text.at_ms < before_ms:
+                return True
+            return before_seq is not None and text.at_ms == before_ms and text.seq < before_seq
+
         with self._lock:
-            found = [t for t in self._texts.values() if t.phone == phone and (before_ms is None or t.at_ms < before_ms)]
+            found = [t for t in self._texts.values() if t.phone == phone and before(t)]
         found.sort(key=lambda t: (t.at_ms, t.seq))
         return found[-limit:]
 
@@ -535,28 +546,32 @@ class PgTextStore(TextStore):
     """The same calls, in PostgreSQL, so the conversations are there after a restart and on the hub that
     takes over."""
 
-    def __init__(self, dsn: str, *, pool_size: int = 2) -> None:
+    def __init__(self, dsn: str) -> None:
         super().__init__()
-        from psycopg.rows import tuple_row
-        from psycopg_pool import ConnectionPool
 
-        self._pool = ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True, kwargs={"row_factory": tuple_row})
+        self._pool = db.pool(dsn)
+        self._prepared = False  # the tables are there: made once, not every time Twilio is asked or calls
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
             if row is not None and not row[0]:
                 conn.execute(SCHEMA)
+                self._prepared = True
 
     def close(self) -> None:
         self._pool.close()
 
     def writable(self) -> bool:
+        """Asked before every look at Twilio, every few seconds, and at each of its calls: one question of the
+        database, and the tables made only where they have not been (a standby promoted since this hub started)."""
         try:
             with self._pool.connection() as conn:
                 row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
                 if row is None or row[0]:
                     return False  # a standby: the hub that has the database asks Twilio
-                conn.execute(SCHEMA)  # a standby that was promoted since this one started
-                return True
+                if not self._prepared:
+                    conn.execute(SCHEMA)
+            self._prepared = True  # only once it is committed: tables that could not be made are tried again
+            return True
         except Exception:  # noqa: BLE001 - whatever is wrong with the database, nothing can be written
             return False
 
@@ -662,11 +677,14 @@ class PgTextStore(TextStore):
     def drop(self, text_id: str) -> None:
         self._write("DELETE FROM text_message WHERE text_id = %s", (text_id,))
 
-    def texts(self, phone: str, *, before_ms: int | None = None, limit: int = PAGE) -> list[Text]:
+    def texts(
+        self, phone: str, *, before_ms: int | None = None, before_seq: int | None = None, limit: int = PAGE
+    ) -> list[Text]:
         rows = self._read(
-            f"SELECT {_TEXT} FROM text_message WHERE phone = %s AND (%s::bigint IS NULL OR at_ms < %s) "
+            f"SELECT {_TEXT} FROM text_message WHERE phone = %s AND (%s::bigint IS NULL OR at_ms < %s::bigint "
+            "OR (%s::bigint IS NOT NULL AND at_ms = %s::bigint AND seq < %s::bigint)) "
             "ORDER BY at_ms DESC, seq DESC LIMIT %s",
-            (phone, before_ms, before_ms, limit),
+            (phone, before_ms, before_ms, before_seq, before_ms, before_seq, limit),
         )
         return [_text_of(row) for row in reversed(rows)]
 
@@ -1105,15 +1123,27 @@ class Texts:
 
     def thread(self, phone: str, *, before_ms: int | None = None, limit: int = PAGE) -> dict[str, Any]:
         """One conversation: its texts, the oldest first (the newest `limit`, or those before `before_ms`),
-        whether there are older ones (`more`), and what the first text to this number would be wrapped in."""
+        whether there are older ones (`more`), and what the first text to this number would be wrapped in.
+
+        A screen asks for the page before this one by the moment of its oldest text, and Twilio's moments
+        are whole seconds: a page never ends in the middle of the texts of one moment, or the rest of them
+        would be on neither page. Such a page is longer than `limit` by the rest of its oldest moment."""
         limit = max(1, min(limit, PAGE))
         thread = self.store.thread(phone) or Thread(phone)
         texts = self.store.texts(phone, before_ms=before_ms, limit=limit + 1)
         more = len(texts) > limit
+        page = texts[-limit:]
+        while more and texts[0].at_ms == page[0].at_ms:
+            texts = self.store.texts(phone, before_ms=page[0].at_ms, before_seq=page[0].seq, limit=PAGE)
+            same = [text for text in texts if text.at_ms == page[0].at_ms]
+            more = len(same) < len(texts) or len(texts) == PAGE
+            page = same + page
+            if not same:
+                break
         before, after = self.wrap(phone)
         return {
             "thread": thread.as_json(),
-            "texts": [text.as_json() for text in texts[-limit:]],
+            "texts": [text.as_json() for text in page],
             "more": more,
             "wrap": {"before": before, "after": after},
         }
@@ -1173,16 +1203,19 @@ class Listener:
         source: Callable[[], Hears | None],
         *,
         now: Callable[[], float] = time.time,
+        ticks: Callable[[], float] = time.monotonic,
         screens: Callable[[], int] | None = None,
     ) -> None:
         self.texts = texts
         self._source = source
-        self._now = now
+        self._now = now  # the clock on the wall: the moments written down, and since when Twilio is asked
+        self._ticks = ticks  # the one that only counts: every wait (the wall's is set, and set back)
         self._screens = screens
         self._asked_ms: int | None = None
-        self._last_round = 0.0
+        self._last_round: float | None = None  # by `ticks`; None before the first
         self._tidied_ms = 0
         self._thread: threading.Thread | None = None
+        self._stopping = threading.Event()  # set to end the loop `start` began; each start has its own
         self.ok: bool | None = None
         """Whether the last asking was answered; None before the first."""
         self.at_ms: int | None = None
@@ -1238,13 +1271,13 @@ class Listener:
         source = self._source()
         if source is None:
             return False
-        now = self._now()
+        now = self._ticks()
         with self._lock:
             self._called = [at for at in self._called if at > now - 60]
             if len(self._called) >= HEARD_A_MINUTE:
                 return False
             self._called.append(now)
-            self.called_ms = int(now * 1000)
+            self.called_ms = int(self._now() * 1000)
         if not self.texts.store.writable():
             return False
         told = source.one(sid)
@@ -1260,28 +1293,49 @@ class Listener:
 
     def due(self) -> bool:
         """Whether it is time to ask: every few seconds with a screen on, less often with none."""
-        quiet = self._now() - self._last_round
+        if self._last_round is None:
+            return True
+        quiet = self._ticks() - self._last_round
         watched = self._screens is None or self._screens() > 0
         return quiet >= (QUICK_SECONDS if watched else SLOW_SECONDS)
 
+    def turn(self) -> bool:
+        """Asks Twilio if it is time to (`due`). Whether it asked."""
+        if not self.due():
+            return False
+        self._last_round = self._ticks()
+        self.round()
+        return True
+
     def start(self, tick: float = 1.0) -> None:
-        """A daemon that asks whenever it is due, for as long as the hub runs."""
-        if self._thread is not None:
-            return
+        """A daemon that asks whenever it is due, until the hub stops (`stop`). Nothing where it runs."""
+        with self._lock:
+            if self._thread is not None:
+                return
+            stopping = self._stopping = threading.Event()
 
-        def loop() -> None:
-            while True:
-                try:
-                    if self.due():
-                        self._last_round = self._now()
-                        self.round()
-                except Exception:  # noqa: BLE001 - an asking that goes wrong must never be the last one
-                    self.ok = False
-                    log.error("texts: asking Twilio went wrong\n%s", traceback.format_exc(limit=3, chain=False))
-                time.sleep(tick)
+            def loop() -> None:
+                while not stopping.is_set():
+                    try:
+                        self.turn()
+                    except Exception:  # noqa: BLE001 - an asking that goes wrong must never be the last one
+                        if stopping.is_set():
+                            return  # the hub is stopping: what the last asking met on its way out is no news
+                        self.ok = False
+                        log.error("texts: asking Twilio went wrong\n%s", traceback.format_exc(limit=3, chain=False))
+                    stopping.wait(tick)
 
-        self._thread = threading.Thread(target=loop, name="texts-in", daemon=True)
-        self._thread.start()
+            self._thread = threading.Thread(target=loop, name="texts-in", daemon=True)
+            self._thread.start()
+
+    def stop(self, timeout: float = 2.0) -> None:
+        """Ends the asking `start` began, in the middle of its wait, and waits `timeout` seconds at the most
+        for the asking it is in. Nothing where none runs; `start` begins it again."""
+        with self._lock:
+            thread, self._thread = self._thread, None
+            self._stopping.set()
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout)
 
 
 __all__ = [

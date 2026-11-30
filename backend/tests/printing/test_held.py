@@ -12,6 +12,7 @@ from datetime import datetime
 import pytest
 from fastapi.testclient import TestClient
 
+from pos import localtime
 from pos.api.app import create_app
 from pos.printing.held import Held, HeldTickets, Part
 from pos.printing.jobs import PrintJob
@@ -142,7 +143,7 @@ def test_a_hub_that_was_off_at_the_time_prints_as_soon_as_it_is_back():
 
 
 def _clock(ms: int) -> str:
-    return f"{datetime.fromtimestamp(ms / 1000):%H:%M}"
+    return f"{datetime.fromtimestamp(ms / 1000, localtime.zone()):%H:%M}"
 
 
 def test_the_ticket_is_the_order_as_it_stands_when_its_time_comes():
@@ -433,7 +434,7 @@ def test_a_ticket_that_cannot_be_written_down_prints_now_with_its_day_on_it():
 
 
 def _day(ms: int) -> str:
-    at = datetime.fromtimestamp(ms / 1000)
+    at = datetime.fromtimestamp(ms / 1000, localtime.zone())
     return f"{at:%a %b} {at.day}".upper()
 
 
@@ -448,3 +449,29 @@ def test_a_ticket_printed_on_its_day_says_the_time_alone():
     assert "READY BY 12:00" in decode(render(replace(DEMO, at=at, promised=datetime(2026, 11, 17, 12, 0)))).text
     other = decode(render(replace(DEMO, at=at, promised=datetime(2026, 11, 21, 12, 0))))
     assert "READY BY 12:00  SAT NOV 21" in other.text
+
+
+def test_what_goes_wrong_with_keeping_an_order_sent_ahead_is_written_down(caplog):
+    """Audit of 2026-11-29, 4.1: the hub carried on in silence when it could not read, write or cross off
+    what waits of an order sent ahead. It still carries on (the ticket prints, early rather than never),
+    and now says so: a ticket days early with nothing in the log looked like a fault of the printer."""
+
+    class Broken(HeldTickets):
+        def get(self, order_id: str) -> Held | None:
+            raise OSError("the database is not answering")
+
+        def put(self, held: Held) -> None:
+            raise OSError("the database is not answering")
+
+        def drop(self, order_id: str) -> None:
+            raise OSError("the database is not answering")
+
+    clock = [T0 + 100]
+    c = hub(clock, held=Broken())
+    with caplog.at_level("WARNING", logger="pos.printing.service"):
+        key = send(c, "o1", CHICKEN, **CATERING)
+        assert printed(c) == [f"{key}:wok", f"{key}:takeout"]
+        said = "\n".join(record.getMessage() for record in caplog.records)
+    for what in ("reading what waits", "writing down what waits", "crossing off what waited"):
+        assert what in said, what
+    assert "OSError" in said and said.count("writing down what waits") == 1

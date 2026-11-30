@@ -162,7 +162,9 @@ class Rig:
             "background": False,
             "sleep": lambda seconds: None,
             "now": lambda: self.now,
+            "ticks": lambda: self.now,
         }
+        self.app.state.text_listener._ticks = lambda: self.now  # noqa: SLF001 - the hub's own, on this clock
         self.api = TestClient(self.app)
         token = self.api.post("/admin/session", json={"device": "t1", "pin": "9999"}).json()["token"]
         self.auth = {"authorization": f"Bearer {token}"}

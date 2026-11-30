@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from pos import localtime
 from pos.messaging import LogMessenger
 from pos.orders.check import check_for
 from pos.printing.bill import bill_for
@@ -133,7 +134,7 @@ def test_a_delivery_pushed_back_is_told_when_it_comes_and_one_just_made_a_delive
     takeout(c, "o1", 0, channel="phone", phone="+16175551234", handover="delivery", address=ELM, promised_at=soon)
     answer = c.post("/orders/o1/ops", json=[payload("d1", "set_field", 2, promised_at=later)]).json()
     assert [m["kind"] for m in answer["texts"]] == ["delayed"]
-    at = f"{datetime.fromtimestamp(later / 1000):%H:%M}"
+    at = f"{datetime.fromtimestamp(later / 1000, localtime.zone()):%H:%M}"
     assert (
         messenger.sent[-1].body
         == f"Hi Linda, order #1 from China Sky will be with you around {at}. Sorry for the wait."

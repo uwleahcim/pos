@@ -151,7 +151,11 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
         # Stored and taken off the numbers left as one step, like a screen's order. An online order is
         # never refused for a dish that ran out: it was sold, and somebody accepted it.
         with menu.counting():
-            accepted = store.append(number_orders(app.state.numbers, list(placed.ops)))
+            try:
+                accepted = store.append(number_orders(app.state.numbers, list(placed.ops)))
+            except ReadOnlyError:
+                app.state.numbers.forget()  # a standby: the day's numbers are the other hub's to give meanwhile
+                raise
             counted = menu.counts()
             if accepted and counted:
                 menu.take({dish: n for dish, n in holds(store.state(placed.order_id), counted).items() if n})

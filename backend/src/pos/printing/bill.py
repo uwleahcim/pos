@@ -28,6 +28,7 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from .. import localtime
 from ..orders.bags import bag_names, bag_words
 from ..sync.oplog import is_delivery, is_tab, is_to_go
 from .ticket import builder
@@ -68,7 +69,7 @@ class Bill:
     # under what is due, where the location's bills say the guest's points: words only, in the middle
     points: tuple[str, ...] = ()
     foot: tuple[str, ...] = ()
-    at: datetime = field(default_factory=datetime.now)
+    at: datetime = field(default_factory=localtime.now)
     reprinted_from: str | None = None  # the printer this bill was for, on the copy a fallback printer gets
 
 
@@ -214,7 +215,7 @@ def bill_for(
         due=_amount(owed.get("due")) if paid else None,
         points=tuple(points),
         foot=tuple(foot),
-        at=at or datetime.now(),
+        at=at or localtime.now(),
     )
 
 

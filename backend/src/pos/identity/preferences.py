@@ -11,10 +11,9 @@ from collections.abc import Mapping
 from typing import Any
 
 from psycopg import errors
-from psycopg.rows import tuple_row
 from psycopg.types.json import Jsonb
-from psycopg_pool import ConnectionPool
 
+from .. import db
 from ..sync.pgstore import ReadOnlyError
 
 DEFAULTS: dict[str, Any] = {"text_scale": 1.0, "high_contrast": False, "locale": "en", "my_tables": False}
@@ -71,9 +70,9 @@ CREATE TABLE IF NOT EXISTS staff_preference (
 class PgPreferenceStore(PreferenceStore):
     """The same calls, in PostgreSQL, so preferences follow staff across devices and survive restarts."""
 
-    def __init__(self, dsn: str, *, pool_size: int = 2) -> None:
+    def __init__(self, dsn: str) -> None:
         super().__init__()
-        self._pool = ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True, kwargs={"row_factory": tuple_row})
+        self._pool = db.pool(dsn)
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
             if row is not None and not row[0]:

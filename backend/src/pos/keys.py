@@ -62,10 +62,9 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from psycopg import errors
-from psycopg.rows import tuple_row
 from psycopg.types.json import Jsonb
-from psycopg_pool import ConnectionPool
 
+from . import db
 from .online.accounts import MAIN, account_of_slot
 from .online.twilio_way import clean as _clean_way
 from .sync.pgstore import ReadOnlyError
@@ -545,9 +544,9 @@ CREATE TABLE IF NOT EXISTS hub_key (
 
 
 class PgKeyStore(KeyStore):
-    def __init__(self, dsn: str, *, pool_size: int = 2) -> None:
+    def __init__(self, dsn: str) -> None:
         super().__init__()
-        self._pool = ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True, kwargs={"row_factory": tuple_row})
+        self._pool = db.pool(dsn)
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
             if row is not None and not row[0]:

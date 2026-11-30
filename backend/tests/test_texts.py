@@ -100,6 +100,7 @@ class Bench:
             TwilioConfig(ACCOUNT, TOKEN, sender, key_sid),
             transport=self.twilio.transport,
             now=lambda: self.now,
+            ticks=lambda: self.now,
             background=False,
             sleep=self.wait,
         )

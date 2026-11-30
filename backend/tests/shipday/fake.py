@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import unquote
@@ -175,7 +176,12 @@ class FakeShipday:
     page's (`{"success": true, "response": "Order inserted with id 7101", "orderId": 7101}`). One that lacks
     what the page says it needs is answered 400 with `{}`. `refuses`, `deaf` and `lost` mean what they mean
     for a change; `lagging` makes the delivery and keeps it off the list (in `unlisted`) until a test lists
-    it; `names_no_id` answers that it is made and names no id."""
+    it; `names_no_id` answers that it is made and names no id.
+
+    `fails` makes one kind of call fail and leaves the others: by the call as `calls` writes it ("GET
+    /carriers"), or by how it begins where that ends in a slash ("GET /orders/": an order asked for by its
+    number). `on_call` is called with every call before it is answered: what happens in the middle of a
+    round."""
 
     def __init__(self) -> None:
         self.orders: list[dict[str, Any]] = []
@@ -183,6 +189,8 @@ class FakeShipday:
         self.carriers: list[dict[str, Any]] = []
         self.progress: dict[str, dict[str, Any] | int] = {}
         self.fail: int | Exception | None = None
+        self.fails: dict[str, int | Exception] = {}
+        self.on_call: Callable[[str], None] | None = None
         self.unknown = 200  # what it answers for a number it has nothing by: an empty list, or this status
         self.refuses: tuple[int, dict[str, Any]] | bool = False
         self.deaf = False
@@ -335,6 +343,13 @@ class FakeShipday:
             raise self.fail
         if self.fail is not None:
             return httpx.Response(self.fail, json={})
+        if self.on_call is not None:
+            self.on_call(self.calls[-1])
+        for what, how in self.fails.items():
+            if self.calls[-1] == what or (what.endswith("/") and self.calls[-1].startswith(what)):
+                if isinstance(how, Exception):
+                    raise how
+                return httpx.Response(how, json={})
         path = unquote(request.url.path)
         if request.method == "PUT" and path.startswith(("/orders/assign/", "/orders/unassign/")):
             return self._change(path)

@@ -505,9 +505,11 @@ to other api services like live traffic travel time look ups (also show indicato
 - **The count is the hub's, not the service's.** Google, Mapbox and Azure Maps do not tell the key the hub
   has how many free lookups the account has left (their pages, 2026-11-25; Geocodio's were not read for
   it), so the hub counts what it asked itself. The service's own page is the bill.
-- **The count is for one day and held in the hub's memory.** The hub's day turns at midnight by the world
-  clock (UTC), which is 7 in the evening in Massachusetts in winter and 8 in summer. A restart of the hub
-  (`sudo hubctl update` is one) starts the day's count again.
+- **The count is for one day, the restaurant's own.** It starts over at midnight by the restaurant's
+  clock (`POS_TIMEZONE`). The hub writes the day's count down in its database, so a restart of the hub
+  (`sudo hubctl update` is one) goes on counting where it stopped. A hub whose database is away counts in
+  its memory until it is back. (Before the audit of 2026-11-29 the day turned at midnight UTC, 7 or 8 in
+  the evening here, and a restart started the count again: `hub-reliability.md`.)
 
 **On a delivery's form** the badge of the service that answered stands before its figures: a tiny circle
 with the service's letter (Ge, G, M or A) and the same ring. A tap on it (or the mouse over it) says it in
