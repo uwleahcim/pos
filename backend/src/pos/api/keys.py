@@ -218,6 +218,35 @@ def hand_way_in(app: FastAPI) -> None:
     wayin.hand(push_key, tunnel["key"] if tunnel is not None else None)
 
 
+DOOR_SECONDS = 60.0
+"""How often the push door is asked what it turned away (`hear_door`)."""
+
+
+async def hear_door(app: FastAPI) -> None:
+    """The push door is asked what it turned away, and the online orders are told (`OnlineOrders.heard`):
+    the door answers a push without the key by itself, so the hub's status knows of those by asking.
+    Nothing on a hub that takes no pushes, on a machine with no door, and from a door that does not answer."""
+    online: OnlineOrders = app.state.online
+    if not online.pushable:
+        return
+    wayin: WayIn = app.state.wayin
+    said = await wayin.door_said()
+    if said is not None:
+        online.heard(said["refused"], said["at_ms"], said["keyless"], said["since_ms"])
+
+
+async def watch_door(app: FastAPI, every: float = DOOR_SECONDS) -> None:
+    """For as long as the API runs: the door is asked every minute. The hub asks; the door never calls."""
+    while True:
+        await asyncio.sleep(every)
+        try:
+            await hear_door(app)
+        except asyncio.CancelledError:
+            raise
+        except Exception as err:  # noqa: BLE001 - never the last asking
+            log.warning("the way in: the door could not be asked what it turned away (%s)", type(err).__name__)
+
+
 def hand_texts_way(app: FastAPI, *, tell: bool = True) -> None:
     """The hub's word for Twilio's calls in force now, or none: the API goes by it, and with `tell` the push
     door is told (`pos.online.wayin`), so that a call whose path carries the word gets in."""

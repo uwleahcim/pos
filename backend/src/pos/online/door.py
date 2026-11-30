@@ -25,9 +25,17 @@ never restarted for it. A door that was told nothing yet goes by `POS_GLORIAFOOD
 did. A file that cannot be read keeps the door shut. The word for Twilio is told the same way, in a second
 file beside the first (`/door/twilio.json`), and without that file no call of Twilio's kind gets in.
 
-A push without the key is not read. Only its header is handed on, with an empty body, so that the API can
-count it and say so in its status (`pos.online.service`), and the API's 401 is handed back. A push that
-says it is bigger than a push may be, or turns out to be, is answered 413 and is not handed on.
+A push without the key is answered here, 401, and that is the end of it: it is not read, and nothing of it
+is handed on, however many come (docs/security.md, "The door"). The door is on the internet and the API is
+the whole POS, so nobody without the key makes the API do anything. The door counts what it turns away, and
+the API asks it for that count now and then, so that the hub's status can say that pushes are being turned
+away (`pos.online.service`). A push that says it is bigger than a push may be, or turns out to be, is
+answered 413 and is not handed on.
+
+Two words of the API's own get an answer without the key, and the API leaves the door the SHA-256 of each in
+a third file, `knock.json` (`pos.online.wayin`): the word it asks the door's count with, which never leaves
+the hub, and a word for each try of the way in ("Try the way in"), good for half a minute and for one call,
+which is handed on to the API as a push with nothing in it so that the API sees its own word arrive.
 
 Nothing is kept here and nothing is written to a log but the line a server writes for each call (the time,
 the path, the answer's number): no header, no body, no key. The hub's word for Twilio is in a path, so it is
@@ -40,6 +48,7 @@ import hmac
 import json
 import os
 import re
+import time
 from collections.abc import Awaitable, Callable, MutableMapping
 from pathlib import Path
 from typing import Any
@@ -64,6 +73,10 @@ DOOR_DIR = "/door"
 """Where the API leaves the door its word (`POS_DOOR_DIR` names another place). The volume `pos-door`."""
 KEY_FILE = "key.json"
 TWILIO_FILE = "twilio.json"
+KNOCK_FILE = "knock.json"
+"""Where the API leaves the SHA-256 of its own words: the one it asks the door with, and its tries."""
+KNOCKS_MOST = 8
+"""The most tries of the way in the door knows at a time: a manager presses a button for each."""
 """Where the API leaves the SHA-256 of the hub's word for Twilio."""
 PICTURE_MOST = 6_000_000
 """The most of a picture that is handed out, in bytes: Twilio takes five million of a whole text."""
@@ -106,11 +119,50 @@ class Told:
         return True, self._digest
 
 
+class Words:
+    """The API's own words as it left them (`KNOCK_FILE`), read again whenever the file changed: the SHA-256
+    of the word it asks the door with (`inside`), and of each try of the way in with until when it is good."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+        self._stamp: tuple[int, int, int] | None = None
+        self._inside: str | None = None
+        self._knocks: list[tuple[str, int]] = []
+
+    def now(self) -> tuple[str | None, list[tuple[str, int]]]:
+        """The word for asking and the tries. None and none when nothing was left, or nothing readable."""
+        try:
+            found = os.stat(self._path)
+        except OSError:
+            self._stamp, self._inside, self._knocks = None, None, []
+            return None, []
+        stamp = (found.st_mtime_ns, found.st_size, found.st_ino)
+        if stamp != self._stamp:
+            inside, knocks = None, []
+            try:
+                told = json.loads(self._path.read_bytes()[:4000])
+            except (OSError, ValueError):
+                told = None
+            if isinstance(told, dict):
+                given = told.get("inside")
+                if isinstance(given, str) and _DIGEST.fullmatch(given):
+                    inside = given
+                listed = told.get("knocks")
+                for one in listed[:KNOCKS_MOST] if isinstance(listed, list) else []:
+                    digest, until = (one.get("sha256"), one.get("until_ms")) if isinstance(one, dict) else (None, None)
+                    if isinstance(digest, str) and _DIGEST.fullmatch(digest) and type(until) is int:
+                        knocks.append((digest, until))
+            self._stamp, self._inside, self._knocks = stamp, inside, knocks
+        return self._inside, self._knocks
+
+
 class Door:
     """The door as a server (ASGI). `to` is the API's address on the inside. What a push must carry is what
     the API left in `told` (the key's SHA-256), and until it left anything, `key` (None: the door is shut).
     What a call of Twilio's must carry in its path is what the API left in `twilio` (the word's SHA-256);
-    without it there is no such call. `client` is for the tests, which stand an API behind it."""
+    without it there is no such call. `knocks` is where the API leaves its own words (`Words`); without it
+    every call without the key is turned away. `client` and `now` are for the tests, which stand an API
+    behind it and move the clock by hand."""
 
     def __init__(
         self,
@@ -119,14 +171,25 @@ class Door:
         key: str | None = None,
         told: Path | None = None,
         twilio: Path | None = None,
+        knocks: Path | None = None,
         client: httpx.AsyncClient | None = None,
+        now: Callable[[], int] = lambda: int(time.time() * 1000),
     ) -> None:
         self._inside_at = to.rstrip("/")
         self._to = self._inside_at + PATH
         self._key = key or None
         self._told = Told(told) if told is not None else None
         self._twilio = Told(twilio) if twilio is not None else None
+        self._words = Words(knocks) if knocks is not None else None
         self._client = client
+        self._now = now
+        # what was turned away since the door started: how many, when the last, and whether that one
+        # carried anything at all where the key would be. Kept here, and told only to the API's own word.
+        self._since_ms = now()
+        self._refused = 0
+        self._refused_ms: int | None = None
+        self._keyless = False
+        self._handed: dict[str, int] = {}  # the tries that were handed on already, until each runs out
 
     def _judge(self, authorization: str | None) -> tuple[bool, bool]:
         """Whether the door is open at all, and whether this call carries the key. The comparison takes the
@@ -138,6 +201,26 @@ class Door:
             return False, False
         given = (authorization or "").strip()
         return True, bool(given) and hmac.compare_digest(digest_of(given), digest)
+
+    def _own(self, authorization: str | None) -> str | None:
+        """Whether a call without the key carries a word of the API's own: `inside` for the word it asks the
+        door with, `knock` for a try of the way in that is still good and was not handed on before."""
+        given = (authorization or "").strip()
+        if not given or self._words is None:
+            return None
+        inside, knocks = self._words.now()
+        digest = digest_of(given)
+        if inside is not None and hmac.compare_digest(digest, inside):
+            return "inside"
+        now = self._now()
+        for known, until in knocks:
+            if hmac.compare_digest(digest, known) and until > now:
+                if known in self._handed:
+                    return None  # once: whoever saw the word on its way gets nothing for it
+                self._handed = {one: till for one, till in self._handed.items() if till > now}
+                self._handed[known] = until
+                return "knock"
+        return None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":
@@ -163,6 +246,19 @@ class Door:
             body = await body_of(request)
             if body is None:
                 return JSONResponse({"error": "too_big"}, 413)
+        else:
+            whose = self._own(authorization)
+            if whose == "inside":
+                # the API asks what the door turned away: its own word, on the hub's inside network
+                said = {"refused": self._refused, "at_ms": self._refused_ms, "keyless": self._keyless}
+                return JSONResponse({**said, "since_ms": self._since_ms})
+            if whose is None:
+                # turned away here: not read, not handed on, and the API is not called for it
+                self._refused += 1
+                self._refused_ms = self._now()
+                self._keyless = not (authorization or "").strip()
+                return JSONResponse({"error": "refused"}, 401)
+            # a try of the hub's own way in: handed on with nothing in it, so the API sees its word arrive
         headers = {"Content-Type": request.headers.get("content-type") or "application/json"}
         if authorization is not None:
             headers["Authorization"] = authorization
@@ -201,7 +297,8 @@ class Door:
                 kind = request.headers.get("content-type") or "application/x-www-form-urlencoded"
                 inside = await self._inside().post(to, content=body, headers={"Content-Type": kind})
             else:
-                inside = await self._inside().get(to)  # Twilio asks with HEAD first: the same answer, less its body
+                # Twilio asks with HEAD first: the API is asked the same way, and sends no picture for it
+                inside = await self._inside().request(request.method, to)
         except httpx.TimeoutException:
             return Response(status_code=504)
         except httpx.HTTPError:
@@ -211,9 +308,15 @@ class Door:
         if about_text:
             return Response(TWIML, 200, media_type="text/xml")
         kind = inside.headers.get("content-type", "").split(";")[0].strip().lower()
+        headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+        if request.method == "HEAD":
+            # what the picture is and how much it weighs, by what the API says of it; nothing of it came
+            weighs = inside.headers.get("content-length", "")
+            if kind not in SENT_KINDS or not weighs.isdigit() or int(weighs) > PICTURE_MOST:
+                return Response(status_code=502)
+            return Response(b"", 200, media_type=kind, headers={**headers, "Content-Length": weighs})
         if kind not in SENT_KINDS or len(inside.content) > PICTURE_MOST:
             return Response(status_code=502)
-        headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
         return Response(inside.content, 200, media_type=kind, headers=headers)
 
     def _inside(self) -> httpx.AsyncClient:
@@ -253,7 +356,7 @@ def door_from_env(environ: MutableMapping[str, str] | None = None) -> Door:
     """The hub's door: the API at `POS_DOOR_TO` (the `api` service unless set), open for the key the API
     tells it of in `POS_DOOR_DIR` (`/door` unless set), and until it is told anything, for the key in
     `POS_GLORIAFOOD_PUSH_KEY`. Shut without one. Twilio's calls get in once the API left its word for them
-    in the same folder."""
+    in the same folder, and so do the API's own words (`KNOCK_FILE`)."""
     env = os.environ if environ is None else environ
     folder = Path((env.get("POS_DOOR_DIR") or "").strip() or DOOR_DIR)
     hush()
@@ -262,4 +365,5 @@ def door_from_env(environ: MutableMapping[str, str] | None = None) -> Door:
         key=push_key_from_env(env),
         told=folder / KEY_FILE,
         twilio=folder / TWILIO_FILE,
+        knocks=folder / KNOCK_FILE,
     )

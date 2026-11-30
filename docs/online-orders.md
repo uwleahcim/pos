@@ -114,9 +114,11 @@ door**: a second, tiny server that does one thing. A push that carries the key i
 everything else, any other address, any other kind of call, gets an empty "not found". The way in is
 pointed at the door (`door:8090`), and behind the door there is nothing to find but the one call.
 
-A push without the key is not read at all. The hub counts it and `hubctl online status` says so ("turned
-away"), because a wrong key in GloriaFood's admin looks exactly like that. Strangers knocking at an address
-on the internet look like that too, so a few of these now and then mean nothing.
+A push without the key is not read at all, and the door answers it by itself: nothing of it reaches the
+POS, however many come. The door counts them, the hub asks the door for that count once a minute, and
+`hubctl online status` says so ("turned away") within that minute, because a wrong key in GloriaFood's
+admin looks exactly like that. Strangers knocking at an address on the internet look like that too, so a
+few of these now and then mean nothing.
 
 The door runs all the time and is **shut until there is a key**: without one it answers "not found" to
 everything, a push too. It opens the moment a key is typed, in the app or the terminal, with nothing
@@ -754,8 +756,9 @@ how an order is stored, numbered and printed). Tests: `backend/tests/online/`.
   `online_push_address` (`wayin.clean_address`: a DNS name only). `POST /hub/online/push/try` knocks
   (`WayIn.knock`) at `POS_DOOR_URL` and, with an address, at `https://<address>/online/push`, no redirect
   followed, with `OnlineOrders.expect()` (a word `try-...`, good for 30 seconds and once) where the key
-  would be. The door hands a call without the key on with its header and an empty body, as it does for
-  anybody; `OnlineOrders.admit` knows the word, answers the usual 401 and counts nothing; the call says in
+  would be. The door hands nothing without the key on, so `WayIn.knock` first leaves it the word's SHA-256
+  (`/door/knock.json`, with until when it is good): that one call the door hands on, once, with its header
+  and an empty body; `OnlineOrders.admit` knows the word, answers the usual 401 and counts nothing; the call says in
   `tried` what `knocked_at_door` and `knocked_outside` made of what came back. `hubctl` puts a key in
   `.env` and takes the app's off (`app_key_off`), so the terminal's word holds. In the app: `WayIn`,
   `TunnelState`, `WayTried` (`lib/hub_keys.dart`), `PosApi.savePushAddress`, `tryWayIn`, `WayInDialog`,
@@ -895,8 +898,11 @@ how an order is stored, numbered and printed). Tests: `backend/tests/online/`.
   push never waits for GloriaFood's answer. The order's fixed operation ids are the last line of defence.
 - **The door.** `pos.online.door` (`uvicorn --factory pos.online.door:door_from_env`), the compose service
   `door` under the profile `push`, port 8090, published on `${POS_DOOR_BIND:-127.0.0.1}`. It hands
-  `POST /online/push` with the key on to `http://api:8000/online/push`, and for one without the key only
-  its header with an empty body, so the API counts it. Everything else is 404 with no body.
+  `POST /online/push` with the key on to `http://api:8000/online/push`. One without the key it answers
+  401 `refused` by itself and counts; the API is not called for it. The API asks the door for the count
+  every minute (`pos.api.keys.watch_door`, `WayIn.door_said`, `OnlineOrders.heard`) with a word of its
+  own, whose SHA-256 it leaves beside the key's (`/door/knock.json`, `inside`). Everything else is 404
+  with no body.
 - **The tunnel.** The compose service `tunnel` (`cloudflare/cloudflared`, profile `tunnel`,
   `POS_TUNNEL_TOKEN`), on a network of its own with the door.
 - **Asking.** `POST https://pos.globalfoodsoft.com/pos/order/pop`, headers `Authorization: <key>`,

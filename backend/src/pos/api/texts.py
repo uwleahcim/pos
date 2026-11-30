@@ -311,9 +311,13 @@ def add_texts(app: FastAPI) -> None:
         """Twilio's call when a text the restaurant sent was sent on, delivered, read or not delivered."""
         return await called(word, request, background)
 
-    @app.get("/twilio/{word}/media/{text_id}/{n}/{until}/{mark}", include_in_schema=False)
-    def twilio_fetches_a_picture(word: str, text_id: str, n: int, until: int, mark: str) -> Response:
-        """A picture of a text the staff are sending, for Twilio, which was given this address for it."""
+    @app.api_route(
+        "/twilio/{word}/media/{text_id}/{n}/{until}/{mark}", methods=["GET", "HEAD"], include_in_schema=False
+    )
+    def twilio_fetches_a_picture(word: str, text_id: str, n: int, until: int, mark: str, request: Request) -> Response:
+        """A picture of a text the staff are sending, for Twilio, which was given this address for it.
+        Twilio asks with `HEAD` first: that is answered with what the picture is and how much it weighs,
+        and the picture itself is not sent."""
         secret = held(word)
         if secret is None or not TwilioWay("", secret["key"], secret["seal"]).good(text_id, n, until, mark, clock()):
             return Response(status_code=404)
@@ -321,4 +325,6 @@ def add_texts(app: FastAPI) -> None:
         if kept is None:
             return Response(status_code=404)
         headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+        if request.method == "HEAD":
+            return Response(b"", media_type=kept[0], headers={**headers, "Content-Length": str(len(kept[1]))})
         return Response(kept[1], media_type=kept[0], headers=headers)

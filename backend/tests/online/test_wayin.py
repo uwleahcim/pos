@@ -5,6 +5,7 @@ anywhere."""
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -14,9 +15,9 @@ import httpx
 import pytest
 from starlette.testclient import TestClient
 
-from pos.api.keys import knocked_at_door, knocked_outside
+from pos.api.keys import hear_door, knocked_at_door, knocked_outside
 from pos.keys import ONLINE_PUSH, ONLINE_TUNNEL, HubKeys, tunnel_of, tunnel_token
-from pos.online.door import KEY_FILE, PATH, Door
+from pos.online.door import KEY_FILE, KNOCK_FILE, PATH, Door
 from pos.online.tunnel import STATUS_FILE, TOKEN_FILE, digest_of, mark_of
 from pos.online.wayin import WayIn, clean_address, wayin_from_env
 
@@ -152,13 +153,22 @@ def test_a_machine_without_the_folders_hands_nothing_and_one_that_cannot_write_s
 
 
 class Street:
-    """The door as the tests reach it, with a hub behind it and the folder the API leaves its word in."""
+    """The door as the tests reach it, with a hub behind it and the folder the API leaves its word in. With
+    `wayin`, the hub's way in reaches this door when it asks what was turned away."""
 
-    def __init__(self, hub: Hub, folder, *, key: str | None = None) -> None:
+    def __init__(self, hub: Hub, folder, *, key: str | None = None, wayin: WayIn | None = None) -> None:
         self.hub = hub
         inside = httpx.AsyncClient(transport=httpx.ASGITransport(app=hub.client.app))
-        self.door = Door(to="http://api:8000", key=key, told=folder / KEY_FILE, client=inside)
+        self.door = Door(
+            to="http://api:8000", key=key, told=folder / KEY_FILE, knocks=folder / KNOCK_FILE, client=inside
+        )
         self.client = TestClient(self.door)
+        if wayin is not None:
+            wayin._client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.door))
+
+    def heard(self) -> None:
+        """The hub's minute came round: it asks the door what it turned away."""
+        asyncio.run(hear_door(self.hub.client.app))
 
     def push(self, *orders: dict, key: str | None) -> httpx.Response:
         body = json.dumps({"count": len(orders), "orders": list(orders)})
@@ -168,8 +178,11 @@ class Street:
 
 def test_a_key_typed_in_the_app_opens_the_door_at_once_and_one_removed_shuts_it_with_no_restart(tmp_path):
     door, tunnel = folders(tmp_path)
-    hub = Hub(keys=HubKeys(), wayin=WayIn(door, tunnel))
-    street = Street(hub, door)
+    clock = [NOW]
+    wayin = WayIn(door, tunnel, now=lambda: clock[0])
+    hub = Hub(keys=HubKeys(), wayin=wayin)
+    street = Street(hub, door, wayin=wayin)
+    street.door._now = lambda: hub.clock
     assert street.push(lunch(), key=TYPED_KEY).status_code == 404, "shut: the hub has no key for pushes"
     auth = hub.manager()
     typed = hub.client.put("/hub/keys/online_push", json={"key": TYPED_KEY}, headers=auth)
@@ -188,7 +201,8 @@ def test_a_key_typed_in_the_app_opens_the_door_at_once_and_one_removed_shuts_it_
     assert hub.client.put("/hub/keys/online_push", json={"key": OTHER_KEY}, headers=auth).status_code == 200
     assert street.push(lunch(302), key=TYPED_KEY).status_code == 401
     assert street.push(lunch(302), key=OTHER_KEY).status_code == 200
-    assert hub.status()["push"]["refused"]["reason"] == "it carried the wrong key"
+    street.heard()  # the door turned the old key away by itself, and says so when the hub asks
+    assert hub.status()["push"]["refused"] == {"at_ms": NOW + MINUTE, "reason": "it carried the wrong key", "count": 3}
     # removed: shut again, for the right key too
     assert hub.client.delete("/hub/keys/online_push", headers=auth).status_code == 200
     assert street.push(lunch(303), key=OTHER_KEY).status_code == 404
@@ -232,7 +246,7 @@ def test_the_door_reads_the_body_of_a_push_only_when_it_carries_the_key_it_was_t
     body = json.dumps({"count": 1, "orders": [lunch()]})
     assert client.post(PATH, content=body, headers={"Authorization": "a stranger"}).status_code == 401
     assert client.post(PATH, content=body, headers={"Authorization": f" {PUSH_KEY} "}).status_code == 200
-    assert [len(call.content) for call in calls] == [0, len(body)]
+    assert [len(call.content) for call in calls] == [len(body)], "the stranger's never went inside"
 
 
 # --- how the tunnel stands -----------------------------------------------------------------------------------------
@@ -321,9 +335,19 @@ class Wired:
         self.hub = Hub(keys=HubKeys(), wayin=self.wayin, **hub)
         if door:
             inside = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.hub.client.app))
-            self.world._door = httpx.ASGITransport(
-                app=Door(to="http://api:8000", told=self.door_dir / KEY_FILE, client=inside)
+            self.inside: list[httpx.Request] = []  # what the door handed on to the API
+
+            async def seen(request: httpx.Request) -> None:
+                self.inside.append(request)
+
+            inside.event_hooks["request"].append(seen)
+            self.door = Door(
+                to="http://api:8000",
+                told=self.door_dir / KEY_FILE,
+                knocks=self.door_dir / KNOCK_FILE,
+                client=inside,
             )
+            self.world._door = httpx.ASGITransport(app=self.door)
         self.world.leads = leads if leads is not None else {ADDRESS: "door"}
         self.auth = self.hub.manager()
 
@@ -426,10 +450,41 @@ def test_the_hub_knocks_at_its_door_and_from_outside_and_no_key_goes_anywhere_an
     status = wired.hub.status()
     assert status["push"]["refused"] is None and status["push"]["pushed_ms"] is None, "a try counts as no push"
     assert status["trouble"] == [] and wired.hub.inbox.since(0) == []
-    # the word of a try is good once, and is no key: somebody who saw one gets nowhere with it
+    # each try went through the door once, with nothing in it
+    assert [(call.headers["authorization"], call.content) for call in wired.inside] == [(word, b"") for word in words]
+    left = (wired.door_dir / KNOCK_FILE).read_text()
+    assert all(word not in left for word in words), "the door is left the SHA-256 of a try, not its word"
+    # the word of a try is good once, and is no key: somebody who saw one gets nowhere with it, at the door
+    # (which hands it on no second time) or behind it
+    street = TestClient(wired.door)
+    replayed = street.post(PATH, content="{}", headers={"Authorization": words[-1]})
+    assert (replayed.status_code, replayed.json()) == (401, {"error": "refused"}) and len(wired.inside) == 3
+    made_up = street.post(PATH, content="{}", headers={"Authorization": "try-" + "A" * 43})
+    assert made_up.status_code == 401 and len(wired.inside) == 3, "a word that only looks like a try"
     again = wired.hub.push(lunch(), key=words[-1])
     assert again.status_code == 401 and wired.hub.status()["push"]["refused"]["count"] == 1
     assert wired.hub.push(lunch(), key=TYPED_KEY).status_code == 200
+
+
+def test_a_try_is_handed_on_for_half_a_minute_and_no_longer(tmp_path):
+    wired = Wired(tmp_path)
+    wired.put("/hub/keys/online_push", {"key": TYPED_KEY})
+    clock = [NOW]
+    wired.wayin._now = wired.door._now = lambda: clock[0]
+    word = wired.hub.online.expect()
+    wired.wayin._tell_words(word)
+    clock[0] += 30_001
+    street = TestClient(wired.door)
+    late = street.post(PATH, content="{}", headers={"Authorization": word})
+    assert late.status_code == 401 and wired.inside == [], "too late: the door turned it away by itself"
+    # and what the door is told of holds no more than the tries still good
+    for _ in range(20):
+        wired.wayin._tell_words(wired.hub.online.expect())
+    told = json.loads((wired.door_dir / KNOCK_FILE).read_text())
+    assert len(told["knocks"]) == 8 and all(one["until_ms"] == clock[0] + 30_000 for one in told["knocks"])
+    clock[0] += 30_001
+    wired.wayin._tell_words()
+    assert json.loads((wired.door_dir / KNOCK_FILE).read_text())["knocks"] == []
 
 
 def test_what_a_try_says_when_the_door_or_the_way_in_from_outside_does_not_lead_to_this_hub(tmp_path):

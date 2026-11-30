@@ -180,6 +180,7 @@ from .keys import (
     sender_for,
     texts_for,
     texts_way,
+    watch_door,
     watch_keys,
 )
 from .kitchen import add_kitchen
@@ -1218,6 +1219,9 @@ def create_app(
             app.state.asks_shipday = True
         # A key typed on the location's other hub, or taken back with hubctl, is found within the minute.
         watching = asyncio.create_task(watch_keys(app)) if keys is None else None
+        # The push door answers a push without the key by itself: it is asked every minute what it turned
+        # away, so that the status can say so. Only where the API is serving.
+        hearing = asyncio.create_task(watch_door(app)) if online is None else None
         # So is a change of the staff: made on the other hub, or a PIN set with `hubctl staff pin`.
         watching_staff = asyncio.create_task(watch_staff(app)) if staff is None and staff_list is None else None
         unhook = end_on_stop(app.state.feed)
@@ -1227,6 +1231,8 @@ def create_app(
             unhook()
             if watching is not None:
                 watching.cancel()
+            if hearing is not None:
+                hearing.cancel()
             if watching_staff is not None:
                 watching_staff.cancel()
             if pbx is not None:

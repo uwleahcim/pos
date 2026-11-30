@@ -290,6 +290,10 @@ class Api(httpx.AsyncBaseTransport):
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         await request.aread()
         self.calls.append(request)
+        if request.method == "HEAD":
+            # as a server answers `HEAD`: what it would send, without sending it
+            headers = {**self.answer.headers, "content-length": str(len(self.answer.content))}
+            return httpx.Response(self.answer.status_code, headers=headers)
         return self.answer
 
 
@@ -383,7 +387,11 @@ def test_the_door_hands_out_a_picture_and_nothing_that_is_not_one(tmp_path):
         "image/jpeg",
         str(len(JPEG)),
     )
-    assert [c.method for c in api.calls] == ["GET", "GET"]
+    assert head.content == b""
+    assert [c.method for c in api.calls] == ["GET", "HEAD"], "asked the way Twilio asked: no picture is fetched"
+    # a picture heavier than Twilio takes is not promised either
+    api.answer = httpx.Response(200, content=b"\xff\xd8" + b"0" * 6_000_001, headers={"content-type": "image/jpeg"})
+    assert street.head(path).status_code == 502 and street.get(path).status_code == 502
     for kind in ("application/json", "text/html", "image/svg+xml", ""):
         api.answer = httpx.Response(200, content=b'{"orders": []}', headers={"content-type": kind} if kind else {})
         assert (street.get(path).status_code, street.get(path).content) == (502, b""), kind
@@ -637,6 +645,8 @@ def test_a_text_goes_out_with_its_pictures_and_twilio_fetches_each_from_the_hub_
         path = url.removeprefix(f"https://{ADDRESS}")
         head = rig.street.head(path)
         assert (head.status_code, head.headers["content-type"]) == (200, kind)
+        assert (head.headers["content-length"], head.content) == (str(len(data)), b"")
+        assert rig.api.head(path).content == b"", "the API sends no picture for it"
         got = rig.street.get(path)
         assert (got.status_code, got.content, got.headers["content-type"]) == (200, data, kind)
     # and a screen shows the same pictures in the conversation
