@@ -75,6 +75,15 @@ ASK_SECONDS = 3.0
 
 REACH_MOST = 3
 """The most addresses of a name that are tried, one after the other, when one does not answer."""
+ANSWER_MOST = 4_096
+"""The most that is read of what answers at a name a manager typed, in bytes. This hub's own door answers
+with a few dozen; whatever else is there may answer with anything, for as long as it likes."""
+OUTSIDE = {"Connection": "close", "Accept-Encoding": "identity"}
+"""What every call to a name on the internet says. `Connection: close`: the connection is not kept. It was
+made for one name (that name's certificate was checked on it), it is filed under the address, and two
+names can lead to one address (every Cloudflare Tunnel's do): kept, the next name's call would go out on
+it, to be answered by the first name's holder, or by Cloudflare with 421. `identity`: nothing packed is
+asked for, so what is read is what comes."""
 _NOT_OUTSIDE = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("2002::/16"))
 """Addresses that stand for another, which may be inside: they are not called either."""
 
@@ -350,8 +359,9 @@ class WayIn:
         where the name leads, and calls nothing that is not on the internet: a name can be made to lead to
         this very machine, to the printers or the router, or to a cloud's pages about itself. It then calls
         the address it looked at, under the name (so a name that is made to lead elsewhere a moment later
-        changes nothing), and follows no redirect. Gives the answer, or why there is none: `inside` (the
-        name leads inside a building), `late`, `none`."""
+        changes nothing), follows no redirect, keeps no connection (`OUTSIDE`) and reads no more than
+        the start of what comes back (`ANSWER_MOST`). Gives the answer (its number, and that start), or why
+        there is none: `inside` (the name leads inside a building), `late`, `none`."""
         try:
             leads = [str(one) for one in await self._resolve(host)]
         except (OSError, UnicodeError):
@@ -360,13 +370,19 @@ class WayIn:
             return "none"
         if not all(on_the_internet(one) for one in leads):
             return "inside"
-        headers = {**sent.pop("headers", {}), "Host": host}
+        headers = {**sent.pop("headers", {}), "Host": host, **OUTSIDE}
         for address in leads[:REACH_MOST]:
             at = f"[{address}]" if ":" in address else address
             try:
-                return await self._knocker().post(
-                    f"https://{at}{path}", headers=headers, extensions={"sni_hostname": host}, **sent
-                )
+                async with self._knocker().stream(
+                    "POST", f"https://{at}{path}", headers=headers, extensions={"sni_hostname": host}, **sent
+                ) as answer:
+                    start = b""
+                    async for piece in answer.aiter_raw():
+                        start += piece
+                        if len(start) >= ANSWER_MOST:
+                            break
+                    return httpx.Response(answer.status_code, content=start[:ANSWER_MOST])
             except httpx.TimeoutException:
                 return "late"
             except httpx.ConnectError:

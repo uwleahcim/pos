@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import datetime
 import json
 import logging
+import ssl
 import stat
 
 import httpx
@@ -302,6 +304,22 @@ def test_the_api_reads_how_the_tunnel_stands_and_takes_nothing_of_it_but_what_it
 # --- on the wire ---------------------------------------------------------------------------------------------------
 
 
+class _Body(httpx.AsyncByteStream):
+    def __init__(self, body: bytes) -> None:
+        self._body = body
+
+    async def __aiter__(self):
+        yield self._body
+
+
+def served(answer: httpx.Response) -> httpx.Response:
+    """An answer written down in a test, as a server sends it: one of its own for each call, still to be
+    read. (One made with `json=` or `text=` is read already, and can be read that way once.)"""
+    if not answer.is_stream_consumed:
+        return answer
+    return httpx.Response(answer.status_code, headers=answer.headers, stream=_Body(answer.content))
+
+
 class World(httpx.AsyncBaseTransport):
     """Everything the hub can reach when it knocks: its own door, and the internet. `leads` says what each
     name on the internet leads to: the hub's door (`door`), or an answer of somebody else's."""
@@ -324,8 +342,10 @@ class World(httpx.AsyncBaseTransport):
             to = self.leads.get(request.headers.get("host", ""))
         if to == "door" and self._door is not None:
             return await self._door.handle_async_request(request)
+        if callable(to):  # an answer made anew for each call
+            to = to()
         if isinstance(to, httpx.Response):
-            return to
+            return served(to)
         if isinstance(to, Exception):
             raise to
         raise httpx.ConnectError("nothing answers there")
@@ -641,3 +661,151 @@ def test_a_hub_set_up_in_its_terminal_goes_on_as_it_did_and_the_app_can_take_ove
     keys.store.drop(ONLINE_TUNNEL)
     hand_way_in(hub.client.app)  # what the hub does within the minute (`watch_keys`)
     assert (tunnel / TOKEN_FILE).read_text() == TOKEN and street.push(lunch(302), key=PUSH_KEY).status_code == 200
+
+
+# --- what the hub's own calls to a name on the internet are made of ------------------------------------------------
+
+
+def certificate(folder, names: list[str]) -> tuple[str, str]:
+    """A certificate for `names` that signs itself, and its key, as files: (certificate, key)."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    who = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, names[0])])
+    today = datetime.datetime.now(datetime.UTC)
+    made = (
+        x509.CertificateBuilder()
+        .subject_name(who)
+        .issuer_name(who)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(today - datetime.timedelta(days=1))
+        .not_valid_after(today + datetime.timedelta(days=1))
+        .add_extension(x509.SubjectAlternativeName([x509.DNSName(name) for name in names]), critical=False)
+        .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .sign(key, hashes.SHA256())
+    )
+    cert_at, key_at = folder / "cert.pem", folder / "key.pem"
+    cert_at.write_bytes(made.public_bytes(serialization.Encoding.PEM))
+    key_at.write_bytes(
+        key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    )
+    return str(cert_at), str(key_at)
+
+
+class ToHere(httpx.AsyncBaseTransport):
+    """What the hub calls on the internet goes to a server on this machine instead, through httpx's own
+    connections and as it was sent: the name it says, and the name it wants the connection made for."""
+
+    def __init__(self, port: int, trusted: ssl.SSLContext) -> None:
+        self._real, self._port = httpx.AsyncHTTPTransport(verify=trusted), port
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        request.url = request.url.copy_with(host="127.0.0.1", port=self._port)
+        return await self._real.handle_async_request(request)
+
+    async def aclose(self) -> None:
+        await self._real.aclose()
+
+
+def test_two_names_at_one_address_are_each_called_on_a_connection_made_for_that_name(tmp_path):
+    """Two names behind one address (every Cloudflare Tunnel's are): a connection made and checked for the
+    one is not used for a call to the other, which would be answered by whoever holds the first name's
+    certificate (and by Cloudflare with 421)."""
+    names = ["one.example.com", "two.example.com"]
+    cert_at, key_at = certificate(tmp_path, names)
+    made_for: dict[int, str] = {}  # the name each connection was made for, as the server was told (SNI)
+    calls: list[tuple[int, str, str]] = []  # (connection, the name it was made for, the name the call says)
+
+    async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        name = made_for.get(id(writer.get_extra_info("ssl_object")), "")
+        try:
+            while True:
+                head = (await reader.readuntil(b"\r\n\r\n")).decode("latin-1").split("\r\n")
+                said = {
+                    k.strip().lower(): v.strip() for k, v in (line.split(":", 1) for line in head[1:] if ":" in line)
+                }
+                await reader.readexactly(int(said.get("content-length", "0")))
+                calls.append((id(writer), name, said.get("host", "")))
+                body = b'{"error": "refused"}'
+                writer.write(b"HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\n")
+                writer.write(b"Content-Length: %d\r\n\r\n%s" % (len(body), body))
+                await writer.drain()
+                if said.get("connection", "").lower() == "close":
+                    break
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass
+        finally:
+            writer.close()
+
+    async def scenario() -> list[dict]:
+        serving = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        serving.load_cert_chain(cert_at, key_at)
+        serving.sni_callback = lambda made, name, _: made_for.__setitem__(id(made), name or "")
+        server = await asyncio.start_server(answer, "127.0.0.1", 0, ssl=serving)
+        port = server.sockets[0].getsockname()[1]
+
+        async def resolve(name: str) -> list[str]:
+            return [PUBLIC]  # both names lead to the one address
+
+        client = httpx.AsyncClient(transport=ToHere(port, ssl.create_default_context(cafile=cert_at)), timeout=5)
+        wayin = WayIn(client=client, resolve=resolve)
+        try:
+            return [await wayin.knock(f"try-{n}", name) for n, name in enumerate(names)]
+        finally:
+            await wayin.close()
+            server.close()
+            await server.wait_closed()
+
+    tried = asyncio.run(scenario())
+    assert [(one["code"], one["refused"]) for one in tried] == [(401, True), (401, True)]
+    assert [(made, said) for _, made, said in calls] == [(name, name) for name in names]
+    assert len({connection for connection, _, _ in calls}) == 2
+
+
+class Unending(httpx.AsyncByteStream):
+    """An answer that goes on and on, and how much of it was taken."""
+
+    def __init__(self, most: int = 50_000_000) -> None:
+        self.taken, self.most, self.closed = 0, most, False
+
+    async def __aiter__(self):
+        while self.taken < self.most:
+            self.taken += 65_536
+            yield b"x" * 65_536
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+def test_only_the_start_of_what_answers_at_a_name_is_read(tmp_path):
+    """Whatever answers at a name a manager typed may answer with anything: the hub takes the number and a
+    few thousand bytes, enough for its own door's answer, and hangs up."""
+    endless = Unending()
+    refused = httpx.Response(401, json={"error": "refused"})
+    world = World(None, {"big.example.com": lambda: httpx.Response(200, stream=endless), ADDRESS: refused})
+
+    async def resolve(name: str) -> list[str]:
+        return [PUBLIC]
+
+    async def scenario() -> tuple[dict, dict, dict]:
+        wayin = WayIn(client=httpx.AsyncClient(transport=world), resolve=resolve)
+        try:
+            return (
+                await wayin.knock("try-1", "big.example.com"),
+                await wayin.knock_twilio_outside("try-2", "big.example.com"),
+                await wayin.knock("try-3", ADDRESS),
+            )
+        finally:
+            await wayin.close()
+
+    big, text, mine = asyncio.run(scenario())
+    assert (big["code"], big["refused"], big["late"]) == (200, False, False)
+    assert endless.taken <= 2 * 65_536 and endless.closed, f"{endless.taken:,} bytes were taken"
+    assert text["code"] == 200
+    assert (mine["code"], mine["refused"]) == (401, True), "the door's own answer is read whole"
+    # and the hub asks for nothing packed: what unpacks is not counted by what comes
+    assert {call.headers["accept-encoding"] for call in world.calls} == {"identity"}

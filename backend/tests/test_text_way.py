@@ -51,6 +51,7 @@ from pos.tax import massachusetts
 from pos.texts import HEARD_A_MINUTE, OWN, SEND_BYTES, SEND_MOST, Refused, Texts, picture_kind
 from pos.twilio import said_of
 
+from .online.test_wayin import served
 from .test_text_inbox import ACCOUNT, FROM, LEE, NOW_MS, OTHER, PAT, T0, TOKEN, FakeTwilio, hub_keys, row, sid, staff
 
 DSN = os.environ.get("POS_TEST_DATABASE_URL")
@@ -116,7 +117,7 @@ class World(httpx.AsyncBaseTransport):
         if to == "door" and self.door is not None:
             return await self.door.handle_async_request(request)
         if isinstance(to, httpx.Response):
-            return to
+            return served(to)
         if isinstance(to, Exception):
             raise to
         raise httpx.ConnectError("nothing answers there")
