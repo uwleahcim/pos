@@ -118,6 +118,12 @@
   (no number typed, nobody seated who left one) says what the check would earn somebody who gave a number
   (`pos.orders.points.ask_words`). Nothing is earned by the words. A hub from before it sends no
   `ask_number`.
+- Free dishes on the bill: `PUT /settings/points` also takes `rewards_on_bill` (off until somebody turns it
+  on) and `GET /settings/points` says it. Where it is on, the bill of a check says which of the dishes to
+  be had for points the guest who pays already has the points for, or how many more the nearest one takes
+  (`pos.orders.points.reward_words`): the dishes on the menu today, and never an alcoholic drink. Nothing
+  on the bills of a table that pays on several checks, nor on a bill with no guest. A switch of its own:
+  it prints with or without the guest's count. A hub from before it sends no `rewards_on_bill`.
 - Points by hand (`pos.point_changes`; docs/points.md, "By hand"): `POST /reports/guests/{phone}/points`
   `{points, reason, pin, device, id}` gives the guest at this number points (`points` more than nothing) or
   takes some away (less), with a reason. It is a manager's or an owner's: their `pin` is typed for it, at
@@ -172,7 +178,8 @@ from ..orders.guests import (
     shared_out,
     window,
 )
-from ..orders.points import HAND_MOST, HAND_REASON_MAX, Points, ask_words, bill_words, tally
+from ..orders.points import HAND_MOST, HAND_REASON_MAX, Points, ask_words, bill_words, reward_words, tally
+from ..orders.rewards import alcoholic as rewards_alcoholic
 from ..orders.rewards import listed as rewards_listed
 from ..orders.rewards import named as rewards_named
 from ..orders.rewards import offers as reward_offers
@@ -364,6 +371,9 @@ class PointsIn(BaseModel):
     spend_pin: bool | None = None
     on_bill: bool | None = Field(None, description="whether the guest's bill says their points")
     ask_number: bool | None = Field(None, description="whether the bill of a check with no guest asks for a number")
+    rewards_on_bill: bool | None = Field(
+        None, description="whether the guest's bill names the dishes to be had for their points"
+    )
     rewards: list[dict[str, Any]] | None = Field(
         None, max_length=500, description="the dishes to be had for points: item, variant?, points"
     )
@@ -460,16 +470,23 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         A check with no guest at all, no number typed and nobody seated who left one, earns nobody
         anything. Where the location's bills ask for a number (`ask_number`, a switch of its own), its bill
         says what it would earn somebody who gave one (`pos.orders.points.ask_words`). Where guests sit on
-        it and nobody said who pays, their numbers are known, and the bill asks for none."""
+        it and nobody said who pays, their numbers are known, and the bill asks for none.
+
+        Where the location's bills name the dishes to be had for points (`rewards_on_bill`, a switch of its
+        own too), the bill of the guest who pays says which of them their points get, or how many more the
+        nearest takes (`pos.orders.points.reward_words`), under their count where the bill says that. By
+        the count the bill says, so the two agree. Not on the bills of a table on several checks, which say
+        no count; and not on a bill with no guest, which has no points to weigh."""
         held = rules()
-        if not (held.on_bill or held.ask_number) or not held.ever or state.status == "void":
+        dishes = bill_dishes(held) if held.rewards_on_bill else []
+        if not (held.on_bill or held.ask_number or dishes) or not held.ever or state.status == "void":
             return ()
         typed = phone_digits(state.fields.get("phone"))
         typed = typed if len(typed) >= SHORTEST else ""
         seated = app.state.check_guests.on({state.order_id})
         guests = list(dict.fromkeys([*([typed] if typed else []), *(guest.phone for guest in seated)]))
         payer = payer_of(typed, guests, next((guest.phone for guest in seated if guest.pays), ""))
-        if not (held.on_bill if payer else held.ask_number and not guests):
+        if not (held.on_bill or dishes if payer else held.ask_number and not guests):
             return ()
         visit = check_of(state, app.state.taxes, app.state.pricing)
         # what the check comes to in points once it is closed: for the guest who pays it, or for whoever
@@ -484,27 +501,51 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             name = "" if is_tab(state.fields) else state.fields.get("customer_name")
         else:
             name = next((guest.name for guest in seated if guest.phone == payer), "")
-        return bill_words(
-            name=" ".join(str(name or "").split())[:40],
-            has=points_of(payer) or 0,
-            worth=worth,
-            left=any(row.get("reason") == POINTS for row in check.get("discounts") or ()),
-            earns=earns,
-            closed=state.status == "closed",
-            several=f"{'at' if whole == 'table' else 'on'} this {whole}" if apart else "",
-        )
+        name = " ".join(str(name or "").split())[:40]
+        has = points_of(payer) or 0
+        words: tuple[str, ...] = ()
+        if held.on_bill:
+            words = bill_words(
+                name=name,
+                has=has,
+                worth=worth,
+                left=any(row.get("reason") == POINTS for row in check.get("discounts") or ()),
+                earns=earns,
+                closed=state.status == "closed",
+                several=f"{'at' if whole == 'table' else 'on'} this {whole}" if apart else "",
+            )
+        if dishes and not apart:
+            words += reward_words(name=name, has=has, dishes=dishes)
+        return words
+
+    def bill_dishes(held: Points) -> list[tuple[str, int]]:
+        """The dishes to be had for points that a bill can name, each with what one costs: the ones on the
+        menu today, by the menu's names, a size said where the dish is listed for one. No alcoholic drink,
+        whatever points pay for at the table: paper in a guest's hand offers nobody a free drink."""
+        defs = app.state.menu.defs
+        found = []
+        for row in rewards_named(held.rewards, defs, alcohol=held.spend.alcohol):
+            if row["gone"] or rewards_alcoholic(defs, row["item"]):
+                continue
+            found.append((f"{row['name']} ({row['size']})" if row["size"] else row["name"], row["points"]))
+        return found
 
     def bill_points_sample() -> tuple[str, ...]:
         """What the sample bill says about points (`pos.printing.bill.SAMPLE`: $33.85 of food after its
-        comp), by the rules as they stand: a guest's points where the bills say them, else what a bill
-        with no guest asks where the bills ask for a number, else nothing."""
+        comp), by the rules as they stand: a guest's points where the bills say them, and the dishes 240
+        points get where the bills name those; else what a bill with no guest asks where the bills ask for
+        a number; else nothing."""
         held = rules()
-        if not (held.on_bill or held.ask_number) or not held.ever:
+        dishes = bill_dishes(held) if held.rewards_on_bill else []
+        if not (held.on_bill or held.ask_number or dishes) or not held.ever:
             return ()
         rule = held.on(localtime.service_day_of(app.state.store.now_ms()))
         earns = int(Decimal("33.85") * rule.per_dollar) if rule is not None and rule.on else 0
         worth = held.spend.worth if held.spend.on else Decimal(0)
-        return bill_words(has=240, worth=worth, earns=earns) if held.on_bill else ask_words(earns=earns, worth=worth)
+        if not (held.on_bill or dishes):
+            return ask_words(earns=earns, worth=worth)
+        counted = bill_words(has=240, worth=worth, earns=earns) if held.on_bill else ()
+        return counted + reward_words(has=240, dishes=dishes)
 
     app.state.bill_points = bill_points
     app.state.bill_points_sample = bill_points_sample

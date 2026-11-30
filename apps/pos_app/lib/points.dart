@@ -476,6 +476,8 @@ class PointsRules {
     this.trades = false,
     this.rewardsMost = 30,
     this.rewardPointsMost = 100000,
+    this.rewardsOnBill = false,
+    this.namesDishes = false,
     this.byHand,
   });
 
@@ -510,6 +512,8 @@ class PointsRules {
     trades: json['rewards'] is List,
     rewardsMost: _i(json['rewards_most'], 30),
     rewardPointsMost: _i(json['reward_points_most'], 100000),
+    rewardsOnBill: json['rewards_on_bill'] == true,
+    namesDishes: json['rewards_on_bill'] is bool,
     byHand: HandRules.of(json['by_hand']),
   );
 
@@ -578,6 +582,13 @@ class PointsRules {
   final int rewardsMost;
   final int rewardPointsMost;
 
+  /// The guest's bill names the dishes of the list their points already get, or says how many more the
+  /// nearest one takes. Off until the owner turns it on, and nothing is named until a dish is listed.
+  final bool rewardsOnBill;
+
+  /// The hub can name dishes on the bill at all (one older than that says nothing, and is not asked to).
+  final bool namesDishes;
+
   /// "1 dish for points", "3 dishes for points"; null where none is listed.
   String? get rewardsWords =>
       rewards.isEmpty ? null : '${rewards.length} ${rewards.length == 1 ? 'dish' : 'dishes'} for points';
@@ -600,6 +611,7 @@ class PointsRules {
         if (ever && spend.on) ?spending,
         if (ever) ?rewardsWords,
         if (ever && onBill) 'on the bill',
+        if (ever && rewardsOnBill && rewards.isNotEmpty) 'free dishes on the bill',
       ].join(' · ');
     }
     final except = earning.exceptWords;
@@ -610,6 +622,8 @@ class PointsRules {
       ?spending,
       ?rewardsWords,
       if (onBill) 'on the bill',
+      // only where a dish is listed: with none there is nothing for a bill to name
+      if (rewardsOnBill && rewards.isNotEmpty) 'free dishes on the bill',
       // only where somebody earns: a check that would earn nothing is asked for nothing
       if (askNumber) 'bills ask for a number',
     ].join(' · ');
@@ -622,7 +636,8 @@ class PointsRules {
 /// For a hub that can say points on the bill, whether it does ([onBill]; null leaves it as it is), and
 /// for one that can ask for a number there, whether it does ([askNumber]; null leaves it as it is). For
 /// one that knows of dishes for points, the whole list of them where it changed ([rewards]; null leaves
-/// it as it is).
+/// it as it is). For one that can name those dishes on the bill, whether it does ([rewardsOnBill]; null
+/// leaves it as it is).
 class PointsChange {
   const PointsChange({
     required this.perDollar,
@@ -638,6 +653,7 @@ class PointsChange {
     this.onBill,
     this.askNumber,
     this.rewards,
+    this.rewardsOnBill,
   });
 
   final String perDollar;
@@ -653,6 +669,7 @@ class PointsChange {
   final bool? onBill;
   final bool? askNumber;
   final List<PointsReward>? rewards;
+  final bool? rewardsOnBill;
 
   Map<String, dynamic> toJson() => {
     'per_dollar': perDollar,
@@ -666,6 +683,7 @@ class PointsChange {
     'on_bill': ?onBill,
     'ask_number': ?askNumber,
     if (rewards != null) 'rewards': [for (final reward in rewards!) reward.toJson()],
+    'rewards_on_bill': ?rewardsOnBill,
   };
 }
 

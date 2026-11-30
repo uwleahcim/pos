@@ -168,7 +168,8 @@ merges after any disconnect.
   and nothing off alcoholic drinks unless the owner says so; a guest trades points for one of a dish the
   owner listed with what it costs in points, as a discount called Points on that dish, and nobody trades
   until a dish is listed; where the owner turned it on, the bill
-  says how many points the guest who pays has, what they are worth and what the check earns, and the
+  says how many points the guest who pays has, what they are worth and what the check earns, names the
+  listed dishes those points already get or how many more the nearest one takes, and the
   bill of a check with no guest on it says what the check would earn and asks for a phone number, each
   a switch of its own; and a manager gives a guest points or takes some away by hand from the guest
   list, with a reason and their PIN, each change kept for good in a list): `docs/points.md`

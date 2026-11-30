@@ -631,7 +631,8 @@ class Hub {
   /// The same, with points that can be spent: 100 of them take $10.00 off, nothing off alcoholic drinks, a
   /// manager's PIN to spend, set by Mike on the tenth. A hub that says no `spend` is one from before spending.
   /// The bill says nothing of points (`on_bill`: a hub that does not say it is one from before that) and
-  /// asks for no number (`ask_number`, likewise). No dish can be had for points (`rewards`, likewise).
+  /// asks for no number (`ask_number`, likewise). No dish can be had for points (`rewards`, likewise), and
+  /// the bill names none (`rewards_on_bill`, likewise).
   static Map<String, dynamic> get pointsSpent => {
     ...pointsOn,
     'spend': {'on': true, 'worth': '10', 'alcohol': false, 'pin': true},
@@ -643,6 +644,7 @@ class Hub {
     'rewards': <Map<String, dynamic>>[],
     'rewards_most': 30,
     'reward_points_most': 100000,
+    'rewards_on_bill': false,
   };
 
   /// A hub from before points on the bill: it spends points and says no `on_bill`.
@@ -651,8 +653,11 @@ class Hub {
   /// A hub from before asking for a number on the bill: its bills can say points, and it says no `ask_number`.
   static Map<String, dynamic> get pointsBeforeAsk => {...pointsBeforeRewards}..remove('ask_number');
 
+  /// A hub from before dishes on the bill: guests trade points for dishes, and it says no `rewards_on_bill`.
+  static Map<String, dynamic> get pointsBeforeDishesOnBill => {...pointsSpent}..remove('rewards_on_bill');
+
   /// A hub from before dishes for points: its bills can ask for a number, and it says no `rewards`.
-  static Map<String, dynamic> get pointsBeforeRewards => {...pointsSpent}
+  static Map<String, dynamic> get pointsBeforeRewards => {...pointsBeforeDishesOnBill}
     ..remove('rewards')
     ..remove('rewards_most')
     ..remove('reward_points_most');
@@ -704,6 +709,7 @@ class Hub {
     'rewards': <Map<String, dynamic>>[],
     'rewards_most': 30,
     'reward_points_most': 100000,
+    'rewards_on_bill': false,
   };
 
   /// What a hub answers about spending points on a check (`GET /orders/{id}/points`): by default Linda's 240
@@ -1003,6 +1009,9 @@ class Hub {
       if (had.containsKey('on_bill') && body['on_bill'] is bool) 'on_bill': body['on_bill'],
       // and whether the bill of a check with no guest asks for a number
       if (had.containsKey('ask_number') && body['ask_number'] is bool) 'ask_number': body['ask_number'],
+      // and whether the bill names the dishes to be had for points
+      if (had.containsKey('rewards_on_bill') && body['rewards_on_bill'] is bool)
+        'rewards_on_bill': body['rewards_on_bill'],
       // the dishes for points, as one list, named by the menu
       if (listed != null)
         'rewards': [
