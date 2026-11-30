@@ -225,6 +225,23 @@ def test_one_call_carries_no_more_operations_than_a_long_evening_offline_makes()
     assert OPS_MOST >= 1_000, "an order rung in offline all evening is far below it"
 
 
+def test_too_many_operations_are_refused_before_any_of_them_is_looked_at():
+    """Things that are no operations at all are answered with a line for every field each lacks: 400,000 of
+    them (1.2 MB to send) cost the hub half a minute and two gigabytes to say so. Past the most, nothing of
+    the batch is looked at."""
+    c = hub()
+    answer = c.post("/orders/o1/ops", json=[{}] * (OPS_MOST + 1))
+    assert (answer.status_code, answer.json()["detail"]["error"]) == (413, "too_many")
+    assert answer.json()["detail"]["most"] == OPS_MOST and len(answer.content) < 1_000
+    # as many as one call may carry are looked at, and said to be wrong, as before
+    wrong = c.post("/orders/o1/ops", json=[{}] * OPS_MOST)
+    assert wrong.status_code == 422 and len(wrong.json()["detail"]) >= OPS_MOST
+    # and what is no list, or no JSON, is refused as it always was
+    assert c.post("/orders/o1/ops", json={"ops": []}).status_code == 422
+    assert c.post("/orders/o1/ops", content=b"[{", headers={"content-type": "application/json"}).status_code == 422
+    assert c.post("/orders/o1/ops", json=[]).status_code == 202
+
+
 # --- the lists of whoever called have an end ------------------------------------------------------------------------
 
 

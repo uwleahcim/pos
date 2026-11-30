@@ -22,7 +22,7 @@ from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING, Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -234,6 +234,20 @@ def allowed_origins(environ: Mapping[str, str] | None = None) -> list[str]:
         if origin not in named:
             named.append(origin)
     return named
+
+
+async def few_enough(request: Request) -> None:
+    """Refuses (413 `too_many`) a batch of more operations than one call carries, before any of them is
+    looked at (`POST /orders/{id}/ops` depends on it, and what a call depends on comes before its body is
+    checked). A list of things that are no operations is answered with a line for every field each of them
+    lacks: 400,000 `{}`, 1.2 MB to send, cost the hub half a minute and two gigabytes to refuse one by one."""
+    try:
+        sent = await request.json()  # the framework's own copy when it is JSON: read and parsed once
+    except ValueError:
+        return  # no JSON at all: the framework says so
+    if isinstance(sent, list) and len(sent) > OPS_MOST:
+        message = f"One call carries at most {OPS_MOST} operations."
+        raise HTTPException(413, {"error": "too_many", "most": OPS_MOST, "message": message})
 
 
 BUSY = {"error": "busy", "message": "Too many screens are listening."}
@@ -1599,11 +1613,8 @@ def create_app(
         """Whether a role holds a power at this location now (`pos/identity/powers.py`)."""
         return holds(powers_of(app.state), role, power)
 
-    @app.post("/orders/{order_id}/ops", status_code=202)
+    @app.post("/orders/{order_id}/ops", status_code=202, dependencies=[Depends(few_enough)])
     def append_ops(order_id: str, ops: list[OpIn]) -> dict[str, Any]:
-        if len(ops) > OPS_MOST:
-            message = f"One call carries at most {OPS_MOST} operations."
-            raise HTTPException(413, {"error": "too_many", "most": OPS_MOST, "message": message})
         store: OpStore | PgOpStore = app.state.store
         for op in ops:
             if op.order_id != order_id:
