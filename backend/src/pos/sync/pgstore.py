@@ -21,10 +21,9 @@ from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
 from psycopg import errors
-from psycopg.rows import tuple_row
 from psycopg.types.json import Jsonb
-from psycopg_pool import ConnectionPool
 
+from .. import db
 from .hlc import HLC
 from .oplog import KINDS, MAX_DRIFT_MS, ClockDriftError, Op, OrderEntry, OrderState, Views, replay
 
@@ -112,8 +111,8 @@ class ReadOnlyError(RuntimeError):
 class PgOpStore:
     """Same calls as `OpStore`; the API does not know which one it holds."""
 
-    def __init__(self, dsn: str, physical: Callable[[], int] | None = None, *, pool_size: int = 4) -> None:
-        self._pool = ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True, kwargs={"row_factory": tuple_row})
+    def __init__(self, dsn: str, physical: Callable[[], int] | None = None) -> None:
+        self._pool = db.pool(dsn)
         self._physical = physical or (lambda: int(time.time() * 1000))
         self._views = Views()
         self._indexed = False  # the orders table is there and level with the log

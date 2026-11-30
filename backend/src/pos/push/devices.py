@@ -13,9 +13,8 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from psycopg import errors
-from psycopg.rows import tuple_row
-from psycopg_pool import ConnectionPool
 
+from .. import db
 from ..sync.pgstore import ReadOnlyError
 
 PLATFORMS = ("ios", "android", "macos")
@@ -116,9 +115,9 @@ CREATE TABLE IF NOT EXISTS push_device (
 class PgPushDevices(PushDevices):
     """The same calls in PostgreSQL, so both hubs (one the other's replica) know every screen's tokens."""
 
-    def __init__(self, dsn: str, *, pool_size: int = 2, clock: Callable[[], float] = time.time) -> None:
+    def __init__(self, dsn: str, *, clock: Callable[[], float] = time.time) -> None:
         super().__init__(clock=clock)
-        self._pool = ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True, kwargs={"row_factory": tuple_row})
+        self._pool = db.pool(dsn)
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
             if row is not None and not row[0]:

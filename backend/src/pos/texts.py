@@ -45,6 +45,7 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any, Protocol
 
+from . import db
 from .sync.oplog import phone_digits
 
 log = logging.getLogger(__name__)
@@ -535,28 +536,32 @@ class PgTextStore(TextStore):
     """The same calls, in PostgreSQL, so the conversations are there after a restart and on the hub that
     takes over."""
 
-    def __init__(self, dsn: str, *, pool_size: int = 2) -> None:
+    def __init__(self, dsn: str) -> None:
         super().__init__()
-        from psycopg.rows import tuple_row
-        from psycopg_pool import ConnectionPool
 
-        self._pool = ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True, kwargs={"row_factory": tuple_row})
+        self._pool = db.pool(dsn)
+        self._prepared = False  # the tables are there: made once, not every time Twilio is asked or calls
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
             if row is not None and not row[0]:
                 conn.execute(SCHEMA)
+                self._prepared = True
 
     def close(self) -> None:
         self._pool.close()
 
     def writable(self) -> bool:
+        """Asked before every look at Twilio, every few seconds, and at each of its calls: one question of the
+        database, and the tables made only where they have not been (a standby promoted since this hub started)."""
         try:
             with self._pool.connection() as conn:
                 row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
                 if row is None or row[0]:
                     return False  # a standby: the hub that has the database asks Twilio
-                conn.execute(SCHEMA)  # a standby that was promoted since this one started
-                return True
+                if not self._prepared:
+                    conn.execute(SCHEMA)
+            self._prepared = True  # only once it is committed: tables that could not be made are tried again
+            return True
         except Exception:  # noqa: BLE001 - whatever is wrong with the database, nothing can be written
             return False
 

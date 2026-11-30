@@ -137,10 +137,9 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from psycopg import errors
-from psycopg.rows import tuple_row
 from psycopg.types.json import Jsonb
-from psycopg_pool import ConnectionPool
 
+from . import db
 from .floor.plan import STAGES
 from .identity.powers import STANDARD as STANDARD_POWERS
 from .orders import delivery_fee as fees
@@ -1308,9 +1307,9 @@ CREATE TABLE IF NOT EXISTS setting (
 
 
 class PgSettingStore(SettingStore):
-    def __init__(self, dsn: str, *, pool_size: int = 2) -> None:
+    def __init__(self, dsn: str) -> None:
         super().__init__()
-        self._pool = ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True, kwargs={"row_factory": tuple_row})
+        self._pool = db.pool(dsn)
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
             if row is not None and not row[0]:

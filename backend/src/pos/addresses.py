@@ -86,9 +86,8 @@ from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
 import httpx
-from psycopg.rows import tuple_row
-from psycopg_pool import ConnectionPool
 
+from . import db
 from .maps import ADDRESS_MAX, LookupFailed, _plain
 from .orders.sales import OrderMemo
 from .sync.oplog import OrderEntry, OrderState, is_delivery, phone_digits
@@ -968,12 +967,10 @@ class PgAsked(Asked):
     memory beside it for as long as the hub runs, so a list never waits for the count and never fails over
     it."""
 
-    def __init__(self, dsn: str, *, pool_size: int = 2) -> None:
+    def __init__(self, dsn: str) -> None:
         super().__init__()
         self._stored: dict[tuple[str, str], int] = {}  # as the database last said, for when it does not answer
-        self._pool = ConnectionPool(
-            dsn, min_size=1, max_size=pool_size, open=True, timeout=2.0, kwargs={"row_factory": tuple_row}
-        )
+        self._pool = db.pool(dsn, timeout=2.0)
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
             if row is not None and not row[0]:

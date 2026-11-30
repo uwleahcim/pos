@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from .. import db
 from .staff import Directory, SignIn
 
 TAG_UID = re.compile(r"^[A-Z0-9]{4,64}$")
@@ -97,12 +98,10 @@ class PgTagStore(TagStore):
 
     CACHE_SECONDS = 5.0
 
-    def __init__(self, dsn: str, *, pool_size: int = 2, clock: Callable[[], float] = time.monotonic) -> None:
-        from psycopg.rows import tuple_row
-        from psycopg_pool import ConnectionPool
+    def __init__(self, dsn: str, *, clock: Callable[[], float] = time.monotonic) -> None:
 
         super().__init__()
-        self._pool = ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True, kwargs={"row_factory": tuple_row})
+        self._pool = db.pool(dsn)
         self._clock = clock
         self._read_at: float | None = None
         with self._pool.connection() as conn:

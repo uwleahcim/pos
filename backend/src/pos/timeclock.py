@@ -22,7 +22,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
-from . import localtime
+from . import db, localtime
 
 PUNCHES = ("in", "out", "break_start", "break_end")
 """What a person does at the clock themselves. The log also has `auto_out` (the hub closed a shift nobody
@@ -268,12 +268,10 @@ def _entry_of(row: Sequence[Any]) -> Entry:
 class PgClockStore(ClockStore):
     """The same calls, in PostgreSQL, so the clock is there after a restart and on the hub that takes over."""
 
-    def __init__(self, dsn: str, *, pool_size: int = 2) -> None:
+    def __init__(self, dsn: str) -> None:
         super().__init__()
-        from psycopg.rows import tuple_row
-        from psycopg_pool import ConnectionPool
 
-        self._pool = ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True, kwargs={"row_factory": tuple_row})
+        self._pool = db.pool(dsn)
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
             if row is not None and not row[0]:

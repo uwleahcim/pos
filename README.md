@@ -268,7 +268,7 @@ cd backend
 uv venv .venv && uv pip install -e '.[dev]'
 .venv/bin/pytest
 .venv/bin/python -m pos.sync.simulate --replicas 4 --rounds 300 --drop 0.3
-.venv/bin/uvicorn pos.api.app:app --reload
+.venv/bin/uvicorn --factory pos.api.app:create_app --reload
 ```
 
 The first spike, the order operation log with hybrid logical clocks, lives in `backend/src/pos/sync/`; the second,

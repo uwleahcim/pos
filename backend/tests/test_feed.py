@@ -500,8 +500,8 @@ def test_the_hub_stops_at_once_with_screens_attached():
     sock.close()
     env = {k: v for k, v in os.environ.items() if k not in ("DATABASE_URL", "MENU_DATABASE_URL")}
     # the image's own command (backend/Dockerfile), on a free port
-    command = [sys.executable, "-m", "uvicorn", "pos.api.app:app", "--port", str(port), "--workers", "1"]
-    command += ["--timeout-graceful-shutdown", "3", "--log-level", "warning"]
+    command = [sys.executable, "-m", "uvicorn", "--factory", "pos.api.app:create_app", "--port", str(port)]
+    command += ["--workers", "1", "--timeout-graceful-shutdown", "3", "--log-level", "warning"]
     hub = subprocess.Popen(command, env=env, stderr=subprocess.PIPE, text=True)
     try:
         with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=10) as client:

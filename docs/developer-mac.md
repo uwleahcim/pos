@@ -222,7 +222,7 @@ A backend on the Mac itself, for a build of the app with no hub in reach (in mem
 menu from the bundled export and the demo staff):
 
 ```
-.venv/bin/uvicorn pos.api.app:app --reload
+.venv/bin/uvicorn --factory pos.api.app:create_app --reload
 ```
 
 and `http://127.0.0.1:8000` as the address in the app. The printers on the restaurant's network can be

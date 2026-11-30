@@ -29,8 +29,8 @@ from typing import Any
 
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
-from psycopg_pool import ConnectionPool
 
+from .. import db
 from .defs import (
     Allergen,
     AllergenDecl,
@@ -386,8 +386,8 @@ ORDER = list(TABLES)  # parents before children; deletes run in reverse
 
 
 class MenuStore:
-    def __init__(self, dsn: str, *, pool_size: int = 2) -> None:
-        self._pool = ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True, kwargs={"row_factory": dict_row})
+    def __init__(self, dsn: str) -> None:
+        self._pool = db.pool(dsn, row_factory=dict_row)
         if self.role == "primary":
             with self._pool.connection() as conn:
                 conn.execute(SCHEMA)

@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import functools
 import json
 import logging
 import os
@@ -23,6 +24,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -30,7 +32,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.types import Receive, Scope, Send
 
-from .. import localtime
+from .. import db, localtime
 from ..addresses import Suggester, default_asked, order_of, suggester_from_env
 from ..check_guests import CheckGuests, default_check_guests
 from ..customers import (
@@ -1182,6 +1184,34 @@ def job_out(job: PrintJob, *, with_data: bool = False, due_in: float = 0.0) -> d
     return out
 
 
+def closing_its_stores[**P](build: Callable[P, FastAPI]) -> Callable[P, FastAPI]:
+    """What a hub opens of the database on its way up, it lets go of as it stops. Every store the hub makes
+    for itself takes its hold on the one pool of connections while the hub is built (`pos.db`); they are
+    gathered here and given up by `app.state.close_stores`, the last thing the hub does as it stops, and the
+    pool closes with the last of them. A store that was handed in was opened by somebody else (a test,
+    another program) and is theirs to close. A hub that could not be built keeps nothing open either."""
+
+    @functools.wraps(build)
+    def built(*args: P.args, **kwargs: P.kwargs) -> FastAPI:
+        with db.collecting() as held:
+            try:
+                app = build(*args, **kwargs)
+            except BaseException:
+                for hold in reversed(held):
+                    hold.close()
+                raise
+
+        def close_stores() -> None:
+            for hold in reversed(held):
+                hold.close()
+
+        app.state.close_stores = close_stores
+        return app
+
+    return built
+
+
+@closing_its_stores
 def create_app(
     store: OpStore | PgOpStore | None = None,
     *,
@@ -1294,6 +1324,8 @@ def create_app(
             hang_up = getattr(app.state.messenger, "close", None)
             if callable(hang_up):
                 hang_up()  # the texts still in the line are dropped with the hub
+            # last, what the hub holds of the database: nothing of it stays open behind a hub that stopped
+            await run_in_threadpool(app.state.close_stores)
 
     app = FastAPI(title="POS backend", version="0.1.0 (phase 1)", lifespan=lifespan)
     app.state.menu = menu if menu is not None else default_menu()
@@ -3309,4 +3341,13 @@ def create_app(
     return app
 
 
-app = create_app()
+def __getattr__(name: str) -> Any:
+    """`pos.api.app:app`, for whoever still asks for the hub by that name: made when it is first asked for.
+    It used to be made as this module was loaded, so every program that only wanted something from here
+    (the tests, `hubctl`) opened the database for a hub that never served. The hub's own command asks for
+    `create_app` (`uvicorn --factory pos.api.app:create_app`, backend/Dockerfile)."""
+    if name == "app":
+        made = create_app()
+        globals()["app"] = made
+        return made
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

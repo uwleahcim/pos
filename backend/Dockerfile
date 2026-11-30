@@ -62,10 +62,14 @@ USER pos
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
   CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
-# The operation log lives in PostgreSQL (DATABASE_URL); more workers are safe, one is plenty for a hub.
+# One worker, and no more: the orders are in PostgreSQL (DATABASE_URL), but the print jobs, the screens'
+# change feed, the sign-in lockouts and the desk-phone watcher live in this one process, and a second worker
+# would have its own of each. One is plenty for a hub. The server is handed the factory (`--factory
+# pos.api.app:create_app`), so the hub is built once, where it serves, and opens the database once: one pool
+# of connections for all of it (pos.db, `POS_DB_POOL`), closed again as the hub stops.
 # Asked to stop, the API ends the screens' streams itself (pos.api.feed); the three seconds are for whatever
 # else is still held open then (a desk-phone watcher's long poll), so a restart never waits to be killed.
 # No more than 800 callers are served at once (docs/security.md, "How much the hub takes"): twenty screens
 # hold a handful of connections each, the change feed alone takes 256 at the most (pos.api.feed), and one
 # more than 800 is answered 503 at once and costs the hub nothing.
-CMD ["uvicorn", "pos.api.app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--timeout-graceful-shutdown", "3", "--limit-concurrency", "800"]
+CMD ["uvicorn", "--factory", "pos.api.app:create_app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--timeout-graceful-shutdown", "3", "--limit-concurrency", "800"]
