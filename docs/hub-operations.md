@@ -295,3 +295,10 @@ PDF are made playable inside the API as it is held in; a backup is taken, put ba
 the hub; and the tunnel to the PBX opens to a stand-in for one and refuses a machine with another host key.
 `backend/tests/hub` runs `hubctl` and `bootstrap.sh` themselves against stand-ins for Docker, git and systemd.
 Neither is a restaurant's hub: the first run of a new version there is watched (`hubctl status`).
+
+CI's machines run the newest Ubuntu (26.04 at the end of 2026), which is also what a new mini PC gets, and it
+is not the Ubuntu the scripts were written on. Its `install` is another program than GNU's and writes a file
+it is handed on a pipe only once; and a machine may make new files readable by everybody whatever the umask
+says (a default ACL on the folder does that). Both were found there and not on a developer's machine:
+`backend/tests/hub/test_other_machines.py` holds what was learned, and the check says at its start what the
+machine makes of the umask.

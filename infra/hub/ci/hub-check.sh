@@ -27,7 +27,12 @@ fail() {
   printf '\nFAILED: %s\n' "$*" >&2
   compose ps >&2 || true
   compose logs --tail 40 >&2 || true
+  # the hub's own files as they stand: whose they are and who may read them (names and modes, nothing of theirs)
+  ls -lan "$hub" "$hub"/pbx "$backups" >&2 2> /dev/null || true
   exit 1
+}
+is() { # $1: a file, $2: its mode and its owner's number, as `stat -c '%a %u'` says them
+  [[ "$(stat -c '%a %u' "$1")" == "$2" ]] || fail "$1 is $(stat -c '%a, owned by %u' "$1"); it should be $2"
 }
 skip() {
   [[ -n "$partial" ]] || fail "$1 (POS_HUB_CHECK_PARTIAL=1 skips this part on a machine that cannot run it)"
@@ -56,7 +61,19 @@ install -d -m 0750 "$hub"
 (
   umask 077
   printf 'POSTGRES_PASSWORD=%s\nPOS_NODE=pos-hub1\n' "$(openssl rand -hex 12)" > "$hub/.env"
+  # What this machine makes of the umask where the hub lives. A folder with a default ACL (setfacl -d) hands
+  # its own modes to every new file, whatever the umask: the hub's secrets say their modes themselves, and the
+  # steps below look at them, so the check holds on such a machine too.
+  : > "$hub/.made-under-umask-077"
 )
+made=$(stat -c %a "$hub/.made-under-umask-077")
+rm -f "$hub/.made-under-umask-077"
+if [[ "$made" == 600 ]]; then
+  echo "this machine heeds the umask in $hub (a file made under 077 is 600)"
+else
+  echo "this machine does NOT heed the umask in $hub: a file made under 077 is $made (a default ACL: $(ls -ld "$hub"))"
+fi
+chmod 0600 "$hub/.env" # as bootstrap.sh does
 ln -sfn "$src" "$hub/src"
 was=$(mktemp -d)
 cat > "$was/docker-compose.yml" << 'WAS'
@@ -151,6 +168,7 @@ hubctl status
 step "A backup every night: the timer, and the unit it starts"
 if [[ -z "$root" && -d /run/systemd/system ]]; then
   hubctl backup nightly on
+  hubctl backup nightly on > /dev/null || fail "asked a second time, with its units there already, the nightly backup stopped"
   systemctl is-enabled --quiet pos-backup.timer || fail "the timer is not on"
   had=$(find "$backups" -name 'pos-*.sql.gz' | wc -l)
   systemctl start pos-backup.service || fail "the nightly unit failed: $(journalctl -u pos-backup -n 20 --no-pager)"
@@ -199,10 +217,12 @@ asyncio.run(main())' > /dev/null
   keys=$(getent passwd "$who" | cut -d: -f6)/.ssh
   install -d -m 0700 -o "$who" "$keys"
   hubctl pbx key | grep '^restrict,' >> "$keys/authorized_keys"
+  is "$hub/pbx/id_ed25519" "600 10001" # the tunnel's own and nobody else's: ssh in the tunnel takes no other
   chown "$who" "$keys/authorized_keys"
   chmod 0600 "$keys/authorized_keys"
   printf '%s\n' "$secret" | hubctl pbx link "$who@$where" || fail "hubctl pbx link did not link"
   [[ "$(compose exec -T api printenv POS_AMI_SECRET)" == "$secret" ]] || fail "the API did not get the secret as it was typed"
+  is "$hub/.env" "600 0" # where hubctl has just written the secret
   curl -fsS http://127.0.0.1:8000/phones/status | jq -e '.connected == true' > /dev/null \
     || fail "the hub does not reach the manager interface through the tunnel"
   compose exec -T pbx sh -c '! touch /pbx/written-by-the-check 2> /dev/null' || fail "the tunnel can write beside its key"

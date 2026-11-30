@@ -107,6 +107,17 @@ firewall() { # $1: the POS network, $2: where SSH may come from
   [[ -n "$on" ]] || ufw --force enable > /dev/null
 }
 
+# What comes in on stdin, as a file of the mode named: written beside it and renamed into place. (Not
+# `install -m 0644 /dev/stdin file`: the install that Ubuntu has from 25.10 on cannot copy what it is handed on
+# a pipe over a file that is there, and this script, run again on a hub in use, stopped at the first such file.)
+put() { # MODE FILE
+  local tmp
+  tmp=$(mktemp "$2.XXXXXX")
+  if cat > "$tmp" && chmod "$1" "$tmp" && mv -f "$tmp" "$2"; then return 0; fi
+  rm -f "$tmp"
+  return 1
+}
+
 # SSH by key alone, and never as root, once that cannot lock the hub's one admin out: they have a key on the
 # hub. The file is the first that sshd reads in its folder, where the first word on a setting is the one kept.
 sshd_keys_only() { # $1: the admin
@@ -123,7 +134,7 @@ sshd_keys_only() { # $1: the admin
     echo "nobody could sign in. From your own computer: ssh-copy-id ${1:-you}@$HUB_NAME   then run this script again."
     return 0
   fi
-  install -m 0644 /dev/stdin "$conf" << 'SSHD'
+  put 0644 "$conf" << 'SSHD'
 # Written by infra/hub/bootstrap.sh: SSH by key alone, never as root.
 # To have passwords back: delete this file, then  sudo systemctl reload ssh
 PasswordAuthentication no
@@ -355,6 +366,9 @@ if [[ -n "$NEW_HUB" ]]; then
   )
 fi
 sed -i -E "s/^POS_NODE=.*/POS_NODE=$HUB_NAME/" "$POS_HOME/.env"
+# Root's alone because it is said, not because of the umask above: where /opt carries a default ACL a new file
+# is made as the ACL says, readable by everybody.
+chmod 0600 "$POS_HOME/.env"
 hub_folders
 ln -sfn "$SRC" "$POS_HOME/src"
 install -m 0755 "$SRC/infra/hub/hubctl" "$POS_SYSROOT/usr/local/bin/hubctl"

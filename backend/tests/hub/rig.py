@@ -8,6 +8,7 @@ import gzip
 import json
 import os
 import shutil
+import struct
 import subprocess
 from pathlib import Path
 
@@ -153,6 +154,22 @@ class Hub:
         )
         self.rule("ssh", out="pos-tunnel-only\n", run=knows)
         self.rule("curl", like=r"127\.0\.0\.1:8000/phones/status", out='{"connected": true}')
+
+    def open_by_default(self) -> None:
+        """A machine that makes a new file readable by everybody whatever the umask says: its folders carry a
+        default ACL (`setfacl -d`), which a new file takes its mode from, and a new folder hands on. The umask
+        counts for nothing there, so a secret is only its owner's when its mode is said."""
+        # the ACL as the kernel keeps it: version 2, then who (owner, group, others), what they may, and no id
+        may = {1: 0o7, 4: 0o5, 32: 0o5}
+        acl = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", who, what, 0xFFFFFFFF) for who, what in may.items())
+        (self.root / "var" / "backups").mkdir(parents=True, exist_ok=True)
+        folders = [path for path in self.root.rglob("*") if path.is_dir() and not path.is_symlink()]
+        for folder in [self.root, *folders]:
+            os.setxattr(folder, "system.posix_acl_default", acl)
+        probe = self.home / "probe"
+        subprocess.run(["bash", "-c", 'umask 077; : > "$1"', "probe", str(probe)], check=True)
+        assert mode(probe) == "0o644", "the file system the tests run on keeps no ACLs: this cannot be tried here"
+        probe.unlink()
 
     def backup_files(self) -> list[Path]:
         return sorted(self.backups.glob("*")) if self.backups.exists() else []

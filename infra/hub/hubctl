@@ -22,6 +22,18 @@ compose() {
   docker compose --project-directory "$POS_HOME" -f "$POS_HOME/src/infra/hub/docker-compose.yml" "$@"
 }
 
+# What comes in on stdin, as a file of the mode named: written beside it and renamed into place, so the file is
+# whole or as it was. (Not `install -m 0644 /dev/stdin file`: the install that Ubuntu has from 25.10 on cannot
+# copy what it is handed on a pipe over a file that is there. It says "No such file or directory", and whatever
+# wrote its file a second time stopped there.)
+put() { # MODE FILE
+  local tmp
+  tmp=$(mktemp "$2.XXXXXX")
+  if cat > "$tmp" && chmod "$1" "$tmp" && mv -f "$tmp" "$2"; then return 0; fi
+  rm -f "$tmp"
+  return 1
+}
+
 # An optional service of the hub (the PBX tunnel) runs under a profile, and the profiles that are on are one
 # line of /opt/pos/.env. These turn one on or off and leave the others as they are. The push door and the
 # way in for pushes used to have profiles of their own (`push`, `tunnel`); they run all the time now, idle
@@ -62,6 +74,9 @@ env_get() { # NAME's value as Compose reads it; nothing when it is not there
 env_unset() {
   local name
   for name in "$@"; do sed -i -E "/^$name=/d" "$POS_HOME/.env"; done
+  # Root's alone because it is said here, not because of the umask: where a folder carries a default ACL a new
+  # file is made as the ACL says, and a hub laid out on such a machine had this one readable by everybody.
+  chmod 0600 "$POS_HOME/.env"
 }
 env_set() { # NAME value: in place of whatever the file said of NAME
   local name=$1 value=$2
@@ -77,6 +92,7 @@ env_set() { # NAME value: in place of whatever the file said of NAME
   fi
   env_unset "$name"
   printf '%s=%s\n' "$name" "$value" >> "$POS_HOME/.env"
+  chmod 0600 "$POS_HOME/.env"
 }
 
 # A key told to the hub here, from its terminal, is the one in force from then on: what a manager typed for
@@ -221,6 +237,8 @@ backup_write() { # writes one and prints its name; says why and fails when the d
     file="$POS_BACKUPS/pos-${stamp}_$n.sql.gz"
   done
   tmp="$file.tmp"
+  : > "$tmp"
+  chmod 0600 "$tmp" # said, not left to the umask (which counts for nothing under a default ACL)
   if compose exec -T db pg_dump -U pos pos | gzip > "$tmp" && backup_whole "$tmp"; then
     sync "$tmp" 2> /dev/null || true
     mv -f "$tmp" "$file"
@@ -419,6 +437,10 @@ case "${1:-status}" in
         ssh-keygen -q -t ed25519 -N '' -C "pos-$(hostname)" -f "$pbx_dir/id_ed25519"
         chown "$POS_UID:$POS_UID" "$pbx_dir/id_ed25519" "$pbx_dir/id_ed25519.pub"
       fi
+      # The tunnel's own and nobody else's, said here every time: ssh in the tunnel uses no key that others may
+      # read, and ssh-keygen leaves one so where the folder carries a default ACL (the umask counts for nothing
+      # there). Root's ssh, which is not the key's owner, uses it either way, so only the tunnel ever said so.
+      chmod 0600 "$pbx_dir/id_ed25519"
     }
     # To the PBX as the tunnel goes: the hub's key, and the PBX's host key kept where the tunnel reads it. A
     # caller that only looks (status) sets pbx_wait (seconds to wait for the PBX) and pbx_meet=yes (a PBX the
@@ -1197,7 +1219,7 @@ case "${1:-status}" in
         units=$POS_SYSROOT/etc/systemd/system
         case "${3:-status}" in
           on)
-            install -m 0644 /dev/stdin "$units/pos-backup.service" << 'UNIT'
+            put 0644 "$units/pos-backup.service" << 'UNIT'
 [Unit]
 Description=POS hub: the night's backup of the database (hubctl backup)
 After=docker.service
@@ -1208,7 +1230,7 @@ Type=oneshot
 ExecStart=/usr/local/bin/hubctl backup
 Nice=10
 UNIT
-            install -m 0644 /dev/stdin "$units/pos-backup.timer" << 'UNIT'
+            put 0644 "$units/pos-backup.timer" << 'UNIT'
 [Unit]
 Description=POS hub: a backup of the database every night
 
@@ -1364,7 +1386,7 @@ for a in sorted(found):
           if [[ -n "$was" ]]; then env_set POS_API_FROM "$was"; else env_unset POS_API_FROM; fi
           exit 1
         fi
-        install -m 0644 /dev/stdin "$unit" << 'UNIT'
+        put 0644 "$unit" << 'UNIT'
 [Unit]
 Description=POS hub: which networks reach the API (hubctl firewall)
 After=docker.service

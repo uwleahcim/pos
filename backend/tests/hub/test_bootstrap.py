@@ -129,6 +129,18 @@ def test_ssh_stops_taking_passwords_once_the_admin_has_a_key_on_the_hub(hub):
     assert asked.index("sshd -t") < asked.index("systemctl reload ssh")
 
 
+def test_run_again_the_setting_for_ssh_is_written_again(hub):
+    """The script is run again on a hub in use. (Ubuntu 25.10 and later have another `install`, which cannot
+    copy a pipe over a file that is there: the second run stopped here.)"""
+    an_admin(hub, key=True)
+    assert ask(hub, "sshd_keys_only mike").returncode == 0
+    sshd_conf(hub).write_text("PasswordAuthentication yes\n")
+    done = ask(hub, "sshd_keys_only mike")
+    assert done.returncode == 0, done.stderr
+    assert "PasswordAuthentication no" in sshd_conf(hub).read_text() and mode(sshd_conf(hub)) == "0o644"
+    assert [file.name for file in sshd_conf(hub).parent.iterdir()] == [sshd_conf(hub).name]  # nothing left over
+
+
 def test_a_hub_whose_admin_has_no_key_keeps_its_passwords_and_says_so(hub):
     """Turning passwords off there would lock the only person out of the hub."""
     an_admin(hub, key=False)

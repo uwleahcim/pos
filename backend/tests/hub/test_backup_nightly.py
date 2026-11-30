@@ -21,6 +21,19 @@ def test_turned_on_the_hub_backs_up_every_night(hub):
     assert "every night" in done.stdout
 
 
+def test_turned_on_a_second_time_it_is_on_as_before(hub):
+    """Ubuntu 25.10 and later have another `install`, which cannot copy a pipe over a file that is there: asked
+    a second time, this stopped at the unit it had written the first time."""
+    assert hub.hubctl("backup", "nightly", "on").returncode == 0
+    service, timer = units(hub)
+    service.write_text("an older hubctl's\n")
+    done = hub.hubctl("backup", "nightly", "on")
+    assert done.returncode == 0, done.stderr
+    assert "ExecStart=/usr/local/bin/hubctl backup" in service.read_text()
+    assert "OnCalendar=*-*-* 03:40:00" in timer.read_text()
+    assert sorted(unit.name for unit in service.parent.iterdir()) == [service.name, timer.name]  # nothing left over
+
+
 def test_turned_off_it_stops_and_the_backups_stay(hub):
     kept = hub.a_backup("pos-20261129-034100.sql.gz")
     hub.hubctl("backup", "nightly", "on")
