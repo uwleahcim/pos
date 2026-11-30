@@ -281,6 +281,7 @@ class TwilioMessenger:
         *,
         transport: httpx.BaseTransport | None = None,
         now: Callable[[], float] = time.time,
+        ticks: Callable[[], float] = time.monotonic,
         background: bool = True,
         sleep: Callable[[float], None] = time.sleep,
         keeper: Keeper | None = None,
@@ -296,7 +297,8 @@ class TwilioMessenger:
         self._client = httpx.Client(
             base_url=API, auth=(config.user, config.secret), transport=transport, timeout=TIMEOUT
         )
-        self._now = now
+        self._now = now  # the clock on the wall: the moments written down
+        self._ticks = ticks  # the one that only counts: every wait and every "this hour"
         self._sleep = sleep
         self._background = background
         self._lock = threading.Condition()
@@ -305,7 +307,7 @@ class TwilioMessenger:
         self._thread: threading.Thread | None = None
         self._closed = False
         self._outcomes: deque[Outcome] = deque(maxlen=KEPT)
-        self._went: deque[tuple[float, str, str]] = deque(maxlen=MOST_AN_HOUR * 2)  # when, to, the words
+        self._went: deque[tuple[float, str, str]] = deque(maxlen=MOST_AN_HOUR * 2)  # when (ticks), to, the words
 
     # --- the line ----------------------------------------------------------------------------------------
 
@@ -356,8 +358,9 @@ class TwilioMessenger:
     def _held_back(self, to: str, body: str, *, twice: bool = False) -> str:
         """Why this text is not sent at all: the same went to the same number just now (unless it may go
         `twice`), or too many went out this hour. Nothing when it may go; it is then counted as one that
-        went."""
-        now = self._now()
+        went. The hour and the few minutes are counted, not read off the clock on the wall: a clock that
+        is set neither lets a second hour's texts out at once nor holds the same words back all night."""
+        now = self._ticks()
         with self._lock:
             hour = [went for went in self._went if went[0] > now - 3600]
             same = any(went[1] == to and went[2] == body and went[0] > now - SAME_AGAIN_MS / 1000 for went in hour)
@@ -380,7 +383,7 @@ class TwilioMessenger:
             if self._closed:
                 return
             self._n += 1
-            heapq.heappush(self._due, (self._now() + after, self._n, work))
+            heapq.heappush(self._due, (self._ticks() + after, self._n, work))
             if self._background and self._thread is None:
                 self._thread = threading.Thread(target=self._run, name="texts", daemon=True)
                 self._thread.start()
@@ -389,8 +392,8 @@ class TwilioMessenger:
     def _run(self) -> None:
         while True:
             with self._lock:
-                while not self._closed and (not self._due or self._due[0][0] > self._now()):
-                    wait = self._due[0][0] - self._now() if self._due else None
+                while not self._closed and (not self._due or self._due[0][0] > self._ticks()):
+                    wait = self._due[0][0] - self._ticks() if self._due else None
                     self._lock.wait(wait)
                 if self._closed:
                     return
@@ -403,7 +406,7 @@ class TwilioMessenger:
         done = 0
         while True:
             with self._lock:
-                if not self._due or self._due[0][0] > self._now():
+                if not self._due or self._due[0][0] > self._ticks():
                     return done
                 _, _, work = heapq.heappop(self._due)
             self._do(work)
@@ -639,7 +642,7 @@ class TwilioMessenger:
     def _service_numbers(self) -> frozenset[str]:
         """The numbers of the Messaging Service the POS sends through, asked of Twilio now and then: a text
         that came to one of them is the restaurant's. What was known last where Twilio does not say."""
-        now = self._now()
+        now = self._ticks()
         if self._numbers is not None and now - self._numbers[0] < NUMBERS_FOR:
             return self._numbers[1]
         known = self._numbers[1] if self._numbers is not None else frozenset()

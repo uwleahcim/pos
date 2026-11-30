@@ -16,7 +16,9 @@ the power.
 - `GET /texts/unread?staff_id=`: `on` and `unread` alone, for a button's badge.
 - `GET /texts/with/{number}?staff_id=&before_ms=&limit=`: one conversation: `thread`, its `texts` the oldest
   first (the newest hundred, or those before `before_ms`), `more`, and `wrap` (`before`, `after`): what the
-  first text to a number that has no conversation yet is sent with around it. Each text: `id`, `inbound`,
+  first text to a number that has no conversation yet is sent with around it. A page never ends in the
+  middle of the texts of one moment (it is then longer than `limit`), so the page before it, asked for
+  by the moment of its oldest text, leaves none out. Each text: `id`, `inbound`,
   `body`, `at_ms`, `state` (`received`, `waiting`, `sent`, `delivered`, `read`, `failed`), `channel` (`sms`,
   `mms`, `rcs`), `pictures` (`n`, `type`, `image`), `code` and `said` for one that failed, `kind` (empty: a
   person typed it; `ready`, `out`, `delayed`: the POS's own text to an order; `elsewhere`: sent from the
