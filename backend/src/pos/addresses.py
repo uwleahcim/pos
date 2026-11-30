@@ -510,7 +510,9 @@ def _answered(
     never what it was asked; `what` is what the log calls the asking."""
     try:
         answer = ask()
-    except httpx.HTTPError as err:
+    except (httpx.HTTPError, RuntimeError) as err:
+        # RuntimeError is what httpx raises on a connection that was closed: the hub is stopping, or this
+        # service's key was replaced a second time while it was still being asked with the first
         log.warning("%s (%s) did not answer (%s)", what, who, type(err).__name__)
         raise LookupFailed("unreachable") from None
     status = answer.status_code

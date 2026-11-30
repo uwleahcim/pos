@@ -204,7 +204,9 @@ class ApnsSender:
             headers["authorization"] = self._authorization()
             try:
                 response = await self._client.post(f"{base}/3/device/{token}", json=payload, headers=headers)
-            except httpx.HTTPError as err:
+            except (httpx.HTTPError, RuntimeError) as err:
+                # RuntimeError is what httpx raises on a connection that was closed (the hub is stopping,
+                # or Apple's key was replaced under this push); it is said like any push that did not go
                 log.warning("push to %s (%s) failed: %s", token[:8], env, err)
                 return SendResult(False, 0, f"{type(err).__name__}: {err}"[:200])
             if response.status_code == 200:

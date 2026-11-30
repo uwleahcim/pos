@@ -284,7 +284,7 @@ class Geocodio:
                 params={"origin": origin, "destinations[]": destination, "mode": "driving"},
                 headers={"Authorization": f"Bearer {self._key}"},
             )
-        except httpx.HTTPError as err:
+        except (httpx.HTTPError, RuntimeError) as err:  # RuntimeError: its connection was closed (`close`)
             log.warning("the map service did not answer (%s)", type(err).__name__)  # its text holds the addresses
             raise LookupFailed("unreachable") from None
         status = answer.status_code
@@ -319,7 +319,7 @@ class Geocodio:
                 params={"q": address, "limit": "1"},
                 headers={"Authorization": f"Bearer {self._key}"},
             )
-        except httpx.HTTPError as err:
+        except (httpx.HTTPError, RuntimeError) as err:  # RuntimeError: its connection was closed (`close`)
             log.warning("the map service did not answer (%s)", type(err).__name__)  # its text holds the address
             raise LookupFailed("unreachable") from None
         status = answer.status_code
@@ -408,7 +408,7 @@ class Google:
                 },
                 headers={"X-Goog-Api-Key": self._key, "X-Goog-FieldMask": mask},
             )
-        except httpx.HTTPError as err:
+        except (httpx.HTTPError, RuntimeError) as err:  # RuntimeError: its connection was closed (`close`)
             log.warning("the second map service did not answer (%s)", type(err).__name__)
             raise LookupFailed("unreachable") from None
         status = answer.status_code
@@ -640,18 +640,18 @@ class Lookups:
             before = [asked.maps for asked in self._services]
             was = {asked.maps.name: asked for asked in self._services}
             roads = {asked.maps.name: asked for asked in self._traffics}
-            self._services = [
+            fresh = [
                 _carried(_Asked(service, most), was)
                 for service, most in ((maps, self._daily), (fallback, self._fallback_daily))
                 if service is not None
             ]
-            self._services += [
+            fresh += [
                 _carried(_Asked(other, self._other_daily.get(other.name, self._fallback_daily), other=True), was)
                 for other in others
                 if other is not None
             ]
             # the ones that know the roads as they are right now, each counted by itself
-            self._traffics = [
+            traffics = [
                 _carried(
                     _Asked(
                         asked.maps,
@@ -660,9 +660,12 @@ class Lookups:
                     ),
                     roads,
                 )
-                for asked in self._services
+                for asked in fresh
                 if callable(getattr(asked.maps, "drive_now", None))
             ]
+            # put in place whole, each in one step, and never changed after: whoever holds a list holds
+            # the services as they stood at one moment (`_standing`)
+            self._services, self._traffics = fresh, traffics
             self._read = False  # what was written down of the day is read again, for the ones that are new
             used = {id(asked.maps) for asked in self._services}
             over = [service for service in self._retired if id(service) not in used]
@@ -693,16 +696,23 @@ class Lookups:
         asked. None for nobody, and they are not counted."""
         self._spend = spend
 
+    def _standing(self) -> tuple[list[_Asked], list[_Asked]]:
+        """The services, and the ones among them that know the roads right now, as they stand at this
+        moment: both read under the lock and looked at outside it. The lists are exchanged whole when the
+        keys change (`use`) and never changed in place, so what is handed out here stays what it was."""
+        with self._lock:
+            return self._services, self._traffics
+
     @property
     def ready(self) -> bool:
         """Whether there is a service to ask."""
-        return bool(self._services)
+        return bool(self._standing()[0])
 
     @property
     def names(self) -> list[str]:
         """The services the hub has a key for, as they stand: the first, the one for when it gives nothing,
         and the others."""
-        return [service.maps.name for service in self._services]
+        return [service.maps.name for service in self._standing()[0]]
 
     def _today(self, now: float) -> None:
         """Starts the day's counts over when the day has turned: the restaurant's day, which turns at its
@@ -820,10 +830,11 @@ class Lookups:
         names the one service to ask, for trying a key out: nothing remembered answers for it.
         Raises LookupFailed: that the address was not found when any of them said so (it is what somebody at
         the form can do something about), else what the first one said."""
+        standing = self._standing()[0]
         services = (
-            [service for service in self._services if service.maps.name == via]
+            [service for service in standing if service.maps.name == via]
             if via is not None
-            else _in_turn(self._services, among)
+            else _in_turn(standing, among)
         )
         if not services:
             raise LookupFailed("unreachable")
@@ -921,12 +932,13 @@ class Lookups:
     def traffic(self) -> str | None:
         """The name of the first service that knows the roads as they are right now, as they stand, or None
         where none does."""
-        return self._traffics[0].maps.name if self._traffics else None
+        traffics = self._standing()[1]  # looked at twice below: the same list both times
+        return traffics[0].maps.name if traffics else None
 
     @property
     def traffics(self) -> list[str]:
         """The services the hub has a key for that know the roads as they are right now, as they stand."""
-        return [asked.maps.name for asked in self._traffics]
+        return [asked.maps.name for asked in self._standing()[1]]
 
     def drive_ahead(
         self, origin: str, destination: str, *, among: Sequence[str] | None = None
@@ -941,7 +953,7 @@ class Lookups:
 
         The figure is never remembered and never written down: it is right for this minute alone, and the
         services' terms do not let it be kept."""
-        turn = _in_turn(self._traffics, among)
+        turn = _in_turn(self._standing()[1], among)
         if not turn:
             return lambda: None
         box: list[Driven | Exception] = []

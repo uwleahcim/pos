@@ -292,3 +292,21 @@ def test_the_hubs_token_is_signed_again_when_the_clock_was_set_back():
     assert auths[0] != auths[1] == auths[2]
     claims = json.loads(_unb64(auths[1].split(" ")[1].split(".")[1]))
     assert claims["iat"] == int(NOW)
+
+
+def test_a_push_through_a_sender_that_was_closed_says_so_and_raises_nothing():
+    """Review of PR #234, point 9. A closed connection raises httpx's `RuntimeError`, which is no
+    `httpx.HTTPError`: it came out of `send()`, which says of itself that nothing raises."""
+    apple = Apple()
+    apple.answers[("production", TOKEN)] = (200, {})
+
+    async def go():
+        s = sender(apple)
+        await s.close()
+        return await s.send(TOKEN, {"kind": "ring"}, kind="voip"), s.status()
+
+    result, status = asyncio.run(go())
+    assert (result.ok, result.status) == (False, 0)
+    assert "closed" in (result.reason or "")
+    assert apple.requests == []
+    assert status["failed"] == 1
