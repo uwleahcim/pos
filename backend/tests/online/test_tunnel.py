@@ -75,6 +75,7 @@ class Kept:
             spawn=spawn or self._spawn,
             is_ready=lambda: self.ready,
             clock=lambda: self.clock,
+            ticks=lambda: self.clock,  # the clock on the wall and the one that counts move together here
             version="2026.3.0",
             out=self.out.append,
         )
