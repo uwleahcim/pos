@@ -1410,31 +1410,55 @@ class _Panel extends StatelessWidget {
 
   /// Asks for a room's name: of a new room for null, of [room] otherwise.
   Future<void> _askRoom(BuildContext context, EditRoom? room) async {
-    final field = TextEditingController(text: room?.name ?? '');
     final name = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(room == null ? 'New room' : 'Name of the room'),
-        content: TextField(
-          key: const ValueKey('room-name-field'),
-          controller: field,
-          autofocus: true,
-          textCapitalization: TextCapitalization.sentences,
-          inputFormatters: [LengthLimitingTextInputFormatter(FloorEditor.roomNameMax)],
-          decoration: const InputDecoration(labelText: 'Name', hintText: 'Patio'),
-          onSubmitted: (text) => Navigator.of(context).pop(text),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-          FilledButton(
-            key: const ValueKey('room-name-ok'),
-            onPressed: () => Navigator.of(context).pop(field.text),
-            child: Text(room == null ? 'Add' : 'Rename'),
-          ),
-        ],
-      ),
+      builder: (context) => _RoomNameDialog(room: room),
     );
     if (name == null || name.trim().isEmpty) return;
     room == null ? editor.addRoom(name) : editor.renameRoom(room.key, name);
   }
+}
+
+/// The box a room's name is typed in. Its controller lives as long as the dialog does and goes with it,
+/// once the dialog has left the screen: one made by whoever opened the dialog was never let go of.
+class _RoomNameDialog extends StatefulWidget {
+  const _RoomNameDialog({required this.room});
+
+  /// The room to rename, or null for a new one.
+  final EditRoom? room;
+
+  @override
+  State<_RoomNameDialog> createState() => _RoomNameDialogState();
+}
+
+class _RoomNameDialogState extends State<_RoomNameDialog> {
+  late final TextEditingController _field = TextEditingController(text: widget.room?.name ?? '');
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.room == null ? 'New room' : 'Name of the room'),
+    content: TextField(
+      key: const ValueKey('room-name-field'),
+      controller: _field,
+      autofocus: true,
+      textCapitalization: TextCapitalization.sentences,
+      inputFormatters: [LengthLimitingTextInputFormatter(FloorEditor.roomNameMax)],
+      decoration: const InputDecoration(labelText: 'Name', hintText: 'Patio'),
+      onSubmitted: (text) => Navigator.of(context).pop(text),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+      FilledButton(
+        key: const ValueKey('room-name-ok'),
+        onPressed: () => Navigator.of(context).pop(_field.text),
+        child: Text(widget.room == null ? 'Add' : 'Rename'),
+      ),
+    ],
+  );
 }

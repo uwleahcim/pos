@@ -272,15 +272,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final api = widget.api!;
     try {
       final printers = await api.printers();
+      if (!mounted) return; // Settings was left while the hub was asked: nothing more is printed or said
       if (printers.isEmpty) {
         setState(() => _printMessage = 'No printers set yet: a manager adds them under Location settings › Printers');
         return;
       }
       for (final p in printers) {
         await api.testPrint(p['name'] as String);
+        if (!mounted) return;
       }
       setState(() => _printMessage = 'Demo ticket queued for ${printers.map((p) => p['name']).join(', ')}');
     } catch (err) {
+      if (!mounted) return;
       setState(() => _printMessage = 'Test print failed: $err');
     }
   }

@@ -212,7 +212,8 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
       context: context,
       builder: (_) => _NewDishDialog(catalog: catalog),
     );
-    if (made == null) return;
+    // (the editor went from under its dialog: what was typed there is given to nobody)
+    if (made == null || !mounted) return;
     final code = _uniqueCode(catalog, 'item', made.number.isNotEmpty ? made.number : 'D');
     final section = catalog.get('section', made.section)!;
     catalog.put('item', {
@@ -244,7 +245,7 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
       context: context,
       builder: (_) => const _TextDialog(title: 'New option group', label: 'Name, e.g. "Choice of rice"'),
     );
-    if (name == null || name.isEmpty) return;
+    if (name == null || name.isEmpty || !mounted) return;
     final code = _uniqueCode(catalog, 'group', _slug(name));
     catalog.put('group', {
       'code': code,

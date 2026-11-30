@@ -60,6 +60,13 @@ abstract class CallPlayer {
 /// for passing things, since not every platform's player takes sound from memory, played from there, and
 /// removed when the sheet closes.
 class DeviceCallPlayer implements CallPlayer {
+  /// [player] and [folder] stand in for the audio plugin and the device's temp folder in tests.
+  DeviceCallPlayer({AudioPlayer Function()? player, Future<Directory> Function()? folder})
+    : _make = player ?? AudioPlayer.new,
+      _folder = folder ?? getTemporaryDirectory;
+
+  final AudioPlayer Function() _make;
+  final Future<Directory> Function() _folder;
   final _playback = ValueNotifier<CallPlayback>(CallPlayback.idle);
   final _hears = <StreamSubscription<Object?>>[];
   AudioPlayer? _player;
@@ -78,7 +85,7 @@ class DeviceCallPlayer implements CallPlayer {
   AudioPlayer _ready() {
     var player = _player;
     if (player != null) return player;
-    player = _player = AudioPlayer();
+    player = _player = _make();
     _hears
       ..add(player.onPositionChanged.listen((at) => _say(_playback.value.copyWith(position: at))))
       ..add(player.onDurationChanged.listen((length) => _say(_playback.value.copyWith(length: length))))
@@ -99,17 +106,25 @@ class DeviceCallPlayer implements CallPlayer {
 
   @override
   Future<void> play(Uint8List mp3) async {
+    if (_closed) return;
     final turn = ++_turn;
     final player = _ready();
     await player.stop();
+    if (turn != _turn || _closed) return;
     _say(CallPlayback.idle);
-    final folder = await getTemporaryDirectory();
-    final file = File('${folder.path}/pos-call-${DateTime.now().microsecondsSinceEpoch}.mp3');
+    final folder = await _folder();
+    if (turn != _turn || _closed) return;
+    final file = File('${folder.path}/pos-call-${DateTime.now().microsecondsSinceEpoch}-$turn.mp3');
     await file.writeAsBytes(mp3, flush: true);
+    if (turn != _turn || _closed) {
+      // Closed, or another call picked, while this one was being written: it is nobody's to remove later,
+      // so it goes now. Only the call that plays keeps a file.
+      await _remove(file);
+      return;
+    }
     final before = _file;
     _file = file;
     if (before != null) unawaited(_remove(before));
-    if (turn != _turn || _closed) return;
     _ended = false;
     await player.setReleaseMode(ReleaseMode.stop);
     await player.play(DeviceFileSource(file.path, mimeType: 'audio/mpeg'));
@@ -120,6 +135,7 @@ class DeviceCallPlayer implements CallPlayer {
 
   @override
   Future<void> resume() async {
+    if (_closed) return;
     final player = _player;
     final file = _file;
     if (player == null || file == null) return;
@@ -142,6 +158,7 @@ class DeviceCallPlayer implements CallPlayer {
 
   @override
   Future<void> close() async {
+    if (_closed) return;
     _closed = true;
     _turn++;
     for (final hears in _hears) {
@@ -159,6 +176,7 @@ class DeviceCallPlayer implements CallPlayer {
     final file = _file;
     _file = null;
     if (file != null) await _remove(file);
+    _playback.dispose();
   }
 
   static Future<void> _remove(File file) async {

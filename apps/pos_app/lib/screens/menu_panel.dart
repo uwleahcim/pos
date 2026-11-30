@@ -3324,6 +3324,7 @@ class _EightySixDialogState extends State<EightySixDialog> {
   Future<void> _set(String variantId, bool out) async {
     try {
       await widget.api.set86(variantId, soldOut: out, by: widget.by);
+      if (!mounted) return; // the sheet was closed while the hub was asked: the board has it, nothing here does
       setState(() {
         _out[variantId] = out;
         _left[variantId] = null; // sold out by hand, or back on sale: either way nobody is counting it now
@@ -3331,6 +3332,7 @@ class _EightySixDialogState extends State<EightySixDialog> {
         _error = null;
       });
     } on ApiException catch (err) {
+      if (!mounted) return;
       setState(() => _error = err.toString());
     }
   }
@@ -3344,6 +3346,7 @@ class _EightySixDialogState extends State<EightySixDialog> {
     }
     try {
       await widget.api.set86(variantId, soldOut: false, left: n, by: widget.by);
+      if (!mounted) return;
       setState(() {
         _out[variantId] = false;
         _left[variantId] = n;
@@ -3351,6 +3354,7 @@ class _EightySixDialogState extends State<EightySixDialog> {
         _error = null;
       });
     } on ApiException catch (err) {
+      if (!mounted) return;
       setState(() => _error = err.toString());
     }
   }
