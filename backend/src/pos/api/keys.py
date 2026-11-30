@@ -577,7 +577,7 @@ def add_hub_keys(app: FastAPI) -> None:
     async def write_hub_key(name: str, body: KeyIn, authorization: str | None = Header(None)) -> dict[str, Any]:
         """A manager typed a key: checked, sealed, stored and in force at once."""
         grant = manager_from(app.state.tokens, authorization)
-        slot_of(name)
+        await run_in_threadpool(slot_of, name)  # the accounts are a setting: read off the server's loop
         typed = body.model_dump()
         if any(len(part) > TYPED_MOST for part in typed.values()):
             raise HTTPException(422, {"error": "bad_value", "message": "that is far too long to be a key"})
@@ -597,7 +597,7 @@ def add_hub_keys(app: FastAPI) -> None:
     async def remove_hub_key(name: str, authorization: str | None = Header(None)) -> dict[str, Any]:
         """A manager removed a key: none is in force from now on."""
         grant = manager_from(app.state.tokens, authorization)
-        slot_of(name)
+        await run_in_threadpool(slot_of, name)  # the accounts are a setting: read off the server's loop
         keys: HubKeys = app.state.keys
         try:
             await run_in_threadpool(lambda: keys.remove(name, by=grant.name))

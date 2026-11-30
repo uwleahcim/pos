@@ -216,7 +216,8 @@ def add_menu_admin(app: FastAPI) -> None:
         authorization: str | None = Header(None),
     ) -> dict[str, Any]:
         """An edited spreadsheet. By default a dry run that lists every change; `dry_run=false` saves it."""
-        grant = manager(authorization)
+        # who may change the menu is in the location's table of powers, a setting: read off the server's loop
+        grant = await run_in_threadpool(manager, authorization)
         # Weighed as it comes, then as it would unzip, and only then opened (docs/security.md, "How much the
         # hub takes").
         said = request.headers.get("content-length", "")

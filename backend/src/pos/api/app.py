@@ -3274,7 +3274,8 @@ def create_app(
             named = discover.lan_subnets(body.subnets, own=own, strict=True)
         except discover.NotAPrinter:
             raise HTTPException(422, {"error": "not_a_printer", "message": NOT_A_PRINTER}) from None
-        hints = [*body.addresses, *(p.address for p in printing.printers), *discover.own_addresses()]
+        printers = await run_in_threadpool(lambda: printing.printers)  # a setting: read off the server's loop
+        hints = [*body.addresses, *(p.address for p in printers), *discover.own_addresses()]
         hinted = discover.lan_subnets(discover.subnets_for(hints, limit=len(hints)), own=own)
         subnets = list(dict.fromkeys([*named, *hinted]))[: discover.MAX_SUBNETS]
         found = await discover.discover(subnets, port=body.port) if subnets else []
