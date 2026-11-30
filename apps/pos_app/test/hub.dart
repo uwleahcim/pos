@@ -601,6 +601,11 @@ class Hub {
   /// on a hub from before it, says nothing of it there.
   Map<String, int>? guestBackDue;
 
+  /// The bonus for a first visit that is due each number that is new, by its digits, for who sits on a
+  /// check (`first_due` of a party in `GET /orders/{id}/seated`): a number not listed is due none. Null,
+  /// as on a hub from before it, says nothing of it there.
+  Map<String, int>? guestFirstDue;
+
   /// What a hub says of the points before anybody set a rate.
   static Map<String, dynamic> get pointsOff => {
     'on': false,
@@ -4305,6 +4310,8 @@ class Hub {
                   : null,
             // and the bonus that is due them for coming back: a count too
             if (guestBackDue != null) 'back_due': guestBackDue![phoneDigits(row['phone'] as String?)] ?? 0,
+            // or, where their number is new, the one for a first visit
+            if (guestFirstDue != null) 'first_due': guestFirstDue![phoneDigits(row['phone'] as String?)] ?? 0,
           },
       ],
       'tags': all.values.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())),
@@ -5103,6 +5110,37 @@ class Hub {
   int textAsks = 0;
   Map<String, dynamic>? textSend = {'pictures': false, 'most': 5, 'bytes': 4500000};
 
+  /// What a text carries besides pictures, and what its links lead to (docs/text-inbox.md, "What a text can
+  /// carry" and "Links in a text"). [textCards] is what the hub read of a file, by text and place (`t1/0`);
+  /// [textCardRefusals] what it refuses one with instead (status, error, words). [textMade] is a file as the
+  /// hub makes it for a screen, by text, place and what (`t1/0/sound`, `t1/0/page/2`); one it has none of is
+  /// refused as a file it cannot read. [textLinks] is what a link leads to, by text and place, and
+  /// [textLinkImages] the picture that goes with it. [textFileAsks] is every such call, in order
+  /// (`card t1/0`, `sound t1/0`, `link t1/0`, `image t1/0`). [textPreviews] is the location's setting; null
+  /// is a hub older than it, which says nothing of previews. [textFilesOld] is a hub from before all this:
+  /// its texts name no kind and no links, and it knows neither a card nor a made file.
+  final textCards = <String, Map<String, dynamic>>{};
+  final textCardRefusals = <String, (int, String, String)>{};
+  final textMade = <String, List<int>>{};
+  final textLinks = <String, Map<String, dynamic>>{};
+  final textLinkImages = <String, List<int>>{};
+  final textFileAsks = <String>[];
+  Map<String, bool>? textPreviews = {'links': true, 'maps': true};
+  String? textPreviewsAuth;
+  bool textFilesOld = false;
+
+  /// What a file of a text is to a screen, as the hub sorts them by their type.
+  static String kindOf(String type) => switch (type.split(';').first.trim().toLowerCase()) {
+    final t when t.startsWith('image/') => 'picture',
+    final t when t.startsWith('audio/') => 'sound',
+    final t when t.startsWith('video/') => 'video',
+    'text/vcard' || 'text/x-vcard' || 'text/directory' => 'card',
+    'text/calendar' => 'invite',
+    'application/pdf' => 'pages',
+    'text/plain' || 'text/csv' => 'words',
+    _ => 'file',
+  };
+
   /// A text as the hub lists it.
   static Map<String, dynamic> aText(
     String id,
@@ -5116,6 +5154,7 @@ class Hub {
     String by = '',
     String channel = 'sms',
     List<String> pictures = const [],
+    List<String> links = const [],
     int? code,
     String said = '',
   }) => {
@@ -5127,9 +5166,11 @@ class Hub {
     'state': state ?? (inbound ? 'received' : 'delivered'),
     'channel': channel,
     'pictures': [
-      for (final (n, type) in pictures.indexed) {'n': n, 'type': type, 'image': type.startsWith('image/')},
+      for (final (n, type) in pictures.indexed)
+        {'n': n, 'type': type, 'image': type.startsWith('image/'), 'kind': kindOf(type)},
     ],
     'pictures_n': pictures.length,
+    'links': links,
     'code': code,
     'said': said,
     'kind': kind,
@@ -5171,9 +5212,25 @@ class Hub {
               'state': last['state'],
               'pictures_n': last['pictures_n'],
               'kind': last['kind'],
+              if (!textFilesOld) 'kinds': [for (final file in last['pictures'] as List) (file as Map)['kind']],
             },
     };
   }
+
+  /// A text as a hub from before the kinds and the links lists it.
+  static Map<String, dynamic> _oldText(Map<String, dynamic> text) => {
+    for (final MapEntry(:key, :value) in text.entries)
+      if (key == 'pictures')
+        key: [
+          for (final file in value as List)
+            {
+              for (final MapEntry(key: name, value: said) in (file as Map).entries)
+                if (name != 'kind') name: said,
+            },
+        ]
+      else if (key != 'links')
+        key: value,
+  };
 
   void _sortThreads() => textThreads!.sort(
     (a, b) => ((b['last'] as Map?)?['at_ms'] as int? ?? 0).compareTo((a['last'] as Map?)?['at_ms'] as int? ?? 0),
@@ -5181,6 +5238,8 @@ class Hub {
 
   static final _textsWith = RegExp(r'^/texts/with/([^/]+)(/read)?$');
   static final _textPicture = RegExp(r'^/texts/picture/([^/]+)/(\d+)$');
+  static final _textCard = RegExp(r'^/texts/card/([^/]+)/(\d+)$');
+  static final _textLink = RegExp(r'^/texts/link/([^/]+)/(\d+)(/image)?$');
 
   http.Response _texts(http.Request request) {
     final threads = textThreads;
@@ -5210,7 +5269,58 @@ class Hub {
         ],
       });
     }
+    final card = _textCard.firstMatch(path);
+    if (card != null) {
+      if (textFilesOld) return json({'detail': 'Not Found'}, 404);
+      final at = '${card.group(1)}/${card.group(2)}';
+      textFileAsks.add('card $at');
+      final refused = textCardRefusals[at];
+      if (refused != null) {
+        return json({
+          'detail': {'error': refused.$2, 'message': refused.$3},
+        }, refused.$1);
+      }
+      final read = textCards[at];
+      if (read == null) {
+        return json({
+          'detail': {'error': 'unknown_picture', 'message': 'There is no such file.'},
+        }, 404);
+      }
+      return json(read);
+    }
+    final link = _textLink.firstMatch(path);
+    if (link != null) {
+      if (textFilesOld) return json({'detail': 'Not Found'}, 404);
+      final at = '${link.group(1)}/${link.group(2)}';
+      if (link.group(3) != null) {
+        textFileAsks.add('image $at');
+        final bytes = textLinkImages[at];
+        if (bytes == null) {
+          return json({
+            'detail': {'error': 'unknown_link', 'message': 'There is no picture for that link.'},
+          }, 404);
+        }
+        return http.Response.bytes(bytes, 200, headers: const {'content-type': 'image/jpeg'});
+      }
+      textFileAsks.add('link $at');
+      if (!(textPreviews?['links'] ?? false)) return json({'is': 'none'});
+      return json(textLinks[at] ?? {'is': 'none'});
+    }
     final picture = _textPicture.firstMatch(path);
+    final as = request.url.queryParameters['as'] ?? '';
+    if (picture != null && as.isNotEmpty && !textFilesOld) {
+      final at = '${picture.group(1)}/${picture.group(2)}';
+      final page = request.url.queryParameters['page'];
+      textFileAsks.add('$as $at${page == null || page == '1' ? '' : '/$page'}');
+      final bytes = textMade['$at/$as${page == null || page == '1' ? '' : '/$page'}'];
+      if (bytes == null) {
+        return json({
+          'detail': {'error': 'not_read', 'message': 'The hub cannot read that file.'},
+        }, 422);
+      }
+      final type = as == 'sound' ? 'audio/mpeg' : (as == 'video' ? 'video/mp4' : 'image/jpeg');
+      return http.Response.bytes(bytes, 200, headers: {'content-type': type});
+    }
     if (picture != null) {
       final bytes = textPictures['${picture.group(1)}/${picture.group(2)}'];
       if (bytes == null) {
@@ -5233,11 +5343,13 @@ class Hub {
         for (final text in texts)
           if (before == null || (text['at_ms'] as int) < before) text,
       ];
+      final page = shown.length > limit ? shown.sublist(shown.length - limit) : shown;
       return json({
         'on': textsOn,
         'send': ?textSend,
+        if (!textFilesOld) 'previews': ?textPreviews,
         'thread': thread(),
-        'texts': shown.length > limit ? shown.sublist(shown.length - limit) : shown,
+        'texts': textFilesOld ? [for (final text in page) _oldText(text)] : page,
         'more': shown.length > limit,
         'wrap': texts.isEmpty
             ? {'before': 'China Sky: ', 'after': '\nReply STOP to opt out.'}
@@ -6029,6 +6141,15 @@ class Hub {
           pinAuto = (jsonDecode(request.body) as Map<String, dynamic>)['auto_confirm'] as bool;
         }
         return json({'auto_confirm': pinAuto});
+      case '/settings/text_previews':
+        final previews = textPreviews;
+        if (previews == null || textFilesOld) return json({'detail': 'Not Found'}, 404);
+        if (request.method == 'PUT') {
+          textPreviewsAuth = request.headers['authorization'];
+          final sent = jsonDecode(request.body) as Map<String, dynamic>;
+          textPreviews = {'links': sent['links'] as bool, 'maps': sent['maps'] as bool};
+        }
+        return json(textPreviews!);
       case '/settings/shipday':
         if (shipdayMoves == null) return json({'detail': 'Not Found'}, 404);
         if (request.method == 'PUT') {

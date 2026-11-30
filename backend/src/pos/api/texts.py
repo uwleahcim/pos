@@ -20,7 +20,8 @@ the power.
   middle of the texts of one moment (it is then longer than `limit`), so the page before it, asked for
   by the moment of its oldest text, leaves none out. Each text: `id`, `inbound`,
   `body`, `at_ms`, `state` (`received`, `waiting`, `sent`, `delivered`, `read`, `failed`), `channel` (`sms`,
-  `mms`, `rcs`), `pictures` (`n`, `type`, `image`), `code` and `said` for one that failed, `kind` (empty: a
+  `mms`, `rcs`), `pictures` (`n`, `type`, `image`, `kind`), `links` (the links in its words that the hub
+  looks at), `code` and `said` for one that failed, `kind` (empty: a
   person typed it; `ready`, `out`, `delayed`: the POS's own text to an order; `elsewhere`: sent from the
   restaurant's number by something else), `order_id` and `by`.
 - `POST /texts/with/{number}` `{staff_id, body, device, id, name, pictures}`: sends a text. `id` is the
@@ -34,7 +35,23 @@ the power.
 - `GET /texts/picture/{id}/{n}?staff_id=`: a picture a text carries. A customer's is fetched from Twilio
   the first time somebody looks and kept a month; one the staff sent is on the hub from the moment it was
   sent, and fetched from Twilio once the hub keeps it no longer. 404 for a text or a picture there is none
-  of, 502 `not_fetched`.
+  of, 502 `not_fetched`. Anything that is no picture comes as plain bytes, unless it is asked for as what
+  a screen can show (`pos.text_media`): `&as=sound` (an MP3), `&as=video` (an MP4), `&as=still` (a JPEG of
+  a video), `&as=page&page=1` (a JPEG of a PDF's page), `&as=map` (the small map of a place that came as a
+  contact card; 409 `off` where the location draws none). Each is made the first time it is asked for and
+  kept with the picture. 422 `not_read` for a file the hub cannot read as that, 409 `no_tool` on a
+  machine without the program for it, 409 `busy` while too many are being made (neither is a failure of
+  the hub's: a screen that is told so does not go looking for another hub).
+- `GET /texts/card/{id}/{n}?staff_id=`: what a file that is no picture is, read by the hub
+  (`pos.text_media.describe`): `is` (`sound`, `video` with `seconds`; `contact`; `place`; `invite`;
+  `words`; `pages` with how many; `file` for what the hub cannot read, which a screen names and does not
+  open).
+- `GET /texts/link/{id}/{n}?staff_id=`: what the text's link number `n` leads to (`pos.text_links`): `is`
+  (`video`, `place`, `page`, or `none`), with `site`, `title` and so on, and `image` (whether
+  `GET /texts/link/{id}/{n}/image` has a picture for it). The hub looks the first time somebody asks and
+  keeps what it found a month. 409 `off` where the location turned previews off
+  (`GET /settings/text_previews`). A conversation's answer carries `previews` (`links`, `maps`), so a
+  screen does not ask where they are off.
 
 A change tells the screens on the change feed (`texts`): a text came, one went, one was delivered or was
 not, a conversation was read.
@@ -56,6 +73,8 @@ from __future__ import annotations
 
 import base64
 import binascii
+import json
+import logging
 from typing import Annotated, Any
 from urllib.parse import parse_qsl
 
@@ -64,9 +83,26 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from .. import localtime
 from ..identity.powers import holds
 from ..identity.staff import Staff
 from ..online.twilio_way import CALL_MOST, TWIML, Knocks, TwilioWay, same, signed
+from ..text_links import Previews, links_in, place_of
+from ..text_media import (
+    CARD,
+    PAGES,
+    PAGES_MOST,
+    PICTURES,
+    SOUND,
+    VIDEO,
+    Busy,
+    NoTool,
+    Tools,
+    Turns,
+    describe,
+    kind_of,
+    read_place,
+)
 from ..texts import (
     BODY_MAX,
     OWN,
@@ -77,16 +113,29 @@ from ..texts import (
     Listener,
     ReadOnlyError,
     Refused,
+    Text,
     Texts,
     number_of,
 )
 from ..twilio import SERVICE_SID, TEXT_SID, TwilioMessenger
 from .auth import acting, powers_of
 
+log = logging.getLogger(__name__)
+
 POWER = "texts"
-SHOWN = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif"})
-"""What a picture is handed to a screen as. Anything else a text carries goes as plain bytes: a screen
-shows that there is one and does not open it."""
+SHOWN = PICTURES
+"""What a picture is handed to a screen as. Anything else a text carries goes as plain bytes, unless a
+screen asks for it as something it can show (`MADE`)."""
+MADE = {
+    "sound": "audio/mpeg",
+    "video": "video/mp4",
+    "still": "image/jpeg",
+    "page": "image/jpeg",
+    "map": "image/jpeg",
+}
+"""What the hub makes of a file that is no picture, and what each is handed to a screen as."""
+LINK = "link:"
+"""What a link's preview is kept under, before the text's id, beside the pictures."""
 
 
 PICTURE_TYPED = SEND_BYTES * 4 // 3 + 16
@@ -189,7 +238,7 @@ def add_texts(app: FastAPI) -> None:
         reader(staff_id)
         phone = phone_of(number)
         answer = texts().thread(phone, before_ms=before_ms, limit=limit)
-        return {"on": twilio() is not None, "send": sends(), **answer}
+        return {"on": twilio() is not None, "send": sends(), "previews": previews_on(), **answer}
 
     @app.post("/texts/with/{number}")
     def send_text(number: str, body: TextIn) -> dict[str, Any]:
@@ -248,35 +297,189 @@ def add_texts(app: FastAPI) -> None:
             raise HTTPException(404, {"error": "unknown_thread", "message": "There are no texts with this number."})
         return thread.as_json()
 
-    @app.get("/texts/picture/{text_id}/{n}")
-    def read_picture(text_id: str, n: int, staff_id: str = Query(..., max_length=120)) -> Response:
-        """A picture a text carries. A customer's is Twilio's to keep: the hub fetches it the first time
-        somebody looks. One the staff sent is on the hub, and fetched from Twilio once it is there no longer."""
-        reader(staff_id)
-        store = texts().store
-        text = store.get(text_id)
+    def previews_on() -> dict[str, bool]:
+        """Whether the hub looks at the links in a text, and whether it draws a place's small map."""
+        held = app.state.settings.get("text_previews")
+        return {"links": held.get("links") is True, "maps": held.get("maps") is True}
+
+    def keep(under: str, n: int, kind: str, data: bytes) -> None:
+        try:
+            texts().store.keep_picture(under, n, kind, data, app.state.store.now_ms())
+        except Exception:  # noqa: BLE001 - a standby keeps nothing: the picture is shown all the same
+            pass
+
+    def carried(text_id: str, n: int) -> tuple[Text, str]:
+        """A text and what its file number `n` is kept under: 404 where there is no such file."""
+        text = texts().store.get(text_id)
         if text is None or not 0 <= n < len(text.pictures):
             raise HTTPException(404, {"error": "unknown_picture", "message": "There is no such picture."})
         own = not text.pictures[n].sid  # the hub's own: Twilio's name for it was never asked
-        under = f"{OWN}{text.text_id}" if own else text.sid
+        return text, (f"{OWN}{text.text_id}" if own else text.sid)
+
+    def fetched(text: Text, under: str, n: int) -> tuple[str, bytes]:
+        """A file a text carries, as it came: what it says it is, and its bytes. A customer's is Twilio's
+        to keep: the hub fetches it the first time somebody looks. One the staff sent is on the hub, and
+        fetched from Twilio once it is there no longer."""
+        store = texts().store
         kept = store.picture(under, n) if under else None
         if kept is None:
             messenger = twilio()
             named = text.pictures[n].sid
-            if own and text.sid and messenger is not None:
+            if not named and text.sid and messenger is not None:
                 listed = messenger.pictures_of(text.sid) or []
                 named = listed[n].sid if n < len(listed) else ""
             kept = messenger.picture(text.sid, named) if messenger is not None and text.sid and named else None
             if kept is None:
                 raise HTTPException(502, {"error": "not_fetched", "message": "Twilio did not hand the picture over."})
+            keep(under, n, kept[0], kept[1])
+        return kept
+
+    def made(under: str, n: int, what: str, make: Any) -> tuple[str, bytes]:
+        """What the hub made of a file (`what`: `sound`, `page3`, `card`), made now where it was not yet
+        and kept beside the file. Two screens that ask in the same moment have it made once."""
+        store = texts().store
+        name = f"{under}~{what}"
+        turns: Turns = app.state.text_turns
+        with turns.of(f"{name}/{n}"):
+            kept = store.picture(name, n) if under else None
+            if kept is not None:
+                return kept
             try:
-                store.keep_picture(under, n, kept[0], kept[1], app.state.store.now_ms())
-            except Exception:  # noqa: BLE001 - a standby keeps nothing: the picture is shown all the same
-                pass
-        kind, data = kept
+                found = make()
+            except NoTool:
+                message = "This hub cannot open that kind of file yet. Update the hub."
+                raise HTTPException(409, {"error": "no_tool", "message": message}) from None
+            except Busy:
+                message = "The hub is busy with other files just now."
+                raise HTTPException(409, {"error": "busy", "message": message}) from None
+            if found is None:
+                raise HTTPException(422, {"error": "not_read", "message": "The hub could not read that file."})
+            if under:
+                keep(name, n, found[0], found[1])
+            return found
+
+    @app.get("/texts/picture/{text_id}/{n}")
+    def read_picture(
+        text_id: str,
+        n: int,
+        staff_id: str = Query(..., max_length=120),
+        as_: str = Query("", alias="as", max_length=12),
+        page: int = Query(1, ge=1, le=PAGES_MOST),
+    ) -> Response:
+        """A file a text carries: a picture as it is, anything else as plain bytes, or (`as`) as what the
+        hub makes of it for a screen: a sound as an MP3, a video as an MP4 or a still of it, a PDF's page
+        as a JPEG."""
+        reader(staff_id)
+        text, under = carried(text_id, n)
+        headers = {"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"}
+        if not as_:
+            kind, data = fetched(text, under, n)
+            return Response(data, media_type=kind if kind in SHOWN else "application/octet-stream", headers=headers)
+        if as_ not in MADE:
+            raise HTTPException(422, {"error": "not_read", "message": "The hub makes no such thing of a file."})
+        is_ = kind_of(text.pictures[n].type)
+        moving = (SOUND, VIDEO)  # a phone's voice clip often comes called a video: the file says which
+        fits = {"sound": moving, "video": moving, "still": moving, "page": (PAGES,), "map": (CARD,)}
+        if is_ not in fits[as_]:
+            raise HTTPException(422, {"error": "not_read", "message": "That file is not one of those."})
+        if as_ == "map" and not previews_on()["maps"]:
+            message = "This location draws no maps for texts: Location, Texts."
+            raise HTTPException(409, {"error": "off", "message": message})
+        tools: Tools = app.state.text_tools
+
+        def make() -> tuple[str, bytes] | None:
+            data = fetched(text, under, n)[1]
+            if as_ == "page":
+                out = tools.page(data, page)
+            elif as_ == "map":
+                place = read_place(data, place_of=place_of)
+                looker: Previews = app.state.text_previews
+                out = None if place is None else looker.map_of(place[0], place[1])
+            else:
+                out = {"sound": tools.sound, "video": tools.video, "still": tools.still}[as_](data)
+            return None if out is None else (MADE[as_], out)
+
+        kind, data = made(under, n, f"page{page}" if as_ == "page" else as_, make)
+        return Response(data, media_type=kind, headers=headers)
+
+    @app.get("/texts/card/{text_id}/{n}")
+    def read_card(text_id: str, n: int, staff_id: str = Query(..., max_length=120)) -> dict[str, Any]:
+        """What a file that is no picture is, read by the hub: a sound or a video and how long, a contact,
+        a place, an invitation, words, a PDF's pages; `file` for what the hub cannot read."""
+        reader(staff_id)
+        text, under = carried(text_id, n)
+        is_ = kind_of(text.pictures[n].type)
+        tools: Tools = app.state.text_tools
+
+        def make() -> tuple[str, bytes] | None:
+            data = fetched(text, under, n)[1]
+            found = describe(is_, data, tools, place_of=place_of, here=localtime.zone())
+            return "application/json", json.dumps(found).encode()
+
+        answer: dict[str, Any] = json.loads(made(under, n, "card", make)[1])
+        return answer
+
+    def linked(text_id: str, n: int) -> tuple[Text, str]:
+        """A text and its link number `n`: 404 where there is none, 409 where previews are off."""
+        text = texts().store.get(text_id)
+        links = [] if text is None else links_in(text.body)
+        if text is None or not 0 <= n < len(links):
+            raise HTTPException(404, {"error": "unknown_link", "message": "There is no such link."})
+        if not previews_on()["links"]:
+            message = "This location does not look at the links in texts: Location, Texts."
+            raise HTTPException(409, {"error": "off", "message": message})
+        return text, links[n]
+
+    def preview(text: Text, url: str, n: int) -> dict[str, Any]:
+        """What a link leads to, looked at now where it was not yet, and kept a month beside the pictures."""
+        store = texts().store
+        under = f"{LINK}{text.text_id}"
+        maps = previews_on()["maps"]
+        turns: Turns = app.state.text_turns
+        with turns.of(f"{under}/{n}"):
+            kept = store.picture(under, n)
+            if kept is not None:
+                try:
+                    found: dict[str, Any] = json.loads(kept[1])
+                except ValueError:
+                    found = {}
+                # kept for this very link, and with its map where maps are drawn now
+                if found.get("url") == url and (found.get("mapped", True) or not maps):
+                    return found
+            looker: Previews = app.state.text_previews
+            looked = looker.of(url, maps=maps)
+            if looked is None:
+                return {"is": "none", "url": url}
+            found, image = looked
+            if found.get("is") == "place":
+                found["mapped"] = maps or found.get("lat") is None
+            keep(under, n, "application/json", json.dumps(found).encode())
+            if image is not None:
+                keep(f"{under}~image", n, "image/jpeg", image)
+            return found
+
+    @app.get("/texts/link/{text_id}/{n}")
+    def read_link(text_id: str, n: int, staff_id: str = Query(..., max_length=120)) -> dict[str, Any]:
+        """What a link in a text leads to: a video, a place or a page; `none` for one the hub cannot show."""
+        reader(staff_id)
+        text, url = linked(text_id, n)
+        found = preview(text, url, n)
+        if found.get("is") == "place" and not previews_on()["maps"]:
+            found = {**found, "image": False}
+        return {key: value for key, value in found.items() if key != "mapped"}
+
+    @app.get("/texts/link/{text_id}/{n}/image")
+    def read_link_image(text_id: str, n: int, staff_id: str = Query(..., max_length=120)) -> Response:
+        """The picture that goes with a link: a video's still, a page's picture, a place's small map."""
+        reader(staff_id)
+        text, url = linked(text_id, n)
+        found = preview(text, url, n)
+        kept = texts().store.picture(f"{LINK}{text.text_id}~image", n) if found.get("image") else None
+        if kept is None or (found.get("is") == "place" and not previews_on()["maps"]):
+            raise HTTPException(404, {"error": "unknown_picture", "message": "There is no picture for that link."})
         return Response(
-            data,
-            media_type=kind if kind in SHOWN else "application/octet-stream",
+            kept[1],
+            media_type="image/jpeg",
             headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
         )
 

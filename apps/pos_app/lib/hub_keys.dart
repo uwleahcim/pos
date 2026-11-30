@@ -285,21 +285,23 @@ class WayTried {
           "GloriaFood's admin. No key was sent anywhere.";
     }
     final why = switch (tried.reason) {
-      'no_answer' => 'nothing answers at $at. Check the name, and that the tunnel has a public hostname for it.',
+      'no_answer' =>
+        'nothing answers at $at. Check the name, and that the tunnel at Cloudflare has a route of that name '
+            '(Routes, Add route, Published application).',
       'late' => '$at did not answer in time.',
       'inside' =>
         '$at leads to an address inside a building, not on the internet, so the hub did not call it. Check the '
             'name: it should be the one at Cloudflare.',
       'elsewhere' =>
-        '$at answers, but not from this hub. At Cloudflare, the public hostname must be handed to '
-            'http://door:8090.',
+        '$at answers, but not from this hub. At Cloudflare, the route of that name must be on this '
+            "hub's tunnel, with the Service URL http://door:8090.",
       'not_routed' =>
-        '$at is known, but leads nowhere for /online/push. At Cloudflare, the public hostname needs the path '
-            'online/push and the service http://door:8090.',
+        '$at is known, but leads nowhere for /online/push. At Cloudflare, the route of that name needs the '
+            'path online/push, or no path, and the Service URL http://door:8090.',
       'blocked' => '$at turned the call away (403). A rule at Cloudflare is in the way.',
       'tunnel_down' =>
         'Cloudflare answers for $at but cannot get to the push door (${tried.code}). Is the tunnel connected, '
-            'and its service http://door:8090?',
+            'and its Service URL http://door:8090?',
       'redirect' => '$at sends callers on to another address (${tried.code}), which GloriaFood does not follow.',
       _ => "$at answered ${tried.code ?? 'nothing'}, which is not what this hub's door answers.",
     };
@@ -521,22 +523,24 @@ class TextsWayTried {
           "Twilio's console. Nothing was sent to Twilio, and nothing went on the POS.";
     }
     final why = switch (tried.reason) {
-      'no_answer' => 'nothing answers at $at. Check the name, and that the tunnel has a public hostname for it.',
+      'no_answer' =>
+        'nothing answers at $at. Check the name, and that the tunnel at Cloudflare has a route of that name '
+            '(Routes, Add route, Published application).',
       'late' => '$at did not answer in time.',
       'inside' =>
         '$at leads to an address inside a building, not on the internet, so the hub did not call it. Check the '
             'name: it should be the one at Cloudflare.',
       'elsewhere' =>
-        '$at answers, but not from this hub. At Cloudflare, the public hostname must be handed to '
-            'http://door:8090.',
+        '$at answers, but not from this hub. At Cloudflare, the route of that name must be on this '
+            "hub's tunnel, with the Service URL http://door:8090.",
       'not_routed' =>
-        "$at is known, but lets only GloriaFood's path through. At Cloudflare, open the tunnel's public "
-            'hostname and empty its Path box, or add a second public hostname with the path twilio and the '
-            'service http://door:8090.',
+        "$at is known, but lets only GloriaFood's path through. At Cloudflare, under the tunnel's Routes, "
+            'edit the route of that name and empty its path, or add a second one with the path twilio and '
+            'the Service URL http://door:8090.',
       'blocked' => '$at turned the call away (403). A rule at Cloudflare is in the way.',
       'tunnel_down' =>
         'Cloudflare answers for $at but cannot get to the push door (${tried.code}). Is the tunnel connected, '
-            'and its service http://door:8090?',
+            'and its Service URL http://door:8090?',
       'redirect' => '$at sends callers on to another address (${tried.code}), which Twilio does not follow here.',
       _ => "$at answered ${tried.code ?? 'nothing'}, which is not what this hub's door answers.",
     };
@@ -786,8 +790,8 @@ const hubKeyInfo = <String, HubKeyInfo>{
         'door. Nothing is opened on your router.',
     without: 'Without it nothing from outside reaches the hub, unless your own router brings pushes to the door.',
     where:
-        'In Cloudflare\'s dashboard: Zero Trust, Networks, Tunnels, your tunnel. Copy the command it shows for '
-        'installing it and paste it here whole, or only the long word in it that starts with eyJ.',
+        'In Cloudflare\'s dashboard: Networking, Tunnels. Create a tunnel there, or open yours. Copy the command '
+        'it shows for installing it and paste it here whole, or only the long word in it that starts with eyJ.',
     removing: 'The tunnel is closed: nothing from outside reaches the hub. Orders still arrive by the asking.',
   ),
   'push_apple': HubKeyInfo(

@@ -781,7 +781,11 @@ def seated_at(h: Hub, order_id: str) -> dict:
     told = answer.json()
     assert told.pop("payer") is True
     told["parties"] = [
-        {key: value for key, value in party.items() if key not in ("key", "listed", "pays", "points", "back_due")}
+        {
+            key: value
+            for key, value in party.items()
+            if key not in ("key", "listed", "pays", "points", "back_due", "first_due")
+        }
         for party in told["parties"]
     ]
     return told

@@ -21,6 +21,10 @@ a hub that has the account has the conversations.
   bottom. Under each of ours: who sent it, when, and what became of it (Sending, Sent, Delivered, Read, or
   Not sent with the reason). A picture the customer sent shows small; a tap shows it large. On a Mac or an
   iPad the list stays beside the conversation; on a phone the conversation comes over the list.
+- **What else a customer sends** shows as what it is: a voice clip plays, a video plays, a contact, a
+  shared place, an invitation, a PDF and a text file are read out
+  ([What a text can carry](#what-a-text-can-carry)). A link in a text gets a card of what it leads to: a
+  video, a place on a small map, a page ([Links in a text](#links-in-a-text)).
 - **Answering**: type in the box at the bottom, Send. **New text** (the bubble with a plus) starts a
   conversation with a number that has none.
 - **A picture in an answer**: the button left of the box. On a phone or a tablet it asks "Choose from the
@@ -105,8 +109,8 @@ it names order updates alone, the phone companies may filter the staff's answers
 ## Pictures (MMS)
 
 - **Coming in**: a picture a customer sends shows in the conversation. Twilio keeps it; the hub fetches it
-  the first time somebody looks, and keeps its own copy for 30 days so the next look is quick. A file that
-  is no picture (a contact card, a video) is named and not opened.
+  the first time somebody looks, and keeps its own copy for 30 days so the next look is quick. What is no
+  picture is shown as what it is: see [What a text can carry](#what-a-text-can-carry).
 - **Going out**: up to **5 pictures** in one text, with or without words. Twilio does not take a picture
   from the hub: it is given an address and fetches the picture from it, so this works once Twilio can
   reach the hub ([Instant delivery and pictures](#instant-delivery-and-pictures)). Until then the picture
@@ -120,6 +124,121 @@ it names order updates alone, the phone companies may filter the staff's answers
   "Reply STOP to opt out."
 - The hub keeps what was sent for 30 days, like a picture somebody looked at; after that it shows it from
   Twilio's copy.
+
+## What a text can carry
+
+Asked for by Mike on 2026-11-30: "implement playback of attached audio/amr files, thumbnails/preview of map
+links, youtube, etc. Basically enable the text messaging accept and render most modern attachment types."
+
+A phone attaches whatever its owner picks, and Twilio hands each file over as the phone sent it. Half of
+those no screen of the POS opens as they are: an iPhone does not play the AMR clip an Android phone records,
+a Mac does not play a 3GP video, and nothing shows a contact card. So **the hub makes each into something
+every screen shows**, the first time somebody opens it, and keeps what it made for 30 days.
+
+| What the customer sent | What the conversation shows |
+| --- | --- |
+| **A voice clip or other sound** (AMR, M4A, MP3, WAV, OGG, and the rest a phone records) | A row with a play button, a bar that says how far in it is and can be dragged, and its length. One clip plays at a time; another one, a video, or leaving the conversation stops it |
+| **A video** (MP4, MOV, 3GP, WebM) | A still of it with its length. A tap plays it over the screen, with play and pause, a bar to drag, and a cross to close |
+| **A contact** (the card a phone shares) | The name, the company, every number with what it is for, the emails, the address and the note. **Text** beside a number opens the conversation with that number |
+| **A place** (an iPhone shares its own as a card) | A small map with a pin, the name, and the address or the two numbers of the spot. A tap opens it in the device's maps |
+| **An invitation** (a calendar file) | What it is, when (in the restaurant's own time), where, and its note |
+| **A PDF** | Its first page, small, and how many pages it has. A tap shows the pages one under the other (the first ten); a tap on a page shows it large |
+| **A text file** | Its first lines. A tap shows the first 4,000 letters |
+| **A picture** | As before |
+| **Anything else** (a zip, a spreadsheet) | Its name: "A file the POS does not show (application/zip)". It is not opened |
+
+In the list of conversations, a text with no words says what it carried: "An audio clip", "2 videos", "A
+contact", "3 attachments" for a mix.
+
+Where it stands:
+
+- **Sound** becomes an MP3 and **video** an MP4 that every device plays (the first quarter of an hour of a
+  sound, the first five minutes of a video, no wider than 960 dots). That takes a few seconds for a voice
+  clip and up to a minute for a long video, once: the button turns while the hub works. The hub looks at
+  the file and not at its name, so a voice clip a phone called "a video" is still a row with a play button.
+- **Two files are worked on at once.** A third waits its turn; if the wait is longer than 20 seconds the
+  screen says the hub is busy, and a tap tries again. The hub goes on taking orders meanwhile.
+- **Nothing is made before somebody opens the conversation**, and a sound or a video not before somebody
+  presses play. A file nobody opens costs the hub nothing.
+- **Nothing of a clip stays on a device.** A sound or a video is put in the device's own folder for passing
+  things while it plays, and removed when it stops.
+- A file the hub cannot read (damaged, or not what it says it is) is named, with the hub's reason, and not
+  opened.
+
+### How a stranger's file is kept from doing harm
+
+Whoever has the restaurant's number can send a file, and the programs that read sound, video and PDFs
+(`ffmpeg`, `pdftoppm`) have had their share of files made to break them. So:
+
+- The hub decides which kind of file it is by how the file begins, and the program is told to read it as
+  exactly that. A "video" that is really a list of other files to open is never read as a list.
+- The program may open files only, never an address on the network.
+- It runs in a folder of its own that is gone afterwards, for 90 seconds at the most, with a bounded
+  memory, and what it writes is bounded too.
+- A contact card, an invitation and a text file are read by the hub's own code, as text, and nothing in
+  them is run or fetched.
+- A screen is never handed the file as it came, only what the hub made of it.
+
+### What the hub needs
+
+Two programs in the hub's image, `ffmpeg` and `poppler-utils`. They come with `sudo hubctl update`: that
+update takes longer than usual once, and the image is larger. A hub without them (a developer's laptop)
+says "This hub cannot open that kind of file yet. Update the hub." under the file, and everything else
+works.
+
+## Links in a text
+
+A customer texts "I'm here" with a map link, or a link to a video, or to a page. The conversation shows a
+card under the text with what the link leads to, without anybody opening it:
+
+- **A video** (YouTube): a still with a play mark, the title, and whose video it is.
+- **A place** (Apple Maps, Google Maps, OpenStreetMap, Waze, Bing): its name, its address or the two
+  numbers of the spot, and a small map with a pin.
+- **A page**: its picture where it has one, its title, and what it says of itself.
+
+Each card ends with where the link leads ("YouTube · youtu.be"), so nobody opens one without knowing. **A
+tap opens the link on the device**, outside the POS: in its browser, its YouTube, its maps. The POS plays no
+video from the internet itself. A link the hub can show nothing of is its words only, as before.
+
+The first two links of a text are looked at. The words of the text stay as they were.
+
+### The hub looks, never the screen
+
+A terminal at a counter has no business calling whatever address a stranger typed. The hub does, and with
+care, because a link in a text is a stranger's too:
+
+- Only `https` links, only a name (no bare number, no port, no password in it), and only where the name
+  leads somewhere on the internet. A name can be made to lead to the hub itself, to the printers or to the
+  router: such a link is not looked at. The hub then calls the very address it checked, so a name made to
+  lead elsewhere a moment later changes nothing.
+- A redirect is followed four times at the most, and each step is checked the same way.
+- No more is read than the start of a page (512 KB) or a picture of 3 MB, and none of it for longer than
+  12 seconds. No cookie is kept.
+- A picture is not handed on as it came: the hub opens it and writes it again, small, as a JPEG.
+- The hub says nothing of the restaurant: not its name, not who is asking, not the text.
+- A link that led to nothing is left alone for ten minutes, so a broken one is not tried at every look.
+
+### A place and its small map
+
+A place is read from the link itself, where the link says where it is. A short link (maps.app.goo.gl) is
+followed to the long one. **No address is ever looked up**: a place that comes without its two numbers has
+its name and no map.
+
+The small map is drawn by the hub from OpenStreetMap's map squares, with "© OpenStreetMap" in its corner.
+OpenStreetMap is asked for the few squares around the pin and told nothing else. Its public squares are
+meant for light use, which a restaurant's texts are; a hub with a map service of its own can be pointed at
+it (`POS_MAP_TILES`, an address with `{z}`, `{x}` and `{y}` in it).
+
+### Turning it off
+
+Two switches under **Location**, on the card with Keys and connections, both on to start. They wait for
+**Save** like every setting there (`location-settings.md`):
+
+- **Preview links in texts**. Off, the hub looks nothing up, and a link in a text is its words only.
+- **Maps in texts**. Off, no map is drawn: a place shows by its name and address.
+
+Looking a link up tells the site it is on that somebody at the hub's address looked, as opening it in a
+browser would. A manager who would not have that turns the first switch off.
 
 ## Instant delivery and pictures
 
@@ -142,18 +261,20 @@ steps.
 
 1. **The tunnel.** The card **Cloudflare Tunnel (the way in)** on the same page has to say "Connected to
    Cloudflare". If it has no token yet, follow `online-orders.md`, "Turning push on", step 2: a Cloudflare
-   account (free), a domain name whose DNS is at Cloudflare, a tunnel of the kind "Cloudflared", and its
-   token pasted on that card. GloriaFood's push key is not needed for Twilio.
-2. **The public hostname, at Cloudflare.** Give the tunnel a public hostname: a subdomain (`orders`), your
-   domain, the service type **HTTP** and the address **`door:8090`**. Leave the **Path** box empty. If it
-   says `online/push` from GloriaFood's pushes, empty it: the door lets in GloriaFood's pushes and Twilio's
-   calls and answers "not found" to everything else. (Whoever would rather keep that path adds a second
-   public hostname with the same name, the path `twilio` and the same service.)
+   account (free), a domain name whose DNS is at Cloudflare (one bought at Cloudflare is that from the
+   start), a tunnel made under **Networking › Tunnels**, and its token pasted on that card. GloriaFood's
+   push key is not needed for Twilio.
+2. **The hub's name, at Cloudflare.** In the tunnel, under **Routes**: **Add route**, then **Published
+   application**. A subdomain (`orders`), your domain, no path, and the **Service URL**
+   **`http://door:8090`**. If a route of yours has the path `online/push` from GloriaFood's pushes, empty
+   it: the door lets in GloriaFood's pushes and Twilio's calls and answers "not found" to everything else.
+   (Whoever would rather keep that path adds a second route with the same name, the path `twilio` and the
+   same Service URL.)
 3. **Turn on**, then **Try it**. It asks for the hub's name on the internet (`orders.example.com`, your
    own: the same name GloriaFood's pushes use, and remembered in the same place). The hub then calls its
    own address for Twilio, at its door and from outside, and should say "The whole way in works". Nothing
    is sent to Twilio and nothing goes on the POS. If something is in the way it says what: "lets only
-   GloriaFood's path through" is the Path box of step 2. From outside the try does not use the address
+   GloriaFood's path through" is the path of step 2. From outside the try does not use the address
    Twilio will use: it goes to the same name with a word made for that one try, so whatever answers at a
    mistyped name learns nothing. A name that leads to an address inside a building is not called at all.
 4. **Copy the address**, and paste it at Twilio. In Twilio's console (console.twilio.com): Phone Numbers ›
@@ -251,6 +372,8 @@ cannot be shown without them, so the hub now keeps, in its own database in the b
 - for each customer's number: the name the POS knows it by, who last opened the conversation, and whether
   they answered STOP;
 - a copy of each picture somebody looked at, and of each picture the staff sent, for 30 days;
+- a copy of each other file somebody opened, what the hub made of it (the MP3, the MP4 and its still, the
+  pages, what a card says), and what it found behind a link with its picture, for the same 30 days;
 - the word in the address for Twilio and the secret the pictures' addresses are marked with, sealed with
   the hub's other keys (`hub-keys.md`).
 
@@ -266,6 +389,12 @@ of messages with the same key it sends with. A picture is not uploaded: Twilio f
 through the tunnel, at an address made for that one picture. With instant delivery on, Cloudflare carries
 Twilio's calls to the hub, as it carries GloriaFood's.
 
+With **Preview links in texts** on, the hub also calls the site a link in a text names (and YouTube for a
+video's title), and with **Maps in texts** on it asks OpenStreetMap for the map squares around a place.
+Each sees the hub's address on the internet and the link or the spot, and nothing else: no name, no
+number, no text. A customer's file never leaves the hub: sound, video and PDFs are made playable on the
+hub itself.
+
 ## When something does not go
 
 - **A text that was not sent** stays in the conversation in red with the reason ("Not sent: the customer
@@ -274,6 +403,12 @@ Twilio's calls to the hub, as it carries GloriaFood's.
 - **The hub cannot be reached** as Send is tapped: the words stay in the box, and so do the pictures.
 - **A picture that cannot go** says why and stays by the box: more than five, too big together, not a
   picture a text carries, or a hub Twilio cannot fetch it from yet.
+- **A voice clip or a video that does not play**: "The hub could not make this playable. Tap to try
+  again." The hub was busy with two others, or the file is damaged. A tap asks again.
+- **"The hub did not answer. Tap to try again."** under a file: the hub could not be reached as the
+  conversation opened. **"The hub is busy with other files just now. Tap to try again."**: it was at work
+  on two others. A tap asks again.
+- **"This device could not open it"** on a link or a place: the device has nothing that opens such a link.
 - **A tap sent twice** (a slow network) is one text: each carries the screen's own name for it.
 - **No more than 300 texts an hour** leave the hub, the order texts counted in: the same guard as before.
   The guard against the same words to the same number within ten minutes is for the order texts only: a
@@ -290,7 +425,16 @@ calls to the hub. Cloudflare's tunnel is free; the domain name is a few dollars 
 ## What is not built
 
 - **Texting many customers at once**, offers, a newsletter. See above.
-- Sending a video, a PDF or a contact card. Pictures only.
+- Sending a video, a PDF, a voice clip or a contact card. What the restaurant sends is pictures only; all
+  of [What a text can carry](#what-a-text-can-carry) is about what a customer sends.
+- Writing a voice clip out as words.
+- Saving a contact to the guest list, or an invitation as a reservation, with a tap. Both are read out;
+  somebody types what they need from them.
+- Playing a YouTube video inside the POS. Its card opens it on the device.
+- A map anybody can move or zoom. It is one small picture; a tap opens the device's maps.
+- Previews of links to Instagram, Facebook, TikTok and the like where the site shows a stranger nothing
+  without signing in: those stay their words.
+- Spreadsheets, Word files, zip files: named, not opened.
 - Putting the address into Twilio's console by itself. The address is pasted by hand, once.
 - Checking Twilio's signature with an account used through an API key: see "How it is kept safe".
 - A way in without a domain name of your own (Cloudflare's throwaway addresses change with every start,
@@ -320,6 +464,18 @@ not: the card says when Twilio last called; Twilio's console › Monitor › Log
 could not reach (11200) or fetch (63019); `sudo hubctl logs door` and `sudo hubctl logs api` say what
 arrived, with the word in the address left out.
 
+### What a text can carry, and links
+
+The tests make their own small files (a voice clip as an Android phone records one, videos, a PDF, contact
+cards as an iPhone and an older Android write them, an invitation) and run the real `ffmpeg` and
+`pdftoppm` on them, and stand a pretend internet in for YouTube, the maps sites and OpenStreetMap. **No
+file from a real phone has gone through a real hub, and no link was looked up on the real internet from
+here.** What the first real ones prove: that a voice clip from each kind of phone plays on each kind of
+device, that a video plays on the Galaxy tablet and the iPad, that YouTube and the maps sites answer the
+hub as their pages say, and that the small map draws. The video player and the opening of links on a
+device were never run on a device. The hub's image with the two new programs was not built here either:
+the first `sudo hubctl update` is the proof.
+
 ## The calls
 
 Who may: the roles that hold the power `texts`. Staff have no token: a screen passes who is signed in
@@ -329,10 +485,15 @@ Who may: the roles that hold the power `texts`. Staff have no token: a screen pa
 | --- | --- |
 | `GET /texts?staff_id=&q=&limit=` | The conversations, the one with the newest text first: `phone` (+17815550142), `digits`, `name`, `unread`, `stopped_ms`, `last`. Beside them `on` (the hub has a Twilio account), `number` (what the restaurant texts from), `unread` (conversations not read), `listening` (`ok`, `at_ms`, `said`) and `send` (`pictures`: a picture can go now; `most`, `bytes`: how many and how heavy) |
 | `GET /texts/unread?staff_id=` | `on` and `unread` alone, for the button |
-| `GET /texts/with/{number}?staff_id=&before_ms=&limit=` | One conversation: `thread`, `texts` the oldest first (the newest hundred, or those before `before_ms`; a page never ends in the middle of the texts of one second and is then longer than `limit`, so the page before it leaves none out), `more`, `send` as above, and `wrap` (`before`, `after`): what a first text goes with around it. A text: `id`, `inbound`, `body`, `at_ms`, `state` (`received`, `waiting`, `sent`, `delivered`, `read`, `failed`), `channel` (`sms`, `mms`, `rcs`), `pictures` (`n`, `type`, `image`), `code`, `said`, `kind` (empty: typed; `ready`, `out`, `delayed`: the POS's own; `elsewhere`), `order_id`, `by` |
+| `GET /texts/with/{number}?staff_id=&before_ms=&limit=` | One conversation: `thread`, `texts` the oldest first (the newest hundred, or those before `before_ms`; a page never ends in the middle of the texts of one second and is then longer than `limit`, so the page before it leaves none out), `more`, `send` as above, and `wrap` (`before`, `after`): what a first text goes with around it. A text: `id`, `inbound`, `body`, `at_ms`, `state` (`received`, `waiting`, `sent`, `delivered`, `read`, `failed`), `channel` (`sms`, `mms`, `rcs`), `pictures` (`n`, `type`, `image`), `code`, `said`, `kind` (empty: typed; `ready`, `out`, `delayed`: the POS's own; `elsewhere`), `order_id`, `by`. Each of `pictures` also says its `kind` (`picture`, `sound`, `video`, `card`, `invite`, `pages`, `words`, `file`), a text its `links` (the first two `https` links in its words), a conversation's `last` the `kinds` of its files, and the answer `previews` (`links`, `maps`: what the location has on) |
 | `POST /texts/with/{number}` | `{staff_id, body, device, id, name, pictures}`: sends. `pictures` are JPEG, PNG or GIF as base64, five at the most; with one, `body` may be empty. The answer is the text, `waiting`. 409 `no_service`, 409 `stopped`, 409 `no_way` (a picture, and Twilio cannot reach the hub), 422 `no_number`, `no_text`, `too_long`, `bad_id`, `too_many`, `too_big`, `bad_picture` |
 | `POST /texts/with/{number}/read` | `{staff_id}`: the conversation was opened |
 | `GET /texts/picture/{id}/{n}?staff_id=` | A picture of a text, a customer's or one the staff sent. 404 `unknown_picture`, 502 `not_fetched` |
+| `GET /texts/picture/{id}/{n}?staff_id=&as=` | A file as the hub makes it for a screen: `as=sound` (an MP3), `video` (an MP4), `still` (a JPEG of a video), `page` with `&page=1` (a JPEG of a PDF's page), `map` (the small map of a place that came as a card; 409 `off` where maps are off). Made the first time it is asked for, and kept. 422 `not_read` for a file the hub cannot read as that, 409 `no_tool` without the program, 409 `busy` while two others are being made (neither is a 5xx: a screen told so does not go looking for another hub) |
+| `GET /texts/card/{id}/{n}?staff_id=` | What a file that is no picture is, read by the hub: `is` is `sound` or `video` (with `seconds`), `contact` (`name`, `org`, `phones` of `number` and `label`, `emails`, `address`, `url`, `note`, `more` other cards in the file), `place` (`name`, `address`, `lat`, `lng`, `url`), `invite` (`title`, `starts_ms`, `ends_ms`, `all_day`, `where`, `about`), `words` (`words`, `more`: cut short), `pages` (`pages` shown, `more` beyond them), or `file` |
+| `GET /texts/link/{id}/{n}?staff_id=` | What the text's link number `n` leads to: `is` is `video`, `place`, `page` or `none`, with `url`, `host`, `site`, `title`, `about`, `by`, `name`, `address`, `lat`, `lng`, and `image` (there is a picture). 409 `off` where previews are off, 404 `unknown_link` |
+| `GET /texts/link/{id}/{n}/image?staff_id=` | That picture, a JPEG: a video's still, a page's picture, a place's small map |
+| `GET /settings/text_previews`, `PUT /settings/text_previews` | `{"links": true, "maps": true}`. The `PUT` takes the manager Bearer token and both words; a bad body is 422 |
 
 Twilio's own calls, which come through the push door and are in no list of the API's (`<word>` is the
 hub's word; a wrong one is 404):
@@ -354,18 +515,29 @@ was read (`GET /live`).
 The code: `backend/src/pos/texts.py` keeps the conversations and makes the rules (`Texts`), and asks Twilio
 (`Listener`; `hear` for one text Twilio called about); `backend/src/pos/twilio.py` reads Twilio's list and
 its pictures (`heard`, `one`, `pictures_of`, `picture`) and sends a typed text (`deliver`);
-`backend/src/pos/api/texts.py` is the calls. Twilio's way in: `backend/src/pos/online/twilio_way.py` (the
+`backend/src/pos/api/texts.py` is the calls; `backend/src/pos/text_media.py` sorts a text's files, runs
+the programs and reads cards, invitations and words; `backend/src/pos/text_links.py` looks at links and
+draws the map. Twilio's way in: `backend/src/pos/online/twilio_way.py` (the
 word, the addresses, the marks), `online/door.py` (what the door lets through), `online/wayin.py` (telling
 the door), `api/keys.py` (turning it on, trying it). In the app: `lib/texts.dart`, `lib/text_pictures.dart`
 (choosing a picture and making it fit), `lib/screens/texts_screen.dart`, its `HomeEntry` in
-`lib/screens/orders_screen.dart`, and `lib/screens/hub_keys_screen.dart` for the card.
-Tests: `backend/tests/test_text_inbox.py`, `backend/tests/test_text_way.py`,
-`apps/pos_app/test/texts_test.dart`, `text_pictures_test.dart`, `texts_way_test.dart`.
+`lib/screens/orders_screen.dart`, and `lib/screens/hub_keys_screen.dart` for the card; `lib/text_files.dart`
+(the hub's answers about files and links, and the words for them), `lib/screens/text_files.dart` (the row of
+a sound, the tiles and cards, and `TextFiles`, which asks the hub once and owns the one player) and
+`lib/screens/text_video.dart` (the video over the screen).
+Tests: `backend/tests/test_text_inbox.py`, `backend/tests/test_text_way.py`, `test_text_media.py`,
+`test_text_links.py`, `test_text_attachments.py` (with the made-up files of `tests/textfiles.py`),
+`apps/pos_app/test/texts_test.dart`, `text_pictures_test.dart`, `texts_way_test.dart`,
+`text_files_test.dart`.
 
 ## An older hub, an older app
 
 An app newer than its hub shows no Texts tile and no line on a to-go order. A hub newer than its apps
 keeps the conversations all the same, and the order texts go as before. Update the hub first.
+
+An app newer than its hub shows a voice clip, a video or a contact as it did before: "A file the POS does
+not show". A hub newer than its apps changes nothing on them. The two switches under Location show only on
+a hub that knows of link previews.
 
 The picture button shows only on a hub that knows of pictures in the staff's texts, and the part
 **Instant delivery and pictures** of the card only on a hub that knows of Twilio's way in. The hub's push

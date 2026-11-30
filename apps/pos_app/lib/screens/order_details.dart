@@ -1227,6 +1227,13 @@ class OrderDetailsState extends State<OrderDetails> {
             key: const ValueKey('customer-back-due'),
             style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurface, fontWeight: FontWeight.w600),
           ),
+        // or, for a number that is new, the bonus for a first visit
+        if (customer.firstSaid case final first?)
+          Text(
+            first,
+            key: const ValueKey('customer-first-due'),
+            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurface, fontWeight: FontWeight.w600),
+          ),
         // read here, written in the guest list: who they are to the house, before the first word is said
         if (customer.tags.isNotEmpty)
           Padding(

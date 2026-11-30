@@ -68,11 +68,16 @@ And since 30 November 2026 a date can carry **a name** you type (the owner's pic
 the bill"): "Our birthday", say, and the bill says it beside the day. **No date has a name until you
 type one.** See "A name for a date" below.
 
-And since 30 November 2026 **the order says the bonus that is due** a guest who is back (from the Toast
-comparison, "Say the waiting bonus when they order"): "Away 88 days: 50 points for coming back" where a
+And since 30 November 2026 **the order says the bonus that is due** a guest who is back (the owner's
+pick "Say the waiting bonus when they order"): "Away 88 days: 50 points for coming back" where a
 caller's number is typed, and "+50 pts for coming back" beside a guest at the table, so whoever takes the
 order can tell them. **No order says it until you set a bonus for coming back.** See "The bonus on the
 order" under "Points for coming back" below.
+
+And since 30 November 2026 the order says **the bonus for a first visit** the same way (the owner's pick
+"Say the first-visit bonus too"): "50 points for a first visit" where a number that is new is typed, and
+"+50 pts for a first visit" beside a new guest at the table. **No order says it until you set a bonus for
+a first visit.** See "The first-visit bonus on the order" under "Points for a first visit" below.
 
 ## Turning it on
 
@@ -260,6 +265,53 @@ promises it to nobody: a guest who gives a number that was on an earlier check e
 earns, and no bonus. **Print a sample** (Location › The bill) shows these lines while that switch is on
 and "Points on the bill" is off.
 
+### The first-visit bonus on the order
+
+**The order of a number that is new says the bonus a first visit earns.** So whoever takes the call, or
+serves the table, can say "you get 50 points with your first order". It shows in the same four places
+as the bonus for coming back ("The bonus on the order" under "Points for coming back"):
+
+- **On a to-go order**, as the number is typed or comes in with the call: under "No orders from this
+  number yet" and "No points yet", "50 points for a first visit, on the first check they pay".
+- **In the box where a guest's number is typed** on the check of a table or a bar tab (**Guest**;
+  `guest-list.md`, "A walk-in's number"): the same line, under their points.
+- **On that check once the number is on it**: in the strip under the app bar, after the guest's name and
+  points, "+50 pts for a first visit". Where the strip is too narrow for both it goes on the next line.
+- **At the table**: beside each party the host seated whose number is new, after its points: "+50 pts
+  for a first visit". A party that was here before, or left no number, has none.
+
+What it is, and what it is not:
+
+- **It is what a check of today would earn the number for a first visit**, by the bonus as it stands
+  today. Who is new is as above ("Who is new"): on no check of an earlier day, typed or seated. So a
+  guest you already knew before you set a bonus reads none, and neither does one who came once long ago.
+- **It is said until a check of today earned it.** Once the guest pays a check that carries the bonus it
+  is in their points, and the words are gone from every order of theirs, for good: their next visit is
+  no first visit. Until then every open order of theirs says it, and they get it once, with the first
+  one they pay.
+- **Which check carries it** is as above ("Which check carries it"): the first one they pay on their
+  first day, closed, and not a check of alcoholic drinks alone unless you said drinks earn. A new guest
+  who had a beer at the bar still has it due with dinner the same day. The words say "on the first
+  check they pay" for short. Where several new guests sit on one check each says it, and the one who
+  pays gets it; one who sat there and paid nothing was here, and is not new the next day.
+- **An order taken today for a later day says it too.** It is a check of the day it is for, and carries
+  the bonus on that day where the guest paid no other check before.
+- **Never beside the bonus for coming back.** A number that is new was not away, and a guest who is back
+  is not new: an order says one of the two or neither.
+- **A number of seven digits or more is a number.** While a long number is still being typed, the part
+  typed so far is a number nobody saw, and the line can show for a moment until the rest is there. It
+  is the hub's answer for the whole number that counts.
+- **Staff see a count, as before.** No number, no money. The line promises nothing by itself: the bonus
+  is earned with the check, as it always was.
+- **Nothing is sent, printed or kept.** No text to the guest, no line on a kitchen ticket. The bill says
+  the bonus where **Points on the bill** is on, as it did ("On the bill" above). No count and no report
+  moves until the guest pays, and looking a number up makes no guest of it.
+- **No switch of its own.** It shows wherever a bonus for a first visit is set, and nowhere until then.
+  None while the points a dollar are 0, as no bonus is given then.
+- **A screen says it as it stood when it read the guest**: when the order is opened, when its number
+  is typed or changed, and when the check is closed or opened again. The parties at a table are read
+  again twice a minute.
+
 ### What the hub keeps for it
 
 Nothing new is written down for a bonus: like all points, it is read off the checks each time. One thing
@@ -445,7 +497,8 @@ What it is, and what it is not:
   "Away 88 days" can be longer than the last order the same form names, where that order was voided
   whole; and a guest who sat at a friend's table last week has no bonus due, whenever they last ordered.
 - **A number that is new has none.** Its first check earns the bonus for a first visit, where you set
-  one, and no order says that.
+  one, and the order says that one instead ("The first-visit bonus on the order" under "Points for a
+  first visit").
 - **Staff see a count, as before.** The to-go order and the number box already say when the customer
   last ordered, and say the days away with the bonus. The strip and the table say the points alone:
   nothing of how long a party was away, no number, no money.
@@ -1388,6 +1441,9 @@ enough: the PIN is asked for again each time, and the change is kept under the n
   coming back: "Away 88 days: 50 points for coming back, on the next check they pay" on the to-go form
   and in the box a number is typed in, "+50 pts for coming back" on the check ("The bonus on the order"
   above).
+- **The bonus that is due a number that is new**, in those places too, where you set a bonus for a
+  first visit: "50 points for a first visit, on the first check they pay" on the to-go form and in the
+  box, "+50 pts for a first visit" on the check ("The first-visit bonus on the order" above).
 
 The guest list is behind the manager's PIN (or whoever you gave the guest list to). The check of a table
 and the to-go form are seen by whoever serves the table or takes the call. They see **a count and
@@ -1440,9 +1496,9 @@ sent nowhere.
 - The bonus that waits likewise: an app on a hub from before it has no **Bonus waits** list and no such
   words. A device that is not rebuilt shows the guest list as it was. Nothing is saved for it, so there
   is nothing a device could leave behind.
-- The bonus on the order likewise: an app on a hub from before it says no such words, and neither does
-  a device that is not rebuilt; both work as before. Nothing is saved for it, so there is nothing a
-  device could leave behind.
+- The bonus on the order likewise, for coming back and for a first visit: an app on a hub from before
+  it says no such words, and neither does a device that is not rebuilt; both work as before. Nothing is
+  saved for it, so there is nothing a device could leave behind.
 - More points on one date likewise: an app on a hub from before it has no **Add a date** button. The
   hub counts the points and prints the bill, so a device that is not rebuilt shows the right count and
   prints the lines once a date is added; it only cannot add one, and its Points row does not say them.
@@ -1480,10 +1536,10 @@ sent nowhere.
   in a text or on a page of their own.
 - Carrying the points over when two tables are put together.
 - Points on the screen of a to-go order once it is open (the form says them when the call is taken).
-- The bonus on the order: the bonus for a first visit beside a number that is new; the bonus on the
-  banner of a call that still rings, in the host's book or on the waitlist before the party sits, on
-  the list of open orders or on a kitchen ticket; a switch to hide it from the staff; your own words for
-  the lines; a sound or a pop-up for it.
+- The bonus on the order, for coming back or for a first visit: the bonus on the banner of a call that
+  still rings, in the host's book or on the waitlist before the party sits, on the list of open orders
+  or on a kitchen ticket; a switch to hide it from the staff; your own words for the lines; a sound or
+  a pop-up for it.
 - By hand: a change from the check of a table or from the to-go form (it is made in the guest list); a
   change by anybody but a manager or the owner, or a power to hand that to others; changing or taking
   out a change; a most a manager may give in a day; a change for a number that is not in the guest list;
@@ -1495,8 +1551,8 @@ sent nowhere.
   order; telling the guest by text.
 - Coming back: telling the guests who stayed away, by text or any other way (the guest list says who
   they are and what waits, for whoever rings them up); the guests it waits for whose last visit is older
-  than a year and who carry no tag (the list reads a year); a note of who was rung up and when; the
-  bonus for a first visit beside a number that never ordered; printing the list or sending it anywhere;
+  than a year and who carry no tag (the list reads a year); a note of who was rung up and when;
+  printing the list or sending it anywhere;
   a bigger bonus the longer they were away; fewer than 7 days or more than a year; a least the check
   must come to, or a least number of visits before; a bonus for some kinds of order only; a bonus for a
   day back on which the guest paid nothing that can carry it; the bonus on a bill that asks for a
@@ -1655,11 +1711,34 @@ The bonus on the order:
 - App: `CustomerCard.backDue`, `backAway` and `backSaid` (`lib/customers.dart`), `SeatedParty.backDue`
   (`lib/seated.dart`); the lines `customer-back-due` in `screens/order_details.dart` and
   `guest-number-back-due` in `screens/guest_number_dialog.dart`; `check-guest-back-due` and
-  `seated-back-due:N` in the `_CustomerStrip` of `screens/order_screen.dart` (`_backDue`, a child of the
+  `seated-back-due:N` in the `_CustomerStrip` of `screens/order_screen.dart` (`_due`, a child of the
   strip's `Wrap` so that it takes a line of its own on a narrow screen). The order screen reads the
   guest again when the check's status changes (`_pointsSpent` holds it with the points spent).
   `Hub.guestBackDue` in `test/hub.dart` (null is a hub from before it).
 - Tests: `backend/tests/orders/test_bonus_on_order.py`, `apps/pos_app/test/bonus_on_order_test.dart`.
+
+The first-visit bonus on the order:
+
+- `first_due(visits, rules, today, seen)` (`pos/orders/points.py`): the bonus, or None. The rule in
+  force today must give one (`Rule.welcomes`), no check of `seen` may be of a day before today, and no
+  visit of today may have earned it already (`first_visit_of`). What it says is what the first check of
+  today then earns (tested side by side). Nothing is stored.
+- `pos/api/guests.py`: `first_due_of(phone, now_ms=None)` reads it for one number (`counted`), and
+  nothing where the rules of today give no bonus; `app.state.first_due_of`. `GET /customers/lookup`
+  and each party of `GET /orders/{order_id}/seated` say `first_due` (points, 0 for none). A number is
+  never due both, so neither call reads it for a guest who is back. A read that fails is logged and
+  says none.
+- No new route and no new setting. An app from before the key ignores it; a hub from before it sends
+  none, and the app then says nothing.
+- App: `CustomerCard.firstDue` and `firstSaid` (`lib/customers.dart`), `SeatedParty.firstDue`
+  (`lib/seated.dart`); the lines `customer-first-due` in `screens/order_details.dart` and
+  `guest-number-first-due` in `screens/guest_number_dialog.dart`; `check-guest-first-due` and
+  `seated-first-due:N` in the `_CustomerStrip` of `screens/order_screen.dart`, drawn by the `_due` that
+  draws the bonus for coming back (it was `_backDue`), which says whichever is due and never both.
+  `Hub.guestFirstDue` in `test/hub.dart` (null is a hub from before it).
+- Tests: `backend/tests/orders/test_first_visit_on_order.py`,
+  `apps/pos_app/test/first_visit_on_order_test.dart`. Two older hub tests that spell out a party's
+  whole row have the new key (`test_who_pays.py`, `test_guest_tags.py`).
   Older hub tests that spell out a party's whole row have the new key (`test_who_pays.py`,
   `test_guest_tags.py`).
 

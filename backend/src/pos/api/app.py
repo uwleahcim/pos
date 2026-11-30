@@ -146,6 +146,7 @@ from ..settings import (
     clean_rush,
     clean_seats,
     clean_table_timers,
+    clean_text_previews,
     clean_ticket_skips,
     clean_tickets,
     clean_time_clock,
@@ -159,6 +160,8 @@ from ..shipday.follow import own_word as shipday_word
 from ..sync.hlc import HLC
 from ..sync.oplog import KINDS, MAX_QTY, ClockDriftError, Discount, Op, OpStore, OrderState, apply, good_qty
 from ..tax import TaxProfile, load_profile
+from ..text_links import TILES, Outside, Previews
+from ..text_media import Tools, Turns
 from ..texts import Listener, Texts, default_text_store
 from ..timeclock import TimeClock, default_clock_store
 from ..twilio import TwilioMessenger
@@ -555,6 +558,13 @@ class PinEntryIn(BaseModel):
     """Whether a screen sends a PIN the moment its last digit is typed."""
 
     auto_confirm: bool
+
+
+class TextPreviewsIn(BaseModel):
+    """Whether the hub looks at the links in a text, and whether it draws a place's small map."""
+
+    links: bool
+    maps: bool
 
 
 class VoidReasonIn(BaseModel):
@@ -1366,6 +1376,7 @@ def create_app(
                 )
                 await _ended("the push relay", app.state.relay.close)
                 await _ended("the way in", app.state.wayin.close)
+                _end("the links' connections", app.state.text_previews, "close")
                 if callable(getattr(app.state.messenger, "close", None)):
                     # the texts still in the line are dropped with the hub; the one on its way is waited
                     # for a moment, on a thread: the server's loop does not stand still for it
@@ -1494,6 +1505,12 @@ def create_app(
         screens=lambda: app.state.feed.screens,
     )
     app.state.listens_texts = False
+    # What a text carries besides words is made showable by the hub (pos.text_media: a voice clip as an MP3,
+    # a video as an MP4, a PDF as pages), and what a link in a text leads to is looked at by the hub
+    # (pos.text_links), each the first time somebody opens it. Neither does anything at the start.
+    app.state.text_tools = Tools()
+    app.state.text_turns = Turns()
+    app.state.text_previews = Previews(Outside(), tiles=(os.environ.get("POS_MAP_TILES") or "").strip() or TILES)
     outside = app.state.keys.environ()
     app.state.keys_mark = keys_mark(app.state.keys, app.state.settings)
     app.state.asks_online = False
@@ -1902,7 +1919,9 @@ def create_app(
         number that never ordered and has no note and no tag. `points` is how many points they have
         (`pos.orders.points`), or null where the owner never set a rate. `back_due` is the bonus for coming
         back a check of today would earn them (0 for none) and `back_away` the days they were on no check
-        before today (null for none): what whoever takes the order can tell them (`pos.api.guests`)."""
+        before today (null for none): what whoever takes the order can tell them (`pos.api.guests`).
+        `first_due` is the bonus for a first visit a check of today would earn a number that is new (0 for
+        none); a number is never due both."""
         store: OpStore | PgOpStore = app.state.store
         card = customer_card(
             store,
@@ -1924,6 +1943,13 @@ def create_app(
             log.exception("a customer's bonus for coming back could not be read")
             due = None
         card["back_due"], card["back_away"] = due if due is not None else (0, None)
+        # or, for a number that is new, the bonus for a first visit; a guest who is back is not new
+        try:
+            first = app.state.first_due_of(card["phone"]) if due is None else None
+        except Exception:  # noqa: BLE001 - the card is told whether or not the bonus can be read
+            log.exception("a customer's bonus for a first visit could not be read")
+            first = None
+        card["first_due"] = first or 0
         return card
 
     @app.get("/customers/tags")
@@ -2201,6 +2227,20 @@ def create_app(
         waits for OK. Every terminal follows at once. Nothing changes in how the hub checks a PIN."""
         manager_from(app.state.tokens, authorization)
         return write_setting("pin_entry", body.model_dump(), clean_pin_entry)
+
+    @app.get("/settings/text_previews")
+    def read_text_previews() -> dict[str, Any]:
+        """Whether the hub looks at the links in a text for a preview (`links`) and draws a small map for a
+        place (`maps`). Both on unless a manager turned them off."""
+        settings: SettingStore = app.state.settings
+        return settings.get("text_previews")
+
+    @app.put("/settings/text_previews")
+    def write_text_previews(body: TextPreviewsIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+        """A manager says whether the hub looks at the links in a text, and whether it draws a place's small
+        map. Every Texts screen follows the next time a conversation is opened."""
+        manager_from(app.state.tokens, authorization)
+        return write_setting("text_previews", body.model_dump(), clean_text_previews)
 
     @app.get("/settings/table_timers")
     def read_table_timers() -> dict[str, Any]:

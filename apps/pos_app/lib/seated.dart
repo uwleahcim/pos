@@ -19,6 +19,7 @@ class SeatedParty {
     this.pays = false,
     this.points,
     this.backDue = 0,
+    this.firstDue = 0,
   });
 
   factory SeatedParty.fromJson(Map<String, dynamic> json) => SeatedParty(
@@ -36,6 +37,7 @@ class SeatedParty {
     pays: json['pays'] == true,
     points: json['points'] is num ? (json['points'] as num).toInt() : null,
     backDue: json['back_due'] is num ? (json['back_due'] as num).toInt() : 0,
+    firstDue: json['first_due'] is num ? (json['first_due'] as num).toInt() : 0,
   );
 
   /// The name on the reservation or on the line of the waitlist.
@@ -75,6 +77,11 @@ class SeatedParty {
   /// for a party that left no number, and from a hub older than this.
   final int backDue;
 
+  /// The bonus for a first visit that a check of today would earn the party's number (docs/points.md,
+  /// "The first-visit bonus on the order"): a count as well. 0 where none is due, for a party that left
+  /// no number, and from a hub older than this. Never beside [backDue].
+  final int firstDue;
+
   /// Whether there is anything of this party to show.
   bool get says => name.isNotEmpty || note.isNotEmpty || tags.isNotEmpty;
 
@@ -90,10 +97,12 @@ class SeatedParty {
       other.pays == pays &&
       other.points == points &&
       other.backDue == backDue &&
+      other.firstDue == firstDue &&
       listEquals(other.tags, tags);
 
   @override
-  int get hashCode => Object.hash(name, size, note, booked, key, listed, pays, points, backDue, Object.hashAll(tags));
+  int get hashCode =>
+      Object.hash(name, size, note, booked, key, listed, pays, points, backDue, firstDue, Object.hashAll(tags));
 }
 
 /// The guests of one table's check: the parties seated on it, the first to sit first, and their tags

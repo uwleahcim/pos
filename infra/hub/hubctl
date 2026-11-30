@@ -1115,7 +1115,7 @@ case "${1:-status}" in
               sleep 1
               if [[ "$(tunnel_state)" == connected ]]; then
                 tunnel_status
-                echo "In Cloudflare, the tunnel's public hostname must be handed to http://door:8090. Then: hubctl online push test https://<that hostname>/online/push"
+                echo "In Cloudflare, under the tunnel's Routes, add a published application with the Service URL http://door:8090. Then: hubctl online push test https://<that name>/online/push"
                 exit 0
               fi
             done

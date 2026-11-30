@@ -47,6 +47,8 @@ from typing import Any, Protocol
 
 from . import db
 from .sync.oplog import phone_digits
+from .text_links import links_in
+from .text_media import kind_of
 
 log = logging.getLogger(__name__)
 
@@ -190,7 +192,10 @@ class Picture:
     type: str = ""
 
     def as_json(self, n: int) -> dict[str, Any]:
-        return {"n": n, "type": self.type, "image": self.type.startswith("image/")}
+        """`kind`: what it is to a screen (`pos.text_media.kind_of`: a picture, a sound, a video, a card, an
+        invitation, pages, words, or a file that is named and not opened). `image` says the same of a
+        picture, for a screen from before the kinds."""
+        return {"n": n, "type": self.type, "image": self.type.startswith("image/"), "kind": kind_of(self.type)}
 
 
 @dataclass(frozen=True)
@@ -229,6 +234,7 @@ class Text:
             "channel": self.channel,
             "pictures": [picture.as_json(n) for n, picture in enumerate(self.pictures)],
             "pictures_n": self.pictures_n,
+            "links": links_in(self.body),
             "code": self.code,
             "said": self.said,
             "kind": self.kind,
@@ -267,6 +273,7 @@ class Thread:
                 "inbound": last.inbound,
                 "state": last.state,
                 "pictures_n": last.pictures_n,
+                "kinds": [kind_of(picture.type) for picture in last.pictures],
                 "kind": last.kind,
             },
         }

@@ -96,8 +96,8 @@ void main() {
       expect(whole.words, startsWith('The whole way in works'));
       final path = tried(open, out('not_routed', 404));
       expect(path.bad, isTrue);
-      expect(path.words, contains('empty its Path box'));
-      expect(path.words, contains('the path twilio and the service http://door:8090'));
+      expect(path.words, contains('empty its path'));
+      expect(path.words, contains('the path twilio and the Service URL http://door:8090'));
       expect(tried(open, out('tunnel_down', 502)).words, contains('cannot get to the push door (502)'));
       expect(tried(open, out('elsewhere', 200)).words, contains('but not from this hub'));
       expect(tried(open, out('late')).words, contains('did not answer in time'));
@@ -173,7 +173,7 @@ void main() {
       expect(t.hub.addressesTyped, isEmpty, reason: 'the name did not change: it is not saved again');
       final said = textOf(tester, 'texts-way-said');
       expect(said, contains("orders.example.com is known, but lets only GloriaFood's path through"));
-      expect(said, contains('empty its Path box'));
+      expect(said, contains('empty its path'));
       final line = tester.widget<Text>(key('texts-way-said'));
       expect(line.style!.color, Theme.of(tester.element(key('texts-way-said'))).colorScheme.error);
       await stop(tester);
@@ -267,10 +267,10 @@ void main() {
       await pumpKeys(tester, hub: texting);
       await tapKey(tester, 'texts-way-how');
       expect(key('texts-way-help'), findsOneWidget);
-      for (final title in ['The tunnel', 'The public hostname, at Cloudflare', "The address, in Twilio's console"]) {
+      for (final title in ['The tunnel', "The hub's name, at Cloudflare", "The address, in Twilio's console"]) {
         expect(find.text(title), findsOneWidget);
       }
-      expect(find.textContaining('door:8090. Leave the Path box empty.'), findsOneWidget);
+      expect(find.textContaining('no path, and the Service URL http://door:8090'), findsOneWidget);
       expect(find.textContaining('"A message comes in": Webhook, paste the address, HTTP POST'), findsOneWidget);
       await tapKey(tester, 'texts-way-help-close');
       expect(key('texts-way-help'), findsNothing);

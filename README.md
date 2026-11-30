@@ -168,7 +168,8 @@ merges after any disconnect.
   bonus that waits beside each guest who is away that long today, and lists them, for whoever rings them
   up, and nothing is sent to anybody; the order of a guest who is back says the bonus that is due them,
   on the to-go form, where their number is typed on a check and beside them at the table, for whoever
-  takes the order to say; a check opened
+  takes the order to say, and the order of a number that is new says the bonus for a first visit the
+  same way; a check opened
   on the days and in the hours the owner picks earns double, or 1.5 or 3 times, on all but alcoholic
   drinks, and every day earns alike until a slow time is added; a single date the owner adds, such as a
   snow day, earns more the same way on that day alone, and none does until one is added; a date the
