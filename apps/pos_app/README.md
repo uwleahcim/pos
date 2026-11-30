@@ -133,8 +133,8 @@ and look again: that is how to find what one device struggles with.
 
 ## Android tablets and phones
 
-Two ways to put the app on a Galaxy tablet or phone. Neither needs a signing key: the APK is signed with the
-debug key (the TODO in `android/app/build.gradle.kts`), which is fine for the restaurant's own devices.
+Two ways to put the app on a Galaxy tablet or phone. Neither needs a signing key: until the repository has
+one ("The release key" below) the APK is signed with a debug key, which the restaurant's own devices take.
 
 1. **No cable: the APK that CI builds.** Every push to main builds `app-release.apk` (64-bit ARM, which every
    Galaxy tablet and phone is) and keeps it for a week as the `pos-app-apk` artifact of the `ci` workflow; a pull
@@ -150,13 +150,56 @@ debug key (the TODO in `android/app/build.gradle.kts`), which is fine for the re
    when the cable comes out. `flutter build apk --release` writes the same APK to `build/app/outputs/flutter-apk/`.
 
 Then set it up like any terminal: a device name (letters and digits), the hub address, Save, sign in with a PIN.
-The tablet must be on the Wi-Fi that reaches the hub; the hub answers plain HTTP, which the Android manifest
-allows. The sign-in screen asks for the camera the first time ("While using the app"); without it the audit photos
+The tablet must be on the Wi-Fi that reaches the hub; the hub answers plain HTTP, which the app sends to the
+restaurant's own network and nowhere else (`docs/security.md`, "Plain http"). The sign-in screen asks for the camera the first time ("While using the app"); without it the audit photos
 are skipped and the dot by the preview stays orange. A tablet gets the same layout as an iPad (anything 600 px wide
 or more); a Galaxy phone gets the phone layout. Android takes the audit photo as an ordinary silent still, so a
 device that plays a shutter sound should be reported: iOS already takes the frame off the preview instead. The
 face sign-in's frames come off the preview stream on Android too (planar YUV, turned into a JPEG in the app),
 since a still every half second would be a shutter sound every half second on a device that forces one.
+
+### The release key
+
+Android installs a new APK over the app only when both are signed with the same key. A debug key is made anew
+on whatever machine builds, and each CI run is a new machine: an APK from CI does not install over last
+week's, the tablet says "App not installed" until the app is deleted, and its settings go with it. A release
+key of the restaurant's own ends that. It is made once and kept for as long as the app is.
+
+1. **Make it**, on a Mac with Android Studio (its Java brings `keytool`, which asks for a password and a name):
+
+   ```
+   keytool -genkeypair -v -keystore ~/pos-release.jks -storetype PKCS12 -keyalg RSA -keysize 4096 -validity 10000 -alias pos
+   ```
+
+   Keep the file and its password where Apple's push key is kept, and nowhere in the repository. Whoever has
+   both can sign an app that Android takes for this one. Whoever loses them cannot update the installed app
+   any more: it is deleted and installed anew on every device.
+2. **Give it to CI.** In the repository on GitHub: Settings, Secrets and variables, Actions, New repository
+   secret, three times:
+
+   | Secret | What goes in |
+   | --- | --- |
+   | `POS_ANDROID_KEYSTORE_BASE64` | The file as text: `base64 -i ~/pos-release.jks \| pbcopy` puts it on the clipboard |
+   | `POS_ANDROID_KEYSTORE_PASSWORD` | The password typed for `keytool` |
+   | `POS_ANDROID_KEY_ALIAS` | `pos` |
+
+   (`POS_ANDROID_KEY_PASSWORD` only for a key with a password of its own, which this keystore's has not.)
+3. **The next build** says "The APK will be signed with the release key" in its log, and fails if the APK then
+   is not. With none of the secrets the build is signed with the debug key as before; with some and not all it
+   stops and says which it takes.
+
+The first APK signed with the release key does not install over a debug-signed one either: write down the
+device's name and the hub's address from Settings, delete the app, install, and type them in again. From
+then on each new APK installs over the last and keeps them.
+
+A build on a Mac takes the same key from `~/.gradle/gradle.properties` (`pos.android.keystore=/Users/<you>/pos-release.jks`,
+`pos.android.keystorePassword=...`, `pos.android.keyAlias=pos`) or from the environment (`POS_ANDROID_KEYSTORE`,
+`POS_ANDROID_KEYSTORE_PASSWORD`, `POS_ANDROID_KEY_ALIAS`).
+
+The release build is shrunk by R8, which Flutter's Gradle plugin turns on. `android/app/proguard-rules.pro` keeps
+the app's own classes by name (the method channels look them up); the packages bring their own rules. CI
+checks that R8 ran and reads the built APK back: who signed it, that Android may not back the app's data up
+(`android:allowBackup="false"`), and that the system's own network code sends no plain http.
 
 Layout:
 
