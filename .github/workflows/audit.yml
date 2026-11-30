@@ -1,0 +1,44 @@
+name: audit
+
+# The packages the hub's image is built from (backend/requirements.lock) and the ones the tests run with
+# (backend/requirements-dev.lock), asked of the Python advisory database: is any of them known to be unsafe at
+# the version the lock holds? Whenever a lock changes, every Monday morning, and on demand (Actions, audit,
+# Run workflow).
+#
+# A workflow of its own and no job of ci: an advisory published this morning about a package nobody touched
+# would turn every pull request red, whatever it changes. What to do when this one is red:
+# docs/hub-operations.md, "Moving the pins".
+
+on:
+  push:
+    branches: [main]
+    paths: [backend/requirements.lock, backend/requirements-dev.lock, .github/workflows/audit.yml]
+  pull_request:
+    paths: [backend/requirements.lock, backend/requirements-dev.lock, .github/workflows/audit.yml]
+  schedule:
+    - cron: "17 9 * * 1" # Mondays, early morning in Massachusetts
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+      # --require-hashes: the lock is read as it is (every line with its checksums), nothing is resolved again
+      # and nothing is installed. pip-audit itself is held at one version, as the actions are.
+      - name: What the hub's image is built from
+        run: uvx pip-audit@2.10.1 --require-hashes --disable-pip -r requirements.lock
+      - name: What the tests and the checks run with
+        if: ${{ !cancelled() }}
+        run: uvx pip-audit@2.10.1 --require-hashes --disable-pip -r requirements-dev.lock

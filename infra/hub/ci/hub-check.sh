@@ -1,0 +1,230 @@
+#!/usr/bin/env bash
+# A hub on a throwaway machine (CI's runner), from the image just built, asked what a hub in a restaurant is
+# asked (docs/hub-operations.md): its services held in and kept apart, a database from before this layout
+# still read, the face models run for real, a backup taken, put back and undone, the nightly timer, who
+# reaches the API, and the tunnel to a PBX that this machine's own sshd plays.
+#
+#   docker build -t pos-backend:local backend && sudo infra/hub/ci/hub-check.sh
+#
+# It lays a hub out in /opt/pos and changes the machine around it (systemd units, iptables, a key in the
+# caller's authorized_keys). NEVER on a hub: it refuses when /opt/pos is one already.
+#
+# On a developer's machine that lacks something a part needs (systemd, sshd, the real face models),
+# POS_HUB_CHECK_PARTIAL=1 skips that part and says so; without it a missing part fails. POS_SYSROOT puts
+# the hub's own files under another folder, as the tests of backend/tests/hub do.
+set -euo pipefail
+
+root=${POS_SYSROOT:-}
+partial=${POS_HUB_CHECK_PARTIAL:-}
+src=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+hub=$root/opt/pos
+backups=$root/var/backups/pos
+
+hubctl() { "$root/usr/local/bin/hubctl" "$@"; }
+compose() { docker compose --project-directory "$hub" -f "$hub/src/infra/hub/docker-compose.yml" "$@"; }
+step() { printf '\n==> %s\n' "$*"; }
+fail() {
+  printf '\nFAILED: %s\n' "$*" >&2
+  compose ps >&2 || true
+  compose logs --tail 40 >&2 || true
+  exit 1
+}
+skip() {
+  [[ -n "$partial" ]] || fail "$1 (POS_HUB_CHECK_PARTIAL=1 skips this part on a machine that cannot run it)"
+  echo "(skipped: $1)"
+}
+up() {
+  for _ in $(seq 1 90); do
+    if curl -fsS http://127.0.0.1:8000/health > /dev/null 2>&1; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+sql() { compose exec -T db psql -U pos -d pos -Atq -c "$1"; }
+notes() { sql 'SELECT count(*) FROM before_the_update'; }
+reach() { # $1: the service that asks, $2 $3: the service and port it asks for
+  compose exec -T "$1" python -c \
+    'import socket, sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), 3)' "$2" "$3" 2> /dev/null
+}
+
+[[ $EUID -eq 0 ]] || fail "run as root (sudo)"
+[[ ! -e "$hub/.env" ]] || fail "$hub is a hub already: this is for a throwaway machine"
+docker image inspect pos-backend:local > /dev/null 2>&1 || fail "build the image first: docker build -t pos-backend:local backend"
+
+step "A database as a hub had it before this layout: made by the compose file as it was"
+install -d -m 0750 "$hub"
+(
+  umask 077
+  printf 'POSTGRES_PASSWORD=%s\nPOS_NODE=pos-hub1\n' "$(openssl rand -hex 12)" > "$hub/.env"
+)
+ln -sfn "$src" "$hub/src"
+was=$(mktemp -d)
+cat > "$was/docker-compose.yml" << 'WAS'
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: pos
+      POSTGRES_USER: pos
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - pos-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pos -d pos"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  pos-db:
+WAS
+earlier() { docker compose --project-directory "$hub" -f "$was/docker-compose.yml" "$@"; }
+earlier up -d --wait db
+earlier exec -T db psql -U pos -d pos -q \
+  -c "CREATE TABLE before_the_update (note text)" -c "INSERT INTO before_the_update VALUES ('kept')"
+earlier down # the services go and the volume stays, as an update leaves it
+rm -rf "$was"
+
+step "The hub's services, laid out as bootstrap.sh lays them out, on that database"
+install -d "$root/usr/local/bin"
+install -m 0755 "$src/infra/hub/hubctl" "$root/usr/local/bin/hubctl"
+(
+  # shellcheck disable=SC1091
+  source "$src/infra/hub/bootstrap.sh"
+  hub_folders
+)
+compose up -d
+up || fail "the API did not come up"
+[[ "$(sql 'SELECT note FROM before_the_update')" == kept ]] || fail "the database from before is not read"
+
+step "Every service is held in: no root, no capabilities, nothing written to its own files, limits, logs that end"
+for service in db api door tunnel; do
+  held=$(docker inspect "$(compose ps -q "$service")" | jq '.[0].HostConfig | {
+    ReadonlyRootfs, CapDrop, SecurityOpt, Memory, PidsLimit, logs: .LogConfig}')
+  jq -e '.ReadonlyRootfs and .CapDrop == ["ALL"] and (.SecurityOpt | index("no-new-privileges:true") != null)
+    and .Memory > 0 and .PidsLimit > 0
+    and .logs.Type == "json-file" and .logs.Config["max-size"] == "20m" and .logs.Config["max-file"] == "5"' \
+    <<< "$held" > /dev/null || fail "$service is not held in: $held"
+  [[ "$(compose exec -T "$service" id -u)" != 0 ]] || fail "$service runs as root"
+  compose exec -T "$service" sh -c '! touch /written-by-the-check 2> /dev/null' || fail "$service can write its own files"
+  echo "$service: held in"
+done
+
+step "The services are kept apart: the door (which the internet reaches) sees the API and nothing behind it"
+reach api db 5432 || fail "the API does not reach its database"
+reach door api 8000 || fail "the door does not reach the API"
+reach tunnel door 8090 || fail "the tunnel does not reach the door"
+if reach door db 5432; then fail "the door reaches the database"; fi
+if reach tunnel api 8000; then fail "the tunnel reaches the API"; fi
+if reach tunnel db 5432; then fail "the tunnel reaches the database"; fi
+echo "apart"
+
+step "The face models, run for real inside the image"
+# shellcheck disable=SC2016  # the container's own shell works that out
+if compose exec -T api sh -c 'test "$(stat -c %s /app/models/w600k_r50.onnx 2> /dev/null || echo 0)" -gt 1000000'; then
+  compose exec -T api python - < "$src/infra/hub/ci/onnx-check.py" || fail "the face models did not run"
+else
+  skip "this image has no face models"
+fi
+
+step "hubctl: a backup, the database put back from it, and that undone"
+hubctl backup
+file=$(find "$backups" -name 'pos-*.sql.gz' | sort | tail -n 1)
+[[ "$(stat -c %a "$backups")" == 700 && "$(stat -c %a "$file")" == 600 ]] || fail "a backup is not root's alone"
+gzip -dc "$file" | grep -c before_the_update > /dev/null || fail "the backup does not hold the database"
+sql "INSERT INTO before_the_update VALUES ('written after the backup')"
+hubctl restore latest --yes
+up || fail "the API did not come up on the database put back"
+[[ "$(notes)" == 1 ]] || fail "the backup was not put back: $(notes) notes"
+hubctl restore undo --yes
+up || fail "the API did not come up after the undo"
+[[ "$(notes)" == 2 ]] || fail "the undo did not bring back what was there: $(notes) notes"
+hubctl backup list
+hubctl status
+
+step "A backup every night: the timer, and the unit it starts"
+if [[ -z "$root" && -d /run/systemd/system ]]; then
+  hubctl backup nightly on
+  systemctl is-enabled --quiet pos-backup.timer || fail "the timer is not on"
+  had=$(find "$backups" -name 'pos-*.sql.gz' | wc -l)
+  systemctl start pos-backup.service || fail "the nightly unit failed: $(journalctl -u pos-backup -n 20 --no-pager)"
+  [[ "$(find "$backups" -name 'pos-*.sql.gz' | wc -l)" -gt "$had" ]] || fail "the nightly unit made no backup"
+  hubctl backup nightly status
+  hubctl backup nightly off
+else
+  skip "no systemd here"
+fi
+
+step "Who reaches the API: hubctl firewall, between two machines beside the hub"
+if command -v ip > /dev/null && ip netns list > /dev/null 2>&1; then
+  bash "$src/infra/hub/ci/firewall-check.sh" "$root/usr/local/bin/hubctl"
+else
+  skip "no network namespaces here"
+fi
+
+step "The tunnel to the PBX: this machine's sshd plays the PBX, with a manager interface of the tests' behind it"
+if [[ -z "$root" ]] && command -v sshd > /dev/null \
+  && docker run --rm --entrypoint sh pos-backend:local -c 'command -v ssh' > /dev/null 2>&1; then
+  who=${SUDO_USER:-root}
+  where=$(hostname -I | awk '{print $1}')
+  # A secret as FreePBX may make one: the hub's file must hand it to the API as it is (before, a $ in it was
+  # read by Compose as the start of a variable, and the API signed in with another secret).
+  # shellcheck disable=SC2016  # the $ is the point
+  secret='ci $ecret "quoted" \ and # more'
+  if ! ss -ltn 2> /dev/null | grep -q ':22 '; then
+    mkdir -p /run/sshd
+    ssh-keygen -A > /dev/null
+    "$(command -v sshd)"
+  fi
+  docker rm -f pos-check-pbx > /dev/null 2>&1 || true
+  docker run -d --name pos-check-pbx --network host -v "$src/backend/tests:/tests:ro" -e SECRET="$secret" \
+    --entrypoint python pos-backend:local -c '
+import asyncio, os, sys
+sys.path.insert(0, "/tests")
+from phones.fake_ami import FakePBX
+
+async def main():
+    pbx = FakePBX(secret=os.environ["SECRET"])
+    server = await asyncio.start_server(pbx._serve, "127.0.0.1", 5038)
+    async with server:
+        await server.serve_forever()
+
+asyncio.run(main())' > /dev/null
+  keys=$(getent passwd "$who" | cut -d: -f6)/.ssh
+  install -d -m 0700 -o "$who" "$keys"
+  hubctl pbx key | grep '^restrict,' >> "$keys/authorized_keys"
+  chown "$who" "$keys/authorized_keys"
+  chmod 0600 "$keys/authorized_keys"
+  printf '%s\n' "$secret" | hubctl pbx link "$who@$where" || fail "hubctl pbx link did not link"
+  [[ "$(compose exec -T api printenv POS_AMI_SECRET)" == "$secret" ]] || fail "the API did not get the secret as it was typed"
+  curl -fsS http://127.0.0.1:8000/phones/status | jq -e '.connected == true' > /dev/null \
+    || fail "the hub does not reach the manager interface through the tunnel"
+  compose exec -T pbx sh -c '! touch /pbx/written-by-the-check 2> /dev/null' || fail "the tunnel can write beside its key"
+  echo "linked: the tunnel is up with its key read-only and the PBX's host key on file"
+
+  # Another machine at the PBX's address: the tunnel must not open to it.
+  cp -p "$hub/pbx/known_hosts" "$hub/pbx/known_hosts.was"
+  other=$(mktemp -d)
+  ssh-keygen -q -t ed25519 -N '' -f "$other/key"
+  printf '%s %s\n' "$where" "$(cut -d' ' -f1,2 "$other/key.pub")" > "$hub/pbx/known_hosts"
+  compose up -d --force-recreate pbx
+  refused=""
+  for _ in $(seq 1 30); do
+    if compose logs pbx 2>&1 | grep -Eq 'Host key verification failed|IDENTIFICATION HAS CHANGED'; then
+      refused=yes
+      break
+    fi
+    sleep 1
+  done
+  [[ -n "$refused" ]] || fail "the tunnel opened to a machine that showed another host key"
+  mv -f "$hub/pbx/known_hosts.was" "$hub/pbx/known_hosts"
+  rm -rf "$other"
+  docker rm -f pos-check-pbx > /dev/null
+  echo "refused: a machine with another host key gets no tunnel"
+else
+  skip "no sshd here, or an image without ssh"
+fi
+
+step "Done"
+compose ps
+compose down -v
+echo "The hub's checks passed."
