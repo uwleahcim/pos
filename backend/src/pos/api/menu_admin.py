@@ -47,24 +47,60 @@ WORKBOOK_MOST = 4_000_000
 hundred thousand."""
 UNPACKED_MOST = 16_000_000
 """The most it may weigh unzipped. A workbook is a zip file, and a few thousand bytes of zip can unfold into
-gigabytes: its own list of what is in it is read first, and the sizes said there are the most that is ever
-unzipped of each part. The restaurant's menu unzips to under a million."""
+gigabytes. The restaurant's menu unzips to under a million."""
 PARTS_MOST = 2_000
 """The most parts (sheets, styles, and so on) a workbook's zip may hold. The menu's has eleven."""
+PIECE = 65_536
+"""How much of a part is unzipped at once while it is weighed."""
+PACKED_AS = (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+"""The two ways a spreadsheet program packs a part, and the two that can be unzipped a piece at a time. The
+others Python reads (bzip2, LZMA) unfold whatever is handed to them in one go."""
 
 TOO_LARGE = {"error": "too_large", "most": WORKBOOK_MOST, "message": "That file is too big to be a menu workbook."}
+DAMAGED = {
+    "error": "bad_workbook",
+    "message": "That file is damaged, or it is not a workbook: a part of it is not what the file says it is.",
+}
 
 
-def _weighed(data: bytes) -> None:
-    """Refuses (413) a workbook that would be too much once unzipped, before anything of it is unzipped.
-    What is no zip file at all is left to the reader, which says so as it always did."""
+def _weighed(data: bytes) -> bytes:
+    """Refuses (413) a workbook that would be too much once unzipped, and hands back the workbook to open:
+    the same parts, packed again here from what was read of each.
+
+    A zip file's own list says how much each part unzips to, and that is not to be believed. Whoever reads a
+    part whole (the workbook's reader does) unzips all that is packed there and only then cuts it to the
+    size the list said: a part "of ten bytes" can cost gigabytes. So the list is weighed first, then each
+    part is unzipped here a piece at a time, never more than the list said of it, counted, and written into
+    a zip of this hub's own making. That one's list is true, and it is the one the reader gets.
+
+    A part whose checksum does not fit what was read (the size said was not the size packed), one packed in
+    a way no spreadsheet program packs, and a name that is there twice are 422 `bad_workbook`. What is no
+    zip file at all is left to the reader, which says so as it always did."""
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as packed:
-            parts = packed.infolist()
+        packed = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
-        return
-    if len(parts) > PARTS_MOST or sum(part.file_size for part in parts) > UNPACKED_MOST:
-        raise HTTPException(413, TOO_LARGE)
+        return data
+    with packed:
+        parts = packed.infolist()
+        if len(parts) > PARTS_MOST or sum(part.file_size for part in parts) > UNPACKED_MOST:
+            raise HTTPException(413, TOO_LARGE)
+        if len({part.filename for part in parts}) < len(parts) or any(p.compress_type not in PACKED_AS for p in parts):
+            raise HTTPException(422, DAMAGED)
+        again, unzipped = io.BytesIO(), 0
+        try:
+            with zipfile.ZipFile(again, "w", zipfile.ZIP_STORED) as true:
+                for part in parts:
+                    with packed.open(part) as folded, true.open(part.filename, "w") as plain:
+                        while piece := folded.read(PIECE):
+                            unzipped += len(piece)
+                            if unzipped > UNPACKED_MOST:
+                                raise HTTPException(413, TOO_LARGE)
+                            plain.write(piece)
+        except HTTPException:
+            raise
+        except Exception as err:  # noqa: BLE001 - zipfile raises many kinds for a part that is not what the list says
+            raise HTTPException(422, DAMAGED) from err
+    return again.getvalue()
 
 
 def _checked(defs: Definitions) -> dict[str, Any]:
@@ -189,8 +225,7 @@ def add_menu_admin(app: FastAPI) -> None:
             came += piece
             if len(came) > WORKBOOK_MOST:
                 raise HTTPException(413, TOO_LARGE)
-        data = bytes(came)
-        _weighed(data)
+        data = await run_in_threadpool(_weighed, bytes(came))
         return await run_in_threadpool(_import, data, dry_run, revision, grant)
 
     def _import(data: bytes, dry_run: bool, revision: int | None, grant: Grant) -> dict[str, Any]:

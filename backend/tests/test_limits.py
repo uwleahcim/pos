@@ -11,7 +11,10 @@ import asyncio
 import base64
 import io
 import json
+import struct
 import zipfile
+import zlib
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -297,3 +300,104 @@ def test_a_workbook_is_measured_zipped_and_unzipped_before_it_is_opened(monkeypa
     # and what is no workbook at all is said as before
     junk = c.post("/admin/menu/workbook", content=b"not a workbook", headers=auth)
     assert (junk.status_code, junk.json()["detail"]["error"]) == (422, "bad_workbook")
+
+
+def understated(sheet: bytes, name: str, padding: int, *, checksum_too: bool) -> bytes:
+    """`sheet` with `padding` blanks packed behind what its part `name` holds, and a list of contents that
+    still gives that part's old size (with `checksum_too`, its old checksum as well): a file that says of
+    itself that it unzips to what the honest one did."""
+    held = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(sheet)) as old, zipfile.ZipFile(held, "w", zipfile.ZIP_DEFLATED) as new:
+        for part in old.infolist():
+            content = old.read(part)
+            if part.filename == name:
+                was, content = content, content + b" " * padding
+            new.writestr(part.filename, content)
+    raw = bytearray(held.getvalue())
+    with zipfile.ZipFile(io.BytesIO(bytes(raw))) as z:
+        local, listed = z.getinfo(name).header_offset, z.start_dir
+
+    def two(at: int) -> int:
+        return int.from_bytes(raw[at : at + 2], "little")
+
+    while raw[listed + 46 : listed + 46 + two(listed + 28)] != name.encode():  # the part's line in the list
+        listed += 46 + two(listed + 28) + two(listed + 30) + two(listed + 32)
+    for header, checksum, size in ((local, 14, 22), (listed, 16, 24)):
+        struct.pack_into("<I", raw, header + size, len(was))
+        if checksum_too:
+            struct.pack_into("<I", raw, header + checksum, zlib.crc32(was))
+    return bytes(raw)
+
+
+def unfolds_to(path: Path | str) -> int:
+    """How many bytes the parts of a zip file really unfold into, whatever its own list says of them: what
+    is packed for each part is unpacked here by itself, to the end."""
+    total = 0
+    with open(path, "rb") as f, zipfile.ZipFile(path) as z:
+        for part in z.infolist():
+            f.seek(part.header_offset)
+            head = f.read(30)
+            f.seek(
+                part.header_offset + 30 + int.from_bytes(head[26:28], "little") + int.from_bytes(head[28:30], "little")
+            )
+            packed = f.read(part.compress_size)
+            assert part.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+            total += len(packed) if part.compress_type == zipfile.ZIP_STORED else len(zlib.decompress(packed, -15))
+    return total
+
+
+def workbook_hub(monkeypatch) -> tuple[TestClient, dict[str, str], list[int]]:
+    """A hub with a menu, a manager's session, and what each file handed to the reader really unfolds into."""
+    c = TestClient(create_app(OpStore(), menu=MenuService(load_definitions("example")), settings=SettingStore()))
+    handed: list[int] = []
+    real = menu_admin.import_workbook
+
+    def reader(defs, path, **how):
+        handed.append(unfolds_to(path))
+        return real(defs, path, **how)
+
+    monkeypatch.setattr(menu_admin, "import_workbook", reader)
+    return c, office(c, device="mac1"), handed
+
+
+def test_a_workbook_that_understates_what_it_unzips_to_is_never_unfolded(monkeypatch):
+    c, auth, handed = workbook_hub(monkeypatch)
+    sheet = c.get("/admin/menu/workbook", headers=auth).content
+    with zipfile.ZipFile(io.BytesIO(sheet)) as z:
+        honest = sum(part.file_size for part in z.infolist())
+    assert c.post("/admin/menu/workbook", content=sheet, headers=auth).status_code == 200 and handed == [honest]
+    # three times the most, packed behind the styles, in a file whose list still says the old size
+    lying = understated(sheet, "xl/styles.xml", 3 * UNPACKED_MOST, checksum_too=False)
+    with zipfile.ZipFile(io.BytesIO(lying)) as z:
+        assert sum(part.file_size for part in z.infolist()) == honest and len(lying) < WORKBOOK_MOST
+    damaged = c.post("/admin/menu/workbook", content=lying, headers=auth)
+    assert (damaged.status_code, damaged.json()["detail"]["error"]) == (422, "bad_workbook")
+    assert handed == [honest], "the reader, which reads a part whole, never got it"
+    # and with the checksum of the old size too, so that nothing in the file contradicts its list: what the
+    # reader gets is the workbook the list describes, and the rest was never unfolded
+    lying = understated(sheet, "xl/styles.xml", 3 * UNPACKED_MOST, checksum_too=True)
+    answer = c.post("/admin/menu/workbook", content=lying, headers=auth)
+    assert answer.status_code == 200, answer.text
+    assert handed == [honest, honest]
+
+
+def test_a_workbook_packed_in_a_way_no_spreadsheet_packs_one_is_not_opened(monkeypatch):
+    c, auth, handed = workbook_hub(monkeypatch)
+    sheet = c.get("/admin/menu/workbook", headers=auth).content
+    for method in (zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA):  # these unfold without a most, however they are read
+        other = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(sheet)) as old, zipfile.ZipFile(other, "w", method) as new:
+            for part in old.infolist():
+                new.writestr(part.filename, old.read(part))
+        answer = c.post("/admin/menu/workbook", content=other.getvalue(), headers=auth)
+        assert (answer.status_code, answer.json()["detail"]["error"]) == (422, "bad_workbook")
+    # nor one that holds a part twice
+    twice = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(sheet)) as old, zipfile.ZipFile(twice, "w", zipfile.ZIP_DEFLATED) as new:
+        for part in old.infolist():
+            new.writestr(part.filename, old.read(part))
+        with pytest.warns(UserWarning, match="Duplicate name"):
+            new.writestr("xl/styles.xml", b"<styleSheet/>")
+    answer = c.post("/admin/menu/workbook", content=twice.getvalue(), headers=auth)
+    assert (answer.status_code, answer.json()["detail"]["error"]) == (422, "bad_workbook")
+    assert handed == []
