@@ -30,6 +30,7 @@ import '../kitchen_screen.dart';
 import '../table_timers.dart';
 import '../tags.dart';
 import '../takeout.dart';
+import '../text_files.dart';
 import '../timeclock.dart';
 import '../voids.dart';
 import '../waste.dart';
@@ -178,6 +179,8 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
   int _added = 0;
   bool? _pinAuto; // whether a PIN is sent on its last digit, as the hub has it; null as for the seats below
   bool? _pinAutoDraft; // as the switch stands on the screen while it waits to be saved
+  TextPreviews? _previews; // whether the hub looks at links in texts and draws maps; null from an older hub
+  TextPreviews? _previewsDraft; // as the two switches stand on the screen while they wait to be saved
   bool? _seats; // whether a table has seats, as the hub has it; null until it answers, and from an older hub
   bool? _seatsDraft; // as the switch stands on the screen while it waits to be saved
   bool? _shipdayMoves; // whether Shipday moves the checks, as the hub has it; null from a hub older than that
@@ -393,6 +396,12 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
       if (mounted) setState(() => _pinAuto = auto);
     } on ApiException {
       // nothing answered about auto-confirm: the switch says so
+    }
+    try {
+      final previews = await widget.api.textPreviewsSetting();
+      if (mounted) setState(() => _previews = previews);
+    } on ApiException {
+      // nothing answered about the links in texts: the switches are not shown
     }
     try {
       final shipday = await widget.api.shipdaySetting();
@@ -803,6 +812,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
   // on the screen than the hub has it, and stops waiting when it is put back as it was.
 
   static const _pinAutoPart = 'Auto-confirm';
+  static const _previewsPart = 'Links in texts';
   static const _coursesPart = 'Courses';
   static const _seatsPart = 'Guests';
   static const _shipdayPart = 'Shipday';
@@ -833,6 +843,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
   }
 
   bool get _pinAutoWaits => _pinAutoDraft != null && _pinAuto != null && _pinAutoDraft != _pinAuto;
+  bool get _previewsWait => _previewsDraft != null && _previews != null && _previewsDraft != _previews;
   bool get _seatsWait => _seatsDraft != null && _seats != null && _seatsDraft != _seats;
   bool get _shipdayMovesWaits =>
       _shipdayMovesDraft != null && _shipdayMoves != null && _shipdayMovesDraft != _shipdayMoves;
@@ -847,6 +858,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
   /// The parts that wait to be saved, in the order they stand on the screen.
   List<String> get _waiting => [
     if (_pinAutoWaits) _pinAutoPart,
+    if (_previewsWait) _previewsPart,
     if (_coursesWait) _coursesPart,
     if (_seatsWait) _seatsPart,
     if (_shipdayWaits) _shipdayPart,
@@ -930,6 +942,10 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
         await send(_pinAutoPart, () => api.savePinAuto(token, on: _pinAutoDraft!), (saved) {
           _pinAuto = saved;
           _pinAutoDraft = null;
+        }) &&
+        await send(_previewsPart, () => api.saveTextPreviews(token, _previewsDraft!), (saved) {
+          _previews = saved;
+          _previewsDraft = null;
         }) &&
         await send(_coursesPart, () => api.saveCoursing(token, _coursingEdited), _apply) &&
         await send(_seatsPart, () => api.saveSeats(token, enabled: _seatsDraft!), (saved) {
@@ -1767,6 +1783,8 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _hubKeys == null ? null : _keysAndConnections,
                   ),
+                  // what the hub fetches from outside for the Texts screen: nothing shows from an older hub
+                  if (_previews != null) ...[_textLinksSwitch(), _textMapsSwitch()],
                 ]),
               ),
             ),
@@ -2169,6 +2187,47 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
             : auto
             ? 'A PIN is taken the moment its fourth digit is typed, with nothing more to tap'
             : 'A PIN waits for OK after its fourth digit',
+      ),
+    );
+  }
+
+  /// Link previews, under the hub's keys (docs/text-inbox.md, "Links in a text"): whether the hub looks at a
+  /// link a customer texts and the Texts screen shows what it leads to. To look, the hub fetches the page
+  /// the link names, so the site it is on sees the hub's address: a manager who would not have that turns
+  /// it off, and a link is then its words only. It waits for Save.
+  Widget _textLinksSwitch() {
+    final previews = _previewsDraft ?? _previews ?? const TextPreviews();
+    return SwitchListTile(
+      key: const ValueKey('text-links'),
+      value: previews.links,
+      onChanged: _saving ? null : (on) => setState(() => _previewsDraft = TextPreviews(links: on, maps: previews.maps)),
+      secondary: const Icon(Icons.link),
+      title: const Text('Preview links in texts'),
+      subtitle: Text(
+        previews.links
+            ? 'A link a customer texts shows what it leads to: a video, a place, a page. The hub looks it up'
+            : 'A link in a text shows as its words only, and the hub looks nothing up',
+      ),
+    );
+  }
+
+  /// Small maps, under the link previews: whether a place a customer shares (a pin from their phone, a maps
+  /// link) is drawn as a small map. The map's pieces come from OpenStreetMap, which is told where the place
+  /// is and nothing else. Off, a place shows by its name and address. It waits for Save.
+  Widget _textMapsSwitch() {
+    final previews = _previewsDraft ?? _previews ?? const TextPreviews();
+    return SwitchListTile(
+      key: const ValueKey('text-maps'),
+      value: previews.maps,
+      onChanged: _saving
+          ? null
+          : (on) => setState(() => _previewsDraft = TextPreviews(links: previews.links, maps: on)),
+      secondary: const Icon(Icons.map_outlined),
+      title: const Text('Maps in texts'),
+      subtitle: Text(
+        previews.maps
+            ? 'A place a customer shares shows on a small map, drawn from OpenStreetMap'
+            : 'A place a customer shares shows by its name and address, with no map',
       ),
     );
   }

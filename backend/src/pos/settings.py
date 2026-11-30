@@ -22,6 +22,10 @@
   pad always did): on, a screen sends the PIN the moment its fourth digit is typed, with nothing more to
   press; off, it waits for OK or Enter. The screens alone follow it: the hub checks a PIN the same either
   way, and counts a wrong one the same.
+- `text_previews`: what the Texts screen shows of a link in a text (`links`, on to start: the hub looks at
+  what the link leads to, a video, a place or a page, and the screen shows it beside the text) and of a
+  place (`maps`, on to start: a small map drawn from OpenStreetMap's tiles). Off, a link is shown as the
+  words it is and the hub calls nothing for it (pos.text_links).
 - `shipday`: whether what Shipday says of a delivery moves its check on the POS (`moves_checks`, on to start:
   the restaurant's choice, `pos/shipday/follow.py`). Off, the hub still reads Shipday and shows it, and
   every check is moved by hand as before. And whether a delivery's check marked Ready on the POS tells
@@ -196,6 +200,9 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "seats": {"enabled": True},
     # On, as the sign-in pad always sent a PIN on its fourth digit: off is for a house that wants an OK first.
     "pin_entry": {"auto_confirm": True},
+    # Both on: a link in a text shows what it leads to, and a place gets its small map. The hub looks, on the
+    # public internet only, and only when somebody opens the conversation (pos.text_links).
+    "text_previews": {"links": True, "maps": True},
     # Both on: the restaurant chose that Shipday moves the check, and that a check marked Ready tells
     # Shipday its delivery is ready for pickup (2026-11-28). Nothing happens without a key.
     # The pickup name and address are what Shipday is told of the restaurant with a delivery the POS sends
@@ -493,6 +500,18 @@ def clean_seats(data: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(enabled, bool):
         raise ValueError("enabled must be true or false")
     return {"enabled": enabled}
+
+
+def clean_text_previews(data: Mapping[str, Any]) -> dict[str, Any]:
+    """Whether the hub looks at the links in a text (`links`) and draws a place's small map (`maps`), as
+    the app may set them, checked. Raises ValueError on a bad value."""
+    out: dict[str, Any] = {}
+    for key in ("links", "maps"):
+        value = data.get(key, DEFAULTS["text_previews"][key])
+        if not isinstance(value, bool):
+            raise ValueError(f"{key} must be true or false")
+        out[key] = value
+    return out
 
 
 def clean_pin_entry(data: Mapping[str, Any]) -> dict[str, Any]:

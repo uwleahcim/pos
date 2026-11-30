@@ -44,8 +44,8 @@ jobs:
           cache-dependency-glob: backend/pyproject.toml
       - name: Install
         run: uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e '.[dev]'
-      - name: System packages (Chinese font for ticket rendering; sox & lame for tests/phones/test_recordings.py)
-        run: sudo apt-get install -y --no-install-recommends fonts-wqy-zenhei sox lame
+      - name: System packages (Chinese font for ticket rendering; sox & lame for tests/phones/test_recordings.py; ffmpeg & poppler for tests/test_text_media.py)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-wqy-zenhei sox lame ffmpeg poppler-utils
       - name: Lint
         if: matrix.shard == 1
         run: .venv/bin/ruff check .

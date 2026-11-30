@@ -347,6 +347,7 @@ LOCKED = [
     ("put", "/settings/time_clock", {"enabled": True}),
     ("put", "/settings/powers", {"roles": {}}),
     ("put", "/settings/pin_entry", {"auto_confirm": True}),
+    ("put", "/settings/text_previews", {"links": True, "maps": True}),
     ("put", "/settings/contests", {"contests": []}),
     ("get", "/admin/staff", None),
     ("post", "/print/discover", {}),

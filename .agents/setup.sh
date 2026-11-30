@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 1. System packages needed by backend tests (Chinese ticket font, PBX recording tools)
-#    and hub script linting.
-APT_PACKAGES=(fonts-wqy-zenhei sox lame shellcheck)
+# 1. System packages needed by backend tests (Chinese ticket font, PBX recording tools,
+#    the programs that read what a text carries) and hub script linting.
+APT_PACKAGES=(fonts-wqy-zenhei sox lame ffmpeg poppler-utils shellcheck)
 if command -v apt-get >/dev/null 2>&1; then
   missing=()
   for pkg in "${APT_PACKAGES[@]}"; do

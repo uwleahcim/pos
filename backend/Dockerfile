@@ -32,8 +32,11 @@ FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 # A font that covers Chinese, for kitchen tickets printed as images; zone data so TZ gives the restaurant's time;
 # the ssh client for the hub's tunnel to the PBX (the `pbx` service in infra/hub/docker-compose.yml); the
-# certificates Cloudflare's program knows Cloudflare by.
+# certificates Cloudflare's program knows Cloudflare by; ffmpeg and poppler's programs, which make what a
+# customer texts into what a screen shows: a voice clip as an MP3, a video as an MP4, a PDF as its pages
+# (pos/text_media.py; docs/text-inbox.md, "What a text can carry").
 RUN apt-get update && apt-get install -y --no-install-recommends fonts-wqy-zenhei tzdata openssh-client ca-certificates \
+    ffmpeg poppler-utils \
   && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10001 --create-home --home-dir /app pos
 # Where a hub keeps the secret that opens the keys a manager typed in the app (pos/keys.py; the `pos-keys`
