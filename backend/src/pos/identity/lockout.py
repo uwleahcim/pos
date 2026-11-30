@@ -52,6 +52,10 @@ BUSY_SECONDS = 1.0
 
 SWEEP_SECONDS = 60.0
 NAME_MAX = 64
+DOUBLINGS_MOST = 30
+"""No lock is doubled more often than this in the sum. Every limit's longest lock is reached within a few
+doublings; without an end, the thousandth lock in a row would be two to the thousandth seconds, which is
+no number a clock holds (the sum raised, with the try half counted)."""
 
 
 class Locked(Exception):
@@ -138,7 +142,7 @@ class Misses:
                 if len(count.misses) >= limit.tries:
                     if count.locks and now - count.until >= FORGET_SECONDS:
                         count.locks = 0
-                    count.until = now + min(limit.lock * 2**count.locks, limit.longest)
+                    count.until = now + min(limit.lock * 2 ** min(count.locks, DOUBLINGS_MOST), limit.longest)
                     count.locks += 1
                     count.misses.clear()
 

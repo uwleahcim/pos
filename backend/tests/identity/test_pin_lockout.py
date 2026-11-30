@@ -118,6 +118,33 @@ def test_a_wrong_pin_now_and_then_all_evening_locks_nothing():
     assert d.by_pin("1111", device="t1", address=HERE).name == "Amy"
 
 
+def test_a_pad_hammered_for_days_is_locked_as_long_as_ever_and_nothing_breaks():
+    """Each lock is twice the one before, in the sum too: after a thousand locks in a row the doubling is a
+    number no clock can hold, and the try that came next used to blow up half counted, which left every pad
+    of the location "busy" for good a little later."""
+    now = [1_000.0]
+    misses = Misses(lambda: now[0])
+    waits: list[float] = []
+    wrong = 0
+    while wrong < 6_000:  # a pad locks at every fifth: well over a thousand locks in a row
+        try:
+            with misses.trying("t1", HERE) as attempt:
+                attempt.missed()
+            wrong += 1
+        except Locked as locked:
+            waits.append(locked.seconds_left)
+            now[0] += locked.seconds_left
+    assert max(waits) == ADDRESS.longest and min(waits) > 0
+    # a screen elsewhere waits no longer than the longest lock, and a quiet hour later it is all forgotten
+    now[0] += EVERYONE.longest
+    with misses.trying("t2", THERE) as attempt:
+        attempt.right()
+    now[0] += 2 * FORGET_SECONDS
+    with misses.trying("t3", THERE) as attempt:
+        attempt.right()
+    assert sorted(misses.keys()) == sorted(["device:t3", f"address:{THERE}", "everybody"])
+
+
 def test_five_misses_still_lock_the_device_for_a_minute_and_no_longer():
     now = [0.0]
     d = staff(lambda: now[0])
