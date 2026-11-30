@@ -36,8 +36,8 @@
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
 	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>The POS reaches the restaurant's hub, its printers and its phones on this network.</string>
 </dict>
 </plist>

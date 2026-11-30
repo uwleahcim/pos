@@ -4,6 +4,31 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// The release key (apps/pos_app/README.md, "The release key"): the keystore's file, its password and the
+// key's name, each from a Gradle property (-Ppos.android.keystore=..., or ~/.gradle/gradle.properties) or,
+// where there is none, from the environment (CI takes them from the repository's secrets). The key's own
+// password is the keystore's unless said.
+// With none of them given, the release is signed with the debug key, as it always was: a build without the
+// key still builds, and CI goes on working until the secrets are there. With only some of them given the
+// build stops: an APK quietly signed with the wrong key installs over nothing.
+fun releaseKey(property: String, env: String): String? =
+    (providers.gradleProperty(property).orNull ?: providers.environmentVariable(env).orNull)?.takeIf { it.isNotBlank() }
+
+val keystorePath = releaseKey("pos.android.keystore", "POS_ANDROID_KEYSTORE")
+val keystorePassword = releaseKey("pos.android.keystorePassword", "POS_ANDROID_KEYSTORE_PASSWORD")
+val keyName = releaseKey("pos.android.keyAlias", "POS_ANDROID_KEY_ALIAS")
+val keyOwnPassword = releaseKey("pos.android.keyPassword", "POS_ANDROID_KEY_PASSWORD")
+val hasReleaseKey = keystorePath != null && keystorePassword != null && keyName != null
+if (!hasReleaseKey && listOf(keystorePath, keystorePassword, keyName, keyOwnPassword).any { it != null }) {
+    throw GradleException(
+        "The release key is given in part. It takes all three: POS_ANDROID_KEYSTORE (the keystore's file), " +
+            "POS_ANDROID_KEYSTORE_PASSWORD and POS_ANDROID_KEY_ALIAS, or none of them for the debug key.",
+    )
+}
+if (hasReleaseKey && !file(keystorePath!!).isFile) {
+    throw GradleException("The release key's keystore is not there: ${file(keystorePath)}")
+}
+
 android {
     namespace = "org.chinasky.pos_app"
     compileSdk = flutter.compileSdkVersion
@@ -29,11 +54,22 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = file(keystorePath!!)
+                storePassword = keystorePassword
+                keyAlias = keyName
+                keyPassword = keyOwnPassword ?: keystorePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
+            // R8 (code and resources) is turned on for this build type by Flutter's Gradle plugin, which also
+            // takes proguard-rules.pro beside this file. Nothing to switch on here.
         }
     }
 }

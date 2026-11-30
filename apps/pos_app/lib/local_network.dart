@@ -1,0 +1,82 @@
+import 'dart:io' show InternetAddress;
+
+import 'package:http/http.dart' as http;
+
+/// Plain http is for the restaurant's own network. The hub answers plain http on the LAN, and every call
+/// carries who is signed in: sent in the clear to an address out on the internet, a sign-in and the orders
+/// behind it are anybody's on the way. An address out there is reached with https or not at all.
+///
+/// The app keeps to this itself, in the one client every call goes out through ([PosApi]). The systems'
+/// own switches cannot: the app's calls are Dart's, which do not go through Android's network security
+/// settings or Apple's App Transport Security, and Android's settings can name a host but not a network
+/// (docs/security.md, "Plain http").
+bool plainHttpAllowed(Uri url) => !url.isScheme('http') || isLocalHost(url.host);
+
+/// Whether [host] is on the restaurant's own network, as far as its name or address says:
+///
+/// - an address of a private network (10.x, 172.16 to 172.31, 192.168.x; fc00::/7), of this device itself
+///   (127.x, ::1), of a link with no router (169.254.x, fe80::/10), or of a private overlay network
+///   (100.64.0.0/10);
+/// - a name of the network's own: one word that starts with a letter (`hub`, `pos-hub1`, `localhost`), or
+///   one ending in `.local` (as a hub announces itself), `.lan`, `.home.arpa` or `.internal`.
+///
+/// Anything else is out there. That includes whatever is neither a name nor an address as people write
+/// one (`3405803785`, `0x0a.0.0.1`): the system might read such a thing as an address after all.
+bool isLocalHost(String host) {
+  var name = host.toLowerCase().split('%').first; // an IPv6 address may name its link after a %
+  if (name.endsWith('.')) name = name.substring(0, name.length - 1);
+  final address = InternetAddress.tryParse(name);
+  if (address != null) return _local(address.rawAddress);
+  if (!_hostName.hasMatch(name)) return false;
+  if (!name.contains('.')) return true;
+  return _ownEndings.any(name.endsWith);
+}
+
+/// Labels of letters, digits and hyphens, the first starting with a letter.
+final _hostName = RegExp(r'^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$');
+const _ownEndings = ['.local', '.lan', '.home.arpa', '.internal'];
+
+bool _local(List<int> bytes) {
+  if (bytes.length == 4) {
+    final a = bytes[0], b = bytes[1];
+    return a == 10 ||
+        a == 127 ||
+        (a == 172 && b >= 16 && b <= 31) ||
+        (a == 192 && b == 168) ||
+        (a == 169 && b == 254) ||
+        (a == 100 && b >= 64 && b <= 127);
+  }
+  if (bytes.length != 16) return false;
+  final head = bytes.sublist(0, 10);
+  if (head.every((byte) => byte == 0)) {
+    // an IPv4 address written as an IPv6 one (::ffff:10.0.0.5), and this device itself (::1)
+    if (bytes[10] == 0xff && bytes[11] == 0xff) return _local(bytes.sublist(12));
+    return bytes.sublist(10, 15).every((byte) => byte == 0) && bytes[15] == 1;
+  }
+  return (bytes[0] & 0xfe) == 0xfc || (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80);
+}
+
+/// Of the backend addresses as they are typed in Settings (with `http://` taken when none is typed, as
+/// Settings does), the hosts the app will not send anything to: plain http, and not on the local network.
+List<String> notLocal(Iterable<String> typed) {
+  final hosts = <String>[];
+  for (final line in typed) {
+    var text = line.trim();
+    if (text.isEmpty) continue;
+    if (!text.startsWith('http://') && !text.startsWith('https://')) text = 'http://$text';
+    final url = Uri.tryParse(text);
+    if (url != null && url.host.isNotEmpty && !plainHttpAllowed(url)) hosts.add(url.host);
+  }
+  return hosts;
+}
+
+/// A call was not sent: it would have gone in the clear to an address that is not on the local network.
+/// Its words say "refused", which is how [PosApi] knows that nothing of the call ever left the device.
+class NotLocalException extends http.ClientException {
+  NotLocalException(Uri url)
+    : super(
+        "refused by the POS itself: plain http is for the restaurant's own network, and ${url.host} is not "
+        'on it. An address outside it is typed with https://',
+        url,
+      );
+}

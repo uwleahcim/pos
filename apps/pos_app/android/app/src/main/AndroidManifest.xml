@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- The hub answers plain HTTP on the restaurant LAN; the audit photo uses the front camera. -->
+    <!-- The hub is on the restaurant's network; the audit photo uses the front camera. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.CAMERA"/>
     <!-- The phone: WebRTC audio to FreePBX, and a Bluetooth headset for it. -->
@@ -17,9 +17,14 @@
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <uses-feature android:name="android.hardware.camera.front" android:required="false"/>
+    <!-- Nothing a terminal keeps is backed up or copied to another device (res/xml/data_extraction_rules.xml),
+         and Android's own network code sends nothing in the clear (res/xml/network_security_config.xml, which
+         also says what keeps the app's own calls to the local network). -->
     <application
         android:label="POS"
-        android:usesCleartextTraffic="true"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

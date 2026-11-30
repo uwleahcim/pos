@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android's own network code lets through in the clear for this app: nothing, but to the device itself.
+
+     The hub answers plain http on the restaurant's network, and this file cannot say "that network only":
+     Android takes host names here, not networks. It does not have to. The app's calls to the hub are Dart's,
+     which do not go through Android's network code or this file at all, and they are kept to the local
+     network by the app itself (lib/local_network.dart; docs/security.md, "Plain http"). What this file
+     governs is everything else that might ever load something: a web view, a media player given an address,
+     a plugin's own downloads. None of that has any business in the clear.
+
+     Before, android:usesCleartextTraffic="true" let all of it through to anywhere. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false"/>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+</network-security-config>

@@ -32,6 +32,7 @@ import 'kitchen_screen.dart';
 import 'kitchen_times.dart';
 import 'kitchen_word.dart';
 import 'live.dart';
+import 'local_network.dart';
 import 'menu.dart';
 import 'online_orders.dart';
 import 'orders_ahead.dart';
@@ -599,6 +600,9 @@ class _SignedIn extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    // Nothing goes out in the clear to an address that is not on the restaurant's own network: not the call,
+    // and not who is signed in (local_network.dart).
+    if (!plainHttpAllowed(request.url)) throw NotLocalException(request.url);
     final token = _token();
     // A call that brought a token of its own is not about who is at the screen, whatever the hub says of it.
     final explicitAuth = request.headers.keys.any((name) => name.toLowerCase() == 'authorization');
