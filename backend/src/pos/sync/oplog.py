@@ -1143,8 +1143,13 @@ class OpStore:
         for entry in entries:
             state = self._views.get(entry)
             if state is None:
-                state = replay(self._by_order[entry.order_id], entry.order_id)
-                self._views.put(entry.order_id, *self._versions[entry.order_id], state)
+                with self._lock:  # the order's operations and its newest arrival, read as one (as `entry` does)
+                    ops = list(self._by_order[entry.order_id])
+                    stamp = self._versions[entry.order_id]
+                # Replayed with nothing held, and kept under the arrival that was the newest of what was
+                # replayed: one that lands meanwhile is a newer stamp, which this replay is not kept under.
+                state = replay(ops, entry.order_id)
+                self._views.put(entry.order_id, *stamp, state)
             out.append(state)
         return out
 
