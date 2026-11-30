@@ -3,11 +3,13 @@
 
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/phone.dart';
 import 'package:pos_app/sip_ua_stack.dart';
 import 'package:sip_ua/sip_ua.dart';
 
+import 'call_screen_test.dart' show FakeScreen;
 import 'phone_test.dart' show FakeStack, active;
 
 /// A SIP stack whose starts and stops take time, as the real one's do: each waits for [gate] when there is
@@ -159,6 +161,94 @@ void main() {
     await starting; // nothing thrown at a closed phone
     await settle();
     expect(stack.up, 0, reason: '${stack.log}');
+  });
+
+  group('a phone closed with a call', () {
+    test('ringing on the device\'s screen takes it off that screen', () async {
+      final stack = SlowStack();
+      final screen = FakeScreen(routesActions: true);
+      final phone = PhoneClient(stack, screen: screen);
+      await phone.apply(active);
+      phone.registered();
+      phone.incomingCall('sip1', number: '+16175551234');
+      expect(screen.shown.single.$1, 'sip1');
+      phone.dispose();
+      expect(screen.over, [
+        ('sip1', 'failed'),
+      ], reason: 'the system\'s call screen went on showing a call nobody holds');
+      expect(phone.state, PhoneState.off);
+      await settle();
+    });
+
+    test('on takes it off the device\'s screen too', () async {
+      final stack = SlowStack();
+      final screen = FakeScreen(routesActions: true);
+      final phone = PhoneClient(stack, screen: screen);
+      await phone.apply(active);
+      phone.registered();
+      phone.incomingCall('sip1', number: '+16175551234');
+      phone.callAccepted('sip1');
+      phone.dispose();
+      expect(screen.over, [('sip1', 'failed')]);
+      await settle();
+    });
+
+    test('hears the PBX out without touching itself: the answer, then the hang-up', () async {
+      final stack = SlowStack();
+      final screen = FakeScreen(routesActions: true);
+      final phone = PhoneClient(stack, screen: screen);
+      await phone.apply(active);
+      phone.registered();
+      phone.incomingCall('sip1', number: '+16175551234');
+      stack.gate = Completer<void>(); // the stack takes its time to stop, and the PBX's words still come in
+      phone.dispose();
+      phone.callAccepted('sip1');
+      phone.callEnded('sip1', null);
+      expect(screen.connectedIds, isEmpty);
+      expect(screen.over, [('sip1', 'failed')], reason: 'told once, when the phone closed');
+      stack.gate!.complete();
+      await settle();
+    });
+
+    test('woken by a push, asking the hub where the call stands, does nothing when the hub answers', () {
+      fakeAsync((async) {
+        final stack = FakeStack();
+        final screen = FakeScreen(routesActions: true);
+        final asked = <Completer<CallOnHub>>[];
+        final phone = PhoneClient(
+          stack,
+          screen: screen,
+          callState: (id) {
+            asked.add(Completer<CallOnHub>());
+            return asked.last.future;
+          },
+        );
+        phone.apply(active);
+        async.flushMicrotasks();
+        phone.registered();
+        phone.pushed('L1', number: '+16175551234');
+        async.elapse(PhoneClient.checkEvery);
+        expect(asked, hasLength(1));
+        phone.dispose();
+        expect(screen.over, [('L1', 'failed')]);
+        asked.single.complete(const CallOnHub(CallProgress.ended)); // the caller gave up meanwhile
+        async.flushMicrotasks();
+        async.elapse(const Duration(minutes: 1));
+        expect(screen.over, hasLength(1), reason: 'the screen is told once');
+        expect(asked, hasLength(1), reason: 'and a closed phone asks no more');
+      });
+    });
+
+    test('and a push that comes afterwards is turned away, a test call too', () async {
+      final screen = FakeScreen(routesActions: true);
+      final phone = PhoneClient(FakeStack(), screen: screen);
+      await phone.apply(active);
+      phone.dispose();
+      phone.pushed('L2', number: '+16175551234');
+      phone.pushed('t1', name: 'POS test call', test: true);
+      expect(screen.over, [('L2', 'failed'), ('t1', 'failed')]);
+      await settle();
+    });
   });
 
   test('the SIP stack stopped while its helper starts stops that helper once it is up', () async {

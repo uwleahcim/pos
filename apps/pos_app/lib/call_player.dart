@@ -127,6 +127,9 @@ class DeviceCallPlayer implements CallPlayer {
     if (before != null) unawaited(_remove(before));
     _ended = false;
     await player.setReleaseMode(ReleaseMode.stop);
+    // Closed, or another call picked, while the player was being set up: that one took this call's file with
+    // it, and a start now would play over the call picked last, or on a player that was let go of.
+    if (turn != _turn || _closed) return;
     await player.play(DeviceFileSource(file.path, mimeType: 'audio/mpeg'));
   }
 

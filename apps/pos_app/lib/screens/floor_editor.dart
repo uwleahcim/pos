@@ -1414,7 +1414,8 @@ class _Panel extends StatelessWidget {
       context: context,
       builder: (context) => _RoomNameDialog(room: room),
     );
-    if (name == null || name.trim().isEmpty) return;
+    // The screen may have gone while the box was open (somebody else signed in), and its plan with it.
+    if (name == null || name.trim().isEmpty || !context.mounted) return;
     room == null ? editor.addRoom(name) : editor.renameRoom(room.key, name);
   }
 }

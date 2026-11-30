@@ -31,8 +31,17 @@ class FakeAudio extends Fake implements AudioPlayer {
 
   @override
   Future<void> stop() async {}
+
+  /// What setting the player up waits for, play by play: a test holds one play there and lets go.
+  final held = <Completer<void>>[];
+  int setUps = 0;
+
   @override
-  Future<void> setReleaseMode(ReleaseMode releaseMode) async {}
+  Future<void> setReleaseMode(ReleaseMode releaseMode) async {
+    final mine = setUps++;
+    if (mine < held.length) await held[mine].future;
+  }
+
   @override
   Future<void> play(
     Source source, {
@@ -108,6 +117,41 @@ void main() {
     expect(audio.played, hasLength(1));
     expect(files(), [audio.played.single], reason: 'the file that plays is there, and no other');
     expect(File(audio.played.single).readAsBytesSync().last, 9, reason: 'the call picked last');
+    await player.close();
+    expect(files(), isEmpty);
+  });
+
+  /// Waits for something a play does on the way (its file is real, and takes real time to write).
+  Future<void> until(bool Function() there) async {
+    for (var tries = 0; tries < 400 && !there(); tries++) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(there(), isTrue);
+  }
+
+  test('a sheet closed while the player is being set up plays nothing afterwards', () async {
+    audio.held.add(Completer<void>());
+    final player = DeviceCallPlayer(player: () => audio, folder: () async => dir);
+    final playing = player.play(call);
+    await until(() => audio.setUps == 1); // the file is written, and the player is being set up for it
+    await player.close();
+    audio.held.single.complete();
+    await playing;
+    expect(audio.played, isEmpty, reason: 'started on a player that was let go of, from a file that is gone');
+    expect(files(), isEmpty);
+  });
+
+  test('a second call picked while the first is being set up: the second plays, and only that', () async {
+    audio.held.add(Completer<void>()); // the first call's set-up takes its time
+    final player = DeviceCallPlayer(player: () => audio, folder: () async => dir);
+    final one = player.play(call);
+    await until(() => audio.setUps == 1);
+    await player.play(Uint8List.fromList([0x49, 0x44, 0x33, 9]));
+    audio.held.single.complete();
+    await one;
+    expect(audio.played, hasLength(1), reason: 'the first call started over the one picked after it');
+    expect(File(audio.played.single).readAsBytesSync().last, 9, reason: 'the call picked last');
+    expect(files(), [audio.played.single]);
     await player.close();
     expect(files(), isEmpty);
   });

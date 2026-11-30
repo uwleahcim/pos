@@ -12,10 +12,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:pos_app/camera.dart';
 
-/// The Mac's camera plugin: counts the times a view started the camera, and can hold a start back.
+/// The Mac's camera plugin: counts the times a view started the camera, and can hold a start back. Like the
+/// real one it has one camera, which runs from a start until it is destroyed, whatever views there are.
 class FakeMac extends mac.CameraMacOSPlatform {
   int started = 0;
   Completer<void>? gate;
+
+  /// The camera is on (its light too).
+  bool running = false;
+  final log = <String>[];
 
   @override
   Future<mac.CameraMacOSArguments?> initialize({
@@ -34,7 +39,17 @@ class FakeMac extends mac.CameraMacOSPlatform {
   }) async {
     started += 1;
     await gate?.future;
+    running = true;
+    log.add('start');
     return mac.CameraMacOSArguments(textureId: started, size: const Size(4, 3));
+  }
+
+  @override
+  Future<bool?> destroy() async {
+    if (!running) throw mac.CameraMacOSException(code: 'CAMERA_DESTROY_ERROR', message: 'already destroyed');
+    running = false;
+    log.add('destroy');
+    return true;
   }
 
   @override
@@ -199,6 +214,102 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(camera.ready, isFalse, reason: 'no preview is on screen: nobody may be photographed');
       expect(await camera.snap(), isNull);
+    });
+  });
+
+  group('the Mac\'s camera is let go of', () {
+    late FakeMac plugin;
+    late MacCamera camera;
+
+    setUp(() {
+      plugin = FakeMac();
+      mac.CameraMacOSPlatform.instance = plugin;
+      camera = MacCamera();
+    });
+
+    Widget screens({bool orders = true, bool pad = false}) => MaterialApp(
+      home: Stack(
+        children: [
+          if (orders) Positioned(left: 0, top: 0, width: 80, height: 60, child: camera.preview()),
+          if (pad) Positioned(left: 100, top: 0, width: 280, height: 210, child: camera.preview()),
+        ],
+      ),
+    );
+
+    testWidgets('when the last preview leaves the screen, and started again when one comes back', (tester) async {
+      await tester.pumpWidget(screens());
+      await tester.pumpAndSettle();
+      expect(plugin.running, isTrue);
+
+      await tester.pumpWidget(screens(orders: false)); // a screen with no preview on it
+      await tester.pumpAndSettle();
+      expect(plugin.running, isFalse, reason: 'the camera stays on, its light too, with nothing showing it');
+      expect(camera.ready, isFalse);
+
+      await tester.pumpWidget(screens());
+      await tester.pumpAndSettle();
+      expect(plugin.log, ['start', 'destroy', 'start']);
+      expect(camera.ready, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('when it comes up for a preview that has left the screen meanwhile', (tester) async {
+      plugin.gate = Completer<void>();
+      await tester.pumpWidget(screens());
+      await tester.pump();
+      await tester.pumpWidget(screens(orders: false)); // gone before the camera came up
+      await tester.pump();
+      plugin.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(plugin.log, ['start', 'destroy'], reason: 'it came up for nobody, and stayed on');
+      expect(camera.ready, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('not when it comes up for a preview that lost it to a newer one: that one has it', (tester) async {
+      plugin.gate = Completer<void>();
+      await tester.pumpWidget(screens());
+      await tester.pump();
+      await tester.pumpWidget(screens(pad: true)); // the pad came over it before the camera was up
+      await tester.pump();
+      plugin.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(plugin.log, ['start', 'start'], reason: 'the newer preview\'s camera was taken from it');
+      expect(plugin.running, isTrue);
+      expect(camera.ready, isTrue);
+
+      await tester.pumpWidget(screens()); // and back: handed from one preview to the other, never let go of
+      await tester.pumpAndSettle();
+      expect(plugin.log, ['start', 'start', 'start']);
+      expect(camera.ready, isTrue);
+    });
+
+    testWidgets('when the app closes it', (tester) async {
+      await tester.pumpWidget(screens());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      camera = MacCamera(); // (the one above is let go of by its last preview: this one is closed while up)
+      await tester.pumpWidget(screens());
+      await tester.pumpAndSettle();
+      expect(plugin.running, isTrue);
+      camera.dispose();
+      await tester.pump();
+      expect(plugin.running, isFalse);
+      await tester.pumpWidget(const SizedBox());
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('when the app closes it while it starts', (tester) async {
+      plugin.gate = Completer<void>();
+      await tester.pumpWidget(screens());
+      await tester.pump();
+      camera.dispose();
+      plugin.gate!.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(plugin.log, ['start', 'destroy']);
+      await tester.pumpWidget(const SizedBox());
+      expect(tester.takeException(), isNull);
     });
   });
 

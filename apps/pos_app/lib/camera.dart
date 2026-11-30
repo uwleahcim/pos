@@ -68,6 +68,12 @@ class NoCamera extends EventCamera {
 /// camera view; the others show a still box until it is theirs again. (One view under a key of its own in
 /// several places was a "Duplicate GlobalKey" in a debug build, and a view torn from its place in a
 /// release one.)
+///
+/// The plugin's view starts the camera and never stops it: the camera runs, light on, until it is destroyed,
+/// whatever views there are. A view that takes over starts the camera anew, which stops what ran. So the
+/// camera is destroyed here whenever nothing takes over: the last preview left the screen, the app closed
+/// the camera, or the camera came up for a view that had left with no other on screen. Never while a start
+/// is on its way (the start would finish after it and leave the camera on): then when its answer comes.
 class MacCamera extends EventCamera {
   mac.CameraMacOSController? _controller;
   String? _error;
@@ -105,7 +111,9 @@ class MacCamera extends EventCamera {
       final was = _holder;
       if (_disposed || next == was) return;
       _holder = next;
+      final up = _controller;
       _controller = null; // the camera a view started goes with that view
+      if (next == null && up != null) _release(up); // no preview is left to start it over
       if (was != null && was.mounted) was._redraw();
       if (next != null && next.mounted) next._redraw();
       notifyListeners();
@@ -115,7 +123,12 @@ class MacCamera extends EventCamera {
   /// The camera a preview's view started is up. A view that has left the screen, or lost the camera to a
   /// newer preview, says nothing here any more: its answer may come long after.
   void _up(_MacPreviewState preview, mac.CameraMacOSController controller) {
-    if (_disposed || _holder != preview || !preview.mounted) return;
+    if (_disposed || _holder != preview || !preview.mounted) {
+      // With another preview on screen, that one's view has started the camera over, or is about to, and
+      // this camera must be left to it. With none, this camera runs for nobody.
+      if (_disposed || _previews.isEmpty) _release(controller);
+      return;
+    }
     _controller = controller;
     _error = null;
     notifyListeners();
@@ -143,10 +156,17 @@ class MacCamera extends EventCamera {
     }
   }
 
+  /// Stops the camera a view started. One that is stopped already says so, which is no trouble.
+  static void _release(mac.CameraMacOSController controller) {
+    unawaited(controller.destroy().then<void>((_) {}, onError: (Object _) {}));
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    final up = _controller;
     _controller = null;
+    if (up != null) _release(up); // (one that is still starting is stopped when it comes up: `_up`)
     super.dispose();
   }
 }

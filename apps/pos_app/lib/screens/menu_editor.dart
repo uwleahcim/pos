@@ -67,6 +67,9 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
   }
 
   Future<void> _load() async {
+    // Asked for after the PIN box (at the start, or when the hub wanted a sign-in again): the screen behind
+    // that box may be gone by the time the PIN is right.
+    if (!mounted) return;
     setState(() => _busy = true);
     try {
       final json = await widget.api.adminMenu(_token!);
@@ -97,7 +100,7 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
 
   Future<void> _save({bool dryRun = false}) async {
     final catalog = _catalog;
-    if (catalog == null || _busy) return;
+    if (!mounted || catalog == null || _busy) return; // (not mounted: signed in again for a screen that is gone)
     final changes = catalog.changes();
     if (changes.isEmpty && !dryRun) return;
     setState(() => _busy = true);

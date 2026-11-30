@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -10,6 +11,7 @@ import 'package:pos_app/face_signin.dart';
 import 'package:pos_app/screens/signin_screen.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'hub.dart';
 
@@ -61,6 +63,18 @@ class FrameCamera extends EventCamera {
   Future<Uint8List?> frame({int maxSide = 480}) async {
     frames += 1;
     return Uint8List.fromList([0xff, 0xd8, 0xff, 0xe0, 4, 8, 0]);
+  }
+}
+
+/// A camera that takes its time to come up when it is asked to keep its frames coming: a test holds it there.
+class SlowCamera extends FrameCamera {
+  Completer<void>? coming;
+
+  @override
+  Future<bool> watch() async {
+    final watched = await super.watch();
+    await coming?.future;
+    return watched;
   }
 }
 
@@ -324,6 +338,68 @@ void main() {
     expect(s.faces.state, FaceState.off);
     expect(s.hub.frames.length, 1, reason: 'no frame while the hub is not looking');
     await s.done(tester);
+  });
+
+  group('on a kitchen screen, with the camera still coming up for the pad that Staff brought', () {
+    /// A kitchen screen whose hub signs in by face: the tickets show, and the camera looks for nobody.
+    Future<(FaceSignIn, SlowCamera, Hub)> kitchenScreen(WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = Settings(
+        device: 't1',
+        endpoints: ['http://hub:8000'],
+        prefs: await SharedPreferences.getInstance(),
+      );
+      await settings.saveKitchenStations(['wok']);
+      final hub = Hub()
+        ..faceStatus = Map.of(active)
+        ..faceAnswers = [noFace];
+      final api = PosApi(settings, client: MockClient(hub.handle));
+      final camera = SlowCamera();
+      final faces = FaceSignIn(api, settings, camera, Session(api), recheck: const Duration(seconds: 5));
+      addTearDown(faces.stop); // (a test that fails must not leave its loop listening for the next one)
+      faces.start();
+      await tester.pump(const Duration(milliseconds: 10)); // the hub signs in by face; the tickets show
+      expect(faces.state, FaceState.looking);
+      expect(camera.watching, 0, reason: 'the camera looks for nobody while the tickets show');
+      camera.coming = Completer<void>();
+      faces.padUp(); // Staff was tapped: the pad is up, and the camera is asked for its frames
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(camera.watching, 1);
+      return (faces, camera, hub);
+    }
+
+    testWidgets('a pad put away meanwhile takes no picture once the camera is up', (tester) async {
+      final (faces, camera, hub) = await kitchenScreen(tester);
+      faces.padDown(); // left alone, the pad went back to the tickets
+      camera.coming!.complete();
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(camera.frames, 0, reason: 'a picture taken of whoever stood at the kitchen screen');
+      expect(camera.watching, 0, reason: 'and the camera is let go of');
+      expect(hub.frames, isEmpty);
+      faces.stop();
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('a sign-in stopped meanwhile takes no picture once the camera is up', (tester) async {
+      final (faces, camera, hub) = await kitchenScreen(tester);
+      faces.stop(); // face sign-in switched off, or the app closing
+      expect(camera.watching, 0);
+      camera.coming!.complete();
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(camera.frames, 0, reason: 'a picture taken for a sign-in that had stopped looking');
+      expect(hub.frames, isEmpty);
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('and with the pad still up, the frame goes as soon as the camera is up', (tester) async {
+      final (faces, camera, hub) = await kitchenScreen(tester);
+      camera.coming!.complete();
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(camera.frames, 1);
+      expect(hub.frames, hasLength(1));
+      faces.stop();
+      await tester.pump(const Duration(seconds: 6));
+    });
   });
 
   testWidgets('a screen without a camera never looks', (tester) async {

@@ -13,6 +13,7 @@ import 'package:pos_app/screens/menu_editor.dart';
 import 'package:pos_app/screens/menu_panel.dart' show EightySixDialog;
 import 'package:pos_app/screens/settings_screen.dart';
 import 'package:pos_app/settings.dart';
+import 'package:pos_app/screens/theme.dart';
 
 import 'counts_test.dart' show dish, size;
 import 'floor_editor_test.dart' show key, pumpEditor, tapIn;
@@ -141,6 +142,60 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    /// The editor on a hub that asks for a sign-in where [signedOut] says so.
+    Future<void> openOn(WidgetTester tester, {String? token = 'tok', bool Function(http.Request)? signedOut}) async {
+      final api = PosApi(
+        settings,
+        client: MockClient((request) async {
+          if (signedOut?.call(request) ?? false) return http.Response('{"detail":{"error":"signed_out"}}', 401);
+          final body = request.url.path == '/admin/menu' ? catalogJson() : <String, dynamic>{};
+          return http.Response.bytes(utf8.encode(jsonEncode(body)), 200, headers: {'content-type': 'application/json'});
+        }),
+      );
+      await tester.binding.setSurfaceSize(const Size(1400, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MenuEditorScreen(key: const ValueKey('editor'), api: api, settings: settings, token: token),
+        ),
+      );
+      // (not until all is still: the editor turns its wheel behind the PIN box while it waits for a sign-in)
+      for (var frame = 0; frame < 8; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    /// The screen behind the PIN box goes, and then the PIN typed there turns out right.
+    Future<void> goneThenSignedIn(WidgetTester tester) async {
+      expect(find.byType(ManagerPinDialog), findsOneWidget);
+      await openEditor(tester, shown: false);
+      await tester.pump();
+      tester.state<NavigatorState>(find.byType(Navigator)).pop('tok2');
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'the screen that is gone was drawn again');
+    }
+
+    testWidgets('the PIN box it opens with: a sign-in afterwards reads the menu for nobody', (tester) async {
+      await openOn(tester, token: null);
+      await goneThenSignedIn(tester);
+    });
+
+    testWidgets('the PIN box after the hub asked for a sign-in again while the menu was read', (tester) async {
+      await openOn(tester, signedOut: (request) => request.headers['authorization'] == 'Bearer tok');
+      await goneThenSignedIn(tester);
+    });
+
+    testWidgets('the PIN box after the hub asked for a sign-in again at Save', (tester) async {
+      await openOn(tester, signedOut: (request) => request.method != 'GET');
+      await tester.tap(find.text("General Tso's Chicken"));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('GTC:quart/price')), '25.95');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save 1'));
+      await tester.pumpAndSettle();
+      await goneThenSignedIn(tester);
+    });
+
     testWidgets('New dish: a dish made afterwards is made for nobody', (tester) async {
       await openEditor(tester, shown: true);
       await tester.pumpAndSettle();
@@ -157,6 +212,23 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  for (final renamed in [false, true]) {
+    testWidgets('the floor editor taken away while a room is ${renamed ? 'renamed' : 'added'}: '
+        'the name is given to nobody', (tester) async {
+      final (_, state) = await pumpEditor(tester);
+      await tapIn(tester, renamed ? 'room-name:${state.editor!.rooms.first.key}' : 'add-room');
+      await tester.pumpAndSettle();
+      // the screen behind the dialog goes (somebody else signed in, the screen went back to the pad)
+      await tester.pumpWidget(MaterialApp(theme: PosTheme.light(), home: const Scaffold()));
+      await tester.pump();
+      await tester.enterText(key('room-name-field'), 'Patio');
+      await tester.tap(key('room-name-ok'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'a plan that was let go of with its screen was drawn on');
+      await stop(tester);
+    });
+  }
 
   testWidgets('the floor editor\'s room name box is let go of with its dialog, added or cancelled', (tester) async {
     final (_, _) = await pumpEditor(tester);

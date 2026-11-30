@@ -398,6 +398,9 @@ class FaceSignIn extends ChangeNotifier {
 
   Future<void> _sendFrame() async {
     await _watch();
+    // The camera takes a moment to come up. Stopped meanwhile, or back to the tickets (the pad put away on a
+    // screen that stands as something): no picture is taken, of anybody.
+    if (!_running || _standsBy()) return;
     final jpeg = await camera.frame();
     if (!_running || _standsBy()) return;
     if (jpeg == null) {

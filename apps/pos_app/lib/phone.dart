@@ -540,8 +540,8 @@ class PhoneClient extends ChangeNotifier implements SipEvents {
   /// registered so the PBX's invite can arrive; [incomingCall] then attaches the invite to this call. A [test]
   /// call has nothing behind it: it rings for [testRingsFor] and goes away, at once when answered.
   void pushed(String id, {String? number, String? name, bool test = false}) {
-    if (!test && !_started) {
-      _screen.ended(id, reason: 'failed'); // the phone is off here: nothing will come for it
+    if (_disposed || (!test && !_started)) {
+      _screen.ended(id, reason: 'failed'); // the phone is off here, or closed: nothing will come for it
       return;
     }
     if (_declinedLately(number)) {
@@ -642,14 +642,14 @@ class PhoneClient extends ChangeNotifier implements SipEvents {
   Future<void> _checkCall() async {
     final id = _pushedId;
     final lookup = callState;
-    if (id == null || lookup == null || _callId != null) return;
+    if (_disposed || id == null || lookup == null || _callId != null) return;
     CallOnHub found;
     try {
       found = await lookup(id);
     } catch (_) {
       return; // nothing answers: the invite, or the timeout, decides
     }
-    if (_pushedId != id || _callId != null) return;
+    if (_disposed || _pushedId != id || _callId != null) return; // closed, or decided, while the hub answered
     if (found.progress == CallProgress.ended) {
       _giveUp(reason: 'remoteEnded');
     } else if (found.progress == CallProgress.answered && !found.answered.contains(_settings.extension)) {
@@ -659,6 +659,7 @@ class PhoneClient extends ChangeNotifier implements SipEvents {
 
   /// A pushed call is over without its invite: answered elsewhere, given up, declined here, or never came.
   void _giveUp({required String reason, bool tell = true}) {
+    if (_disposed) return;
     final id = _pushedId;
     _clearCall();
     _state = !_started ? PhoneState.off : (_problem == null ? PhoneState.registered : PhoneState.connecting);
@@ -745,7 +746,7 @@ class PhoneClient extends ChangeNotifier implements SipEvents {
 
   @override
   void callAccepted(String callId) {
-    if (callId != _callId || _state == PhoneState.inCall) return;
+    if (_disposed || callId != _callId || _state == PhoneState.inCall) return;
     _state = PhoneState.inCall;
     _answering = false;
     _screenAnswered = false;
@@ -757,7 +758,7 @@ class PhoneClient extends ChangeNotifier implements SipEvents {
 
   @override
   void callEnded(String callId, String? reason) {
-    if (callId != _callId) return;
+    if (_disposed || callId != _callId) return;
     _recent = caller;
     _recentAt = _clock();
     final screenId = _screenId!;
@@ -799,13 +800,16 @@ class PhoneClient extends ChangeNotifier implements SipEvents {
     _expect = _check = _grace = null;
   }
 
-  /// The registration is let go of: the PBX would go on ringing an extension nobody holds.
+  /// The registration is let go of: the PBX would go on ringing an extension nobody holds. A call goes with
+  /// it, off the device's screen too: the system's call screen (iOS) would go on showing a call nobody holds.
+  /// The stack takes a moment to stop, and what the PBX still says meanwhile is heard by nobody.
   @override
   void dispose() {
     _disposed = true;
     ++_turn;
     _started = false;
-    _cancelTimers();
+    _dropCall(reason: 'failed');
+    _state = PhoneState.off;
     if (_up || _last != null) {
       unawaited(
         _inTurn(() async {
