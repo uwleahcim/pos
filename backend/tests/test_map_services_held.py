@@ -106,8 +106,10 @@ def failed(lookups: Lookups, address: str = ELM) -> str | None:
     return None
 
 
-def threads(prefix: str) -> int:
-    return sum(1 for thread in threading.enumerate() if thread.name.startswith(prefix))
+def started(prefix: str, before: set[threading.Thread]) -> list[threading.Thread]:
+    """The threads of this kind that began since `before` was taken. Never the kind alone: the lookups of
+    other tests leave threads of the same name behind, for as long as their owners are not swept away."""
+    return [thread for thread in threading.enumerate() if thread not in before and thread.name.startswith(prefix)]
 
 
 # --- the day is the restaurant's ----------------------------------------------------------------------------------
@@ -195,11 +197,11 @@ def test_a_service_that_hangs_holds_a_few_threads_and_no_more():
     hangs = Hangs()
     lookups = Lookups(hangs, wait=0.02, daily=10_000)
     try:
-        before = threads("maps")
+        before = set(threading.enumerate())
         assert {failed(lookups, f"{n} Elm St") for n in range(40)} == {"unreachable"}
         waits = [lookups.drive_ahead(HOME, f"{n} Elm St") for n in range(40)]
         assert {wait() for wait in waits} == {None}
-        assert threads("maps") - before <= 2 * ASKING_MOST
+        assert len(started("maps", before)) <= 2 * ASKING_MOST
         assert hangs.asked <= 2 * ASKING_MOST  # the others were never sent: nobody was waiting any more
     finally:
         hangs.let_go.set()
@@ -210,25 +212,30 @@ def test_a_list_service_that_hangs_holds_a_few_threads_and_no_more():
     lister = Lister(hangs=True)
     suggester = Suggester(lister, wait=0.02, within=5.0)
     try:
-        before = threads("addresses")
+        before = set(threading.enumerate())
         for n in range(40):
             with pytest.raises(LookupFailed):
                 suggester.suggest(f"{n} Elm", via="google")
-        assert threads("addresses") - before <= ASKING_MOST and lister.asked <= ASKING_MOST
+        assert len(started("addresses", before)) <= ASKING_MOST and lister.asked <= ASKING_MOST
     finally:
         lister.let_go.set()
         suggester.close()
 
 
-def test_closing_stops_the_threads():
+def test_closing_stops_its_own_threads_and_nobody_else_s():
+    others = Lookups(Atlas())  # somebody else's, still open: its threads have the same name
+    assert failed(others) is None
+    before = set(threading.enumerate())
     lookups = Lookups(Atlas())
     assert failed(lookups) is None and lookups.drive_ahead(HOME, ELM)() is not None
-    mine = [thread for thread in threading.enumerate() if thread.name.startswith("maps")]
+    mine = started("maps", before)
     assert mine
     lookups.close()
     for thread in mine:
         thread.join(5)
     assert not any(thread.is_alive() for thread in mine)
+    assert failed(others, "14 Elm Street, Winchester, MA") is None, "the other one goes on asking"
+    others.close()
 
 
 # --- connections that are closed ----------------------------------------------------------------------------------
