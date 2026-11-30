@@ -10,8 +10,9 @@ pos.online.door:door_from_env`, the `door` service in infra/hub/docker-compose.y
 
 - A call of Twilio's whose path carries the hub's word for Twilio (`pos.online.twilio_way`: a text came,
   something became of one, or a picture of a text the restaurant is sending is fetched) is handed on to
-  the API under the same path, and the API's answer is handed back: a few fixed letters for the first
-  two, the picture for the third and nothing else of any answer.
+  the API under the same path, with Twilio's signature on it and nothing else of its headers, and the
+  API's answer is handed back: a few fixed letters for the first two, the picture for the third and
+  nothing else of any answer.
 
 Everything else is answered 404 with nothing in it: every other path, every other method, and so is every
 call while the hub has no key for pushes, and every call of Twilio's kind while it has no word for Twilio.
@@ -78,6 +79,8 @@ KNOCK_FILE = "knock.json"
 KNOCKS_MOST = 8
 """The most tries of the way in the door knows at a time: a manager presses a button for each."""
 """Where the API leaves the SHA-256 of the hub's word for Twilio."""
+SIGNATURE_MOST = 200
+"""The most of a signature of Twilio's that is handed on: its own is 28 letters."""
 PICTURE_MOST = 6_000_000
 """The most of a picture that is handed out, in bytes: Twilio takes five million of a whole text."""
 _DIGEST = re.compile(r"^[0-9a-f]{64}$")
@@ -283,8 +286,13 @@ class Door:
         if found is None or self._twilio is None:
             return Response(status_code=404)
         _, digest = self._twilio.now()
-        if digest is None or not hmac.compare_digest(digest_of(found[1]), digest):
+        if digest is None:
             return Response(status_code=404)
+        if not hmac.compare_digest(digest_of(found[1]), digest):
+            # not the hub's word. A try of the hub's own way in from outside carries a word made for that
+            # one call where the hub's would be (`pos.online.wayin`): that call gets in, once
+            if found[2] != "text" or request.method != "POST" or self._own(found[1]) != "knock":
+                return Response(status_code=404)
         to = self._inside_at + request.url.path
         about_text = found[2] in ("text", "status")
         if request.method not in (("POST",) if about_text else ("GET", "HEAD")):
@@ -295,7 +303,11 @@ class Door:
                 if body is None:
                     return Response(status_code=413)
                 kind = request.headers.get("content-type") or "application/x-www-form-urlencoded"
-                inside = await self._inside().post(to, content=body, headers={"Content-Type": kind})
+                headers = {"Content-Type": kind}
+                signature = request.headers.get("x-twilio-signature", "")
+                if signature and len(signature) <= SIGNATURE_MOST:
+                    headers["X-Twilio-Signature"] = signature  # Twilio's own, for the API to check
+                inside = await self._inside().post(to, content=body, headers=headers)
             else:
                 # Twilio asks with HEAD first: the API is asked the same way, and sends no picture for it
                 inside = await self._inside().request(request.method, to)
@@ -308,7 +320,7 @@ class Door:
         if about_text:
             return Response(TWIML, 200, media_type="text/xml")
         kind = inside.headers.get("content-type", "").split(";")[0].strip().lower()
-        headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+        headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}  # the picture's
         if request.method == "HEAD":
             # what the picture is and how much it weighs, by what the API says of it; nothing of it came
             weighs = inside.headers.get("content-length", "")

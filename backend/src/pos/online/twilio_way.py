@@ -26,6 +26,10 @@ nothing onto the POS: at the most the hub asks Twilio about a text that does not
 signature Twilio puts on its calls is not what is relied on here, and why this works the same with an
 account that is used with an API key, which cannot check that signature.
 
+**The signature is checked where it can be** (`signed`): with an account that is used with its Auth Token,
+a call about a text that does not carry Twilio's signature for exactly that address and those fields is
+turned away (403), and Twilio is asked nothing. So even the asking is Twilio's alone to set off.
+
 **A picture's address** says which text and which of its pictures, until when it is good (an hour: Twilio
 fetches within seconds) and a mark (`TwilioWay.mark`): an HMAC over those three with a second secret of the
 hub's (`seal`), which is in no address. Whoever sees one picture's address cannot make another's, nor one
@@ -35,7 +39,10 @@ that is good for longer.
 the path. `hush` takes it out of those lines, at the door and at the API, before they are written.
 
 **Trying it** (`Knocks`): the hub calls its own text address with a word made for that one try, at the door
-and from outside, and knows the word when it arrives, as it does for GloriaFood's way in.
+and from outside, and knows the word when it arrives, as it does for GloriaFood's way in. At its own door
+the try is in the call's form, under the hub's word. From outside the hub's word is sent nowhere: the
+address itself carries the try's word where the hub's would be, and the door lets that one call in
+(`pos.online.wayin`). Whatever answers at the name a manager typed never sees the word Twilio's calls use.
 """
 
 from __future__ import annotations
@@ -48,7 +55,7 @@ import re
 import secrets
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 WORD = re.compile(r"^[A-Za-z0-9_-]{32,64}$")
@@ -151,6 +158,38 @@ class TwilioWay:
         return until >= now and same(self.mark(text_id, n, until), mark)
 
 
+def signature(token: str, url: str, form: Iterable[tuple[str, str]]) -> str:
+    """What Twilio puts in `X-Twilio-Signature` on a call it makes with a form: an HMAC-SHA1, keyed by the
+    account's Auth Token, over the address it called followed by every field's name and value, the fields
+    in the order of their names; as base64."""
+    by_name: dict[str, set[str]] = {}
+    for name, value in form:
+        by_name.setdefault(name, set()).add(value)
+    said = url + "".join(name + value for name in sorted(by_name) for value in sorted(by_name[name]))
+    made = hmac.new(token.encode("utf-8"), said.encode("utf-8"), hashlib.sha1).digest()
+    return base64.b64encode(made).decode()
+
+
+def signed(token: str, url: str, form: Iterable[tuple[str, str]], given: str | None) -> bool:
+    """Whether a call to `url` with this form carries the signature Twilio would have put on it (`given`:
+    its `X-Twilio-Signature`). Never without a token or without a signature. An address is the same with
+    and without the usual port, and Twilio's is taken either way."""
+    given = (given or "").strip()
+    if not token or not given:
+        return False
+    fields = list(form)
+    return any(same(signature(token, spelled, fields), given) for spelled in _spelled(url))
+
+
+def _spelled(url: str) -> tuple[str, str]:
+    """An address as it is, and with the usual port said or left out."""
+    scheme, _, rest = url.partition("://")
+    host, slash, path = rest.partition("/")
+    if ":" in host:
+        return url, f"{scheme}://{host.rsplit(':', 1)[0]}{slash}{path}"
+    return url, f"{scheme}://{host}:{443 if scheme == 'https' else 80}{slash}{path}"
+
+
 class Knocks:
     """The hub's own tries of Twilio's way in: a word for each, good for a minute, known when it arrives."""
 
@@ -196,4 +235,6 @@ __all__ = [
     "hush",
     "make",
     "same",
+    "signature",
+    "signed",
 ]

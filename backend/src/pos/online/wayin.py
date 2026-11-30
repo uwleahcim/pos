@@ -38,13 +38,16 @@ Nothing here is written to a log but that a hand-over failed. No message carries
 
 from __future__ import annotations
 
+import asyncio
+import ipaddress
 import json
 import logging
 import os
 import re
 import secrets
+import socket
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +72,36 @@ KNOCK_FOR_MS = 30_000
 (`pos.online.service.KNOCK_MS`)."""
 ASK_SECONDS = 3.0
 """How long the door is waited for when it is asked what it turned away: it is on the same machine."""
+
+REACH_MOST = 3
+"""The most addresses of a name that are tried, one after the other, when one does not answer."""
+_NOT_OUTSIDE = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("2002::/16"))
+"""Addresses that stand for another, which may be inside: they are not called either."""
+
+Resolve = Callable[[str], Awaitable[Sequence[str]]]
+"""Where a name leads: every address it has."""
+
+
+async def addresses_of(name: str) -> list[str]:
+    """Where a name on the internet leads, as this machine's own resolver says: its addresses, in order."""
+    found = await asyncio.get_running_loop().getaddrinfo(name, 443, type=socket.SOCK_STREAM)
+    return list(dict.fromkeys(str(one[4][0]) for one in found))
+
+
+def on_the_internet(address: str) -> bool:
+    """Whether an address is one on the internet: not this machine, not a network inside a building, not
+    a link's own, not a cloud's pages about itself (169.254.169.254), not one kept back for anything else."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        elif any(ip in net for net in _NOT_OUTSIDE):
+            return False
+    return ip.is_global and not ip.is_multicast
+
 
 HOST = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$")
 """A name on the internet: no number alone, no port, nothing after it."""
@@ -111,7 +144,8 @@ class WayIn:
     """What the API hands the door and the tunnel, what it hears back, and its knocks at both ends.
 
     `door` and `tunnel` are the two folders (None: this machine has none, and nothing is handed). `client`
-    is for the tests, which stand a door and an internet behind it."""
+    and `resolve` are for the tests, which stand a door and an internet behind them and say where each
+    name leads."""
 
     def __init__(
         self,
@@ -121,7 +155,9 @@ class WayIn:
         door_url: str = DOOR_URL,
         client: httpx.AsyncClient | None = None,
         now: Callable[[], int] = lambda: int(time.time() * 1000),
+        resolve: Resolve = addresses_of,
     ) -> None:
+        self._resolve = resolve
         self._door = door
         self._tunnel = tunnel
         self._door_at = door_url.rstrip("/")
@@ -284,16 +320,23 @@ class WayIn:
         hub is for the caller to say: only it knows its word."""
         self._tell_words(word)
         url = self._door_url if host is None else f"https://{host}{PATH}"
-        try:
-            answer = await self._knocker().post(
-                url,
-                content=b'{"count": 0, "orders": []}',
-                headers={"Authorization": word, "Content-Type": "application/json"},
-            )
-        except httpx.TimeoutException:
-            return {"url": url, "code": None, "refused": False, "late": True}
-        except (httpx.HTTPError, OSError):
-            return {"url": url, "code": None, "refused": False, "late": False}
+        sent: dict[str, Any] = {
+            "content": b'{"count": 0, "orders": []}',
+            "headers": {"Authorization": word, "Content-Type": "application/json"},
+        }
+        nothing = {"url": url, "code": None, "refused": False, "late": False}
+        if host is None:
+            try:
+                answer = await self._knocker().post(url, **sent)
+            except httpx.TimeoutException:
+                return {**nothing, "late": True}
+            except (httpx.HTTPError, OSError):
+                return nothing
+        else:
+            came = await self._outside(host, PATH, **sent)
+            if isinstance(came, str):
+                return {**nothing, "late": came == "late", "inside": came == "inside"}
+            answer = came
         refused = False
         if answer.status_code == 401:
             try:
@@ -302,19 +345,61 @@ class WayIn:
                 refused = False
         return {"url": url, "code": answer.status_code, "refused": refused, "late": False}
 
-    async def knock_twilio(self, path: str, knock: str, host: str | None = None) -> dict[str, Any]:
-        """One knock the way Twilio comes (`path`: the hub's own text address, `/twilio/<word>/text`), with
-        `knock` in it where Twilio would name a text: at the door from inside the hub, or with `host` at
-        `https://<host><path>` from outside. Gives the answer's `code` (None when nothing answered) and
-        whether it was `late`. The address is not given back: it holds the hub's word."""
-        url = self._door_at + path if host is None else f"https://{host}{path}"
+    async def _outside(self, host: str, path: str, **sent: Any) -> httpx.Response | str:
+        """One call from this hub to a name on the internet, as a try of the way in. The hub first looks
+        where the name leads, and calls nothing that is not on the internet: a name can be made to lead to
+        this very machine, to the printers or the router, or to a cloud's pages about itself. It then calls
+        the address it looked at, under the name (so a name that is made to lead elsewhere a moment later
+        changes nothing), and follows no redirect. Gives the answer, or why there is none: `inside` (the
+        name leads inside a building), `late`, `none`."""
         try:
-            answer = await self._knocker().post(url, data={"Knock": knock})
+            leads = [str(one) for one in await self._resolve(host)]
+        except (OSError, UnicodeError):
+            leads = []
+        if not leads:
+            return "none"
+        if not all(on_the_internet(one) for one in leads):
+            return "inside"
+        headers = {**sent.pop("headers", {}), "Host": host}
+        for address in leads[:REACH_MOST]:
+            at = f"[{address}]" if ":" in address else address
+            try:
+                return await self._knocker().post(
+                    f"https://{at}{path}", headers=headers, extensions={"sni_hostname": host}, **sent
+                )
+            except httpx.TimeoutException:
+                return "late"
+            except httpx.ConnectError:
+                continue  # that address does not answer: the name's next one
+            except (httpx.HTTPError, OSError):
+                return "none"
+        return "none"
+
+    async def knock_twilio(self, word: str, knock: str) -> dict[str, Any]:
+        """One knock the way Twilio comes, at the door from inside the hub: the hub's own text address
+        (`/twilio/<word>/text`), with `knock` in it where Twilio would name a text. Gives the answer's
+        `code` (None when nothing answered) and whether it was `late`. The address is not given back: it
+        holds the hub's word, which goes to the hub's own door and nowhere else."""
+        try:
+            answer = await self._knocker().post(f"{self._door_at}/twilio/{word}/text", data={"Knock": knock})
         except httpx.TimeoutException:
             return {"code": None, "late": True}
         except (httpx.HTTPError, OSError):
             return {"code": None, "late": False}
         return {"code": answer.status_code, "late": False}
+
+    async def knock_twilio_outside(self, knock: str, host: str) -> dict[str, Any]:
+        """The same knock from outside, at `https://<host>/twilio/<knock>/text`. The hub's word for Twilio
+        is not in it: whatever answers at a name a manager typed is shown a word made for this one try,
+        which the door is told of first and lets in once. Gives the answer's `code`, whether it was `late`,
+        and `inside` when the name leads inside a building and was not called."""
+        self._tell_words(knock)
+        came = await self._outside(
+            host, f"/twilio/{knock}/text", content=b"", headers={"Content-Type": "application/x-www-form-urlencoded"}
+        )
+        if isinstance(came, str):
+            return {"code": None, "late": came == "late", "inside": came == "inside"}
+        return {"code": came.status_code, "late": False}
 
 
 def wayin_from_env(environ: Mapping[str, str] | None = None) -> WayIn:
@@ -339,9 +424,11 @@ __all__ = [
     "TOKEN_FILE",
     "TUNNEL_DIR",
     "WayIn",
+    "addresses_of",
     "clean_address",
     "digest_of",
     "mark_of",
+    "on_the_internet",
     "wayin_from_env",
     "write_whole",
 ]

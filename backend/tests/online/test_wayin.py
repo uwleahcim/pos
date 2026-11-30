@@ -19,7 +19,7 @@ from pos.api.keys import hear_door, knocked_at_door, knocked_outside
 from pos.keys import ONLINE_PUSH, ONLINE_TUNNEL, HubKeys, tunnel_of, tunnel_token
 from pos.online.door import KEY_FILE, KNOCK_FILE, PATH, Door
 from pos.online.tunnel import STATUS_FILE, TOKEN_FILE, digest_of, mark_of
-from pos.online.wayin import WayIn, clean_address, wayin_from_env
+from pos.online.wayin import WayIn, clean_address, on_the_internet, wayin_from_env
 
 from .hub import MINUTE, NOW, PUSH_KEY, Hub
 from .orders import order, row
@@ -29,6 +29,8 @@ OTHER_KEY = "another-key-for-pushes-typed-later-2"
 """Nobody's keys."""
 TUNNEL = "6ff42ae2-765d-4adf-8112-31c55c1551ef"
 ADDRESS = "orders.example.com"
+PUBLIC = "93.184.215.14"
+"""An address on the internet, as a name in these tests leads to one. Nothing is sent to it."""
 
 
 def token_of(tunnel: str = TUNNEL, secret: bytes = b"made up for a test, nobody's secret") -> str:
@@ -307,15 +309,19 @@ class World(httpx.AsyncBaseTransport):
     def __init__(self, door: Door | None, leads: dict[str, object] | None = None) -> None:
         self._door = httpx.ASGITransport(app=door) if door is not None else None
         self.leads = leads or {}
+        self.dead: set[str] = set()  # addresses at which nothing listens
         self.calls: list[httpx.Request] = []
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host in self.dead:
+            raise httpx.ConnectError("nothing listens there")
         self.calls.append(request)
         host, to = request.url.host, None
         if (request.url.scheme, host, request.url.port) == ("http", "door", 8090):
             to = "door"
         elif request.url.scheme == "https" and request.url.port is None:
-            to = self.leads.get(host)
+            # the hub calls the address a name led to, and says the name (`WayIn._outside`)
+            to = self.leads.get(request.headers.get("host", ""))
         if to == "door" and self._door is not None:
             return await self._door.handle_async_request(request)
         if isinstance(to, httpx.Response):
@@ -331,7 +337,14 @@ class Wired:
     def __init__(self, tmp_path, *, door: bool = True, leads: dict[str, object] | None = None, **hub) -> None:
         self.door_dir, self.tunnel_dir = folders(tmp_path)
         self.world = World(None)
-        self.wayin = WayIn(self.door_dir, self.tunnel_dir, client=httpx.AsyncClient(transport=self.world))
+        self.dns: dict[str, list[str]] = {}  # where a name leads; any other leads to `PUBLIC`
+
+        async def resolve(name: str) -> list[str]:
+            return self.dns.get(name, [PUBLIC])
+
+        self.wayin = WayIn(
+            self.door_dir, self.tunnel_dir, client=httpx.AsyncClient(transport=self.world), resolve=resolve
+        )
         self.hub = Hub(keys=HubKeys(), wayin=self.wayin, **hub)
         if door:
             inside = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.hub.client.app))
@@ -442,7 +455,10 @@ def test_the_hub_knocks_at_its_door_and_from_outside_and_no_key_goes_anywhere_an
         },
     }
     sent = [(str(call.url), call.headers["authorization"]) for call in wired.world.calls]
-    assert [url for url, _ in sent] == ["http://door:8090/online/push"] * 2 + [f"https://{ADDRESS}/online/push"]
+    # from outside the hub calls the address the name led to when it looked, under the name
+    assert [url for url, _ in sent] == ["http://door:8090/online/push"] * 2 + [f"https://{PUBLIC}/online/push"]
+    outside = wired.world.calls[-1]
+    assert (outside.headers["host"], outside.extensions["sni_hostname"]) == (ADDRESS, ADDRESS)
     words = [word for _, word in sent]
     assert len(set(words)) == 3 and all(word.startswith("try-") and TYPED_KEY not in word for word in words)
     assert all(TYPED_KEY.encode() not in call.content for call in wired.world.calls)
@@ -524,7 +540,64 @@ def test_what_a_try_says_when_the_door_or_the_way_in_from_outside_does_not_lead_
     assert outside("slow.example.com") == (False, "late", None)
     assert outside("nobody.example.com") == (False, "no_answer", None)
     assert not any(call.url.host == "evil.example.org" for call in wired.world.calls), "a redirect is not followed"
+    assert not any(call.headers["host"] == "evil.example.org" for call in wired.world.calls)
     assert wired.hub.status()["push"]["refused"] is None
+    # a name nobody knows, and one whose first address does not answer while its second does
+    wired.dns["gone.example.com"] = []
+    assert outside("gone.example.com") == (False, "no_answer", None)
+    wired.world.leads["two.example.com"] = "door"
+    wired.world.dead = {"198.41.0.4"}
+    wired.dns["two.example.com"] = ["198.41.0.4", PUBLIC]
+    assert outside("two.example.com") == (True, None, 401)
+
+
+@pytest.mark.parametrize(
+    "leads",
+    [
+        ["127.0.0.1"],
+        ["127.8.8.8"],
+        ["10.27.1.20"],
+        ["172.19.1.179"],
+        ["192.168.1.1"],
+        ["169.254.169.254"],
+        ["100.64.0.9"],
+        ["0.0.0.0"],
+        ["224.0.0.251"],
+        ["::1"],
+        ["fe80::1%eth0"],
+        ["fd12:3456::1"],
+        ["::ffff:192.168.1.1"],
+        ["64:ff9b::a00:5"],
+        ["2002:a00:5::1"],
+        [PUBLIC, "172.17.0.1"],
+        ["door"],
+    ],
+)
+def test_the_hub_does_not_knock_at_a_name_that_leads_inside_a_building(tmp_path, leads):
+    """`orders.example.com` is a name on the internet, and whoever keeps the name says where it leads: to
+    the hub itself, a printer, the router, a cloud's pages about itself. The hub looks first and knocks at
+    nothing that is not on the internet; the manager is told so."""
+    wired = Wired(tmp_path)
+    wired.put("/hub/keys/online_push", {"key": TYPED_KEY})
+    wired.put("/hub/online/push/address", {"address": ADDRESS})
+    wired.dns[ADDRESS] = leads
+    tried = wired.tried()
+    assert tried["door"]["ok"] is True
+    assert tried["outside"] == {
+        "address": ADDRESS,
+        "ok": False,
+        "reason": "inside",
+        "code": None,
+        "url": f"https://{ADDRESS}/online/push",
+    }
+    assert [call.url.host for call in wired.world.calls] == ["door"], "nothing was called but its own door"
+
+
+def test_which_addresses_are_on_the_internet():
+    for outside in ("93.184.215.14", "8.8.8.8", "1.1.1.1", "2606:4700:4700::1111", "2001:4860:4860::8888"):
+        assert on_the_internet(outside), outside
+    for inside in ("", "example.com", "10.0.0.1", "192.0.2.1", "198.18.0.1", "255.255.255.255", "ff02::1", "::"):
+        assert not on_the_internet(inside), inside
 
 
 def test_a_try_says_when_the_door_is_not_running_or_is_shut_and_then_knocks_nowhere_else(tmp_path):

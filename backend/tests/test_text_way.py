@@ -24,10 +24,22 @@ from pos.api.keys import twilio_at_door, twilio_outside, use_keys
 from pos.keys import SLOTS, TEXTS_WAY, HubKeys
 from pos.maps import Lookups
 from pos.menu.service import MenuService, load_definitions
-from pos.online.door import KEY_FILE, TWILIO_FILE, Door, door_from_env
+from pos.online.door import KEY_FILE, KNOCK_FILE, TWILIO_FILE, Door, door_from_env
 from pos.online.service import OnlineOrders
 from pos.online.tunnel import digest_of
-from pos.online.twilio_way import CALL_MOST, PATHS, PICTURE_FOR_SECONDS, TWIML, Knocks, TwilioWay, clean, hush, make
+from pos.online.twilio_way import (
+    CALL_MOST,
+    PATHS,
+    PICTURE_FOR_SECONDS,
+    TWIML,
+    Knocks,
+    TwilioWay,
+    clean,
+    hush,
+    make,
+    signature,
+    signed,
+)
 from pos.online.wayin import WayIn
 from pos.orders.numbers import OrderNumbers
 from pos.printing.service import PrintService
@@ -44,6 +56,10 @@ from .test_text_inbox import ACCOUNT, FROM, LEE, NOW_MS, OTHER, PAT, T0, TOKEN, 
 DSN = os.environ.get("POS_TEST_DATABASE_URL")
 
 ADDRESS = "pos.example.com"
+PUBLIC = "93.184.215.14"
+"""An address on the internet, as a name in these tests leads to one. Nothing is sent to it."""
+KEY_SID = "SK" + "fedcba9876543210" * 2
+"""An API key's own name, for an account that is used with one. Nobody's."""
 JPEG = b"\xff\xd8\xff\xe0" + b"a picture of the lunch menu " * 8
 PNG = b"\x89PNG\r\n\x1a\n" + b"a map of where to park " * 8
 GIF = b"GIF89a" + b"the dragon dances " * 8
@@ -95,7 +111,8 @@ class World(httpx.AsyncBaseTransport):
         if (request.url.scheme, request.url.host, request.url.port) == ("http", "door", 8090):
             to = "door"
         elif request.url.scheme == "https" and request.url.port is None:
-            to = self.leads.get(request.url.host)
+            # the hub calls the address a name led to, and says the name (`pos.online.wayin`)
+            to = self.leads.get(request.headers.get("host", ""))
         if to == "door" and self.door is not None:
             return await self.door.handle_async_request(request)
         if isinstance(to, httpx.Response):
@@ -116,7 +133,12 @@ class Rig:
         self.door_dir = tmp_path / "door"
         self.door_dir.mkdir()
         self.world = World()
-        self.wayin = WayIn(self.door_dir, None, client=httpx.AsyncClient(transport=self.world))
+        self.dns: dict[str, list[str]] = {}  # where a name leads; any other leads to `PUBLIC`
+
+        async def resolve(name: str) -> list[str]:
+            return self.dns.get(name, [PUBLIC])
+
+        self.wayin = WayIn(self.door_dir, None, client=httpx.AsyncClient(transport=self.world), resolve=resolve)
         store = OpStore(physical=lambda: int(self.now * 1000))
         self.keys = hub_keys()
         self.app = create_app(
@@ -149,6 +171,7 @@ class Rig:
             to="http://api:8000",
             told=self.door_dir / KEY_FILE,
             twilio=self.door_dir / TWILIO_FILE,
+            knocks=self.door_dir / KNOCK_FILE,
             client=inside,
         )
         if door:
@@ -180,8 +203,13 @@ class Rig:
 
     # -- what Twilio does
 
-    def calls(self, word: str, what: str = "text", **form: str) -> httpx.Response:
-        return self.street.post(f"/twilio/{word}/{what}", data=form)
+    def calls(self, word: str, what: str = "text", sign: str | None = TOKEN, **form: str) -> httpx.Response:
+        """Twilio calls the hub, signing its call with the account's Auth Token as it does (`sign`; None:
+        somebody who is not Twilio, with no signature)."""
+        headers = {}
+        if sign is not None:
+            headers["X-Twilio-Signature"] = signature(sign, f"https://{ADDRESS}/twilio/{word}/{what}", form.items())
+        return self.street.post(f"/twilio/{word}/{what}", data=form, headers=headers)
 
     # -- what the staff do and see
 
@@ -788,11 +816,20 @@ def test_the_hub_tries_twilio_s_way_in_at_its_door_and_from_outside_and_asks_twi
     tried = answer.json()["way_tried"]
     assert tried["door"] == {"ok": True, "reason": None, "code": 200}
     assert tried["outside"] == {"address": ADDRESS, "ok": True, "reason": None, "code": 200}
-    assert [str(call.url) for call in rig.world.calls] == [
-        f"http://door:8090/twilio/{word}/text",
-        f"https://{ADDRESS}/twilio/{word}/text",
-    ]
+    at_door, outside = rig.world.calls
+    assert str(at_door.url) == f"http://door:8090/twilio/{word}/text"
+    # from outside the hub's word is sent nowhere: whatever answers at that name is shown a word made for
+    # this one try, at the address the name led to and under its name
+    assert (outside.url.scheme, outside.url.host, outside.headers["host"]) == ("https", PUBLIC, ADDRESS)
+    assert outside.extensions["sni_hostname"] == ADDRESS
+    found = PATHS.fullmatch(outside.url.path)
+    assert found is not None and found[2] == "text" and found[1] != word
+    assert word not in str(outside.url) and word.encode() not in outside.content
+    assert all(word not in value for value in outside.headers.values())
     assert word not in json.dumps(tried), "what a try came to does not say the word"
+    # the word of a try is good for that one call: whoever saw it gets nowhere with it
+    again = rig.street.post(outside.url.path, data={})
+    assert (again.status_code, again.content) == (404, b"")
     assert rig.twilio.ones == [] and rig.twilio.lists == [] and rig.way()["called_ms"] is None
     assert rig.api.get("/texts", params=AMY).json()["threads"] == []
 
@@ -806,6 +843,9 @@ def test_what_a_try_says_when_the_way_in_does_not_lead_to_this_hub(tmp_path):
         return rig.api.post("/hub/texts/way/try", headers=rig.auth).json()["way_tried"]["outside"]
 
     assert outside(None)["reason"] == "no_answer"
+    rig.dns[ADDRESS] = []  # a name nobody knows
+    assert outside("door")["reason"] == "no_answer"
+    del rig.dns[ADDRESS]
     assert outside(httpx.ReadTimeout("slow"))["reason"] == "late"
     assert outside(httpx.Response(200, content=TWIML))["reason"] == "elsewhere", "it answers, and is not this hub"
     assert outside(httpx.Response(404))["reason"] == "not_routed"
@@ -876,3 +916,105 @@ def test_a_sent_picture_is_kept_in_postgresql_with_its_text():
         with psycopg.connect(DSN, autocommit=True) as conn:
             for table in tables:
                 conn.execute(f"DROP TABLE IF EXISTS {table}")
+
+
+# --- a name that leads inside the building ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "leads",
+    [
+        ["127.0.0.1"],
+        ["10.27.1.20"],
+        ["172.19.1.179"],
+        ["192.168.1.1"],
+        ["169.254.169.254"],
+        ["100.64.0.9"],
+        ["0.0.0.0"],
+        ["::1"],
+        ["fe80::1"],
+        ["fd12:3456::1"],
+        ["::ffff:10.0.0.5"],
+        [PUBLIC, "10.0.0.5"],
+        ["not an address"],
+    ],
+)
+def test_a_try_calls_no_name_that_leads_inside_a_building(tmp_path, leads):
+    """A name a manager typed is a name on the internet, and it can still lead anywhere: to the hub itself,
+    the printers, the router, a cloud's own pages. The hub looks where it leads before it calls, and calls
+    nothing that is not on the internet."""
+    rig = Rig(tmp_path)
+    rig.ready()
+    rig.dns[ADDRESS] = leads
+    rig.world.calls.clear()
+    tried = rig.api.post("/hub/texts/way/try", headers=rig.auth).json()["way_tried"]
+    assert tried["door"]["ok"] is True
+    assert tried["outside"] == {"address": ADDRESS, "ok": False, "reason": "inside", "code": None}
+    assert [call.url.host for call in rig.world.calls] == ["door"], "only its own door was called"
+
+
+# --- Twilio signs its calls ----------------------------------------------------------------------------------------
+
+
+def test_a_signature_is_made_the_way_twilio_makes_it():
+    # the example of Twilio's own guide to checking its calls, token and all
+    url = "https://mycompany.com/myapp.php?foo=1&bar=2"
+    form = {
+        "CallSid": "CA1234567890ABCDE",
+        "Caller": "+12349013030",
+        "Digits": "1234",
+        "From": "+12349013030",
+        "To": "+18005551212",
+    }
+    assert signature("12345", url, form.items()) == "0/KCTR6DLpKmkAf8muzZqo1nDgQ="
+    assert signature("12345", url, reversed(list(form.items()))) == "0/KCTR6DLpKmkAf8muzZqo1nDgQ=", "by name"
+    assert signed("12345", url, form.items(), "0/KCTR6DLpKmkAf8muzZqo1nDgQ=")
+    assert not signed("12345", url, form.items(), "0/KCTR6DLpKmkAf8muzZqo1nDgQ")
+    assert not signed("12346", url, form.items(), "0/KCTR6DLpKmkAf8muzZqo1nDgQ=")
+    assert not signed("12345", url, {**form, "Digits": "1235"}.items(), "0/KCTR6DLpKmkAf8muzZqo1nDgQ=")
+    assert not signed("12345", url, form.items(), None) and not signed("12345", url, form.items(), "")
+    assert not signed("", url, form.items(), signature("", url, form.items())), "no token: nothing is signed"
+    # a call that came to the usual port is the same call when its address says so
+    plain = "https://pos.example.com/twilio/w/text"
+    assert signed("12345", plain, [], signature("12345", "https://pos.example.com:443/twilio/w/text", []))
+
+
+def test_a_call_about_a_text_that_twilio_did_not_sign_is_turned_away_and_twilio_is_asked_nothing(tmp_path):
+    rig = Rig(tmp_path, Calling(row(1, "Can I order for pickup?")))
+    word = rig.ready()
+    for what in ("text", "status"):
+        unsigned = rig.calls(word, what, sign=None, MessageSid=sid(1))
+        assert (unsigned.status_code, unsigned.content) == (403, b""), what
+        forged = rig.calls(word, what, sign="f" * 32, MessageSid=sid(1))
+        assert (forged.status_code, forged.content) == (403, b""), what
+    # signed for another text, or for the other of the two calls: not this call's signature
+    other = signature(TOKEN, f"https://{ADDRESS}/twilio/{word}/text", {"MessageSid": sid(2)}.items())
+    path = f"/twilio/{word}/text"
+    assert rig.street.post(path, data={"MessageSid": sid(1)}, headers={"X-Twilio-Signature": other}).status_code == 403
+    status = signature(TOKEN, f"https://{ADDRESS}/twilio/{word}/status", {"MessageSid": sid(1)}.items())
+    assert rig.street.post(path, data={"MessageSid": sid(1)}, headers={"X-Twilio-Signature": status}).status_code == 403
+    assert rig.twilio.ones == [] and rig.way()["called_ms"] is None, "the hub asked Twilio about nothing"
+    assert rig.api.get("/texts", params=AMY).json()["threads"] == []
+    # Twilio's own call gets in
+    answer = rig.calls(word, MessageSid=sid(1))
+    assert (answer.status_code, answer.content) == (200, TWIML)
+    assert rig.twilio.ones == [sid(1)] and len(rig.api.get("/texts", params=AMY).json()["threads"]) == 1
+
+
+def test_an_account_used_with_an_api_key_cannot_check_twilio_s_signature_and_goes_on_as_before(tmp_path):
+    rig = Rig(tmp_path, Calling(row(1, "Hi")))
+    typed = {"account": ACCOUNT, "key": TOKEN, "sender": "781 555 0100", "key_sid": KEY_SID}
+    assert rig.api.put("/hub/keys/texts", json=typed, headers=rig.auth).status_code == 200
+    word = rig.ready()
+    answer = rig.calls(word, sign=None, MessageSid=sid(1))
+    assert (answer.status_code, answer.content) == (200, TWIML)
+    assert rig.twilio.ones == [sid(1)], "nothing of the call was believed but which text: Twilio was asked"
+
+
+def test_the_hub_s_own_try_needs_no_signature_and_a_stranger_s_knock_is_no_try(tmp_path):
+    rig = Rig(tmp_path)
+    word = rig.ready()
+    tried = rig.api.post("/hub/texts/way/try", headers=rig.auth).json()["way_tried"]
+    assert tried["door"]["ok"] is True and tried["outside"]["ok"] is True
+    made_up = rig.calls(word, sign=None, Knock="a-knock-somebody-made-up")
+    assert (made_up.status_code, made_up.content) == (403, b""), "not the hub's, and not signed by Twilio"

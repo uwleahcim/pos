@@ -43,7 +43,9 @@ its path carries the hub's word for Twilio.
 
 - `POST /twilio/{word}/text` and `POST /twilio/{word}/status`: a text came, or something became of one. The
   hub takes the text's name from the call (`MessageSid`) and nothing else, answers Twilio at once with
-  "nothing to send back", and then asks Twilio for that text (`Listener.hear`).
+  "nothing to send back", and then asks Twilio for that text (`Listener.hear`). With an account that is
+  used with its Auth Token the call must carry Twilio's signature (`X-Twilio-Signature`,
+  `pos.online.twilio_way.signed`): 403 without it, and Twilio is asked nothing.
 - `GET /twilio/{word}/media/{text}/{n}/{until}/{mark}`: Twilio fetches a picture the staff are sending. The
   address is good for an hour and only as the hub made it.
 """
@@ -61,7 +63,7 @@ from pydantic import BaseModel, Field
 
 from ..identity.powers import holds
 from ..identity.staff import Staff
-from ..online.twilio_way import CALL_MOST, TWIML, Knocks, TwilioWay, same
+from ..online.twilio_way import CALL_MOST, TWIML, Knocks, TwilioWay, same, signed
 from ..texts import (
     BODY_MAX,
     OWN,
@@ -278,8 +280,27 @@ def add_texts(app: FastAPI) -> None:
         secret: dict[str, str] | None = app.state.way_secret
         return secret if secret and same(word, secret["key"]) else None
 
-    async def called(word: str, request: Request, background: BackgroundTasks) -> Response:
+    def from_twilio(what: str, fields: list[tuple[str, str]], given: str | None) -> bool:
+        """Whether a call about a text is Twilio's own, by the signature it puts on its calls. That can be
+        checked with an account that is used with its Auth Token: the call must then be signed for this
+        hub's own address for that call and for exactly what it carries. An account that is used with an
+        API key cannot check it, and goes on as before: nothing of a call is believed but a text's name."""
+        messenger = twilio()
+        if messenger is None or messenger.config.key_sid:
+            return True
+        found = way()
+        if found is None:
+            return False  # the hub has no name on the internet: no address of its own was signed
+        url = found.text_url if what == "text" else found.status_url
+        return signed(messenger.config.secret, url, fields, given)
+
+    async def called(word: str, what: str, request: Request, background: BackgroundTasks) -> Response:
+        knocks: Knocks = app.state.way_knocks
         if held(word) is None:
+            # A try of the hub's own way in from outside carries a word made for that one call where the
+            # hub's word would be, so that the hub's word goes nowhere (`pos.online.wayin`).
+            if what == "text" and app.state.way_secret and knocks.came(word):
+                return Response(TWIML, media_type="text/xml")
             return Response(status_code=404)
         said = request.headers.get("content-length", "")
         if said.isdigit() and int(said) > CALL_MOST:
@@ -287,12 +308,14 @@ def add_texts(app: FastAPI) -> None:
         raw = await request.body()
         if len(raw) > CALL_MOST:
             return Response(status_code=413)
-        form = dict(parse_qsl(raw.decode("utf-8", "replace"), keep_blank_values=True))
+        fields = parse_qsl(raw.decode("utf-8", "replace"), keep_blank_values=True)
+        form = dict(fields)
         knock = form.get("Knock")
-        if knock:
-            knocks: Knocks = app.state.way_knocks
-            knocks.came(knock)  # the hub's own try of the way in: nothing is asked of Twilio for it
+        if knock and knocks.came(knock):
+            # the hub's own try of the way in, at its door: nothing is asked of Twilio for it
             return Response(TWIML, media_type="text/xml")
+        if not from_twilio(what, fields, request.headers.get("x-twilio-signature")):
+            return Response(status_code=403)
         sid = form.get("MessageSid") or form.get("SmsSid") or ""
         if TEXT_SID.fullmatch(sid):
             listener: Listener = app.state.text_listener
@@ -304,12 +327,12 @@ def add_texts(app: FastAPI) -> None:
     @app.post("/twilio/{word}/text", include_in_schema=False)
     async def twilio_says_a_text_came(word: str, request: Request, background: BackgroundTasks) -> Response:
         """Twilio's call the moment a text comes to the restaurant's number."""
-        return await called(word, request, background)
+        return await called(word, "text", request, background)
 
     @app.post("/twilio/{word}/status", include_in_schema=False)
     async def twilio_says_what_became(word: str, request: Request, background: BackgroundTasks) -> Response:
         """Twilio's call when a text the restaurant sent was sent on, delivered, read or not delivered."""
-        return await called(word, request, background)
+        return await called(word, "status", request, background)
 
     @app.api_route(
         "/twilio/{word}/media/{text_id}/{n}/{until}/{mark}", methods=["GET", "HEAD"], include_in_schema=False

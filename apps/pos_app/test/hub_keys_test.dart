@@ -812,6 +812,9 @@ void main() {
       final said = {
         'no_answer': 'nothing answers at orders.example.com',
         'late': 'orders.example.com did not answer in time',
+        'inside':
+            'orders.example.com leads to an address inside a building, not on the internet, so the hub did not '
+            'call it',
         'elsewhere': 'answers, but not from this hub',
         'not_routed': 'leads nowhere for /online/push',
         'blocked': 'turned the call away (403)',

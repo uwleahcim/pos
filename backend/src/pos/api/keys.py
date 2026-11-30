@@ -303,10 +303,12 @@ def twilio_outside(came: dict[str, Any], arrived: bool) -> dict[str, Any]:
     """What the same knock from outside came to: `ok` when it reached this very hub, or why not, in the
     words of `knocked_outside`. `elsewhere`: something answers, and it is not this hub. `not_routed`: the
     name is known and leads nowhere for this path (404): at Cloudflare the public hostname lets only
-    GloriaFood's path through."""
+    GloriaFood's path through. `inside`: the name leads to an address inside a building, and was not called."""
     code = came["code"]
     if code == 200 and arrived:
         reason = None
+    elif came.get("inside"):
+        reason = "inside"
     elif code is None:
         reason = "late" if came["late"] else "no_answer"
     elif code in (200, 401):
@@ -343,13 +345,16 @@ def knocked_at_door(came: dict[str, Any], arrived: bool) -> dict[str, Any]:
 
 def knocked_outside(came: dict[str, Any], arrived: bool) -> dict[str, Any]:
     """What a knock from outside came to: `ok` when it reached this very hub, or why not. `no_answer`:
-    nothing answers at that name (`late`: not in time); `elsewhere`: something answers, and it is not this
-    hub; `not_routed`: the name is known and leads nowhere for this path (404); `blocked`: whoever keeps the
+    nothing answers at that name (`late`: not in time); `inside`: the name leads to an address inside a
+    building, not on the internet, and the hub did not call it; `elsewhere`: something answers, and it is
+    not this hub; `not_routed`: the name is known and leads nowhere for this path (404); `blocked`: whoever keeps the
     name turns the call away (403); `tunnel_down`: the name's keeper cannot get to the door (502, 503, 504,
     Cloudflare's 52x and 530); `redirect`; `other`."""
     code = came["code"]
     if code == 401 and came["refused"] and arrived:
         reason = None
+    elif came.get("inside"):
+        reason = "inside"
     elif code is None:
         reason = "late" if came["late"] else "no_answer"
     elif code == 401:
@@ -762,14 +767,14 @@ def add_hub_keys(app: FastAPI) -> None:
             raise HTTPException(409, {"error": "off", "message": message})
         wayin: WayIn = app.state.wayin
         knocks: Knocks = app.state.way_knocks
-        path = f"/twilio/{held['key']}/text"
         knock = knocks.expect()
-        door = twilio_at_door(await wayin.knock_twilio(path, knock), knocks.arrived(knock))
+        door = twilio_at_door(await wayin.knock_twilio(held["key"], knock), knocks.arrived(knock))
         outside = None
         host = await run_in_threadpool(address)
         if host and door["ok"]:
+            # from outside the hub's word goes nowhere: the address carries the try's own word instead
             knock = knocks.expect()
-            came = await wayin.knock_twilio(path, knock, host)
+            came = await wayin.knock_twilio_outside(knock, host)
             outside = {"address": host, **twilio_outside(came, knocks.arrived(knock))}
         return {**await run_in_threadpool(said), "way_tried": {"door": door, "outside": outside}}
 
