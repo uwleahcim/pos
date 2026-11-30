@@ -281,7 +281,8 @@ void main() {
       expect(of(GuestList.regulars), ['Linda Chen', 'Priya Patel']);
       expect(of(GuestList.lapsed), ['Omar Haddad']);
       expect(of(GuestList.fresh), ['781 555 0104']);
-      expect(GuestList.values.map((list) => list.words), ['All', 'Regulars', 'Stopped coming', 'New']);
+      // the fifth is offered only where a bonus for coming back is set (bonus_waiting_test.dart)
+      expect(GuestList.values.map((list) => list.words), ['All', 'Regulars', 'Stopped coming', 'New', 'Bonus waits']);
     });
 
     test('the orders the list can stand in', () {

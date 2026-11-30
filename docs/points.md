@@ -54,6 +54,12 @@ And since 30 November 2026 **one date** can earn more points, beside the days of
 pick "More points on one date"): double on a snow day or a quiet holiday, say, without touching your
 weekdays. **No date earns more until you add one.** See "More points on one date" below.
 
+And since 30 November 2026 the guest list says **the bonus that waits** for a guest who stopped coming
+(from the Toast comparison, "The bonus beside who stopped coming"): "50 points if they come back" beside
+each guest who is away the days you set, and a list of all of them, so whoever rings them up can say it.
+**Nothing is sent to anybody, and there is no word of it until you set a bonus for coming back.** See
+"The bonus that waits" under "Points for coming back" below.
+
 ## Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points**.
@@ -288,9 +294,11 @@ seated on a check from a reservation or the waitlist.
   became of its check.
 - The hub reads back two years for it, not only the year the guest list shows, so a guest whose last
   check is older than a year still comes back, and no bonus comes or goes by itself as checks age.
-- **Who they are**: the guest list's **Stopped coming** names the guests with three visits or more in the
-  year and none for 60 days (`guest-list.md`). The bonus is wider than that list: it is for any number
-  that was away the days you set, after one visit or after twenty.
+- **Who they are**: the guest list says it. Once a bonus is set, **Bonus waits** is a list of its own
+  there: every guest who is away the days you set today (see "The bonus that waits" below). The list
+  **Stopped coming** is another thing: the guests with three visits or more in the year and none for 60
+  days (`guest-list.md`). The bonus is wider: it is for any number that was away the days you set, after
+  one visit or after twenty.
 
 ### Which check carries it
 
@@ -344,6 +352,47 @@ several checks say it under their one line.
 
 **A bill that asks for a number says nothing of coming back**, and neither does the sample bill: with no
 number on the check, nobody the hub knows was away, and the bill promises a bonus to nobody.
+
+### The bonus that waits
+
+**The guest list says who is away now, and what waits for each.** So whoever rings a guest up, or sees
+them on the street, can say "50 points are waiting for you". Location › **Guests** (`guest-list.md`):
+
+- **Beside the guest**, at the end of the line under their name: "last Aug 20 · 50 points if they come
+  back". Only beside a guest who is on no check for the days you set, as of today.
+- **Bonus waits** is a list of its own, after All, Regulars, Stopped coming and New, with how many guests
+  are on it ("Bonus waits 12"). Pick it and the list is those guests alone, the one who spent most first;
+  **Latest**, **Visits**, **Points**, a tag and "Find a name or a number" work on it as on any list. The
+  line over the list says what it is: "12 guests: on no check for 60 days or more, so the next check
+  they pay earns 50 points for coming back".
+- **Under an open guest**, under their points: "On no check for 88 days: 50 points wait for them, on the
+  next check they pay." Their number is on the line above, as it always was.
+
+What it is, and what it is not:
+
+- **It is what a check of today would earn them for coming back**, by the bonus and the days as they stand
+  today. Change 50 to 100 and the list says 100 from that moment; take the bonus off and the list, the
+  words and the button are gone. Nothing is written down for it and nothing is promised by it: a guest
+  who comes back next month earns what you have set on that day.
+- **Away is counted as it is for the bonus** (see "Who was away"): on no check, typed or seated, for that
+  many days. A guest who sat at a friend's table last week is not away, though the list shows an older
+  day as their last visit. A guest who is here today is not away either.
+- **Anybody who was here before**, after one visit or after twenty. A guest who carries a tag and has no
+  visit in the 12 months the list reads has it too, where they were ever on a check ("no visit in the last
+  12 months · 50 points if they come back"). A number that never ordered is new, and what waits for it is
+  the bonus for a first visit, which this list does not say.
+- **Only the guests the list has**: a number with a visit in the last 12 months, or with a tag. A guest
+  whose last visit is older than that and who carries no tag still earns the bonus the day they come
+  back; they are just not in the list to be rung up.
+- **Which check carries it** is as above: the first one they pay that day, closed, and not a check of
+  alcoholic drinks alone unless you said drinks earn. The list says "on the next check they pay" for
+  short.
+- **Nothing is sent to anybody.** No text, no e-mail, no print. The list is for managers, behind the PIN,
+  like all of the guest list. Whether and how you may ring a guest up about an offer is for you to
+  decide; nothing here is legal advice.
+- **No count and no report moves.** What waits is in nobody's points and in no total until the day the
+  guest comes back and pays.
+- **None while the points a dollar are 0**, as no bonus is given then.
 
 ### What the hub keeps for it
 
@@ -1171,6 +1220,9 @@ sent nowhere.
   points and prints the bill, so a device that is not rebuilt shows the right count and prints the line
   once a bonus is set; it only cannot set one, and its guest list does not say which visit carried it.
   **A device that is not rebuilt leaves the bonus and its days alone when it saves the other rules.**
+- The bonus that waits likewise: an app on a hub from before it has no **Bonus waits** list and no such
+  words. A device that is not rebuilt shows the guest list as it was. Nothing is saved for it, so there
+  is nothing a device could leave behind.
 - More points on one date likewise: an app on a hub from before it has no **Add a date** button. The
   hub counts the points and prints the bill, so a device that is not rebuilt shows the right count and
   prints the lines once a date is added; it only cannot add one, and its Points row does not say them.
@@ -1208,8 +1260,11 @@ sent nowhere.
 - A first visit: a bonus for the guests you already know (give those by hand); a bonus for giving a
   number before any check is paid; a least a first check must come to; another bonus for some kinds of
   order; telling the guest by text.
-- Coming back: telling the guests who stayed away, by text or any other way (the bonus waits for them
-  to come in); a list of just the guests it waits for (the guest list's Stopped coming is the nearest);
+- Coming back: telling the guests who stayed away, by text or any other way (the guest list says who
+  they are and what waits, for whoever rings them up); the guests it waits for whose last visit is older
+  than a year and who carry no tag (the list reads a year); a note of who was rung up and when; the bonus
+  that waits on the to-go form or at the table (the bill says it once they are back); the bonus for a
+  first visit beside a number that never ordered; printing the list or sending it anywhere;
   a bigger bonus the longer they were away; fewer than 7 days or more than a year; a least the check
   must come to, or a least number of visits before; a bonus for some kinds of order only; a bonus for a
   day back on which the guest paid nothing that can carry it; the bonus on a bill that asks for a
@@ -1319,6 +1374,27 @@ Coming back:
   `setting_search.dart`; `Hub.pointsBeforeComingBack` in `test/hub.dart`.
 - Tests: `backend/tests/orders/test_coming_back_points.py`,
   `apps/pos_app/test/coming_back_points_test.dart`.
+
+The bonus that waits:
+
+- `back_waiting(rules, today, seen)` (`pos/orders/points.py`): `(bonus, days away)` or None. The rule in
+  force today must give one (`Rule.returns`), and the latest day in `seen` that is not after today must be
+  at least that rule's `back_days` back; `seen` None or with no such day is None. It agrees with what
+  `back_visits_of` finds for a check of today (tested side by side). Nothing is stored.
+- `pos/orders/guests.py`: each row of `guests_report` and the row of `guest_report` say `back_waits`
+  (points, 0 for none) and `back_away` (days, null for none), the `tagged` rows too (`_waiting`,
+  `_tagged_row(waits=)`); `totals.back_waiting` counts the rows and the tagged that have one. They read
+  the `seen` the list already builds where a bonus for coming back was ever set (`read_guests`,
+  `seen_of`), so the list costs no more reading than before.
+- No new route and no new setting. `GET /reports/guests` and `/reports/guests/{phone}` carry the new
+  keys; an app from before them ignores them.
+- App: `Guest.backWaits`, `backAway`, `backSaid` and `backWords`, `GuestTotals.backWaiting` (null from a
+  hub that does not say), `GuestsReport.saysBackWaiting` (the hub says it and `earning.backWords` is not
+  null), `GuestList.backWaiting` (`lib/guests_report.dart`); the chip `guests:back-waiting`, the line
+  `guest-back:<phone>`, `_backNote` and the row's words in `screens/guests_screen.dart`. A list picked
+  that is no longer offered falls back to All (`_reshow`).
+- Tests: `backend/tests/orders/test_bonus_waiting.py`, `apps/pos_app/test/bonus_waiting_test.dart`. One
+  expected line of `apps/pos_app/test/guests_report_test.dart` changed on purpose (the lists by name).
 
 Slow days:
 

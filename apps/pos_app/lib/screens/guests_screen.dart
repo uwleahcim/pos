@@ -29,7 +29,10 @@ import 'who_paid.dart';
 /// guest, as an order to put the list in, and under an open guest with what each visit earned. Until a
 /// rate is set there is no word about points anywhere on it. Where there are points, a manager gives an
 /// open guest points or takes some away, with a reason and their PIN (`points_by_hand_dialog.dart`): the
-/// changes stand under the guest, and the head of the list opens all of them.
+/// changes stand under the guest, and the head of the list opens all of them. And where the owner set a
+/// bonus for coming back, the list says the bonus that waits beside each guest who is away the days they
+/// set, and those guests are a list of their own ("Bonus waits"), for whoever rings them up: the hub says
+/// who they are, and nothing is sent to anybody.
 class GuestsScreen extends StatefulWidget {
   const GuestsScreen({super.key, required this.api, required this.token, this.device = ''});
 
@@ -88,6 +91,8 @@ class _GuestsScreenState extends State<GuestsScreen> {
     final report = _report;
     // a tag nobody of the list carries any more is no list to stay on
     if (report != null && _tag != null && report.carried.every((tag) => tag.tag != _tag)) _tag = null;
+    // nor is the list of who a bonus waits for, once no bonus for coming back is given
+    if (report != null && _list == GuestList.backWaiting && !report.saysBackWaiting) _list = GuestList.all;
     // and points are an order to stand in only where the list says points
     if (report != null && _sort == GuestSort.points && !report.hasPoints) _sort = GuestSort.spent;
     _shown = report == null
@@ -302,12 +307,21 @@ class _GuestsScreenState extends State<GuestsScreen> {
       'Points a guest spent are off their count; the money they took off is a discount on that check.',
   ].join(' ');
 
+  /// What the foot of the list says of the bonus that waits, where the owner set one for coming back.
+  static String _backNote(PointsRules rules) =>
+      ' A bonus waits for a guest who was here before and is on no check for '
+      '${daysAwayWords(rules.earning.backDays)}: the next check they pay earns '
+      '${pointsWords(rules.earning.back)} more. Nothing is sent to them: it is for whoever rings them up to say.';
+
   /// What a list means, in the hub's own numbers.
   String _meaning(GuestsReport report) => switch (_list) {
     GuestList.all => '',
     GuestList.regulars => '${report.regularVisits} visits or more in the last ${report.regularDays} days',
     GuestList.lapsed => '${report.regularVisits} visits or more in the year, and none for ${report.lapsedDays} days',
     GuestList.fresh => 'their first order ever was in the last ${report.newDays} days',
+    GuestList.backWaiting =>
+      'on no check for ${daysAwayWords(report.points!.earning.backDays)} or more, so the next check they pay earns '
+          '${pointsWords(report.points!.earning.back)} for coming back',
   };
 
   Widget _chips(GuestsReport? report) {
@@ -330,6 +344,9 @@ class _GuestsScreenState extends State<GuestsScreen> {
             chip(GuestList.regulars, 'regulars', totals?.regulars),
             chip(GuestList.lapsed, 'lapsed', totals?.lapsed),
             chip(GuestList.fresh, 'new', totals?.fresh),
+            // who a bonus for coming back waits for, once the owner set one: the ones to ring up
+            if (report != null && report.saysBackWaiting)
+              chip(GuestList.backWaiting, 'back-waiting', totals?.backWaiting),
           ],
         ),
       ),
@@ -610,11 +627,11 @@ class _GuestsScreenState extends State<GuestsScreen> {
               style: small,
             ),
           // a guest with no visit has no points but the ones a manager gave them
-          if (!guest.ordered && report.handRules != null) ...[
-            if (guest.points > 0)
-              Text(_pointsOf(guest, detail), key: ValueKey('guest-points:${listed.phone}'), style: small),
-            ..._handed(context, listed, guest, detail, report),
-          ],
+          if (!guest.ordered && report.handRules != null && guest.points > 0)
+            Text(_pointsOf(guest, detail), key: ValueKey('guest-points:${listed.phone}'), style: small),
+          // but a bonus waits for them too, where they were here before the year
+          if (!guest.ordered) ?_backWaits(guest, report, small),
+          if (!guest.ordered && report.handRules != null) ..._handed(context, listed, guest, detail, report),
           if (guest.ordered) ...[
             Text(
               ['A guest since $since', '${_count(guest.ordersEver, 'order', 'orders')} in all'].join(' · '),
@@ -632,6 +649,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
             ),
             if (report.hasPoints)
               Text(_pointsOf(guest, detail), key: ValueKey('guest-points:${listed.phone}'), style: small),
+            ?_backWaits(guest, report, small),
             ..._handed(context, listed, guest, detail, report),
             if (guest.favourites.isNotEmpty) ...[
               label('Favourite dishes'),
@@ -710,6 +728,13 @@ class _GuestsScreenState extends State<GuestsScreen> {
         ],
       ),
     );
+  }
+
+  /// Under an open guest's points: the bonus for coming back that waits for them, where one does. What
+  /// whoever rings them up can say; null for a guest who is not away the days the owner set.
+  Widget? _backWaits(Guest guest, GuestsReport report, TextStyle? small) {
+    final words = report.saysBackWaiting ? guest.backWords : null;
+    return words == null ? null : Text(words, key: ValueKey('guest-back:${guest.phone}'), style: small);
   }
 
   /// Under an open guest's points: the button a manager gives or takes points with, and what managers gave
@@ -806,6 +831,8 @@ class _GuestsScreenState extends State<GuestsScreen> {
                           guest.ordered ? 'last ${_dayWords(guest.last)}' : _noOrder(guest, report),
                           if (guest.isNew) 'new',
                           if (report.hasPoints && guest.points > 0) pointsWords(guest.points),
+                          // the bonus for coming back that waits for them, where they are away that long
+                          if (report.saysBackWaiting) ?guest.backSaid,
                         ].join(' · '),
                         change: standing,
                         underWide: true,
@@ -879,7 +906,8 @@ class _GuestsScreenState extends State<GuestsScreen> {
                 '${report.newDays} days.'
                 '${report.keeps ? ' Open a guest to put a tag on them or to write their note.' : ''}'
                 '${report.tagged.isEmpty ? '' : _taggedToo}'
-                '${report.hasPoints ? _pointsNote(report.points!) : ''}',
+                '${report.hasPoints ? _pointsNote(report.points!) : ''}'
+                '${report.saysBackWaiting ? _backNote(report.points!) : ''}',
                 key: const ValueKey('guests-note'),
                 style: small,
               ),
