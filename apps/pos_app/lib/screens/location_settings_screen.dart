@@ -1139,15 +1139,16 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     // the slow times and the dates that earn more, the ones of every year among them, where they are the one
     // thing about earning that changed
     String slowly(PointsRules rules) => [
-      ...rules.earning.slow.map((one) => one.said),
+      ...rules.earning.slow.map((one) => one.bare.said),
       ...rules.earning.dates.map((one) => one.bare.said),
       ...rules.earning.yearly.map((one) => 'every ${one.bare.said}'),
     ].join(';');
-    // the names the dates carry, which are no part of what earns
+    // the names the dates carry, which are no part of what earns; and the ones the slow times carry
     List<String> names(PointsRules rules) => [
       ...rules.earning.dates.map((one) => one.said),
       ...rules.earning.yearly.map((one) => 'every ${one.said}'),
     ];
+    List<String> slowNames(PointsRules rules) => [...rules.earning.slow.map((one) => one.said)];
     final sameRate = saved.earning.perDollar == was.earning.perDollar && saved.on;
     final sameBonus = saved.earning.firstVisit == was.earning.firstVisit;
     final sameBack = saved.earning.back == was.earning.back && saved.earning.backDays == was.earning.backDays;
@@ -1159,10 +1160,12 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     // whether the bills name the slow days, where it is the one thing that changed
     final told = saved.slowOnBill != was.slowOnBill;
     final toldAlone = told && !bill && !ask && !named && !dishes && !slowed && !welcome && !returned;
-    // a date's name typed, changed or taken off, where it is the one thing that changed: nobody earns
-    // otherwise for it
+    // a name typed, changed or taken off, of a date or of a slow time, where it is the one thing that
+    // changed: nobody earns otherwise for it
+    final datesRenamed = names(saved).join(';') != names(was).join(';');
+    final slowRenamed = slowNames(saved).join(';') != slowNames(was).join(';');
     final renamed =
-        names(saved).join(';') != names(was).join(';') &&
+        (datesRenamed || slowRenamed) &&
         slowly(saved) == slowly(was) &&
         sameRate &&
         sameBonus &&
@@ -1174,6 +1177,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
         !dishes;
     final anyName =
         saved.earning.dates.any((one) => one.name.isNotEmpty) || saved.earning.yearly.any((one) => one.name.isNotEmpty);
+    final anySlowName = saved.earning.slow.any((one) => one.name.isNotEmpty);
     // where all there is to name is a date of every year that is still too far off for any bill
     final farOff =
         saved.earning.slow.isEmpty &&
@@ -1188,8 +1192,16 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
               ? 'Points saved: bills name a date that comes back every year in the ${saved.yearlyBillDays} days '
                     'before it'
               : 'Points saved: the next bill printed names the slow days')
-        : renamed
+        : renamed && !slowRenamed
         ? (anyName ? 'Points saved: a bill that names a date says its name' : 'Points saved: no date has a name')
+        : renamed && !datesRenamed
+        ? (anySlowName
+              ? 'Points saved: a bill that names a slow time says its name'
+              : 'Points saved: no slow time has a name')
+        : renamed
+        ? (anyName || anySlowName
+              ? 'Points saved: a bill says the names you typed'
+              : 'Points saved: no slow time or date has a name')
         : slowed && !bill && !ask && !named && !dishes
         ? (!saved.earning.multiplies
               ? 'Points saved: every day earns alike again'

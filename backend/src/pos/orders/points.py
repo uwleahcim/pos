@@ -104,6 +104,15 @@ Thu, Dec 24"), up to the day before; on the day itself the check that earns by o
 comes back every year is named among them as the day it next falls on, and only in the `YEARLY_BILL_DAYS`
 days before it: a bill in January has nothing to say of next Christmas.
 
+A name (`Slow.name`; docs/points.md, "A name for a date" and "A name for a slow time"): a date, and a slow
+time of the week, can carry what the owner calls it, `DATE_NAME_MOST` and `SLOW_NAME_MOST` characters at the
+most; none until one is typed. The bills that name them say it: a date's beside its day ("Double points on
+Snow day, Fri, Nov 20"), a slow time's first ("Early bird: double points on Mondays to Thursdays, 4 PM to
+6 PM"), and the check that earns by one says it beside "today" (`Rule.named`: a date's before a slow
+time's). A name earns nothing (`Rule.same_as`) and makes no version of the rules (`Rule.named_as`). A save
+says whether it speaks of names (`names` for the dates, `slow_names` for the slow times); one from a screen
+that knows of none takes none away (`names_held`, `slow_names_kept`).
+
 By hand (`pos.point_changes`, `POST /reports/guests/{phone}/points`): a manager gives a guest points, or
 takes some away, with a reason. These are the one thing about points that is kept, since no check says them:
 each change is written down with who made it and why, and is never changed or taken out afterwards. In a
@@ -165,6 +174,8 @@ YEARLY_BILL_DAYS = 30
 """How many days before it falls a bill starts to name a date that comes back every year."""
 DATE_NAME_MOST = 30
 """The most characters of the name a date can carry, which the bill says beside its day."""
+SLOW_NAME_MOST = DATE_NAME_MOST
+"""The most characters of the name a slow time of the week can carry, which the bill says with its days."""
 ONE = Decimal(1)
 BILL_LINE = 40
 """The most characters of a slow time named on one line of a bill: the narrowest paper holds 42."""
@@ -201,7 +212,7 @@ class Slow:
     end: int | None = None  # the first minute that is out again
     on_date: date | None = None  # one day of the calendar in place of `days`: a date that earns more
     every: tuple[int, int] | None = None  # a month and a day in place of `days`: that day of every year
-    name: str = ""  # what the owner calls a date, "Our birthday": the bill says it beside the day; none until typed
+    name: str = ""  # what the owner calls it, "Our birthday", "Early bird": the bill says it; none until typed
 
     def holds(self, day: date, minute: int | None) -> bool:
         """Whether a check of this day of service, counted at this minute of the clock, earns by it. A
@@ -226,14 +237,19 @@ class Slow:
             stored = {"month": self.every[0], "day": self.every[1], "times": rate_text(self.times)}
         if self.start is not None and self.end is not None:
             stored |= {"from": _clock(self.start), "until": _clock(self.end)}
-        if self.name and (self.on_date is not None or self.every is not None):
+        if self.name:
             stored["name"] = self.name  # absent until somebody types one
         return stored
 
     @property
+    def is_date(self) -> bool:
+        """Whether this is a date, of one year or of every year, and no slow time of the week."""
+        return self.on_date is not None or self.every is not None
+
+    @property
     def bare(self) -> Slow:
-        """This date without its name: what it is to the points. Two dates that differ in their names alone
-        earn alike."""
+        """This date or slow time without its name: what it is to the points. Two that differ in their names
+        alone earn alike."""
         return replace(self, name="") if self.name else self
 
     def next_on(self, today: date) -> date | None:
@@ -254,8 +270,22 @@ class Slow:
         """In words, as the app says it: "Double points on Mondays", "1.5 times the points every day, 2 PM
         to 5 PM"; for a date, "Double points on Thu, Dec 24"; for one that comes back every year, "Double
         points every Dec 24". A date that carries a name says it beside the day: "Double points on Our
-        birthday, Thu, Dec 24"."""
+        birthday, Thu, Dec 24". A slow time that carries one says it first: "Early bird: double points on
+        Mondays to Thursdays, 4 PM to 6 PM"."""
+        if self.name and not self.is_date:
+            return f"{self._name_and_rate()} {self._when_said()}"
         return f"{self._days_said()}{self._hours_said()}"
+
+    def _name_and_rate(self) -> str:
+        """A slow time's name and what it earns: "Early bird: double points", "Quiet Mondays: 1.5 times the
+        points"."""
+        rate = self._rate_said()
+        return f"{self.name}: {rate[0].lower()}{rate[1:]}"
+
+    def _when_said(self) -> str:
+        """A slow time's days and hours after its rate: "on Mondays, 2 PM to 5 PM", "every day"."""
+        on = "" if len(set(self.days)) == 7 else "on "
+        return f"{on}{days_words(self.days)}{self._hours_said()}"
 
     def _hours_said(self) -> str:
         if self.start is None or self.end is None:
@@ -288,11 +318,26 @@ class Slow:
         A date that carries a name and is too long for one line ends its first line with the name, and its
         day and hours are the next ("Triple points on Christmas Eve", "Thu, Dec 24, 5 PM to 9 PM"); where
         the rate and the name are too long for one line together the name has a line of its own ("1.5 times
-        the points", "on Customer appreciation day", "Thu, Dec 24"). No paper cuts a name in two."""
+        the points", "on Customer appreciation day", "Thu, Dec 24"). No paper cuts a name in two.
+
+        A slow time that carries a name and is too long for one line ends its first line with the rate, and
+        its days and hours are the next ("Early bird: double points", "Mondays to Thursdays, 4 PM to 6 PM"),
+        the hours on a line of their own where those are too long together; where the name and the rate
+        are too long for one line the name has a line of its own, over the lines of a slow time with no
+        name."""
         said = self.words()
         if len(said) <= BILL_LINE:
             return (said,)
-        if self.name and (self.on_date is not None or self.every is not None):
+        if self.name and not self.is_date:
+            head = self._name_and_rate()
+            if len(head) > BILL_LINE:
+                return (self.name, *self.bare.lines())
+            days = days_words(self.days)
+            when = f"{days[0].upper()}{days[1:]}{self._hours_said()}"
+            if len(when) <= BILL_LINE or self.start is None or self.end is None:
+                return (head, when)
+            return (head, f"{days[0].upper()}{days[1:]}", f"from {clock_words(self.start)} to {clock_words(self.end)}")
+        if self.name and self.is_date:
             day = f"{self._day_said()}{self._hours_said()}"
             head = f"{self._rate_said()} on {self.name}"
             return (head, day) if len(head) <= BILL_LINE else (self._rate_said(), f"on {self.name}", day)
@@ -342,12 +387,13 @@ class Rule:
         return max((slow.times for slow in more if slow.holds(day, minute)), default=ONE)
 
     def named(self, day: date, minute: int | None) -> str:
-        """What the owner calls the date a check of this day and minute earns more by: the name of a date
-        that holds for it at the rate it earns (`times`), a single date before one of every year. None
-        where it earns no more, or by a date nobody named, or by a slow time of the week alone."""
+        """What the owner calls what a check of this day and minute earns more by: the name of a date or a
+        slow time that holds for it at the rate it earns (`times`), a single date before one of every year
+        and a date before a slow time of the week. None where it earns no more, or by nothing that has a
+        name."""
         most = self.times(day, minute)
-        dates = (*self.dates, *self.yearly)
-        return next((one.name for one in dates if one.name and one.times == most and one.holds(day, minute)), "")
+        held = (*self.dates, *self.yearly, *self.slow)
+        return next((one.name for one in held if one.name and one.times == most and one.holds(day, minute)), "")
 
     @property
     def multiplies(self) -> bool:
@@ -361,26 +407,34 @@ class Rule:
 
     def same_as(self, other: Rule) -> bool:
         """Whether both earn the same, whenever they began and whoever set them, and whatever their dates
-        are called: a name earns nothing."""
+        and slow times are called: a name earns nothing."""
         return self._bare().earning() == other._bare().earning()
 
     def _bare(self) -> Rule:
-        if not any(one.name for one in (*self.dates, *self.yearly)):
+        if not any(one.name for one in (*self.slow, *self.dates, *self.yearly)):
             return self
-        return replace(self, dates=tuple(one.bare for one in self.dates), yearly=tuple(one.bare for one in self.yearly))
+        return replace(
+            self,
+            slow=tuple(one.bare for one in self.slow),
+            dates=tuple(one.bare for one in self.dates),
+            yearly=tuple(one.bare for one in self.yearly),
+        )
 
     def named_as(self, other: Rule) -> Rule:
-        """These rules with their dates called what `other` calls them: each date that `other` has too, by
-        its day, hours and rate, takes its name or its having none. A date `other` has not, one that is
-        past, keeps its own. How a name is changed without a new version of what earns: it earns nothing,
-        so it counts from no day."""
-        names = {one.bare: one.name for one in (*other.dates, *other.yearly)}
+        """These rules with their dates and slow times called what `other` calls them: each that `other`
+        has too, by its days, hours and rate, takes its name or its having none. A date `other` has not,
+        one that is past, keeps its own. How a name is changed without a new version of what earns: it
+        earns nothing, so it counts from no day. The slow times stay in the owner's order."""
+        names = {one.bare: one.name for one in (*other.slow, *other.dates, *other.yearly)}
 
         def called(held: tuple[Slow, ...], order: Callable[[Slow], tuple[Any, ...]]) -> tuple[Slow, ...]:
             return tuple(sorted((replace(one, name=names.get(one.bare, one.name)) for one in held), key=order))
 
+        slow = tuple(replace(one, name=names.get(one.bare, one.name)) for one in self.slow)
         dates, yearly = called(self.dates, _by_date), called(self.yearly, _by_year)
-        return self if (dates, yearly) == (self.dates, self.yearly) else replace(self, dates=dates, yearly=yearly)
+        if (slow, dates, yearly) == (self.slow, self.dates, self.yearly):
+            return self
+        return replace(self, slow=slow, dates=dates, yearly=yearly)
 
     def earning(self) -> dict[str, Any]:
         return {
@@ -538,27 +592,29 @@ Names = Mapping[tuple[Any, ...], str]
 """The names the dates in force carry, for a save that says nothing of names (`names_held`)."""
 
 
-def _name(value: Any, *, kept: bool = False) -> str:
-    """The name of a date read: what was typed with its spaces put right, `DATE_NAME_MOST` characters at
-    the most; none for no name. ValueError, with the sentence a manager reads, for what is no text or is
-    too long; a stored one (`kept`) is cut and left out instead, so that its date stands."""
+def _name(value: Any, *, kept: bool = False, of: str = "a date", most: int = DATE_NAME_MOST) -> str:
+    """The name of a date or a slow time read: what was typed with its spaces put right, `most` characters
+    at the most (`DATE_NAME_MOST`, `SLOW_NAME_MOST`); none for no name. ValueError, with the sentence a
+    manager reads, for what is no text or is too long; a stored one (`kept`) is cut and left out instead,
+    so that its date or slow time stands."""
     if value is None:
         return ""
     if not isinstance(value, str):
         if kept:
             return ""
-        raise ValueError(f"a date's name is text, {DATE_NAME_MOST} characters at the most")
+        raise ValueError(f"{of}'s name is text, {most} characters at the most")
     name = " ".join(value.split())
-    if len(name) > DATE_NAME_MOST:
+    if len(name) > most:
         if not kept:
-            raise ValueError(f"a date's name is {DATE_NAME_MOST} characters at the most")
-        name = name[:DATE_NAME_MOST].rstrip()
+            raise ValueError(f"{of}'s name is {most} characters at the most")
+        name = name[:most].rstrip()
     return name
 
 
 def _name_keys(one: Slow) -> tuple[tuple[Any, ...], ...]:
     """What the name of a date goes by, the closest first: its kind (of one year, or of every year), its
-    day of the year and its hours; its kind and its day; its day alone, whichever kind it is."""
+    day of the year and its hours; its kind and its day; its day alone, whichever kind it is. None for a
+    slow time of the week: its name is kept another way (`slow_names_kept`)."""
     if one.every is not None:
         kind, day = "every", one.every
     elif one.on_date is not None:
@@ -579,12 +635,38 @@ def names_held(rule: Rule | None) -> Names:
     return names
 
 
+def slow_names_kept(read: Iterable[Slow], was: Iterable[Slow]) -> tuple[Slow, ...]:
+    """These slow times, read from a save that says nothing of their names (a screen from before those),
+    each with the name it had in `was`, so that such a screen takes no name away: the name of the slow
+    time of its days and hours; and where its hours were changed there, the name of its days, where one
+    slow time of those days is left with a name nobody took. A name goes to one slow time at the most:
+    none is said twice, and none goes to a slow time it was not typed for. One whose days were changed
+    has none, and neither has one of two that share their days once the hours of both were changed."""
+    left = [one for one in was if one.name]
+    found = [one.bare for one in read]
+    for place, one in enumerate(found):
+        same = next(
+            (held for held in left if (held.days, held.start, held.end) == (one.days, one.start, one.end)), None
+        )
+        if same is not None:
+            found[place] = replace(one, name=same.name)
+            left.remove(same)
+    for place, one in enumerate(found):
+        of_days = [] if one.name else [held for held in left if held.days == one.days]
+        if len(of_days) == 1:
+            found[place] = replace(one, name=of_days[0].name)
+            left.remove(of_days[0])
+    return tuple(found)
+
+
 def _named(one: Slow, held: Mapping[str, Any], names: Names | None, *, kept: bool = False) -> Slow:
-    """A date just read with the name it carries: the one said with it (`name`), read as `_name` reads it;
-    and where `names` are given, a save from a screen that knows of no names, the one the date of its day
-    has, so that such a screen takes no name away."""
+    """A date or a slow time just read with the name it carries: the one said with it (`name`), read as
+    `_name` reads it; and where `names` are given, a save from a screen that knows of no names, the one
+    the date of its day has, so that such a screen takes no name away (a slow time has none then, and
+    `slow_names_kept` gives it the one it had)."""
     if names is None:
-        name = _name(held.get("name"), kept=kept)
+        of, most = ("a date", DATE_NAME_MOST) if one.is_date else ("a slow time", SLOW_NAME_MOST)
+        name = _name(held.get("name"), kept=kept, of=of, most=most)
     else:
         name = next((names[key] for key in _name_keys(one) if key in names), "")
     return replace(one, name=name) if name else one
@@ -600,8 +682,11 @@ def _once(found: Iterable[Slow]) -> list[Slow]:
     return list(kept.values())
 
 
-def slow_of(held: Any) -> Slow:
-    """One slow time read, or ValueError with the sentence a manager reads."""
+def slow_of(held: Any, *, named: bool = True, kept: bool = False) -> Slow:
+    """One slow time read, or ValueError with the sentence a manager reads. Its name is the one said with
+    it (`_named`), and none where `named` is false: a save that says nothing of the names of its slow
+    times. `kept` is for what is stored: a name that is none is left out and its slow time stands."""
+    names: Names | None = None if named else {}
     if not isinstance(held, Mapping):
         raise ValueError("a slow time is its days, its hours and how many times the points")
     days = held.get("days")
@@ -618,11 +703,11 @@ def slow_of(held: Any) -> Slow:
         )
     start, end = held.get("from"), held.get("until")
     if start is None and end is None:
-        return Slow(tuple(sorted(set(days))), times)
+        return _named(Slow(tuple(sorted(set(days))), times), held, names, kept=kept)
     start, end = _minutes(start), _minutes(end)
     if start is None or end is None or start >= end:
         raise ValueError("a slow time's hours are from and until by the clock, as 14:00, from before until")
-    return Slow(tuple(sorted(set(days))), times, start, end)
+    return _named(Slow(tuple(sorted(set(days))), times, start, end), held, names, kept=kept)
 
 
 def date_of(held: Any, names: Names | None = None, *, kept: bool = False) -> Slow:
@@ -752,7 +837,7 @@ def _slows_held(held: Any) -> tuple[Slow, ...]:
     found = []
     for one in held if isinstance(held, list | tuple) else ():
         try:
-            found.append(slow_of(one))
+            found.append(slow_of(one, kept=True))
         except ValueError:
             continue
     return tuple(found[:SLOW_MOST])
@@ -1048,8 +1133,8 @@ class Points:
         return rule.times(visit.day, getattr(visit, "minute", None))
 
     def date_name(self, visit: Any) -> str:
-        """What the owner calls the date this visit earns more by (`Rule.named`), for its bill to say
-        beside "today"; none where it earns no more (`times`), or by nothing that has a name."""
+        """What the owner calls the date or the slow time this visit earns more by (`Rule.named`), for its
+        bill to say beside "today"; none where it earns no more (`times`), or by nothing that has a name."""
         if self.times(visit) <= ONE:
             return ""
         rule = self.on(visit.day)
@@ -1170,6 +1255,8 @@ class Points:
             "yearly_bill_days": YEARLY_BILL_DAYS,
             # the most characters of the name a date can carry: how a screen knows this hub keeps names
             "date_name_most": DATE_NAME_MOST,
+            # and of the name a slow time of the week can carry: how it knows the hub keeps those too
+            "slow_name_most": SLOW_NAME_MOST,
         }
 
     def saved(self, data: Mapping[str, Any], *, today: date, by: str = "") -> Points:
@@ -1194,9 +1281,11 @@ class Points:
         (`yearly_of`): part of what earns as well, and left out it stays as it is. A date of either list
         can carry a `name`, which the bill says beside its day. `names` true is a save that says the names
         of its dates: one that says none has none. Without it (a screen from before names) a date keeps the
-        name the date of its day has, so such a screen takes no name away. A name earns nothing: where
-        only names changed there is no new version, and the rules in force carry them from now. Raises
-        ValueError on a bad value."""
+        name the date of its day has, so such a screen takes no name away. A slow time of `slow` can
+        carry a `name` too, which the bill says with its days; `slow_names` true is a save that says the
+        names of its slow times, and without it (a screen from before those) a slow time keeps the name it
+        had (`slow_names_kept`). A name earns nothing: where only names changed there is no new
+        version, and the rules in force carry them from now. Raises ValueError on a bad value."""
         spend = self._spend_saved(data, today=today, by=by)
         on_bill = self.on_bill if data.get("on_bill") is None else data["on_bill"]
         if not isinstance(on_bill, bool):
@@ -1256,12 +1345,18 @@ class Points:
         days = self.days if data.get("days") is None else data["days"]
         if isinstance(days, bool) or not isinstance(days, int) or not DAYS_LEAST <= days <= DAYS_MOST:
             raise ValueError(f"points last a whole number of days, from {DAYS_LEAST} to {DAYS_MOST}")
+        says_slow_names = data.get("slow_names")
+        if says_slow_names is not None and not isinstance(says_slow_names, bool):
+            raise ValueError("slow_names is true or false")
         slow = was.slow
         if data.get("slow") is not None:
             asked = data["slow"]
             if not isinstance(asked, list | tuple) or len(asked) > SLOW_MOST:
                 raise ValueError(f"slow times are a list of {SLOW_MOST} at most")
-            slow = tuple(slow_of(one) for one in asked)
+            slow = tuple(slow_of(one, named=says_slow_names is True) for one in asked)
+            if not says_slow_names:
+                # a screen from before their names says none: each slow time keeps the name it had
+                slow = slow_names_kept(slow, was.slow)
         says_names = data.get("names")
         if says_names is not None and not isinstance(says_names, bool):
             raise ValueError("names is true or false")
@@ -1292,7 +1387,8 @@ class Points:
         elif not wanted.same_as(before.live(today)):
             rules.append(wanted)
         else:
-            # nothing about earning changed: the rules in force stand, and call their dates what was typed
+            # nothing about earning changed: the rules in force stand, and call their dates and their slow
+            # times what was typed
             rules[-1] = before.named_as(wanted)
         return Points(_pruned(rules, today), days, spend, on_bill, ask_number, rewards, rewards_on_bill, slow_on_bill)
 
@@ -1780,6 +1876,8 @@ __all__ = [
     "yearly_date_of",
     "yearly_of",
     "names_held",
+    "slow_names_kept",
+    "SLOW_NAME_MOST",
     "times_words",
     "GONE",
     "HAND_MOST",
