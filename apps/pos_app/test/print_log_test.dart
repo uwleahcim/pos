@@ -452,6 +452,17 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('reprint:t1')));
     await tester.pumpAndSettle();
     expect(said(tester, 'reprint-note:t1'), 'The hub is not answering, so nothing was printed.');
+    // the hub has the reprint and its answer never comes: it may well have printed
+    t.hub
+      ..down = false
+      ..deaf = true;
+    await tester.tap(find.byKey(const ValueKey('reprint:t1')));
+    await tester.pumpAndSettle();
+    expect(
+      said(tester, 'reprint-note:t1'),
+      'The hub took too long to answer. The paper may still have printed: look before printing again.',
+    );
+    t.hub.deaf = false;
     t.hub.down = false;
     await tester.tap(find.byKey(const ValueKey('reprint:t1')));
     await tester.pumpAndSettle();

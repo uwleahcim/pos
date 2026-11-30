@@ -350,6 +350,7 @@ class _TextsScreenState extends State<TextsScreen> {
       if (!mounted) return;
       final kept = pictures.isEmpty ? 'it is still in the box' : 'it is still in the box, with its pictures';
       _say(switch (err.message) {
+        _ when err.unsure => tookTooLong(err, may: 'The text may still have been sent', again: 'sending')!,
         _ when err.status == null => 'The hub cannot be reached. The text was not sent: $kept.',
         'stopped' => 'This customer answered STOP: no text goes to them until they text START.',
         'no_service' => 'This hub has no Twilio account yet. A manager types it under Location › Keys and connections.',

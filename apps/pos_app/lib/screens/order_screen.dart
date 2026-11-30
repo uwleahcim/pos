@@ -1646,6 +1646,7 @@ class _OrderScreenState extends State<OrderScreen> {
       final told = err.detail?['message'] as String?;
       _say(
         told ??
+            tookTooLong(err, may: 'The bill may still have printed', again: 'printing') ??
             (err.status == 404 || err.status == 405
                 ? 'This hub does not print bills yet: update it'
                 : 'The bill did not print: nothing answered'),
@@ -1676,6 +1677,7 @@ class _OrderScreenState extends State<OrderScreen> {
       final told = err.detail?['message'] as String?;
       _say(
         told ??
+            tookTooLong(err, may: 'The pack sheet may still have printed', again: 'printing') ??
             (err.status == 404 || err.status == 405
                 ? 'This hub does not print pack sheets yet: update it'
                 : 'The pack sheet did not print: nothing answered'),
@@ -1713,6 +1715,7 @@ class _OrderScreenState extends State<OrderScreen> {
       final told = err.detail?['message'] as String?;
       _say(
         told ??
+            tookTooLong(err, may: 'The labels may still have printed', again: 'printing') ??
             (err.status == 404 || err.status == 405
                 ? 'This hub does not print bag labels yet: update it'
                 : 'The labels did not print: nothing answered'),

@@ -258,6 +258,23 @@ void main() {
       await stop(tester);
     });
 
+    testWidgets('a hub that has the text and never answers: the screen does not say it was not sent', (tester) async {
+      final (t, _) = await pumpTexts(tester);
+      await tapKey(tester, 'text-thread:$pat');
+      await tester.enterText(key('text-box'), 'Your order is ready');
+      await tester.pumpAndSettle();
+      t.hub.deaf = true; // the text is with the phone company, the answer is lost
+      await tapKey(tester, 'text-send');
+      expect(
+        find.text('The hub took too long to answer. The text may still have been sent: look before sending again.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('was not sent'), findsNothing);
+      // the words stay in the box: sent again from this screen they are the same text to this hub
+      expect(tester.widget<TextField>(key('text-box')).controller!.text, 'Your order is ready');
+      await stop(tester);
+    });
+
     testWidgets('a hub with no Twilio account says so, and offers nothing to send with', (tester) async {
       await pumpTexts(
         tester,

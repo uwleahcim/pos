@@ -85,6 +85,7 @@ class _PrepListScreenState extends State<PrepListScreen> {
       said = at.isEmpty ? 'The prep list is printing' : 'The prep list is printing at $at';
     } on ApiException catch (err) {
       said = switch (err.status) {
+        null when err.unsure => tookTooLong(err, may: 'The prep list may still have printed', again: 'printing')!,
         null => 'The hub is not answering: nothing was printed',
         404 || 405 => 'This hub does not print prep lists yet: update it',
         _ => (err.detail?['message'] as String?) ?? 'Could not print: ${err.message}',

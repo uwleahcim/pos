@@ -301,7 +301,9 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
       unawaited(_reader.now());
     } on ApiException catch (err) {
       if (!mounted) return;
-      final words = err.status == null ? 'The hub is not answering, so nothing was printed.' : _words(err);
+      final words =
+          tookTooLong(err, may: 'The paper may still have printed', again: 'printing') ??
+          (err.status == null ? 'The hub is not answering, so nothing was printed.' : _words(err));
       setState(() => _problems[entry.jobId] = words);
     } finally {
       if (mounted) setState(() => _sending.remove(entry.jobId));

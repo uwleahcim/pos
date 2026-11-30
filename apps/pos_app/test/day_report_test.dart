@@ -561,6 +561,17 @@ void main() {
       expect(d.t.hub.dayPrints.last, {'day': '2026-11-07', 'printer': 'bar'});
     });
 
+    testWidgets('a hub that has the day and never answers: the screen does not say nothing printed', (tester) async {
+      final d = await pumpDay(tester);
+      d.t.hub.deaf = true; // the report is at the printer, the answer is lost
+      await tapKey(tester, 'day-print');
+      expect(d.t.hub.dayPrints, hasLength(1));
+      expect(
+        find.text('The hub took too long to answer. The day may still have printed: look before printing again.'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('no printer: the hub\'s words, and nothing else changes', (tester) async {
       final d = await pumpDay(tester, before: (hub) => hub.dayPrinter = null);
       await tapKey(tester, 'day-print');
