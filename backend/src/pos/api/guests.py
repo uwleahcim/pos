@@ -151,6 +151,13 @@
   after (`dates`), with what a list is held to (`dates_most`, `dates_ahead`). They count with the slow
   times in every way, and a bill that names the slow times names the next of them too. A hub from before
   them sends no `dates`.
+- Dates that come back every year (docs/points.md, "A date that comes back every year"): `PUT
+  /settings/points` also takes `yearly`, the whole list of days that earn so many times the points in
+  every year, each `{month, day, times, from, until}`; none until somebody ticks one, and left out the
+  list stays as it is. `GET /settings/points` says them (`yearly`) with what a list is held to
+  (`yearly_most`) and how many days before one falls a bill starts to name it (`yearly_bill_days`). A
+  list of its own, so a screen from before it that saves `dates` whole leaves it alone. A hub from before
+  them sends no `yearly`.
 - Slow days on the bill: `PUT /settings/points` also takes `slow_on_bill` (off until somebody turns it on)
   and `GET /settings/points` says it. Where it is on, a bill that says what its check earns also names the
   slow times of today's rules, a line each (`pos.orders.points.Points.slow_said`): under what the check
@@ -427,6 +434,12 @@ class PointsIn(BaseModel):
         max_length=500,
         description="the single dates that earn at another rate, the whole list: each its `date` as "
         "YYYY-MM-DD, `times` the points, and `from` and `until` as HH:MM or neither for all day",
+    )
+    yearly: list[dict[str, Any]] | None = Field(
+        None,
+        max_length=500,
+        description="the dates that come back every year, the whole list: each its `month` (1 to 12) and "
+        "`day`, `times` the points, and `from` and `until` as HH:MM or neither for all day",
     )
     days: int | None = None
     worth: str | float | None = Field(None, description="the dollars 100 points take off, 0 to 100; 0 is off")
