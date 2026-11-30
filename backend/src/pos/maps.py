@@ -50,11 +50,15 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
+from concurrent.futures import wait as wait_for
 from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Protocol
 
 import httpx
+
+from . import localtime
 
 log = logging.getLogger("pos.maps")
 
@@ -64,6 +68,12 @@ TIMEOUT_SECONDS = 4.0
 """How long one service is waited for, in all (`_within`). Two of them, one after the other, still answer
 inside the nine seconds a form waits for the hub, and somebody is on the phone with a customer meanwhile."""
 CHAIN_WAITS = 2
+ASKING_MOST = 8
+"""How many askings of the map services are on their way at one time, at most, of each kind the hub has (a
+figure somebody waits for; what runs behind a form, like the drive right now). There used to be a new
+thread for every asking, and with a service that hangs they piled up for as long as it hung. Now such a
+service holds this many and no more: an asking that finds none free waits its turn, and one nobody waits
+for any more is dropped before it is sent (`Asking`)."""
 """How many such waits all the services asked how far one address is get between them, however many a
 location turned on: the form has stopped waiting past that, so nobody else is asked."""
 KEEP_SECONDS = 24 * 3600
@@ -226,14 +236,25 @@ def trip_of(miles: Any, seconds: Any) -> Trip | None:
 
 
 class _NoAddresses(logging.Filter):
-    """httpx logs the address of every request it makes, and a lookup's holds two street addresses."""
+    """httpx logs the address of every request it makes, and a lookup's holds two street addresses. One
+    filter for every host that is asked so, however many times a key is typed: there used to be one more
+    on the log with every new key."""
 
-    def __init__(self, host: str) -> None:
-        super().__init__()
-        self._host = host
+    hosts: set[str] = set()
 
     def filter(self, record: logging.LogRecord) -> bool:
-        return not any(isinstance(arg, httpx.URL) and arg.host == self._host for arg in record.args or ())
+        return not any(isinstance(arg, httpx.URL) and arg.host in self.hosts for arg in record.args or ())
+
+
+_no_addresses = _NoAddresses()
+
+
+def _quiet(base: str) -> None:
+    """Keeps httpx's own line about every request to this service out of the log."""
+    _NoAddresses.hosts.add(httpx.URL(base).host)
+    logger = logging.getLogger("httpx")
+    if _no_addresses not in logger.filters:
+        logger.addFilter(_no_addresses)
 
 
 class Geocodio:
@@ -246,8 +267,15 @@ class Geocodio:
     def __init__(self, key: str, *, base: str = GEOCODIO, client: httpx.Client | None = None) -> None:
         self._key = key
         self._base = base.rstrip("/")
+        self._own = client is None
         self._client = client if client is not None else httpx.Client(timeout=TIMEOUT_SECONDS)
-        logging.getLogger("httpx").addFilter(_NoAddresses(httpx.URL(self._base).host))
+        _quiet(self._base)
+
+    def close(self) -> None:
+        """Gives back the connection this one opened for itself, as the hub stops or its key is replaced.
+        One that was handed in is whoever handed it in's to close. Closing twice is closing once."""
+        if self._own:
+            self._client.close()
 
     def trip(self, origin: str, destination: str) -> Trip:
         try:
@@ -340,7 +368,14 @@ class Google:
     def __init__(self, key: str, *, base: str = GOOGLE, client: httpx.Client | None = None) -> None:
         self._key = key
         self._base = base.rstrip("/")
+        self._own = client is None
         self._client = client if client is not None else httpx.Client(timeout=TIMEOUT_SECONDS)
+
+    def close(self) -> None:
+        """Gives back the connection this one opened for itself, as the hub stops or its key is replaced.
+        One that was handed in is whoever handed it in's to close. Closing twice is closing once."""
+        if self._own:
+            self._client.close()
 
     def trip(self, origin: str, destination: str) -> Trip:
         route = self._route(origin, destination, "TRAFFIC_UNAWARE", "routes.distanceMeters,routes.duration")
@@ -447,27 +482,65 @@ def _google_minutes(took: Any) -> int | None:
     return trip.minutes if trip is not None else None
 
 
-def _within(seconds: float, ask: Callable[[], Any]) -> Any:
-    """What `ask` answers, or LookupFailed("unreachable") when it has not answered in `seconds`. A request's
-    own timeout bounds each of its steps, not their sum, and not the looking up of the service's name; the
-    form waits only so long. The asking goes on behind, and what it answers then is dropped."""
-    box: list[Any] = []
+class Asking:
+    """A few threads that do the asking of the services (`ASKING_MOST`), kept for as long as the hub runs
+    and stopped with it (`close`)."""
 
-    def run() -> None:
+    def __init__(self, name: str, most: int = ASKING_MOST) -> None:
+        self._threads = ThreadPoolExecutor(max_workers=most, thread_name_prefix=name)
+
+    def start(self, work: Callable[[], Any]) -> Future[Any] | None:
+        """Starts `work` on one of the threads, or puts it in line for the next that is free. None once
+        closed: the hub is stopping, and nothing new is asked."""
         try:
-            box.append(ask())
-        except Exception as err:  # noqa: BLE001  handed to the one who waits, below
-            box.append(err)
+            return self._threads.submit(work)
+        except RuntimeError:
+            return None
 
-    thread = threading.Thread(target=run, name="maps-ask", daemon=True)
-    thread.start()
-    thread.join(seconds)
-    if not box:
-        log.warning("a map service was not heard from in %.0f s", seconds)
-        raise LookupFailed("unreachable")
-    if isinstance(box[0], Exception):
-        raise box[0]
-    return box[0]
+    def within(self, seconds: float, ask: Callable[[], Any], *, who: str = "a map service") -> Any:
+        """What `ask` answers, or LookupFailed("unreachable") when it has not answered in `seconds`. A
+        request's own timeout bounds each of its steps, not their sum, and not the looking up of the
+        service's name; the form waits only so long. An asking that is on its way then goes on behind, and
+        what it answers is dropped; one that was still in line for a thread is never sent."""
+        asking = self.start(ask)
+        if asking is None:
+            raise LookupFailed("unreachable")
+        wait_for([asking], timeout=seconds)
+        if not asking.done():
+            asking.cancel()
+            log.warning("%s was not heard from in %.1f s", who, seconds)
+            raise LookupFailed("unreachable")
+        try:
+            return asking.result()  # or what the asking itself raised
+        except CancelledError:  # the hub stopped meanwhile
+            raise LookupFailed("unreachable") from None
+
+    def close(self) -> None:
+        """No more askings: the ones in line are dropped, and the threads end as the ones on their way
+        come back."""
+        self._threads.shutdown(wait=False, cancel_futures=True)
+
+
+def let_go(service: object) -> None:
+    """Closes the connection a service holds, where it has one to close (`close`). Never raises: it is
+    done as keys change and as the hub stops."""
+    close = getattr(service, "close", None)
+    if not callable(close):
+        return
+    try:
+        close()
+    except Exception as err:  # noqa: BLE001  nothing depends on a connection that is being given up
+        log.warning("a service's connection could not be closed (%s)", type(err).__name__)
+
+
+class Counts(Protocol):
+    """Where the day's askings are written down, so that a hub started again goes on counting where it
+    stopped: the count the list of addresses keeps its months in (`pos.addresses.Asked`), under the day
+    for a month and a name that says what was asked ("trip:geocodio", "traffic:google")."""
+
+    def add(self, service: str, month: str, askings: int) -> int: ...
+
+    def of(self, month: str) -> dict[str, int]: ...
 
 
 @dataclass
@@ -529,6 +602,7 @@ class Lookups:
         other_traffic_daily: Mapping[str, int] | None = None,
         wait: float = TIMEOUT_SECONDS,
         clock: Callable[[], float] = time.time,
+        asked: Counts | None = None,
     ) -> None:
         self._daily = daily
         self._fallback_daily = fallback_daily
@@ -537,23 +611,33 @@ class Lookups:
         self._other_traffic_daily = {**OTHER_TRAFFIC_DAILY_MOST, **(other_traffic_daily or {})}
         self._wait = wait
         self._clock = clock
+        self._counts = asked
         self._lock = threading.Lock()
         self._kept: OrderedDict[tuple[str, str], tuple[float, Trip]] = OrderedDict()
-        self._day = 0
+        self._day = ""  # the restaurant's day the counts are of
+        self._read = False  # whether what was written down of that day has been read
         self._spared = 0
         self._services: list[_Asked] = []
         self._traffics: list[_Asked] = []
         self._stands: tuple[str, float, tuple[float, float] | None] | None = None  # which address, when, where
-        self._finding: threading.Thread | None = None
+        self._finding: Future[Any] | None = None
         self._spend: Callable[[str, int], bool] | None = None
+        self._asks = Asking("maps-ask")  # an asking of a service, which somebody waits for
+        self._behind = Asking("maps-behind")  # what runs behind a form, and asks through the other
+        self._retired: list[Maps] = []  # the services before the last change of keys
+        self._closed = False
         self.use(maps, fallback, *others)
 
     def use(self, maps: Maps | None, fallback: Maps | None = None, *others: Maps | None) -> None:
         """These services from now on: a key was typed, replaced or removed while the hub runs
         (`pos.keys`). What the day already counted against a service stays counted against it, so typing a
         key again does not start the day's most over. `others` are the ones after the first two (Mapbox,
-        Azure Maps), each with a day's most by its name."""
+        Azure Maps), each with a day's most by its name.
+
+        The services these replace are not closed at once: an asking that is on its way with the old key
+        finishes. They are closed at the next change of keys, or as the hub stops (`close`)."""
         with self._lock:
+            before = [asked.maps for asked in self._services]
             was = {asked.maps.name: asked for asked in self._services}
             roads = {asked.maps.name: asked for asked in self._traffics}
             self._services = [
@@ -579,6 +663,28 @@ class Lookups:
                 for asked in self._services
                 if callable(getattr(asked.maps, "drive_now", None))
             ]
+            self._read = False  # what was written down of the day is read again, for the ones that are new
+            used = {id(asked.maps) for asked in self._services}
+            over = [service for service in self._retired if id(service) not in used]
+            self._retired = [service for service in before if id(service) not in used]
+            if self._closed:  # a hub that is stopping keeps nothing for later
+                over, self._retired = [*over, *self._retired], []
+        for service in over:
+            let_go(service)
+
+    def close(self) -> None:
+        """The hub is stopping: nothing more is asked, the threads end, and every connection the services
+        opened is closed. Closing twice is closing once."""
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            services = [*self._retired, *(asked.maps for asked in self._services)]
+            self._retired = []
+        self._asks.close()
+        self._behind.close()
+        for service in {id(service): service for service in services}.values():
+            let_go(service)
 
     def count_with(self, spend: Callable[[str, int], bool] | None) -> None:
         """Who counts the searches a service makes before it can say a drive (Mapbox and Azure Maps are asked
@@ -599,12 +705,44 @@ class Lookups:
         return [service.maps.name for service in self._services]
 
     def _today(self, now: float) -> None:
-        """Starts the day's counts over when the day has turned. Called with the lock held."""
-        day = int(now // 86400)
+        """Starts the day's counts over when the day has turned: the restaurant's day, which turns at its
+        own midnight. (It used to be London's, which is seven or eight in the evening here: the day's most
+        started over in the middle of dinner.) And reads what was written down of the day, when it turned
+        and when the services changed: a hub started again goes on counting where it stopped. Called with
+        the lock held."""
+        day = localtime.day_of(int(now * 1000)).isoformat()
         if day != self._day:
-            self._day, self._spared = day, 0
+            self._day, self._spared, self._read = day, 0, False
             for service in (*self._services, *self._traffics):
                 service.asked, service.failed, service.failing = 0, 0, None
+        if not self._read:
+            self._read = True
+            counted = self._counted(day)
+            for what, services in (("trip", self._services), ("traffic", self._traffics)):
+                for service in services:
+                    service.asked = max(service.asked, counted.get(f"{what}:{service.maps.name}", 0))
+
+    def _counted(self, day: str) -> dict[str, int]:
+        """What was written down of that day's askings. Nothing where it cannot be read, or where nobody
+        writes it down (a test, a laptop)."""
+        if self._counts is None:
+            return {}
+        try:
+            return self._counts.of(day)
+        except Exception as err:  # noqa: BLE001  a count is never worth a lookup
+            log.warning("the day's count of the map services could not be read (%s)", type(err).__name__)
+            return {}
+
+    def _write_down(self, what: str, service: _Asked, day: str, askings: int = 1) -> None:
+        """Writes so many askings of a service down for that day ("trip" or "traffic"; less than none takes
+        one back that was not made after all). Never with the lock held, and never a reason for a lookup
+        to fail."""
+        if self._counts is None:
+            return
+        try:
+            self._counts.add(f"{what}:{service.maps.name}", day, askings)
+        except Exception as err:  # noqa: BLE001  a count is never worth a lookup
+            log.warning("the day's count of the map services could not be written (%s)", type(err).__name__)
 
     def spared(self) -> None:
         """A distance was read off a customer's own earlier order, and nobody was asked: counted, so
@@ -645,15 +783,14 @@ class Lookups:
                     if self._stands is not None and self._stands[0] == mark:
                         self._stands = (mark, now, found)
 
-            self._finding = threading.Thread(target=find, name="maps-start", daemon=True)
-            self._finding.start()
+            self._finding = self._behind.start(find)
         return None
 
     def started(self, seconds: float = 5.0) -> None:
         """Waits until the asking for where the restaurant stands is over, where one runs: for a test."""
         finding = self._finding
         if finding is not None:
-            finding.join(seconds)
+            wait_for([finding], timeout=seconds)
 
     def _ask_of(self, service: _Asked, what: str, origin: str, destination: str) -> Callable[[], Any]:
         """The asking of one service for the drive (`trip`) or for the drive right now (`drive_now`). A
@@ -715,16 +852,19 @@ class Lookups:
                     reasons.append("limit")
                     continue
                 service.asked += 1
+                day = self._day
+            self._write_down("trip", service, day)
             try:
                 ask = self._ask_of(service, "trip", origin, destination)
             except LookupFailed as err:  # its month has no room for the searches: it is not asked
                 with self._lock:
                     service.asked = max(0, service.asked - 1)
                     service.last_failure = service.failing = err.reason
+                self._write_down("trip", service, day, -1)
                 reasons.append(err.reason)
                 continue
             try:
-                trip = replace(_within(min(self._wait, left), ask), service=service.maps.name)
+                trip = replace(self._asks.within(min(self._wait, left), ask), service=service.maps.name)
             except LookupFailed as err:
                 with self._lock:
                     service.failed += 1
@@ -764,8 +904,10 @@ class Lookups:
                 service.last_failure = service.failing = "limit"
                 raise LookupFailed("limit")
             service.asked += 1
+            day = self._day
+        self._write_down("trip", service, day)
         try:
-            found = _within(self._wait, lambda: service.maps.locate(address))
+            found = self._asks.within(self._wait, lambda: service.maps.locate(address))
             with self._lock:
                 service.failing = None
             return found
@@ -818,16 +960,19 @@ class Lookups:
                         asked.last_failure = asked.failing = "limit"
                         continue
                     asked.asked += 1
+                    day = self._day
+                self._write_down("traffic", asked, day)
                 try:
                     ask = self._ask_of(asked, "drive_now", origin, destination)
                 except LookupFailed as err:  # its month has no room for the searches: it is not asked
                     with self._lock:
                         asked.asked = max(0, asked.asked - 1)
                         asked.last_failure = asked.failing = err.reason
+                    self._write_down("traffic", asked, day, -1)
                     continue
                 asking[:] = [asked]
                 try:
-                    minutes = _within(left if place == len(turn) - 1 else min(left, self._wait / 2), ask)
+                    minutes = self._asks.within(left if place == len(turn) - 1 else min(left, self._wait / 2), ask)
                 except LookupFailed as err:
                     with self._lock:
                         if not over:
@@ -843,18 +988,20 @@ class Lookups:
                 return
             asking.clear()
 
-        thread = threading.Thread(target=run, name="maps-traffic", daemon=True)
-        thread.start()
+        running = self._behind.start(run)
+        if running is None:  # the hub is stopping
+            return lambda: None
 
         def wait() -> Driven | None:
-            thread.join(max(0.0, until - time.monotonic()))
+            wait_for([running], timeout=max(0.0, until - time.monotonic()))
             if not box:
                 with self._lock:
-                    if thread.is_alive() and not over:  # still asking: no answer came in time
+                    if not running.done() and not over:  # still asking: no answer came in time
                         over.append(True)
                         for asked in asking:
                             asked.failed += 1
                             asked.last_failure = asked.failing = "unreachable"
+                running.cancel()  # one still in line for a thread asks nobody: the form has gone on
                 return None
             told = box[0]
             if isinstance(told, Exception):
@@ -984,11 +1131,13 @@ def others_from_env(environ: Mapping[str, str] | None = None) -> list[Maps]:
     return roads_from_env(environ)
 
 
-def lookups_from_env(environ: Mapping[str, str] | None = None) -> Lookups:
-    """The hub's services as its own file names them. With Google's key alone, Google is the one service."""
+def lookups_from_env(environ: Mapping[str, str] | None = None, *, asked: Counts | None = None) -> Lookups:
+    """The hub's services as its own file names them. With Google's key alone, Google is the one service.
+    `asked` is where the day's askings are written down."""
     env = os.environ if environ is None else environ
     return Lookups(
         maps_from_env(env),
+        asked=asked,
         fallback=fallback_from_env(env),
         others=others_from_env(env),
         daily=_most(env, "POS_MAPS_DAILY", DAILY_MOST),
@@ -1006,10 +1155,13 @@ def lookups_from_env(environ: Mapping[str, str] | None = None) -> Lookups:
 
 __all__ = [
     "ADDRESS_MAX",
+    "ASKING_MOST",
     "ORDER",
     "PURPOSES",
     "TITLE",
     "TRAFFIC_ORDER",
+    "Asking",
+    "Counts",
     "Driven",
     "Geocodio",
     "Google",
@@ -1020,6 +1172,7 @@ __all__ = [
     "credit_of",
     "fallback_from_env",
     "is_on",
+    "let_go",
     "lookups_from_env",
     "maps_from_env",
     "may_keep",

@@ -62,6 +62,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 from .. import localtime
+from ..maps import let_go
 from .accounts import MAIN, Account
 from .after import After
 from .book import RESERVATION_TYPES, Booked
@@ -213,8 +214,10 @@ class OnlineOrders:
         removed while the hub runs (`pos.keys`), or an account was added, named or taken away (`accounts`,
         when they are given). Never in the middle of a round. What the last key of an account was answered
         says nothing about its new one, so that account's status starts over, and whoever asks now is served
-        at once. An account whose key is the one it had keeps what is known of it."""
+        at once. An account whose key is the one it had keeps what is known of it. A source that is asked
+        no longer gives its connection back (`close`): no round is asking with it, and nothing else does."""
         with self._asking:
+            had = list(self.sources)
             before = {_account(old): old for old in self.sources}
             self.sources = _listed(source)
             kept: dict[str, _Asked] = {}
@@ -230,6 +233,9 @@ class OnlineOrders:
                 self.accounts = {account.id: account for account in accounts}
                 with self._minding:
                     self._restaurants = {}
+            for old in had:
+                if not any(old is new for new in self.sources):
+                    let_go(old)
 
     def use_push_key(self, key: str | None) -> None:
         """This key for pushes from now on, or none: one was typed, replaced or removed while the hub runs

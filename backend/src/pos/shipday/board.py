@@ -87,6 +87,7 @@ from datetime import date
 from typing import Any
 
 from .. import localtime
+from ..maps import let_go
 from .client import LIMIT, NOT_FOUND, REFUSED, REJECTED, Shipday, ShipdayFailed
 from .match import OnPos, matched
 from .read import (
@@ -222,6 +223,7 @@ class ShipdayBoard:
         now: Callable[[], int] = lambda: int(time.time() * 1000),
     ) -> None:
         self.source = source
+        self._retired: Shipday | None = None  # the one before the last change of keys
         # Set by the API: `pos` gives the POS's own deliveries of the running day, for the matching;
         # `on_change` tells the screens that the picture is another one; `on_round` is called after every
         # round Shipday answered, for what the hub does on the POS with what Shipday says (`pos.shipday.follow`).
@@ -277,14 +279,23 @@ class ShipdayBoard:
 
     def use(self, source: Shipday | None) -> None:
         """This key from now on, or none: one was typed, replaced or removed while the hub runs. Never in the
-        middle of a round. What another key was answered is forgotten: it may be another account's."""
+        middle of a round. What another key was answered is forgotten: it may be another account's.
+
+        The one this replaces is not closed at once: a person's tap (send this delivery, give it to that
+        driver) may be on its way with it. It is closed at the next change of keys. The same key typed
+        again keeps the one in force, and the one handed in is closed unused."""
         with self._asking:
             old = self.source
             if source is not None and old is not None and source.same_as(old):
+                if source is not old:
+                    let_go(source)
                 return
             self.source = source
+            over, self._retired = self._retired, old
             with self._lock:
                 self._forget()
+        if over is not None and over is not source:
+            let_go(over)
         self._wake.set()  # the loop asks with the new key now
 
     # --- a round -----------------------------------------------------------------------------------------

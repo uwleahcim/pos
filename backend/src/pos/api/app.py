@@ -1443,12 +1443,15 @@ def create_app(
     outside = app.state.keys.environ()
     app.state.keys_mark = keys_mark(app.state.keys, app.state.settings)
     app.state.asks_online = False
+    # How often the map services were asked, counted in the database (pos.addresses): the list of addresses
+    # by the month, the distances and the drives right now by the day, so that a hub started again goes on
+    # counting where it stopped. Opened only where the hub makes either of the two itself.
+    map_counts = default_asked() if lookups is None or suggester is None else None
     # how far a delivery goes, asked of a map service when the hub has a key for one (docs/delivery.md)
-    app.state.lookups = lookups if lookups is not None else lookups_from_env(outside)
+    app.state.lookups = lookups if lookups is not None else lookups_from_env(outside, asked=map_counts)
     # the list of addresses under a box that is being typed in asks the same Google key, and Mapbox and Azure
-    # Maps when Google gives no answer; how often each was asked this month is counted in the database
-    # (pos.addresses)
-    app.state.suggester = suggester if suggester is not None else suggester_from_env(outside, asked=default_asked())
+    # Maps when Google gives no answer
+    app.state.suggester = suggester if suggester is not None else suggester_from_env(outside, asked=map_counts)
     # Mapbox may not be asked where the restaurant stands (nothing of its answers may be kept): it is told what
     # Geocodio says, whose answers may be kept and used with anybody's map
     app.state.suggester.place_with(app.state.lookups.locate)
