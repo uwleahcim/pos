@@ -9,6 +9,9 @@ for the days of an upgrade (`POS_UNSIGNED_SCREENS=1`)."""
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -270,3 +273,31 @@ def test_an_order_is_taken_and_sent_with_nobody_signed_in():
     assert c.get("/orders").status_code == 200
     assert c.get("/menu").status_code == 200
     assert c.get("/staff").status_code == 200
+
+
+# --- the hub's own terminal ---------------------------------------------------------------------------------
+
+HUBCTL = Path(__file__).resolve().parents[2] / "infra" / "hub" / "hubctl"
+
+
+def from_the_terminal() -> list[tuple[str, str]]:
+    """Every call `hubctl` makes to the API, as it is written there: the method and the path (an order's
+    number where the command takes one from whoever typed it)."""
+    calls = set()
+    for line in HUBCTL.read_text().splitlines():
+        for path in re.findall(r"http://127\.0\.0\.1:8000(/[A-Za-z0-9_/$-]*)", line):
+            calls.add(("POST" if re.search(r"-X POST\b", line) else "GET", re.sub(r"\$\w+", "301", path)))
+    return sorted(calls)
+
+
+def test_what_the_hubs_own_commands_call_is_answered_with_nobody_signed_in():
+    """`hubctl` runs at the hub's terminal: nobody is signed in there, and no screen's token is at hand. A call
+    of its that began to ask for a sign-in would break that command on every hub at its next update (it nearly
+    did: "Ask now" and the copy of an online order are `hubctl online fetch` and `hubctl online show`)."""
+    calls = from_the_terminal()
+    assert {("POST", "/online/fetch"), ("GET", "/online/orders/301"), ("GET", "/health")} <= set(calls)
+    assert len(calls) >= 10, calls
+    c = hub()
+    for method, path in calls:
+        answer = c.request(method, path, json={} if method == "POST" else None)
+        assert answer.status_code not in (401, 403), f"{method} {path}: {answer.text}"

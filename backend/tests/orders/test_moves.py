@@ -119,7 +119,7 @@ def test_a_sent_dish_goes_over_as_it_is_whatever_the_terminal_says_of_it():
     dish = lines(c, "o2")["M1"]
     assert (dish["item"], dish["qty"], dish["seat"], dish["by"], dish["fired"]) == ("Duck", 1, 2, "Amy", True)
     assert dish["moved_from"] == {"order_id": "o1", "line_id": "L2", "table": "12"}
-    stored = [op for op in c.get("/ops").json()["ops"] if op["op_id"] == "t1"][0]["data"]
+    stored = [op for op in c.get("/ops", headers=office(c)).json()["ops"] if op["op_id"] == "t1"][0]["data"]
     assert stored["priced"] == DUCK and stored["sent"] == str(HLC(T0 + 3, 0, "t1"))
     # for a moment the dish is on both checks, never on neither
     assert total(c, "o1") == before

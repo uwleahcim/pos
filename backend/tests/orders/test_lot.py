@@ -36,7 +36,7 @@ def test_one_approval_voids_every_sent_dish_of_the_batch_and_the_unsent_one_just
     ]
     assert [t["line_id"] for t in report["taken_off"]] == ["L3"]
     # the token never reaches the log, on any of them
-    assert all("approval" not in op["data"] for op in c.get("/ops").json()["ops"])
+    assert all("approval" not in op["data"] for op in c.get("/ops", headers=office(c)).json()["ops"])
 
 
 def test_one_approval_comps_every_dish_of_the_batch_each_with_its_own_discount():

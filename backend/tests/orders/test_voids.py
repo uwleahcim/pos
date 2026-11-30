@@ -160,7 +160,7 @@ def test_a_void_of_a_sent_dish_needs_a_reason_from_the_list_and_a_manager():
     )
     answer = send(c, void)
     assert answer["accepted"] == ["j"] and answer["refused"] == []
-    stored = next(op for op in c.get("/ops").json()["ops"] if op["op_id"] == "j")["data"]
+    stored = next(op for op in c.get("/ops", headers=office(c)).json()["ops"] if op["op_id"] == "j")["data"]
     assert "approval" not in stored and stored["approved_by"] == {"staff_id": "s3", "name": "Mike"}
     assert stored["reason_name"] == "Kitchen error"
     line = lines(c)["L2"]
@@ -245,7 +245,7 @@ def test_a_void_that_arrives_before_its_dish_is_kept():
     send(c, payload("a", "create", 0, table="12"))
     answer = send(c, payload("b", "void_line", 2, line_id="L9", approval="whatever"))
     assert answer["accepted"] == ["b"]
-    stored = next(op for op in c.get("/ops").json()["ops"] if op["op_id"] == "b")["data"]
+    stored = next(op for op in c.get("/ops", headers=office(c)).json()["ops"] if op["op_id"] == "b")["data"]
     assert "approval" not in stored  # a token is never kept in the log
 
 
