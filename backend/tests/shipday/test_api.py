@@ -908,6 +908,58 @@ def test_who_says_ready_is_somebody_the_hub_knows_and_it_is_written_down_without
 
 # --- Shipday moves the check ----------------------------------------------------------------------------------
 
+
+def checks_of(h: Hub) -> list[str | None]:
+    """The check each of Shipday's deliveries is on the POS, as a screen is told: None for one that is not."""
+    return [o["pos"]["order_id"] if o["pos"] is not None else None for o in h.shown()["orders"]]
+
+
+def test_a_delivery_still_open_the_next_morning_is_still_its_check_and_not_listed_twice():
+    """The owner, 2026-11-30 at 5:59 in the morning: "under deliveries, I'm getting two deliveries for each
+    delivery order." The night ends at four. After it only the new day's checks were looked at, so a
+    delivery nobody had ended the evening before was on no check: the Deliveries screen showed its check,
+    which is still open, and Shipday's own card beside it."""
+    h = Hub(key=True)
+    h.delivery("o-7", "Raj Patel", "781 555 0102", OAK)  # told by the phone number
+    h.from_the_website("1270166229", "Linda Chen", "+1 781 555 0101")  # told by GloriaFood's number
+    h.shipday.orders = [
+        order(1, "1270166229", phone="+16175550000", placed=h.now),
+        order(2, "S-77", name="Raj P.", address="4 Oak Road", phone="+17815550102", placed=h.now),
+    ]
+    h.c.post("/shipday/ask")
+    assert checks_of(h) == ["gf-1270166229", "o-7"]
+    h.now = at(5, 59, day=17)  # nobody ended them in Shipday, nobody closed them on the POS
+    h.board.round()
+    assert checks_of(h) == ["gf-1270166229", "o-7"]
+    assert [o["pos"]["by"] for o in h.shown()["orders"]] == ["number", "phone"]
+    # a check that was closed the evening before is not looked for again: it is not on the screen either
+    h.op("o-7", "set_field", stage="picked_up", by="Amy", by_id="s1")
+    h.op("o-7", "close", by="Amy", by_id="s1")
+    h.now = at(5, 59, day=18)
+    h.board.round()
+    assert checks_of(h) == ["gf-1270166229", None]
+
+
+def test_a_regular_whose_check_of_last_night_is_still_open_has_each_delivery_on_its_own_day_s_check():
+    h = Hub(key=True)
+    h.delivery("o-7", "Raj Patel", "781 555 0102", OAK)
+    last_night = order(2, "S-77", name="Raj P.", address="4 Oak Road", phone="+17815550102", placed=h.now)
+    h.shipday.orders = [last_night]
+    h.c.post("/shipday/ask")
+    h.now = at(18, 30, day=17)  # the same customer orders again, to the same door
+    today = order(3, "S-90", name="Raj P.", address="4 Oak Road", phone="+17815550102", placed=h.now)
+    # Shipday has the new order a moment before the POS does: it is not last night's check
+    h.shipday.orders = [last_night, today]
+    h.board.round()
+    assert checks_of(h) == ["o-7", None]
+    h.delivery("o-9", "Raj Patel", "781 555 0102", OAK)
+    for listed, checks in (([last_night, today], ["o-7", "o-9"]), ([today, last_night], ["o-9", "o-7"])):
+        h.shipday.orders = listed
+        h.now += 30_000
+        h.board.round()
+        assert checks_of(h) == checks
+
+
 TEA = {"unit_price": "10.00", "tax_class": "prepared_food", "name": "Tea"}
 
 
@@ -981,6 +1033,20 @@ def test_picked_up_in_shipday_takes_the_check_out_with_shipday_s_driver_and_text
     ]
     runs = h.c.get("/deliveries/runs").json()
     assert [(d["driver"], d["driver_id"], d["out"]) for d in runs["drivers"]] == [("Tom Reyes", "shipday:501", 1)]
+
+
+def test_a_check_left_open_from_another_day_still_moves_by_what_shipday_says():
+    h = Hub(key=True)
+    cooking(h, paid=True)
+    heard(h, raj("STARTED", placed=h.now))
+    h.now = at(5, 59, day=17)  # nobody ended it that night
+    heard(h, raj("STARTED", placed=at(18)))
+    assert stands(h) == ("open", "new", None)
+    heard(h, raj("PICKED_UP", placed=at(18), picked_up=h.now + 10_000))
+    assert stands(h)[:2] == ("open", "out")
+    heard(h, ended=raj("ALREADY_DELIVERED", placed=at(18), delivered=h.now + 20_000))
+    assert stands(h)[0] == "closed", "which is how a delivery left over from the night before ends"
+    assert h.shipday.changes() == [], "one way: nothing is told to Shipday"
 
 
 def test_a_check_somebody_sends_out_on_the_pos_still_texts_its_customer():
@@ -1561,6 +1627,27 @@ def test_the_hub_s_own_telling_is_logged_by_number_and_shipday_s_id_and_no_custo
         assert word not in ours, word
 
 
+def test_a_check_left_ready_from_another_day_is_its_delivery_s_and_is_not_said_ready_by_the_hub_itself():
+    h = Hub(key=True)
+    cooking(h)
+    bagged(h)
+    heard(h)  # Shipday did not have the delivery that evening: nothing to tell
+    assert h.shipday.changes() == []
+    h.now = at(5, 59, day=17)
+    heard(h, raj("NOT_STARTED_YET"))
+    waiting_one = h.shown()["orders"][0]
+    assert (waiting_one["pos"]["order_id"], waiting_one["pos"]["stage"]) == ("o-7", "ready")
+    assert h.shipday.changes() == [] and told_on(h) is None, "no driver is told at six in the morning"
+    assert waiting_one["can_ready"] is True, "a person can still say so"
+    assert ready(h)["done"] is True and h.shipday.changes() == ["PUT /orders/7001/meta"]
+    # the same check, were it of the day that is running, is told of by the hub itself
+    today = Hub(key=True)
+    cooking(today)
+    bagged(today)
+    heard(today, raj("NOT_STARTED_YET"))
+    assert today.shipday.changes() == ["PUT /orders/7001/meta"]
+
+
 # --- a delivery taken at the POS is sent to Shipday ------------------------------------------------------
 
 MAIN = "1 Main St, Winchester, MA 01890"
@@ -1584,6 +1671,17 @@ def sent_on(h: Hub, order_id: str = "o-7") -> dict | None:
 
 def posts(h: Hub) -> list[str]:
     return [call for call in h.shipday.calls if call.startswith("POST ")]
+
+
+def test_a_delivery_left_open_from_another_day_is_not_offered_to_be_sent():
+    h = Hub(key=True)
+    named(h)
+    cooking(h)
+    heard(h)
+    assert [row["order_id"] for row in h.shown()["unsent"]] == ["o-7"]
+    h.now = at(5, 59, day=17)
+    heard(h)
+    assert h.shown()["unsent"] == [], "it is on the screen as an open check, without Send to Shipday"
 
 
 def test_a_delivery_taken_at_the_pos_is_listed_as_not_in_shipday_and_sent_by_a_tap():

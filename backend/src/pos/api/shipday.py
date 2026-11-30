@@ -221,11 +221,18 @@ def use_shipday(app: FastAPI) -> None:
 
 
 def deliveries_on_pos(app: FastAPI) -> list[OnPos]:
-    """The POS's own deliveries of the day of service that is running, as the matching wants them."""
+    """The POS's own deliveries as the matching wants them: those of the day of service that is running,
+    and every one that is still open from another day (`OnPos.other_day`). The Deliveries screen lists every
+    open delivery, so one nobody ended overnight has to be found here too, or it is listed twice the next
+    morning: as its check, and as Shipday's own."""
     store = app.state.store
     since, until = localtime.service_day(localtime.service_day_of(store.now_ms()))
-    states = store.views(orders_between(app, since, until))
-    return [delivery for state in states if (delivery := on_pos(state)) is not None]
+    of_the_day = orders_between(app, since, until)
+    known = {entry.order_id for entry in of_the_day}
+    still_open = [entry for entry in store.index(status="open") if entry.order_id not in known]
+    found = [on_pos(state) for state in store.views(of_the_day)]
+    found += [on_pos(state, other_day=True) for state in store.views(still_open)]
+    return [delivery for delivery in found if delivery is not None]
 
 
 def moves_checks(app: FastAPI) -> bool:
@@ -316,8 +323,9 @@ def tell_ready(app: FastAPI, clock: Clock) -> int:
     (`pos.shipday.ready`), and writes on the check that it was told. Called after every round Shipday
     answered, inside that round. Answers how many it told.
 
-    Only a delivery Shipday lists as not picked up, matched to a check here that is open and stands at
-    Ready, and not told yet as far as the hub's memory and the check say. A hub that stands by tells
+    Only a delivery Shipday lists as not picked up, matched to a check here that is open, of the day of
+    service that is running (a check left open from another day is told of only by a person's tap) and
+    stands at Ready, and not told yet as far as the hub's memory and the check say. A hub that stands by tells
     nothing: the one that serves does. Nothing is logged of a customer."""
     if not tells_ready(app):
         return 0
@@ -326,9 +334,13 @@ def tell_ready(app: FastAPI, clock: Clock) -> int:
         return 0
     board: ShipdayBoard = app.state.shipday
     told = 0
-    for delivery in board.said()["orders"]:
+    deliveries = deliveries_on_pos(app)
+    other_days = {each.order_id for each in deliveries if each.other_day}
+    for delivery in board.said(deliveries)["orders"]:
         on = delivery["pos"]
         if on is None or on["status"] != "open" or on["stage"] != "ready" or not delivery["can_ready"]:
+            continue
+        if on["order_id"] in other_days:
             continue
         ident = int(delivery["id"])
         if ready_op_id(on["order_id"], ident) in store:
@@ -450,7 +462,8 @@ def note_sent(app: FastAPI, clock: Clock) -> int:
 
 def unsent_of(app: FastAPI, deliveries: list[OnPos], taken: set[str]) -> list[dict[str, Any]]:
     """The POS's own deliveries of the day that are not in Shipday and could be sent there, as a screen
-    lists them: open, with dishes on them, not from the website (GloriaFood sends those), not sent before,
+    lists them: of the day that is running (one left open from another day is not offered), open, with
+    dishes on them, not from the website (GloriaFood sends those), not sent before,
     not gone with a driver, and not one Shipday already has a delivery for (`taken`: the checks the matching
     found one for). Each with what a person needs to know it by, what is to pay on it, and `why`: None where
     it can be sent as it stands, else what it lacks (`no_phone`: Shipday wants the customer's number;
@@ -460,6 +473,8 @@ def unsent_of(app: FastAPI, deliveries: list[OnPos], taken: set[str]) -> list[di
     listed: list[dict[str, Any]] = []
     for delivery in deliveries:
         if delivery.order_id in taken or delivery.sent or not delivery.sent_as or delivery.status != "open":
+            continue
+        if delivery.other_day:
             continue
         if delivery.dishes == 0 or delivery.stage in ("out", "picked_up"):
             continue
