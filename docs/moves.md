@@ -151,6 +151,12 @@ it left (`bar-tabs.md`).
   `{line_id, to: {order_id, line_id}, by?, by_id?}`, which the hub stores only when the other check holds a
   line whose `moved_from` is this very line (else `invalid_move` / `not_arrived`). Other refusals:
   `invalid_line` / `unknown_source`, `gone`. The terminal queues the taking check first.
+- A dish goes to one check. Between the two operations it is on both, so the hub refuses a second
+  `add_line` that names the same source while some check that is not voided still holds an active line
+  that came from it (`invalid_line` / `taken`); the copy taken off again frees it. The hub holds one lock
+  from that question until the batch is stored, so two screens asking in the same moment get it once. A
+  check that is closed or voided gives up no dish (`invalid_line` / `not_open`)
+  (`backend/tests/orders/test_moves_once.py`).
 - Replay (`pos.sync.oplog`): a moved-away line has status `removed` and `moved_to`; a line that came has
   `moved_from`, and `arrived_sent` when it came already sent (so `kitchen_changes` prints nothing for it).
   `Line.moved` tells a moved line from one taken off; `taken_off` and the number left of a counted dish

@@ -63,8 +63,9 @@ other days, and what is **still owed**.
 Then the dishes sold, split four ways. Each list adds up to the "Dishes sold" figure:
 
 - **By category**, under each menu when there are several (Food, Drinks), with how many dishes;
-- **By kind of order**: tables, bar tabs that never sat down (`bar-tabs.md`) and to-go, with the checks
-  and guests;
+- **By kind of order**: tables, bar tabs that never sat down (`bar-tabs.md`), to-go and deliveries, with
+  the checks and guests. A delivery is a to-go order that is brought (`delivery.md`); until 2026-11-30 it
+  was listed with the pickups;
 - **Rung in by**: who rang the dishes in;
 - **By hour**, by the hour each dish was rung in.
 
@@ -158,7 +159,8 @@ The first line of the bill's own heading, when the location has one, prints abov
 - A payment's row is `how_paid(payment)`: its method, or `online` for one taken `elsewhere` with the note
   "Paid online" (`PAID_ONLINE`, the note `pos.online.place` writes and the app's `paidOnline` reads). `online`
   is a row's name and no method: the hub refuses a `pay` that says it.
-- Figures: `backend/src/pos/orders/day.py`. `order_day(state)` says which day a check counts on;
+- Figures: `backend/src/pos/orders/day.py`. `order_day(state)` says which day a check counts on, and the
+  check is taxed by that day's rates whenever the report is read (`order-log-integrity.md`);
   `day_report(states, day, taxes=, rules=, defs=, now_ms=)` adds everything up from `check_for`, the void,
   taken-off and typed rows and each order's payments. Its docstring states the sums that have to hold:
   `menus`, `categories`, `kinds`, `staff` and `hours` each add up to `sales.gross`; `sales.total` = net +

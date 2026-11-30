@@ -1,0 +1,53 @@
+# What the hub refuses to write into an order
+
+An order is a log that is never edited, so the hub checks every operation a screen sends
+(`POST /orders/{order_id}/ops`) before it is written. This page lists the checks that came out of the audit
+of 2026-11-29 (`audit-2026-11-29.md`, workstream 1). The rules for voids are in `voids.md`, for dishes
+changing checks in `moves.md`, for charges in `discounts.md`.
+
+## Prices come from the hub
+
+- A screen says which dish and which choices (`request`); the hub prices it from its menu and writes
+  `priced`. Whatever a screen says of the price itself is dropped, on every new line.
+- A new line with no `request` is refused (`invalid_line` / `no_request`, "A dish is rung in from the menu:
+  this one names no choices."). Two kinds of line need none: a dish that came from another check keeps the
+  price it was sold at there, and a dish that takes another's place on the same check (`replaces`) without
+  choices of its own is that dish, at its price. That is how fewer of an online order's dish is rung when
+  the menu has no such dish.
+- The hub's own dishes (an online order's, `pos.online.place`) are written straight into the log and are
+  not asked.
+- How many of a dish is a whole number from 1 to 999 (`MAX_QTY`), on a new line and on a changed one
+  (`invalid_line` / `bad_qty`).
+
+`backend/tests/orders/test_prices.py`. A test that wants tea at ten dollars with no menu behind it writes
+the dish as the hub's own (`seed` and `own_dishes` in `backend/tests/conftest.py`).
+
+## An amount is dollars and cents
+
+`pos/money.py` reads every amount a screen or a file gives: a finite number with at most two places, no
+more than a million, and not below zero unless the place it is read for takes one. `"Infinity"`, `"NaN"`, a
+fraction of a cent and `true` are no amount. It is what reads:
+
+- a payment and what was tendered (`invalid_payment` / `bad_value`);
+- a discount's amount or percentage (`invalid_adjustment` / `bad_value`);
+- the caps and charges of the location's list (`POS_PRICING`): a bad one stops the list loading;
+- the menu's prices in the menu editor. The menu's measures (a factor, a weight, a yield) may have more
+  places, but are finite all the same;
+- the delivery fee, as before.
+
+Reading a log that already holds a value nobody can read never fails: it counts as nothing, and a quantity
+is brought back between none and 999. Every amount on a check rounds half a cent up.
+
+A stamp (`hlc`) that does not read as `wall_ms-counter-node` is refused with 422 `bad_stamp`.
+
+`backend/tests/orders/test_money.py`.
+
+## A day keeps what it said
+
+- A check is taxed by the rates of its own day of service (`pos.orders.check.day_of`: the day it was
+  opened, or the day it is promised for when that is later), whenever it is read. A rate that changes next
+  month changes no earlier day's report. `check_for(..., on=)` still takes another day when one is asked.
+- A closed check keeps the automatic charges it was closed with (`discounts.md`).
+- A delivery is its own kind of order in the reports and for the points (`day-report.md`).
+
+`backend/tests/orders/test_reports_hold.py`.
