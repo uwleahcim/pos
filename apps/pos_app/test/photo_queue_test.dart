@@ -190,7 +190,10 @@ void main() {
     final (photos, hub, _) = await queue();
     hub.gate = Completer<void>();
     unawaited(photos.capture('fire', opId: 'op0'));
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    // (the photo is written to a real file first, which takes the disk's time: waited for, not timed)
+    for (var tries = 0; tries < 400 && hub.asked == 0; tries++) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
     expect(hub.asked, 1);
     final flushing = photos.flush();
     photos.dispose();

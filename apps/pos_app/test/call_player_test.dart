@@ -151,6 +151,8 @@ void main() {
     await one;
     expect(audio.played, hasLength(1), reason: 'the first call started over the one picked after it');
     expect(File(audio.played.single).readAsBytesSync().last, 9, reason: 'the call picked last');
+    // (the first call's file is removed aside from the play, which waits for the disk no more than a tap does)
+    await until(() => files().length == 1);
     expect(files(), [audio.played.single]);
     await player.close();
     expect(files(), isEmpty);
