@@ -79,6 +79,10 @@ And since 30 November 2026 the order says **the bonus for a first visit** the sa
 "+50 pts for a first visit" beside a new guest at the table. **No order says it until you set a bonus for
 a first visit.** See "The first-visit bonus on the order" under "Points for a first visit" below.
 
+And since 30 November 2026 a slow time of the week can carry **a name** too (the owner's pick "A name
+for a slow time too"): "Early bird", say, and the bill says it with its days. **No slow time has a name
+until you type one.** See "A name for a slow time" below.
+
 ## Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points**.
@@ -731,8 +735,8 @@ Orders screen › **Location** (manager PIN) › **Points** › **Slow days**. O
 its day and the **Every year** tick, tap **Name**. A box opens on the row itself, **Name on the bill**:
 type the name. Save.
 
-- **Any date**: one of a single year, or one ticked Every year. A slow time, which is a day of the week,
-  has no name.
+- **Any date**: one of a single year, or one ticked Every year. A slow time of the week has a **Name**
+  button of its own: "A name for a slow time" below.
 - **30 characters at the most**, in any writing. The box takes no more. Spaces at the ends come off.
 - The line at the top of the row says the name first: "Our birthday · Every Nov 20: a $20.00 check earns
   40 points".
@@ -781,8 +785,9 @@ and on the next line where the two are more than 40 letters. The copy of a close
 an order for that day, say "Double points that day: Our birthday".
 
 - **Only where that date is what the check earns by.** Where a slow time or another date gives more at
-  that hour, the check earns by that one, and the bill says "Triple points today" with no name. Outside
-  the date's hours it is a day like any other, and the bill says nothing of it.
+  that hour, the check earns by that one, and the bill says "Triple points today" with that one's name
+  where it has one, and no name where it has none. Outside the date's hours it is a day like any other,
+  and the bill says nothing of it.
 - **A bill that asks for a number** says the name the same way, where the check would earn by the date.
 - **Not on a bill of alcoholic drinks alone, nor of a catering order.** Those earn the plain rate, so the
   bill says nothing of the date, as before.
@@ -801,6 +806,103 @@ guest display and a text to a guest say nothing of it.
 - **A device that is not rebuilt takes no name away.** Its Points screen knows of no names and saves your
   dates without them; the hub then keeps the name each date had, by its day. Such a device cannot type or
   change a name, and where it moves a date to another day that date's name is lost.
+- **Words only.** Nothing is earned, counted or moved by a name: no check, sale or report changes.
+
+## A name for a slow time
+
+A slow time on the bill is a rate and its days: "Double points on Mondays". Give it **a name**, "Early
+bird", as you can a date, and the bill says what you call it: "Early bird: double points". **No slow time
+has a name until you type one.**
+
+### Turning it on
+
+Orders screen › **Location** (manager PIN) › **Points** › **Slow days**. On the row of a slow time, after
+its days, tap **Name**. A box opens on the row itself, **Name on the bill**: type the name. Save.
+
+- **30 characters at the most**, in any writing. The box takes no more. Spaces at the ends come off.
+- The line at the top of the row says the name first: "Early bird · Mondays to Thursdays, 4 PM to 6 PM: a
+  $20.00 check earns 40 points".
+- **The x in the box** takes the name off and closes the box, and the **Name** button is back. A box left
+  empty is no name either.
+- **The name stays with its slow time.** Change its days, its rate or its hours: the name is still on the
+  row.
+- **A name earns nothing.** It changes no check and nobody's points, and it is not a change to your
+  rules: "These rules have counted since" keeps the day it had.
+- Each of your slow times can have one, and two can be called alike.
+
+### What the bill says
+
+**On any other day**, where the bill names the slow times ("Slow days on the bill" below), the name
+stands first:
+
+```
+    Quiet Mondays: double points on Mondays
+```
+
+A line of the narrowest paper holds 40 letters. Where the name, the rate and the days are more, the days
+go on the next line, with the hours where it has some:
+
+```
+           Early bird: double points
+       Mondays to Thursdays, 4 PM to 6 PM
+```
+
+Days and hours that are more than a line themselves take two:
+
+```
+           Lunch club: double points
+        Mondays, Wednesdays and Fridays
+            from 11:30 AM to 2:30 PM
+```
+
+and a long name with a long rate gets a line of its own:
+
+```
+         Customer appreciation week end
+        1.5 times the points on Mondays
+```
+
+**In the slow time itself**, where the bill says "Double points today", the name stands after it:
+
+```
+              Novak has 17 points
+            worth $1.70 off a check
+        This check earns 34 more points
+        Double points today: Early bird
+```
+
+and on the next line where the two are more than 40 letters. The copy of a closed check, and the bill of
+an order for a later day, say "Double points that day: Early bird".
+
+- **Only where that slow time is what the check earns by.** Where two hold at one hour the check earns by
+  the higher one, and the bill says that one's name, or "Triple points today" alone where it has none.
+  Outside its hours the check earns the plain rate, and the bill names the slow time among the others,
+  as on any other day.
+- **A date before a slow time.** Where a date and a slow time give the same on one day, the bill says the
+  date's name: "Double points today: Our birthday". Where the date has no name, it says the slow time's.
+- **A bill that asks for a number** says the name the same way.
+- **Not on a bill of alcoholic drinks alone, nor of a catering order.** Those earn the plain rate, so the
+  bill says nothing of the slow time, as before.
+- **Print a sample** (Location › The bill) prints the slow times with their names.
+
+### Where it does not show
+
+A name is for the bill. The Points row under Location, the guest list ("34 points · double points"), the
+guest display and a text to a guest say nothing of it.
+
+### Good to know
+
+- **A name changes nothing about alcoholic drinks.** They earn no more in a slow time whatever it is
+  called, and a bill of drinks alone names none. This is my caution, as with the slow days themselves:
+  what an offer may be called, and what may be offered with alcoholic drinks, is for your licence and
+  your town to say, and nothing here is legal advice.
+- **Update the hub first** (`sudo hubctl update`), then rebuild the app. On a hub that is not updated no
+  slow time has a **Name** button.
+- **A device that is not rebuilt takes no name away.** Its Points screen knows of no such names and saves
+  your slow times without them; the hub then keeps the name each one had, by its days and its hours.
+  Where such a device changes the hours of one, the name stays as long as no other slow time of the same
+  days could be meant. Where it changes the days, that slow time's name is lost. Such a device cannot
+  type or change a name.
 - **Words only.** Nothing is earned, counted or moved by a name: no check, sale or report changes.
 
 ## Spending points
@@ -1321,6 +1423,9 @@ A line for each slow time, in the order you listed them, in the middle of the pa
 - **A date with a name** ("A name for a date" above) says it before the day: "Double points on Snow day,
   Fri, Nov 20"; the day goes on the next line where the two are more than 40 letters. On the day itself
   the name stands after "today": "Double points today: Our birthday".
+- **A slow time with a name** ("A name for a slow time" above) says it first: "Quiet Mondays: double
+  points on Mondays"; the days go on the next line where that is more than 40 letters. In the slow time
+  itself the name stands after "today": "Double points today: Early bird".
 
 ### Which bills name them
 
@@ -1342,9 +1447,9 @@ Every bill that says what its check earns, **but for the checks a slow time give
   copy of an older check: the lines are about the days to come.
 - **Words only.** Nothing is earned, counted or moved by them: no check, sale or report changes, and a
   guest's points are what they were.
-- Up to four slow times, so up to four lines (eight where each has long hours), and up to three dates
-  after them (six lines where each has hours or a name; nine where each has a long name). A slow time
-  listed twice is named once.
+- Up to four slow times, so up to four lines (eight where each has long hours or a name; twelve where
+  each has a name and long days and hours), and up to three dates after them (six lines where each has
+  hours or a name; nine where each has a long name). A slow time listed twice is named once.
 - **Print a sample** (Location › The bill) prints the lines while the switch is on. The sample is of no
   day, so it names every slow time, and the dates after today (one that comes back every year in its 30
   days, as on any bill).
@@ -1513,6 +1618,10 @@ sent nowhere.
   bill, so a device that is not rebuilt prints the names too; it only cannot type one. **A device that is
   not rebuilt takes no name away when it saves the dates**: the hub keeps the name each date had, by its
   day.
+- A name for a slow time likewise: an app on a hub from before it has no **Name** button on a slow time
+  (a date still has its own). The hub prints the bill, so a device that is not rebuilt prints these names
+  too; it only cannot type one. **A device that is not rebuilt takes no name away when it saves the slow
+  times**: the hub keeps the name each one had, by its days and hours.
 
 ## Not built
 
@@ -1570,10 +1679,14 @@ sent nowhere.
   Monday of March"); one that comes back every month; a year to stop in; naming it on the bill
   earlier or later than 30 days before; more than twelve;
   counting a day that was earlier this year (it counts from the day it is ticked).
-- A name for a date: a name for a slow time, which is a day of the week; more than 30 characters; your
-  own words around the name ("Double points on" and "today:" are the hub's); the name in the Points row
-  under Location, in the guest list, on the guest display, in a text or on a page of its own; the name on
-  a bill of drinks alone or of a catering order; a second line of your own under it; a picture.
+- A name for a date: more than 30 characters; your own words around the name ("Double points on" and
+  "today:" are the hub's); the name in the Points row under Location, in the guest list, on the guest
+  display, in a text or on a page of its own; the name on a bill of drinks alone or of a catering order;
+  a second line of your own under it; a picture.
+- A name for a slow time: more than 30 characters; your own words around the name (the colon after it and
+  "today:" are the hub's); the name without the rate and the days, or in their place; the name anywhere
+  but on the bill and on its row; a name that changes what a slow time gives, or lets alcoholic drinks
+  earn more; a name kept through a device that is not rebuilt changing the days.
 - Slow days on the bill: on a bill that says nothing of what its check earns (turn on Points on the
   bill, or Ask for a number on the bill); your own words for the lines; only the next slow day, or only
   some of them; a slow day named on the bill of drinks alone or of a catering order; the slow days on
@@ -1828,8 +1941,8 @@ A date that comes back every year:
 A name for a date:
 
 - Setting: `name` on a row of `dates` or `yearly`, absent where there is none: text of up to
-  `DATE_NAME_MOST` (30) characters, its spaces collapsed (`_name`). It is `Slow.name`, set on a date
-  alone; a slow time of the week carries none.
+  `DATE_NAME_MOST` (30) characters, its spaces collapsed (`_name`). It is `Slow.name`; a slow time of
+  the week carries one the same way ("A name for a slow time" below).
 - **No part of what earns.** `Slow.bare` is a date without its name; `Rule.same_as` compares the bare
   rules, so a name typed, changed or taken off makes no version: `Points.saved` puts the names on the
   version that stands (`Rule.named_as`). `Points.earned` never reads one.
@@ -1854,6 +1967,36 @@ A name for a date:
   `screens/location_settings_screen.dart`; the words of the line in `setting_search.dart`;
   `Hub.pointsBeforeNames` in `test/hub.dart`.
 - Tests: `backend/tests/orders/test_date_names.py`, `apps/pos_app/test/date_names_test.dart`.
+
+A name for a slow time:
+
+- Setting: `name` on a row of `slow`, absent where there is none: text of up to `SLOW_NAME_MOST` (30)
+  characters, read as a date's is (`_name`). The same `Slow.name`; `Slow.is_date` tells the two apart.
+- **No part of what earns**, as a date's: `Rule._bare` strips the names of `slow` too, and
+  `Rule.named_as` puts them on the version that stands, the slow times in the owner's order.
+- A save says its slow times whole, and an app from before these names sends them without, also the one
+  that sends `names: true` for its dates. So `PUT /settings/points` takes a flag of its own,
+  `slow_names`: true means "these slow times say their names"; absent, each keeps the name it had
+  (`slow_names_kept`: by its days and hours first; then, for one whose hours changed, by its days where
+  exactly one named slow time of those days is left unclaimed). A name goes to one slow time at the
+  most, so none is doubled and none lands on a slow time it was not typed for. `GET /settings/points`
+  says `slow_name_most`, which is how an app knows the hub keeps them.
+- On the bill: `Slow.words()` says "Early bird: double points on Mondays to Thursdays, 4 PM to 6 PM"
+  (the name, a colon, and the slow time as it always read with a small first letter); `Slow.lines()`
+  breaks what is longer than `BILL_LINE` (40) after the rate, puts the hours on a third line where the
+  days and hours are longer than a line, and gives the name a line of its own where name and rate are.
+  The day itself: `Rule.named(day, minute)` looks through the dates, the yearly dates and then the slow
+  times for one with a name that holds at the rate the check earns, so a date's name comes before a
+  slow time's; the rest is as for a date (`Points.date_name`, `_slow_line`).
+- App: `SlowTime.name` (`bare`, `billWords`, `said`, `toJson`), `PointsRules.slowNamed` and
+  `slowNameMost`, `PointsChange.slowNames` (`lib/points.dart`); on a slow time's row in
+  `screens/points_dialog.dart` the button `points-slow-name-add:N`, the box `points-slow-name:N` and its
+  `points-slow-name-remove:N`. The name's controller, focus and `naming` moved from `_DateRow` to
+  `_MoreRow`, which both rows extend, and `_nameButton` and `_nameBox` draw either; a slow time taken off
+  disposes its row after the frame, as a date does. The words of a save that changed names alone in
+  `screens/location_settings_screen.dart` (a date's, a slow time's, or both); the words of the line in
+  `setting_search.dart`; `Hub.pointsBeforeSlowNames` in `test/hub.dart`.
+- Tests: `backend/tests/orders/test_slow_names.py`, `apps/pos_app/test/slow_names_test.dart`.
 
 Slow days on the bill:
 

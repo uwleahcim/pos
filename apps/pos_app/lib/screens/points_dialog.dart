@@ -61,52 +61,24 @@ class _RewardRow {
   final TextEditingController cost;
 }
 
-/// What a slow time and a date that earns more have alike while they are set: a rate, and hours where it
-/// is not all day (minutes after midnight).
+/// What a slow time and a date that earns more have alike while they are set: a rate, hours where it is not
+/// all day (minutes after midnight), and the name the bill says with it.
 abstract class _MoreRow {
-  _MoreRow({String? times, bool? allDay, int? from, int? until})
+  _MoreRow({String? times, bool? allDay, int? from, int? until, String name = ''})
     : times = times ?? '2',
       allDay = allDay ?? true,
       from = from ?? 14 * 60,
-      until = until ?? 17 * 60;
+      until = until ?? 17 * 60,
+      name = TextEditingController(text: name),
+      naming = name.isNotEmpty;
 
   String times;
   bool allDay;
   int from;
   int until;
 
-  /// What keeps its hours from being saved as they stand; null where nothing does.
-  String? get hoursProblem => !allDay && from >= until ? 'The hours end after they start, on the same day' : null;
-}
-
-/// One slow time as the dialog holds it while it is set: its days, its rate, and its hours.
-class _SlowRow extends _MoreRow {
-  _SlowRow([SlowTime? slow])
-    : days = {...?slow?.days},
-      super(times: slow?.times, allDay: slow?.allDay, from: slow?.from, until: slow?.until);
-
-  final Set<int> days;
-
-  /// What keeps it from being saved as it stands; null where nothing does.
-  String? get problem => days.isEmpty ? 'Pick at least one day, or take this slow time off' : hoursProblem;
-
-  SlowTime get slow =>
-      SlowTime(days: days.toList()..sort(), times: times, from: allDay ? null : from, until: allDay ? null : until);
-}
-
-/// One date that earns more as the dialog holds it while it is set: its day, its rate, its hours, and
-/// whether it comes back every year ([yearly]; its [date] is then the day it next falls on).
-class _DateRow extends _MoreRow {
-  _DateRow(this.date, [SlowDate? one, this.yearly = false, this.leapDay = false])
-    : name = TextEditingController(text: one?.name ?? ''),
-      naming = (one?.name ?? '').isNotEmpty,
-      super(times: one?.times, allDay: one?.allDay, from: one?.from, until: one?.until);
-
-  DateTime date;
-  bool yearly;
-
-  /// The name the bill says beside its day (docs/points.md, "A name for a date"), as it is typed, and
-  /// whether its box shows: it does for a date that has one, and once somebody taps Name.
+  /// The name the bill says with it (docs/points.md, "A name for a date" and "A name for a slow time"), as
+  /// it is typed, and whether its box shows: it does for one that has a name, and once somebody taps Name.
   final TextEditingController name;
   final FocusNode nameFocus = FocusNode();
   bool naming;
@@ -118,6 +90,39 @@ class _DateRow extends _MoreRow {
     name.dispose();
     nameFocus.dispose();
   }
+
+  /// What keeps its hours from being saved as they stand; null where nothing does.
+  String? get hoursProblem => !allDay && from >= until ? 'The hours end after they start, on the same day' : null;
+}
+
+/// One slow time as the dialog holds it while it is set: its days, its rate, its hours and its name.
+class _SlowRow extends _MoreRow {
+  _SlowRow([SlowTime? slow])
+    : days = {...?slow?.days},
+      super(times: slow?.times, allDay: slow?.allDay, from: slow?.from, until: slow?.until, name: slow?.name ?? '');
+
+  final Set<int> days;
+
+  /// What keeps it from being saved as it stands; null where nothing does.
+  String? get problem => days.isEmpty ? 'Pick at least one day, or take this slow time off' : hoursProblem;
+
+  SlowTime get slow => SlowTime(
+    days: days.toList()..sort(),
+    times: times,
+    from: allDay ? null : from,
+    until: allDay ? null : until,
+    name: named,
+  );
+}
+
+/// One date that earns more as the dialog holds it while it is set: its day, its rate, its hours, and
+/// whether it comes back every year ([yearly]; its [date] is then the day it next falls on).
+class _DateRow extends _MoreRow {
+  _DateRow(this.date, [SlowDate? one, this.yearly = false, this.leapDay = false])
+    : super(times: one?.times, allDay: one?.allDay, from: one?.from, until: one?.until, name: one?.name ?? '');
+
+  DateTime date;
+  bool yearly;
 
   /// The hub holds it as February 29, which falls on the 28th in a year that has none: [date] is then that
   /// 28th, and the 29th is what is saved for as long as nobody picks it another day.
@@ -205,7 +210,7 @@ class _PointsDialogState extends State<PointsDialog> {
     for (final row in _rewards) {
       row.cost.dispose();
     }
-    for (final row in _dates) {
+    for (final row in <_MoreRow>[..._slow, ..._dates]) {
       row.dispose();
     }
     super.dispose();
@@ -335,15 +340,19 @@ class _PointsDialogState extends State<PointsDialog> {
   bool get _backBad => _typedBack == null || ((_typedBack ?? 0) > 0 && _typedBackDays == null);
 
   bool get _slowBad =>
-      _slow.any((row) => row.problem != null) || _dates.any((row) => row.problem != null || _nameProblem(row) != null);
+      _slow.any((row) => row.problem != null || _nameProblem(row) != null) ||
+      _dates.any((row) => row.problem != null || _nameProblem(row) != null);
 
-  /// What keeps a date's name from being saved as typed; null where nothing does. The box holds no more
-  /// than the hub keeps, but the hub counts a face made of several signs as each of them.
-  String? _nameProblem(_DateRow row) =>
-      row.named.runes.length > widget.rules.dateNameMost ? '${widget.rules.dateNameMost} characters at the most' : null;
+  /// How many characters the hub keeps of the name of a date, or of a slow time, at the most.
+  int _nameMost(_MoreRow row) => row is _SlowRow ? widget.rules.slowNameMost : widget.rules.dateNameMost;
 
-  /// The box for a date's name opens, ready to be typed in.
-  void _nameDate(_DateRow row) {
+  /// What keeps a name from being saved as typed; null where nothing does. The box holds no more than the
+  /// hub keeps, but the hub counts a face made of several signs as each of them.
+  String? _nameProblem(_MoreRow row) =>
+      row.named.runes.length > _nameMost(row) ? '${_nameMost(row)} characters at the most' : null;
+
+  /// The box for the name of a date or a slow time opens, ready to be typed in.
+  void _nameDate(_MoreRow row) {
     setState(() {
       _message = null;
       row.naming = true;
@@ -353,21 +362,65 @@ class _PointsDialogState extends State<PointsDialog> {
     });
   }
 
-  /// The name comes off a date, and its box closes.
-  void _unnameDate(_DateRow row) => setState(() {
+  /// The name comes off, and its box closes.
+  void _unnameDate(_MoreRow row) => setState(() {
     _message = null;
     row.name.clear();
     row.naming = false;
   });
 
-  void _removeDate(_DateRow row) {
+  /// A date or a slow time comes off its list.
+  void _removeDate(_MoreRow row) {
     setState(() {
       _message = null;
-      _dates.remove(row);
+      row is _SlowRow ? _slow.remove(row) : _dates.remove(row);
     });
     // after the frame that takes its box off the screen
     WidgetsBinding.instance.addPostFrameCallback((_) => row.dispose());
   }
+
+  /// The button that opens the box for a name ([kind]: `slow` or `date`), on the row's own line of buttons.
+  Widget _nameButton(String kind, int i, _MoreRow row) => ActionChip(
+    key: ValueKey('points-$kind-name-add:$i'),
+    avatar: const Icon(Icons.label_outline, size: 18),
+    label: const Text('Name'),
+    tooltip: kind == 'slow' ? 'A name the bill says with the days' : 'A name the bill says beside the day',
+    visualDensity: VisualDensity.compact,
+    onPressed: () => _nameDate(row),
+  );
+
+  /// The name, in a box on the row itself: no window opens over the list.
+  Widget _nameBox(String kind, int i, _MoreRow row) => Padding(
+    padding: const EdgeInsetsDirectional.only(top: 8, end: 8, bottom: 2),
+    child: TextField(
+      key: ValueKey('points-$kind-name:$i'),
+      controller: row.name,
+      focusNode: row.nameFocus,
+      textCapitalization: TextCapitalization.sentences,
+      inputFormatters: [LengthLimitingTextInputFormatter(_nameMost(row))],
+      decoration: InputDecoration(
+        labelText: 'Name on the bill',
+        isDense: true,
+        border: const OutlineInputBorder(),
+        errorText: _nameProblem(row),
+        // the example stands under the box and not in it, where it could be taken for a name already typed;
+        // and only until there is a name, as space is dear
+        helperText: row.named.isNotEmpty
+            ? null
+            : kind == 'slow'
+            ? 'Such as Early bird. The bill says it with the days'
+            : 'Such as Our birthday. The bill says it beside the day',
+        helperMaxLines: 3, // whole on a small phone with large type
+        suffixIcon: IconButton(
+          key: ValueKey('points-$kind-name-remove:$i'),
+          tooltip: 'Take the name off',
+          icon: const Icon(Icons.close, size: 18),
+          onPressed: () => _unnameDate(row),
+        ),
+      ),
+      onChanged: (_) => setState(() => _message = null),
+    ),
+  );
 
   /// An hour as this device writes one; the end of the day is midnight.
   String _hour(int minutes) => minutes >= 24 * 60
@@ -584,6 +637,8 @@ class _PointsDialogState extends State<PointsDialog> {
               : null,
           // one that keeps a name with a date is told these dates say theirs: a date sent with none has none
           names: widget.rules.named ? true : null,
+          // and one that keeps a name with a slow time, that these slow times say theirs
+          slowNames: widget.rules.slowNamed ? true : null,
           // nor one older than naming them on the bill of that
           slowOnBill: widget.rules.namesSlow ? _slowOnBill : null,
           // nor one older than the bonus for coming back of that; with no bonus the days stay as they are
@@ -804,10 +859,7 @@ class _PointsDialogState extends State<PointsDialog> {
                               tooltip: 'Take this slow time off',
                               visualDensity: VisualDensity.compact,
                               icon: const Icon(Icons.close),
-                              onPressed: () => setState(() {
-                                _message = null;
-                                _slow.remove(row);
-                              }),
+                              onPressed: () => _removeDate(row),
                             ),
                           ],
                         ),
@@ -829,9 +881,13 @@ class _PointsDialogState extends State<PointsDialog> {
                                     on ? row.days.add(day) : row.days.remove(day);
                                   }),
                                 ),
+                              // after the days, for a hub that keeps a name with a slow time: the button that
+                              // opens the box for one
+                              if (rules.slowNamed && !row.naming) _nameButton('slow', i, row),
                             ],
                           ),
                         ),
+                        if (rules.slowNamed && row.naming) _nameBox('slow', i, row),
                         _ratesOf('slow', i, row),
                         _hoursOf('slow', i, row),
                       ],
@@ -905,49 +961,11 @@ class _PointsDialogState extends State<PointsDialog> {
                                         })
                                       : null,
                                 ),
-                              if (rules.named && !row.naming)
-                                ActionChip(
-                                  key: ValueKey('points-date-name-add:$i'),
-                                  avatar: const Icon(Icons.label_outline, size: 18),
-                                  label: const Text('Name'),
-                                  tooltip: 'A name the bill says beside the day',
-                                  visualDensity: VisualDensity.compact,
-                                  onPressed: () => _nameDate(row),
-                                ),
+                              if (rules.named && !row.naming) _nameButton('date', i, row),
                             ],
                           ),
                         ),
-                        // the name, in a box on the row itself: no window opens over the list
-                        if (rules.named && row.naming)
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(top: 8, end: 8, bottom: 2),
-                            child: TextField(
-                              key: ValueKey('points-date-name:$i'),
-                              controller: row.name,
-                              focusNode: row.nameFocus,
-                              textCapitalization: TextCapitalization.sentences,
-                              inputFormatters: [LengthLimitingTextInputFormatter(rules.dateNameMost)],
-                              decoration: InputDecoration(
-                                labelText: 'Name on the bill',
-                                isDense: true,
-                                border: const OutlineInputBorder(),
-                                errorText: _nameProblem(row),
-                                // the example stands under the box and not in it, where it could be taken
-                                // for a name already typed; and only until there is a name, as space is dear
-                                helperText: row.named.isEmpty
-                                    ? 'Such as Our birthday. The bill says it beside the day'
-                                    : null,
-                                helperMaxLines: 3, // whole on a small phone with large type
-                                suffixIcon: IconButton(
-                                  key: ValueKey('points-date-name-remove:$i'),
-                                  tooltip: 'Take the name off',
-                                  icon: const Icon(Icons.close, size: 18),
-                                  onPressed: () => _unnameDate(row),
-                                ),
-                              ),
-                              onChanged: (_) => setState(() => _message = null),
-                            ),
-                          ),
+                        if (rules.named && row.naming) _nameBox('date', i, row),
                         _ratesOf('date', i, row),
                         _hoursOf('date', i, row),
                       ],
@@ -1368,10 +1386,11 @@ String _dateSays(SlowDate one, String day, String? rate) {
 }
 
 /// One slow time in a line, with what a check of $20.00 earns in it at the rate typed ([rate]; null where
-/// nobody earns): "Mondays: a $20.00 check earns 40 points".
+/// nobody earns): "Mondays: a $20.00 check earns 40 points"; its name first where it carries one, "Early
+/// bird · Mondays to Thursdays, 4 PM to 6 PM: a $20.00 check earns 40 points".
 String _slowSays(SlowTime slow, String? rate) {
   final when = slow.when;
-  final said = '${when[0].toUpperCase()}${when.substring(1)}';
+  final said = '${slow.name.isEmpty ? '' : '${slow.name} · '}${when[0].toUpperCase()}${when.substring(1)}';
   return rate == null
       ? '$said: ${timesWords(slow.times)} points, once a dollar earns points'
       : '$said: a \$20.00 check earns ${pointsWords((rateOf(rate) * rateOf(slow.times) * 20).floor())}';

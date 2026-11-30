@@ -103,7 +103,7 @@ def test_a_name_is_kept_with_its_date_as_it_was_typed():
     # an empty one, or spaces alone, is no name
     for none in ("", "   ", None):
         assert save(h, dates=[{**FRIDAY, "name": none}], names=True)["dates"] == [FRIDAY]
-    # a slow time of the week has no name: one sent with it is not kept
+    # a slow time's name is said another way (test_slow_names.py): this save says nothing of those
     assert save(h, slow=[{**MONDAYS, "name": "Mondays!"}])["slow"] == [MONDAYS]
 
 
@@ -496,7 +496,7 @@ def test_the_rules_keep_a_name_out_of_what_earns():
     # a date the other has not keeps its own name
     more = Rule(TODAY, Decimal(1), dates=(date_of(SNOW_DAY), date_of(THE_EVE)), yearly=(yearly_date_of(BIRTHDAY),))
     assert more.named_as(plain).dates == (date_of(FRIDAY), date_of(THE_EVE))
-    # what a check earns by is named, and a slow time of the week never is
+    # what a check earns by is named, and a slow time nobody named never is
     assert called.named(date(2026, 11, 20), 12 * 60) == "Snow day"
     assert called.named(date(2027, 11, 20), None) == "Our birthday"
     assert called.named(date(2026, 11, 21), 12 * 60) == "" and plain.named(date(2026, 11, 20), 12 * 60) == ""

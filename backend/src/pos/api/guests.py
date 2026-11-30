@@ -176,6 +176,14 @@
   from a screen that says the names of its dates, so that one it says without a name has none; a screen
   from before names leaves it out, and each of its dates keeps the name its day has. A name earns nothing
   and makes no version of the rules. A hub from before it says no `date_name_most`.
+- A name for a slow time (docs/points.md, "A name for a slow time"): each slow time of `slow` can carry a
+  `name` too, up to `slow_name_most` characters (`GET /settings/points` says that, which is how a screen
+  knows this hub keeps those). A bill that names the slow times says it first ("Early bird: double points
+  on Mondays to Thursdays, 4 PM to 6 PM"), and a check that earns by one says it beside "today", a date's
+  name before it where both hold. `PUT /settings/points` also takes `slow_names`: true from a screen that
+  says the names of its slow times; a screen from before them leaves it out (it may well say `names`), and
+  each of its slow times keeps the name its days have. No version of the rules either. A hub from before
+  it says no `slow_name_most`.
 - Slow days on the bill: `PUT /settings/points` also takes `slow_on_bill` (off until somebody turns it on)
   and `GET /settings/points` says it. Where it is on, a bill that says what its check earns also names the
   slow times of today's rules, a line each (`pos.orders.points.Points.slow_said`): under what the check
@@ -447,7 +455,13 @@ class PointsIn(BaseModel):
     slow: list[dict[str, Any]] | None = Field(
         None,
         description="the days and hours that earn at another rate, the whole list: each its `days` "
-        "(Monday 0 to Sunday 6), `times` the points, and `from` and `until` as HH:MM or neither for all day",
+        "(Monday 0 to Sunday 6), `times` the points, `from` and `until` as HH:MM or neither for all day, and "
+        "the `name` the bill says with its days where it carries one",
+    )
+    slow_names: bool | None = Field(
+        None,
+        description="whether `slow` says the names of its slow times: where true, one that says no `name` "
+        "has none; left out, as by a screen from before those names, it keeps the one its days have",
     )
     dates: list[dict[str, Any]] | None = Field(
         None,
