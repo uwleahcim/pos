@@ -59,7 +59,8 @@ def wrapped(text: str, width: int) -> list[str]:
     can be (`_split`), and what goes on below starts two spaces in. Worked out in a loop, so a note of
     thousands of words is as many lines and no deeper; and a line that starts with as many spaces as the
     paper is wide, or more, loses them: there is no room left for a word behind them, and it would
-    otherwise never get any shorter."""
+    otherwise never get any shorter. Spaces that run past the edge at the end of a line are no line of
+    their own."""
     width = max(1, width)
     lines: list[str] = []
     while len(text) > width:
@@ -68,6 +69,8 @@ def wrapped(text: str, width: int) -> list[str]:
             continue
         head, tail = _split(text, width)
         lines.append(head)
+        if not tail:
+            return lines  # nothing but spaces was left: no empty line below
         text = "  " + tail
     lines.append(text)
     return lines
@@ -94,7 +97,9 @@ def _fits(text: str, wide: Callable[[str], int], room: int) -> int:
 
 def fit(text: str, wide: Callable[[str], int], room: int) -> tuple[str, str]:
     """`text` cut where it stops fitting in `room` dots as `wide` measures it, and what is left over: whole
-    words when it can, and always at least one character, so printing the rest on the next line ends."""
+    words when it can, and always at least one character of them, so printing the rest on the next line
+    ends: a single character too wide for its room is cut off as itself (it is drawn all the same), never as
+    nothing with the character left over."""
     most = _fits(text, wide, room)
     if most == len(text):
         return text, ""
@@ -109,7 +114,7 @@ def fit(text: str, wide: Callable[[str], int], room: int) -> tuple[str, str]:
     head, tail = indent + " ".join(words[:keep]), " ".join(words[keep:])
     if len(head) > most:  # one word longer than the line (or Chinese, which has no spaces): cut it
         top, least = len(head) - 1, len(indent) + 1
-        cut = top if top <= least else min(top, max(most, least))
+        cut = least if top <= least else min(top, max(most, least))
         head, tail = head[:cut], f"{head[cut:]} {tail}".strip()
     return head, tail
 
@@ -189,14 +194,16 @@ class Builder:
             box = probe.textbbox((0, 0), part, font=font, stroke_width=1 if bold else 0)
             return box[2] - box[0]
 
-        first = True
+        room = self.dots - 4
         while True:
-            head, tail = fit(text, wide, self.dots - 4)
             body = text.lstrip(" ")
-            if tail and not first and len(tail) >= len(body):
-                # paper too narrow for even one character behind the two spaces a line goes on with: it
-                # is drawn all the same, or the same text would be tried on the next line for ever
-                head, tail = body[:1], body[1:].lstrip(" ")
+            indent = len(text) - len(body)
+            if body and indent and wide(text[: indent + 1]) > room:
+                # No room for one character behind the spaces the line begins with: more of them than the
+                # paper is wide, or paper too narrow for the two a line goes on with. They go, as in
+                # `wrapped`: the character would be drawn past the edge, behind an empty strip.
+                text = body
+            head, tail = fit(text, wide, room)
             box = probe.textbbox((0, 0), head, font=font, stroke_width=1 if bold else 0)
             width = min(self.dots, box[2] - box[0] + 4)
             height = box[3] - box[1] + 6
@@ -208,7 +215,7 @@ class Builder:
             self.image(img)
             if not tail:
                 return self
-            text, first = "  " + tail, False
+            text = "  " + tail
 
     def image_columns(
         self, left: str, right: str, *, bold: bool = False, big: bool = False, hang: str = "  "

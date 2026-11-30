@@ -720,10 +720,17 @@ class PrintService:
         self.on_log: Callable[[], None] | None = None
         """Called when the print log has something new to show (a print, or how one ended): the API tells
         the screens that have it open."""
-        self._written: dict[str, tuple[str, int]] = {}  # the last failure written of a job, and when
-        self._complained: dict[str, int] = {}  # the last time a failing step of the loop was written down
+        # The last failure written of a job, and when. Read and changed under `_writing` (the papers are
+        # handed over on a thread for each printer, and each tells what became of its own); a job's entry
+        # goes when it prints, and whatever is left of jobs that no longer wait is swept once a minute.
+        self._written: dict[str, tuple[str, int]] = {}
+        self._writing = threading.Lock()
+        self._swept = 0
+        # the last time a step of the loop that fails was written down, for each way it failed
+        self._complained: dict[tuple[str, str], int] = {}
         self._stopping = threading.Event()
         self._retrying: threading.Thread | None = None
+        self._starting = threading.Lock()  # held to start the loop and to stop it: one loop, and one to stop
         self._pruned = 0  # when the log was last cleared of old prints (the hub's clock, ms)
         self.held = held if held is not None else HeldTickets()
         """What waits of the orders sent ahead of their time (`pos.printing.held`): kept in the database on a
@@ -1612,11 +1619,14 @@ class PrintService:
         try:
             now = self._now()
             if what == "failed":
-                last = self._written.get(job.job_id)
-                again = last is not None and last[0] == detail
-                if again and now - last[1] < 60_000:
-                    return
-                self._written[job.job_id] = (detail, now)
+                with self._writing:
+                    last = self._written.get(job.job_id)
+                    again = last is not None and last[0] == detail
+                    # `0 <=`: a clock that was set back is no minute that has not passed yet
+                    if again and 0 <= now - last[1] < 60_000:
+                        return
+                    self._written[job.job_id] = (detail, now)
+                    self._sweep_written_unlocked(now)
                 tries = job.attempts
 
                 def failed(entry: Print) -> Print:
@@ -1631,7 +1641,8 @@ class PrintService:
                 name = self._name_at(job.printer)
                 self.log.change(job.job_id, lambda entry: entry.then(Event(now, "moved", name or job.printer)))
             elif what == "printed":
-                self._written.pop(job.job_id, None)
+                with self._writing:
+                    self._written.pop(job.job_id, None)
                 where, by, failed_tries = job.printer, detail, job.attempts - 1
 
                 def printed(entry: Print) -> Print:
@@ -1813,17 +1824,19 @@ class PrintService:
         """A daemon that every `interval` seconds makes the tickets of the orders sent ahead whose time has
         come (`release_due`), and on a hub wakes the line of every printer that has papers waiting: one
         that failed them is tried again. Neither waits for a printer, so one that is off holds up nothing
-        here. Nothing where it already runs: a hub that serves again after it stopped starts it again."""
-        if self._retrying is not None and self._retrying.is_alive():
-            return
-        stopping = self._stopping = threading.Event()  # this loop's own: one that was told to stop stays told
+        here. Nothing where it already runs: a hub that serves again after it stopped starts it again.
+        Looked at and started as one step: asked from two places at once, one loop runs."""
+        with self._starting:
+            if self._retrying is not None and self._retrying.is_alive():
+                return
+            stopping = self._stopping = threading.Event()  # this loop's own: one told to stop stays told
 
-        def loop() -> None:
-            while not stopping.wait(interval):
-                self.retry_step()
+            def loop() -> None:
+                while not stopping.wait(interval):
+                    self.retry_step()
 
-        self._retrying = threading.Thread(target=loop, name="print-retry", daemon=True)
-        self._retrying.start()
+            self._retrying = threading.Thread(target=loop, name="print-retry", daemon=True)
+            self._retrying.start()
 
     def retry_step(self) -> None:
         """One turn of the loop `start_retrying` runs. A step that fails never stops the other, nor the
@@ -1839,21 +1852,35 @@ class PrintService:
         """Writes down that something of the hub's own printing work failed: the first time, and then once a
         minute for as long as it goes on failing."""
         now = self._now()
+        how = (what, type(err).__name__)  # a step that fails in another way is news, and written at once
         with self._lock:
-            last = self._complained.get(what)
+            last = self._complained.get(how)
             if last is not None and 0 <= now - last < 60_000:
                 return
-            self._complained[what] = now
+            self._complained[how] = now
         log.warning("printing: %s failed (%s: %s)", what, type(err).__name__, err)
 
     def stop(self, timeout: float = 2.0) -> None:
         """Ends the loop `start_retrying` began, and waits `timeout` seconds at the most for the turn it is
         in. The hub is stopping: a paper that is being handed to a printer still is (its line's thread is
         left alone), and one that waits prints after the next start if its order asks for it again."""
-        self._stopping.set()
-        retrying, self._retrying = self._retrying, None
+        with self._starting:
+            self._stopping.set()
+            retrying, self._retrying = self._retrying, None
         if retrying is not None and retrying is not threading.current_thread():
-            retrying.join(timeout)
+            retrying.join(timeout)  # with nothing held: the loop may be started again meanwhile
+
+    def _sweep_written_unlocked(self, now: int) -> None:
+        """Lets go of what was last written of the jobs that no longer wait (printed, or forgotten by the
+        store), once a minute at the most. A job's entry goes when it prints; this is for whatever was
+        written of one after that."""
+        if 0 <= now - self._swept < 60_000:
+            return
+        self._swept = now
+        for job_id in list(self._written):
+            job = self.store.get(job_id)
+            if job is None or job.status == "done":
+                del self._written[job_id]
 
     def wake_lines(self) -> None:
         """The hub's second chance for jobs its first write could not deliver: their printers' lines are

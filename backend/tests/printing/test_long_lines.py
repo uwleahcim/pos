@@ -167,3 +167,41 @@ def test_no_wait_for_the_printer_is_allowed_to_run_past_the_end_of_the_job_s_tim
         (3.9, 4.0),
         (7.8, 2.2),  # what is left of the ten seconds, not four more
     ]
+
+
+# --- review of PR #234: three edges of a line ------------------------------------------------------------------------
+
+
+def test_a_line_with_nothing_but_spaces_past_the_edge_prints_no_empty_line_below():
+    assert escpos.wrapped("no peanuts" + " " * 60, 20) == ["no peanuts"]
+    assert decode(bytes(Builder().line("no peanuts" + " " * 60))).text == ["no peanuts"]
+    # what goes on below still does
+    assert escpos.wrapped("no peanuts and no celery" + " " * 60, 20) == ["no peanuts and no", "  celery"]
+
+
+def test_a_drawn_line_that_begins_with_more_spaces_than_the_paper_is_wide_loses_them():
+    """As a plain line does (`wrapped`). Kept, the first character was drawn past the paper's edge and the
+    line began with an empty strip."""
+    dish = "宫保鸡丁"
+    assert bytes(Builder().image_line(" " * 300 + dish)) == bytes(Builder().image_line(dish))
+    assert bytes(Builder().image_line("    " + dish)) != bytes(Builder().image_line(dish))  # a few are kept
+
+
+def by_the_character(part: str) -> int:
+    return 30 * len(part)
+
+
+def test_a_single_character_wider_than_its_room_is_cut_as_itself_and_not_as_nothing():
+    assert escpos.fit("宫", by_the_character, 10) == ("宫", "")
+    assert escpos.fit("宫 保", by_the_character, 10) == ("宫", "保")
+    assert escpos.fit("  宫", by_the_character, 70) == ("  宫", "")  # 90 dots for 70: the one character stays
+    assert escpos.fit("宫保", by_the_character, 10) == ("宫", "保")  # as before: one at the least
+
+
+def test_a_character_wider_than_the_paper_is_drawn_once_with_no_empty_strip_before_it():
+    narrow = Builder(dots=16)
+    narrow.image_line("宫")
+    assert len(decode(bytes(narrow)).images) == 1
+    two = Builder(dots=16)
+    two.image_line("宫保")
+    assert len(decode(bytes(two)).images) == 2
