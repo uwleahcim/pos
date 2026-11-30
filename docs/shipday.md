@@ -252,6 +252,8 @@ Which delivery the hub tells Shipday of:
 - that the hub **found a check for** ("Which check a delivery is");
 - whose check is an **open delivery standing at Ready**. Who marked it makes no difference: a person at a
   screen, or the website's own word that the order is ready (`online-orders.md`);
+- whose check is **of the day that is running**. A check left open from another day and standing at Ready
+  tells Shipday nothing by itself the morning after: the button on its card is the way;
 - and that **was not told yet**.
 
 **How soon.** A screen that marks a delivery Ready has the hub ask Shipday at once, so Shipday is told within
@@ -402,7 +404,10 @@ What it cannot do:
 
 - **A hub that restarts** knows nothing of what finished in Shipday before the restart. A delivery that was
   delivered while the hub was down stays Out on the POS until somebody taps Delivered.
-- **A delivery of yesterday.** Only today's checks are matched.
+- **A check of another day that was closed.** Today's checks are looked at, and every delivery check that
+  is still open from another day ("Which check a delivery is"). So a delivery nobody ended overnight still
+  moves its check the morning after; one whose check was closed or voided before the night ended moves
+  nothing.
 - **The POS's own deliveries** (phone and counter orders) are in Shipday only once somebody sent them there
   ("Sending a POS delivery to Shipday"). Until then nothing moves them.
 
@@ -446,7 +451,8 @@ and under which number.
 - that it came from the POS;
 - the restaurant's name and address, which is where the driver picks it up (below).
 
-**Which delivery has the button.** One that is open, has a dish on it, did not come from the website, was
+**Which delivery has the button.** One of the day that is running (a check left open from another day is
+not offered), that is open, has a dish on it, did not come from the website, was
 not sent before, has not left with one of the POS's own drivers, and that Shipday has no delivery for
 already (somebody typed it into Shipday: the hub finds it by the customer's phone number, and the card says
 what Shipday says of it). One without a phone number Shipday can take (ten digits, with the area code) has
@@ -509,17 +515,37 @@ together by what both carry, each time a screen asks:
    and the card says "sent from the POS".
 1. **GloriaFood's number for the order.** The POS keeps it with an online order. Where the number Shipday
    shows the delivery by is that number, or has it in it ("#1270166229"), it is the same order.
-2. **The customer's phone number**, among today's deliveries on the POS the first rule left over. The card
-   then says "matched by phone number". A customer with two deliveries today is told apart by the house
-   number of the address; where that does not settle it, **nothing is matched**. A wrong check beside a
-   delivery is worse than none.
+2. **The customer's phone number**, among the deliveries on the POS the first rule left over. The card
+   then says "matched by phone number". A customer with two deliveries is told apart first by the day (a
+   delivery is the check of the day of service it was placed on), then by the house number of the address;
+   where that does not settle it, **nothing is matched**. A wrong check beside a delivery is worse than
+   none.
 
 Whether Shipday's GloriaFood link numbers its deliveries with GloriaFood's own number could not be read
 anywhere. If it does not, the phone number carries the matching. Either way a check is on one delivery at
 most.
 
-Only today's deliveries on the POS are looked at (the day of service that is running), voided ones too: a
-delivery still out in Shipday whose check was voided is worth seeing.
+**Which checks are looked at.** Today's deliveries on the POS (the day of service that is running, which
+ends at 4 in the morning), voided ones too: a delivery still out in Shipday whose check was voided is worth
+seeing. And **every delivery check that is still open from another day**. The Deliveries screen lists every
+open delivery, so one that nobody ended in Shipday and nobody closed on the POS is still there the morning
+after, and it is still the same delivery. (Until 2026-11-30 only today's were looked at, and from 4 in the
+morning each such delivery was on the screen twice: as its check, "Not in Shipday", and as Shipday's own
+card, "Not on the POS". The owner saw it at 5:59 that morning: "under deliveries, I'm getting two deliveries
+for each delivery order.")
+
+A check of another day is treated with more care than today's:
+
+- **By the phone number it is a delivery only where it was opened on the day the delivery was placed.** A
+  regular who orders again today is in Shipday a moment before the new check is on the POS, and that
+  delivery is not last night's check. Where Shipday does not say when a delivery was placed, such a check is
+  not matched by phone at all. GloriaFood's number, and a check sent from the POS, say it whatever the day.
+- **The hub tells Shipday nothing about it by itself**: standing at Ready, it is not said ready for pickup
+  the morning after ("Saying it is ready for pickup"). The buttons on its card work as ever.
+- **It is not offered to be sent to Shipday** ("Sending a POS delivery to Shipday").
+
+What Shipday says of it still moves it ("Shipday moves the check"), which is how such a check ends when the
+driver marks it delivered late.
 
 ## How often Shipday is asked
 
