@@ -315,5 +315,51 @@ def test_wrong_pins_from_all_over_lock_sign_in_everywhere():
         assert wrong.status_code == 401, wrong.text
     locked = at(app, "10.9.9.9").post("/signin", json={"device": "t1", "pin": "1111"})
     assert (locked.status_code, locked.json()["detail"]) == (423, {"error": "locked", "seconds": 30}), locked.text
-    # a tag is no PIN: nobody guesses one, and it is not weighed against the PIN pad's lock
+    # a tag is no PIN: wrong tags have counts of their own, and the PIN pads' lock is not theirs
     assert at(app, "10.9.9.9").post("/signin", json={"device": "t1", "tag_uid": "nope"}).status_code == 401
+
+
+# --- a tag's number is counted like a PIN, by itself -------------------------------------------------------
+
+TAG = "04A2B3C4D5E6F7"
+"""Amy's badge. A tag's number is no secret (any phone held to the badge reads it, and the next badge of the
+box has the next number), and the call that takes one is open to whoever can reach the hub."""
+
+
+def test_wrong_tags_lock_tags_where_they_came_from_and_leave_the_pin_pads_alone():
+    app = hub()
+    app.state.tags.assign("s1", TAG)
+    here = at(app, HERE)
+    for i in range(ADDRESS.tries):  # the numbers next to hers, under a new device name every four
+        wrong = here.post("/signin", json={"device": f"dev-{i // 4}", "tag_uid": f"04A2B3C4D5E6{i:02X}"})
+        assert (wrong.status_code, wrong.json()["detail"]["error"]) == (401, "unknown_credential"), wrong.text
+    locked = here.post("/signin", json={"device": "never-seen", "tag_uid": TAG})
+    assert (locked.status_code, locked.json()["detail"]) == (423, {"error": "locked", "seconds": 60}), locked.text
+    # at the time clock too
+    punch = {"device": "never-seen", "tag_uid": TAG, "action": "in"}
+    assert here.post("/timeclock/punch", json=punch).status_code == 423
+    # her PIN still signs her in there: wrong tags are not wrong PINs
+    assert here.post("/signin", json={"device": "never-seen", "pin": "1111"}).json()["name"] == "Amy"
+    # and from another address her tag does
+    assert at(app, THERE).post("/signin", json={"device": "t9", "tag_uid": TAG}).json()["name"] == "Amy"
+    assert at(app, THERE).post("/timeclock/punch", json={**punch, "device": "t9"}).status_code == 200
+
+
+def test_wrong_pins_do_not_lock_the_tags_and_five_wrong_tags_lock_one_reader_for_a_minute():
+    app = hub()
+    app.state.tags.assign("s1", TAG)
+    here = at(app, HERE)
+    for i in range(ADDRESS.tries):
+        assert here.post("/signin", json={"device": f"dev-{i // 4}", "pin": "0000"}).status_code == 401
+    assert here.post("/signin", json={"device": "t1", "pin": "1111"}).status_code == 423
+    assert here.post("/signin", json={"device": "t1", "tag_uid": TAG}).json()["method"] == "tag"
+    # a badge nobody enrolled, held to one reader again and again
+    there = at(app, THERE)
+    for _ in range(DEVICE.tries):
+        assert there.post("/signin", json={"device": "t2", "tag_uid": "0499999999AAAA"}).status_code == 401
+    assert there.post("/signin", json={"device": "t2", "tag_uid": TAG}).status_code == 423
+    assert there.post("/signin", json={"device": "t3", "tag_uid": TAG}).status_code == 200, "the reader beside it"
+    # what is no tag's number at all is a wrong one
+    for _ in range(DEVICE.tries):
+        assert there.post("/signin", json={"device": "t4", "tag_uid": "!!"}).status_code == 401
+    assert there.post("/signin", json={"device": "t4", "tag_uid": TAG}).status_code == 423

@@ -167,7 +167,12 @@ by hand):
   mistakes within ten minutes, and the lock on everybody twice that.
 - **A lock that doubles** goes back to its shortest after an hour without another. A try while locked is
   not counted and does not make the lock longer.
-- **A tag or a face** is not weighed against these: nobody guesses one.
+- **A tag** is counted the same three ways with the same numbers, apart from the PINs. A badge's number
+  is no secret (a phone held to a badge reads it, and the badges of one box are numbered one after the
+  other), and the hub takes whatever number a caller sends. Wrong tags lock tags and wrong PINs lock
+  PINs: whoever locks the one for everybody has not locked the staff out of the other. The reader then
+  says "Too many tries. Wait a minute."
+- **A face** is not weighed against these: nobody guesses one.
 - **What it does not do.** It slows guessing down to a few dozen tries an hour; it does not make four
   digits a secret from somebody who can sit on the restaurant's network for days, or who watches a PIN
   being typed. Whoever can reach the hub can also lock everybody's pad for a while by sending wrong PINs.

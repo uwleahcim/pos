@@ -4055,6 +4055,9 @@ class Hub {
   /// Tags: whose each id is (`POST /signin` with `tag_uid`), the ids a manager gave people, and the id
   /// another person already has (a 409 on giving it again).
   Map<String, Map<String, dynamic>> tags = {};
+
+  /// While set, the hub has locked tag sign-in for so many seconds (too many wrong tags): 423 `locked`.
+  int? tagsLockedFor;
   final tagged = <(String, String)>[]; // (staff id, tag id) per PUT
   final tagsForgotten = <String>[];
   String? tagTakenBy;
@@ -5308,6 +5311,11 @@ class Hub {
       final body = jsonDecode(request.body) as Map;
       final tagUid = body['tag_uid'] as String?;
       if (tagUid != null) {
+        if (tagsLockedFor != null) {
+          return json({
+            'detail': {'error': 'locked', 'seconds': tagsLockedFor},
+          }, 423);
+        }
         final owner = tags[tagUid.toUpperCase()];
         if (owner == null) {
           return json({

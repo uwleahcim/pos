@@ -11,6 +11,9 @@ A PIN is four digits, so what keeps it is how few guesses anybody gets. The hub 
 - **everybody** together, for whoever has many addresses: forty within ten minutes lock every pad of the
   location for half a minute, then one, two, four, eight and ten.
 
+A badge's number is counted the same three ways, in counts of its own (`trying(..., of="tag")`): it is
+whatever a caller sends, and no secret.
+
 A lock that doubles goes back to its shortest once an hour passed without another. A try is counted as it
 *starts*: tries sent at the same moment cannot all be weighed before the first of them counts. What is kept
 is small and forgotten once it says nothing: a name or an address that went quiet is dropped.
@@ -97,13 +100,18 @@ class Misses:
         with self._lock:
             return list(self._counts)
 
-    def trying(self, device: str, address: str | None = None) -> Attempt:
+    def trying(self, device: str, address: str | None = None, *, of: str = "") -> Attempt:
         """One try at a PIN, to be used as `with`: entering raises `Locked` when the device, the address or
         everybody is locked, and otherwise counts the try as started. Inside, say `missed()` or `right()`;
-        saying neither (the check blew up) counts nothing."""
-        named = [(f"device:{_short(device)}", DEVICE), ("everybody", EVERYONE)]
+        saying neither (the check blew up) counts nothing.
+
+        `of` names something else a caller could guess (`tag`: a badge's number): counted the same three
+        ways with the same numbers, and by itself. Wrong badges lock badges and wrong PINs lock PINs, so
+        whoever locks the one for everybody has not locked the staff out of the other."""
+        kind = f"{of}:" if of else ""
+        named = [(f"{kind}device:{_short(device)}", DEVICE), (f"{kind}everybody", EVERYONE)]
         if address:
-            named.insert(1, (f"address:{_short(address)}", ADDRESS))
+            named.insert(1, (f"{kind}address:{_short(address)}", ADDRESS))
         return Attempt(self, named)
 
     # --- for Attempt ---------------------------------------------------------------------------------------

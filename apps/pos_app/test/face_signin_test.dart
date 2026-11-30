@@ -472,6 +472,23 @@ void main() {
     await s.done(tester);
   });
 
+  testWidgets('a reader the hub locked for too many wrong tags says for how long', (tester) async {
+    final s = await pumpSignIn(tester, status: active, answers: [noFace]);
+    s.hub.tags = {'04A2B3C4': Map.of(benTag)};
+    await tester.pump(const Duration(milliseconds: 10));
+    s.hub.tagsLockedFor = 240;
+    await s.faces.tag('04A2B3C4');
+    await tester.pump();
+    expect(hint(tester), 'Too many tries. Wait 4 minutes.');
+    expect(s.session.staff, isNull);
+    await tester.pump(const Duration(seconds: 4));
+    s.hub.tagsLockedFor = null;
+    await s.faces.tag('04A2B3C4');
+    await tester.pump();
+    expect(s.session.staff?.name, 'Ben');
+    await s.done(tester);
+  });
+
   testWidgets('a screen locked for standing idle is looked at as with nobody signed in, the switch off too', (
     tester,
   ) async {

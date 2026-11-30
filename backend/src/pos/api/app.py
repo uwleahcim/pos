@@ -3000,7 +3000,9 @@ def create_app(
             if body.pin is not None:
                 found = directory.by_pin(body.pin, device=body.device, address=address_of(request))
             elif body.tag_uid is not None:
-                found = sign_in_by_tag(app.state.tags, directory, body.tag_uid, device=body.device)
+                found = sign_in_by_tag(
+                    app.state.tags, directory, body.tag_uid, device=body.device, address=address_of(request)
+                )
             else:
                 raise HTTPException(422, {"error": "no_credential"})
         except Locked as err:

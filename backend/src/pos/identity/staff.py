@@ -22,7 +22,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .lockout import DEVICE, Misses
+from .lockout import DEVICE, Attempt, Misses
 from .lockout import Locked as Locked  # where everything that checks a PIN has always found it
 from .powers import ALWAYS, HANDED, holds
 
@@ -122,6 +122,11 @@ class Directory:
                     return SignIn(staff.staff_id, staff.name, staff.role, "pin", device, self._clock())
             attempt.missed()
             return None
+
+    def trying_tag(self, device: str, address: str | None = None) -> Attempt:
+        """One try at a badge's number, to be used as `with` (`pos.identity.lockout.Misses.trying`): wrong
+        ones are counted like wrong PINs, apart from them. `pos.identity.tags.sign_in_by_tag` is the try."""
+        return self._misses.trying(device, address, of="tag")
 
     def by_tag(self, tag_uid: str, *, device: str) -> SignIn | None:
         for staff in self._staff.values():
