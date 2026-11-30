@@ -175,7 +175,23 @@ jobs:
       - name: Test (shard ${{ matrix.shard }}/6)
         env:
           SHARD: ${{ matrix.shard }}
-        run: flutter test --total-shards=6 --shard-index="$((SHARD - 1))"
+          SHARDS: 6
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, subprocess, sys
+
+          shards, idx = int(os.environ["SHARDS"]), int(os.environ["SHARD"]) - 1
+          files = sorted(pathlib.Path("test").rglob("*_test.dart"), key=lambda p: (-p.stat().st_size, str(p)))
+          buckets: list[list[str]] = [[] for _ in range(shards)]
+          weights = [0] * shards
+          for f in files:
+              k = min(range(shards), key=weights.__getitem__)
+              buckets[k].append(str(f))
+              weights[k] += f.stat().st_size
+          chosen = sorted(buckets[idx])
+          print(f"Shard {idx + 1}/{shards}: {len(chosen)} files ({weights[idx] // 1024} KiB)", flush=True)
+          sys.exit(subprocess.call(["flutter", "test", *chosen]))
+          PY
       # macOS and iOS builds need a Mac runner (10x minutes): see apple-build.yml, run weekly and on demand.
       # Android builds in the android job below.
 
