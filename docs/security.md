@@ -11,7 +11,7 @@ the wrong Wi-Fi, a tablet that walked off, a laptop left in the office.
 
 ## Who may read what
 
-Three pages answered anybody who asked. They take a manager's back-office session now (the token of
+Four pages answered anybody who asked. They take a manager's back-office session now (the token of
 `POST /admin/session`), as the other reports do:
 
 | Call | What it shows | Who may |
@@ -19,6 +19,10 @@ Three pages answered anybody who asked. They take a manager's back-office sessio
 | `GET /reports/adjustments` | every void, discount and comp, with who made and approved it | the `reports` power |
 | `GET /events/photos`, `GET /events/photos/{id}` | the pictures a screen took at a void, a discount, a sign-in | the `history` power |
 | `GET /messages` | the texts the hub sent, with the customer's number | a manager or an owner |
+| `GET /ops` | the whole log of operations as it was written: every check, with the customers' names and numbers | a manager or an owner |
+
+No screen reads `GET /ops`: it is for the failover drill (`infra/hub/FAILOVER.md`), which now asks for a
+manager's session first.
 
 `POST /events/photos` stays open: a screen sends its picture at the moment of the step, before anybody is
 asked for anything, and a picture nobody may read gives nothing away.
@@ -63,7 +67,10 @@ the call says about itself (`staff_id`, `by`) decides nothing:
 
 Without a token these answer **401 `signed_out`**, and so does a token that is forged, expired, an
 approval's, or of somebody who left. The app locks the screen on that answer, exactly as the idle lock does:
-the order on the screen stays, and the PIN brings it back.
+the order on the screen stays, and the PIN brings it back. A screen that holds no token at all locks on it
+too: somebody signed in on it while the hub was still the old one, the hub was updated under them, and the
+PIN typed at the lock is what gets them a token. (A call that carries an `Authorization` of its own, a
+manager's session or an approval, never locks the screen: that answer is about that token.)
 
 ### What is not asked for yet
 
@@ -77,7 +84,19 @@ the order on the screen stays, and the PIN brings it back.
   these takes a key for each *device* (enrolling a screen once, at the hub), which is its own piece of work.
   Until then anybody on the restaurant's network can read the open checks and send a ticket to a printer.
 - **Sign-in by tag** answers with a token like the others, but a tag's number is whatever the caller sends:
-  it is as good as the reader it comes from.
+  it is as good as the reader it comes from. Wrong numbers are counted like wrong PINs, in counts of their
+  own (`docs/staff.md`, "Wrong PINs"), so nobody walks through a box of badges.
+- **Reading the waitlist and the reservation book** (`GET /waitlist`, `GET /reservations*`). They show
+  guests' names and numbers, as the open checks and customer lookup do, and close with them, by a key for
+  each device. The home screen keeps both read (when the hub says one changed, and twice a minute while it
+  cannot say), under the lock pad too, where the app holds no token; and asking for one now would take the
+  book away from every screen whose app is not rebuilt yet.
+- **"Ask now" for online orders and for Shipday, and the copy of an online order**
+  (`POST /online/fetch`, `POST /shipday/ask`, `GET /online/orders/{id}`). The two buttons are passed on
+  at most once in 15 and in 10 seconds whoever presses, and answer nothing the open pages beside them do
+  not. The copy names no customer: the name, number, e-mail, address and whatever they wrote are taken
+  out before it is answered. `hubctl online fetch` and `hubctl online show` call both from the hub's own
+  terminal, where nobody is signed in; they get a key when the devices do.
 
 ### Changing over: hubs and screens
 
@@ -89,6 +108,9 @@ orders, sending, paying and printing, but the calls in the table above answer "S
 is rebuilt: waitlist, reservations, texts, the Shipday buttons, notes, waste, contests, who pays, the turn,
 the 86 board and customer notes. Signing in again does not help an old app; rebuilding it does.
 
+A screen that somebody is signed in on while the hub is updated locks itself at the first of those calls
+and asks for the PIN, which brings its token (a rebuilt app; an old one only says "Sign in again").
+
 For a change-over that takes longer than an evening, a line in the hub's own file bridges it:
 
     echo POS_UNSIGNED_SCREENS=1 | sudo tee -a /opt/pos/.env
@@ -99,8 +121,9 @@ an hour for each person ("a screen acted as ... with no sign-in"). A call that *
 held to it. Take the line out again when every screen is rebuilt; `hubctl update` (or `docker compose up
 -d`) puts it in force.
 
-(`pos/api/auth.py`: `signed_in`, `acting`, `acting_name`; `tests/test_signed_in.py`; in the app
-`lib/api.dart` (`_SignedIn`), `lib/session.dart`, `test/signed_in_test.dart`.)
+(`pos/api/auth.py`: `signed_in`, `acting`, `acting_name`; `tests/test_signed_in.py`,
+`tests/test_open_pages.py`; in the app `lib/api.dart` (`_SignedIn`), `lib/session.dart`,
+`test/signed_in_test.dart`.)
 
 ## The PINs in the guide
 
@@ -109,6 +132,11 @@ no staff of its own signed a manager in with 9999. They now sign in only on a hu
 (`POS_DEMO=1`), nobody is given one of them as a new PIN, and a new hub is installed with an owner's PIN typed
 or made at the install. All of it, with what to do on a hub whose staff still use them, is in `docs/staff.md`
 ("The demo PINs").
+
+That holds from the hub's first moment. A hub that starts while its database cannot be reached has only its
+own list to go by, and used to start with the guide's PINs in force until it had read the staff list; with
+nobody on that list yet it never looked again. It now starts with them barred, and reads the list as soon
+as the database answers, whatever is in it.
 
 ## Other websites
 
@@ -154,6 +182,11 @@ somebody else's server handed them the word. Now:
 - The try carries a word made for that one try, good for half a minute and for one call. The API tells
   the door of it (`knock.json`, beside the key's fingerprint) and the door lets it through that once; the
   hub's own word for Twilio never leaves the hub in a try.
+- Every try is a connection of its own, closed after the answer. Two names can lead to one address (any
+  two sites behind Cloudflare do), and a connection kept from the first try would carry the second: made
+  for another name, with that name's certificate, and never checked against the name now typed.
+- The hub reads the first 4 KB of what answers and no more, and asks for it unpacked. A name that
+  answers without end no longer fills the hub's memory.
 
 (`pos.printing.discover`, `pos.online.wayin`; `tests/printing/test_search_targets.py`,
 `tests/online/test_wayin.py`, `tests/test_text_way.py`.)
@@ -190,19 +223,39 @@ at how much of it there was. Everything is measured first now, at the cheapest p
 | A screen's picture, a face frame | 200 KB and 400 KB, counted as letters before it is decoded | 413 `too_large` |
 | A face frame's pixels | 6 million, read from its first bytes before it is unfolded | 413 `too_large` |
 | A text's pictures | 4.5 MB together, counted as letters before any is decoded | 422 `too_big` |
-| A menu workbook | 4 MB as it comes; 16 MB and 2,000 parts unzipped, by the zip's own list, before it is opened | 413 `too_large` |
-| Operations in one call to an order's log | 2,000 | 413 `too_many` |
-| Screens holding the change feed open | 256 | 503 `busy`; the screen polls, as under any feed that is not live |
+| A menu workbook | 4 MB as it comes; 16 MB and 2,000 parts unzipped, counted as each part is unzipped | 413 `too_large` |
+| Operations in one call to an order's log | 2,000, counted before any of them is looked at | 413 `too_many` |
+| Screens holding the change feed open | 256, a place taken in the same breath as the places are counted | 503 `busy`; the screen polls, as under any feed that is not live |
 | Device names the hub remembers hearing from | the 500 heard last, none over 120 characters | the oldest is forgotten |
+| Screens face sign-in remembers a face at | the 500 it wrote down last | the oldest is forgotten |
 | Callers served at once | 800 (`--limit-concurrency`) | 503 at once |
 
 A picture that is no picture is 422 `not_jpeg` (it used to be an error inside the hub), and Pillow's own
 limit is set to 24 million pixels for anything else that opens one.
 
+**A workbook is a zip, and a zip says of itself how big each part is.** The hub used to believe it: a
+62 KB file whose list said "10 bytes" cost 145 MB to read. Now each part is unzipped in pieces of 64 KB
+and counted as it comes, whatever the list says, and the reader is handed a zip the hub packed itself from
+what it counted. A file whose list and contents disagree, that names a part twice, or that is packed any
+other way than the two a spreadsheet uses is 422 `bad_workbook`, and nothing of it is opened.
+
+**The operations of one call** were counted after each had been checked: 400,000 empty ones in 1.2 MB kept
+the hub busy for half a minute and answered 166 MB. The count comes first now.
+
+**The change feed's places** were counted when a screen asked and taken when its stream began, so screens
+asking together all got in. A place is now taken as it is counted, when the answer starts, and given back
+when the stream ends, however it ends.
+
 The numbers are far above what the restaurant does: its whole menu's workbook is 80 KB, a party's order
 rung in offline all evening is some hundreds of operations, and a location has some twenty screens.
 
-(`pos.api.limits`; `tests/test_limits.py`.)
+**Not measured yet.** A call whose body holds a list (the printers, a floor plan's tables, a menu's rows)
+is checked thing by thing before the hub asks who is calling, and what is wrong is answered with a line
+for each thing. With nobody signed in, 300 KB sent to `PUT /settings/printers` was answered with 9.5 MB
+after two seconds, and the 8 MB a call may carry allows some 26 times that. The cure is its own piece of
+work: ask who is calling before the body is read, and give every list in every body a most.
+
+(`pos.api.limits`, `pos.api.menu_admin`, `pos.api.feed`; `tests/test_limits.py`, `tests/test_feed.py`.)
 
 ## Keys
 

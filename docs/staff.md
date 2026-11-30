@@ -90,6 +90,10 @@ On every other hub:
   gives the others theirs under Location › Staff and PINs. `sudo hubctl staff` lists who has no PIN yet.
 - **Before updating a hub whose staff still use the guide's PINs**, give everybody a PIN of their own in
   the app first (the managers first). Then the update changes nothing for anybody.
+- **From the hub's first moment.** A hub that starts while its database cannot be reached starts with the
+  guide's PINs barred all the same, and reads the staff list as soon as the database answers, whoever is
+  or is not on it. (It used to take the guide's PINs until it had read the list, and with an empty list it
+  never read it again.)
 
 A hub installed from now on never has the demo staff at all: `bootstrap.sh` asks for the owner's name and
 PIN (or makes a PIN and shows it once) and writes that one person into the hub's own file. The owner adds
@@ -166,7 +170,10 @@ by hand):
   mistyping at one screen only ever locks that screen. The address lock takes four screens' worth of
   mistakes within ten minutes, and the lock on everybody twice that.
 - **A lock that doubles** goes back to its shortest after an hour without another. A try while locked is
-  not counted and does not make the lock longer.
+  not counted and does not make the lock longer. It stays at its longest however long somebody keeps at
+  it: the doubling itself stops after thirty times. (Some thousand locks in a row, most of a day of
+  leaning on one pad's name, used to end in an error inside the hub that left every pad saying "busy" until the hub
+  was started again.)
 - **A tag** is counted the same three ways with the same numbers, apart from the PINs. A badge's number
   is no secret (a phone held to a badge reads it, and the badges of one box are numbered one after the
   other), and the hub takes whatever number a caller sends. Wrong tags lock tags and wrong PINs lock
