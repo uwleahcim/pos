@@ -2015,6 +2015,7 @@ class Hub {
     List<String>? can = const ['driver', 'status', 'ready'],
     bool? moves = true,
     bool? tells = true,
+    bool? readyMarks = true,
     List<Map<String, dynamic>> orders = const [],
     List<Map<String, dynamic>> done = const [],
     List<Map<String, dynamic>> drivers = const [],
@@ -2028,6 +2029,7 @@ class Hub {
     'can': ?can, // null: a hub that only reads Shipday says nothing of what it changes
     'moves_checks': ?moves, // null: a hub from before Shipday moved a check says nothing of it
     'tells_ready': ?tells, // null: a hub from before a check marked Ready told Shipday
+    'ready_marks': ?readyMarks, // null: a hub from before Ready for pickup marked the check Ready too
     'orders': orders,
     'done': done,
     'drivers': drivers,
@@ -2290,9 +2292,16 @@ class Hub {
       final orders = [for (final each in now['orders'] as List) Map<String, dynamic>.of(each as Map<String, dynamic>)];
       final done = [for (final each in now['done'] as List) each as Map<String, dynamic>];
       final order = orders.firstWhere((each) => each['id'] == orderId);
+      var markedReady = false;
       if (readies) {
         // Shipday's list reads as before: the hub says that it told, and when
         order['ready_ms'] = shipdayAnsweredMs;
+        // and a hub that does so marks its check Ready with it, where that check is still cooking
+        final check = order['pos'];
+        if (now['ready_marks'] == true && check is Map && check['status'] == 'open' && check['stage'] == 'new') {
+          order['pos'] = {...check, 'stage': 'ready'};
+          markedReady = true;
+        }
       } else if (marks) {
         order['state'] = status;
         final at = switch (status) {
@@ -2332,6 +2341,7 @@ class Hub {
         'reason': null,
         'said': '',
         'told': '',
+        if (readies && now['ready_marks'] == true) 'check': markedReady ? 'ready' : null,
         'shipday': shipday,
       });
     }
