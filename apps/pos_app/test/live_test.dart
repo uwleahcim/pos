@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,12 +12,28 @@ import 'hub.dart';
 
 /// The hub's change feed as the app holds it: what it tells the screens, and what it does when the hub goes
 /// quiet, restarts, is older than the feed, or the terminal moves to the standby.
+/// Luck a test fixes: every draw is [draw], between 0 (the shortest wait) and just under 1 (the longest).
+class Luck implements Random {
+  Luck(this.draw);
+  final double draw;
+  @override
+  double nextDouble() => draw;
+  @override
+  bool nextBool() => draw >= 0.5;
+  @override
+  int nextInt(int max) => (draw * max).floor();
+}
+
+/// The longest wait every time: what the waits were before they were spread.
+final longest = Luck(1 - 1e-9);
+
 void main() {
-  (LiveHub, PosApi) device({List<String> endpoints = const ['http://hub:8000']}) {
+  (LiveHub, PosApi) device({List<String> endpoints = const ['http://hub:8000'], Random? random}) {
     final live = LiveHub(Hub());
     final api = PosApi(
       Settings(device: 't1', endpoints: endpoints),
       client: live.client,
+      random: random ?? longest,
     );
     addTearDown(live.close);
     return (live, api);
@@ -147,11 +164,83 @@ void main() {
         waits.add(waited);
       }
       expect(waits, [1, 2, 4, 8, 8]);
-      hub.hello(); // and a hello starts the count over
-      async.flushMicrotasks();
+
+      // A hub that says hello and ends the feed at once (it is starting, or something between cuts every
+      // stream) is not a feed that works: the waits stay long. Before the audit of 2026-11-29 a hello
+      // started the count over, and every screen came back each second for as long as that lasted.
+      for (var round = 0; round < 3; round++) {
+        final before = hub.opened;
+        hub.hello();
+        async.flushMicrotasks();
+        expect(api.live.isLive, isTrue);
+        hub.drop();
+        async.elapse(const Duration(seconds: 7));
+        expect(hub.opened, before, reason: 'asked again within seconds of a hello, round $round');
+        async.elapse(const Duration(seconds: 1));
+        expect(hub.opened, before + 1);
+      }
+
+      // One that held for ten seconds works: when it drops after that, it is asked again a second later.
+      final before = hub.opened;
+      hub.hello();
+      for (var second = 0; second < 10; second++) {
+        async.elapse(const Duration(seconds: 1));
+        hub.beat();
+      }
       hub.drop();
       async.elapse(const Duration(seconds: 1));
-      expect(hub.opened, 8);
+      expect(hub.opened, before + 1);
+      api.dispose();
+    });
+  });
+
+  test('the screens of a location do not all come back in the same instant', () {
+    fakeAsync((async) {
+      // Twenty terminals lose the feed in the same instant when the hub restarts. Each waits a time of its
+      // own, between half the wait and the whole of it.
+      int backAfter(double draw) {
+        final (hub, api) = device(random: Luck(draw));
+        api.live.start();
+        unawaited(api.health());
+        async.flushMicrotasks();
+        hub.hello();
+        async.flushMicrotasks();
+        hub.drop();
+        async.flushMicrotasks();
+        var waited = 0;
+        while (hub.opened == 1 && waited < 5000) {
+          async.elapse(const Duration(milliseconds: 50));
+          waited += 50;
+        }
+        api.dispose();
+        return waited;
+      }
+
+      expect(backAfter(0), 500);
+      expect(backAfter(0.5), 750);
+      expect(backAfter(1 - 1e-9), 1000);
+    });
+  });
+
+  test('an event whose data comes on several lines is read whole', () {
+    fakeAsync((async) {
+      final (hub, api) = device();
+      final (_, changes) = watch(api);
+      api.live.start();
+      unawaited(api.health());
+      async.flushMicrotasks();
+      hub.raw('event: hello\ndata: {"cursor": 0,\ndata: "menu": 1,\ndata: "heartbeat": 1.0}\n\n');
+      async.flushMicrotasks();
+      expect(api.live.isLive, isTrue, reason: 'only the last line of the hello was read');
+      hub.raw('event: changed\ndata: {"orders":\ndata:   ["o1", "o2"],\ndata: "topics": ["menu"]}\n\n');
+      async.flushMicrotasks();
+      expect(changes, hasLength(2));
+      expect(changes.last.orders, {'o1', 'o2'});
+      expect(changes.last.menu, isTrue);
+      // an event on one line reads as before, and what a line began is not carried into the next event
+      hub.changed(orders: ['o3']);
+      async.flushMicrotasks();
+      expect(changes.last.orders, {'o3'});
       api.dispose();
     });
   });

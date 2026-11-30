@@ -188,6 +188,20 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('a hub that has the bill and never answers: the screen does not say nothing printed', (tester) async {
+    final t = await pumpOrder(tester);
+    t.hub.deaf = true; // the bill is at the printer, the answer is lost (audit of 2026-11-29, 3.3)
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(t.hub.requests, contains('POST /orders/o1/bill'));
+    expect(
+      find.text('The hub took too long to answer. The bill may still have printed: look before printing again.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('nothing answered'), findsNothing);
+    await stop(tester);
+  });
+
   testWidgets('an empty check has no bill to print', (tester) async {
     await pumpOrder(tester, empty: true);
     expect(find.text('Nothing ordered yet.'), findsOneWidget);

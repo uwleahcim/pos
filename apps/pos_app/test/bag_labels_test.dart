@@ -182,6 +182,20 @@ void main() {
   });
 
   group('when it cannot', () {
+    testWidgets('a hub that has the labels and never answers: the screen does not say nothing printed', (tester) async {
+      final t = await pumpToGo(tester);
+      t.hub.deaf = true; // the labels are at the printer, the answer is lost
+      await tapKey(tester, 'bag-labels');
+      await tester.tap(bags(2));
+      await tester.pumpAndSettle();
+      expect(t.hub.bagLabels, [('c1', 2)]);
+      expect(
+        find.text('The hub took too long to answer. The labels may still have printed: look before printing again.'),
+        findsOneWidget,
+      );
+      await stop(tester);
+    });
+
     testWidgets('what the hub says, a hub older than labels, and a hub that is away', (tester) async {
       final t = await pumpToGo(tester);
       t.hub.refuseLabels = 'No printer is set up for this location.';

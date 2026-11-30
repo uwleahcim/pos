@@ -18,6 +18,10 @@ Asking stays, as the fallback and the safety net:
 - Three heartbeats missed and the terminal treats the backend as gone: it asks the backends for their
   health at once, which moves it to the standby hub or shows the outage, and opens the feed again on
   whichever backend answers.
+- A feed that keeps ending is opened again after 1, 2, 4, then 8 seconds, each wait a time of the
+  terminal's own between half of that and all of it (every screen loses the feed in the same instant when
+  the hub restarts, and they should not all come back in one). The waits start over once a feed has held
+  for ten seconds (`which-backend.md`).
 
 ## Why
 Twenty terminals polling were some twenty requests a second to a hub that mostly answered "nothing new", and

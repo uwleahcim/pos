@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -116,5 +117,101 @@ void main() {
     });
     await sendRaw('127.0.0.1:${server.port}', Uint8List.fromList([1, 2, 3]));
     expect(await payload, [1, 2, 3]);
+  });
+
+  group('a printer that stops taking bytes (out of paper, its cover open)', () {
+    /// Takes the connection and never reads from it, as a printer that has stopped does.
+    Future<ServerSocket> stuck() async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final held = <Socket>[];
+      server.listen(held.add); // accepted, never read
+      addTearDown(() async {
+        for (final socket in held) {
+          socket.destroy();
+        }
+        await server.close();
+      });
+      return server;
+    }
+
+    // more than this machine's sockets hold between them: the rest waits on the printer
+    final ticket = Uint8List(48 * 1024 * 1024);
+
+    test('fails the send within its time: it does not wait on the printer for ever', () async {
+      final server = await stuck();
+      final watch = Stopwatch()..start();
+      Object? failed;
+      try {
+        await sendRaw(
+          '127.0.0.1:${server.port}',
+          ticket,
+          writeTimeout: const Duration(milliseconds: 400),
+        ).timeout(const Duration(seconds: 8));
+      } catch (err) {
+        failed = err;
+      }
+      expect(failed, isA<TimeoutException>());
+      expect(watch.elapsed, lessThan(const Duration(seconds: 4)), reason: 'by its own clock, not this test\'s');
+    });
+
+    test('costs the relay one job, reported failed, and the next round runs', () async {
+      final server = await stuck();
+      final stuckJob = {'job_id': 'f:kitchen', 'printer': '127.0.0.1:${server.port}', 'data_b64': base64Encode(ticket)};
+      final backend = FakePrintBackend()..queued.add(stuckJob);
+      final api = PosApi(settings, client: backend.client());
+      final relay = PrintRelay(
+        api,
+        settings,
+        send: (address, data) => sendRaw(address, data, writeTimeout: const Duration(milliseconds: 400)),
+      );
+      expect(await relay.poll().timeout(const Duration(seconds: 8), onTimeout: () => true), isFalse);
+      expect(backend.failures.single, contains('TimeoutException'));
+      expect(backend.leased, isNull, reason: 'the job is free for another relay');
+      backend.queued
+        ..clear()
+        ..add(job);
+      final sent = <String>[];
+      final next = PrintRelay(api, settings, send: (address, data) async => sent.add(address));
+      expect(await next.poll(), isTrue);
+      // and the relay that met the stuck printer is not busy for ever either
+      backend.queued.add(stuckJob);
+      expect(await relay.poll().timeout(const Duration(seconds: 8), onTimeout: () => true), isFalse);
+      expect(backend.failures, hasLength(2));
+    });
+  });
+
+  test('a printer\'s address is read whole: a name, an IPv4 or an IPv6 address, with or without a port', () {
+    expect(printerAddress('10.27.1.50'), ('10.27.1.50', 9100));
+    expect(printerAddress('10.27.1.50:9101'), ('10.27.1.50', 9101));
+    expect(printerAddress('kitchen.local:9100'), ('kitchen.local', 9100));
+    expect(printerAddress(' 10.27.1.50:9100 '), ('10.27.1.50', 9100));
+    expect(printerAddress('[fe80::1ff:fe23:4567:890a]:9101'), ('fe80::1ff:fe23:4567:890a', 9101));
+    expect(printerAddress('[::1]'), ('::1', 9100));
+    expect(printerAddress('fe80::1ff:fe23:4567:890a'), ('fe80::1ff:fe23:4567:890a', 9100), reason: 'no port in it');
+    for (final bad in ['', '10.27.1.50:', '10.27.1.50:ticket', '10.27.1.50:70000', '[fe80::1', '[fe80::1]9100']) {
+      expect(() => printerAddress(bad), throwsFormatException, reason: '"$bad"');
+    }
+  });
+
+  test('a relay closed while it asks the hub does nothing more when the answer comes', () async {
+    final backend = FakePrintBackend()..queued.add(job);
+    final gate = Completer<void>();
+    final inner = backend.client();
+    final api = PosApi(
+      settings,
+      client: MockClient((request) async {
+        if (request.url.path == '/print/printers') await gate.future;
+        return inner.send(request).then(http.Response.fromStream);
+      }),
+    );
+    final sent = <String>[];
+    final relay = PrintRelay(api, settings, send: (address, data) async => sent.add(address));
+    final round = relay.poll();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    relay.dispose();
+    gate.complete();
+    expect(await round, isFalse); // nothing thrown at a closed relay
+    expect(backend.leased, isNull, reason: 'it claims no job it will not print');
+    expect(sent, isEmpty);
   });
 }

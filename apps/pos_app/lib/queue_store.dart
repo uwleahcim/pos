@@ -25,6 +25,13 @@ abstract interface class QueueStore {
   Future<void> replace(List<Map<String, dynamic>> items);
 }
 
+/// A store that reads back one item without the others: a queue of large items (the audit photos) keeps
+/// only what names them in memory, and reads each one when its turn comes.
+abstract interface class ItemReader {
+  /// The item named [id] as it was kept, or null when it is not there or cannot be read.
+  Future<Map<String, dynamic>?> read(Object? id);
+}
+
 /// Keeps nothing between runs: for tests, and for a queue that may forget.
 class MemoryStore implements QueueStore {
   final items = <Map<String, dynamic>>[];
@@ -54,8 +61,16 @@ class MemoryStore implements QueueStore {
 /// without one: it is ignored when the file is read, and every record starts on a new line, so what is
 /// written next is never glued to it. Removals name ids, not positions, so a record that went missing cannot
 /// make a later removal take the wrong items.
+///
+/// A queue that never empties (what a hub did not take, kept aside; a queue held through a long outage with
+/// its oldest pushed out) would grow the file for ever: every item that ever left stays spelled out, with a
+/// line saying it left. So the file is written out as the queue alone when it is read at the start, if it
+/// holds anything else, and again whenever [compactAfter] items have left since.
 class JournalStore implements QueueStore {
   JournalStore(this.file, {required this.id});
+
+  /// How many items may leave before the file is written out as what is left.
+  static const compactAfter = 500;
 
   final File file;
 
@@ -64,42 +79,62 @@ class JournalStore implements QueueStore {
 
   Future<void> _writes = Future.value(); // one write after another, in the order they were asked for
   bool _made = false; // the folder is there
+  int _gone = 0; // items that left since the file was last the queue alone
 
   @override
   Future<List<Map<String, dynamic>>> load() => _next(() async {
+    final (text, items, spare) = await _read();
+    // Whatever is not the queue goes for good: a last line cut short (so the queue read now is the queue
+    // read next time too), and the items that left with the lines that say so. A disk that refuses (full,
+    // or read-only) leaves the file as it is, which reads as the same queue: the app starts all the same.
+    if (text != null && (spare || (text.isNotEmpty && !text.endsWith('\n')))) {
+      try {
+        await _rewrite(items);
+      } on FileSystemException {
+        // tried again at the next start
+      }
+    }
+    return items;
+  });
+
+  /// The file's text (null when there is no file), the queue it describes, and whether it spells out more
+  /// than that queue.
+  Future<(String?, List<Map<String, dynamic>>, bool)> _read() async {
     final List<int> bytes;
     try {
       bytes = await file.readAsBytes();
     } on FileSystemException {
-      return <Map<String, dynamic>>[]; // nothing kept yet
+      return (null, <Map<String, dynamic>>[], false); // nothing kept yet
     }
     final text = utf8.decode(bytes, allowMalformed: true);
-    final items = read(text, id);
-    // A last line cut short is dropped for good, so the queue read now is the queue read next time too.
-    if (text.isNotEmpty && !text.endsWith('\n')) await _rewrite(items);
-    return items;
-  });
+    final (items, spare) = _parse(text, id);
+    return (text, items, spare);
+  }
 
   /// The queue a journal's text describes.
-  static List<Map<String, dynamic>> read(String text, String id) {
+  static List<Map<String, dynamic>> read(String text, String id) => _parse(text, id).$1;
+
+  static (List<Map<String, dynamic>>, bool) _parse(String text, String id) {
     final items = <Map<String, dynamic>>[];
+    var spare = false; // a line that is not an item still waiting
     final whole = text.lastIndexOf('\n'); // what follows the last newline did not get written whole
     for (final line in const LineSplitter().convert(whole < 0 ? '' : text.substring(0, whole))) {
       if (line.isEmpty) continue;
       try {
         if (line.startsWith('-')) {
+          spare = true;
           final gone = (jsonDecode(line.substring(1)) as List).toSet();
           items.removeWhere((item) => gone.contains(item[id]));
         } else {
           items.addAll((jsonDecode(line) as List).map((item) => (item as Map).cast<String, dynamic>()));
         }
       } on FormatException {
-        // a line that is not a record: left out
+        spare = true; // a line that is not a record: left out
       } on TypeError {
-        // the same
+        spare = true; // the same
       }
     }
-    return items;
+    return (items, spare);
   }
 
   @override
@@ -114,14 +149,38 @@ class JournalStore implements QueueStore {
       return _next(() async {
         await _make();
         await file.writeAsString('', flush: true);
+        _gone = 0;
       });
     }
     if (items.isEmpty) return Future.value();
-    return _append('\n-${jsonEncode([for (final item in items) item[id]])}\n');
+    return _next(() async {
+      await _make();
+      await file.writeAsString(
+        '\n-${jsonEncode([for (final item in items) item[id]])}\n',
+        mode: FileMode.append,
+        flush: true,
+      );
+      _gone += items.length;
+      if (_gone < compactAfter) return;
+      // Enough has left: the file becomes what is left. It costs the size of the file once in [compactAfter]
+      // items, not per tap. A disk that refuses leaves the file as it is, which reads as the same queue.
+      _gone = 0;
+      try {
+        final (text, left, _) = await _read();
+        if (text != null) await _rewrite(left);
+      } on FileSystemException {
+        // tried again after as many more
+      }
+    });
   }
 
+  /// The queue as it is at this call: the write may run later, behind the writes before it, and whatever
+  /// joins the owner's list meanwhile gets a write of its own.
   @override
-  Future<void> replace(List<Map<String, dynamic>> items) => _next(() => _rewrite(items));
+  Future<void> replace(List<Map<String, dynamic>> items) {
+    final now = List.of(items);
+    return _next(() => _rewrite(now));
+  }
 
   /// Written beside the file, then moved over it: a crash leaves the old queue or the new one.
   Future<void> _rewrite(List<Map<String, dynamic>> items) async {
@@ -129,6 +188,7 @@ class JournalStore implements QueueStore {
     final partial = File('${file.path}.part');
     await partial.writeAsString(items.isEmpty ? '' : '${jsonEncode(items)}\n', flush: true);
     await partial.rename(file.path);
+    _gone = 0;
   }
 
   Future<void> _append(String text) => _next(() async {
@@ -152,7 +212,7 @@ class JournalStore implements QueueStore {
 
 /// A queue of large items (a photo each), one file per item in a folder of its own, numbered in the order
 /// they were added: adding writes one file, removing deletes one, and nothing else is touched.
-class FolderStore implements QueueStore {
+class FolderStore implements QueueStore, ItemReader {
   FolderStore(this.folder, {required this.id});
 
   final Directory folder;
@@ -187,6 +247,13 @@ class FolderStore implements QueueStore {
       if (number > _last) _last = number;
       try {
         final item = (jsonDecode(await File('${folder.path}/$name').readAsString()) as Map).cast<String, dynamic>();
+        // An item in two files is a [replace] the app did not live to finish: the file written last is the
+        // one that counts, and the older one goes now, since nothing would name it to remove it later.
+        final older = _files[item[id]];
+        if (older != null) {
+          items.removeWhere((other) => other[id] == item[id]);
+          await _delete(older);
+        }
         _files[item[id]] = name;
         items.add(item);
       } on FormatException {
@@ -201,17 +268,37 @@ class FolderStore implements QueueStore {
   });
 
   @override
+  Future<Map<String, dynamic>?> read(Object? id) => _next(() async {
+    final name = _files[id];
+    if (name == null) return null;
+    try {
+      return (jsonDecode(await File('${folder.path}/$name').readAsString()) as Map).cast<String, dynamic>();
+    } on FormatException {
+      return null;
+    } on FileSystemException {
+      return null;
+    } on TypeError {
+      return null;
+    }
+  });
+
+  @override
   Future<void> add(List<Map<String, dynamic>> items) => _next(() async {
     if (items.isEmpty) return;
     await folder.create(recursive: true);
     for (final item in items) {
-      final name = '${(++_last).toString().padLeft(12, '0')}.json';
-      final partial = File('${folder.path}/$name.part');
-      await partial.writeAsString(jsonEncode(item), flush: true);
-      await partial.rename('${folder.path}/$name');
-      _files[item[id]] = name;
+      _files[item[id]] = await _put(item);
     }
   });
+
+  /// Writes an item to the next file in line, whole or not at all; the file's name.
+  Future<String> _put(Map<String, dynamic> item) async {
+    final name = '${(++_last).toString().padLeft(12, '0')}.json';
+    final partial = File('${folder.path}/$name.part');
+    await partial.writeAsString(jsonEncode(item), flush: true);
+    await partial.rename('${folder.path}/$name');
+    return name;
+  }
 
   @override
   Future<void> remove(List<Map<String, dynamic>> items, {required bool empty}) => _next(() async {
@@ -221,15 +308,38 @@ class FolderStore implements QueueStore {
     }
   });
 
+  /// The new queue is written first, after the old one in the numbering, and the old files go only once all
+  /// of it is there, in one turn that no other write gets into. Before the audit of 2026-11-29 the old files
+  /// went first: an app closed in between, or a new item that could not be written, left no queue at all.
+  /// Cut short now, the folder holds the old queue with some of the new one, or the new one with some of the
+  /// old, and [load] takes each item once. The queue written is the one at this call, whatever its owner does
+  /// with the list while the files are written.
   @override
-  Future<void> replace(List<Map<String, dynamic>> items) async {
-    await _next(() async {
-      for (final name in _files.values.toList()) {
-        await _delete(name);
+  Future<void> replace(List<Map<String, dynamic>> all) {
+    final items = List.of(all);
+    return _next(() => _replace(items));
+  }
+
+  Future<void> _replace(List<Map<String, dynamic>> items) async {
+    await folder.create(recursive: true);
+    final old = _files.values.toList();
+    final written = <Object?, String>{};
+    try {
+      for (final item in items) {
+        written[item[id]] = await _put(item);
       }
-      _files.clear();
-    });
-    await add(items);
+    } catch (_) {
+      for (final name in written.values) {
+        await _delete(name); // the queue stays as it was
+      }
+      rethrow;
+    }
+    _files
+      ..clear()
+      ..addAll(written);
+    for (final name in old) {
+      await _delete(name);
+    }
   }
 
   Future<void> _delete(String name) async {
@@ -250,7 +360,8 @@ class FolderStore implements QueueStore {
 /// The queue [store] holds, with what a build before 2026-11-12 left in the preference store under [key] (a
 /// list of JSON strings) taken over first: those items go in front of the store's own (they are older), each
 /// once by [id], and the key is removed. Safe to run on every start, and to be cut short: the store is
-/// written before the key is removed, and an item found in both places is taken once.
+/// written before the key is removed, and an item found in both places is taken once. A store that cannot
+/// be written to does not stop the start: the items are answered, and stay under the key until it can.
 Future<List<Map<String, dynamic>>> restoreQueue(
   QueueStore store, {
   required SharedPreferences? legacy,
@@ -273,7 +384,13 @@ Future<List<Map<String, dynamic>>> restoreQueue(
     }
   }
   final all = [...old, ...kept];
-  if (old.isNotEmpty) await store.replace(all);
+  if (old.isNotEmpty) {
+    try {
+      await store.replace(all);
+    } on FileSystemException {
+      return all; // a disk that takes no write: they stay under the key, and are taken over at the next start
+    }
+  }
   await legacy.remove(key);
   return all;
 }

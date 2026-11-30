@@ -352,44 +352,91 @@ class PhoneClient extends ChangeNotifier implements SipEvents {
     notifyListeners();
   }
 
+  // Starting and stopping the stack take time, and the phone is told to do both from several sides (the
+  // settings screen saving, the app coming back from a pause, the phone switched off). Each of those takes
+  // its turn, and one that waited and finds a later one asked for leaves the stack to that one. Two at
+  // once used to leave two registrations at the PBX, or a phone that came up after it was switched off.
+  int _turn = 0; // goes up with every apply, stop and restart
+  bool _up = false; // the stack was started and has not been stopped since
+  Future<void>? _last; // the step in hand or waiting, if any
+  bool _disposed = false;
+
+  /// Runs [step] once the steps asked for before it are through, whether or not they worked. With none in
+  /// hand it starts at once, in the caller's own turn: a phone switched on is "connecting" by the time
+  /// `apply` returns its future, as it always was.
+  Future<void> _inTurn(Future<void> Function() step) async {
+    final before = _last;
+    final mine = Completer<void>();
+    _last = mine.future;
+    try {
+      if (before != null) await before;
+      await step();
+    } finally {
+      if (identical(_last, mine.future)) _last = null;
+      mine.complete();
+    }
+  }
+
+  /// Lets go of the registration the stack holds. (Asked `if (_up)` first by its callers, so that a step
+  /// with nothing to let go of does not wait a turn for nothing.)
+  Future<void> _down() async {
+    _up = false;
+    await _stack.stop();
+  }
+
   /// Registers with these settings, or stops when they are off or incomplete. Applying the same settings
   /// again changes nothing, so a saved settings screen does not drop a registration.
   Future<void> apply(PhoneSettings settings) async {
-    if (settings == _settings && settings.active == _started) return;
+    if (_disposed || (settings == _settings && settings.active == _started)) return;
     _settings = settings;
     if (!settings.active) {
       await stop();
       return;
     }
-    if (_started) await _stack.stop();
+    final turn = ++_turn;
     _started = true;
-    _dropCall(reason: 'failed');
-    _problem = null;
-    _state = PhoneState.connecting;
-    notifyListeners();
-    await _stack.start(settings, this);
+    await _inTurn(() async {
+      if (turn != _turn) return; // saved again, or switched off, meanwhile: that call's own step does it
+      if (_up) await _down();
+      if (turn != _turn || _disposed) return;
+      _dropCall(reason: 'failed');
+      _problem = null;
+      _state = PhoneState.connecting;
+      notifyListeners();
+      _up = true;
+      await _stack.start(_settings, this);
+    });
   }
 
   Future<void> stop() async {
-    final wasRunning = _started;
+    ++_turn;
     _started = false;
     _dropCall(reason: 'failed');
     _problem = null;
     _state = PhoneState.off;
-    if (wasRunning) await _stack.stop();
-    notifyListeners();
+    if (_up || _last != null) {
+      await _inTurn(() async {
+        if (_up) await _down();
+      });
+    }
+    if (!_disposed) notifyListeners();
   }
 
   /// The connection is started over: the same settings, a fresh socket and registration. For a phone that
   /// was suspended (iOS) and still believes in a socket that is dead. A call that is on is left alone.
   Future<void> _restart() async {
-    if (!_started || _callId != null) return;
-    await _stack.stop();
-    if (!_started) return;
-    _problem = null;
-    if (!onCall) _state = PhoneState.connecting;
-    notifyListeners();
-    await _stack.start(_settings, this);
+    if (_disposed || !_started || _callId != null) return;
+    final turn = ++_turn;
+    await _inTurn(() async {
+      if (turn != _turn || !_started || _callId != null) return;
+      if (_up) await _down();
+      if (turn != _turn || !_started || _disposed) return;
+      _problem = null;
+      if (!onCall) _state = PhoneState.connecting;
+      notifyListeners();
+      _up = true;
+      await _stack.start(_settings, this);
+    });
   }
 
   /// The app went to the background (the screen locked, another app in front).
@@ -493,8 +540,8 @@ class PhoneClient extends ChangeNotifier implements SipEvents {
   /// registered so the PBX's invite can arrive; [incomingCall] then attaches the invite to this call. A [test]
   /// call has nothing behind it: it rings for [testRingsFor] and goes away, at once when answered.
   void pushed(String id, {String? number, String? name, bool test = false}) {
-    if (!test && !_started) {
-      _screen.ended(id, reason: 'failed'); // the phone is off here: nothing will come for it
+    if (_disposed || (!test && !_started)) {
+      _screen.ended(id, reason: 'failed'); // the phone is off here, or closed: nothing will come for it
       return;
     }
     if (_declinedLately(number)) {
@@ -595,14 +642,14 @@ class PhoneClient extends ChangeNotifier implements SipEvents {
   Future<void> _checkCall() async {
     final id = _pushedId;
     final lookup = callState;
-    if (id == null || lookup == null || _callId != null) return;
+    if (_disposed || id == null || lookup == null || _callId != null) return;
     CallOnHub found;
     try {
       found = await lookup(id);
     } catch (_) {
       return; // nothing answers: the invite, or the timeout, decides
     }
-    if (_pushedId != id || _callId != null) return;
+    if (_disposed || _pushedId != id || _callId != null) return; // closed, or decided, while the hub answered
     if (found.progress == CallProgress.ended) {
       _giveUp(reason: 'remoteEnded');
     } else if (found.progress == CallProgress.answered && !found.answered.contains(_settings.extension)) {
@@ -612,6 +659,7 @@ class PhoneClient extends ChangeNotifier implements SipEvents {
 
   /// A pushed call is over without its invite: answered elsewhere, given up, declined here, or never came.
   void _giveUp({required String reason, bool tell = true}) {
+    if (_disposed) return;
     final id = _pushedId;
     _clearCall();
     _state = !_started ? PhoneState.off : (_problem == null ? PhoneState.registered : PhoneState.connecting);
@@ -698,7 +746,7 @@ class PhoneClient extends ChangeNotifier implements SipEvents {
 
   @override
   void callAccepted(String callId) {
-    if (callId != _callId || _state == PhoneState.inCall) return;
+    if (_disposed || callId != _callId || _state == PhoneState.inCall) return;
     _state = PhoneState.inCall;
     _answering = false;
     _screenAnswered = false;
@@ -710,7 +758,7 @@ class PhoneClient extends ChangeNotifier implements SipEvents {
 
   @override
   void callEnded(String callId, String? reason) {
-    if (callId != _callId) return;
+    if (_disposed || callId != _callId) return;
     _recent = caller;
     _recentAt = _clock();
     final screenId = _screenId!;
@@ -752,9 +800,23 @@ class PhoneClient extends ChangeNotifier implements SipEvents {
     _expect = _check = _grace = null;
   }
 
+  /// The registration is let go of: the PBX would go on ringing an extension nobody holds. A call goes with
+  /// it, off the device's screen too: the system's call screen (iOS) would go on showing a call nobody holds.
+  /// The stack takes a moment to stop, and what the PBX still says meanwhile is heard by nobody.
   @override
   void dispose() {
-    _cancelTimers();
+    _disposed = true;
+    ++_turn;
+    _started = false;
+    _dropCall(reason: 'failed');
+    _state = PhoneState.off;
+    if (_up || _last != null) {
+      unawaited(
+        _inTurn(() async {
+          if (_up) await _down();
+        }).catchError((Object _) {}),
+      );
+    }
     super.dispose();
   }
 }

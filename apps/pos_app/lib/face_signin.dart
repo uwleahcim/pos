@@ -212,13 +212,15 @@ class FaceSignIn extends ChangeNotifier {
   /// face would be. "Unknown tag" shows for one nobody's, and for how long to wait when the hub locked the
   /// reader after too many of those (it counts wrong tags as it counts wrong PINs, apart from them).
   Future<void> tag(String uid) async {
-    if (held) return;
+    if (held || _disposed) return;
     try {
       final json = await api.signIn(device: settings.device, tagUid: uid);
+      if (_disposed) return; // closed while the hub was asked: nobody is signed in behind its back
       if (!arrive(json) && session.staff?.staffId != json['staff_id']) {
         _notify('Switching is off here: sign out first');
       }
     } on ApiException catch (err) {
+      if (_disposed) return;
       _notify(switch (err.status) {
         401 => 'Unknown tag',
         423 => tooManyTries(err),
@@ -228,6 +230,7 @@ class FaceSignIn extends ChangeNotifier {
   }
 
   void _notify(String text) {
+    if (_disposed) return;
     notice = text;
     notifyListeners();
     _noticeTimer?.cancel();
@@ -266,7 +269,8 @@ class FaceSignIn extends ChangeNotifier {
     if (_watching) return;
     _watching = true;
     _seenMotion = camera.motion;
-    _watched = await camera.watch();
+    final watched = await camera.watch();
+    _watched = watched && _watching; // let go of while the camera was coming up: not watched
   }
 
   void _unwatch() {
@@ -320,6 +324,7 @@ class FaceSignIn extends ChangeNotifier {
         // the tickets or the board show: nothing is sent and nothing asked
       } else {
         await _refreshHandsFree();
+        if (!_running) return;
         if (session.signedIn && !_watchesSignedIn) {
           _unwatch();
           _schedule(recheck);
@@ -330,6 +335,7 @@ class FaceSignIn extends ChangeNotifier {
     } catch (err) {
       // An answer in a shape this app does not know, or a fault in the camera code: not looking for now, and
       // the hub is asked again later. The loop must never just stop, since nothing would start it again.
+      if (!_running) return; // (stopped meanwhile: `start` starts it again)
       lastError = '$err';
       status = null;
       _unwatch();
@@ -357,11 +363,15 @@ class FaceSignIn extends ChangeNotifier {
   Future<void> _checkStatus() async {
     try {
       final found = await api.faceStatus();
+      // Stopped or closed while the hub was asked: the camera is not taken (nobody would let go of it
+      // again) and nobody is told.
+      if (!_running) return;
       status = found;
       lastError = null;
       if (found.active) {
         _settingsAt = null;
         await _refreshHandsFree();
+        if (!_running) return;
         final staff = session.staff;
         if (staff != null) {
           _become(FaceState.signedIn, 'Hi ${staff.name}');
@@ -378,6 +388,7 @@ class FaceSignIn extends ChangeNotifier {
         _schedule(recheck);
       }
     } on ApiException catch (err) {
+      if (!_running) return;
       lastError = '$err';
       _unwatch();
       _become(FaceState.off, null);
@@ -387,6 +398,9 @@ class FaceSignIn extends ChangeNotifier {
 
   Future<void> _sendFrame() async {
     await _watch();
+    // The camera takes a moment to come up. Stopped meanwhile, or back to the tickets (the pad put away on a
+    // screen that stands as something): no picture is taken, of anybody.
+    if (!_running || _standsBy()) return;
     final jpeg = await camera.frame();
     if (!_running || _standsBy()) return;
     if (jpeg == null) {
@@ -465,14 +479,17 @@ class FaceSignIn extends ChangeNotifier {
   }
 
   void _become(FaceState next, String? text) {
-    if (state == next && message == text) return;
+    if (_disposed || (state == next && message == text)) return;
     state = next;
     message = text;
     notifyListeners();
   }
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     stop();
     _noticeTimer?.cancel();
     super.dispose();

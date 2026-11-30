@@ -74,11 +74,12 @@ manager's session or an approval, never locks the screen: that answer is about t
 
 ### What is not asked for yet
 
-- **An order's operations** (`POST /orders/{id}/ops`). The app's outbox throws a batch away when the hub
-  answers 4xx (workstream 3.1 of the audit). A token that ran out while a screen was offline would then cost
-  the orders it rang in meanwhile, so the log takes operations as before, and `by` on an operation is still
-  the screen's word. What needs a manager there is already behind an approval token (voids, discounts,
-  reopening). Once the outbox keeps what was refused, operations can ask for the token too.
+- **An order's operations** (`POST /orders/{id}/ops`). The log takes operations as before, and `by` on an
+  operation is still the screen's word. What needs a manager there is already behind an approval token
+  (voids, discounts, reopening). The reason it was left open is gone: the app's outbox used to throw a batch
+  away when the hub answered 4xx, and since workstream 3.1 of the audit it keeps everything a 401 leaves
+  and asks again (`outbox.md`). Asking for the token here is now a decision of its own: a screen that
+  locked with orders waiting holds them until somebody signs in on it.
 - **Reading orders, the menu and the floor; printing; the push relay; customer lookup.** Kitchen screens,
   pickup boards and guest displays have nobody signed in, and they read and print all evening. Closing
   these takes a key for each *device* (enrolling a screen once, at the hub), which is its own piece of work.

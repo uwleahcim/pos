@@ -255,6 +255,15 @@ void main() {
       expect(find.text('Tsingtao'), findsOneWidget);
       await tapKey(tester, 'prep-print');
       expect(said(tester, 'prep-printed'), 'The hub is not answering: nothing was printed');
+      // the hub is back, has the list, and its answer never comes: it may well be printing
+      t.hub
+        ..down = false
+        ..deaf = true;
+      await tapKey(tester, 'prep-print');
+      expect(
+        said(tester, 'prep-printed'),
+        'The hub took too long to answer. The prep list may still have printed: look before printing again.',
+      );
       await stop(tester);
     });
 
@@ -312,6 +321,22 @@ void main() {
       await tester.pumpAndSettle();
       await tapKey(tester, 'pack-sheet');
       expect(find.text('This hub does not print pack sheets yet: update it'), findsOneWidget);
+      await stop(tester);
+    });
+
+    testWidgets('a hub that has the pack sheet and never answers: the screen does not say nothing printed', (
+      tester,
+    ) async {
+      final t = await pumpOrder(tester, chen(sent: true));
+      t.hub.deaf = true; // the sheet is at the printer, the answer is lost
+      await tapKey(tester, 'pack-sheet');
+      expect(t.hub.packSheets, ['c1']);
+      expect(
+        find.text(
+          'The hub took too long to answer. The pack sheet may still have printed: look before printing again.',
+        ),
+        findsOneWidget,
+      );
       await stop(tester);
     });
 

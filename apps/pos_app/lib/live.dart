@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -111,13 +112,25 @@ enum LiveState {
 /// network is gone: the feed stops being live at once (the screens ask again), asks the backends for their
 /// health so the terminal moves to the standby or shows the outage without waiting for anyone's tap, and
 /// opens the feed again on whichever backend answers.
+///
+/// A feed that keeps ending is opened again after a wait that doubles from [retryFirst] to [retryMost], and
+/// each wait is a time of the terminal's own between half of that and all of it: every screen of a location
+/// loses the feed in the same instant when the hub restarts, and they should not all come back in one. The
+/// waits start over once a feed has held for [steadyAfter], not at its hello: a hub that greets and ends the
+/// stream at once is not one that works.
 class LiveFeed extends ChangeNotifier {
   LiveFeed(
     this._api, {
     this.retryFirst = const Duration(seconds: 1),
     this.retryMost = const Duration(seconds: 8),
     this.unsupportedRetry = const Duration(minutes: 1),
-  });
+    this.steadyAfter = const Duration(seconds: 10),
+    Random? random,
+  }) : _random = random ?? Random();
+
+  /// How long a feed must hold before the waits start over from [retryFirst].
+  final Duration steadyAfter;
+  final Random _random;
 
   final PosApi _api;
 
@@ -136,6 +149,7 @@ class LiveFeed extends ChangeNotifier {
   StreamSubscription<String>? _lines;
   Timer? _silence;
   Timer? _retry;
+  Timer? _steady; // runs while a feed that said hello has yet to hold for [steadyAfter]
   Duration _staleAfter = const Duration(seconds: 3);
   int _attempt = 0; // answers to an earlier attempt are dropped
   int _failures = 0;
@@ -253,7 +267,9 @@ class LiveFeed extends ChangeNotifier {
     } else if (line.startsWith('event:')) {
       _event = line.substring(6).trim();
     } else if (line.startsWith('data:')) {
-      _data = line.substring(5).trim();
+      // An event's data may come on several lines, which are one text with a line break between them.
+      final more = line.substring(5).trim();
+      _data = _data.isEmpty ? more : '$_data\n$more';
     } // a line starting with a colon is the heartbeat: hearing it was the point
   }
 
@@ -268,7 +284,9 @@ class LiveFeed extends ChangeNotifier {
       case 'hello':
         final beat = (json['heartbeat'] as num?)?.toDouble() ?? 1.0;
         _staleAfter = Duration(milliseconds: (beat * 3000).round().clamp(1500, 60000));
-        _failures = 0;
+        // The waits start over when this feed has held a while ([_hangUp] stops the count if it ends before).
+        _steady?.cancel();
+        _steady = Timer(steadyAfter, () => _failures = 0);
         _become(LiveState.live);
         // Whatever changed while nobody was telling: every screen reads once.
         _changes.add(const LiveChange(everything: true));
@@ -304,10 +322,11 @@ class LiveFeed extends ChangeNotifier {
     _attempt++;
     _hangUp();
     if (_state != LiveState.unsupported) _become(LiveState.connecting);
-    final wait = retryFirst * (1 << _failures.clamp(0, 16));
+    final doubled = retryFirst * (1 << _failures.clamp(0, 16));
+    final most = doubled > retryMost ? retryMost : doubled;
     _failures++;
     _retry?.cancel();
-    _retry = Timer(wait > retryMost ? retryMost : wait, _connect);
+    _retry = Timer(most * (0.5 + 0.5 * _random.nextDouble()), _connect);
     unawaited(_probe());
   }
 
@@ -322,6 +341,8 @@ class LiveFeed extends ChangeNotifier {
   void _hangUp() {
     _silence?.cancel();
     _silence = null;
+    _steady?.cancel();
+    _steady = null;
     final lines = _lines;
     _lines = null;
     if (lines != null) unawaited(lines.cancel());

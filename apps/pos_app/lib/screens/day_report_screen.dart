@@ -118,6 +118,7 @@ class _DayReportScreenState extends State<DayReportScreen> {
     } on ApiException catch (err) {
       said = switch (err.status) {
         401 || 403 => "The manager's hour here is over: go back and open Location again.",
+        null when err.unsure => tookTooLong(err, may: 'The day may still have printed', again: 'printing')!,
         null => 'The hub is not answering: nothing was printed',
         _ => (err.detail?['message'] as String?) ?? 'Could not print: ${err.message}',
       };

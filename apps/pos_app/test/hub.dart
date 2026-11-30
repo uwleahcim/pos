@@ -7076,6 +7076,9 @@ class LiveHub {
 
   void say(String event, Map<String, dynamic> data) => _write('event: $event\ndata: ${jsonEncode(data)}\n\n');
 
+  /// Writes [text] on the feed as it is: an event spelled out line by line.
+  void raw(String text) => _write(text);
+
   void hello({double heartbeat = 1.0}) => say('hello', {'cursor': 0, 'menu': 1, 'heartbeat': heartbeat});
 
   void changed({List<String> orders = const [], List<String> topics = const [], bool everything = false}) =>

@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform, SocketException;
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -540,15 +542,30 @@ class Connection {
 }
 
 class ApiException implements Exception {
-  ApiException(this.message, {this.status, this.detail});
+  ApiException(this.message, {this.status, this.detail, this.said, this.unsure = false});
   final String message;
   final int? status;
 
+  /// A call that is sent once (a print, a text) reached a backend and no answer came back: it may have been
+  /// done all the same, so the screen must not say that nothing happened ([tookTooLong]).
+  final bool unsure;
+
   /// The backend's `detail` object, when it sent one: the menu editor lists its `errors`.
   final Map<String, dynamic>? detail;
+
+  /// The `detail` of the answer whatever its shape (an object, the list of what the API could not read, a
+  /// line of text), or null when the answer had none: then it was not written by the backend's API (a
+  /// proxy's page, another server at the address), whatever its status.
+  final Object? said;
   @override
   String toString() => status == null ? message : '$message ($status)';
 }
+
+/// What a screen says of a call that is sent once and got no answer ([ApiException.unsure]): [may] is what
+/// may have happened all the same ("The bill may still have printed"), [again] what not to do blindly
+/// ("printing"). Null for any other failure, which has words of its own.
+String? tookTooLong(ApiException err, {required String may, required String again}) =>
+    err.unsure ? 'The hub took too long to answer. $may: look before $again again.' : null;
 
 /// What a PIN pad says when the hub locked it (423 `locked`): for how long, as the hub says it (`seconds`).
 /// A device's own lock is a minute; the lock on everything from one address, or on every pad at once,
@@ -598,17 +615,42 @@ class _SignedIn extends http.BaseClient {
 
 /// The backend's three order log calls plus the list, with failover between addresses.
 ///
-/// Every call tries the address that answered last, then the others in the configured order. A call that
+/// Every call tries the address the terminal is on, then the others in the configured order. A call that
 /// reaches a backend but is refused (4xx) is not retried elsewhere: the answer would be the same. With a
 /// [ReadCache], the reads a screen needs to take an order (menu, dishes, floor, tax rates) are saved as they
 /// come and served from disk when nothing answers at all (ADR 6).
+///
+/// Which address the terminal is on ([connection]) changes for a reason, not with every answer:
+///
+/// - It leaves a backend when a call to it fails and that backend has answered nothing since the call was
+///   sent. One read it is slow with, while it answers the others, moves nothing (and with a single hub is
+///   not shown as an outage); an answer that comes late from a backend already left does not pull it back.
+/// - On a backup, the addresses ahead of it in the list are asked for their health aside from the calls,
+///   every [probeEvery] at most, and the terminal goes back to one that answered [failbackAfter] times in
+///   a row and takes orders (not a hub that came back as the standby).
+/// - What puts paper out, sends a text or dispatches a driver is sent once: when a backend takes such a
+///   call and does not answer in time, no other backend is asked, since the first may well have done it.
 ///
 /// The reads a screen repeats (the open orders, the floor, the open check, the menu) say which answer they
 /// already have, and a backend with nothing new says so in a few bytes: the call then returns the very same
 /// object as last time, so a screen can tell with [identical] that there is nothing to redraw.
 class PosApi {
-  PosApi(this.settings, {http.Client? client, this.timeout = const Duration(seconds: 2), this.cache})
-    : _plain = client ?? http.Client();
+  /// [clock] is the time the asking of the backends ahead is paced by ([probeEvery]); a test moves it.
+  /// [random] spreads the change feed's waits ([LiveFeed]); a test fixes it.
+  PosApi(
+    this.settings, {
+    http.Client? client,
+    this.timeout = const Duration(seconds: 2),
+    this.cache,
+    DateTime Function()? clock,
+    this.random,
+  }) : _plain = client ?? http.Client(),
+       _clock = clock ?? DateTime.now;
+
+  final DateTime Function() _clock;
+
+  /// What spreads the change feed's waits; the device's own luck when not given.
+  final Random? random;
 
   final Settings settings;
   final http.Client _plain;
@@ -633,7 +675,7 @@ class PosApi {
   /// The hub's change feed: what tells the screens that an order, the menu or a setting changed, so they
   /// need not ask every two seconds. Not live until `start`ed (the app does, a test need not), and a screen
   /// under a feed that is not live polls as it always did.
-  LiveFeed get live => _live ??= LiveFeed(this);
+  LiveFeed get live => _live ??= LiveFeed(this, random: random);
   LiveFeed? _live;
 
   Future<Map<String, dynamic>> health() => _get('/health');
@@ -798,7 +840,12 @@ class PosApi {
   /// one, where the location's bills print. Returns the name of the printer it was sent to. 409 with a
   /// `message` when the day has no dish or the location has no printer.
   Future<String> printPrep(String day, {String? printer}) async => _printedAt(
-    await _post('/orders/ahead/prep/print', {'day': day, 'printer': ?printer}, timeout: const Duration(seconds: 6)),
+    await _post(
+      '/orders/ahead/prep/print',
+      {'day': day, 'printer': ?printer},
+      timeout: const Duration(seconds: 6),
+      once: true,
+    ),
   );
 
   /// Prints the pack sheet of [orderId] as the order stands at this moment (docs/catering.md), where pack
@@ -806,7 +853,12 @@ class PosApi {
   /// of the printer it was sent to. 409 with a `message` when the order has no dish or the location has no
   /// printer.
   Future<String> printPackSheet(String orderId) async => _printedAt(
-    await _post('/orders/$orderId/pack-sheet', const <String, dynamic>{}, timeout: const Duration(seconds: 6)),
+    await _post(
+      '/orders/$orderId/pack-sheet',
+      const <String, dynamic>{},
+      timeout: const Duration(seconds: 6),
+      once: true,
+    ),
   );
 
   /// The most bags one asking prints labels for: the hub's own most (`BAGS_MOST`).
@@ -817,8 +869,9 @@ class PosApi {
   /// Returns the name of the printer it was sent to. 409 with a `message` when the order is a table's, has
   /// no dish or the location has no printer. The hub keeps nothing of it: asked again, it prints what it is
   /// asked for.
-  Future<String> printBagLabels(String orderId, int bags) async =>
-      _printedAt(await _post('/orders/$orderId/bag-labels', {'bags': bags}, timeout: const Duration(seconds: 6)));
+  Future<String> printBagLabels(String orderId, int bags) async => _printedAt(
+    await _post('/orders/$orderId/bag-labels', {'bags': bags}, timeout: const Duration(seconds: 6), once: true),
+  );
 
   /// The order this number opened last today, as the hub finds it (the digits match, the location's day,
   /// a voided order does not count), or null when the number opened none today.
@@ -1244,10 +1297,12 @@ class PosApi {
   /// one for each, or the one of [check] alone. 409 with a `message` when the check is empty, the table has
   /// no such check or the location has no printer.
   Future<({String at, int bills})> printBill(String orderId, {String? printer, int? check}) async {
-    final answer = await _post('/orders/$orderId/bill', {
-      'printer': ?printer,
-      'check': ?check,
-    }, timeout: const Duration(seconds: 6));
+    final answer = await _post(
+      '/orders/$orderId/bill',
+      {'printer': ?printer, 'check': ?check},
+      timeout: const Duration(seconds: 6),
+      once: true,
+    );
     return (at: _printedAt(answer), bills: (answer['bills'] as num?)?.toInt() ?? 1);
   }
 
@@ -1264,6 +1319,7 @@ class PosApi {
       {'printer': printer, 'header': header, 'footer': footer},
       headers: _bearer(token),
       timeout: const Duration(seconds: 6),
+      once: true,
     ),
   );
 
@@ -2121,7 +2177,12 @@ class PosApi {
   /// already, or where the check is not one to send. Answers what came of it and the picture after it. 409
   /// from a hub with no key for Shipday, 404 or 405 from one older than sending.
   Future<ShipdaySent> shipdaySend(String orderId, {required String staffId}) async => ShipdaySent.fromJson(
-    await _post('/shipday/send', {'staff_id': staffId, 'order_id': orderId}, timeout: const Duration(seconds: 60)),
+    await _post(
+      '/shipday/send',
+      {'staff_id': staffId, 'order_id': orderId},
+      timeout: const Duration(seconds: 60),
+      once: true,
+    ),
   );
 
   /// Whether what Shipday says of a delivery moves its check on the POS (`GET /settings/shipday`,
@@ -2276,6 +2337,7 @@ class PosApi {
         body: jsonEncode({'to': to}),
       ),
       timeout: const Duration(seconds: 45),
+      once: true,
     ),
   );
 
@@ -2664,6 +2726,8 @@ class PosApi {
       },
       // pictures are a few megabytes over the restaurant's own network
       timeout: Duration(seconds: pictures.isEmpty ? 6 : 30),
+      // [id] makes a second tap one text on the hub that has the first; another hub would send it again
+      once: true,
     ),
   );
 
@@ -2908,6 +2972,7 @@ class PosApi {
       {'day': ?day, 'printer': ?printer},
       headers: _bearer(token),
       timeout: const Duration(seconds: 6),
+      once: true,
     ),
   );
 
@@ -2991,8 +3056,9 @@ class PosApi {
       throw ApiException('unreadable answer: $err');
     }
     final (revision, items) = split;
-    await cache.saveItems(items, revision: revision, channel: channel, locale: locale);
-    return items.length;
+    // A disk that takes no write: none kept, and the next load asks again.
+    final kept = await cache.saveItems(items, revision: revision, channel: channel, locale: locale);
+    return kept ? items.length : 0;
   }
 
   static String _itemName(String itemId, String? entryId, String locale) => 'item:$itemId|${entryId ?? ''}:$locale';
@@ -3197,7 +3263,7 @@ class PosApi {
   Future<void> printJobFailed(String jobId, {required String by, required String error}) =>
       _post('/print/jobs/$jobId/failed', {'by': by, 'error': error});
 
-  Future<Map<String, dynamic>> testPrint(String printer) => _post('/print/test', {'printer': printer});
+  Future<Map<String, dynamic>> testPrint(String printer) => _post('/print/test', {'printer': printer}, once: true);
 
   /// A page of the print log, newest first (manager token): every paper the hub made, where it went and
   /// how that ended. [printer] keeps the prints made for one printer (its id), [trouble] the ones to look
@@ -3251,6 +3317,7 @@ class PosApi {
       {'job': job, 'printer': ?printer},
       headers: _bearer(token),
       timeout: const Duration(seconds: 6),
+      once: true,
     );
     return PrintEntry.fromJson(((answer['print'] as Map?) ?? const <String, dynamic>{}).cast<String, dynamic>());
   }
@@ -3352,15 +3419,23 @@ class PosApi {
     return response.body;
   }
 
-  Future<Map<String, dynamic>> _post(String path, Object body, {Map<String, String>? headers, Duration? timeout}) =>
-      _withFailover(
-        (base) => _client.post(
-          Uri.parse('$base$path'),
-          headers: {'content-type': 'application/json', ...?headers},
-          body: jsonEncode(body),
-        ),
-        timeout: timeout,
-      );
+  /// [once]: what the call does cannot be taken back or told apart from a second time (a print, a text):
+  /// see [_send].
+  Future<Map<String, dynamic>> _post(
+    String path,
+    Object body, {
+    Map<String, String>? headers,
+    Duration? timeout,
+    bool once = false,
+  }) => _withFailover(
+    (base) => _client.post(
+      Uri.parse('$base$path'),
+      headers: {'content-type': 'application/json', ...?headers},
+      body: jsonEncode(body),
+    ),
+    timeout: timeout,
+    once: once,
+  );
 
   /// A request that is a help and no more (the list of addresses while typing): asked of the hub this
   /// terminal talks to, waited for briefly, and never a reason to turn away from a hub or to say that none
@@ -3403,8 +3478,9 @@ class PosApi {
   Future<Map<String, dynamic>> _withFailover(
     Future<http.Response> Function(String base) send, {
     Duration? timeout,
+    bool once = false,
   }) async {
-    final response = await _send(send, timeout: timeout);
+    final response = await _send(send, timeout: timeout, once: once);
     if (response.statusCode >= 400) throw _refused(response);
     if (response.body.isEmpty) return <String, dynamic>{};
     try {
@@ -3414,27 +3490,194 @@ class PosApi {
     }
   }
 
-  /// The answer of the first backend that answers at all (a refusal is an answer): the one that answered
-  /// last first, then the others in the configured order.
-  Future<http.Response> _send(Future<http.Response> Function(String base) send, {Duration? timeout}) async {
+  /// How often, on a backup, the backends ahead of it in the list are asked whether they are back.
+  static const probeEvery = Duration(seconds: 10);
+
+  /// How many times in a row a backend ahead must answer before the terminal goes back to it: a hub that
+  /// is starting, or comes and goes, does not pull every screen over and drop it again.
+  static const failbackAfter = 2;
+
+  final Map<String, int> _answered = {}; // address -> how many calls it has answered
+  final Map<String, int> _back = {}; // address ahead of the one in use -> answers in a row to being asked
+  DateTime? _askedAhead; // when the backends ahead were last asked, or the terminal last moved
+  bool _askingAhead = false;
+  bool _disposed = false;
+
+  /// The answer of the first backend that answers at all (a refusal is an answer): the one the terminal is
+  /// on first, then the others in the configured order.
+  ///
+  /// [once]: the call must not be done twice. A backend that took it and did not answer (in time, or because
+  /// the connection was cut, or by the word of the door in front of it: 502, 504) may have done it, so no
+  /// other is asked and the caller is told so ([ApiException.unsure]). A backend that could not be reached
+  /// at all, or that answered with a failure of its own (500, 503), did not: the next is asked.
+  Future<http.Response> _send(
+    Future<http.Response> Function(String base) send, {
+    Duration? timeout,
+    bool once = false,
+  }) async {
     Object? lastError;
+    final failed = <String, int>{}; // each backend that failed this call -> what it had answered when asked
+    final standby = <String>{}; // each backend that said it only reads now
     for (final base in _candidates()) {
+      final had = _answered[base] ?? 0;
+      final http.Response response;
       try {
-        final response = await send(base).timeout(timeout ?? this.timeout);
-        if (response.statusCode >= 500) {
-          lastError = ApiException('server error at $base', status: response.statusCode);
-          continue;
-        }
-        if (connection.value.endpoint != base) _become(Connection(endpoint: base));
-        _hearClock(response.headers['date']);
-        return response;
+        response = await send(base).timeout(timeout ?? this.timeout);
       } catch (err) {
+        if (once && !neverReached(err)) {
+          // It has the call (it ran out of time, or the connection was cut after it left): done or not,
+          // nobody here can tell, and another backend would do it a second time.
+          throw ApiException('no answer from $base: it may still have gone through', unsure: true);
+        }
         lastError = err;
+        failed[base] = had;
+        _back.remove(base);
+        continue;
       }
+      final status = response.statusCode;
+      if (status >= 500) {
+        if (once && (status == 502 || status == 504)) {
+          // Not the hub's word but its door's: the door passed the call on and the hub behind it said
+          // nothing back, in time or at all. The hub may be doing it all the same.
+          throw ApiException('no answer from $base: it may still have gone through', status: status, unsure: true);
+        }
+        if (_readsOnly(response)) standby.add(base);
+        lastError = ApiException('server error at $base', status: status);
+        failed[base] = had;
+        _back.remove(base);
+        continue;
+      }
+      _answered[base] = (_answered[base] ?? 0) + 1;
+      _answeredBy(base, failed, standby);
+      _hearClock(response.headers['date']);
+      _askAhead();
+      return response;
     }
     final message = settings.endpoints.isEmpty ? 'no backend address configured' : 'no backend answers: $lastError';
-    _become(Connection(error: message, capturing: cache?.hasMenu ?? false));
+    // One call nothing answered is an outage unless the backend in use answered another call meanwhile.
+    final current = _on;
+    if (current == null || !_aliveSince(current, failed)) {
+      _become(Connection(error: message, capturing: cache?.hasMenu ?? false));
+    }
     throw ApiException(message);
+  }
+
+  /// Whether a backend's 503 is its own word that it takes nothing but reads just now (`read_only`): a hub
+  /// that was made the standby.
+  static bool _readsOnly(http.Response response) {
+    if (response.statusCode != 503) return false;
+    try {
+      final said = jsonDecode(response.body);
+      final detail = said is Map ? said['detail'] : null;
+      return detail is Map && detail['error'] == 'read_only';
+    } on FormatException {
+      return false; // a page that is not the hub's
+    }
+  }
+
+  /// The backend the terminal is on, as far as the calls go: none once its address is off the list in
+  /// Settings, since no call is sent there any more and nothing it once answered counts.
+  String? get _on {
+    final current = connection.value.endpoint;
+    return current != null && settings.endpoints.contains(current) ? current : null;
+  }
+
+  /// The system's numbers for "nothing was reached": the network is down, the network or the host cannot be
+  /// reached, the host is down (switched off: what a Mac or an iPad says of a hub on its own network that
+  /// does not answer), the connection was refused. Apple's systems and Linux (Android) number them apart.
+  static const _unreachedApple = {50, 51, 61, 64, 65};
+  static const _unreachedLinux = {100, 101, 111, 112, 113};
+
+  /// Whether a call failed before it could reach the backend at all: nothing listens at the address, or
+  /// there is no way to it. Anything else (no answer in time, a connection cut) may have come after the
+  /// backend read the call. Told by the error's words, and by the system's number for it where the error
+  /// carries one ([apple]: whose numbers, this device's when not said).
+  @visibleForTesting
+  static bool neverReached(Object err, {bool? apple}) {
+    final text = err.toString().toLowerCase();
+    const words = [
+      'refused',
+      'unreachable',
+      'no route to host',
+      'host is down',
+      'failed host lookup',
+      'network is down',
+    ];
+    if (words.any(text.contains)) return true;
+    final number = err is SocketException ? err.osError?.errorCode : null;
+    if (number == null) return false;
+    return (apple ?? (Platform.isMacOS || Platform.isIOS) ? _unreachedApple : _unreachedLinux).contains(number);
+  }
+
+  /// Whether [base], which failed a call, has answered another one since that call was sent to it (or was
+  /// not asked by it at all): it is there, and slow with that one.
+  bool _aliveSince(String base, Map<String, int> failed) {
+    final had = failed[base];
+    return had == null || (_answered[base] ?? 0) != had;
+  }
+
+  /// [base] answered a call that the backends in [failed] did not. The terminal moves to it when it is on
+  /// none, or when the one it is on failed this call and has answered nothing since, or said of this call
+  /// that it only reads now ([standby]): a hub made the standby goes on answering what the screens read,
+  /// and would be stayed on, with every step sent to it first and refused.
+  void _answeredBy(String base, Map<String, int> failed, Set<String> standby) {
+    final current = _on;
+    if (current == base) return;
+    if (current != null && !standby.contains(current)) {
+      if (!failed.containsKey(current) || _aliveSince(current, failed)) return;
+    }
+    _become(Connection(endpoint: base));
+  }
+
+  /// On a backup: asks the backends ahead of it for their health, aside from the call that just came back
+  /// (which waits for none of it), once in [probeEvery] at most and not before the terminal has been where
+  /// it is for that long.
+  void _askAhead() {
+    final endpoints = settings.endpoints;
+    final at = endpoints.indexOf(connection.value.endpoint ?? '');
+    if (at <= 0) {
+      _back.clear();
+      _askedAhead = null;
+      return;
+    }
+    final now = _clock();
+    final last = _askedAhead ??= now;
+    if (_askingAhead || now.difference(last).abs() < probeEvery) return;
+    _askedAhead = now;
+    _askingAhead = true;
+    unawaited(_goBack(endpoints.sublist(0, at)).whenComplete(() => _askingAhead = false));
+  }
+
+  Future<void> _goBack(List<String> ahead) async {
+    for (final base in ahead) {
+      var takesOrders = false;
+      try {
+        final response = await _client.get(Uri.parse('$base/health')).timeout(timeout);
+        // A hub that came back as the standby answers too, and refuses every step: not one to go back to.
+        if (response.statusCode < 400) {
+          final said = jsonDecode(response.body);
+          takesOrders = said is! Map || said['role'] != 'replica';
+        }
+      } on Object {
+        takesOrders = false;
+      }
+      if (_disposed) return;
+      if (!takesOrders) {
+        _back.remove(base);
+        continue;
+      }
+      final times = (_back[base] ?? 0) + 1;
+      _back[base] = times;
+      if (times < failbackAfter) continue;
+      final endpoints = settings.endpoints;
+      final now = endpoints.indexOf(connection.value.endpoint ?? '');
+      final then = endpoints.indexOf(base);
+      if (then < 0 || (now >= 0 && now <= then)) return; // the list changed, or the terminal is ahead already
+      _back.clear();
+      _askedAhead = null;
+      _become(Connection(endpoint: base));
+      return;
+    }
   }
 
   /// What a backend that read a request and refused it (4xx) said.
@@ -3450,6 +3693,7 @@ class PosApi {
       _detail(decoded),
       status: response.statusCode,
       detail: detail is Map ? detail.cast<String, dynamic>() : null,
+      said: detail,
     );
   }
 
@@ -3471,6 +3715,7 @@ class PosApi {
   }
 
   void dispose() {
+    _disposed = true;
     _showing?.dispose();
     _live?.dispose();
     _client.close(); // closes the client the app was given
