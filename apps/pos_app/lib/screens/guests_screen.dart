@@ -680,6 +680,8 @@ class _GuestsScreenState extends State<GuestsScreen> {
                   under: [
                     if (visit.dishWords.isNotEmpty) visit.dishWords,
                     if (report.hasPoints) ?visit.pointsSaid,
+                    // the bonus of a first visit, on the one visit that carried it
+                    if (report.hasPoints) ?visit.firstSaid,
                     if (report.hasPoints) ?visit.spentSaid,
                   ].join(' · '),
                   underWide: true,

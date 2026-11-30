@@ -55,6 +55,15 @@ Those dishes on the bill (`rewards_on_bill` of the same setting, off until someb
 says how many more points the nearest one takes. Words only, like the count: no trade is made by them, and
 they name no alcoholic drink whatever points pay for (the hub leaves those out before it asks for the words).
 
+A first visit (`first_visit` of the rules, 0 until somebody sets it: nobody gets one): a number that is
+new earns that many points beside what its check earns, once. New means the number was on no check of an
+earlier day: typed on no closed order, and seated on no check (`pos.orders.guests.seen_on` reads both off
+what the hub has, however old). The bonus goes with the first check of that first day that is the guest's
+to pay, once it is closed, where it came to more than nothing, and to more than alcoholic drinks alone
+where drinks earn nothing; it is earned on that check's day by the rules of that day, and lasts as long as
+any points. Nothing is kept for it either (`first_visit_of`): a
+first check voided or reopened takes its bonus with it, and gives it back when it is closed again.
+
 By hand (`pos.point_changes`, `POST /reports/guests/{phone}/points`): a manager gives a guest points, or
 takes some away, with a reason. These are the one thing about points that is kept, since no check says them:
 each change is written down with who made it and why, and is never changed or taken out afterwards. In a
@@ -89,6 +98,8 @@ HAND_MOST = 10_000
 """The most points one change by hand gives or takes: past any goodwill, and a slip of the finger stops here."""
 HAND_REASON_MAX = 120
 """The most letters of the reason a change by hand is made for."""
+FIRST_VISIT_MOST = 10_000
+"""The most points a first visit can earn: what one change by hand is held to."""
 REWARDS_MOST = 30
 """How many dishes can be listed to be had for points."""
 REWARDS_SHOWN = 3
@@ -122,10 +133,16 @@ class Rule:
     delivery: bool = True
     catering: bool = True
     by: str = ""
+    first_visit: int = 0  # the points a number that is new earns beside its first check's; 0 is none
 
     @property
     def on(self) -> bool:
         return self.per_dollar > ZERO
+
+    @property
+    def welcomes(self) -> bool:
+        """Whether a first visit earns a bonus under these rules: one is set, and checks earn."""
+        return self.on and self.first_visit > 0
 
     def same_as(self, other: Rule) -> bool:
         """Whether both earn the same, whenever they began and whoever set them."""
@@ -139,10 +156,14 @@ class Rule:
             "takeout": self.takeout,
             "delivery": self.delivery,
             "catering": self.catering,
+            "first_visit": self.first_visit,
         }
 
     def stored(self) -> dict[str, Any]:
-        return {"from": self.since.isoformat(), **self.earning(), "by": self.by}
+        stored = {"from": self.since.isoformat(), **self.earning(), "by": self.by}
+        if not self.first_visit:  # absent until somebody sets one, as it always was
+            del stored["first_visit"]
+        return stored
 
     def earns_kind(self, kind: str) -> bool:
         """Whether an order of this kind earns: a delivery, a table (a bar tab with them), or to go."""
@@ -192,7 +213,16 @@ def _rule(held: Any) -> Rule | None:
         delivery=held.get("delivery") is not False,
         catering=held.get("catering") is not False,
         by=" ".join(str(held.get("by") or "").split())[:120],
+        first_visit=_bonus(held.get("first_visit")) or 0,
     )
+
+
+def _bonus(value: Any) -> int | None:
+    """The bonus for a first visit read: a whole number of points from 0 to `FIRST_VISIT_MOST`. None for
+    anything else."""
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= FIRST_VISIT_MOST:
+        return None
+    return value
 
 
 @dataclass(frozen=True)
@@ -382,6 +412,24 @@ class Points:
         """Whether some version earns: there can be points to show."""
         return any(rule.on for rule in self.rules)
 
+    @property
+    def welcomes(self) -> bool:
+        """Whether some version gives a bonus for a first visit: there can be one to find."""
+        return any(rule.welcomes for rule in self.rules)
+
+    def welcome(self, visit: Any) -> int:
+        """What this visit earns its guest for being their first, were it that (`first_visit_of` says
+        whether it is): the bonus of the rules of its day, where the check is theirs to pay, is closed and
+        came to more than nothing. Whatever the check itself earns, a kind of order that earns nothing
+        included: the bonus is for the number. But not for alcoholic drinks alone where drinks earn
+        nothing: no points go with a check of nothing but drinks until the owner says drinks earn."""
+        rule = self.on(visit.day)
+        if rule is None or not rule.welcomes or not visit.paid or not visit.closed:
+            return 0
+        if visit.net - (ZERO if rule.alcohol else visit.alcohol) <= ZERO:
+            return 0
+        return rule.first_visit
+
     def counts(self, day: date, today: date) -> bool:
         """Whether points of a check of `day` still count on `today`."""
         return 0 <= (today - day).days < self.days
@@ -423,7 +471,9 @@ class Points:
         whether there can be points at all (`ever`), what earns, how long points last, what they are
         worth when spent (`spend`: `on`, `worth`, `alcohol`, `pin`), whether the bill says them
         (`on_bill`), whether the bill of a check with no guest asks for a number (`ask_number`), and
-        whether the guest's bill names the dishes their points get (`rewards_on_bill`)."""
+        whether the guest's bill names the dishes their points get (`rewards_on_bill`). `first_visit` is
+        the bonus a number that is new earns on its first check; 0 is none, and none is given while
+        nobody earns."""
         rule = self.on(today)
         now = rule if rule is not None else Rule(today)
         return {
@@ -471,6 +521,8 @@ class Points:
             "rewards": [{"id": reward.id, **reward.stored()} for reward in self.rewards],
             "rewards_most": REWARDS_MOST,
             "reward_points_most": REWARD_POINTS_MOST,
+            # the most a first visit can earn
+            "first_visit_most": FIRST_VISIT_MOST,
         }
 
     def saved(self, data: Mapping[str, Any], *, today: date, by: str = "") -> Points:
@@ -483,7 +535,10 @@ class Points:
         the next bill printed. `rewards` is the whole list of dishes to be had for points, as `Reward`s
         that were weighed against the menu already (`pos.orders.rewards.listed`); left out, the list stays
         as it is. `rewards_on_bill` is whether the guest's bill names the dishes their points get, from the
-        next bill printed. Raises ValueError on a bad value."""
+        next bill printed. `first_visit` is the bonus a number that is new earns on its first check (0 is
+        none): it is part of what earns, so it counts from today like the rate, for the first checks of
+        today and after, and is kept while the rate is 0, when it gives nothing. Raises ValueError on a
+        bad value."""
         spend = self._spend_saved(data, today=today, by=by)
         on_bill = self.on_bill if data.get("on_bill") is None else data["on_bill"]
         if not isinstance(on_bill, bool):
@@ -517,15 +572,23 @@ class Points:
             switches[name] = value
         if rate > ZERO and not any(switches[kind] for kind in KINDS):
             raise ValueError("pick at least one kind of order that earns, or set the points a dollar to 0")
+        bonus = was.first_visit
+        if data.get("first_visit") is not None:
+            read = _bonus(data["first_visit"])
+            if read is None:
+                raise ValueError(
+                    f"points for a first visit is a whole number from 0 to {FIRST_VISIT_MOST:,}; 0 is none"
+                )
+            bonus = read
         days = self.days if data.get("days") is None else data["days"]
         if isinstance(days, bool) or not isinstance(days, int) or not DAYS_LEAST <= days <= DAYS_MOST:
             raise ValueError(f"points last a whole number of days, from {DAYS_LEAST} to {DAYS_MOST}")
-        wanted = Rule(today, rate, by=" ".join(by.split())[:120], **switches)
+        wanted = Rule(today, rate, by=" ".join(by.split())[:120], first_visit=bonus, **switches)
         # what was saved for a day still to come has no say once today's is saved
         rules = [rule for rule in self.rules if rule.since < today]
         before = rules[-1] if rules else None
         if before is None:
-            if wanted.on:
+            if wanted.on or wanted.first_visit:  # a bonus typed before a rate is kept for when one is set
                 rules.append(wanted)
         elif not wanted.same_as(before):
             rules.append(wanted)
@@ -598,7 +661,37 @@ def spent_on(visit: Any) -> int:
     return spent if spent > 0 and getattr(visit, "spender", "") == visit.phone else 0
 
 
-def tally(visits: Iterable[Any], rules: Points, today: date, changes: Iterable[Any] = ()) -> Tally:
+Seen = Sequence[tuple[date, str]]
+"""The first checks a number was ever on, each as its day of service and its order
+(`pos.orders.guests.seen_on`): what says whether a check is the number's first."""
+
+
+def first_visit_of(visits: Iterable[Any], rules: Points, today: date, seen: Seen | None) -> tuple[Any, int] | None:
+    """The one of these visits of one guest that earns the bonus for a first visit, and the bonus; None
+    where none does. `seen` are the first checks the number was ever on; None, for whoever was not told
+    them, finds no bonus: nobody is taken for new on no evidence.
+
+    The visit is one of the number's first day: no check of `seen` is of an earlier day (its own check
+    apart). Of that day's it is the first that can carry a bonus (`Points.welcome`): the guest's to pay,
+    closed, come to more than nothing, and more than alcoholic drinks alone where drinks earn nothing. A
+    visit whose day is still to come is none yet. The bonus is the one of the rules of that day, so a
+    number that was here before a bonus was set gets none, then or later."""
+    if seen is None or not rules.welcomes:
+        return None
+    first = None
+    for visit in visits:
+        if visit.day > today or rules.welcome(visit) <= 0:
+            continue
+        if any(day < visit.day and order_id != visit.order_id for day, order_id in seen):
+            continue
+        if first is None or (visit.day, visit.opened_ms, visit.order_id) < (first.day, first.opened_ms, first.order_id):
+            first = visit
+    return (first, rules.welcome(first)) if first is not None else None
+
+
+def tally(
+    visits: Iterable[Any], rules: Points, today: date, changes: Iterable[Any] = (), seen: Seen | None = None
+) -> Tally:
     """What these visits of one guest come to in points as of `today`: what each earned on its day, less
     what the guest spent, the oldest points that still counted on the day of the spending first. Points
     spent that no points of that day cover (a check that earned them was voided since) are let go: a count
@@ -608,9 +701,16 @@ def tally(visits: Iterable[Any], rules: Points, today: date, changes: Iterable[A
     `changes` are what a manager gave this guest or took from them by hand (`pos.point_changes`: each has
     its `day` and its `points`, more than nothing given and less than nothing taken). Points given count
     like a check's of that day, for as long; points taken come off like points spent that day, the oldest
-    first, and are no points the guest spent (`Tally.spent`)."""
+    first, and are no points the guest spent (`Tally.spent`).
+
+    `seen` are the first checks this number was ever on (`first_visit_of`): told them, the count holds the
+    bonus of the guest's first visit, earned on that check's day like its own points."""
     lots: list[list[Any]] = []  # each check's points: its day, the last day they count, how many are left
     spends: list[tuple[date, bool, int]] = []  # the day, whether a manager took them, how many
+    visits = list(visits)
+    welcome = first_visit_of(visits, rules, today, seen)
+    if welcome is not None:
+        lots.append([welcome[0].day, rules.good_until(welcome[0].day), welcome[1]])
     for visit in visits:
         if visit.day <= today:
             points, _ = rules.made(visit)
@@ -645,6 +745,10 @@ def tally(visits: Iterable[Any], rules: Points, today: date, changes: Iterable[A
     return out
 
 
+FOR_A_FIRST_VISIT = "for a first visit"
+"""What the bill calls the bonus, wherever it says one."""
+
+
 def _points(count: int, more: bool = False) -> str:
     return f"{count:,} {'more ' if more else ''}point{'' if count == 1 else 's'}"
 
@@ -658,6 +762,7 @@ def bill_words(
     earns: int = 0,
     closed: bool = False,
     several: str = "",
+    first: int = 0,
 ) -> tuple[str, ...]:
     """What the guest's bill says about points, a line each; nothing where there is nothing to say.
 
@@ -665,7 +770,9 @@ def bill_words(
     they have now; `worth` the dollars 100 points take off where points can be spent (0 where they cannot:
     nothing is said of money then); `left` whether this check spends some of their points, so the count is
     what is left; `earns` what the check earns them (0: nothing is said), and `closed` whether it has
-    earned it already.
+    earned it already. `first` is the bonus the check earns them beside that for being their first (0 where
+    it is not, or no bonus is set): said on a line of its own under what the check earns, so a guest reads
+    what the bonus is for.
 
     `several` is where the check's other checks are, on a bill of a table that pays on several checks ("at
     this table", "on this tab", "on this order"). Every one of those bills carries the words and only one
@@ -673,10 +780,13 @@ def bill_words(
     points the guest has: a count says roughly what a guest spent in a year, and is theirs to read.
 
     Words only, and no number of anybody's: the bill's right-hand column is money and adds up."""
+    first = max(first, 0)
+    also = (f"and {_points(first, more=True)} {FOR_A_FIRST_VISIT}",) if first else ()
     if several:
+        whom = f"The checks {several} {'earned' if closed else 'earn'} {name or 'a guest'}"
         if earns <= 0:
-            return ()
-        return (f"The checks {several} {'earned' if closed else 'earn'} {name or 'a guest'} {_points(earns)}",)
+            return (f"{whom} {_points(first)} {FOR_A_FIRST_VISIT}",) if first else ()
+        return (f"{whom} {_points(earns)}", *also)
     who, verb = (name, "has") if name else ("You", "have")
     lines: list[str] = []
     if has > 0:
@@ -688,34 +798,57 @@ def bill_words(
             lines.append(
                 f"This check earned {_points(earns)}" if closed else f"This check earns {_points(earns, more=True)}"
             )
-    elif earns > 0:
-        lines.append(f"{who} {'earned' if closed else 'earns' if name else 'earn'} {_points(earns)} on this check")
+            lines.extend(also)
+        elif first:
+            earned = f"earned {_points(first)}" if closed else f"earns {_points(first, more=True)}"
+            lines.append(f"This check {earned} {FOR_A_FIRST_VISIT}")
+    elif earns > 0 or first:
+        earned = f"{who} {'earned' if closed else 'earns' if name else 'earn'}"
+        if earns > 0:
+            lines.append(f"{earned} {_points(earns)} on this check")
+            lines.extend(also)
+        else:
+            lines.append(f"{earned} {_points(first)} {FOR_A_FIRST_VISIT}")
     return tuple(lines)
 
 
-def ask_words(*, earns: int = 0, worth: Decimal = ZERO, closed: bool = False, several: str = "") -> tuple[str, ...]:
+def ask_words(
+    *, earns: int = 0, worth: Decimal = ZERO, closed: bool = False, several: str = "", first: int = 0
+) -> tuple[str, ...]:
     """What the bill of a check with no guest on it says, where the location's bills ask for a number: what
     the check would earn somebody who gave one, what those points take off a later check where points can
     be spent, and the asking itself. Nothing where the check would earn nothing: there is nothing to offer.
 
     `earns` is what the check comes to in points by the rules of its day, `worth` the dollars 100 points
     take off (0 where points cannot be spent: nothing is said of money then), `closed` whether the check is
-    closed, so that it would have earned and the number is for next time.
+    closed, so that it would have earned and the number is for next time. `first` is the bonus a number
+    that is new would earn beside it (0 where none is set): the bill cannot know whether whoever holds it
+    was here before, so it says what the bonus is for and promises it to nobody, and what the points are
+    worth is of both.
 
     `several` is what the check's other checks are of, on a bill of a table that pays on several checks
     ("table", "tab", "order"). Each of those bills is in somebody else's hands and one number earns the
     lot, so they say what the whole of it would earn, ask for a number and say "you" to nobody.
 
     Words only, like `bill_words`, and the same promise: nothing is earned by them."""
-    if earns <= 0:
+    earns, first = max(earns, 0), max(first, 0)
+    if not earns and not first:
         return ()
     what, whom = (f"This {several}", "") if several else ("This check", " you")
-    lines = [f"{what} would {'have earned' if closed else 'earn'}{whom} {_points(earns)}"]
-    money = money_of(earns, worth)
+    would = f"would {'have earned' if closed else 'earn'}{whom}"
+    if earns:
+        lines = [f"{what} {would} {_points(earns)}"]
+        if first:
+            lines.append(f"and {_points(first, more=True)} {FOR_A_FIRST_VISIT}")
+    else:
+        lines = [f"A first visit {would} {_points(first)}"]
+    money = money_of(earns + first, worth)
     if money > ZERO:
         lines.append(f"worth ${money:,.2f} off a later check")
     number = "a phone number" if several else "your phone number"
-    lines.append(f"Give us {number} {'next time' if closed else 'to earn it' if earns == 1 else 'to earn them'}")
+    lines.append(
+        f"Give us {number} {'next time' if closed else 'to earn it' if earns + first == 1 else 'to earn them'}"
+    )
     return tuple(lines)
 
 
@@ -757,6 +890,7 @@ __all__ = [
     "CATERING",
     "DAYS_LEAST",
     "DAYS_MOST",
+    "FIRST_VISIT_MOST",
     "GONE",
     "HAND_MOST",
     "HAND_REASON_MAX",
@@ -775,10 +909,12 @@ __all__ = [
     "REWARD_POINTS_MOST",
     "Reward",
     "Rule",
+    "Seen",
     "Spend",
     "Tally",
     "ask_words",
     "bill_words",
+    "first_visit_of",
     "money_of",
     "points_for",
     "rate_text",

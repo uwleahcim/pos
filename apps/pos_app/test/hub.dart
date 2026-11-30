@@ -632,7 +632,8 @@ class Hub {
   /// manager's PIN to spend, set by Mike on the tenth. A hub that says no `spend` is one from before spending.
   /// The bill says nothing of points (`on_bill`: a hub that does not say it is one from before that) and
   /// asks for no number (`ask_number`, likewise). No dish can be had for points (`rewards`, likewise), and
-  /// the bill names none (`rewards_on_bill`, likewise).
+  /// the bill names none (`rewards_on_bill`, likewise). A first visit earns no bonus (`first_visit`,
+  /// likewise).
   static Map<String, dynamic> get pointsSpent => {
     ...pointsOn,
     'spend': {'on': true, 'worth': '10', 'alcohol': false, 'pin': true},
@@ -645,6 +646,8 @@ class Hub {
     'rewards_most': 30,
     'reward_points_most': 100000,
     'rewards_on_bill': false,
+    'first_visit': 0,
+    'first_visit_most': 10000,
   };
 
   /// A hub from before points on the bill: it spends points and says no `on_bill`.
@@ -653,8 +656,13 @@ class Hub {
   /// A hub from before asking for a number on the bill: its bills can say points, and it says no `ask_number`.
   static Map<String, dynamic> get pointsBeforeAsk => {...pointsBeforeRewards}..remove('ask_number');
 
+  /// A hub from before the bonus for a first visit: its bills can name dishes, and it says no `first_visit`.
+  static Map<String, dynamic> get pointsBeforeFirstVisit => {...pointsSpent}
+    ..remove('first_visit')
+    ..remove('first_visit_most');
+
   /// A hub from before dishes on the bill: guests trade points for dishes, and it says no `rewards_on_bill`.
-  static Map<String, dynamic> get pointsBeforeDishesOnBill => {...pointsSpent}..remove('rewards_on_bill');
+  static Map<String, dynamic> get pointsBeforeDishesOnBill => {...pointsBeforeFirstVisit}..remove('rewards_on_bill');
 
   /// A hub from before dishes for points: its bills can ask for a number, and it says no `rewards`.
   static Map<String, dynamic> get pointsBeforeRewards => {...pointsBeforeDishesOnBill}
@@ -710,6 +718,8 @@ class Hub {
     'rewards_most': 30,
     'reward_points_most': 100000,
     'rewards_on_bill': false,
+    'first_visit': 0,
+    'first_visit_most': 10000,
   };
 
   /// What a hub answers about spending points on a check (`GET /orders/{id}/points`): by default Linda's 240
@@ -995,7 +1005,16 @@ class Hub {
         },
       }, 422);
     }
-    const earning = ['per_dollar', 'alcohol', 'dine_in', 'takeout', 'delivery', 'catering'];
+    final earning = [
+      'per_dollar',
+      'alcohol',
+      'dine_in',
+      'takeout',
+      'delivery',
+      'catering',
+      // the bonus for a first visit is part of what earns, on a hub that knows of it
+      if (had.containsKey('first_visit')) 'first_visit',
+    ];
     final on = (double.tryParse('${body['per_dollar'] ?? had['per_dollar']}') ?? 0) > 0;
     final changed = earning.any((name) => body.containsKey(name) && body[name] != had[name]);
     final was = had['on'] == true || had['ever'] == true;

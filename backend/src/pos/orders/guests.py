@@ -51,6 +51,11 @@ guest spent on a check (`pos.orders.spend`) are off their count, and said beside
 their row and on the visit they were spent on); the money they took off is a discount of that check, so it
 is out of `spent` and of every sales figure as any discount is.
 
+Where the owner set a bonus for a first visit, a number that is new earns it once, on its first check
+(`pos.orders.points`, `first_visit_of`). Whether a number is new is read here, off what the hub has however
+old (`seen_on`): the closed orders that carry the number, and the first time it sat down on a check. The
+visit the bonus went with says it (`points_first`).
+
 What one order comes to as a visit (`Visit`, from `visit_of`) is remembered in the hub's memory while its
 log stays as it was (`VisitMemo`), as the sales are: a year of orders with a number is read from the log
 once after the hub starts and from memory after that.
@@ -73,7 +78,7 @@ from ..sync.oplog import OrderEntry, OrderState, phone_digits
 from ..tax import TaxProfile
 from .adjustments import PricingRules
 from .day import TAB, ZERO
-from .points import Points, spent_on, tally
+from .points import Points, Seen, first_visit_of, spent_on, tally
 from .sales import CENT, OrderMemo, _each, _same, sale_of
 
 LOOK_BACK_DAYS = 365
@@ -352,6 +357,39 @@ def _ever(entries: Iterable[OrderEntry]) -> dict[str, tuple[int, int]]:
     return ever
 
 
+def seen_on(entries: Iterable[OrderEntry], seated: Iterable[CheckGuest] = ()) -> dict[str, Seen]:
+    """For each number, the first checks it was ever on, each as its day of service and its order: what
+    says whether a check is the number's first (`pos.orders.points.first_visit_of`). `entries` are orders
+    that carry a number, however old (the index: `with_phone`, or `index(phone=)` for one number); `seated`
+    who sat down on a check, at least the first time each number did (`pos.check_guests`, `firsts`).
+
+    A number was on a check where it is typed on a closed order, which counts on the day the sales count
+    it on (the day it was opened, or the day it is for when that is later), or where it sat down on one,
+    on the day it sat down. An order still open says nothing yet, and one voided nothing at all; who sat
+    down did, whatever became of the check. Two closed orders are enough, the earliest: a check is
+    weighed against the others, so one of the two is another. Of who sat down the first is enough."""
+    typed: dict[str, list[tuple[int, str]]] = {}
+    for entry in entries:
+        if entry.status != "closed" or entry.first_ms is None or len(entry.phone) < SHORTEST:
+            continue
+        at = max(entry.first_ms, entry.promised_ms or 0)
+        kept = typed.setdefault(entry.phone, [])
+        if len(kept) < 2 or (at, entry.order_id) < kept[-1]:
+            kept.append((at, entry.order_id))
+            kept.sort()
+            del kept[2:]
+    sat: dict[str, tuple[int, str]] = {}
+    for guest in seated:
+        was = sat.get(guest.phone)
+        if was is None or (guest.at_ms, guest.order_id) < was:
+            sat[guest.phone] = (guest.at_ms, guest.order_id)
+    seen: dict[str, Seen] = {}
+    for phone in typed.keys() | sat.keys():
+        found = [*typed.get(phone, ()), *([sat[phone]] if phone in sat else ())]
+        seen[phone] = tuple((localtime.service_day_of(at), order_id) for at, order_id in found)
+    return seen
+
+
 def _called(visits: Sequence[Visit]) -> str:
     """What a guest is called: the name on their latest visit that has one. A bar tab's name is what the
     bar calls the tab ("Blue jacket"), so it names a guest only where no other visit of theirs has one."""
@@ -372,10 +410,11 @@ def _row(
     favourites: int,
     rules: Points | None = None,
     changes: Sequence[Any] = (),
+    seen: Seen | None = None,
 ) -> dict[str, Any]:
     visits = sorted(guest.visits, key=lambda visit: (visit.day, visit.opened_ms, visit.order_id), reverse=True)
     last = visits[0].day
-    counted = tally([*visits, *guest.ahead], rules, today, changes) if rules is not None else None
+    counted = tally([*visits, *guest.ahead], rules, today, changes, seen) if rules is not None else None
     lately = sum(1 for visit in visits if (today - visit.day).days < REGULAR_DAYS)
     lapsed = len(visits) >= REGULAR_VISITS and (today - last).days >= LAPSED_DAYS
     since_ms = min(ever[1] if ever is not None else visits[-1].opened_ms, visits[-1].opened_ms)
@@ -489,6 +528,7 @@ def guests_report(
     names: Mapping[str, str] | None = None,
     points: Points | None = None,
     changes: Iterable[Any] = (),
+    seen: Mapping[str, Seen] | None = None,
 ) -> dict[str, Any]:
     """The guest list as it stands at `now_ms`: every number with a visit in the days of `window`, the one
     that spent most first. `visits` are at least the visits of those days, `entries` every order that
@@ -501,7 +541,9 @@ def guests_report(
     off the setting), each guest's row says the points they have, `totals` what all of them have, and the
     list the rules in force today. `changes` are the points a manager gave or took by hand
     (`pos.point_changes`): they count in each guest's points, a tagged guest's with no visit too, and
-    `points_by_hand` says how many changes the days of the list saw and what they gave and took."""
+    `points_by_hand` says how many changes the days of the list saw and what they gave and took. `seen`
+    are the first checks each number was ever on (`seen_on`): told them, a guest's points hold the bonus
+    of their first visit where the owner set one; not told, nobody is taken for new."""
     first, today = window(now_ms)
     ever = _ever(entries)
     carried = tags or {}
@@ -522,6 +564,8 @@ def guests_report(
             favourites=FAVOURITES,
             rules=points,
             changes=by_hand.get(phone, ()),
+            # a number that is on no check anybody saw is new: nothing of an earlier day stands against it
+            seen=seen.get(phone, ()) if seen is not None else None,
         )
         for phone, guest in _gather(visits, first, today, waiting).items()
     ]
@@ -583,6 +627,7 @@ def guest_report(
     name: str = "",
     points: Points | None = None,
     changes: Iterable[Any] = (),
+    seen: Seen | None = None,
 ) -> dict[str, Any] | None:
     """One guest read closely: the row of the list with more favourite dishes, their latest visits (each
     with its dishes), who wrote the note about them and when, and who last put their tags on (`tags` is
@@ -595,7 +640,9 @@ def guest_report(
     `changes` are the points a manager gave this number or took from it by hand (`pos.point_changes`): they
     count in the guest's points, and `points_changes` lists the ones of those days, the newest first, each
     with how many (`points`, less than nothing taken), why, who made it and when, and for points given the
-    last day they count (`until`) and whether that day is past (`gone`)."""
+    last day they count (`until`) and whether that day is past (`gone`). `seen` are the first checks this
+    number was ever on (`seen_on`): told them, the guest's points hold the bonus of their first visit, and
+    the visit it went with says how many (`points_first`) while they still count."""
     first, today = window(now_ms)
     guest = _gather((visit for visit in visits if visit.phone == phone), first, today).get(phone)
     words = list((tags or {}).get("tags") or ())
@@ -619,15 +666,20 @@ def guest_report(
             favourites=MORE_FAVOURITES,
             rules=points,
             changes=made,
+            seen=seen,
         )
         latest = sorted(guest.visits, key=lambda visit: (visit.day, visit.opened_ms, visit.order_id), reverse=True)
     earned = {visit.order_id: points.earned(visit, today) for visit in latest[:LATEST]} if points is not None else {}
     ahead = guest.ahead if guest is not None else []
+    # the visit their bonus for a first visit went with, while its points still count
+    welcome = first_visit_of(latest, points, today, seen) if points is not None else None
+    if welcome is not None and not points.counts(welcome[0].day, today):
+        welcome = None
     return {
         **_about(first, today, now_ms, points),
         "guest": row,
         # of their points, the ones that stop counting first: how many, and the last day they count
-        "points_next": tally([*latest, *ahead], points, today, made).next() if points is not None else None,
+        "points_next": tally([*latest, *ahead], points, today, made, seen).next() if points is not None else None,
         # what a manager gave or took by hand in those days, the newest first
         "points_changes": [
             {
@@ -662,6 +714,8 @@ def guest_report(
                 # what the visit earned them, and why nothing where it earned nothing (`pos.orders.points`)
                 "points": earned.get(visit.order_id, (0, ""))[0],
                 "points_why": earned.get(visit.order_id, (0, ""))[1],
+                # what it earned them beside that for being their first visit (`first_visit_of`)
+                "points_first": welcome[1] if welcome is not None and welcome[0].order_id == visit.order_id else 0,
                 # the points they spent on it, as its check stands (`pos.orders.spend`)
                 "points_spent": spent_on(visit),
                 "dishes": _favourites({(item, name): qty for item, name, qty in visit.dishes}, defs, len(visit.dishes)),

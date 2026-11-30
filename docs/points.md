@@ -34,6 +34,10 @@ And since 29 November 2026 the bill can **name those dishes** (the owner's pick 
 bill"): which of them the guest's points already get, or how many more points the nearest one takes. **A
 switch of its own, off until you turn it on.** See "Free dishes on the bill" below.
 
+And since 29 November 2026 a guest can earn **a bonus for a first visit** (the owner's pick "Points for a
+first visit"): 50 points, say, the first time their number is on a paid check. **Nobody gets one until you
+set a number**, and a number that was here before gets none. See "Points for a first visit" below.
+
 ## Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points**.
@@ -48,6 +52,8 @@ Orders screen › **Location** (manager PIN) › **Points**.
   - **Alcoholic drinks**: **off to start**. Off, the drinks on a check earn nothing and the food on it
     does. On, drinks earn like food. Whether a reward may be earned on alcoholic drinks is for your
     licence and your town to say; nothing here is legal advice.
+- **Points for a first visit.** From 0 to 10,000, **0 to start: no bonus.** What a number that is new
+  earns with its first paid check, beside what the check earns. See "Points for a first visit" below.
 - **Points last (days).** From 30 to 365, 365 to start. A check's points count from the day of the check
   for that many days. A year is the most, because the guest list reads a year of checks.
 
@@ -106,6 +112,114 @@ last month, and lowering it takes none away.
 - The dialog says since when the rules it shows have counted and who set them, and lists the rules of
   before with their days (the five latest).
 - Checks from **before a rate was first set earn nothing**. Counting starts the day you turn it on.
+
+## Points for a first visit
+
+A guest who gives a number for the first time earns a bonus you set, once, beside what their check earns.
+It is a reason to give the number, and a reason to come back and spend it. **Nobody gets one until you set
+a number.**
+
+### Turning it on
+
+Orders screen › **Location** (manager PIN) › **Points** › **Points for a first visit**. Type how many
+points: a whole number up to 10,000. **0, or an empty box, is no bonus.** Save.
+
+- Under the box it says what you set in words, and what those points are worth where points can be
+  spent: "A number that is new earns 50 points with its first paid check, once: worth $5.00".
+- The Points row under Location then says it too: "50 points for a first visit".
+- **It counts from today**, like everything about earning (see "Changing the rate"): a first check of an
+  earlier day keeps the bonus of its day. Change 50 to 100 and nobody who already earned 50 gets more.
+- **It goes with a rate.** While the points a dollar are 0 nobody earns, and no bonus is given. The number
+  is kept, and counts again from the day you set a rate.
+
+### Who is new
+
+**A number that was on no check of an earlier day**: typed on no order that was closed, and seated on no
+check from a reservation or the waitlist. The hub looks at every order it ever took, not only the last
+year.
+
+- **A guest who was here before you set a bonus gets none.** The bonus is for the numbers you meet from
+  now on. To thank a guest you already know, give them points by hand ("Points given or taken by hand").
+- A guest who came once, long ago, is not new: not after a year, and not after ten.
+- A guest who sat on a check somebody else paid was here. They are not new the next time.
+- A guest whose only check was comped to nothing was here too.
+- A number typed on an order that was voided whole, or never closed, was on no check that counts: that
+  guest is still new.
+- A party the host seated from the book or the waitlist was here from the day it sat down, whatever
+  became of its check. (A party put back in the book or on the list was not.)
+
+### Which check carries it
+
+**The first check the guest pays on their first day, once it is closed and came to more than nothing.**
+One that can carry no bonus (see below) is passed over for the next one of that day.
+
+- **Whatever kind of order that check is.** A first delivery where deliveries earn nothing still gets
+  the bonus: it is for the number, not for the check.
+- **Not a check of alcoholic drinks alone**, unless you said drinks earn (the switch **Alcoholic drinks**
+  above). No points go with a check of nothing but drinks until you say so. A guest who has a beer at
+  the bar and dinner at a table the same day gets the bonus with the dinner. A guest whose first day was
+  drinks alone gets none, then or later: they were here. (A manager can give them points by hand.) A
+  check with food and drinks on it carries the bonus like any other. Whether a reward may go with
+  alcoholic drinks at all is for your licence and your town to say; nothing here is legal advice.
+- **Once.** A guest with two checks on their first day gets it with the earlier one that is paid. Their
+  next visit is no first visit.
+- **Not until the check is closed.** An open check earns nothing yet, and no bonus. A first check that is
+  reopened takes its bonus with it while it is open, and has it again when it is closed. A first check
+  voided whole takes it for good; where the number was typed on it, the guest's next check is their
+  first.
+- **Where several guests sit on one check, the one who pays gets it**, as with all points (see "Who
+  earns").
+- An order for a later day is a visit on the day it is for, and a first visit on that day.
+
+### What the bonus is
+
+Points like any others. They count from the day of that first check, last as long as your points last,
+show in the guest's count at once and are spent or traded the same way. In the guest list, the visit that
+carried the bonus says so: "50 points for a first visit".
+
+**No sale moves by it.** A bonus takes nothing off any check and changes no report. What it costs you
+shows later, as the discount of the guest who spends it.
+
+### On the bill
+
+Where **Points on the bill** is on, the bill of a guest's first check says the bonus under what the check
+earns:
+
+```
+------------------------------------------------
+        Novak earns 17 points on this check
+       and 50 more points for a first visit
+------------------------------------------------
+```
+
+The copy of the paid check says "Novak has 67 points", "This check earned 17 points" and the same line
+under it. A guest who was here before reads no such line. Where two checks of a new guest are open at
+once, either could be the first one paid, so each says it until one is.
+
+Where **Ask for a number on the bill** is on, the bill of a check with no guest says what a number that
+is new would earn, and what the two are worth together:
+
+```
+------------------------------------------------
+       This check would earn you 17 points
+       and 50 more points for a first visit
+          worth $6.70 off a later check
+     Give us your phone number to earn them
+------------------------------------------------
+```
+
+That bill cannot know whether whoever holds it was here before. It says what the bonus is for and
+promises it to nobody: a guest who gives a number that was on an earlier check earns what the check
+earns, and no bonus. **Print a sample** (Location › The bill) shows these lines while that switch is on
+and "Points on the bill" is off.
+
+### What the hub keeps for it
+
+Nothing new is written down for a bonus: like all points, it is read off the checks each time. One thing
+is kept longer than before. The hub used to forget who sat on which check after 400 days. **It now keeps
+the first time each number sat down for good** (the rest still goes after 400 days), because that one
+line is what says a seated guest was here before. It is the number, the name, the table's check and the
+day, and it is read by the hub alone.
 
 ## Spending points
 
@@ -344,6 +458,8 @@ the middle of the paper:
   closed check: "This check earned 17 points", and the count holds them already. Where the check earns
   nothing (earning is off, or this kind of order does not earn), the line is left out.
 - A guest with no points yet reads one line: "Linda earns 17 points on this check".
+- **A guest's first check**, where you set a bonus for a first visit, says it on a line under what the
+  check earns: "and 50 more points for a first visit" (see "Points for a first visit").
 - A guest with no points on a check that earns none: nothing at all.
 
 They are words, not a column: the right-hand column of the bill is money and still adds up.
@@ -508,6 +624,8 @@ middle of the paper.
 - **The asking.**
 - On the copy of a closed check: "This check would have earned you 17 points" and "Give us your phone
   number next time".
+- Where you set a bonus for a first visit, a line under the first says it, "and 50 more points for a
+  first visit", and the worth is of the two together (see "Points for a first visit").
 
 ### Which bills ask
 
@@ -621,7 +739,8 @@ enough: the PIN is asked for again each time, and the change is kept under the n
   what day, what a manager gave or took by hand, and beside each visit what it earned or why it earned
   nothing ("no points until the check is
   closed", "its points ran out", "this kind of order earns no points", "catering earns no points",
-  "nothing on it earns points", "no points were given that day").
+  "nothing on it earns points", "no points were given that day"). The visit that carried a bonus says
+  "50 points for a first visit" beside that.
 - **At the table**: on the check of a table, beside the name of each seated party that left a number:
   "99 pts". A party that left no number has none to show. A guest whose number is typed on the check or
   the tab has theirs beside their name, and the box the number is typed in says them too.
@@ -660,6 +779,9 @@ kitchen ticket and are sent nowhere.
 - Free dishes on the bill likewise: an app on a hub from before it has no such switch. The hub prints the
   bill, so a device that is not rebuilt prints the lines too once the switch is on; it only cannot turn
   the switch on or off.
+- Points for a first visit likewise: an app on a hub from before it has no such box. The hub counts the
+  points, so a device that is not rebuilt shows the right count once a bonus is set; it only cannot set
+  one, and its guest list does not say which visit carried it.
 
 ## Not built
 
@@ -689,8 +811,10 @@ kitchen ticket and are sent nowhere.
   printing the list or sending it anywhere; telling the guest about it by text or e-mail.
 - Wiping everybody's points at once.
 - Points for the checks from before the rate was set, and points that never run out.
-- Another rate for some days, hours, dishes or tagged guests; levels ("gold"); a bonus for a first visit
-  or a birthday.
+- A first visit: a bonus for the guests you already know (give those by hand); a bonus for giving a
+  number before any check is paid; a least a first check must come to; a bonus again after a long time
+  away; another bonus for some kinds of order; telling the guest by text.
+- Another rate for some days, hours, dishes or tagged guests; levels ("gold"); a bonus for a birthday.
 - A page where a guest looks up their own points.
 
 ## For developers
@@ -717,6 +841,37 @@ kitchen ticket and are sent nowhere.
   `seated.dart` and the strip in `screens/order_screen.dart`, `customers.dart` and the card in
   `screens/orders_screen.dart`.
 - Tests: `backend/tests/orders/test_points.py`, `apps/pos_app/test/points_test.dart`.
+
+A first visit:
+
+- Setting: `first_visit` (whole points, 0 to `FIRST_VISIT_MOST`) on each version of `points.rules`,
+  absent where it is 0. It is a field of `Rule`, so it is versioned with what earns: `Rule.welcomes`,
+  `Points.welcomes`, and `Points.welcome(visit)`, the bonus of the rule of the visit's day for a visit
+  that is paid, closed and came to more than nothing (and to more than `Visit.alcohol` where the rule's
+  `alcohol` is off). `PUT /settings/points` takes `first_visit` (a strict
+  whole number; 422 `bad_value` with words); `GET /settings/points` says `first_visit` and
+  `first_visit_most`, which is how an app knows the hub gives one. A save that says nothing of it keeps
+  it.
+- Nothing is stored for a bonus. `pos/orders/points.py` `first_visit_of(visits, rules, today, seen)` is
+  the one visit of a guest that carries it and the bonus, or None: the earliest by `(day, opened_ms,
+  order_id)` of the visits that `Points.welcome` gives a bonus, and on no later day than something in
+  `seen`. `tally(..., seen=)` adds it as a lot of that visit's day; `seen=None` finds none.
+- `seen` is `pos/orders/guests.py` `seen_on(entries, seated)`: per number, the days and orders of its two
+  earliest closed orders (the order index, all time) and of the first check it sat down on. It is read
+  apart from the visits because a count reads 365 days: "the earliest visit in the window" would hand a
+  bonus out again as checks age.
+- `pos/check_guests.py`: rows older than `KEEP_DAYS` are let go **except each number's first**, and
+  `firsts()` reads those. A row counts whatever became of its check.
+- `pos/api/guests.py`: `counted(digits, now_ms, held)` gathers one guest's visits, changes by hand and
+  `seen`; `first_visit_on(payer, check, held)` is the bonus an open check would carry once closed;
+  `bill_points` passes it to `bill_words(first=)` and, on a bill with no guest, `Points.welcome` to
+  `ask_words(first=)`. `GET /reports/guests/{phone}` says `points_first` on each visit.
+- App: `PointsEarning.firstVisit` and `firstVisitWords`, `PointsRules.welcomes` and `firstVisitMost`,
+  `PointsChange.firstVisit` (`lib/points.dart`); the box `points-first-visit` in
+  `screens/points_dialog.dart`; `GuestVisit.pointsFirst` (`guests_report.dart`) and its words in
+  `screens/guests_screen.dart`; one line in `setting_search.dart`; `Hub.pointsBeforeFirstVisit` in
+  `test/hub.dart`.
+- Tests: `backend/tests/orders/test_first_visit_points.py`, `apps/pos_app/test/first_visit_points_test.dart`.
 
 Spending:
 

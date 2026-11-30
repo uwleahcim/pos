@@ -1120,7 +1120,17 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     String listed(PointsRules rules) => rules.rewards.map((one) => '${one.id}:${one.points}').join(',');
     final dishes = listed(saved) != listed(was);
     final named = saved.rewardsOnBill != was.rewardsOnBill;
-    final words = named && !bill && !ask
+    // the bonus for a first visit, where it is the one thing about earning that changed
+    final welcome =
+        saved.earning.firstVisit != was.earning.firstVisit &&
+        saved.earning.perDollar == was.earning.perDollar &&
+        saved.on;
+    final words = welcome && !bill && !ask && !named && !dishes
+        ? (saved.earning.firstVisit > 0
+              ? 'Points saved: a new number earns ${pointsWords(saved.earning.firstVisit)} with its first paid check, '
+                    'from today'
+              : 'Points saved: no bonus for a first visit')
+        : named && !bill && !ask
         ? (!saved.rewardsOnBill
               ? 'Points saved: bills name no dish to be had for points'
               : saved.rewards.isEmpty

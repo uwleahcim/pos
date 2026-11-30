@@ -124,6 +124,13 @@
   (`pos.orders.points.reward_words`): the dishes on the menu today, and never an alcoholic drink. Nothing
   on the bills of a table that pays on several checks, nor on a bill with no guest. A switch of its own:
   it prints with or without the guest's count. A hub from before it sends no `rewards_on_bill`.
+- Points for a first visit: `PUT /settings/points` also takes `first_visit`, the points a number that is
+  new earns beside what its first check earns (a whole number up to `first_visit_most`; 0, as it is until
+  somebody sets it, is none), and `GET /settings/points` says it. It is part of what earns, so it counts
+  from the day it is saved and is kept in the versions. A number is new when it was on no check of an
+  earlier day (`pos.orders.guests.seen_on`); the bonus is in the guest's `points` wherever they are said,
+  the visit it went with says it (`points_first`, a guest read closely), and the bill says it under what
+  the check earns (`bill_words`, `ask_words`). A hub from before it sends no `first_visit`.
 - Points by hand (`pos.point_changes`; docs/points.md, "By hand"): `POST /reports/guests/{phone}/points`
   `{points, reason, pin, device, id}` gives the guest at this number points (`points` more than nothing) or
   takes some away (less), with a reason. It is a manager's or an owner's: their `pin` is typed for it, at
@@ -154,7 +161,7 @@ from decimal import Decimal
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 
 from .. import localtime
 from ..check_guests import CheckGuest, guest_of
@@ -175,10 +182,21 @@ from ..orders.guests import (
     guests_report,
     in_window,
     payer_of,
+    seen_on,
     shared_out,
     window,
 )
-from ..orders.points import HAND_MOST, HAND_REASON_MAX, Points, ask_words, bill_words, reward_words, tally
+from ..orders.points import (
+    HAND_MOST,
+    HAND_REASON_MAX,
+    Points,
+    Seen,
+    ask_words,
+    bill_words,
+    first_visit_of,
+    reward_words,
+    tally,
+)
 from ..orders.rewards import alcoholic as rewards_alcoholic
 from ..orders.rewards import listed as rewards_listed
 from ..orders.rewards import named as rewards_named
@@ -357,7 +375,8 @@ class PointsIn(BaseModel):
     off), what earns, and how many days points last; and what they are worth when spent (`worth`, 0 is
     off), whether they take money off alcoholic drinks and whether spending asks for a manager's PIN; and
     the dishes a guest can trade points for (`rewards`, the whole list: each an `item`, the `variant` meant
-    where the dish has several sizes, and what one costs in `points`). One left out stays as it is."""
+    where the dish has several sizes, and what one costs in `points`); and what a number that is new
+    earns beside its first check's points (`first_visit`, 0 is none). One left out stays as it is."""
 
     per_dollar: str | float | None = Field(None, description="points a dollar, 0 to 100; 0 is off")
     dine_in: bool | None = None
@@ -365,6 +384,9 @@ class PointsIn(BaseModel):
     delivery: bool | None = None
     catering: bool | None = None
     alcohol: bool | None = None
+    first_visit: StrictInt | None = Field(
+        None, description="the points a first visit earns beside its check's, a whole number; 0 is none"
+    )
     days: int | None = None
     worth: str | float | None = Field(None, description="the dollars 100 points take off, 0 to 100; 0 is off")
     spend_alcohol: bool | None = None
@@ -442,16 +464,38 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         held = rules()
         if not held.ever or len(digits) < SHORTEST:
             return None
+        visits, by_hand, seen, today = counted(digits, app.state.store.now_ms() if now_ms is None else now_ms, held)
+        return tally(visits, held, today, by_hand, seen).points
+
+    def counted(digits: str, now_ms: int, held: Points) -> tuple[list[Any], list[PointChange], Seen | None, date]:
+        """What a count of this number's points is read off: its visits of the year the guest list reads,
+        the changes a manager made by hand in those days, the first checks the number was ever on (`seen_on`;
+        None where no bonus for a first visit was ever set, so nobody looks), and today."""
         store = app.state.store
-        now_ms = store.now_ms() if now_ms is None else now_ms
         mine = app.state.check_guests.of_phone(digits)
         seated = app.state.check_guests.on({guest.order_id for guest in mine}) if mine else []
         first, today = window(now_ms)
-        visits = everybody(store.index(phone=digits), seated, now_ms)
+        entries = store.index(phone=digits)
+        # an order for a day still to come earns nothing yet, but points spent on it are spent (`tally`)
+        visits = [v for v in everybody(entries, seated, now_ms) if v.phone == digits and first <= v.day]
         # what a manager gave or took by hand counts beside the checks, from the same days
         by_hand = [change for change in app.state.point_changes.of_phone(digits) if first <= change.day]
-        # an order for a day still to come earns nothing yet, but points spent on it are spent (`tally`)
-        return tally((v for v in visits if v.phone == digits and first <= v.day), held, today, by_hand).points
+        seen = seen_on(entries, mine).get(digits, ()) if held.welcomes else None
+        return visits, by_hand, seen, today
+
+    def first_visit_on(payer: str, check: Any, held: Points) -> int:
+        """What this check earns the guest who pays it for being their first visit, once it is closed
+        (`pos.orders.points.first_visit_of`): the bonus of its day, where their number was on no check of
+        an earlier day and they pay no earlier check of this one. 0 where it is not their first, or no
+        bonus was set. `check` is the check as a visit (`check_of`)."""
+        if not held.welcomes:
+            return 0
+        visits, _, seen, today = counted(payer, app.state.store.now_ms(), held)
+        mine = check._replace(phone=payer, paid=True, closed=True)
+        others = [visit for visit in visits if visit.order_id != mine.order_id]
+        # an order for a day still to come says what it will earn, as it says its own points
+        found = first_visit_of([*others, mine], held, max(today, mine.day), seen)
+        return found[1] if found is not None and found[0].order_id == mine.order_id else 0
 
     app.state.points_of = points_of
 
@@ -476,7 +520,11 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         own too), the bill of the guest who pays says which of them their points get, or how many more the
         nearest takes (`pos.orders.points.reward_words`), under their count where the bill says that. By
         the count the bill says, so the two agree. Not on the bills of a table on several checks, which say
-        no count; and not on a bill with no guest, which has no points to weigh."""
+        no count; and not on a bill with no guest, which has no points to weigh.
+
+        Where the owner set a bonus for a first visit, the bill of a guest whose first check this is says
+        it under what the check earns (`first_visit_on`); and a bill that asks for a number says what a
+        number that is new would earn, since it cannot know who holds it."""
         held = rules()
         dishes = bill_dishes(held) if held.rewards_on_bill else []
         if not (held.on_bill or held.ask_number or dishes) or not held.ever or state.status == "void":
@@ -496,7 +544,15 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         whole = "table" if state.fields.get("table") else "tab" if is_tab(state.fields) else "order"
         worth = held.spend.worth if held.spend.on else Decimal(0)
         if not payer:
-            return ask_words(earns=earns, worth=worth, closed=state.status == "closed", several=whole if apart else "")
+            # what a number that is new would earn beside it: the bill cannot know whether this one is
+            first = held.welcome(visit._replace(paid=True, closed=True)) if visit is not None else 0
+            return ask_words(
+                earns=earns,
+                worth=worth,
+                closed=state.status == "closed",
+                several=whole if apart else "",
+                first=first,
+            )
         if payer == typed:
             name = "" if is_tab(state.fields) else state.fields.get("customer_name")
         else:
@@ -513,6 +569,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
                 earns=earns,
                 closed=state.status == "closed",
                 several=f"{'at' if whole == 'table' else 'on'} this {whole}" if apart else "",
+                first=first_visit_on(payer, visit, held) if visit is not None else 0,
             )
         if dishes and not apart:
             words += reward_words(name=name, has=has, dishes=dishes)
@@ -543,7 +600,8 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         earns = int(Decimal("33.85") * rule.per_dollar) if rule is not None and rule.on else 0
         worth = held.spend.worth if held.spend.on else Decimal(0)
         if not (held.on_bill or dishes):
-            return ask_words(earns=earns, worth=worth)
+            # the sample asks as a bill with no guest does: with the bonus a number that is new would earn
+            return ask_words(earns=earns, worth=worth, first=rule.first_visit if earns and rule.welcomes else 0)
         counted = bill_words(has=240, worth=worth, earns=earns) if held.on_bill else ()
         return counted + reward_words(has=240, dishes=dishes)
 
@@ -625,6 +683,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         store = app.state.store
         now_ms = store.now_ms()
         entries = store.with_phone()
+        held = rules()
         return guests_report(
             everybody(entries, app.state.check_guests.since(began(now_ms)), now_ms),
             entries,
@@ -633,8 +692,10 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             now_ms=now_ms,
             tags=app.state.guest_tags.all(),
             names=app.state.guest_tags.names(),
-            points=rules(),
+            points=held,
             changes=by_hand_since(now_ms),
+            # which numbers are new, where a bonus for a first visit was ever set: nobody looks otherwise
+            seen=seen_on(entries, app.state.check_guests.firsts()) if held.welcomes else None,
         )
 
     def by_hand_since(now_ms: int) -> list[PointChange]:
@@ -772,6 +833,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         # the checks this number sat on, with everybody else who sat on them: who pays depends on them
         mine = app.state.check_guests.of_phone(digits) if digits else []
         seated = app.state.check_guests.on({guest.order_id for guest in mine}) if mine else []
+        held = rules()
         report = guest_report(
             digits,
             everybody(entries, seated, now_ms),
@@ -781,8 +843,9 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             now_ms=now_ms,
             tags=kept_tags.get(digits) if digits else None,
             name=kept_tags.names().get(digits, "") if digits else "",
-            points=rules(),
+            points=held,
             changes=app.state.point_changes.of_phone(digits) if digits else (),
+            seen=seen_on(entries, mine).get(digits, ()) if held.welcomes else None,
         )
         if report is None:
             raise HTTPException(404, {"error": "no_guest", "message": "No visit from this number in the last year."})
