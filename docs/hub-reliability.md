@@ -1,0 +1,134 @@
+# A hub that runs for months
+
+A hub is started once and left alone: through the nights the clocks change, a router that drops a
+connection without saying so, a database that is away for a minute, a service that answers slowly or not
+at all. This page lists what came out of the audit of 2026-11-29 for that (`audit-2026-11-29.md`,
+workstream 4), and the rules later work on the hub keeps. Each item was reproduced with a failing test
+before it was changed; where the audit's reading did not hold, that is said.
+
+Nothing here changes what a screen shows on a good day. The app is not changed: after merging, the hub is
+updated (`sudo hubctl update`) and that is all.
+
+## The restaurant's clock, and a clock that only counts
+
+- **Every time a person reads is the restaurant's** (`POS_TIMEZONE`, through `pos.localtime`): on a
+  ticket, a bag label, a pack sheet, a bill, a prep list, a day's report, and in the "running late" text.
+  They were read off the machine's own clock, which is the restaurant's on a hub set up by `bootstrap.sh`
+  and UTC in the cloud or on a hub set up by hand.
+- **A day is the day of service**, four in the morning to four the next, for the order numbers too
+  (`counter-mode.md`): an order taken at half past midnight takes the evening's next number.
+- **The day's most of a map service starts over at the restaurant's midnight** (`delivery.md`), not at
+  seven or eight in the evening (midnight UTC).
+- **A wait goes by a clock that only counts** (`time.monotonic`, handed in as `ticks`), and a moment that
+  is written down by the clock on the wall (`now` or `clock`). A hub whose clock is set (by hand, or by
+  the network after a long time without it) waited by the wall clock: set back an hour, Twilio was not
+  asked for new texts for an hour, a text did not get its next try, and the tunnel's program was not
+  started again. This holds for the texts (`pos.texts.Listener`, `pos.twilio.TwilioMessenger`) and the
+  tunnel's keeper (`pos.online.tunnel`).
+- **An early clock-in is told by the hours that really pass**, which is not what the wall clock shows on
+  the two nights a year it is set (`time-clock.md`).
+
+## The database
+
+- **One pool of connections** (`pos.db`): every store takes its hold on the pool of its database with
+  `db.pool(dsn)`. The pool opens with the first hold and closes with the last. It keeps 2 connections at
+  rest and opens 16 at the most (`POS_DB_POOL` in `/opt/pos/.env` for a bigger house). There were 24
+  pools, one for each store, and none was closed when the hub stopped.
+- **The hub closes what it opened** as the last thing it does (`app.state.close_stores`). A store that
+  was handed to `create_app` is its owner's to close.
+- **The image starts the hub from its factory** (`uvicorn --factory pos.api.app:create_app`), with one
+  worker: the print jobs, the change feed and the PIN lockouts live in the process. Loading `pos.api.app`
+  builds no hub and opens no database.
+- **A setting is read from the database once in two seconds** at the most, each by itself; a save on
+  this hub is known at once. A save on the location's other hub is known here within two seconds.
+- **Nothing reads the database on the server's loop.** A handler that is `async def` hands a read to a
+  thread (`run_in_threadpool`), or a slow database holds up every screen's stream.
+- **The menu is read as one picture** (`REPEATABLE READ`, read only), an 86 is written down before it
+  goes on this hub's board, and a standby answers 503 `read_only` to an 86 and to a save.
+- **An older day's orders are read by that day alone** (`index(opened_until=)`).
+- **A change to a shift on the time clock is written over the shift as it was read, or not at all**
+  (a row lock): a punch made over a manager's correction is made again on the shift as it is now, and a
+  correction made over a punch is refused (`changed`), so neither undoes the other in silence.
+
+## Memory
+
+- **A print job that printed lets go of its bytes.** It is known by its id for six hours, so that asked
+  for again it prints once; no more than 2,000 are remembered. One that has not printed is kept whole.
+- **A long line on a ticket is wrapped in a loop**, so a note of a few thousand words prints.
+- **No more than eight answers to "the menus open now" are kept**, where every channel and language
+  anybody asked for was kept for as long as the hub ran.
+- **A few threads ask the map services** (8 of each kind, `pos.maps.Asking`), where every asking
+  started a thread of its own: a service that hangs holds that many and no more.
+- **The day's count of what the map services were asked is kept in the database** (`map_asked`), so a hub
+  that is started again goes on counting where it stopped.
+
+## The services the hub asks
+
+- **GloriaFood** hands an order over once: each account's orders are written down before the next account
+  is asked (`online-orders.md`).
+- **The PBX** is asked whether it is still there after 30 seconds without a word, and taken for gone when
+  it does not answer within 5; the hub then connects again (`desk-phones.md`).
+- **Apple** (`push-relay.md`): a push refused for the hub's own expired token goes once more with a fresh
+  one; a phone Apple says is gone (410) is forgotten; every phone of a push is asked for at once. A phone
+  refused as `BadDeviceToken` on both of Apple's environments is **kept**: that is also what a hub
+  holding another team's key is told for every phone, and forgetting them all would be worse than asking
+  again.
+- **Shipday** (`shipday.md`): told that it is asked too often about an order that left its list, the hub
+  rests that question for a minute, goes on reading the list, and counts no try. A round a person asked
+  for reads the list and what became of the one delivery the tap is about, nothing else.
+- **The call recordings**: one recording at a time for each call, not one for the whole hub; a recording
+  is moved onto the shelf whole or not at all.
+- **Texts** (`text-inbox.md`): a conversation read a page at a time never ends a page in the middle of the
+  texts of one second, so none falls between two pages.
+- **Each service's connection is closed** when its key is replaced and when the hub stops: Geocodio,
+  Google, Mapbox and Azure Maps (roads and lists), GloriaFood, Shipday. One that was handed in is its
+  owner's to close.
+
+## Stopping
+
+Five loops run beside the API: the asking of Twilio for the texts that came, GloriaFood's minute,
+Shipday's round, the look at the PBX's recordings, and the printers' second chance. Each has `stop()`:
+it ends in the middle of its wait, waits two seconds at the most for the round it is in, and can be
+started again. As the hub stops (`lifespan` in `pos.api.app`):
+
+1. the screens' streams end, the watchers of keys and staff are cancelled, the PBX watcher stops;
+2. the five loops are told together, and each is waited for;
+3. the push relay, the way in and the texts' line are closed;
+4. the connections the hub opened to GloriaFood, Shipday and the map services are closed;
+5. the hub's hold on the database is given up, whatever went wrong before.
+
+A loop that will not stop keeps none of the others running. A key typed after the hub stopped starts
+nothing. A paper that is being handed to a printer still is; one that waits prints after the next start
+if its order asks for it again.
+
+## Small files
+
+`pos.online.tunnel.write_whole` writes a small file (the tunnel's token, the door's secrets, the status)
+beside its place under a name of its own, puts it on the disk and then moves it into place: a hub that
+loses power in the middle has the old file or the new one, never half of one.
+
+## Rules for later work
+
+- A new store takes `db.pool(dsn)`; it opens no pool of its own.
+- A new loop gets `stop()` with an event of its own for every start, and a line in `lifespan`.
+- A new connection to a service gets `close()`, and closes only a client it opened itself.
+- A wait goes by `ticks`; a moment that is written down, by the wall clock. A test hands in both.
+- A time a person reads comes from `pos.localtime`, never from `datetime.now()` or
+  `datetime.fromtimestamp()` without a zone.
+- Nothing reads the database on the server's loop.
+- A change to something two people can change at once is written over what was read (`was=`), or refused.
+
+## Where the audit's reading did not hold
+
+- **The print log's search** of a number typed first was said to crash PostgreSQL (a lookbehind in the
+  pattern). PostgreSQL has had lookbehind since 9.6 and the hub runs 16; a test now holds the database to
+  the same finds as the hub's memory, and the pattern is as it was.
+- **`PrintService._written`** (the last failure written of a job, so that the same one is written once
+  a minute) needed no pruning: a job's entry goes when the job prints, and a job that never prints is
+  one the hub goes on trying.
+- **24 stores** opened a pool, not 23.
+
+## Not tried for real
+
+Everything above was tried against stand-ins: no real PBX, Apple, GloriaFood, Shipday, Twilio, Cloudflare
+or map service was asked. The image was not built here (CI builds it).

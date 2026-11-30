@@ -222,7 +222,12 @@ code on the hub (`hubctl update`) and in the app build.
 - A desk phone picking up while the iPhone's screen rings ends that screen within two seconds. An attended
   transfer still opens nothing on the second phone, as before.
 - Reinstalling the app on an iPhone changes its token; the app sends the new one at the next start, so
-  nothing to do, but a call in that minute would be missed.
+  nothing to do, but a call in that minute would be missed. A token Apple says is gone (its answer 410)
+  is forgotten by the hub. One that Apple refuses as `BadDeviceToken` is kept: a hub holding another
+  team's key is told that for every phone (Troubleshooting), and forgetting them all would leave nobody
+  to push to once the key is put right.
+- A push Apple refuses because the hub's own signed token ran out goes once more with a fresh one, and
+  every phone of a push is asked for at once.
 - The Mac put to sleep by hand stays asleep; an Android app force-stopped from the app info screen does
   nothing until it is opened again.
 - An iPad or Galaxy that stands at a station is best left as it is, Auto-Lock off (or Guided Access),
