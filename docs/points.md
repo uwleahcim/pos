@@ -42,6 +42,10 @@ And since 29 November 2026 a check can earn **more points on the days and hours 
 comparison, "Double points on slow days"): double on Mondays, say, so guests have a reason to come when
 it is quiet. **Every day earns alike until you add a slow time.** See "Double points on slow days" below.
 
+And since 30 November 2026 the bill can **name those slow days** on any day (from the Toast comparison,
+"Slow days on every bill"): "Double points on Mondays" under what a check earns, so guests hear of it.
+**No bill names one until you turn it on.** See "Slow days on the bill" below.
+
 ## Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points**.
@@ -305,7 +309,8 @@ on a double day, 26 at 1.5 times and 52 on a triple day.
   "Triple points today", "1.5 times the points today". The copy of a closed check, and the bill of an
   order for a later day, say "that day". The bill of a check with no guest, where **Ask for a number on
   the bill** is on, says the same line under what the check would earn. A check that earns the plain
-  rate says nothing of it, and so does the sample bill, which is of no day.
+  rate says nothing of it, and so does the sample bill, which is of no day. (Where **Slow days on the
+  bill** is on, a check of another day names the slow days there: "Slow days on the bill" below.)
 - **In the guest list**, beside what the visit earned: "34 points · double points".
 
 **No sale moves by it.** A slow time takes nothing off any check and changes no report. What it costs
@@ -749,6 +754,95 @@ stops asking.
   bill" is off, at your own rate and worth. With both on, the sample is a guest's bill.
 - A bill prints whether or not the lines can be worked out.
 
+## Slow days on the bill
+
+Double points on Mondays bring nobody in on a Monday until guests have heard of them. With this switch
+on, a bill that says what its check earns also names your slow days, on any day of the week. **It is off
+until you turn it on.**
+
+### Turning it on
+
+Orders screen › **Location** (manager PIN) › **Points**, at the foot, under **On the bill**: **Slow days
+on the bill**. Save. The next bill printed goes by it. The Points row under Location then ends with
+"slow days on the bill".
+
+Under the switch it says what a bill will say, by the slow times as they stand in the box: "Under what a
+check earns, the bill says "Double points on Mondays"".
+
+It needs two things besides, and says so under the switch while one is missing:
+
+- **A slow time**, set further up under **Slow days**. With none there is nothing to name.
+- **A bill that says what its check earns**: **Points on the bill** for the guests you know, **Ask for a
+  number on the bill** for the guests you do not, or both. The line stands with those words and on no
+  other bill.
+
+### What the bill says
+
+A line for each slow time, in the order you listed them, in the middle of the paper:
+
+```
+------------------------------------------------
+              Novak has 34 points
+            worth $3.40 off a check
+        This check earns 17 more points
+            Double points on Mondays
+------------------------------------------------
+```
+
+- **On the guest's bill**, right under what the check earns, above the free dishes where the bill names
+  those.
+- **On a bill that asks for a number**, last, after the asking:
+
+  ```
+  ------------------------------------------------
+        This check would earn you 17 points
+           worth $1.70 off a later check
+       Give us your phone number to earn them
+              Double points on Mondays
+  ------------------------------------------------
+  ```
+
+- **The days as you set them**: "Double points on Mondays", "Triple points on Mondays and Tuesdays",
+  "1.5 times the points on Mondays to Thursdays", "Double points every day, 2 PM to 5 PM".
+- **With its hours** where it has any: "Double points on Mondays, 2 PM to 5 PM". A slow time too long
+  for one line of the narrowest paper (40 letters) says its hours on the next line:
+
+  ```
+       Double points on Mondays and Tuesdays
+                 from 2 PM to 5 PM
+  ```
+
+- **On a slow day itself** the bill says "Double points today", as before, and names only the slow times
+  that do not hold for that check. With Mondays alone, a Monday's bill says "Double points today" and no
+  more. On a Monday evening, with "Mondays, 2 PM to 5 PM", it names the afternoon.
+- The copy of a closed check, and the bill of an order for a later day, name them the same way.
+
+### Which bills name them
+
+Every bill that says what its check earns, **but for the checks a slow time gives nothing more**:
+
+- **A check of alcoholic drinks alone names no slow day**, also where drinks earn. Drinks earn the plain
+  rate on a slow day, so the line would promise that guest what they would not get. Dinner with a beer
+  is a dinner, and names them. This is my caution, as with the slow days themselves: what may be offered
+  with alcoholic drinks is for your licence and your town to say, and nothing here is legal advice.
+- **A catering order names none**: it earns the plain rate whatever day it is for.
+- A bill that says a guest's points and not what the check earns (a kind of order that earns nothing,
+  a rate of 0 today) names none either.
+- A table that pays on several checks: each of its bills says what the checks earn, and the slow days
+  under it.
+
+### Good to know
+
+- **The slow times named are today's**, the ones in force on the day the bill is printed, also on the
+  copy of an older check: the lines are about the days to come.
+- **Words only.** Nothing is earned, counted or moved by them: no check, sale or report changes, and a
+  guest's points are what they were.
+- Up to four slow times, so up to four lines (eight where each has long hours). A slow time listed twice
+  is named once.
+- **Print a sample** (Location › The bill) prints the lines while the switch is on. The sample is of no
+  day, so it names every slow time.
+- No phone number is printed, and nothing is sent to anybody.
+
 ## Points given or taken by hand
 
 A guest's soup came cold and you want to say sorry with 50 points. A visit was rung on the wrong number.
@@ -844,9 +938,10 @@ for whoever opens that check.) Mind that a count says roughly what a guest paid:
 point a dollar is about $240 in a year.
 
 Points are printed on the bill only where you turned that on ("Points on the bill" above), a bill names
-the dishes to be had for them only where you turned that on ("Free dishes on the bill"), and a bill asks
-for a number only where you turned that on ("Asking for a number on the bill"). Points are not on a
-kitchen ticket and are sent nowhere.
+the dishes to be had for them only where you turned that on ("Free dishes on the bill"), a bill asks
+for a number only where you turned that on ("Asking for a number on the bill"), and a bill names the slow
+days only where you turned that on ("Slow days on the bill"). Points are not on a kitchen ticket and are
+sent nowhere.
 
 ## Good to know
 
@@ -877,6 +972,9 @@ kitchen ticket and are sent nowhere.
   and prints the bill, so a device that is not rebuilt shows the right count and prints the line; it
   only cannot set a slow time, and its guest list does not say which visit earned at one. **A device that
   is not rebuilt leaves the slow times alone when it saves the other rules.**
+- Slow days on the bill likewise: an app on a hub from before it has no such switch. The hub prints the
+  bill, so a device that is not rebuilt prints the lines too once the switch is on; it only cannot turn
+  the switch on or off, and leaves it alone when it saves the other rules.
 
 ## Not built
 
@@ -909,10 +1007,14 @@ kitchen ticket and are sent nowhere.
 - A first visit: a bonus for the guests you already know (give those by hand); a bonus for giving a
   number before any check is paid; a least a first check must come to; a bonus again after a long time
   away; another bonus for some kinds of order; telling the guest by text.
-- Slow days: telling guests on the bills of other days which days earn more, or by text; a slow time
+- Slow days: telling guests of them by text; a slow time
   for one date (a holiday), or between two dates; hours that run past midnight (set two slow times);
   the hour a check was paid at, not opened; a rate for some kinds of order only; more than four slow
   times, or more than 10 times the points; more points on alcoholic drinks.
+- Slow days on the bill: on a bill that says nothing of what its check earns (turn on Points on the
+  bill, or Ask for a number on the bill); your own words for the lines; only the next slow day, or only
+  some of them; a slow day named on the bill of drinks alone or of a catering order; the slow days on
+  the guest display, in a text or on a page of their own.
 - Another rate for some dishes or tagged guests; levels ("gold"); a bonus for a birthday.
 - A page where a guest looks up their own points.
 
@@ -995,6 +1097,29 @@ Slow days:
   `GuestVisit.pointsTimes` (`guests_report.dart`); one line in `setting_search.dart`;
   `Hub.pointsBeforeSlow` in `test/hub.dart`.
 - Tests: `backend/tests/orders/test_slow_days.py`, `apps/pos_app/test/slow_days_test.dart`.
+
+Slow days on the bill:
+
+- Setting: `slow_on_bill` of `points`, beside `on_bill`; absent until somebody turns it on. No part of
+  what earns, so it makes no version: it goes by the next bill printed.
+- `Slow.words()` is a slow time in words, as the app's `SlowTime.words` ("Double points on Mondays, 2 PM
+  to 5 PM"; `days_words`, `clock_words`); `Slow.lines()` is that for a bill: one line where it is
+  `BILL_LINE` (40) characters at most, else the days and "from 2 PM to 5 PM" under them.
+- `Points.slow_said(visit, today)`: the lines of the slow times of the rules in force `today`, none
+  twice. Nothing with the switch off, with nobody earning today, for a catering order or for a check of
+  alcoholic drinks alone; for a check that earns at a slow rate, without the slow times that hold for it.
+  `visit` None is the sample bill.
+- `bill_words(..., slow=)` puts the lines under what the check earns (after "Double points today");
+  `ask_words(..., slow=)` puts them last. Neither says them where the check earns nothing. `bill_points`
+  and `bill_points_sample` (`pos/api/guests.py`) ask for them by today's day of service.
+- API: `PUT /settings/points` takes `slow_on_bill` (a save that says nothing of it keeps it); `GET
+  /settings/points` says it, which is how an app knows the hub can.
+- App: `PointsRules.slowOnBill` and `namesSlow`, `PointsChange.slowOnBill`, `SlowTime.billWords`,
+  `slowOnBillWords` (`lib/points.dart`); the switch `points-slow-on-bill` in
+  `screens/points_dialog.dart`; the words of a save in `screens/location_settings_screen.dart`; one line
+  in `setting_search.dart`; `Hub.pointsBeforeSlowOnBill` in `test/hub.dart`.
+- Tests: `backend/tests/orders/test_slow_days_on_bill.py`,
+  `apps/pos_app/test/slow_days_on_bill_test.dart`.
 
 Spending:
 

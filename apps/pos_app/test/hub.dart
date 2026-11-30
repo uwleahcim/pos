@@ -633,7 +633,8 @@ class Hub {
   /// The bill says nothing of points (`on_bill`: a hub that does not say it is one from before that) and
   /// asks for no number (`ask_number`, likewise). No dish can be had for points (`rewards`, likewise), and
   /// the bill names none (`rewards_on_bill`, likewise). A first visit earns no bonus (`first_visit`,
-  /// likewise), and every day earns alike (`slow`, likewise).
+  /// likewise), and every day earns alike (`slow`, likewise); no bill names a slow day (`slow_on_bill`,
+  /// likewise).
   static Map<String, dynamic> get pointsSpent => {
     ...pointsOn,
     'spend': {'on': true, 'worth': '10', 'alcohol': false, 'pin': true},
@@ -651,6 +652,7 @@ class Hub {
     'slow': <Map<String, dynamic>>[],
     'slow_most': 4,
     'times_most': '10',
+    'slow_on_bill': false,
   };
 
   /// A hub from before points on the bill: it spends points and says no `on_bill`.
@@ -664,8 +666,11 @@ class Hub {
     ..remove('first_visit')
     ..remove('first_visit_most');
 
+  /// A hub from before slow days on the bill: it has slow times, and says no `slow_on_bill`.
+  static Map<String, dynamic> get pointsBeforeSlowOnBill => {...pointsSpent}..remove('slow_on_bill');
+
   /// A hub from before slow times: it gives a bonus for a first visit, and says no `slow`.
-  static Map<String, dynamic> get pointsBeforeSlow => {...pointsSpent}
+  static Map<String, dynamic> get pointsBeforeSlow => {...pointsBeforeSlowOnBill}
     ..remove('slow')
     ..remove('slow_most')
     ..remove('times_most');
@@ -732,6 +737,7 @@ class Hub {
     'slow': <Map<String, dynamic>>[],
     'slow_most': 4,
     'times_most': '10',
+    'slow_on_bill': false,
   };
 
   /// What a hub answers about spending points on a check (`GET /orders/{id}/points`): by default Linda's 240
@@ -1045,6 +1051,8 @@ class Hub {
       // and whether the bill names the dishes to be had for points
       if (had.containsKey('rewards_on_bill') && body['rewards_on_bill'] is bool)
         'rewards_on_bill': body['rewards_on_bill'],
+      // and whether a bill that says what its check earns names the slow times
+      if (had.containsKey('slow_on_bill') && body['slow_on_bill'] is bool) 'slow_on_bill': body['slow_on_bill'],
       // the dishes for points, as one list, named by the menu
       if (listed != null)
         'rewards': [

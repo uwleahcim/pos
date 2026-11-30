@@ -63,8 +63,11 @@ class Staff:
         return hmac.compare_digest(self.pin_hash, hash_pin(pin, self.pin_salt))
 
 
+PIN_HASH_ITERATIONS = 50_000
+
+
 def hash_pin(pin: str, salt: str) -> str:
-    return hashlib.pbkdf2_hmac("sha256", pin.encode(), salt.encode(), 50_000).hex()
+    return hashlib.pbkdf2_hmac("sha256", pin.encode(), salt.encode(), PIN_HASH_ITERATIONS).hex()
 
 
 @dataclass

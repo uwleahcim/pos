@@ -131,6 +131,16 @@
   earlier day (`pos.orders.guests.seen_on`); the bonus is in the guest's `points` wherever they are said,
   the visit it went with says it (`points_first`, a guest read closely), and the bill says it under what
   the check earns (`bill_words`, `ask_words`). A hub from before it sends no `first_visit`.
+- Slow times (docs/points.md, "Double points on slow days"): `PUT /settings/points` also takes `slow`, the
+  whole list of the days and hours that earn so many times the points a dollar, each `{days, times, from,
+  until}`; none until somebody sets one, and `GET /settings/points` says them with what a list is held to
+  (`slow_most`, `times_most`). Part of what earns, like the rate. A guest's visit says `points_times`.
+- Slow days on the bill: `PUT /settings/points` also takes `slow_on_bill` (off until somebody turns it on)
+  and `GET /settings/points` says it. Where it is on, a bill that says what its check earns also names the
+  slow times of today's rules, a line each (`pos.orders.points.Points.slow_said`): under what the check
+  earns on the guest's bill, last on a bill that asks for a number. Not the ones that hold for the check
+  itself, and none on the bill of a catering order or of alcoholic drinks alone. A hub from before it
+  sends no `slow_on_bill`.
 - Points by hand (`pos.point_changes`; docs/points.md, "By hand"): `POST /reports/guests/{phone}/points`
   `{points, reason, pin, device, id}` gives the guest at this number points (`points` more than nothing) or
   takes some away (less), with a reason. It is a manager's or an owner's: their `pin` is typed for it, at
@@ -405,6 +415,9 @@ class PointsIn(BaseModel):
     rewards: list[dict[str, Any]] | None = Field(
         None, max_length=500, description="the dishes to be had for points: item, variant?, points"
     )
+    slow_on_bill: bool | None = Field(
+        None, description="whether a bill that says what its check earns names the slow times"
+    )
 
 
 class HandPointsIn(BaseModel):
@@ -530,7 +543,11 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
 
         Where the owner set a bonus for a first visit, the bill of a guest whose first check this is says
         it under what the check earns (`first_visit_on`); and a bill that asks for a number says what a
-        number that is new would earn, since it cannot know who holds it."""
+        number that is new would earn, since it cannot know who holds it.
+
+        Where the location's bills name the slow times (`slow_on_bill`, a switch of its own as well), a
+        bill that says what its check earns names them too (`pos.orders.points.Points.slow_said`): the
+        ones of today's rules, whatever day the check is of."""
         held = rules()
         dishes = bill_dishes(held) if held.rewards_on_bill else []
         if not (held.on_bill or held.ask_number or dishes) or not held.ever or state.status == "void":
@@ -552,7 +569,10 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         # how many times the points a dollar the check earns, where it falls in a slow time of its day
         times = held.times(visit) if visit is not None and earns > 0 else ONE
         # and whether that is today: an order for a later day earns by the day it is for
-        today = visit is None or visit.day == localtime.service_day_of(app.state.store.now_ms())
+        now = localtime.service_day_of(app.state.store.now_ms())
+        today = visit is None or visit.day == now
+        # the slow times a bill names under what its check earns, where the bills name them
+        slow = held.slow_said(visit, now) if visit is not None and earns > 0 else ()
         if not payer:
             # what a number that is new would earn beside it: the bill cannot know whether this one is
             first = held.welcome(visit._replace(paid=True, closed=True)) if visit is not None else 0
@@ -564,6 +584,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
                 first=first,
                 times=times,
                 today=today,
+                slow=slow,
             )
         if payer == typed:
             name = "" if is_tab(state.fields) else state.fields.get("customer_name")
@@ -584,6 +605,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
                 first=first_visit_on(payer, visit, held) if visit is not None else 0,
                 times=times,
                 today=today,
+                slow=slow,
             )
         if dishes and not apart:
             words += reward_words(name=name, has=has, dishes=dishes)
@@ -605,18 +627,22 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         """What the sample bill says about points (`pos.printing.bill.SAMPLE`: $33.85 of food after its
         comp), by the rules as they stand: a guest's points where the bills say them, and the dishes 240
         points get where the bills name those; else what a bill with no guest asks where the bills ask for
-        a number; else nothing."""
+        a number; else nothing. It is of no day, so it earns the plain rate, and names every slow time
+        where the bills name them."""
         held = rules()
         dishes = bill_dishes(held) if held.rewards_on_bill else []
         if not (held.on_bill or held.ask_number or dishes) or not held.ever:
             return ()
-        rule = held.on(localtime.service_day_of(app.state.store.now_ms()))
+        now = localtime.service_day_of(app.state.store.now_ms())
+        rule = held.on(now)
         earns = int(Decimal("33.85") * rule.per_dollar) if rule is not None and rule.on else 0
         worth = held.spend.worth if held.spend.on else Decimal(0)
+        slow = held.slow_said(None, now) if earns else ()
         if not (held.on_bill or dishes):
             # the sample asks as a bill with no guest does: with the bonus a number that is new would earn
-            return ask_words(earns=earns, worth=worth, first=rule.first_visit if earns and rule.welcomes else 0)
-        counted = bill_words(has=240, worth=worth, earns=earns) if held.on_bill else ()
+            first = rule.first_visit if earns and rule.welcomes else 0
+            return ask_words(earns=earns, worth=worth, first=first, slow=slow)
+        counted = bill_words(has=240, worth=worth, earns=earns, slow=slow) if held.on_bill else ()
         return counted + reward_words(has=240, dishes=dishes)
 
     app.state.bill_points = bill_points

@@ -3,14 +3,158 @@ from __future__ import annotations
 import itertools
 import os
 import re
+from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
 
+from pos.identity import staff as _staff_mod
+from pos.menu import service as _menu_service
+from pos.menu.defs import Definitions, Localizer
 from pos.settings import DEFAULTS, SettingStore
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op
+
+# Keep production's 50,000 PBKDF2 rounds verified explicitly (tests/test_staff_api.py), while avoiding ~300 ms
+# of repeated PBKDF2 work per `create_app()` + manager sign-in across thousands of tests.
+PROD_PIN_HASH_ITERATIONS = _staff_mod.PIN_HASH_ITERATIONS
+_staff_mod.PIN_HASH_ITERATIONS = 1
+
+# Built-in menus (`gloriafood`, `restaurant`, `example`) are read from bundled files and never mutated in place:
+# parse each once per test process and return a fresh shallow copy of the containers (all entries are frozen).
+_orig_load_definitions = _menu_service.load_definitions
+_cached_definitions: dict[str, Definitions] = {}
+_DICT_ATTRS = (
+    "units",
+    "allergens",
+    "stations",
+    "categories",
+    "items",
+    "variants",
+    "groups",
+    "words",
+    "options",
+    "menus",
+    "sections",
+    "ingredients",
+)
+_LIST_ATTRS = ("attachments", "entries", "overrides", "recipes")
+
+
+def _clone_definitions(base: Definitions) -> Definitions:
+    loc = Localizer(dict(base.localizer.chains), base.localizer.default)
+    out = Definitions(loc)
+    for attr in _DICT_ATTRS:
+        setattr(out, attr, dict(getattr(base, attr)))
+    for attr in _LIST_ATTRS:
+        setattr(out, attr, list(getattr(base, attr)))
+    return out
+
+
+def _fast_load_definitions(source: str | None = None) -> Definitions:
+    key = source if source is not None else os.environ.get("POS_MENU", "gloriafood")
+    if key in ("", "gloriafood", "example", "restaurant"):
+        base = _cached_definitions.get(key)
+        if base is None:
+            base = _orig_load_definitions(key)
+            _cached_definitions[key] = base
+        return _clone_definitions(base)
+    return _orig_load_definitions(source)
+
+
+_menu_service.load_definitions = _fast_load_definitions
+
+
+def _install_fastapi_test_caches() -> None:
+    """Cache immutable Pydantic TypeAdapters and resolved route signatures across `create_app()` calls in tests.
+    Falls back cleanly if a future FastAPI release changes these internals."""
+    try:
+        import fastapi._compat.v2 as fv2
+        import fastapi.dependencies.utils as fdu
+        import fastapi.routing as fr
+    except Exception:  # noqa: BLE001
+        return
+
+    if hasattr(fv2, "ModelField") and hasattr(fv2, "asdict"):
+        orig_post_init = fv2.ModelField.__post_init__
+        adapter_cache: dict[Any, Any] = {}
+
+        def _cached_post_init(self: Any) -> None:
+            fd = fv2.asdict(self.field_info)
+            try:
+                key = (
+                    fd["annotation"],
+                    tuple(fd["metadata"]),
+                    tuple(sorted(fd["attributes"].items())),
+                    tuple(sorted(self.config.items())) if self.config else None,
+                )
+                hash(key)
+            except TypeError:
+                orig_post_init(self)
+                return
+            adapter = adapter_cache.get(key)
+            if adapter is None:
+                orig_post_init(self)
+                adapter_cache[key] = self._type_adapter
+            else:
+                self._type_adapter = adapter
+
+        fv2.ModelField.__post_init__ = _cached_post_init  # type: ignore[method-assign]
+
+    if hasattr(fdu, "get_typed_signature"):
+        orig_sig = fdu.get_typed_signature
+        sig_cache: dict[Any, Any] = {}
+
+        def _cached_sig(call: Any) -> Any:
+            code = getattr(call, "__code__", None)
+            if code is None:
+                return orig_sig(call)
+            try:
+                key = (
+                    code,
+                    id(getattr(call, "__globals__", None)),
+                    getattr(call, "__defaults__", None),
+                    tuple(sorted(getattr(call, "__annotations__", {}).items())),
+                )
+                hash(key)
+            except TypeError:
+                return orig_sig(call)
+            res = sig_cache.get(key)
+            if res is None:
+                res = orig_sig(call)
+                sig_cache[key] = res
+            return res
+
+        fdu.get_typed_signature = _cached_sig
+
+    if hasattr(fdu, "get_typed_return_annotation"):
+        orig_ret = fdu.get_typed_return_annotation
+        ret_cache: dict[Any, Any] = {}
+
+        def _cached_ret(call: Any) -> Any:
+            code = getattr(call, "__code__", None)
+            if code is None:
+                return orig_ret(call)
+            try:
+                key = (
+                    code,
+                    id(getattr(call, "__globals__", None)),
+                    getattr(call, "__annotations__", {}).get("return"),
+                )
+                hash(key)
+            except TypeError:
+                return orig_ret(call)
+            if key not in ret_cache:
+                ret_cache[key] = orig_ret(call)
+            return ret_cache[key]
+
+        fdu.get_typed_return_annotation = _cached_ret
+        if hasattr(fr, "get_typed_return_annotation"):
+            fr.get_typed_return_annotation = _cached_ret
+
+
+_install_fastapi_test_caches()
 
 T0 = 1_800_000_000_000
 
