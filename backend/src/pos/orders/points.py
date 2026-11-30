@@ -64,6 +64,15 @@ where drinks earn nothing; it is earned on that check's day by the rules of that
 any points. Nothing is kept for it either (`first_visit_of`): a
 first check voided or reopened takes its bonus with it, and gives it back when it is closed again.
 
+Coming back (`back` of the rules, 0 until somebody sets it: nobody gets one; `back_days`, 60 until somebody
+says another): a number that was here before and then on no check for that many days earns that many points
+beside what its check earns, the day it comes back. Away means what new means: typed on no closed order and
+seated on no check, on any of those days (`pos.orders.guests.seen_on`, which reads two years of them where
+this is set). The bonus goes with the first check of that day that is the guest's to pay, as the bonus for
+a first visit does and under the same conditions, by the rules of that day; and as often as the guest stays
+away that long. Never beside the bonus for a first visit: a number that is new was not away. Nothing is
+kept for it either (`back_visits_of`).
+
 A slow time (`Slow`, the `slow` of the rules, none until somebody sets one): on the days of the week and in
 the hours the owner picks, a check earns so many times the points a dollar (`Rule.times`, `Points.times`),
 by its day of service and the minute it counts at. The most of the slow times that hold, never one on top
@@ -111,6 +120,14 @@ HAND_REASON_MAX = 120
 """The most letters of the reason a change by hand is made for."""
 FIRST_VISIT_MOST = 10_000
 """The most points a first visit can earn: what one change by hand is held to."""
+BACK_MOST = 10_000
+"""The most points coming back can earn: what a first visit is held to."""
+BACK_DAYS_LEAST = 7
+BACK_DAYS_MOST = 365
+"""How many days away a guest must have been to earn the bonus for coming back: a week at least, since a
+bonus for less is a bonus for every visit, and a year at most, which is as far as the guest list reads."""
+BACK_DAYS_USUAL = 60
+"""The days away until somebody says another: what the guest list calls stopped coming."""
 SLOW_MOST = 4
 """How many slow times (days and hours that earn at another rate) the rules hold."""
 TIMES_MOST = Decimal("10")
@@ -202,10 +219,17 @@ class Rule:
     by: str = ""
     first_visit: int = 0  # the points a number that is new earns beside its first check's; 0 is none
     slow: tuple[Slow, ...] = ()  # the days and hours that earn at another rate; none until somebody sets one
+    back: int = 0  # the points a number earns for coming back after `back_days` away; 0 is none
+    back_days: int = BACK_DAYS_USUAL  # how many days on no check make a guest one who comes back
 
     @property
     def on(self) -> bool:
         return self.per_dollar > ZERO
+
+    @property
+    def returns(self) -> bool:
+        """Whether coming back earns a bonus under these rules: one is set, and checks earn."""
+        return self.on and self.back > 0
 
     def times(self, day: date, minute: int | None) -> Decimal:
         """How many times the points a dollar a check of this day and minute earns: the most of the slow
@@ -231,6 +255,8 @@ class Rule:
             "catering": self.catering,
             "first_visit": self.first_visit,
             "slow": [slow.stored() for slow in self.slow],
+            "back": self.back,
+            "back_days": self.back_days,
         }
 
     def stored(self) -> dict[str, Any]:
@@ -239,6 +265,10 @@ class Rule:
             del stored["first_visit"]
         if not self.slow:
             del stored["slow"]
+        if not self.back:  # the same: absent until somebody sets one
+            del stored["back"]
+        if self.back_days == BACK_DAYS_USUAL:
+            del stored["back_days"]
         return stored
 
     def earns_kind(self, kind: str) -> bool:
@@ -291,6 +321,8 @@ def _rule(held: Any) -> Rule | None:
         by=" ".join(str(held.get("by") or "").split())[:120],
         first_visit=_bonus(held.get("first_visit")) or 0,
         slow=_slows_held(held.get("slow")),
+        back=_bonus(held.get("back"), BACK_MOST) or 0,
+        back_days=_away(held.get("back_days")) or BACK_DAYS_USUAL,
     )
 
 
@@ -384,10 +416,18 @@ def _slows_held(held: Any) -> tuple[Slow, ...]:
     return tuple(found[:SLOW_MOST])
 
 
-def _bonus(value: Any) -> int | None:
-    """The bonus for a first visit read: a whole number of points from 0 to `FIRST_VISIT_MOST`. None for
-    anything else."""
-    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= FIRST_VISIT_MOST:
+def _bonus(value: Any, most: int = FIRST_VISIT_MOST) -> int | None:
+    """A bonus read, for a first visit or for coming back: a whole number of points from 0 to `most`. None
+    for anything else."""
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= most:
+        return None
+    return value
+
+
+def _away(value: Any) -> int | None:
+    """The days away that make a guest one who comes back, read: a whole number from `BACK_DAYS_LEAST` to
+    `BACK_DAYS_MOST`. None for anything else."""
+    if isinstance(value, bool) or not isinstance(value, int) or not BACK_DAYS_LEAST <= value <= BACK_DAYS_MOST:
         return None
     return value
 
@@ -595,11 +635,24 @@ class Points:
         included: the bonus is for the number. But not for alcoholic drinks alone where drinks earn
         nothing: no points go with a check of nothing but drinks until the owner says drinks earn."""
         rule = self.on(visit.day)
-        if rule is None or not rule.welcomes or not visit.paid or not visit.closed:
-            return 0
-        if visit.net - (ZERO if rule.alcohol else visit.alcohol) <= ZERO:
+        if rule is None or not rule.welcomes or not _carries(rule, visit):
             return 0
         return rule.first_visit
+
+    @property
+    def returns(self) -> bool:
+        """Whether some version gives a bonus for coming back: there can be one to find."""
+        return any(rule.returns for rule in self.rules)
+
+    def returned(self, visit: Any) -> int:
+        """What this visit earns its guest for coming back, were it the day they did (`back_visits_of`
+        says whether it is): the bonus of the rules of its day, under what a first visit's goes with
+        (`welcome`): the check is theirs to pay, is closed, and came to more than nothing and to more than
+        alcoholic drinks alone where drinks earn nothing."""
+        rule = self.on(visit.day)
+        if rule is None or not rule.returns or not _carries(rule, visit):
+            return 0
+        return rule.back
 
     def counts(self, day: date, today: date) -> bool:
         """Whether points of a check of `day` still count on `today`."""
@@ -685,7 +738,8 @@ class Points:
         (`on_bill`), whether the bill of a check with no guest asks for a number (`ask_number`), and
         whether the guest's bill names the dishes their points get (`rewards_on_bill`), and whether a bill
         that says what its check earns names the slow times (`slow_on_bill`). `first_visit` is the bonus a
-        number that is new earns on its first check; 0 is none, and none is given while nobody earns."""
+        number that is new earns on its first check; 0 is none, and none is given while nobody earns.
+        `back` is the bonus a number earns for coming back after `back_days` on no check; 0 is none too."""
         rule = self.on(today)
         now = rule if rule is not None else Rule(today)
         return {
@@ -739,6 +793,10 @@ class Points:
             # how many slow times the rules hold, and the most times the points one can earn
             "slow_most": SLOW_MOST,
             "times_most": rate_text(TIMES_MOST),
+            # the most coming back can earn, and the fewest and the most days away it can ask for
+            "back_most": BACK_MOST,
+            "back_days_least": BACK_DAYS_LEAST,
+            "back_days_most": BACK_DAYS_MOST,
         }
 
     def saved(self, data: Mapping[str, Any], *, today: date, by: str = "") -> Points:
@@ -754,8 +812,10 @@ class Points:
         next bill printed. `first_visit` is the bonus a number that is new earns on its first check (0 is
         none): it is part of what earns, so it counts from today like the rate, for the first checks of
         today and after, and is kept while the rate is 0, when it gives nothing. `slow_on_bill` is whether
-        a bill that says what its check earns names the slow times, from the next bill printed. Raises
-        ValueError on a bad value."""
+        a bill that says what its check earns names the slow times, from the next bill printed. `back` is
+        the bonus a number earns for coming back (0 is none) and `back_days` how many days away that
+        takes: part of what earns as well, so they count from today, for the checks of today and after.
+        Raises ValueError on a bad value."""
         spend = self._spend_saved(data, today=today, by=by)
         on_bill = self.on_bill if data.get("on_bill") is None else data["on_bill"]
         if not isinstance(on_bill, bool):
@@ -800,6 +860,18 @@ class Points:
                     f"points for a first visit is a whole number from 0 to {FIRST_VISIT_MOST:,}; 0 is none"
                 )
             bonus = read
+        back = was.back
+        if data.get("back") is not None:
+            read = _bonus(data["back"], BACK_MOST)
+            if read is None:
+                raise ValueError(f"points for coming back is a whole number from 0 to {BACK_MOST:,}; 0 is none")
+            back = read
+        away = was.back_days
+        if data.get("back_days") is not None:
+            read = _away(data["back_days"])
+            if read is None:
+                raise ValueError(f"days away is a whole number of days, from {BACK_DAYS_LEAST} to {BACK_DAYS_MOST}")
+            away = read
         days = self.days if data.get("days") is None else data["days"]
         if isinstance(days, bool) or not isinstance(days, int) or not DAYS_LEAST <= days <= DAYS_MOST:
             raise ValueError(f"points last a whole number of days, from {DAYS_LEAST} to {DAYS_MOST}")
@@ -809,13 +881,22 @@ class Points:
             if not isinstance(asked, list | tuple) or len(asked) > SLOW_MOST:
                 raise ValueError(f"slow times are a list of {SLOW_MOST} at most")
             slow = tuple(slow_of(one) for one in asked)
-        wanted = Rule(today, rate, by=" ".join(by.split())[:120], first_visit=bonus, slow=slow, **switches)
+        wanted = Rule(
+            today,
+            rate,
+            by=" ".join(by.split())[:120],
+            first_visit=bonus,
+            slow=slow,
+            back=back,
+            back_days=away,
+            **switches,
+        )
         # what was saved for a day still to come has no say once today's is saved
         rules = [rule for rule in self.rules if rule.since < today]
         before = rules[-1] if rules else None
         if before is None:
             # a bonus or a slow time typed before a rate is kept for when one is set
-            if wanted.on or wanted.first_visit or wanted.slow:
+            if wanted.on or wanted.first_visit or wanted.slow or wanted.back or away != BACK_DAYS_USUAL:
                 rules.append(wanted)
         elif not wanted.same_as(before):
             rules.append(wanted)
@@ -843,6 +924,15 @@ class Points:
         if (worth, switches["alcohol"], switches["pin"]) == (was.worth, was.alcohol, was.pin):
             return was
         return Spend(worth=worth, by=" ".join(by.split())[:120], since=today, **switches)
+
+
+def _carries(rule: Rule, visit: Any) -> bool:
+    """Whether a bonus can go with this visit's check under the rules of its day: it is the guest's to
+    pay, is closed, and came to more than nothing; and to more than alcoholic drinks alone where drinks
+    earn nothing, since no points go with a check of nothing but drinks until the owner says drinks earn."""
+    if not visit.paid or not visit.closed:
+        return False
+    return visit.net - (ZERO if rule.alcohol else visit.alcohol) > ZERO
 
 
 def _pruned(rules: Sequence[Rule], today: date) -> tuple[Rule, ...]:
@@ -916,6 +1006,40 @@ def first_visit_of(visits: Iterable[Any], rules: Points, today: date, seen: Seen
     return (first, rules.welcome(first)) if first is not None else None
 
 
+def back_reach(today: date) -> date:
+    """The first day whose checks can say whether a visit the guest list reads was a coming back: the
+    year the list reads, and before it the most days away the rules can ask for."""
+    return today - timedelta(days=DAYS_MOST + BACK_DAYS_MOST)
+
+
+def back_visits_of(visits: Iterable[Any], rules: Points, today: date, seen: Seen | None) -> list[tuple[Any, int]]:
+    """The ones of these visits of one guest that earn the bonus for coming back, each with its bonus,
+    the earliest first; none where none does. `seen` are the checks the number was on: its first ones and
+    every one since `back_reach` (`pos.orders.guests.seen_on` with `since`); None, for whoever was not
+    told them, finds no bonus.
+
+    A visit earns it where the number was on a check of an earlier day and on none of the days just before
+    the visit's, as many as the rules of the visit's day ask for (`Rule.back_days`): the last check before
+    it is that many days back or more. A number with no earlier check is new, not back, and its bonus is
+    the one for a first visit. Of a day's visits the bonus goes with the first that can carry one
+    (`Points.returned`), one a day. A visit whose day is still to come is none yet."""
+    if seen is None or not rules.returns:
+        return []
+    days = sorted({day for day, _ in seen})
+    found: dict[date, Any] = {}
+    for visit in visits:
+        if visit.day > today or rules.returned(visit) <= 0:
+            continue
+        before = max((day for day in days if day < visit.day), default=None)
+        rule = rules.on(visit.day)
+        if before is None or rule is None or (visit.day - before).days < rule.back_days:
+            continue
+        first = found.get(visit.day)
+        if first is None or (visit.opened_ms, visit.order_id) < (first.opened_ms, first.order_id):
+            found[visit.day] = visit
+    return [(found[day], rules.returned(found[day])) for day in sorted(found)]
+
+
 def tally(
     visits: Iterable[Any], rules: Points, today: date, changes: Iterable[Any] = (), seen: Seen | None = None
 ) -> Tally:
@@ -931,13 +1055,16 @@ def tally(
     first, and are no points the guest spent (`Tally.spent`).
 
     `seen` are the first checks this number was ever on (`first_visit_of`): told them, the count holds the
-    bonus of the guest's first visit, earned on that check's day like its own points."""
+    bonus of the guest's first visit, earned on that check's day like its own points; and, where they
+    reach back far enough (`back_visits_of`), the bonus of each time the guest came back."""
     lots: list[list[Any]] = []  # each check's points: its day, the last day they count, how many are left
     spends: list[tuple[date, bool, int]] = []  # the day, whether a manager took them, how many
     visits = list(visits)
     welcome = first_visit_of(visits, rules, today, seen)
     if welcome is not None:
         lots.append([welcome[0].day, rules.good_until(welcome[0].day), welcome[1]])
+    for back, bonus in back_visits_of(visits, rules, today, seen):
+        lots.append([back.day, rules.good_until(back.day), bonus])
     for visit in visits:
         if visit.day <= today:
             points, _ = rules.made(visit)
@@ -974,6 +1101,8 @@ def tally(
 
 FOR_A_FIRST_VISIT = "for a first visit"
 """What the bill calls the bonus, wherever it says one."""
+FOR_COMING_BACK = "for coming back"
+"""And what it calls the bonus of a guest who was away."""
 
 
 def times_words(times: Decimal) -> str:
@@ -1012,6 +1141,7 @@ def bill_words(
     times: Decimal = ONE,
     today: bool = True,
     slow: Sequence[str] = (),
+    back: int = 0,
 ) -> tuple[str, ...]:
     """What the guest's bill says about points, a line each; nothing where there is nothing to say.
 
@@ -1021,8 +1151,11 @@ def bill_words(
     what is left; `earns` what the check earns them (0: nothing is said), and `closed` whether it has
     earned it already. `first` is the bonus the check earns them beside that for being their first (0 where
     it is not, or no bonus is set): said on a line of its own under what the check earns, so a guest reads
-    what the bonus is for. `times` is how many times the points a dollar the check earns where it falls in a
-    slow time the owner set (1 where it does not): said on a line of its own, last, where the check earns.
+    what the bonus is for. `back` is the bonus the check earns them for coming back after the days away
+    the owner set (0 where it does not): said where and as the one for a first visit is, "for coming
+    back"; a check is never both, and the first visit's is said where both are passed. `times` is how many
+    times the points a dollar the check earns where it falls in a slow time the owner set (1 where it does
+    not): said on a line of its own, last, where the check earns.
     `today` is whether the check counts on the day the bill is printed: an order for a later day says "that
     day". `slow` are the lines that name the slow times, where the location's bills do
     (`Points.slow_said`): said under those, where the bill says what the check earns, and not otherwise.
@@ -1033,13 +1166,14 @@ def bill_words(
     points the guest has: a count says roughly what a guest spent in a year, and is theirs to read.
 
     Words only, and no number of anybody's: the bill's right-hand column is money and adds up."""
-    first = max(first, 0)
-    also = (f"and {_points(first, more=True)} {FOR_A_FIRST_VISIT}",) if first else ()
+    # the bonus the check carries, and what it is for: a first visit, or coming back
+    first, what = (max(first, 0), FOR_A_FIRST_VISIT) if first > 0 else (max(back, 0), FOR_COMING_BACK)
+    also = (f"and {_points(first, more=True)} {what}",) if first else ()
     also += (*_slow_line(times, closed or not today), *slow) if earns > 0 else ()
     if several:
         whom = f"The checks {several} {'earned' if closed else 'earn'} {name or 'a guest'}"
         if earns <= 0:
-            return (f"{whom} {_points(first)} {FOR_A_FIRST_VISIT}",) if first else ()
+            return (f"{whom} {_points(first)} {what}",) if first else ()
         return (f"{whom} {_points(earns)}", *also)
     who, verb = (name, "has") if name else ("You", "have")
     lines: list[str] = []
@@ -1055,14 +1189,14 @@ def bill_words(
             lines.extend(also)
         elif first:
             earned = f"earned {_points(first)}" if closed else f"earns {_points(first, more=True)}"
-            lines.append(f"This check {earned} {FOR_A_FIRST_VISIT}")
+            lines.append(f"This check {earned} {what}")
     elif earns > 0 or first:
         earned = f"{who} {'earned' if closed else 'earns' if name else 'earn'}"
         if earns > 0:
             lines.append(f"{earned} {_points(earns)} on this check")
             lines.extend(also)
         else:
-            lines.append(f"{earned} {_points(first)} {FOR_A_FIRST_VISIT}")
+            lines.append(f"{earned} {_points(first)} {what}")
     return tuple(lines)
 
 
@@ -1156,6 +1290,10 @@ def reward_words(*, name: str = "", has: int = 0, dishes: Iterable[tuple[str, in
 
 
 __all__ = [
+    "BACK_DAYS_LEAST",
+    "BACK_DAYS_MOST",
+    "BACK_DAYS_USUAL",
+    "BACK_MOST",
     "CATERING",
     "DAYS_LEAST",
     "DAYS_MOST",
@@ -1188,6 +1326,8 @@ __all__ = [
     "Spend",
     "Tally",
     "ask_words",
+    "back_reach",
+    "back_visits_of",
     "bill_words",
     "first_visit_of",
     "money_of",

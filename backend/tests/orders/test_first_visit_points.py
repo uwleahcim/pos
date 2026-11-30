@@ -214,16 +214,17 @@ def test_a_party_seated_with_a_number_is_new_once_too():
 
 
 def test_the_first_time_a_number_sat_down_is_kept_so_it_is_never_new_again():
-    h = welcoming(since=500, read=False)
-    sat_down(h, "w1", ago(450))  # their first visit, long ago: the bonus went with it
+    h = welcoming(since=900, read=False)
+    sat_down(h, "w1", ago(850))  # their first visit, long ago: the bonus went with it
     assert has(h, NOVAK) == 17 + BONUS
-    sat_down(h, "w0", ago(440))  # and one more that autumn
+    sat_down(h, "w0", ago(840))  # and one more that autumn
     sat_down(h, "w2", ago(100))  # and one of this year
-    # somebody sits down today: what the hub noted more than 400 days ago is let go, but for first times
+    # somebody sits down today: what the hub noted more than two years and a month ago is let go, but for
+    # first times (it was 400 days until a bonus for coming back needed the year before the list's)
     sat_down(h, "o1", ago(0, 12), OMAR, "Omar", table="A8")
     kept = h.c.app.state.check_guests
     assert [(g.order_id, g.phone) for g in kept.firsts()] == [("w1", NOVAK), ("o1", OMAR)]
-    assert KEEP_DAYS == 400 and [g.order_id for g in kept.of_phone(NOVAK)] == ["w1", "w2"]
+    assert KEEP_DAYS == 765 and [g.order_id for g in kept.of_phone(NOVAK)] == ["w1", "w2"]
     h.now = at(21)
     assert firsts(h, NOVAK) == {"w2": 0} and has(h, NOVAK) == 17
     assert has(h, OMAR) == 17 + BONUS
