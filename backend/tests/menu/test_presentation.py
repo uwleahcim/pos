@@ -110,3 +110,34 @@ def test_cost_breakdown(engine):
     breakdown = engine.cost("GTC:quart", entry_id="dinner:87")
     assert (breakdown.price, breakdown.cost) == (D("24.95"), D("4.68"))
     assert breakdown.margin == D("20.27") and breakdown.food_cost_pct == D("18.8")
+
+
+def test_tiles_say_what_a_dish_is_taxed_as(defs):
+    """A dish with nothing to ask is rung with one tap, and the screen never reads its detail: its tile is
+    where the screen learns the class the dish is taxed as, for its own total before the hub has priced the
+    line (a gift certificate that pays no tax, a bottle of beer where drinks pay a tax of their own)."""
+    from dataclasses import replace
+
+    from pos.menu.service import MenuService
+
+    def tiles() -> list[dict]:
+        service = MenuService(defs, now=lambda: LUNCH_TIME)
+        return [e for m in service.menus("pos") for s in m["sections"] for e in s["entries"]]
+
+    assert {e["tax_class"] for e in tiles()} == {"prepared_food"}, "nothing said anywhere: food"
+
+    chicken = defs.items["GTC"]
+    assert chicken.category in defs.categories
+    # said on the category: every dish in it that says nothing itself
+    defs.categories[chicken.category] = replace(defs.categories[chicken.category], tax_class="alcohol")
+    inside = [e for e in tiles() if defs.items[e["item"]].category == chicken.category]
+    assert inside and {e["tax_class"] for e in inside} == {"alcohol"}
+    # said on the dish: its own, whatever its category says
+    defs.items["GTC"] = replace(chicken, tax_class="gift_card")
+    by_item = {e["item"]: e["tax_class"] for e in tiles()}
+    assert by_item["GTC"] == "gift_card"
+
+    # the tile and the dish's own detail never disagree
+    service = MenuService(defs, now=lambda: LUNCH_TIME)
+    for e in tiles():
+        assert e["tax_class"] == service.item(e["item"], e["entry_id"])["tax_class"], e["item"]
