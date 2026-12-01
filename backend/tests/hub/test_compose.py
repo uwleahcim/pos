@@ -4,6 +4,7 @@ how big its log grows, and which images it runs (docs/hub-operations.md, "The hu
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
@@ -115,9 +116,21 @@ def test_the_pbx_tunnel_reads_its_key_and_takes_no_host_key_it_does_not_know(ser
     assert "UserKnownHostsFile=/pbx/known_hosts" in command
 
 
+def test_every_port_the_hub_opens_says_on_which_address(services):
+    """`8000:8000` with no address is opened on IPv6 as well (`[::]:8000`), and the rules of `hubctl firewall`
+    that say which networks reach the API are IPv4 rules: on IPv6 the port was nobody's to close. With
+    `0.0.0.0` nothing listens there at all."""
+    opened = [(name, port) for name, service in services.items() for port in service.get("ports", [])]
+    assert len(opened) == 3
+    for name, port in opened:
+        said = port.get("host_ip")
+        assert said, f"{name} opens {port['published']} on every address, IPv6 too"
+        assert ipaddress.ip_address(said).version == 4, f"{name} opens {port['published']} on {said}"
+
+
 def test_only_the_api_and_the_door_can_be_reached_from_the_hub_itself(services):
     def published(name: str) -> list[tuple[str, int]]:
-        return [(port.get("host_ip", "0.0.0.0"), int(port["published"])) for port in services[name].get("ports", [])]
+        return [(port["host_ip"], int(port["published"])) for port in services[name].get("ports", [])]
 
     assert published("api") == [("0.0.0.0", 8000)]  # the screens; the firewall says which networks (pos-firewall)
     assert published("door") == [("127.0.0.1", 8090)]

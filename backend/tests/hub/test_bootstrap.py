@@ -3,6 +3,7 @@ defines its functions) and asked one question at a time, with stand-ins for ufw,
 
 from __future__ import annotations
 
+import base64
 import json
 import subprocess
 
@@ -108,11 +109,21 @@ def sshd_conf(hub):
     return hub.root / "etc/ssh/sshd_config.d/10-pos-hub.conf"
 
 
-def an_admin(hub, *, key: bool) -> None:
+def a_key(kind: str = "ssh-ed25519", size: int = 32) -> str:
+    """A line of authorized_keys as `ssh-copy-id` leaves one: the kind of key, the key, whose it is."""
+    name = kind.encode()
+    blob = len(name).to_bytes(4, "big") + name + size.to_bytes(4, "big") + bytes(range(size % 256)) * (size // 256 + 1)
+    return f"{kind} {base64.b64encode(blob).decode()} mike@mac1"
+
+
+KEY = a_key()
+
+
+def an_admin(hub, *, key: bool, keys: str | None = None) -> None:
     home = hub.root / "home/mike"
     (home / ".ssh").mkdir(parents=True)
-    if key:
-        (home / ".ssh/authorized_keys").write_text("ssh-ed25519 AAAA mike@mac1\n")
+    if key or keys is not None:
+        (home / ".ssh/authorized_keys").write_text(keys if keys is not None else KEY + "\n")
     hub.rule("getent", has=["passwd", "mike"], out=f"mike:x:1000:1000:Mike:{home}:/bin/bash\n")
     (hub.root / "etc/ssh/sshd_config.d").mkdir(parents=True)
 
@@ -148,6 +159,74 @@ def test_a_hub_whose_admin_has_no_key_keeps_its_passwords_and_says_so(hub):
     assert done.returncode == 0
     assert not sshd_conf(hub).exists() and hub.asked("systemctl") == []
     assert "still takes passwords" in done.stdout + done.stderr
+
+
+NO_KEY = {
+    "a note only": "# mike's key goes here\n",
+    "empty lines": "\n\n   \n",
+    "half a pasted line": "ssh-ed25519\n",
+    "a key cut short": "ssh-ed25519 AAAA mike@mac1\n",
+    "whose it is, and no key": "mike@mac1\n",
+    "a key that is commented out": f"# {KEY}\n",
+    "a key that opens one command and no shell": f'command="/usr/local/bin/pull-backups",no-pty {KEY}\n',
+    "a private key pasted by mistake": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n",
+}
+
+
+@pytest.mark.parametrize("what", NO_KEY, ids=lambda what: what)
+def test_a_file_of_keys_with_no_key_in_it_is_no_key(hub, what):
+    """Before, any file that was not empty counted as "the admin has a key on the hub": passwords went off,
+    and the one person who looks after the hub could no longer sign in."""
+    an_admin(hub, key=False, keys=NO_KEY[what])
+    done = ask(hub, "sshd_keys_only mike")
+    assert done.returncode == 0
+    assert not sshd_conf(hub).exists() and hub.asked("systemctl") == []
+    assert "still takes passwords" in done.stdout
+
+
+A_KEY = {
+    "as ssh-copy-id leaves it": KEY + "\n",
+    "with no line end": KEY,
+    "after a note and an empty line": f"# mine\n\n{KEY}\n",
+    "with where it may come from": f'from="172.19.1.*",no-agent-forwarding {KEY}\n',
+    "an RSA key": a_key("ssh-rsa", 384) + "\n",
+    "an ECDSA key": a_key("ecdsa-sha2-nistp256", 104) + "\n",
+    "a key on a security key": a_key("sk-ssh-ed25519@openssh.com", 64) + "\n",
+    "beside one that opens a command only": f'command="/bin/true" {KEY}\n{a_key("ssh-rsa", 384)}\n',
+}
+
+
+@pytest.mark.parametrize("what", A_KEY, ids=lambda what: what)
+def test_a_key_as_sshd_takes_one_is_a_key(hub, what):
+    an_admin(hub, key=False, keys=A_KEY[what])
+    assert ask(hub, "sshd_keys_only mike").returncode == 0
+    assert "PasswordAuthentication no" in sshd_conf(hub).read_text()
+
+
+def test_passwords_kept_on_purpose_are_back_where_an_earlier_run_turned_them_off(hub):
+    """Before: "SSH still takes passwords on this hub, as asked", with the file of the earlier run still
+    there saying that it takes none."""
+    an_admin(hub, key=True)
+    assert ask(hub, "sshd_keys_only mike").returncode == 0 and sshd_conf(hub).exists()
+    hub.forget()
+    done = ask(hub, "KEEP_SSH_PASSWORDS=1; sshd_keys_only mike")
+    assert done.returncode == 0, done.stderr
+    assert not sshd_conf(hub).exists()
+    assert hub.asked("systemctl") == ["systemctl reload ssh"]  # sshd reads its settings anew
+    assert "takes passwords again" in done.stdout
+
+
+def test_a_hub_with_passwords_off_whose_admin_has_no_key_left_is_told_how_it_stands(hub):
+    """Not loosened by itself (the key may be somewhere this script does not look), and not told that it
+    "still takes passwords" either: it does not."""
+    an_admin(hub, key=True)
+    assert ask(hub, "sshd_keys_only mike").returncode == 0
+    (hub.root / "home/mike/.ssh/authorized_keys").write_text("# moved to the new laptop\n")
+    hub.forget()
+    done = ask(hub, "sshd_keys_only mike")
+    assert done.returncode == 0 and sshd_conf(hub).exists() and hub.asked("systemctl") == []
+    assert "still takes passwords" not in done.stdout
+    assert "takes no passwords" in done.stdout and "--keep-ssh-passwords" in done.stdout
 
 
 def test_a_setting_sshd_cannot_read_is_taken_back_and_sshd_left_alone(hub):
@@ -252,6 +331,21 @@ def test_what_is_no_network_is_turned_away(hub, typed):
     assert ask(hub, f"net_of '{typed}'").returncode != 0
 
 
+@pytest.mark.parametrize("typed", ["0.0.0.0/0", "172.19.1.179/0", "0.0.0.0/0.0.0.0"])
+def test_every_address_there_is_is_no_network_of_the_restaurants(hub, typed):
+    """`--lan 0.0.0.0/0` (a slip for the hub's own address, or "any") opened SSH, the API's port and the clock
+    to every address that can reach the hub. `hubctl firewall on` turned it away already."""
+    done = ask(hub, f"net_of '{typed}'")
+    assert done.returncode != 0 and done.stdout == ""
+
+
+def test_the_run_stops_at_such_a_network_before_it_changes_anything(hub):
+    a_machine(hub, new=True)
+    done = hub.run("bootstrap.sh", "--name", "pos-hub2", "--lan", "0.0.0.0/0")
+    assert done.returncode != 0 and "0.0.0.0/0" in done.stderr
+    assert hub.asked("ufw") == [] and hub.asked("apt-get") == [] and not hub.env_file.exists()
+
+
 # --- the whole run ---------------------------------------------------------------------------------------------
 
 
@@ -307,6 +401,36 @@ def test_run_again_on_a_hub_in_use_it_leaves_what_is_its_owners(hub):
     assert "systemctl restart docker" not in hub.asked("systemctl")
     assert not any("pos-backup" in line for line in hub.asked("systemctl"))
     assert "hubctl firewall status" in done.stdout and "hubctl backup nightly on" in done.stdout
+
+
+def test_run_again_where_the_owner_named_networks_the_rule_is_put_in_place_again(hub):
+    """`compose up` may make the services' networks anew, on interfaces the rule has not heard of: the door would be
+    turned away from the API like a stranger. Which networks reach the API stays what the owner said."""
+    a_machine(hub, new=False)
+    hub.env_file.write_text(
+        "POSTGRES_PASSWORD=0123abcd\nPOS_NODE=hub1\nPOS_SECRET=s3\nPOS_STAFF=o1:Mike:owner:4821\n"
+        "POS_API_FROM=10.27.1.0/24\n"
+    )
+    hub.rule("ufw", has=["status"], out="Status: active\n")
+    done = hub.run("bootstrap.sh", "--name", "pos-hub1", "--lan", "172.19.1.0/24")
+    assert done.returncode == 0, done.stderr
+    asked = hub.asked()
+    up = next(n for n, line in enumerate(asked) if line.startswith("docker compose") and " up -d" in line)
+    assert up < asked.index("iptables -w -A POS-API -i br-0a1b2c3d4e5f -j RETURN")
+    assert hub.env()["POS_API_FROM"] == "10.27.1.0/24"
+    named = "-s 10.27.1.0/24 -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL -j RETURN"
+    assert any(line.endswith(named) for line in asked)
+    assert not any("172.19.1.0/24" in line for line in hub.asked("iptables"))
+
+
+def test_run_again_a_rule_that_cannot_be_put_back_is_said_and_the_hub_is_up(hub):
+    a_machine(hub, new=False)
+    hub.env_file.write_text("POSTGRES_PASSWORD=0123abcd\nPOS_NODE=hub1\nPOS_SECRET=s3\nPOS_API_FROM=10.27.1.0/24\n")
+    hub.rule("ufw", has=["status"], out="Status: active\n")
+    hub.rule("iptables", has=["-n", "-L", "DOCKER-USER"], code=1)
+    done = hub.run("bootstrap.sh", "--name", "pos-hub1", "--lan", "172.19.1.0/24")
+    assert done.returncode == 0, done.stderr
+    assert "sudo hubctl firewall apply" in done.stderr and "Hub pos-hub1 is up." in done.stdout
 
 
 def test_a_time_that_is_none_stops_the_script_before_it_changes_anything(hub):

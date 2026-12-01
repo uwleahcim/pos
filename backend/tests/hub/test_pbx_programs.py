@@ -167,6 +167,18 @@ def test_the_list_goes_no_further_back_than_the_hub_ever_asks(box):
     assert listed(box, POS_RECORDINGS_DAYS="many") == {"2026/new.WAV"}  # what is no number is the 100 days
 
 
+def test_days_written_with_a_zero_in_front_are_the_days_they_say(box):
+    """In a sum, sh reads a number that starts with 0 as an octal one: 0100 was 64 days, and at 090, which is
+    no octal number at all, the program stopped: the list came back empty, with an error only sshd saw."""
+    box.put("2026/new.WAV", days_old=50)
+    box.put("2026/older.WAV", days_old=80)
+    box.put("2025/old.WAV", days_old=200)
+    assert listed(box, POS_RECORDINGS_DAYS="0100") == {"2026/new.WAV", "2026/older.WAV"}
+    assert listed(box, POS_RECORDINGS_DAYS="090") == {"2026/new.WAV", "2026/older.WAV"}
+    assert listed(box, POS_RECORDINGS_DAYS="008") == set()
+    assert listed(box, POS_RECORDINGS_DAYS="0") == listed(box, POS_RECORDINGS_DAYS="000") == set()
+
+
 def test_what_the_hub_asks_since_still_holds_inside_that(box):
     box.put("a.WAV", days_old=10)
     box.put("b.WAV", days_old=2)

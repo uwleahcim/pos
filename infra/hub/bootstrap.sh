@@ -47,12 +47,14 @@ valid_name() { [[ "$1" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; }
 valid_time() { [[ "$1" == never || "$1" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; }
 
 # What was typed for a network, as the network it names (172.19.1.179/24 is 172.19.1.0/24); fails on anything
-# else. It goes into the firewall's rules and into the clock's settings, a file root writes.
+# else. It goes into the firewall's rules and into the clock's settings, a file root writes. 0.0.0.0/0 is
+# anything else too: every address there is, which is no network of a restaurant's own, and SSH, the API's
+# port and the clock would be open to all of them.
 net_of() {
   python3 -c '
 import ipaddress, sys
 net = ipaddress.ip_network(sys.argv[1], strict=False)
-if net.version != 4:
+if net.version != 4 or net.prefixlen == 0:
     sys.exit(1)
 print(net)' "$1" 2> /dev/null
 }
@@ -118,20 +120,49 @@ put() { # MODE FILE
   return 1
 }
 
+# Whether a file of keys, as sshd reads one (authorized_keys), holds a key that opens a shell: a line that is
+# no note, names a kind of key and carries one, and is not tied to one command (`command="..."`: whoever signs
+# in with that key gets the command and nothing else). A file with a note in it, or half a pasted line, is no
+# way in; before, any file that was not empty counted as one.
+has_key() { # $1: the file
+  local line kinds='ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com'
+  [[ -r "$1" ]] || return 1
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ ! "$line" =~ ^[[:space:]]*(#|$) ]] || continue
+    [[ "$line" != *command=* ]] || continue
+    if [[ "$line" =~ (^|[[:space:]])($kinds)[[:space:]]+AAAA[A-Za-z0-9+/]{40,}=*([[:space:]]|$) ]]; then return 0; fi
+  done < "$1"
+  return 1
+}
+
 # SSH by key alone, and never as root, once that cannot lock the hub's one admin out: they have a key on the
 # hub. The file is the first that sshd reads in its folder, where the first word on a setting is the one kept.
 sshd_keys_only() { # $1: the admin
   local conf="$POS_SYSROOT/etc/ssh/sshd_config.d/10-pos-hub.conf" home=""
   if [[ -n "$KEEP_SSH_PASSWORDS" ]]; then
-    echo "SSH still takes passwords on this hub, as asked."
+    if [[ -e "$conf" ]]; then
+      # An earlier run turned them off: "as asked" is true only once its file is gone and sshd has read that.
+      rm -f "$conf"
+      systemctl reload ssh 2> /dev/null || true
+      echo "SSH takes passwords again on this hub, as asked (an earlier run of this script had turned them off)."
+    else
+      echo "SSH still takes passwords on this hub, as asked."
+    fi
     return 0
   fi
   if [[ -n "$1" && "$1" != root ]]; then
     home=$(getent passwd "$1" 2> /dev/null | cut -d: -f6 || true)
   fi
-  if [[ -z "$home" || ! -s "$home/.ssh/authorized_keys" || ! -d "${conf%/*}" ]]; then
-    echo "SSH still takes passwords on this hub: ${1:-its admin} has no key on it yet, and with passwords off"
-    echo "nobody could sign in. From your own computer: ssh-copy-id ${1:-you}@$HUB_NAME   then run this script again."
+  if [[ -z "$home" || ! -d "${conf%/*}" ]] || ! has_key "$home/.ssh/authorized_keys"; then
+    if [[ -e "$conf" ]]; then
+      # Not loosened by itself: the key may be where this script does not look. But said as it is.
+      echo "SSH takes no passwords on this hub (an earlier run of this script turned them off), and ${1:-its admin}"
+      echo "has no key in ~/.ssh/authorized_keys that opens a shell. Make sure you can still sign in before you leave"
+      echo "this terminal; run again with --keep-ssh-passwords, this script turns passwords back on."
+    else
+      echo "SSH still takes passwords on this hub: ${1:-its admin} has no key on it yet, and with passwords off"
+      echo "nobody could sign in. From your own computer: ssh-copy-id ${1:-you}@$HUB_NAME   then run this script again."
+    fi
     return 0
   fi
   put 0644 "$conf" << 'SSHD'
@@ -216,10 +247,10 @@ valid_name "$HUB_NAME" \
 [[ -n "$REBOOT_AT" ]] || REBOOT_AT=$(reboot_time "$HUB_NAME")
 valid_time "$REBOOT_AT" || die "--reboot-at $REBOOT_AT: a time of day as 04:30, or never"
 if [[ -n "$LAN" ]]; then
-  LAN=$(net_of "$LAN") || die "--lan: a network is written as 192.168.10.0/24"
+  LAN=$(net_of "$LAN") || die "--lan: a network of your own, written as 192.168.10.0/24 (0.0.0.0/0, every address there is, is none)"
 fi
 if [[ -n "$SSH_FROM" ]]; then
-  SSH_FROM=$(net_of "$SSH_FROM") || die "--ssh-from: a network is written as 192.168.10.0/24"
+  SSH_FROM=$(net_of "$SSH_FROM") || die "--ssh-from: a network of your own, written as 192.168.10.0/24 (0.0.0.0/0, every address there is, is none)"
 fi
 
 [[ $EUID -eq 0 || -n "$POS_SYSROOT" ]] || die "run with sudo"
@@ -398,6 +429,12 @@ if [[ -n "$NEW_HUB" ]]; then
     || echo "warning: the API answers every address that reaches this hub: sudo hubctl firewall on $LAN" >&2
   "$POS_SYSROOT/usr/local/bin/hubctl" backup nightly on \
     || echo "warning: no backup is made by itself: sudo hubctl backup nightly on" >&2
+else
+  # Which networks reach the API stays what the hub's owner said. The rule that says it names the interfaces
+  # of the services' own networks, and `compose up` above may have made those anew: it is put in place as it
+  # was said, once more. Nothing at all on a hub whose owner named no networks.
+  "$POS_SYSROOT/usr/local/bin/hubctl" firewall apply \
+    || echo "warning: the rule that says which networks reach the API is not in place: sudo hubctl firewall apply" >&2
 fi
 
 ip=$(hostname -I | awk '{print $1}')

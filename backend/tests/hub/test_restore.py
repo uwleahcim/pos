@@ -5,6 +5,7 @@ its place only once it is in whole; what was there is kept beside it, and `hubct
 from __future__ import annotations
 
 import gzip
+import re
 
 from .rig import DUMP
 
@@ -105,6 +106,52 @@ def test_an_api_that_does_not_come_up_on_the_backup_gets_its_database_back(hub):
     assert after.index('ALTER DATABASE "pos_restore" RENAME TO "pos"') < back
     assert 'ALTER DATABASE "pos" RENAME TO "pos_restore_failed"' in after
     assert "put back" in done.stderr
+
+
+def test_a_database_that_could_not_be_put_back_is_not_said_to_be_back(hub):
+    """Before, whatever came of the exchange back, the hub said "the database the hub had was put back"."""
+    file = hub.a_backup("pos-20261129-034100.sql.gz")
+    hub.rule("curl", like=r"127\.0\.0\.1:8000/health", code=7, times=1000)
+    busy = 'ERROR:  database "pos" is being accessed by other users\n'
+    hub.rule("docker", has=["exec", "psql"], like="pos_restore_failed", code=3, err=busy)
+    done = hub.hubctl("restore", str(file), "--yes", POS_HEALTH_WAIT="3")
+    assert done.returncode != 0
+    assert "was put back" not in done.stderr and "could NOT be put back" in done.stderr
+    # where what the hub had is now, and how to get it back
+    assert "pos_before_restore" in done.stderr and "hubctl restore undo" in done.stderr
+    assert 'RENAME TO "pos_restore_failed"' not in " ; ".join(sql(hub))  # (it stopped before the renaming)
+    assert hub.asked("docker")[-1].endswith("up -d api")  # the API is started all the same
+
+
+def test_whoever_is_in_the_databases_is_given_time_to_leave_before_they_change_names(hub):
+    """`pg_terminate_backend(pid)` tells a connection to go and does not wait until it has: the renaming that
+    follows could find it still there, and the restore stopped at "could not be exchanged". With a time,
+    PostgreSQL waits that long for it to be gone."""
+    file = hub.a_backup("pos-20261129-034100.sql.gz")
+    assert hub.hubctl("restore", str(file), "--yes").returncode == 0
+    hub.rule("docker", like=r"-c SELECT 1 FROM pg_database WHERE datname = 'pos_before_restore'", out="1\n")
+    assert hub.hubctl("restore", "undo", "--yes").returncode == 0
+    told = sql(hub)
+    put_out = [said for said in told if "pg_terminate_backend" in said]
+    assert len(put_out) == 2
+    for said in put_out:
+        assert re.search(r"pg_terminate_backend\(pid, [1-9][0-9]{3,4}\)", said), said  # milliseconds
+        assert "ALTER DATABASE" in told[told.index(said) + 2]  # the DROP of what is set aside, then the renaming
+
+
+def test_a_database_that_puts_nobody_out_does_not_leave_the_hub_stopped(hub):
+    """Before, hubctl ended where the others could not be put out: after it had stopped the API."""
+    file = hub.a_backup("pos-20261129-034100.sql.gz")
+    closed = "psql: error: the server closed the connection\n"
+    hub.rule("docker", has=["exec", "psql"], like="pg_terminate_backend", code=2, err=closed)
+    hub.hubctl("restore", str(file), "--yes")
+    api = [line for line in hub.asked("docker") if line.endswith(("stop api", "up -d api"))]
+    assert len(api) == 2 and api[-1].endswith("up -d api")
+    hub.forget()
+    hub.rule("docker", like=r"-c SELECT 1 FROM pg_database WHERE datname = 'pos_before_restore'", out="1\n")
+    hub.hubctl("restore", "undo", "--yes")
+    api = [line for line in hub.asked("docker") if line.endswith(("stop api", "up -d api"))]
+    assert len(api) == 2 and api[-1].endswith("up -d api")
 
 
 def test_undo_puts_back_what_was_there_before_the_restore(hub):

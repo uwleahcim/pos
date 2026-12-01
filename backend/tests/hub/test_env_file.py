@@ -30,6 +30,9 @@ SECRETS = [
     "\\$ and \\\" and \\'",
     "é ü 中文",
     "-starts-with-a-dash",
+    # the spaces around it are part of it: before, the prompt itself dropped them, and the PBX turned the hub away
+    " a space before, and one after ",
+    "two words",
 ]
 
 

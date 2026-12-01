@@ -58,6 +58,9 @@ prints its name.
   was off then (a systemd timer, `pos-backup.timer`). `hubctl status` says when the newest one was made and
   whether one is made by itself; `hubctl backup nightly status` says when a night's backup failed, and
   `journalctl -u pos-backup` why. A new hub has it on from `bootstrap.sh`.
+  A backup the hub missed while it was off starts as soon as the machine is on, which is before the database
+  is: the night's backup waits up to three minutes for it (`POS_DB_WAIT` in the unit). `hubctl backup` typed
+  at the terminal does not wait: a database that is down is said at once.
 
 ### A copy somewhere else
 
@@ -140,7 +143,12 @@ What it does, and what it leaves when a step fails:
    does not load changes nothing.
 4. Stops the API for a moment, exchanges the two databases, and starts it again. What the hub had is kept
    beside it (as the database `pos_before_restore`) until the next restore.
-5. Waits for the API. If it does not come up on the backup, the database the hub had is put back.
+5. Waits for the API. If it does not come up on the backup, the database the hub had is put back. Should
+   that fail too, it says so: the hub's database is then the backup, what it had is still the database
+   `pos_before_restore`, and `hubctl restore undo` puts it back.
+
+Before the two databases change names, whoever else is connected to them is told to go and given five seconds
+to be gone.
 
 `sudo hubctl restore undo` puts back what the hub had before the last restore.
 
@@ -159,9 +167,16 @@ sudo hubctl update
    by the update that brings it.
 4. **The image is built**, and the one that ran is kept as `pos-backend:previous`, with the commit it was
    built from in `/opt/pos/previous-commit`. A build that fails changes nothing: the hub runs on as it was.
+   An update that brings only new scripts or new settings for the services (`hubctl`, `docker-compose.yml`)
+   builds the image the hub already has, and is an update like any other: the version that ran is kept, and
+   it is undone when the API does not come up.
 5. **The services start on it, and the update waits for the API** (two minutes at most). When it is up, the
    update says so. When it is not, the hub **goes back by itself** to the version before, prints the new
-   one's last words, and the update fails.
+   one's last words, and the update fails. The version that did not start is not kept: `hubctl rollback`
+   afterwards goes where it went before that update (or says there is nothing to go back to), never to the
+   build that left the hub down.
+6. **The firewall's rule is put in place again** where the owner named networks (`hubctl firewall`): an
+   update may make the services' networks anew.
 
 The database is not touched by going back: nothing written is lost.
 
@@ -196,8 +211,22 @@ sudo hubctl firewall on 172.19.1.0/24,10.27.1.0/24
 - `status` says who may reach the API now, and **which addresses did in the last day**. Read it before `on`.
 - `on` is refused when an address that reached the API in the last day is in none of the networks named: a
   screen among them would lose the POS. Name its network too, or `--yes` if they are no screens.
-- The rule is in place again after every restart of the hub or of Docker (`pos-firewall.service`).
+- The rule is in place again after every restart of the hub or of Docker (`pos-firewall.service`), after
+  every `hubctl update` and `hubctl rollback`, and when `bootstrap.sh` is run again on the hub (as the
+  networks were named: a second run changes nothing about who reaches the API).
 - `off` is as before: every address that can reach the hub reaches its API.
+
+What the hub's own containers send each other (the door to the API) is let through by the interface it comes
+in on: each network of Docker's by its name, as Docker gives them (`docker0`, `br-<the network's id>`).
+Before, anything on an interface called `br-…` passed for one of them, so a hub whose own network is a bridge
+of that name (`br-lan`) let everybody on it through. The names change when the services' networks are made
+anew, which `hubctl` only does at an update; after a `docker compose down` by hand, `hubctl firewall status`
+says that the rule is behind and `sudo hubctl firewall apply` puts it right. Until then the door cannot reach
+the API (online orders wait); the screens are not affected.
+
+The port is open on IPv4 only (`0.0.0.0:8000` in the compose file). The rule above is an IPv4 rule, so on
+IPv6 nothing listens at all; a screen that finds the hub by a name which gives an IPv6 address falls back to
+the IPv4 one.
 
 A new hub gets `hubctl firewall on <its LAN>` from `bootstrap.sh`. A hub in use is left as it is until
 somebody types it. A screen that says it cannot reach the hub right after `on` is on a network that was not
@@ -212,8 +241,13 @@ between the reset and the new rules the hub had none.
 
 **SSH.** Where the hub's admin has a key in `~/.ssh/authorized_keys`, `bootstrap.sh` turns passwords off for
 SSH and root's sign-in over SSH with them (`/etc/ssh/sshd_config.d/10-pos-hub.conf`). Where the admin has no
-key yet it changes nothing and says so: put a key on the hub (`ssh-copy-id`) and run it again.
-`--keep-ssh-passwords` leaves passwords on.
+key yet it changes nothing and says so: put a key on the hub (`ssh-copy-id`) and run it again. A key is a
+line of that file with a key in it that opens a shell: a file with only a note in it, half a pasted line, or
+a key tied to one command (`command="…"`) does not count. `--keep-ssh-passwords` leaves passwords on, and
+turns them back on where an earlier run had turned them off.
+
+The networks given to `bootstrap.sh` (`--lan`, `--ssh-from`) are networks of your own: `0.0.0.0/0`, every
+address there is, is turned away.
 
 **Restarts for security updates.** A hub restarts by itself only for an update that needs it, at a quiet hour
 that goes by its number: `pos-hub1` at 04:30, `pos-hub2` at 04:50, and so on, so the two hubs of a location
@@ -291,8 +325,11 @@ package and the version that mends it. `backend/lock.sh --upgrade`, the tests, a
 On every pull request that touches the hub, CI lays a hub out on a machine of its own from the image it just
 built (`infra/hub/ci/hub-check.sh`): a database from before this layout is still read; every service is held
 in and the networks keep them apart; the face models are run on pictures made there, and a text's sound and
-PDF are made playable inside the API as it is held in; a backup is taken, put back and that undone; the nightly timer starts its unit; the firewall is tried between two networks beside
-the hub; and the tunnel to the PBX opens to a stand-in for one and refuses a machine with another host key.
+PDF are made playable inside the API as it is held in; the API's port is open on IPv4 and on nothing else; a
+backup is taken, put back and that undone; the nightly timer starts its unit, and a backup started before the
+database is up waits for it; the firewall is tried between three machines beside the hub (one on a network
+that was named, one on none, one on a bridge of the owner's own called `br-…`); and the tunnel to the PBX
+opens to a stand-in for one and refuses a machine with another host key.
 `backend/tests/hub` runs `hubctl` and `bootstrap.sh` themselves against stand-ins for Docker, git and systemd.
 Neither is a restaurant's hub: the first run of a new version there is watched (`hubctl status`).
 

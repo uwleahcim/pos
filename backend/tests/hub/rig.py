@@ -76,6 +76,9 @@ class Hub:
         self.rule("docker", has=["exec", "pg_dump"], out=DUMP)
         self.rule("curl", like=r"127\.0\.0\.1:8000/health", out='{"status":"ok"}')
         self.rule("hostname", out="pos-hub1\n")
+        # Docker has its networks (its own, and the services'), each on an interface of the hub
+        self.rule("docker", has=["network", "ls"], out="aaa\nbbb\n")
+        self.rule("docker", has=["network", "inspect"], like="bridge.name", out="docker0\nbr-0a1b2c3d4e5f\n")
 
     # --- what the stand-ins do ---------------------------------------------------------------------------
 

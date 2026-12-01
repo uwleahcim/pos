@@ -24,6 +24,9 @@ DAYS=${POS_RECORDINGS_DAYS:-100}
 case $DAYS in
   '' | *[!0-9]* | ???????*) DAYS=100 ;;
 esac
+# As the number it says: in a sum, sh reads one that starts with 0 as octal (0100 would be 64 days), and stops
+# at one that is no octal number (090).
+while [ "${DAYS#0}" != "$DAYS" ] && [ -n "${DAYS#0}" ]; do DAYS=${DAYS#0}; done
 STEREO=${POS_STEREO_SCRIPT:-/usr/local/sbin/pos-stereo}
 CUSTOM=${POS_DIALPLAN_CUSTOM:-/etc/asterisk/extensions_custom.conf}
 

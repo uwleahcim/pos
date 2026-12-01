@@ -18,11 +18,17 @@ pos.online: asked GloriaFood, 0 came
 """
 
 
-def a_running_hub(hub, access: str = "") -> None:
+BRIDGES = ["docker0", "br-0a1b2c3d4e5f", "br-6a7b8c9d0e1f"]
+
+
+def a_running_hub(hub, access: str = "", bridges: list[str] | None = None) -> None:
     hub.rule("docker", has=["logs"], like="--since 24h", out=access)
     # the hub's own Docker networks: what comes from them is the hub itself
     hub.rule("docker", has=["network", "ls"], out="aaa\nbbb\n")
-    hub.rule("docker", has=["network", "inspect"], out="172.17.0.0/16 172.21.0.0/16 172.22.0.0/16 \n")
+    hub.rule("docker", has=["network", "inspect"], like="IPAM", out="172.17.0.0/16 172.21.0.0/16 172.22.0.0/16 \n")
+    # and the interface each of them is on the hub (Docker's own bridge, and one for each network of the services)
+    names = "".join(f"{name}\n" for name in (BRIDGES if bridges is None else bridges))
+    hub.rule("docker", has=["network", "inspect"], like="bridge.name", out=names)
 
 
 def rules(hub) -> list[str]:
@@ -38,7 +44,8 @@ def test_only_the_networks_named_reach_the_api(hub):
     assert chain == [
         # what the hub's own containers send (the door to the API) is not from outside
         "-A POS-API -i docker0 -j RETURN",
-        "-A POS-API -i br-+ -j RETURN",
+        "-A POS-API -i br-0a1b2c3d4e5f -j RETURN",
+        "-A POS-API -i br-6a7b8c9d0e1f -j RETURN",
         "-A POS-API -p tcp -s 172.19.1.0/24 -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL -j RETURN",
         "-A POS-API -p tcp -s 10.27.1.0/24 -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL -j RETURN",
         "-A POS-API -p tcp -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL -j DROP",
@@ -46,6 +53,59 @@ def test_only_the_networks_named_reach_the_api(hub):
     assert "-F POS-API" in put and put.index("-F POS-API") < put.index(chain[0])
     assert hub.env()["POS_API_FROM"] == "172.19.1.0/24,10.27.1.0/24"
     assert "hubctl firewall off" in done.stdout
+
+
+def test_only_dockers_own_interfaces_count_as_the_hub_itself(hub):
+    """Before, whatever came in on an interface named `br-…` was let on as the hub's own containers. A hub
+    whose own network is a bridge of that name (`br-lan`) let everybody on it through, whatever was named.
+    Docker says which interfaces are its networks', and only those are."""
+    a_running_hub(hub)
+    assert hub.hubctl("firewall", "on", "172.19.1.0/24").returncode == 0
+    let_on = [rule for rule in rules(hub) if rule.startswith("-A POS-API -i ")]
+    assert let_on == [f"-A POS-API -i {name} -j RETURN" for name in BRIDGES]
+    assert not any("+" in rule for rule in rules(hub))
+    (asked,) = hub.asked("docker", "network", "ls", "driver=bridge")  # the networks that are bridges on the hub
+    assert "-q" in asked.split()
+
+
+def test_a_name_that_is_no_interface_stops_the_rule_and_nothing_is_saved(hub):
+    for odd in (["docker0", "br-+"], ["docker0", "-j ACCEPT"], ["a-name-too-long-for-one"], []):
+        a_running_hub(hub, bridges=odd)
+        done = hub.hubctl("firewall", "on", "172.19.1.0/24")
+        assert done.returncode != 0 and "Docker" in done.stderr, odd
+        assert not any(rule.startswith(("-A", "-F", "-I")) for rule in rules(hub)), odd
+        assert "POS_API_FROM" not in hub.env()
+
+
+def test_a_docker_that_does_not_say_its_networks_stops_the_rule_too(hub):
+    a_running_hub(hub)
+    hub.rule("docker", has=["network", "ls"], like="driver=bridge", code=1, err="Cannot connect to the Docker daemon\n")
+    done = hub.hubctl("firewall", "on", "172.19.1.0/24")
+    assert done.returncode != 0 and "POS_API_FROM" not in hub.env()
+    assert not any(rule.startswith(("-A", "-F", "-I")) for rule in rules(hub))
+
+
+def test_a_line_of_the_log_that_only_looks_like_an_address_does_not_hide_the_others(hub):
+    """`999.300.1.1` stopped the reading of the whole log, quietly: the hub then knew of no address that
+    had reached it, and shut a screen out without a word."""
+    odd = 'INFO:     999.300.1.1:5 - "GET / HTTP/1.1" 404 Not Found\n'
+    a_running_hub(hub, odd + ACCESS + odd)
+    done = hub.hubctl("firewall", "on", "172.19.1.0/24")
+    assert done.returncode != 0 and "10.27.1.40" in done.stderr and "999" not in done.stderr
+    assert "POS_API_FROM" not in hub.env()
+    said = hub.hubctl("firewall", "status").stdout
+    assert "10.27.1.40" in said and "172.19.1.21" in said
+
+
+def test_status_says_when_a_network_of_the_hubs_is_newer_than_the_rule(hub):
+    """The services' networks made anew (a `docker compose down`, a compose file with another network) are on
+    interfaces the rule has not heard of: the door would be turned away from the API like a stranger."""
+    a_running_hub(hub)
+    hub.hubctl("firewall", "on", "172.19.1.0/24")
+    assert "hubctl firewall apply" not in hub.hubctl("firewall", "status").stdout
+    hub.rule("iptables", has=["-C", "POS-API", "-i", "br-6a7b8c9d0e1f"], code=1)
+    said = hub.hubctl("firewall", "status").stdout
+    assert "only 172.19.1.0/24" in said and "hubctl firewall apply" in said
 
 
 def test_the_rule_is_where_docker_heeds_it_once(hub):

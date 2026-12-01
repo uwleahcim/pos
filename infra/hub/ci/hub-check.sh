@@ -126,6 +126,14 @@ for service in db api door tunnel; do
   echo "$service: held in"
 done
 
+step "The API's port is open on IPv4 and on nothing else: the rules that say who reaches it are IPv4 rules"
+# (Docker's own word of where it opened the port, and then a call to the hub over IPv6, which nothing answers.
+# Published as "8000:8000" it was open on [::] as well on CI's runner.)
+opened=$(docker inspect -f '{{range .NetworkSettings.Ports}}{{range .}}{{.HostIp}} {{end}}{{end}}' "$(compose ps -q api)")
+[[ "$opened" == "0.0.0.0 " ]] || fail "the API's port is opened on: $opened"
+if curl -fsS -g -m 3 -o /dev/null 'http://[::1]:8000/health' 2> /dev/null; then fail "the API answers on IPv6"; fi
+echo "IPv4 only"
+
 step "The services are kept apart: the door (which the internet reaches) sees the API and nothing behind it"
 reach api db 5432 || fail "the API does not reach its database"
 reach door api 8000 || fail "the door does not reach the API"
@@ -179,7 +187,19 @@ else
   skip "no systemd here"
 fi
 
-step "Who reaches the API: hubctl firewall, between two machines beside the hub"
+step "The night's backup on a machine that has just started: Docker is up before the database is, and it waits"
+compose stop api db > /dev/null 2>&1
+if hubctl backup > /dev/null 2>&1; then fail "a backup was made of a database that is down"; fi
+had=$(find "$backups" -name 'pos-*.sql.gz' | wc -l)
+(sleep 5 && compose start db > /dev/null 2>&1) & # the database comes up a little later, as after a start
+POS_DB_WAIT=120 hubctl backup || fail "the backup did not wait for the database to come up"
+wait
+[[ "$(find "$backups" -name 'pos-*.sql.gz' | wc -l)" -gt "$had" ]] || fail "after the wait there is no backup"
+compose up -d
+up || fail "the API did not come up again"
+echo "waited, and backed up"
+
+step "Who reaches the API: hubctl firewall, between machines beside the hub"
 if command -v ip > /dev/null && ip netns list > /dev/null 2>&1; then
   bash "$src/infra/hub/ci/firewall-check.sh" "$root/usr/local/bin/hubctl"
 else

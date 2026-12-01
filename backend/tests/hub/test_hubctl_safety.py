@@ -7,6 +7,8 @@ import json
 
 import pytest
 
+from .rig import mode
+
 
 @pytest.mark.parametrize(
     "target",
@@ -80,3 +82,18 @@ def test_apples_bundle_id_is_a_bundle_id(hub, tmp_path):
     done = hub.hubctl("push", "apple", str(key), "ABC123DEFG", "N46M58VZD4", "org.x\nPOS_SECRET=mine")
     assert done.returncode == 2 and "bundle id" in done.stderr
     assert hub.env_file.read_text() == before and not (hub.home / "apns").exists()
+
+
+def test_forgetting_the_push_key_leaves_its_folder_the_apis_own(hub):
+    """`push forget` removed /opt/pos/apns and started the API, which mounts it: Docker makes a folder nobody
+    made, as root's and open to every user of the hub to look into, and the next key was put in there."""
+    apns = hub.home / "apns"
+    apns.mkdir(mode=0o700)
+    (apns / "AuthKey_ABC123DEFG.p8").write_text("-----BEGIN PRIVATE KEY-----\n")
+    done = hub.hubctl("push", "forget")
+    assert done.returncode == 0, done.stderr
+    order = hub.asked()
+    made = order.index(f"install -d -m 0700 -o 10001 -g 10001 {apns}")
+    started = next(i for i, line in enumerate(order) if "up -d --force-recreate api" in line)
+    assert made < started  # there, and the API's own, before Docker looks for it
+    assert apns.is_dir() and list(apns.iterdir()) == [] and mode(apns) == "0o700"

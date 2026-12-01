@@ -171,11 +171,13 @@ services:
       # (pos.online.wayin). Each of the two is shared with that one service and nothing else.
       - pos-door:/door
       - pos-tunnel:/tunnel
-    # The screens' way in, on every address of the hub: Docker publishes a port past the hub's firewall (ufw
-    # never sees it), so which networks reach it is said by rules of its own that Docker does heed
-    # (infra/hub/pos-firewall; `hubctl firewall`; docs/hub-operations.md, "Who reaches the hub").
+    # The screens' way in, on every IPv4 address of the hub: Docker publishes a port past the hub's firewall
+    # (ufw never sees it), so which networks reach it is said by rules of its own that Docker does heed
+    # (infra/hub/pos-firewall; `hubctl firewall`; docs/hub-operations.md, "Who reaches the hub"). Those are
+    # IPv4 rules, so the port is opened on IPv4 and said so: `8000:8000` alone is opened on IPv6 as well
+    # ([::]:8000), where they close nothing.
     ports:
-      - "8000:8000"
+      - "0.0.0.0:8000:8000"
     depends_on:
       db:
         condition: service_healthy

@@ -147,25 +147,45 @@ src_back() { # the source where it was before this update, with its hubctl; quie
   }
   [[ ! -x "$POS_SYSROOT/usr/local/bin/hubctl" ]] || install -m 0755 "$POS_HOME/src/infra/hub/hubctl" "$POS_SYSROOT/usr/local/bin/hubctl"
 }
-# Back to pos-backend:previous and the source it was built from, and what ran takes its place as "previous":
-# a second time goes forward again. The database is not touched.
+# Back to pos-backend:previous and the source it was built from. The database is not touched.
+#
+# `hubctl rollback` (no word given): what ran takes its place as "previous", so a second time goes forward again.
+#
+# An update that is undone because its API did not come up ($1 "undo", $2 $3 the image and the commit that were
+# "previous" before that update, empty when there were none): what did not start is no version to go to, so
+# "previous" is again what it was before the update, or nothing. Before, it became the build that did not
+# start, and the next `hubctl rollback` took the hub down with it.
 roll_back() {
-  local commit now now_commit
+  local commit now now_commit kept=""
   commit=$(head -n 1 "$POS_HOME/previous-commit" 2> /dev/null || true)
   now=$(docker image inspect -f '{{.Id}}' pos-backend:local 2> /dev/null || true)
   now_commit=$(src_git rev-parse HEAD 2> /dev/null || true)
   docker tag pos-backend:previous pos-backend:local
-  [[ -z "$now" ]] || docker tag "$now" pos-backend:previous
+  if [[ "${1:-}" != undo ]]; then
+    [[ -z "$now" ]] || docker tag "$now" pos-backend:previous
+  elif [[ -n "${2:-}" ]] && docker tag "$2" pos-backend:previous 2> /dev/null; then
+    kept=${3:-}
+  else
+    docker rmi --no-prune pos-backend:previous > /dev/null 2>&1 || true # the name only: the hub runs that image
+  fi
   if [[ "$commit" =~ ^[0-9a-f]{7,64}$ ]]; then
     if src_git reset --keep "$commit" > /dev/null; then
-      printf '%s\n' "$now_commit" > "$POS_HOME/previous-commit"
+      [[ "${1:-}" == undo ]] || printf '%s\n' "$now_commit" > "$POS_HOME/previous-commit"
       install -m 0755 "$POS_HOME/src/infra/hub/hubctl" "$POS_SYSROOT/usr/local/bin/hubctl"
     else
       echo "(The source in $POS_HOME/src could not be put back to ${commit:0:7}: it has changes of its own? The hub runs" >&2
       echo "the earlier program with the newer settings of its services.)" >&2
     fi
   fi
+  if [[ "${1:-}" == undo ]]; then
+    if [[ -n "$kept" ]]; then
+      printf '%s\n' "$kept" > "$POS_HOME/previous-commit"
+    else
+      rm -f "$POS_HOME/previous-commit"
+    fi
+  fi
   compose up -d --remove-orphans || true
+  firewall_again
 }
 
 # The folders of /opt/pos that the services read keys from. One that nobody made is made by Docker as it mounts
@@ -195,6 +215,64 @@ pbx_known() {
   [[ ! -e "$dir/known_hosts" ]] || chown "$POS_UID:$POS_UID" "$dir/known_hosts"
 }
 
+# --- who reaches the API (`hubctl firewall`; docs/hub-operations.md, "Who reaches the hub") -----------------------
+# The interfaces Docker's own networks are on the hub, one a line: docker0, and one for each network of the
+# services (br-<the network's id>, or the name the network was given). What comes in on one of them is from one
+# of the hub's own containers. Fails when Docker does not say, or says what is no interface's name.
+docker_bridges() {
+  local ids names name
+  ids=$(docker network ls -q --filter driver=bridge 2> /dev/null) || return 1
+  [[ -n "$ids" ]] || return 1
+  # shellcheck disable=SC2016,SC2086  # the template is Docker's, not the shell's; the ids are words
+  names=$(docker network inspect -f '{{with index .Options "com.docker.network.bridge.name"}}{{.}}{{else}}br-{{printf "%.12s" $.Id}}{{end}}' $ids 2> /dev/null) || return 1
+  [[ -n "$names" ]] || return 1
+  while IFS= read -r name; do
+    [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$ ]] || return 1
+    printf '%s\n' "$name"
+  done <<< "$names"
+}
+# The chain as the saved networks say. Fails, with nothing changed, when Docker keeps no DOCKER-USER chain or
+# does not say which interfaces are its own.
+firewall_apply() {
+  local nets net bridges bridge
+  nets=$(env_get POS_API_FROM)
+  [[ -n "$nets" ]] || return 0
+  iptables -w -n -L DOCKER-USER > /dev/null 2>&1 || {
+    echo "Docker's DOCKER-USER chain is not there (is Docker running? does it keep its rules with iptables?), so" >&2
+    echo "the rule cannot be put in place." >&2
+    return 1
+  }
+  bridges=$(docker_bridges) || {
+    echo "Docker does not say which interfaces its own networks are on (docker network ls), so the rule cannot be" >&2
+    echo "put in place: it has to tell the hub's own containers from everybody else." >&2
+    return 1
+  }
+  iptables -w -N POS-API 2> /dev/null || true
+  iptables -w -F POS-API
+  # What the hub's own containers send each other (the door to the API) is not from outside. Each interface
+  # of Docker's by its name: `br-+` took every interface so named for one, and a hub whose own network is a
+  # bridge called br-lan let everybody on it through.
+  while IFS= read -r bridge; do
+    iptables -w -A POS-API -i "$bridge" -j RETURN
+  done <<< "$bridges"
+  # A connection whose first packet asked for port 8000 of the hub, in its direction to the hub: from a
+  # network named, let on; from anywhere else, dropped. (Docker has rewritten the address and the port by
+  # the time the rule sees the packet, so it goes by what the connection first asked for.)
+  for net in ${nets//,/ }; do
+    iptables -w -A POS-API -p tcp -s "$net" -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL -j RETURN
+  done
+  iptables -w -A POS-API -p tcp -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL -j DROP
+  iptables -w -C DOCKER-USER -j POS-API 2> /dev/null || iptables -w -I DOCKER-USER 1 -j POS-API
+}
+# Once the services were started anew: their networks may have been made anew with them, on interfaces the
+# rule has not heard of, and the door would be turned away from the API like a stranger. Nothing on a hub
+# whose owner named no networks.
+firewall_again() {
+  [[ -n "$(env_get POS_API_FROM)" ]] || return 0
+  firewall_apply \
+    || echo "=> The rule that says which networks reach the API could not be put in place again: hubctl firewall apply" >&2
+}
+
 # --- backups (docs/hub-operations.md) -------------------------------------------------------------------------------
 # A backup is one file, pos-<day>-<time>.sql.gz: the whole database as pg_dump writes it. It is written beside
 # its name (.tmp) and takes the name only once it is whole, so nothing that carries a backup's name is half a
@@ -220,8 +298,24 @@ backup_prune() { # a backup goes when it is older than the days kept AND not amo
   # what a backup that was cut off left behind; a day old, so never the one another hubctl is writing now
   find "$POS_BACKUPS" -maxdepth 1 -type f -name 'pos-*.sql.gz.tmp' -mmin +1440 -delete
 }
+# Waits for the database to take connections: at once when it does, and no longer than POS_DB_WAIT seconds.
+# Nobody waits unless the caller's environment says so: the night's backup does (its unit). A backup a hub
+# missed while it was off is made as soon as the machine is on again, which is once Docker is up and before
+# PostgreSQL is; asked at the terminal, a database that is down is said at once.
+db_up() {
+  local n wait=${POS_DB_WAIT:-0}
+  [[ "$wait" =~ ^[0-9]{1,4}$ ]] || wait=0
+  ((wait > 0)) || return 0
+  for ((n = 0; n < wait; n++)); do
+    if compose exec -T db pg_isready -q -U pos -d pos > /dev/null 2>&1; then return 0; fi
+    sleep 1
+  done
+  echo "The database did not come up within $wait seconds, so no backup was made (hubctl status and hubctl logs db say more)." >&2
+  return 1
+}
 backup_write() { # writes one and prints its name; says why and fails when the database could not be read whole
   local file tmp stamp n
+  db_up || return 1
   install -d -m 0700 "$POS_BACKUPS"
   # an older hubctl made the folder as any folder is made, and its files readable by every user of the hub
   chmod 0700 "$POS_BACKUPS"
@@ -341,19 +435,28 @@ case "${1:-status}" in
       exit 1
     fi
     # The version that ran is kept as pos-backend:previous, with the commit it was built from. Only when this
-    # build made another one: an update that brought nothing must not make "the one before" the one that runs.
+    # update brought another one: an update that brought nothing must not make "the one before" the one that
+    # runs. Another one is another image, or the same image from another commit: an update of the hub's own
+    # scripts and of the settings of its services (this file, docker-compose.yml) is one to go back from too,
+    # and one that is undone when the API does not come up under it.
     now_image=$(docker image inspect -f '{{.Id}}' pos-backend:local 2> /dev/null || true)
+    now_commit=$(src_git rev-parse HEAD 2> /dev/null || true)
     changed=""
-    if [[ -n "$was_image" && "$was_image" != "$now_image" ]]; then
+    [[ "$was_image" == "$now_image" ]] || changed=yes
+    [[ -z "$was_commit" || "$was_commit" == "$now_commit" ]] || changed=yes
+    [[ -n "$was_image" ]] || changed="" # a hub that ran nothing has nothing to go back to
+    if [[ -n "$changed" ]]; then
+      # what "previous" was until now, for an update that has to be undone (roll_back)
+      kept_image=$(docker image inspect -f '{{.Id}}' pos-backend:previous 2> /dev/null || true)
+      kept_commit=$(head -n 1 "$POS_HOME/previous-commit" 2> /dev/null || true)
       docker tag "$was_image" pos-backend:previous
       printf '%s\n' "$was_commit" > "$POS_HOME/previous-commit"
-      changed=yes
     fi
     compose up -d --remove-orphans || true # what did not start shows below, as an API that is not up
     docker network rm pos_default > /dev/null 2>&1 || true # the one network of before, once nothing is on it
+    firewall_again
     if api_up; then
       compose ps
-      now_commit=$(src_git rev-parse HEAD 2> /dev/null || true)
       if [[ -n "$changed" ]]; then
         echo "Updated (${was_commit:0:7} to ${now_commit:0:7}), and the API is up. The version before is kept: hubctl rollback goes back to it."
       else
@@ -370,7 +473,7 @@ case "${1:-status}" in
     fi
     echo "The API did not come up on the new version. Going back to the version before..." >&2
     compose logs --no-log-prefix --tail 30 api 2> /dev/null | sed 's/^/  | /' >&2 || true
-    roll_back
+    roll_back undo "$kept_image" "$kept_commit"
     if api_up; then
       echo "The hub went back to the version before (${was_commit:0:7}) and its API is up. The new one's last words are" >&2
       echo "above; hubctl logs api has more. The database is as it is now: nothing written was lost." >&2
@@ -662,7 +765,8 @@ case "${1:-status}" in
         saved=$(env_get POS_AMI_SECRET)
         keeps=""
         [[ -z "$saved" ]] || keeps="; Enter keeps the saved one"
-        read -rsp "Secret of the AMI user ${4:-pos} (FreePBX > Settings > Asterisk Manager Users$keeps): " secret
+        # (IFS= : the secret as it was typed. Without it `read` drops a space it starts or ends with.)
+        IFS= read -rsp "Secret of the AMI user ${4:-pos} (FreePBX > Settings > Asterisk Manager Users$keeps): " secret
         echo
         secret=${secret:-$saved}
         [[ -n "$secret" ]] || { echo "no secret given; nothing changed" >&2; exit 2; }
@@ -763,6 +867,9 @@ case "${1:-status}" in
       forget)
         env_unset POS_APNS_KEY POS_APNS_KEY_ID POS_APNS_TEAM_ID POS_APNS_BUNDLE_ID
         rm -rf "$apns_dir"
+        # The API mounts the folder whether it holds a key or not. Left unmade, Docker makes it as it starts
+        # the API: root's, and open to every user of the hub, and the next key would be put in there.
+        hub_folders
         app_key_off push_apple
         compose up -d --force-recreate api
         echo "The key is gone; the hub sends no pushes until hubctl push apple puts one back."
@@ -1227,6 +1334,8 @@ Wants=docker.service
 
 [Service]
 Type=oneshot
+# after a start of the machine Docker is up before PostgreSQL is: the backup waits this long for it (seconds)
+Environment=POS_DB_WAIT=180
 ExecStart=/usr/local/bin/hubctl backup
 Nice=10
 UNIT
@@ -1321,43 +1430,32 @@ found = set()
 for line in sys.stdin:
     hit = re.match(r"(?:INFO:\s+)?(\d+\.\d+\.\d+\.\d+):\d+ - \"", line)
     if hit:
-        found.add(ipaddress.ip_address(hit[1]))
+        try:
+            found.add(ipaddress.ip_address(hit[1]))
+        except ValueError:  # 999.300.1.1: digits and dots, and no address
+            continue
 for a in sorted(found):
     if a.is_loopback or any(a in n for n in own) or (only and any(a in n for n in only)):
         continue
     print(a)
 ' "$own" "${1:-}" || true
     }
-    apply() { # the chain as the saved networks say; fails when Docker keeps no DOCKER-USER chain
-      local nets net
-      nets=$(env_get POS_API_FROM)
-      [[ -n "$nets" ]] || return 0
-      iptables -w -n -L DOCKER-USER > /dev/null 2>&1 || {
-        echo "Docker's DOCKER-USER chain is not there (is Docker running? does it keep its rules with iptables?), so" >&2
-        echo "the rule cannot be put in place." >&2
-        return 1
-      }
-      iptables -w -N POS-API 2> /dev/null || true
-      iptables -w -F POS-API
-      # What the hub's own containers send each other (the door to the API) is not from outside.
-      iptables -w -A POS-API -i docker0 -j RETURN
-      iptables -w -A POS-API -i br-+ -j RETURN
-      # A connection whose first packet asked for port 8000 of the hub, in its direction to the hub: from a
-      # network named, let on; from anywhere else, dropped. (Docker has rewritten the address and the port by
-      # the time the rule sees the packet, so it goes by what the connection first asked for.)
-      for net in ${nets//,/ }; do
-        iptables -w -A POS-API -p tcp -s "$net" -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL -j RETURN
-      done
-      iptables -w -A POS-API -p tcp -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL -j DROP
-      iptables -w -C DOCKER-USER -j POS-API 2> /dev/null || iptables -w -I DOCKER-USER 1 -j POS-API
-    }
     case "${2:-status}" in
       status)
         nets=$(env_get POS_API_FROM)
         if [[ -n "$nets" ]]; then
           echo "The hub's API (port 8000) answers only $nets."
-          iptables -w -C DOCKER-USER -j POS-API 2> /dev/null \
-            || echo "=> but the rule is NOT in place right now: hubctl firewall apply puts it back"
+          if ! iptables -w -C DOCKER-USER -j POS-API 2> /dev/null; then
+            echo "=> but the rule is NOT in place right now: hubctl firewall apply puts it back"
+          else
+            while IFS= read -r bridge; do
+              [[ -n "$bridge" ]] || continue
+              iptables -w -C POS-API -i "$bridge" -j RETURN 2> /dev/null && continue
+              echo "=> but a network of the hub's own services is newer than the rule, which turns it away like a"
+              echo "   stranger (the door cannot reach the API): hubctl firewall apply puts that right"
+              break
+            done <<< "$(docker_bridges || true)"
+          fi
         else
           echo "The hub's API (port 8000) answers every address that can reach the hub (hubctl firewall on <networks>)."
         fi
@@ -1382,7 +1480,7 @@ for a in sorted(found):
         fi
         was=$(env_get POS_API_FROM)
         env_set POS_API_FROM "$nets"
-        if ! apply; then
+        if ! firewall_apply; then
           if [[ -n "$was" ]]; then env_set POS_API_FROM "$was"; else env_unset POS_API_FROM; fi
           exit 1
         fi
@@ -1416,7 +1514,7 @@ UNIT
         echo "The hub's API (port 8000) answers every address that can reach the hub, as before."
         ;;
       apply)
-        apply
+        firewall_apply
         ;;
       *)
         echo "usage: hubctl firewall status | on <networks> [--yes] | off" >&2
@@ -1443,8 +1541,12 @@ UNIT
     db_sql() { # one line to the database's own program, in the database that is never the hub's
       compose exec -T -e PGOPTIONS=--client-min-messages=warning db psql -U pos -d postgres -v ON_ERROR_STOP=1 -q -t -A -c "$1"
     }
-    db_alone() { # nobody else in the hub's databases: one cannot be renamed under somebody
-      db_sql "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('pos', 'pos_restore', 'pos_before_restore') AND pid <> pg_backend_pid()" > /dev/null
+    # Nobody else in the hub's databases: one cannot be renamed under somebody. Each is told to go and given
+    # five seconds to be gone (the time is PostgreSQL's own waiting, from 14 on): without it the renaming
+    # that follows could find one still leaving. Whatever comes of it, the exchange is tried: it says so
+    # itself when somebody is still there, and hubctl must not end here, with the API stopped.
+    db_alone() {
+      db_sql "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname IN ('pos', 'pos_restore', 'pos_before_restore') AND pid <> pg_backend_pid()" > /dev/null || true
     }
     sure() { # $1: what is asked. Only a typed yes is a yes: Enter alone, or nobody at the terminal, is a no
       local answer=""
@@ -1517,10 +1619,17 @@ UNIT
     else
       compose stop api
       db_alone
-      exchange pos_before_restore pos_restore_failed || true
-      compose up -d api
-      echo "The API did not come up on the backup, so the database the hub had was put back (the backup is set aside" >&2
-      echo "as the database pos_restore_failed). hubctl status says how the hub stands; hubctl logs api says why." >&2
+      if exchange pos_before_restore pos_restore_failed; then
+        compose up -d api
+        echo "The API did not come up on the backup, so the database the hub had was put back (the backup is set aside" >&2
+        echo "as the database pos_restore_failed). hubctl status says how the hub stands; hubctl logs api says why." >&2
+      else
+        compose up -d api
+        echo "The API did not come up on the backup, and the database the hub had could NOT be put back in its place" >&2
+        echo "(above). The hub's database is the backup now. What it had is kept beside it, as the database" >&2
+        echo "pos_before_restore: hubctl restore undo puts it back. hubctl status says how the hub stands; hubctl" >&2
+        echo "logs api says why the API is down." >&2
+      fi
       exit 1
     fi
     ;;
