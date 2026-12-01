@@ -592,6 +592,18 @@ class Hub {
   /// of the last; [refusePoints] answers the next save with the hub's words for a value it does not take,
   /// and [pointsDown] fails it as if no hub answered.
   Map<String, dynamic>? points;
+
+  /// The food cost the location aims for (docs/food-cost-aim.md; `GET/PUT /settings/food_cost`): none to
+  /// start with, and null is a hub older than it. A save is kept as the real hub keeps it. [foodCostSaves] is
+  /// every save as it was sent, [foodCostAuth] the token of the last read or save and [foodCostAsks] how
+  /// many times it was read; [refuseFoodCost] answers the next save with the hub's words for a value it does
+  /// not take, and [foodCostDown] fails it as if no hub answered.
+  Map<String, dynamic>? foodCost = {'aim_percent': null};
+  final foodCostSaves = <Map<String, dynamic>>[];
+  String? foodCostAuth;
+  int foodCostAsks = 0;
+  String? refuseFoodCost;
+  bool foodCostDown = false;
   final pointsSaves = <Map<String, dynamic>>[];
   String? pointsAuth;
   String? refusePoints;
@@ -6433,6 +6445,23 @@ class Hub {
         return json(addressList!);
       case '/settings/points':
         return _points(request);
+      case '/settings/food_cost':
+        if (foodCost == null) return json({'detail': 'Not Found'}, 404);
+        foodCostAuth = request.headers['authorization'];
+        if (request.method != 'PUT') {
+          foodCostAsks++;
+          return json(foodCost!);
+        }
+        if (foodCostDown) throw const SocketException('down');
+        final sent = jsonDecode(request.body) as Map<String, dynamic>;
+        foodCostSaves.add(sent);
+        if (refuseFoodCost != null) {
+          return json({
+            'detail': {'error': 'bad_value', 'message': refuseFoodCost},
+          }, 422);
+        }
+        foodCost = {'aim_percent': sent['aim_percent']};
+        return json(foodCost!);
       case '/settings/address_list/try':
         if (addressList == null) return json({'detail': 'Not Found'}, 404);
         addressTries++;

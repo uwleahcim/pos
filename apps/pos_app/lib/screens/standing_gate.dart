@@ -100,6 +100,13 @@ class _StandingGateState extends State<StandingGate> {
           bell: widget.bell,
           sound: settings.kitchenSound,
           onStaff: _toPad,
+          // Its name is a button: the stations picked in the window under it are the device's own, kept
+          // as Settings keeps them (the pass stays the pass, the sound as it was). Of none, a station's
+          // screen would be no kitchen screen: that is for Settings to say, not for a tap in the kitchen.
+          onStations: (stations) async {
+            if (stations.isEmpty && !settings.kitchenPass) return;
+            await settings.saveKitchenStations(stations, pass: settings.kitchenPass);
+          },
         );
       }
       if (settings.guestDisplay) {

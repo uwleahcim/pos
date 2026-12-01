@@ -98,6 +98,12 @@ so it can grow by "and 1 option" on a phone and push nothing down.
 It fits a phone: there the bar at the top keeps only icons, and how many changes wait is a red number on
 Save. The rest of the menu editor is still made for a desk or a tablet.
 
+**With a food cost to aim for** (since 1 December 2026, `food-cost-aim.md`): once a manager has typed the
+percent of its price a dish may cost, under Location › Food cost to aim for, a size over it says the price
+that would meet it after what it leaves ("· $6.67 would meet your 30%", in amber), each category's heading
+has a flag with how many of its sizes are over, and the line at the top ends "· 3 over your 30%". A dish's
+own page says it beside the cost too. With no aim set, the page is as it is described above.
+
 ## What the reports say
 
 Whoever may **see the reports** (managers and owners to start, see `roles.md`).
@@ -170,11 +176,9 @@ third way to rank the list beside How many and Money: **After cost**.
   with are not counted there, because none went out.
 - Costs from a spreadsheet: the menu's spreadsheet has no column for them (and keeps every cost, of a dish
   and of an option).
-- On the page of every cost: the dishes that sell most first, a cost filled in for many sizes at once, or a
-  second figure to aim for (a food cost you want).
+- On the page of every cost: the dishes that sell most first, or a cost filled in for many sizes at once.
 - Recipes typed in the app: a dish made of ingredients, each with what you pay for it.
 - The cost and what the day leaves on the printed report of the day, on Today, or in the accountant's table.
-- A warning when a dish's food cost passes a figure you set.
 - Wages against sales (the POS knows hours, not pay).
 - What each category leaves, on the screen (the hub adds it up; no screen shows it yet).
 
@@ -225,7 +229,7 @@ third way to rank the list beside How many and Money: **After cost**.
   where the dish has one. The reports gain no key. A line counted at its recipe that was rung before
   1 December 2026 kept no `option_costs`, so a cost typed for one of its options later is counted on it.
 - App: `MenuCatalog.keepsOptionCosts` (the hub's options carry `cost`) and `optionsByGroup`
-  (`lib/menu_admin.dart`); the box `_OptionCost` in `GroupEditor` (`lib/screens/menu_editor.dart`), whose
+  (`lib/menu_admin.dart`); the box `_optionCost` in `GroupEditor` (`lib/screens/menu_editor.dart`), whose
   option rows are a `Wrap` and run on under themselves where the page is narrow; on the page of every cost
   `costGroups`, `CostGroup`, `optionAddsWords`, `optionLeavesWords`, `longestCostsLine` and the lines
   `_Line.options`, `.group`, `.option` (`lib/screens/menu_costs.dart`); an open group is kept as
@@ -258,3 +262,6 @@ What an option costs (1 December 2026) needs both, the hub first: `sudo hubctl u
 on every device. The hub that starts adds the column to its database by itself (migration 2), and
 `hubctl status` then says `schema: 2 (what an option costs)`. An app rebuilt before the hub is updated
 shows no box for an option, and nothing breaks.
+
+A food cost to aim for (1 December 2026) is installed as `food-cost-aim.md` says: the hub first, then the
+app, and no change to the hub's database.

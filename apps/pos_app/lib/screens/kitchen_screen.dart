@@ -7,7 +7,9 @@ import '../kitchen_bell.dart';
 import '../kitchen_screen.dart';
 import '../live.dart';
 import '../outbox.dart';
+import '../printers.dart';
 import 'bar_note.dart';
+import 'kitchen_stations.dart';
 import 'theme.dart';
 
 /// What a kitchen screen says in its bar while the hub is not answering: a ticket may be missing from it.
@@ -29,7 +31,11 @@ const kitchenAwayWords = 'May be behind: the hub is not answering';
 ///
 /// It reads its tickets when the hub says an order changed, and now and then while the hub cannot say. With
 /// the hub away it keeps its last picture and says it may be behind. It stands where the sign-in pad does,
-/// over a locked screen too, so it opens nothing over itself: no dialog, no sheet, no tooltip.
+/// over a locked screen too, so it opens nothing of the app's over itself: no dialog, no sheet, no tooltip.
+///
+/// Its name at the top is a button where the device keeps what is picked ([onStations]): a tap opens a
+/// window under it with the location's stations, to change which ones this screen shows. The window is
+/// the screen's own, drawn by it, so it opens over a locked screen as well ([KitchenStationsWindow]).
 class KitchenScreen extends StatefulWidget {
   const KitchenScreen({
     super.key,
@@ -40,6 +46,7 @@ class KitchenScreen extends StatefulWidget {
     this.bell,
     this.sound = true,
     this.onStaff,
+    this.onStations,
     this.now = DateTime.now,
   });
 
@@ -61,6 +68,10 @@ class KitchenScreen extends StatefulWidget {
 
   /// One of the staff wants the sign-in pad.
   final VoidCallback? onStaff;
+
+  /// Other stations were picked for this screen in the window under its name: the device is to keep them,
+  /// and the screen is built again with them as [stations]. Without it the name is no button.
+  final Future<void> Function(List<String> stations)? onStations;
   final DateTime Function() now;
 
   @override
@@ -78,6 +89,12 @@ class _KitchenScreenState extends State<KitchenScreen> {
   String _ages = ''; // every ticket's colour and minutes as drawn
   final _marked = <String>{}; // the orders this screen marked and the hub has not shown yet
   String _laid = ''; // its own marks as they were laid over the last picture
+  StationList? _stations; // the location's stations, for the window under the name; null until the hub says
+  bool _asking = false; // the hub is being asked for them
+  // The window under the name, while it is open: what it offers, as the screen knew it when the name was
+  // tapped, and whether the hub had said the location's stations by then.
+  ({List<({String code, String name})> offered, bool known})? _picking;
+  final _nameFocus = FocusNode(debugLabel: 'kitchen name');
   late final _poll = SafetyPoll(widget.api.live);
   late final _reader = Paced(const Duration(seconds: 1), _read);
   StreamSubscription<LiveChange>? _live;
@@ -96,9 +113,76 @@ class _KitchenScreenState extends State<KitchenScreen> {
     });
     _live = widget.api.live.changes.listen((change) {
       if (change.anyOrder) _reader();
+      // (the stations are the menu's, and the printers' settings name some more)
+      if (change.everything || change.menu || change.settings) unawaited(_askStations());
     });
     widget.outbox.addListener(_onOutbox);
     unawaited(_reader.now());
+    unawaited(_askStations());
+  }
+
+  /// The location's stations, for the window under the name: asked when the screen comes up and whenever
+  /// the hub says the menu or a setting changed, so the window has them the moment the name is tapped. A
+  /// screen with no button on its name asks for nothing.
+  Future<void> _askStations() async {
+    if (widget.onStations == null || _asking) return;
+    _asking = true;
+    try {
+      final stations = await widget.api.printStations();
+      if (!mounted) return;
+      final before = _names;
+      _stations = stations;
+      // (drawn again only where it reads differently: the name, while no ticket has come to say it)
+      if (_names != before) setState(() {});
+    } on ApiException {
+      // the window says so, and the next ticket read that is answered asks again
+    } finally {
+      _asking = false;
+    }
+  }
+
+  /// The screen's name: its stations by their names, as the hub's tickets say them; until those are in, as
+  /// the location's stations name them; a station nobody has named yet, by its code.
+  String get _names {
+    if (_board.title.isNotEmpty) return _board.title;
+    return [
+      if (widget.pass) 'The pass',
+      for (final code in widget.stations) _stations?.nameOf(code) ?? code,
+    ].join(' · ');
+  }
+
+  /// The stations the window offers: the location's, and any this screen stands at that the location no
+  /// longer names (so it can be tapped off).
+  List<({String code, String name})> get _offered => [
+    for (final station in _stations?.stations ?? const <StationInfo>[]) (code: station.code, name: station.name),
+    for (final code in widget.stations)
+      if (_stations?.byCode(code) == null)
+        (code: code, name: _board.stations.where((station) => station.code == code).firstOrNull?.name ?? code),
+  ];
+
+  /// The name was tapped: the window opens under it, or closes when it is open.
+  void _pick() {
+    if (_picking != null) return _unpick();
+    setState(() => _picking = (offered: _offered, known: _stations != null));
+    // (asked again for the next tap: the window keeps what it opened with, and a hub with no change feed
+    // tells this screen of no new station)
+    unawaited(_askStations());
+  }
+
+  /// The window goes, and the keyboard is back on the name that opened it.
+  void _unpick() {
+    if (_picking == null) return;
+    setState(() => _picking = null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _nameFocus.context?.mounted == true) _nameFocus.requestFocus();
+    });
+  }
+
+  /// Save in the window: the device keeps the stations, and this screen is built again with them.
+  Future<void> _picked(List<String> stations) async {
+    if (_picking == null) return; // (Save, tapped as the window was already going)
+    await widget.onStations?.call(stations);
+    if (mounted) _unpick();
   }
 
   /// This screen's marks the hub may not show yet, by name: what is laid over the picture.
@@ -115,13 +199,15 @@ class _KitchenScreenState extends State<KitchenScreen> {
   @override
   void didUpdateWidget(KitchenScreen old) {
     super.didUpdateWidget(old);
-    if (old.pass != widget.pass) {
-      // another screen altogether: nothing of the old one is its picture
+    if (old.pass != widget.pass || old.stations.join(',') != widget.stations.join(',')) {
+      // another screen altogether: nothing of the old one is its picture. (Other stations too: a ticket
+      // of the wok left standing under the name of the sushi bar would be made, and marked, by the wrong
+      // cook.)
       _hub = null;
       _board = const KitchenBoard();
       _asked = _old = _recall = _counts = false;
+      unawaited(_reader.now());
     }
-    if (old.pass != widget.pass || old.stations.join(',') != widget.stations.join(',')) unawaited(_reader.now());
   }
 
   @override
@@ -131,6 +217,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
     _live?.cancel();
     _reader.cancel();
     widget.outbox.removeListener(_onOutbox);
+    _nameFocus.dispose();
     super.dispose();
   }
 
@@ -143,9 +230,13 @@ class _KitchenScreenState extends State<KitchenScreen> {
   Future<void> _read() async {
     _poll.asked();
     final mark = widget.outbox.readMark;
+    final (stations, pass) = (widget.stations, widget.pass);
     try {
-      final board = await widget.api.kitchenScreen(widget.stations, pass: widget.pass);
+      final board = await widget.api.kitchenScreen(stations, pass: pass);
       if (!mounted) return;
+      // The screen was given other stations while the hub was answering: this is the old screen's picture,
+      // not this one's. The read that follows it asks for the right one.
+      if (pass != widget.pass || stations.join(',') != widget.stations.join(',')) return;
       // a ticket that came in, or a dish of one voided or changed, is heard; the hub's word, not this
       // screen's own marks laid over it
       if (board != null && !identical(board, _hub)) {
@@ -164,6 +255,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
       _old = board == null;
       _away = false;
       if (news) _draw();
+      if (_stations == null) unawaited(_askStations()); // the hub is back, or was never asked
     } on ApiException {
       if (mounted && !_away) setState(() => _away = true);
     }
@@ -206,7 +298,8 @@ class _KitchenScreenState extends State<KitchenScreen> {
     final scheme = theme.colorScheme;
     final board = _board;
     final now = widget.now();
-    final names = board.title.isNotEmpty ? board.title : [if (widget.pass) 'The pass', ...widget.stations].join(' · ');
+    final names = _names;
+    final picking = _picking;
     final shown = _recall ? board.recent : board.tickets;
     final counts = _counts ? board.counts : const <({String label, int qty})>[];
     final aside = _recall || _counts; // off the tickets, with Back to them
@@ -230,23 +323,32 @@ class _KitchenScreenState extends State<KitchenScreen> {
                 ColoredBox(
                   color: awayBarColor(context, away: _away) ?? Colors.transparent,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+                    // (the name's own edge is 6 inside this one: the words stand 14 from the screen's)
+                    padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
                     child: Row(
                       children: [
                         Expanded(
                           child: Row(
                             children: [
                               Flexible(
-                                child: Text(
-                                  _recall
-                                      ? (widget.pass ? 'Sent out from ${_lower(names)}' : 'Finished at $names')
-                                      : _counts
-                                      ? 'All day · $names'
-                                      : names,
-                                  key: const ValueKey('kitchen-title'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                                // The name is a button where the device keeps what is picked: a tap opens
+                                // the window to change this screen's stations, under it. Off the tickets
+                                // (Recall, All day) the words are a heading and nothing else.
+                                child: _NameButton(
+                                  focusNode: _nameFocus,
+                                  open: picking != null,
+                                  onTap: aside || widget.onStations == null ? null : _pick,
+                                  child: Text(
+                                    _recall
+                                        ? (widget.pass ? 'Sent out from ${_lower(names)}' : 'Finished at $names')
+                                        : _counts
+                                        ? 'All day · $names'
+                                        : names,
+                                    key: const ValueKey('kitchen-title'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
                                 ),
                               ),
                               if (_away) ...[
@@ -313,14 +415,20 @@ class _KitchenScreenState extends State<KitchenScreen> {
                           IconButton(
                             key: const ValueKey('kitchen-all-day'),
                             icon: const Icon(Icons.functions, semanticLabel: 'All day'),
-                            onPressed: () => setState(() => _counts = true),
+                            onPressed: () => setState(() {
+                              _counts = true;
+                              _picking = null;
+                            }),
                           )
                         else if (board.tickets.isNotEmpty)
                           TextButton.icon(
                             key: const ValueKey('kitchen-all-day'),
                             icon: const Icon(Icons.functions),
                             label: const Text('All day'),
-                            onPressed: () => setState(() => _counts = true),
+                            onPressed: () => setState(() {
+                              _counts = true;
+                              _picking = null;
+                            }),
                           ),
                         if (aside)
                           const SizedBox.shrink()
@@ -328,14 +436,20 @@ class _KitchenScreenState extends State<KitchenScreen> {
                           IconButton(
                             key: const ValueKey('kitchen-recall'),
                             icon: const Icon(Icons.history, semanticLabel: 'Recall'),
-                            onPressed: () => setState(() => _recall = true),
+                            onPressed: () => setState(() {
+                              _recall = true;
+                              _picking = null;
+                            }),
                           )
                         else if (board.recent.isNotEmpty)
                           TextButton.icon(
                             key: const ValueKey('kitchen-recall'),
                             icon: const Icon(Icons.history),
                             label: const Text('Recall'),
-                            onPressed: () => setState(() => _recall = true),
+                            onPressed: () => setState(() {
+                              _recall = true;
+                              _picking = null;
+                            }),
                           ),
                         if (widget.onStaff != null)
                           TextButton(
@@ -350,89 +464,125 @@ class _KitchenScreenState extends State<KitchenScreen> {
                 ),
                 Divider(height: 1, color: scheme.outlineVariant),
                 Expanded(
-                  child: _counts
-                      ? SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(gap, gap, gap, gap),
-                          // The most wanted first, read across and then down, as wide as a ticket each.
-                          child: Wrap(
-                            spacing: gap,
-                            runSpacing: 6,
-                            children: [
-                              for (final count in counts)
-                                SizedBox(
-                                  width: width,
-                                  child: _CountRow(
-                                    key: ValueKey('kitchen-count-of:${count.label}'),
-                                    label: count.label,
-                                    qty: count.qty,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        )
-                      : shown.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Text(
-                              _old
-                                  ? (widget.pass
-                                        ? 'This hub is older than the pass screen. Update the hub and the tickets '
-                                              'show here.'
-                                        : 'This hub is older than the kitchen screens. Update the hub and the '
-                                              'tickets show here.')
-                                  : !_asked
-                                  ? (_away ? 'The hub is not answering yet.' : '')
-                                  : widget.pass
-                                  ? 'Nothing at the pass right now.'
-                                  : 'Nothing to make right now.',
-                              key: const ValueKey('kitchen-none'),
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.titleMedium?.copyWith(color: scheme.onSurfaceVariant),
-                            ),
-                          ),
-                        )
-                      : SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(gap, gap, gap, 0),
-                          // Across, then down: the first ticket of each column is the oldest of its row.
-                          // Each column packs its own, so a short ticket leaves no gap under it.
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              for (var column = 0; column < columns; column++) ...[
-                                if (column > 0) const SizedBox(width: gap),
-                                SizedBox(
-                                  width: width,
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // (under the open window the tickets take no key and are read out to nobody)
+                      ExcludeFocus(
+                        excluding: picking != null,
+                        child: ExcludeSemantics(
+                          excluding: picking != null,
+                          child: _counts
+                              ? SingleChildScrollView(
+                                  padding: const EdgeInsets.fromLTRB(gap, gap, gap, gap),
+                                  // The most wanted first, read across and then down, as wide as a ticket each.
+                                  child: Wrap(
+                                    spacing: gap,
+                                    runSpacing: 6,
                                     children: [
-                                      for (var i = column; i < shown.length; i += columns)
-                                        Padding(
-                                          padding: const EdgeInsets.only(bottom: gap),
-                                          child: KeyedSubtree(
-                                            key: ValueKey('kitchen-ticket:${shown[i].id}'),
-                                            child: _TicketCard(
-                                              ticket: shown[i],
-                                              pass: widget.pass,
-                                              // one screen for two stations: each dish says whose it is
-                                              stations: board.stations.length > 1 && !widget.pass
-                                                  ? {for (final station in board.stations) station.code: station.name}
-                                                  : const {},
-                                              age: _recall ? TicketAge.fresh : board.age(shown[i], now),
-                                              minutes: shown[i].minutes(now),
-                                              finished: _recall,
-                                              onLine: _recall ? null : (line) => _tapped(shown[i], line),
-                                              onAll: () => unawaited(_mark(shown[i], shown[i].lines, made: !_recall)),
-                                            ),
+                                      for (final count in counts)
+                                        SizedBox(
+                                          width: width,
+                                          child: _CountRow(
+                                            key: ValueKey('kitchen-count-of:${count.label}'),
+                                            label: count.label,
+                                            qty: count.qty,
                                           ),
                                         ),
                                     ],
                                   ),
+                                )
+                              : shown.isEmpty
+                              ? Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(24),
+                                    child: Text(
+                                      _old
+                                          ? (widget.pass
+                                                ? 'This hub is older than the pass screen. Update the hub and the tickets '
+                                                      'show here.'
+                                                : 'This hub is older than the kitchen screens. Update the hub and the '
+                                                      'tickets show here.')
+                                          : !_asked
+                                          ? (_away ? 'The hub is not answering yet.' : '')
+                                          : widget.pass
+                                          ? 'Nothing at the pass right now.'
+                                          : 'Nothing to make right now.',
+                                      key: const ValueKey('kitchen-none'),
+                                      textAlign: TextAlign.center,
+                                      style: theme.textTheme.titleMedium?.copyWith(color: scheme.onSurfaceVariant),
+                                    ),
+                                  ),
+                                )
+                              : SingleChildScrollView(
+                                  padding: const EdgeInsets.fromLTRB(gap, gap, gap, 0),
+                                  // Across, then down: the first ticket of each column is the oldest of its row.
+                                  // Each column packs its own, so a short ticket leaves no gap under it.
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      for (var column = 0; column < columns; column++) ...[
+                                        if (column > 0) const SizedBox(width: gap),
+                                        SizedBox(
+                                          width: width,
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              for (var i = column; i < shown.length; i += columns)
+                                                Padding(
+                                                  padding: const EdgeInsets.only(bottom: gap),
+                                                  child: KeyedSubtree(
+                                                    key: ValueKey('kitchen-ticket:${shown[i].id}'),
+                                                    child: _TicketCard(
+                                                      ticket: shown[i],
+                                                      pass: widget.pass,
+                                                      // one screen for two stations: each dish says whose it is
+                                                      stations: board.stations.length > 1 && !widget.pass
+                                                          ? {
+                                                              for (final station in board.stations)
+                                                                station.code: station.name,
+                                                            }
+                                                          : const {},
+                                                      age: _recall ? TicketAge.fresh : board.age(shown[i], now),
+                                                      minutes: shown[i].minutes(now),
+                                                      finished: _recall,
+                                                      onLine: _recall ? null : (line) => _tapped(shown[i], line),
+                                                      onAll: () =>
+                                                          unawaited(_mark(shown[i], shown[i].lines, made: !_recall)),
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
                                 ),
-                              ],
-                            ],
-                          ),
                         ),
+                      ),
+                      // The window under the name, over the tickets: the screen's own, so it is there over
+                      // a locked screen too, where nothing of the app's could open.
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        layoutBuilder: (current, previous) =>
+                            Stack(fit: StackFit.expand, children: [...previous, ?current]),
+                        child: picking == null
+                            ? const SizedBox.shrink(key: ValueKey('kitchen-stations-shut'))
+                            : KitchenStationsWindow(
+                                key: const ValueKey('kitchen-stations-window'),
+                                offered: picking.offered,
+                                picked: widget.stations,
+                                pass: widget.pass,
+                                known: picking.known,
+                                onSave: _picked,
+                                onClose: _unpick,
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             );
@@ -444,6 +594,51 @@ class _KitchenScreenState extends State<KitchenScreen> {
 
   /// "the pass · Wok": a title in the middle of a sentence.
   static String _lower(String title) => title.isEmpty ? title : '${title[0].toLowerCase()}${title.substring(1)}';
+}
+
+/// The screen's name at the top, and the button it is where a tap opens the window to change the screen's
+/// stations ([onTap]): the words with a small arrow after them, as tall as the bar's other buttons. Without
+/// [onTap] it is the words alone, standing where the button's stand.
+class _NameButton extends StatelessWidget {
+  const _NameButton({required this.focusNode, required this.open, required this.onTap, required this.child});
+
+  final FocusNode focusNode;
+
+  /// The window is open: the arrow points back up.
+  final bool open;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final onTap = this.onTap;
+    if (onTap == null) return Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: child);
+    return Semantics(
+      button: true,
+      expanded: open,
+      hint: 'Change the stations this screen shows',
+      child: InkWell(
+        key: const ValueKey('kitchen-name'),
+        focusNode: focusNode,
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(start: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(child: child),
+                Icon(open ? Icons.arrow_drop_up : Icons.arrow_drop_down, color: scheme.onSurfaceVariant),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// One dish of the all-day counts: how many of it the tickets still wait for.

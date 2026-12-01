@@ -435,6 +435,14 @@ class _PressableScaleState extends State<PressableScale> {
   }
 }
 
+/// The ink of words a manager is to look at, on the page's own ground: the amber of a table that waits,
+/// dark on a light page and light on a dark one. The words say what is wrong themselves (a food cost over
+/// the one aimed for); the ink only helps the eye find them.
+Color markedInk(BuildContext context) {
+  final colors = PosColors.of(context);
+  return Theme.of(context).brightness == Brightness.dark ? colors.waitingBorder : colors.waitingText;
+}
+
 /// Smooth fade + gentle upward slide transition for POS screen navigation.
 class PosPageRoute<T> extends PageRouteBuilder<T> {
   PosPageRoute({required WidgetBuilder builder, super.settings})

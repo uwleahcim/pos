@@ -15,6 +15,7 @@ import '../print_relay.dart';
 import '../printers.dart';
 import '../push.dart';
 import '../settings.dart';
+import 'kitchen_stations.dart';
 import 'save_bar.dart';
 import 'smoothness_card.dart';
 
@@ -570,31 +571,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       if (_offered.isNotEmpty) ...[
                         const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final station in _offered)
-                              FilterChip(
-                                key: ValueKey('kitchen-station:${station.code}'),
-                                label: Text(station.name),
-                                selected: _kitchen.contains(station.code),
-                                onSelected:
-                                    !_kitchen.contains(station.code) &&
-                                        _kitchen.length >=
-                                            (_pass ? Settings.kitchenPassMax : Settings.kitchenStationsMax)
-                                    ? null
-                                    : (on) => setState(() {
-                                        if (on) {
-                                          _kitchen.add(station.code);
-                                          _pickupBoard = false;
-                                          _guestOf = '';
-                                        } else {
-                                          _kitchen.remove(station.code);
-                                        }
-                                      }),
-                              ),
-                          ],
+                        // (the same buttons a kitchen screen offers under its own name)
+                        KitchenStationChips(
+                          offered: _offered,
+                          picked: _kitchen,
+                          most: _pass ? Settings.kitchenPassMax : Settings.kitchenStationsMax,
+                          onChanged: (code, on) => setState(() {
+                            if (on) {
+                              _kitchen.add(code);
+                              _pickupBoard = false;
+                              _guestOf = '';
+                            } else {
+                              _kitchen.remove(code);
+                            }
+                          }),
                         ),
                       ],
                       // The pass: the screen of whoever calls the orders, in place of a station's.

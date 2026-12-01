@@ -251,13 +251,17 @@ class SpanError extends StatelessWidget {
 
 /// One row: words, how many when that is known, and an amount at the right edge; a quieter line under the
 /// words for the figure before, ending with how far the two are apart ([change]). Where more is better
-/// ([judged]), "up" is green and "down" red; the words say which either way.
+/// ([judged]), "up" is green and "down" red; the words say which either way. What a manager is to look at
+/// ([marked]: a food cost over the one aimed for) stands in that line in amber, after [under] and before
+/// [after].
 class ReportLine extends StatelessWidget {
   const ReportLine(
     this.words,
     this.amount, {
     super.key,
     this.under = '',
+    this.marked = '',
+    this.after = '',
     this.count = '',
     this.change,
     this.judged = true,
@@ -268,6 +272,12 @@ class ReportLine extends StatelessWidget {
   final String words;
   final String amount;
   final String under;
+
+  /// Words of the quieter line that stand out, in amber: they say what is wrong themselves.
+  final String marked;
+
+  /// What the quieter line says after [marked]: the figure before, which [change] is read with.
+  final String after;
   final String count;
   final Change? change;
   final bool judged;
@@ -290,19 +300,27 @@ class ReportLine extends StatelessWidget {
         : moved!.up!
         ? (theme.brightness == Brightness.dark ? colors.firedBorder : colors.firedText)
         : scheme.error;
-    final quieter = under.isEmpty && moved == null
+    final parts = <TextSpan>[
+      if (under.isNotEmpty) TextSpan(text: under),
+      if (marked.isNotEmpty)
+        TextSpan(
+          text: marked,
+          style: TextStyle(color: markedInk(context), fontWeight: FontWeight.w600),
+        ),
+      if (after.isNotEmpty) TextSpan(text: after),
+      if (moved != null)
+        TextSpan(
+          text: moved.words,
+          // "up" and "down" stand out; "the same" and "nothing before" do not
+          style: TextStyle(color: movedColor, fontWeight: moved.up == null ? null : FontWeight.w600),
+        ),
+    ];
+    final quieter = parts.isEmpty
         ? null
         : Text.rich(
             TextSpan(
               children: [
-                if (under.isNotEmpty) TextSpan(text: under),
-                if (under.isNotEmpty && moved != null) const TextSpan(text: ' · '),
-                if (moved != null)
-                  TextSpan(
-                    text: moved.words,
-                    // "up" and "down" stand out; "the same" and "nothing before" do not
-                    style: TextStyle(color: movedColor, fontWeight: moved.up == null ? null : FontWeight.w600),
-                  ),
+                for (final (n, part) in parts.indexed) ...[if (n > 0) const TextSpan(text: ' · '), part],
               ],
             ),
             style: small,

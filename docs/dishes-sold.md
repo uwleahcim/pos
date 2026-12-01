@@ -39,6 +39,7 @@ What stands above the list changes it:
 | **After cost** | ranks by what each dish leaves after what it costs to make; only where a cost is typed for a dish (`cost-per-dish.md`) |
 | **Worst first** | turns the list over: what sold least is at the top |
 | **Push or fix** | puts the list under four headings: Keep, Raise the price, Promote, Rethink; only where the hub could sort a dish (see below) |
+| **Over 30%** | holds the list to the dishes whose food cost is over the one you aim for (it says your number); only where one is set (see "Over the food cost you aim for") |
 | **All dishes** | opens the categories, each with what its dishes came to; tap one to see only its dishes |
 | **Find a dish** | type any words of the name, in any order |
 
@@ -109,6 +110,24 @@ one a regular comes for. The headings say where to look; what to do with a dish 
 With no cost typed for any dish, or on days when nothing can be held against anything, the button is not
 there and the list is the one it always was.
 
+## Over the food cost you aim for
+
+Since 1 December 2026. Where a manager has typed a food cost to aim for (Location › **Food cost to aim
+for**, `food-cost-aim.md`), the screen marks what is over it in the days you picked:
+
+- The top says it beside the food cost of all the dishes: "food cost 32.6% (you aim for 30%)".
+- **Over 30%** (your number) holds the list to the dishes that are over, or have a size over. The line over
+  the list says how many there are: "4 over your 30%".
+- A dish that is over says so under its name, in amber, with what one would have to sell for:
+  "food cost 40.4%, over your 30%: $6.67 each would meet it (sold at $4.95)". So does a size, under its
+  dish. It is said under Push or fix, under After cost and while Over 30% is on; the plain list by how many
+  or by the money is left as it was.
+- A dish is held by what it really sold for and cost in those days, the options it went out with counted.
+  A dish that sold none, one the menu no longer shows and one with no cost say nothing.
+
+Nothing changes a price, and every dish and every sale stays in the figures: the button only chooses what
+the list shows.
+
 ## Under a dish
 
 A dish with an arrow opens with a tap:
@@ -150,8 +169,10 @@ the dish went out.
 
 ## Not built
 
-- Push or fix: where a dish stood in the days before, a line you set yourself (a food cost to aim for, or
-  another share than seven tenths), and the four headings on paper.
+- Push or fix: where a dish stood in the days before, another share than seven tenths for "sells often",
+  and the four headings on paper.
+- A food cost to aim for each category by itself, and a dish that sold none held against the aim (the page
+  of every cost holds its menu price against it).
 - What each option cost you, on its own row: an option's cost is in the cost of the dish it went out on
   (`cost-per-dish.md`). And recipes: a cost is typed.
 - Printing the list, or sending it by e-mail.
@@ -182,5 +203,10 @@ the dish went out.
   `often_from` and `left_each_from`. None of these keys where no dish of the report can be sorted. App:
   `DishAdvice`, `DishGroup`, `groupedDishes`, `notSortedWords`, `DishesReport.sorts`; keys `dishes-advice`
   (the button) and `dishes-group:<word|none>` (a heading). The hub sorts; the app only lays out.
+- Over the aim (`food-cost-aim.md`): `aim_percent` on the report, and `over_aim`, `aim_each`, `sold_each`
+  on a dish the menu shows and on a size, only where it is over (`_Sold.aimed` in `dishes.py`). App:
+  `OverAim`, `overAimWords`, `DishSold.anyOver`, `DishesReport.aimPercent`; key `dishes-over-aim` (the
+  button). The hub says which are over; the app only lays out.
 - Tests: `backend/tests/orders/test_dishes.py`, `backend/tests/orders/test_push_or_fix.py`,
-  `apps/pos_app/test/dishes_report_test.dart`, `apps/pos_app/test/dishes_advice_test.dart`.
+  `backend/tests/orders/test_food_cost_aim.py`, `apps/pos_app/test/dishes_report_test.dart`,
+  `apps/pos_app/test/dishes_advice_test.dart`, `apps/pos_app/test/food_cost_aim_test.dart`.

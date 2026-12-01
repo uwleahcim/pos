@@ -5613,5 +5613,255 @@
     "exempt_tax": null
    }
   }
+ ],
+ "aim": [
+  {
+   "cost": 450,
+   "price": 1295,
+   "aim": 30,
+   "tenths": 347,
+   "over": true,
+   "meets": 1500
+  },
+  {
+   "cost": 389,
+   "price": 1295,
+   "aim": 30,
+   "tenths": 300,
+   "over": false,
+   "meets": 1297
+  },
+  {
+   "cost": 390,
+   "price": 1295,
+   "aim": 30,
+   "tenths": 301,
+   "over": true,
+   "meets": 1300
+  },
+  {
+   "cost": 509,
+   "price": 1695,
+   "aim": 30,
+   "tenths": 300,
+   "over": false,
+   "meets": 1697
+  },
+  {
+   "cost": 510,
+   "price": 1695,
+   "aim": 30,
+   "tenths": 301,
+   "over": true,
+   "meets": 1700
+  },
+  {
+   "cost": 600,
+   "price": 2000,
+   "aim": 30,
+   "tenths": 300,
+   "over": false,
+   "meets": 2000
+  },
+  {
+   "cost": 601,
+   "price": 2000,
+   "aim": 30,
+   "tenths": 301,
+   "over": true,
+   "meets": 2004
+  },
+  {
+   "cost": 275,
+   "price": 325,
+   "aim": 30,
+   "tenths": 846,
+   "over": true,
+   "meets": 917
+  },
+  {
+   "cost": 275,
+   "price": 325,
+   "aim": 25,
+   "tenths": 846,
+   "over": true,
+   "meets": 1100
+  },
+  {
+   "cost": 250,
+   "price": 895,
+   "aim": 25,
+   "tenths": 279,
+   "over": true,
+   "meets": 1000
+  },
+  {
+   "cost": 250,
+   "price": 895,
+   "aim": 28,
+   "tenths": 279,
+   "over": false,
+   "meets": 893
+  },
+  {
+   "cost": 451,
+   "price": 1500,
+   "aim": 30,
+   "tenths": 301,
+   "over": true,
+   "meets": 1504
+  },
+  {
+   "cost": 0,
+   "price": 500,
+   "aim": 30,
+   "tenths": 0,
+   "over": false,
+   "meets": 0
+  },
+  {
+   "cost": 100,
+   "price": 0,
+   "aim": 30,
+   "tenths": null,
+   "over": false,
+   "meets": 334
+  },
+  {
+   "cost": 0,
+   "price": 0,
+   "aim": 30,
+   "tenths": null,
+   "over": false,
+   "meets": 0
+  },
+  {
+   "cost": 2500,
+   "price": 1000,
+   "aim": 30,
+   "tenths": 2500,
+   "over": true,
+   "meets": 8334
+  },
+  {
+   "cost": 1,
+   "price": 3,
+   "aim": 33,
+   "tenths": 333,
+   "over": true,
+   "meets": 4
+  },
+  {
+   "cost": 333,
+   "price": 999,
+   "aim": 33,
+   "tenths": 333,
+   "over": true,
+   "meets": 1010
+  },
+  {
+   "cost": 334,
+   "price": 999,
+   "aim": 33,
+   "tenths": 334,
+   "over": true,
+   "meets": 1013
+  },
+  {
+   "cost": 1,
+   "price": 1,
+   "aim": 99,
+   "tenths": 1000,
+   "over": true,
+   "meets": 2
+  },
+  {
+   "cost": 99,
+   "price": 100,
+   "aim": 99,
+   "tenths": 990,
+   "over": false,
+   "meets": 100
+  },
+  {
+   "cost": 100,
+   "price": 100,
+   "aim": 99,
+   "tenths": 1000,
+   "over": true,
+   "meets": 102
+  },
+  {
+   "cost": 5,
+   "price": 1,
+   "aim": 1,
+   "tenths": 5000,
+   "over": true,
+   "meets": 500
+  },
+  {
+   "cost": 1,
+   "price": 100,
+   "aim": 1,
+   "tenths": 10,
+   "over": false,
+   "meets": 100
+  },
+  {
+   "cost": 2,
+   "price": 100,
+   "aim": 1,
+   "tenths": 20,
+   "over": true,
+   "meets": 200
+  },
+  {
+   "cost": 602,
+   "price": 2000,
+   "aim": 30,
+   "tenths": 301,
+   "over": true,
+   "meets": 2007
+  },
+  {
+   "cost": 899,
+   "price": 2995,
+   "aim": 30,
+   "tenths": 300,
+   "over": false,
+   "meets": 2997
+  },
+  {
+   "cost": 900,
+   "price": 2995,
+   "aim": 30,
+   "tenths": 301,
+   "over": true,
+   "meets": 3000
+  },
+  {
+   "cost": 120,
+   "price": 400,
+   "aim": 30,
+   "tenths": 300,
+   "over": false,
+   "meets": 400
+  },
+  {
+   "cost": 121,
+   "price": 400,
+   "aim": 30,
+   "tenths": 303,
+   "over": true,
+   "meets": 404
+  },
+  {
+   "cost": 123456,
+   "price": 400000,
+   "aim": 31,
+   "tenths": 309,
+   "over": false,
+   "meets": 398246
+  }
  ]
 }

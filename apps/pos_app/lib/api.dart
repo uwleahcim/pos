@@ -24,6 +24,7 @@ import 'desk_phone.dart';
 import 'dish_names.dart';
 import 'faces.dart';
 import 'floor.dart';
+import 'food_cost_aim.dart';
 import 'guest_display.dart';
 import 'guests_report.dart';
 import 'hub_keys.dart';
@@ -1840,6 +1841,31 @@ class PosApi {
   /// whoever holds `reports` ([token]): the hub answers nobody else.
   Future<AdjustmentsReport> adjustmentsReport(String token, {required int sinceMs}) async => AdjustmentsReport.fromJson(
     await _get('/reports/adjustments', query: {'since': '$sinceMs'}, headers: _bearer(token)),
+  );
+
+  // The food cost to aim for (docs/food-cost-aim.md). ------------------------------------------------------
+
+  /// The percent of its price a dish may cost to make, read with the session of whoever may edit the menu
+  /// or read the reports ([token]): the hub answers nobody else, and no ordering screen asks. Null from a
+  /// hub older than it, where nothing is held against anything and no box is shown.
+  Future<FoodCostAim?> foodCostAim(String token) async {
+    try {
+      return FoodCostAim.fromJson(await _get('/settings/food_cost', headers: _bearer(token)));
+    } on ApiException catch (err) {
+      if (err.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// A manager (token from [adminSession]) types the percent, or empties the box for none.
+  Future<FoodCostAim> saveFoodCostAim(String token, FoodCostAim aim) async => FoodCostAim.fromJson(
+    await _withFailover(
+      (base) => _client.put(
+        Uri.parse('$base/settings/food_cost'),
+        headers: {'content-type': 'application/json', ..._bearer(token)},
+        body: jsonEncode(aim.toJson()),
+      ),
+    ),
   );
 
   // The time clock (docs/time-clock.md). --------------------------------------------------------------------

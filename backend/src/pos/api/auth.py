@@ -75,6 +75,17 @@ def holder_from(state: Any, authorization: str | None, power: str) -> Grant:
     return grant
 
 
+def holder_of_any(state: Any, authorization: str | None, powers: tuple[str, ...]) -> Grant:
+    """The person behind a `Bearer` token when their role holds one of `powers` at this location now, or 401
+    (no valid token) / 403 (the role holds none of them): for what is read by more than one part of the back
+    office, each behind a power of its own."""
+    grant = _grant(state.tokens, authorization)
+    table = powers_of(state)
+    if not any(holds(table, grant.role, power) for power in powers):
+        raise HTTPException(403, {"error": "not_allowed", "role": grant.role, "power": powers[0]})
+    return grant
+
+
 def session_of(tokens: Tokens, authorization: str | None) -> Grant | None:
     """Who signed in, from a `Bearer` token: None for no token, a forged or an expired one, and for an
     approval, which is good for the one thing it names and opens nothing else."""

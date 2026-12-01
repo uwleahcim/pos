@@ -108,12 +108,22 @@ Map<String, dynamic> costsCatalog({int revision = 7, Map<String, String?> costs 
 /// A hub for the editor that keeps what is saved: every save is in [sent], and the menu read after it says
 /// the costs that were saved, a revision later. [refuse] answers a save with that status and saves nothing.
 class CostsHub {
-  CostsHub({Map<String, String?> costs = costsAtFirst, this.older = false}) : costs = {...costs};
+  CostsHub({Map<String, String?> costs = costsAtFirst, this.older = false, this.aim, this.knowsAim = true})
+    : costs = {...costs};
 
   final Map<String, String?> costs;
 
   /// A hub from before it kept costs: no size it sends says one.
   final bool older;
+
+  /// The food cost the location aims for (docs/food-cost-aim.md), whole percent; null is none. A hub from
+  /// before there was one ([knowsAim] false) answers 404, and [aimDown] answers as a hub in trouble. Each
+  /// read is counted in [aimAsks], with the token it carried in [aimAuth].
+  int? aim;
+  final bool knowsAim;
+  bool aimDown = false;
+  int aimAsks = 0;
+  String? aimAuth;
   final sent = <Map<String, dynamic>>[];
   int revision = 7;
   int reads = 0;
@@ -133,6 +143,12 @@ class CostsHub {
     Settings(device: 'mac1', endpoints: ['http://hub:8000']),
     client: MockClient((request) async {
       switch (request.url.path) {
+        case '/settings/food_cost':
+          if (!knowsAim) break;
+          aimAsks++;
+          aimAuth = request.headers['authorization'];
+          if (aimDown) return http.Response('{"detail": "Internal Server Error"}', 500);
+          return http.Response(jsonEncode({'aim_percent': aim}), 200, headers: {'content-type': 'application/json'});
         case '/admin/menu':
           reads++;
           return http.Response.bytes(

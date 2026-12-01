@@ -55,7 +55,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 from statistics import median
 from sys import intern
 from typing import Any, NamedTuple
@@ -395,6 +395,21 @@ def percent(cost: Decimal, sales: Decimal) -> str | None:
     """The food cost: what the dishes cost to make as so many hundredths of what they sold for, to a tenth.
     None where they sold for nothing."""
     return str((cost / sales * 100).quantize(Decimal("0.1"), ROUND_HALF_UP)) if sales > 0 else None
+
+
+def over_aim(cost: Decimal, sales: Decimal, aim: int) -> bool:
+    """Whether a food cost is over the one the location aims for (`food_cost` in pos.settings: so many
+    hundredths of the price, docs/food-cost-aim.md). Held to what is shown: the percentage as `percent`
+    says it, to a tenth, so that nothing reading "food cost 30.0%" is said to be over 30. Never over where
+    nothing was charged: there is no food cost to hold against the aim."""
+    shown = percent(cost, sales)
+    return shown is not None and Decimal(shown) > aim
+
+
+def aim_price(cost: Decimal, aim: int) -> Decimal:
+    """The price that would meet the aim: the lowest, to the cent, of which `cost` is `aim` hundredths or
+    less. Rounded up, so that the price it says does meet it."""
+    return (cost * 100 / aim).quantize(CENT, ROUND_CEILING)
 
 
 def after_cost(cost: Decimal, units: int, sales: Decimal) -> dict[str, Any]:

@@ -158,6 +158,10 @@ merges after any disconnect.
   the extra shrimp; Sales and Dishes sold then say what the dishes and each day cost and leave, with the
   food cost, the options a dish went out with counted in; no ordering screen is told, and a dish with no
   cost is left out, never counted as free): `docs/cost-per-dish.md`
+- A food cost to aim for (a manager types the percent of its price a dish may cost, like 30, under
+  Location; the page of every cost, a dish's own page and Dishes sold then mark each dish and size over it
+  and say the price that would meet it; one number for the location, none to start, and it changes no
+  price and no sale): `docs/food-cost-aim.md`
 - Kitchen times (how long the kitchen takes over the same days, read off what the kitchen screens mark:
   the average ticket, the middle one, the longest and how many were late, beside the days before; each
   station, hour and day, the dishes from the slowest, and the longest tickets by name):
