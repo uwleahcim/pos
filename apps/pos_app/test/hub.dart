@@ -48,7 +48,14 @@ Map<String, dynamic> table(String id, Map<String, dynamic> lines) => {
 
 /// A line as the hub lists it. [sentMs] is when the kitchen got it, as a hub that tells the time says;
 /// with it the line is sent whatever [fired] says. A line that is `fired` with no time is an older hub's.
-Map<String, dynamic> line(String item, {String? course, bool fired = false, int? sentMs, double? rank}) => {
+Map<String, dynamic> line(
+  String item, {
+  String? course,
+  bool fired = false,
+  int? sentMs,
+  double? rank,
+  bool onHold = false,
+}) => {
   'item': item,
   'qty': 1,
   'seat': 1,
@@ -57,6 +64,7 @@ Map<String, dynamic> line(String item, {String? course, bool fired = false, int?
   'fired': fired || sentMs != null,
   'sent_ms': ?sentMs,
   'rank': ?rank,
+  if (onHold) 'on_hold': true, // kept back from the next fire (docs/hold.md)
 };
 
 /// A pretend hub: its orders, the coursing and quote settings it keeps, and what the terminal sends it.
@@ -7043,6 +7051,10 @@ class Hub {
           for (final field in const ['qty', 'seat', 'course', 'note', 'rank', 'checks']) {
             if (line != null && data.containsKey(field)) line[field] = data[field];
           }
+          // kept back from the next fire (docs/hold.md): only a dish the kitchen was not sent
+          if (line != null && data.containsKey('on_hold')) {
+            line['on_hold'] = data['on_hold'] == true && line['fired'] != true;
+          }
         case 'set_field' when data.containsKey('split'):
           // how the table pays: the one field of an order these tests read back
           (order['fields'] as Map)['split'] = data['split'];
@@ -7106,11 +7118,20 @@ class Hub {
           _readyOnFloor(orderId, lines);
         case 'fire':
           // what was waiting is sent now, by the stamp of the screen that sent it; a hub that [tellsSent]
+          // says when; a dish on hold stays, and once a dish went every hold on the check is over
           final at = int.tryParse((op['hlc'] as String? ?? '').split('-').first);
+          var went = false;
           for (final line in lines.values.cast<Map>()) {
             if (line['status'] == 'active' && (data['course'] == '*' || line['course'] == data['course'])) {
+              if (line['on_hold'] == true && line['fired'] != true) continue;
+              went = went || line['fired'] != true;
               if (line['fired'] != true && tellsSent) line['sent_ms'] = at;
               line['fired'] = true;
+            }
+          }
+          if (went) {
+            for (final line in lines.values.cast<Map>()) {
+              line['on_hold'] = false;
             }
           }
         case 'allergy':

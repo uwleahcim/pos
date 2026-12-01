@@ -256,6 +256,8 @@ String _lineChange(Map<String, dynamic> change, String Function(int ms) time) {
           : 'Course from ${_text(was)} to ${_text(now)}',
     'note' => _changed('Note', _text(was), _text(now)),
     'checks' => 'Now on ${_checksOf(now)}',
+    // kept back from the next fire by hand, or let go again by hand (docs/hold.md)
+    'on_hold' => now == true ? 'Put on hold' : 'Hold taken off',
     final field => '${_text(field)}: ${_text(was)} to ${_text(now)}',
   };
 }
@@ -436,6 +438,12 @@ StepWords wordsOf(HistoryStep step, {required String Function(int ms) time}) {
       return (title: 'Voided ${_dish(said)}', under: [if (reason.isNotEmpty) reason]);
     case 'sent':
       final course = _text(said['course']);
+      // the dishes this fire was for and left on the check, because they were on hold (docs/hold.md)
+      final stayed = [
+        if (said['held_back'] is List)
+          for (final dish in said['held_back'] as List)
+            if (dish is Map) _dish(dish.cast<String, dynamic>()),
+      ].join(', ');
       return (
         title: course.isEmpty ? 'Sent to the kitchen' : 'Sent $course to the kitchen',
         under: [
@@ -444,6 +452,7 @@ StepWords wordsOf(HistoryStep step, {required String Function(int ms) time}) {
               for (final dish in said['dishes'] as List)
                 if (dish is Map) _dish(dish.cast<String, dynamic>()),
           ].join(', '),
+          if (stayed.isNotEmpty) 'On hold, not sent: $stayed',
         ].where((line) => line.isNotEmpty).toList(),
       );
     case 'shipday':

@@ -300,7 +300,9 @@ def check_timer(state: OrderState, courses: Sequence[str] = ()) -> dict[str, Any
       that went has been voided since).
     - `unsent`: dishes are on the check that the kitchen has not been sent and that are not being held for
       their turn: nothing has been sent at all, or their course has already gone. Since the first of them
-      came onto the check. This is the forgotten Fire, so it goes before a held course.
+      came onto the check. This is the forgotten Fire, so it goes before a held course. A dish that a
+      person kept back on hold while others were fired (docs/hold.md) counts from that fire: until then
+      nobody forgot it.
     - `held`: something was sent and a later course waits its turn. Since the course before it went (the
       nearest earlier one in `courses`, the ids in the order the kitchen serves them; the last course to go
       when that cannot be told), or since the waiting course's first dish came onto the check when that was
@@ -317,7 +319,7 @@ def check_timer(state: OrderState, courses: Sequence[str] = ()) -> dict[str, Any
         return None if since is None else {"stage": stage, "since_ms": since.wall_ms}
 
     def added(lines: Iterable[Any]) -> HLC | None:
-        return min((line.added_at for line in lines if line.added_at is not None), default=None)
+        return min((line.waiting_since for line in lines if line.waiting_since is not None), default=None)
 
     if not active:
         return timer("sat", max([*state.fired.values(), *([state.first] if state.first else [])], default=None))

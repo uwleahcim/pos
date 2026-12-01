@@ -344,6 +344,8 @@ What a table waits on is read by the hub from the check's own history, so every 
 
 - "Dishes not sent" is the forgotten Fire: nothing has gone to the kitchen at all, or a dish was added to a
   course that had already gone. It shows before a held course, since it wants a hand sooner.
+- A dish kept back on hold while the rest was fired (`hold.md`) is a dish not sent from that fire on, and
+  counts from it: until then nobody had forgotten it.
 - A held course counts from when the course before it (in the kitchen's order of courses) went, not from
   when it was put on the check, so dessert entered with the starters starts counting when the mains go. A
   drink sent in between does not start it over. A course ordered later than that counts from when it was
@@ -392,6 +394,10 @@ a to-go order listed by bag.
   "Several dishes at once"). The place under the finger lights up, the check stops scrolling while the
   finger is on one, and letting go anywhere else is a move as before. Void reads **Take off** when the
   kitchen has seen none of the dishes in hand.
+- Two more places stand beside them: **Move**, which takes the dishes to another table's check
+  (`moves.md`), and **Hold**, which keeps the dishes the kitchen was not sent back from the next fire, even
+  the fire of their own course (`hold.md`). Where the four share a narrow check, each says its word under
+  its icon.
 
 ## On the wire
 

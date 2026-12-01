@@ -72,6 +72,9 @@ merges after any disconnect.
   comes to and its bill; one order all along): `docs/split.md`
 - Moving a table, merging two checks, moving dishes to another table's check and giving all of a server's
   tables to another (nothing voided, nothing rung in twice, a MOVED slip for the kitchen): `docs/moves.md`
+- Holding a dish back (a dish dragged onto Hold at the foot of the check is left by the next fire, even the
+  fire of its own course; once that fire sent other dishes the hold is over; the mark on the dish takes no
+  room): `docs/hold.md`
 - Bar tabs (a check with a name and no table, opened with the Tab button; found again under Tabs or by its
   name; on no floor map; given a table when the party sits down, onto that table's check or beside it):
   `docs/bar-tabs.md`

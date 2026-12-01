@@ -10,8 +10,8 @@
 /// the stack stops under the first of them, which never moves down to make room over itself.
 ///
 /// While dishes are in hand, the foot of the check offers places to drop them on instead of putting them
-/// back down ([LotTarget]: Comp, Void): let go over one and the lines go nowhere, and the screen is told
-/// which place took them.
+/// back down ([LotTarget]: Move, Hold, Comp, Void): let go over one and the lines go nowhere, and the screen
+/// is told which place took them.
 library;
 
 import 'dart:math' as math;
@@ -23,6 +23,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../api.dart' show Line;
 import '../check_order.dart';
+import 'theme.dart';
 
 /// A hold on the check, as the rows see it: the line in hand, the lines picked up to go along with it in
 /// the order they were tapped, and a way to pick a line up or put it down.
@@ -42,7 +43,14 @@ typedef CheckRowBuilder = Widget Function(BuildContext context, int index, Check
 /// A place at the foot of the check to drop the dishes in hand on, instead of putting them back down.
 @immutable
 class LotTarget {
-  const LotTarget({required this.id, required this.label, required this.icon, this.danger = false, this.plain = false});
+  const LotTarget({
+    required this.id,
+    required this.label,
+    required this.icon,
+    this.danger = false,
+    this.plain = false,
+    this.waits = false,
+  });
 
   final String id;
 
@@ -55,6 +63,10 @@ class LotTarget {
 
   /// It gives nothing away and takes nothing off (the dishes go to another check): drawn in a quiet colour.
   final bool plain;
+
+  /// It keeps the dishes back from the kitchen for now, or lets them go again (docs/hold.md): drawn in the
+  /// amber of what waits to be sent.
+  final bool waits;
 }
 
 class CheckList extends StatefulWidget {
@@ -655,7 +667,7 @@ class _TargetBar extends StatelessWidget {
               children: [
                 for (final (i, target) in targets.indexed) ...[
                   if (i > 0) const SizedBox(width: 8),
-                  Expanded(child: _target(theme, scheme, target)),
+                  Expanded(child: _target(theme, scheme, PosColors.of(context), target)),
                 ],
               ],
             ),
@@ -665,11 +677,19 @@ class _TargetBar extends StatelessWidget {
     );
   }
 
-  Widget _target(ThemeData theme, ColorScheme scheme, LotTarget target) {
+  /// Narrower than this, a place says its word under its icon: four of them share a phone's check, and
+  /// "Take off 3" beside an icon does not fit a quarter of it.
+  static const _sideBySide = 104.0;
+
+  Widget _target(ThemeData theme, ColorScheme scheme, PosColors pos, LotTarget target) {
     final on = target.id == over;
+    final dark = theme.brightness == Brightness.dark;
     // a place that takes dishes off is the red of a void; the other is the theme's green, so the two are
     // told apart at a glance and by more than their words
     final (fill, ink) = switch ((target.danger, on)) {
+      // filled in under the finger: the dark of the amber on a light check, its bright on a dark one
+      _ when target.waits && on => (dark ? pos.waitingBorder : pos.waitingText, pos.waiting),
+      _ when target.waits => (pos.waiting, pos.waitingText),
       _ when target.plain && on => (scheme.secondary, scheme.onSecondary),
       _ when target.plain => (scheme.secondaryContainer, scheme.onSecondaryContainer),
       (true, true) => (scheme.error, scheme.onError),
@@ -685,21 +705,52 @@ class _TargetBar extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: on ? fill : ink.withValues(alpha: 0.35), width: on ? 2 : 1),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(target.icon, size: 20, color: ink),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              target.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleSmall?.copyWith(color: ink, fontWeight: FontWeight.w700),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          if (box.maxWidth < _sideBySide) {
+            // the word under the icon, and made smaller before it is cut short
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(target.icon, size: 18, color: ink),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      target.label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: ink,
+                        fontWeight: FontWeight.w700,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(target.icon, size: 20, color: ink),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    target.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(color: ink, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
