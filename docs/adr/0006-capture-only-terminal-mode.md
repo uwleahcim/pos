@@ -31,3 +31,9 @@ minutes; a register that refuses to take an order cannot.
   returned, totals compared.
 - The runbook card for "hubs and internet down" changes from "no new orders" to "take the order, write cash on
   the check, tell the kitchen by hand".
+
+## Later
+- 2026-11-30: the red banner is now the top bar itself, which turns red and says in a line under its title
+  what does not work ("Nothing prints, cash only, prices are estimates"). A banner that dropped in under the
+  bar pushed the whole screen down each time the backends went or came back (`docs/nothing-shifts.md`).
+  The decision stands as written.

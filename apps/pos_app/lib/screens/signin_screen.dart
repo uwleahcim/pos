@@ -260,6 +260,10 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
         ? ('Guest display', Icons.tv_outlined)
         : ('Pickup board', Icons.view_module_outlined);
     final atClock = _atClock;
+    // The line under the camera's picture, and the room two lines of it take at this person's text size.
+    final hintStyle = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    final hintRoom =
+        2 * MediaQuery.textScalerOf(context).scale(hintStyle?.fontSize ?? 12) * (hintStyle?.height ?? 1.33) + 2;
     final heading = _clocking || atClock != null
         ? 'Time clock'
         : widget.lockedNote == null
@@ -401,36 +405,47 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
                               ),
                             ),
                             const SizedBox(height: 12),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (_faces.state != FaceState.off) ...[
-                                  Icon(
-                                    _faces.state == FaceState.signedIn ? Icons.check_circle : Icons.face_outlined,
-                                    size: 16,
-                                    color: _faces.state == FaceState.signedIn
-                                        ? scheme.tertiary
-                                        : scheme.onSurfaceVariant,
+                            // The line under the picture has the height of two lines of it whatever it
+                            // says, and starts at its top: what the camera says comes and goes (a face, a
+                            // tag, a notice of four seconds), and the pad under it stays where it is.
+                            SizedBox(
+                              key: const ValueKey('sign-in-hint-room'),
+                              width: 280,
+                              height: hintRoom,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (_faces.state != FaceState.off) ...[
+                                    Icon(
+                                      _faces.state == FaceState.signedIn ? Icons.check_circle : Icons.face_outlined,
+                                      size: 16,
+                                      color: _faces.state == FaceState.signedIn
+                                          ? scheme.tertiary
+                                          : scheme.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  // (it wraps on a narrow phone rather than run off the card)
+                                  Flexible(
+                                    child: Text(
+                                      _clocking
+                                          ? 'Tap your PIN for the time clock'
+                                          : _faces.notice ??
+                                                (_faces.state == FaceState.off
+                                                    ? (_auto
+                                                          ? 'Tap your 4-digit staff PIN to unlock'
+                                                          : 'Tap your 4-digit staff PIN, then OK')
+                                                    : _faces.message ?? 'Look at the camera, or tap your PIN'),
+                                      key: const ValueKey('sign-in-hint'),
+                                      textAlign: TextAlign.center,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: hintStyle,
+                                    ),
                                   ),
-                                  const SizedBox(width: 6),
                                 ],
-                                // (it wraps on a narrow phone rather than run off the card)
-                                Flexible(
-                                  child: Text(
-                                    _clocking
-                                        ? 'Tap your PIN for the time clock'
-                                        : _faces.notice ??
-                                              (_faces.state == FaceState.off
-                                                  ? (_auto
-                                                        ? 'Tap your 4-digit staff PIN to unlock'
-                                                        : 'Tap your 4-digit staff PIN, then OK')
-                                                  : _faces.message ?? 'Look at the camera, or tap your PIN'),
-                                    key: const ValueKey('sign-in-hint'),
-                                    textAlign: TextAlign.center,
-                                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
                           ],
                         ),
@@ -448,41 +463,54 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
                                 },
                                 child: Column(
                                   children: [
+                                    // The words stay while the PIN is tapped in: the dots under them say
+                                    // how far it is, and nothing on the pad moves for a digit.
                                     Text(
-                                      _pin.isEmpty ? 'Enter your PIN' : '●' * _pin.length,
-                                      style: theme.textTheme.titleMedium?.copyWith(
-                                        color: _pin.isEmpty ? scheme.onSurface : Colors.transparent,
-                                        height: _pin.isEmpty ? null : 0.01,
-                                        fontSize: _pin.isEmpty ? null : 1,
-                                      ),
+                                      'Enter your PIN',
+                                      key: const ValueKey('pin-prompt'),
+                                      style: theme.textTheme.titleMedium?.copyWith(color: scheme.onSurface),
                                     ),
                                     const SizedBox(height: 10),
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        for (var i = 0; i < pinLength; i++)
-                                          AnimatedContainer(
-                                            duration: const Duration(milliseconds: 160),
-                                            curve: Curves.easeOutBack,
-                                            margin: const EdgeInsets.symmetric(horizontal: 7),
-                                            width: i < _pin.length ? 16 : 13,
-                                            height: i < _pin.length ? 16 : 13,
-                                            decoration: BoxDecoration(
-                                              color: i < _pin.length
-                                                  ? scheme.primary
-                                                  : (_message != null
-                                                        ? scheme.errorContainer
-                                                        : scheme.surfaceContainerHighest),
-                                              shape: BoxShape.circle,
-                                              border: Border.all(
-                                                color: i < _pin.length
-                                                    ? scheme.primary
-                                                    : (_message != null ? scheme.error : scheme.outlineVariant),
-                                                width: 1.5,
+                                    // (said for a screen reader, which the words over the dots no longer
+                                    // tell how far the PIN is)
+                                    Semantics(
+                                      key: const ValueKey('pin-dots'),
+                                      label: '${_pin.length} of $pinLength digits',
+                                      child: Row(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          for (var i = 0; i < pinLength; i++)
+                                            // A dot grows as its digit is tapped, inside a box that does not:
+                                            // the row is as wide and as tall with four digits as with none.
+                                            Container(
+                                              key: ValueKey('pin-dot:$i'),
+                                              margin: const EdgeInsets.symmetric(horizontal: 7),
+                                              width: 16,
+                                              height: 16,
+                                              alignment: Alignment.center,
+                                              child: AnimatedContainer(
+                                                duration: const Duration(milliseconds: 160),
+                                                curve: Curves.easeOutBack,
+                                                width: i < _pin.length ? 16 : 13,
+                                                height: i < _pin.length ? 16 : 13,
+                                                decoration: BoxDecoration(
+                                                  color: i < _pin.length
+                                                      ? scheme.primary
+                                                      : (_message != null
+                                                            ? scheme.errorContainer
+                                                            : scheme.surfaceContainerHighest),
+                                                  shape: BoxShape.circle,
+                                                  border: Border.all(
+                                                    color: i < _pin.length
+                                                        ? scheme.primary
+                                                        : (_message != null ? scheme.error : scheme.outlineVariant),
+                                                    width: 1.5,
+                                                  ),
+                                                ),
                                               ),
                                             ),
-                                          ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ],
                                 ),

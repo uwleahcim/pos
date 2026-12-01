@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../table_timers.dart' show TimerLevel;
+import 'bar_note.dart';
 import 'compact.dart';
 import 'home_menu.dart';
 import 'theme.dart';
@@ -103,7 +104,13 @@ class HomeBar extends StatelessWidget implements PreferredSizeWidget {
     required this.entries,
     required this.onSignOut,
     this.waitlist,
+    this.capturing = false,
   });
+
+  /// No backend answers and orders are only taken down (ADR 6): the bar is the colour of trouble for as
+  /// long as it lasts, and where the device is named under the person, it says "Orders only" there. The
+  /// bar is as tall and its buttons are where they were: nothing on the screen moves for it.
+  final bool capturing;
 
   /// Who is signed in, their role as the staff list names it ("Manager"), and this device's name.
   final String name;
@@ -150,6 +157,7 @@ class HomeBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) => AppBar(
     automaticallyImplyLeading: false,
     titleSpacing: 0,
+    backgroundColor: awayBarColor(context, away: capturing),
     // the row is the whole of the bar: nothing of it is the bar's own title or actions
     title: SizedBox(
       height: kToolbarHeight,
@@ -215,18 +223,33 @@ class HomeBar extends StatelessWidget implements PreferredSizeWidget {
             overflow: TextOverflow.fade,
             style: nameStyle,
           );
-    // The end of the row, against its right edge. It is the one part that may be drawn smaller.
-    Widget end(List<Widget> buttons) => Expanded(
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerRight,
-        child: Row(mainAxisSize: MainAxisSize.min, children: [...buttons, status, more]),
+    // The end of the row, against its right edge. It is the one part that may be drawn smaller. With
+    // [said], those words stand at its left, over the room the buttons leave free.
+    Widget endWith(Widget? said, List<Widget> buttons) => Expanded(
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [...buttons, status, more]),
+            ),
+          ),
+          if (said != null)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Align(alignment: Alignment.centerLeft, child: said),
+              ),
+            ),
+        ],
       ),
     );
+    Widget end(List<Widget> buttons) => endWith(null, buttons);
     // what gives way to nothing: the waitlist while it is in the row, the connection, More
     final kept = (wait == null ? 2 : 3) * button;
 
     if (small) {
+      final noteStyle = theme.textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w700);
       // the waitlist's count of booked tables hangs off its icon's left: room for it
       final beforeEnd = wait == null ? 2.0 : 8.0;
       final lead = 12 + side + 8;
@@ -236,9 +259,15 @@ class HomeBar extends StatelessWidget implements PreferredSizeWidget {
           const SizedBox(width: 12),
           picture,
           const SizedBox(width: 8),
+          // (the name stands where it stood; while orders are only taken down that is said under it, in the
+          // room the bar has there, where the words fit whole)
           SizedBox(
             width: room.clamp(0, double.infinity),
-            child: Align(alignment: Alignment.centerLeft, child: who(room)),
+            child: BarTitle(
+              title: who(room),
+              note: capturing && named(room) && _wide(context, captureShort, noteStyle) <= room ? captureShort : null,
+              noteKey: const ValueKey('capture-note'),
+            ),
           ),
           const SizedBox(width: _gap),
           ViewSwitch(floor: floor, onFloor: onFloor),
@@ -276,6 +305,16 @@ class HomeBar extends StatelessWidget implements PreferredSizeWidget {
     final labeled = words.isNotEmpty && asWords <= room;
     final most = labeled ? quick.length : ((room - (wait == null ? 0 : button)) / button).floor();
     final shown = quick.take(most.clamp(0, quick.length)).toList();
+    // While orders are only taken down the bar says what that means, in the room it has free between the
+    // switch and its buttons: in full, or in the fewest words that fit there, and in its colour alone
+    // where nothing does (the red cloud beside it opens the whole card). The words stand over that room;
+    // they take none, so no button moves for them. (An icon's width is kept clear of them: a softphone
+    // that cannot register adds its own icon to the row.)
+    final noteStyle = theme.textTheme.labelLarge?.copyWith(color: awayInk(context), fontWeight: FontWeight.w700);
+    final free = room - (labeled ? asWords : shown.length * button + (wait == null ? 0 : button)) - button - _gap;
+    final note = capturing
+        ? [captureWords, ...captureBriefer, captureShort].where((words) => _wide(context, words, noteStyle) <= free)
+        : const <String>[];
     return Row(
       children: [
         const SizedBox(width: 12),
@@ -302,34 +341,37 @@ class HomeBar extends StatelessWidget implements PreferredSizeWidget {
         const SizedBox(width: _gap),
         ViewSwitch(floor: floor, onFloor: onFloor, labeled: wordedSwitch),
         const SizedBox(width: _gap),
-        end([
-          for (final entry in shown) ...[
-            HomePill(
-              key: ValueKey('home-quick:${entry.id}'),
-              icon: Badge(
-                isLabelVisible: entry.attention,
-                smallSize: 9,
-                backgroundColor: scheme.error,
-                child: Icon(entry.icon, size: 22),
+        endWith(
+          note.firstOrNull == null ? null : Text(note.first, key: const ValueKey('capture-note'), style: noteStyle),
+          [
+            for (final entry in shown) ...[
+              HomePill(
+                key: ValueKey('home-quick:${entry.id}'),
+                icon: Badge(
+                  isLabelVisible: entry.attention,
+                  smallSize: 9,
+                  backgroundColor: scheme.error,
+                  child: Icon(entry.icon, size: 22),
+                ),
+                label: entry.label,
+                labeled: labeled,
+                onTap: entry.onTap,
               ),
-              label: entry.label,
-              labeled: labeled,
-              onTap: entry.onTap,
-            ),
-            if (labeled) const SizedBox(width: _gap),
+              if (labeled) const SizedBox(width: _gap),
+            ],
+            if (wait != null) ...[
+              HomePill(
+                key: const ValueKey('waitlist-open'),
+                icon: wait.icon(worded: labeled),
+                label: 'Waitlist',
+                tooltip: wait.tooltip,
+                labeled: labeled,
+                onTap: wait.onTap,
+              ),
+              if (labeled) const SizedBox(width: _gap),
+            ],
           ],
-          if (wait != null) ...[
-            HomePill(
-              key: const ValueKey('waitlist-open'),
-              icon: wait.icon(worded: labeled),
-              label: 'Waitlist',
-              tooltip: wait.tooltip,
-              labeled: labeled,
-              onTap: wait.onTap,
-            ),
-            if (labeled) const SizedBox(width: _gap),
-          ],
-        ]),
+        ),
         const SizedBox(width: 4),
       ],
     );

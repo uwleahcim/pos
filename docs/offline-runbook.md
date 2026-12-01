@@ -11,8 +11,8 @@ The status icon tells you which card applies:
 |------|---------|------|
 | Green cloud | Connected to the usual backend (the hub) | Everything works |
 | Amber cloud with arrows | Working through a backup (the standby hub or the cloud) | Both hubs are down |
-| Red cloud, red banner across the top | Nothing answers; the screen is taking orders only | Hubs and internet down |
-| Red cloud, no banner | Nothing answers and this screen has no saved menu | Not connected |
+| Red cloud, and the top bar itself is red | Nothing answers; the screen is taking orders only | Hubs and internet down |
+| Red cloud, the top bar its usual colour | Nothing answers and this screen has no saved menu | Not connected |
 
 A number on the icon is how many taps are still waiting to be sent. They go the moment a backend answers;
 do not retype them.

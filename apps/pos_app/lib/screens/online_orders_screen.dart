@@ -7,6 +7,7 @@ import '../live.dart';
 import '../online_orders.dart';
 import '../shift_notes.dart' show dayWords, whenWords;
 import '../takeout.dart' show clockTime;
+import 'bar_note.dart';
 import 'span_report.dart';
 
 /// How the online orders are doing (docs/online-orders.md, "Under Location"): what is wrong right now, how
@@ -164,8 +165,16 @@ class _OnlineOrdersScreenState extends State<OnlineOrdersScreen> {
       body = _list(context, status);
     }
     return Scaffold(
+      // While the hub is not answering the bar says so, in its colour and under its title: the list under
+      // it stays where it is (bar_note.dart).
       appBar: AppBar(
-        title: const Text('Online orders'),
+        backgroundColor: awayBarColor(context, away: _away && status != null),
+        title: BarTitle(
+          title: const Text('Online orders'),
+          note: _away && status != null ? awayWords : null,
+          briefer: awayBriefer,
+          noteKey: const ValueKey('online-away'),
+        ),
         actions: [
           IconButton(
             key: const ValueKey('online-refresh'),
@@ -191,15 +200,6 @@ class _OnlineOrdersScreenState extends State<OnlineOrdersScreen> {
       key: const ValueKey('online-list'),
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
       children: [
-        if (_away)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              'The hub is not answering: this is how it stood when it last did.',
-              key: const ValueKey('online-away'),
-              style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
-            ),
-          ),
         for (final trouble in status.trouble) _trouble(context, trouble),
         if (!status.isOn)
           Card(

@@ -146,7 +146,14 @@ class _PinPromptState extends State<PinPrompt> {
                   _watch,
                   if (auto) ...[FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(pinLength)],
                 ],
-                decoration: InputDecoration(labelText: widget.label, errorText: _message, errorMaxLines: 3),
+                // The line under the box is there from the start, empty: "Wrong PIN" is said in it and goes
+                // from it at the next digit, and neither makes the box taller or moves its buttons.
+                decoration: InputDecoration(
+                  labelText: widget.label,
+                  helperText: ' ',
+                  errorText: _message,
+                  errorMaxLines: 3,
+                ),
                 onChanged: _typed,
                 // (not onSubmitted, which would give the keyboard up: a refused PIN is typed again)
                 onEditingComplete: _entered,

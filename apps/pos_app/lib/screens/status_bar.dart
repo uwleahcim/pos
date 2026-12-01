@@ -104,51 +104,6 @@ class _StatusIconState extends State<StatusIcon> {
   }
 }
 
-/// The one red line ADR 6 asks for while no backend answers: what this screen can and cannot do, with a tap
-/// for the whole card. Takes no space in any other state.
-class CaptureBanner extends StatelessWidget {
-  const CaptureBanner({super.key, required this.api, required this.outbox});
-
-  final PosApi api;
-  final Outbox outbox;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return ValueListenableBuilder(
-      valueListenable: api.connection,
-      builder: (context, conn, _) {
-        if (!conn.capturing) return const SizedBox.shrink();
-        return Material(
-          key: const ValueKey('capture-banner'),
-          color: scheme.error,
-          child: InkWell(
-            onTap: () => showStatusDetails(context, api: api, outbox: outbox),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Row(
-                children: [
-                  Icon(Icons.cloud_off, size: 16, color: scheme.onError),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Taking orders only: nothing prints, cash only, prices are estimates',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: scheme.onError, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  Icon(Icons.chevron_right, size: 18, color: scheme.onError),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
 /// How this screen learns that something changed elsewhere: told by the hub, or by asking.
 String liveTitle(LiveState state) =>
     state == LiveState.live ? 'Changes arrive as they happen' : 'Asking for changes every 2 seconds';

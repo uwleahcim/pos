@@ -10,6 +10,7 @@ import '../phone.dart' show formatPhoneNumber;
 import '../text_files.dart';
 import '../text_pictures.dart';
 import '../texts.dart';
+import 'bar_note.dart';
 import 'text_files.dart';
 import 'theme.dart';
 
@@ -479,14 +480,25 @@ class _TextsScreenState extends State<TextsScreen> {
         if (!didPop) _closeThread();
       },
       child: Scaffold(
+        // While the hub cannot be reached the bar says so, in its colour and in the line under its title:
+        // the list and the thread under it stay where they are (bar_note.dart).
         appBar: AppBar(
+          backgroundColor: awayBarColor(context, away: _away),
           title: conversation && open != null
               ? _title(context)
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('Texts'),
-                    if (from.isNotEmpty)
+                    if (_away)
+                      Text(
+                        awayWords,
+                        key: const ValueKey('texts-away'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: small?.copyWith(color: awayInk(context), fontWeight: FontWeight.w700),
+                      )
+                    else if (from.isNotEmpty)
                       Text('The restaurant is $from', key: const ValueKey('texts-from'), style: small),
                   ],
                 ),
@@ -527,13 +539,13 @@ class _TextsScreenState extends State<TextsScreen> {
     );
   }
 
-  /// A line across the top that says why texts are not coming, or may be old.
+  /// A line across the top that says why texts are not coming: it is there or not from what the hub last
+  /// said of the account, and stays as it was while the hub cannot be reached (the bar says that, where it
+  /// moves nothing).
   Widget? _note(BuildContext context) {
     final inbox = _inbox;
     final String words;
-    if (_away) {
-      words = 'The hub cannot be reached. This is what was last read.';
-    } else if (inbox != null && !inbox.on) {
+    if (inbox != null && !inbox.on) {
       words =
           'This hub has no Twilio account yet, so no texts come or go. A manager types it under '
           'Location › Keys and connections.';
@@ -1299,6 +1311,8 @@ class _NewTextDialogState extends State<_NewTextDialog> {
               decoration: InputDecoration(
                 labelText: "The customer's mobile number",
                 hintText: '781 555 0142',
+                // (the line is there from the start: the name's box does not move as the number is typed)
+                helperText: ' ',
                 errorText: typed && phone == null ? 'Ten digits, like 781 555 0142' : null,
               ),
             ),

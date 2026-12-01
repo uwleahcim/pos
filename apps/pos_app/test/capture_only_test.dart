@@ -12,8 +12,10 @@ import 'package:pos_app/local_order.dart';
 import 'package:pos_app/menu.dart';
 import 'package:pos_app/outbox.dart';
 import 'package:pos_app/queue_store.dart';
+import 'package:pos_app/screens/bar_note.dart';
 import 'package:pos_app/screens/menu_panel.dart';
 import 'package:pos_app/screens/status_bar.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -213,7 +215,7 @@ void main() {
     expect(plan.checksAt('A7'), hasLength(1));
   });
 
-  testWidgets('the status icon goes amber on a backup and red with the banner and the card when nothing answers', (
+  testWidgets('the status icon goes amber on a backup, and red with the bar and the card when nothing answers', (
     tester,
   ) async {
     // files are real work: the harness and the read that saves the menu run as such
@@ -222,28 +224,45 @@ void main() {
       await made.$2.menus(); // saved while the hub answers
       return made;
     }))!;
+    // the bar as the order screen has it: what the outage means is said under the title, and the screen
+    // under the bar is the same screen in the same place
     await tester.pumpWidget(
       MaterialApp(
+        theme: PosTheme.light(),
         home: Scaffold(
-          appBar: AppBar(
-            actions: [StatusIcon(api: api, outbox: outbox)],
+          appBar: WhileCapturing(
+            api: api,
+            bar: (context, capturing) => AppBar(
+              backgroundColor: awayBarColor(context, away: capturing),
+              title: BarTitle(
+                title: const Text('Table 4', key: ValueKey('title')),
+                note: capturing ? captureWords : null,
+                noteKey: const ValueKey('capture-note'),
+              ),
+              actions: [StatusIcon(api: api, outbox: outbox)],
+            ),
           ),
           body: Column(
-            children: [CaptureBanner(api: api, outbox: outbox)],
+            children: [FilledButton(key: const ValueKey('first'), onPressed: () {}, child: const Text('First'))],
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
+    Rect at(String key) => tester.getRect(find.byKey(ValueKey(key)));
+    Color? barColor() => tester.widget<AppBar>(find.byType(AppBar)).backgroundColor;
+    final (title, first) = (at('title'), at('first'));
     expect(find.byIcon(Icons.cloud_done_outlined), findsOneWidget);
-    expect(find.byKey(const ValueKey('capture-banner')), findsNothing);
+    expect(find.byKey(const ValueKey('capture-note')), findsNothing);
+    expect(barColor(), isNull);
 
     backends.down.add('http://hub:8000');
     await api.menuRevision(); // the cloud answers
     await tester.pumpAndSettle();
     expect(api.connection.value.endpoint, 'http://cloud:8000');
     expect(find.byIcon(Icons.cloud_sync_outlined), findsOneWidget);
-    expect(find.byKey(const ValueKey('capture-banner')), findsNothing);
+    expect(find.byKey(const ValueKey('capture-note')), findsNothing);
+    expect(barColor(), isNull);
     await tester.tap(find.byKey(const ValueKey('status')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('runbook:backup')), findsOneWidget);
@@ -258,8 +277,16 @@ void main() {
       find.descendant(of: find.byKey(const ValueKey('status')), matching: find.byIcon(Icons.cloud_off)),
       findsOneWidget,
     );
-    expect(find.text('Taking orders only: nothing prints, cash only, prices are estimates'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('capture-banner')));
+    // The bar is the colour of trouble and says what it means, in the room it already had: its title and
+    // the first thing on the screen are exactly where they were (the owner's rule: nothing drops in by
+    // itself and pushes the screen down).
+    final scheme = Theme.of(tester.element(find.byType(AppBar))).colorScheme;
+    expect(barColor(), scheme.errorContainer);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('capture-note'))).data, captureWords);
+    expect((at('title'), at('first')), (title, first));
+    final note = at('capture-note');
+    expect(note.top >= title.bottom && note.bottom <= kToolbarHeight, isTrue, reason: '$note under $title');
+    await tester.tap(find.byKey(const ValueKey('status')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('runbook:capturing')), findsOneWidget);
     expect(find.text('Hubs and internet down: taking orders only'), findsOneWidget);

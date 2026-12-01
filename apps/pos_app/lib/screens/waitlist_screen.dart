@@ -8,6 +8,7 @@ import '../reservations.dart' show Book;
 import '../table_timers.dart' show TimerLevel;
 import '../takeout.dart' show clockTime;
 import '../waitlist.dart';
+import 'bar_note.dart';
 import 'bonus_due.dart';
 import 'booked_mark.dart';
 import 'guest_tag_mark.dart';
@@ -315,13 +316,25 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
     final muted = theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
     final width = MediaQuery.sizeOf(context).width;
     final side = width > 744 ? (width - 720) / 2 : 12.0;
+    final behind = _away && !_older;
     return Scaffold(
+      // While the hub cannot be reached the bar says so, in its colour and in the line under its title: the
+      // list under it stays where it is (bar_note.dart).
       appBar: AppBar(
+        backgroundColor: awayBarColor(context, away: behind),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('Waitlist'),
-            if (waiting.isNotEmpty)
+            if (behind)
+              Text(
+                awayWords,
+                key: const ValueKey('waitlist-away'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(color: awayInk(context), fontWeight: FontWeight.w700),
+              )
+            else if (waiting.isNotEmpty)
               Text(
                 '${waiting.length == 1 ? '1 party' : '${waiting.length} parties'} · ${guestWords(counts.guests)}',
                 key: const ValueKey('waitlist-count'),
@@ -360,26 +373,6 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
             ),
       body: Column(
         children: [
-          if (_away && !_older)
-            Material(
-              key: const ValueKey('waitlist-away'),
-              color: scheme.errorContainer,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Row(
-                  children: [
-                    Icon(Icons.cloud_off_outlined, size: 20, color: scheme.onErrorContainer),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'The hub cannot be reached. This is the list as it was last read.',
-                        style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onErrorContainer),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
           Expanded(
             child: _older
                 ? Center(

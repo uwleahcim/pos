@@ -332,7 +332,8 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
               )
             : Column(
                 children: [
-                  if (_busy) const LinearProgressIndicator(minHeight: 2),
+                  // (its two pixels are there whether it runs or not: the menu under it does not move)
+                  SizedBox(height: 2, child: _busy ? const LinearProgressIndicator(minHeight: 2) : null),
                   if (catalog.warnings.isNotEmpty)
                     MaterialBanner(
                       content: Text('${catalog.warnings.length} warnings: ${catalog.warnings.first.message}'),

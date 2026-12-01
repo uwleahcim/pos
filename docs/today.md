@@ -17,7 +17,8 @@ Who may see the reports is a manager and an owner to start with, and anyone else
 **See the reports** under Who may do what (`roles.md`). Nobody else has Today in their menu.
 
 The PIN is good for an hour, like every manager PIN. When the hour is over the figures stay on the screen,
-a strip at the top says how old they are, and **Type a PIN** reads on.
+the top bar turns red and says so, the first line says how old they are, and **Type a PIN**, in the bar
+where the round arrow was, reads on.
 
 ## What it shows
 
@@ -71,10 +72,10 @@ small figure for the same hour last week. The hours still to come show what last
 - The line at the top says when the figures are from.
 - It reads again within twenty seconds of a change on any check, and every half minute by itself, because
   the figure of a week ago moves with the clock even when nothing is rung. The round arrow reads at once.
-- When no hub answers, a strip at the top says so and the last figures stay. It reads on by itself when
-  the hub is back.
-- The strip stays in sight however far the screen is scrolled, so old figures are never mistaken for new
-  ones.
+- When no hub answers, the top bar turns red and says so under its title, with the hour the figures are
+  from, and the last figures stay. It reads on by itself when the hub is back.
+- The bar is in sight however far the screen is scrolled, so old figures are never mistaken for new
+  ones. Nothing drops in over the cards and none of them moves (`nothing-shifts.md`).
 
 ## Where it reaches
 
