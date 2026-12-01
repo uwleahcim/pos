@@ -8,6 +8,7 @@ import '../reservations.dart' show Book;
 import '../table_timers.dart' show TimerLevel;
 import '../takeout.dart' show clockTime;
 import '../waitlist.dart';
+import 'bonus_due.dart';
 import 'booked_mark.dart';
 import 'guest_tag_mark.dart';
 import 'party_dialog.dart';
@@ -128,7 +129,8 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
     _poll.asked();
     unawaited(_readBook());
     try {
-      final list = await widget.api.waitlist();
+      // the list itself asks for the bonus that is due each party: the host says it at the door
+      final list = await widget.api.waitlist(bonus: true);
       if (!mounted) return;
       if (list == null) {
         if (!_older) setState(() => _older = true);
@@ -604,6 +606,21 @@ class _PartyCard extends StatelessWidget {
                           ),
                         // who it is, as the guest list has them ("VIP"), before what they asked for
                         for (final tag in party.tags) GuestTagMark(tag, key: ValueKey('party-tag:${party.id}:$tag')),
+                        // and the bonus a check of today would earn them, for the host to say at the door
+                        if (party.backDue > 0)
+                          BonusDue(
+                            key: ValueKey('party-back-due:${party.id}'),
+                            points: party.backDue,
+                            what: BonusDue.forComingBack,
+                            style: small,
+                          )
+                        else if (party.firstDue > 0)
+                          BonusDue(
+                            key: ValueKey('party-first-due:${party.id}'),
+                            points: party.firstDue,
+                            what: BonusDue.forAFirstVisit,
+                            style: small,
+                          ),
                         if (party.note.isNotEmpty) Text(party.note, style: small),
                       ],
                     ),
@@ -704,6 +721,11 @@ class _PartySheet extends StatelessWidget {
                   runSpacing: 4,
                   children: [for (final tag in party.tags) GuestTagMark(tag)],
                 ),
+              ),
+            if (party.dueSaid case final due?)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: BonusDueLine(due, key: const ValueKey('party-sheet-due')),
               ),
             if (party.note.isNotEmpty)
               Padding(

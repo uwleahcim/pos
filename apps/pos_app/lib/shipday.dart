@@ -624,6 +624,7 @@ class ShipdayBoard {
     this.can = const {},
     this.movesChecks = false,
     this.tellsReady = false,
+    this.readyMarks = false,
     this.orders = const [],
     this.done = const [],
     this.drivers = const [],
@@ -639,6 +640,7 @@ class ShipdayBoard {
     can: {...(json['can'] is List ? json['can'] as List : const []).whereType<String>()},
     movesChecks: json['moves_checks'] == true,
     tellsReady: json['tells_ready'] == true,
+    readyMarks: json['ready_marks'] == true,
     orders: [for (final row in json['orders'] is List ? json['orders'] as List : const []) ?ShipdayOrder.fromJson(row)],
     done: [for (final row in json['done'] is List ? json['done'] as List : const []) ?ShipdayOrder.fromJson(row)],
     drivers: [
@@ -687,6 +689,11 @@ class ShipdayBoard {
   /// "Ready tells Shipday"). False from a hub older than that, and where the location turned it off: then
   /// Shipday is told only by the Ready for pickup button.
   final bool tellsReady;
+
+  /// A tap on Ready for pickup marks the delivery's check Ready on the POS as well, where it is still
+  /// cooking (the owner, 2026-11-30: "They should be sync"). False from a hub older than that, where the
+  /// button tells Shipday and leaves the check as it is.
+  final bool readyMarks;
 
   /// The deliveries that are not finished, as Shipday lists them.
   final List<ShipdayOrder> orders;
@@ -800,6 +807,7 @@ class ShipdayChanged {
     this.reason = '',
     this.said = '',
     this.told = '',
+    this.markedReady = false,
     this.board,
   });
 
@@ -810,6 +818,7 @@ class ShipdayChanged {
     reason: _text(json['reason']),
     said: _text(json['said']),
     told: _text(json['told']),
+    markedReady: json['check'] == 'ready',
     board: json['shipday'] is Map ? ShipdayBoard.fromJson((json['shipday'] as Map).cast<String, dynamic>()) : null,
   );
 
@@ -829,6 +838,9 @@ class ShipdayChanged {
 
   /// What Shipday itself said of a change it would not make.
   final String told;
+
+  /// The tap on Ready for pickup marked the delivery's check Ready on the POS too ([ShipdayBoard.readyMarks]).
+  final bool markedReady;
   final ShipdayBoard? board;
 
   bool get bad => !done;

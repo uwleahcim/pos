@@ -132,6 +132,7 @@ def test_a_hub_without_the_key_reads_nothing_and_says_it_is_off():
         "drivers": [],
         "moves_checks": True,
         "tells_ready": True,
+        "ready_marks": True,
         "unsent": [],
         "pickup": {"name": "", "address": ""},
     }
@@ -181,6 +182,7 @@ def test_a_manager_types_the_key_and_the_hub_reads_shipday_with_it_at_once():
         "drivers": [],
         "moves_checks": True,
         "tells_ready": True,
+        "ready_marks": True,
         "unsent": [],
         "pickup": {"name": "", "address": ""},
     }
@@ -1485,23 +1487,92 @@ def test_shipday_not_answering_is_tried_again_a_few_times_and_a_refusal_is_not_r
     assert told_on(h) == {"id": 7001, "at_ms": h.now, "auto": False}
 
 
-def test_the_button_writes_on_the_check_who_told_shipday_and_the_hub_does_not_tell_it_again():
+def test_the_button_marks_the_check_ready_too_and_writes_on_it_who_told_shipday():
+    # The owner, 2026-11-30: "make a shipday order ready doesn't make the order ready in the pos. They
+    # should be sync."
     h = Hub(key=True)
     cooking(h)
     heard(h, raj("STARTED"))
-    assert outcome(ready(h)) == (True, True, False, None), "tapped while the check is still cooking"
+    assert h.shown()["ready_marks"] is True, "a screen says so only of a hub that does it"
+    said = ready(h)
+    assert outcome(said) == (True, True, False, None), "tapped while the check is still cooking"
+    assert said["check"] == "ready", "the answer says that the check was marked"
+    assert stands(h) == ("open", "ready", None), "ready in Shipday is Ready on the POS"
+    assert said["shipday"]["orders"][0]["pos"]["stage"] == "ready", "and the picture in the answer has it"
     assert told_on(h) == {"id": 7001, "at_ms": h.now, "auto": False}
     steps = h.c.get("/orders/o-7/history", headers=h.manager()).json()["steps"]
     assert [(step["auto"], step["by"]) for step in steps if step["what"] == "shipday_ready"] == [(False, "Amy")]
-    assert stands(h) == ("open", "new", None), "the tap tells Shipday: it marks nothing on the POS"
-    bagged(h)
+    marked = [step for step in steps if step["what"] == "stage"]
+    assert [(step["was"], step["now"], step["by"]) for step in marked] == [("new", "ready", "Amy")]
+    assert texts(h) == [], "no text: a delivery is brought"
     heard(h, raj("STARTED"))
-    assert h.shipday.changes() == ["PUT /orders/7001/meta"], "told once, by Amy"
+    assert h.shipday.changes() == ["PUT /orders/7001/meta"], "told once, by Amy: the hub does not tell it again"
+    # what a person does afterwards stands: taken back to cooking, it is not marked Ready again
+    h.op("o-7", "set_field", stage="new", by="Amy", by_id="s1")
+    heard(h, raj("STARTED"))
+    assert stands(h) == ("open", "new", None)
+    # and what Shipday says afterwards moves the check as before
+    heard(h, raj("PICKED_UP", picked_up=h.now + 20_000))
+    assert stands(h) == ("open", "out", "Tom Reyes")
     # a delivery that is on no check: told, remembered by the hub, written nowhere
     h = Hub(key=True)
     held(h)
-    assert outcome(ready(h)) == (True, True, False, None)
+    said = ready(h)
+    assert outcome(said) == (True, True, False, None) and said["check"] is None
     assert h.shown()["orders"][0]["ready_ms"] == h.now
+
+
+def test_the_button_marks_only_a_check_somebody_could_have_marked_ready_at_the_pos():
+    # the kitchen never had it: nobody could have marked it Ready on the POS, and the tap does not either
+    h = Hub(key=True)
+    h.delivery("o-7", "Raj Patel", "781 555 0102", OAK)
+    h.op("o-7", "add_line", line_id="L1", item="Tea", qty=1, priced=TEA)
+    heard(h, raj("STARTED"))
+    said = ready(h)
+    assert outcome(said) == (True, True, False, None) and said["check"] is None
+    assert stands(h) == ("open", "new", None) and told_on(h) == {"id": 7001, "at_ms": h.now, "auto": False}
+    # sent ahead for later, its ticket still waits for its time: the kitchen has seen nothing of it
+    h = Hub(key=True)
+    h.delivery("o-7", "Raj Patel", "781 555 0102", OAK)
+    h.op("o-7", "set_field", promised_at=h.now + 3 * 3_600_000, for_later=True, quoted_minutes=30)
+    h.op("o-7", "add_line", line_id="L1", item="Tea", qty=1, priced=TEA)
+    h.op("o-7", "fire", course="*")
+    heard(h, raj("NOT_ASSIGNED", driver=None))
+    said = ready(h)
+    assert outcome(said) == (True, True, False, None) and said["check"] is None
+    assert stands(h) == ("open", "new", None)
+    # out with one of the restaurant's own, or closed: it stays where it stands
+    h = Hub(key=True)
+    cooking(h)
+    bagged(h)
+    h.c.put("/settings/shipday", json={"tells_ready": False}, headers=h.manager())
+    h.op("o-7", "set_field", stage="out", driver="Ben", driver_id="s2", out_at=h.now, by="Amy", by_id="s1")
+    heard(h, raj("STARTED"))
+    said = ready(h)
+    assert outcome(said) == (True, True, False, None) and said["check"] is None
+    assert stands(h) == ("open", "out", "Ben")
+    h = Hub(key=True)
+    cooking(h, paid=True)
+    h.op("o-7", "close")
+    heard(h, raj("STARTED"))
+    said = ready(h)
+    assert outcome(said) == (True, True, False, None) and said["check"] is None
+    assert stands(h)[:2] == ("closed", "new")
+
+
+def test_a_check_is_not_marked_ready_where_shipday_did_not_take_the_word():
+    h = Hub(key=True)
+    cooking(h)
+    heard(h, raj("STARTED"))
+    h.shipday.refuses = (400, {"message": "Order is locked"})
+    said = ready(h)
+    assert outcome(said) == (False, True, False, "rejected") and said["check"] is None
+    assert stands(h) == ("open", "new", None) and told_on(h) is None
+    # the answer was lost on the way back: not known, so nothing is written and nothing marked
+    h.shipday.refuses, h.shipday.lost = False, True
+    said = ready(h)
+    assert outcome(said) == (False, True, False, "slow") and said["check"] is None
+    assert stands(h) == ("open", "new", None) and told_on(h) is None
 
 
 def test_a_tap_on_the_button_before_the_hub_s_own_turn_tells_shipday_once():

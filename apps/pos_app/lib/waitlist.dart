@@ -1,3 +1,4 @@
+import 'points.dart' show bonusDueWords;
 import 'table_timers.dart' show TimerLevel;
 
 /// The waitlist as the hub answers it (docs/waitlist.md): the parties waiting for a table tonight, in the
@@ -41,6 +42,8 @@ class WaitParty implements ArrivingParty {
     this.quotedMinutes,
     this.note = '',
     this.tags = const [],
+    this.backDue = 0,
+    this.firstDue = 0,
     this.atMs = 0,
     this.by = '',
     this.calledMs,
@@ -63,6 +66,8 @@ class WaitParty implements ArrivingParty {
     quotedMinutes: _ms(json['quoted_minutes']),
     note: _s(json['note']),
     tags: _words(json['tags']),
+    backDue: _i(json['back_due']),
+    firstDue: _i(json['first_due']),
     atMs: _i(json['at_ms']),
     by: _s(json['by']),
     calledMs: _ms(json['called_ms']),
@@ -95,6 +100,20 @@ class WaitParty implements ArrivingParty {
   /// show"): the number's, read by the hub each time, not kept with the party. None for a party that left
   /// no number, and from a hub older than this.
   final List<String> tags;
+
+  /// The bonus a check of today would earn the guest at [phone] for coming back (docs/points.md, "The
+  /// bonus in the host's book"), for the host to say at the door: the very count the table says once the
+  /// party sits. Read by the hub each time the list is, where the screen asks, and for a party still
+  /// waiting alone. 0 where none is due, for a party that left no number, and from a hub older than this.
+  final int backDue;
+
+  /// The bonus a check of today would earn a number that is new for a first visit, likewise. Never beside
+  /// [backDue]: a guest who is back is not new.
+  final int firstDue;
+
+  /// The bonus that is due the party, in full: "50 points for coming back, on the next check they pay".
+  /// Null where none is.
+  String? get dueSaid => bonusDueWords(back: backDue, first: firstDue);
 
   /// When they were put on the list, and who by.
   final int atMs;

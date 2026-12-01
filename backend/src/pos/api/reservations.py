@@ -10,6 +10,11 @@
   (`seated`, `cancelled` or `no_show`), `seated_table`, `seated_label`, `order_id` and `ended_by`. `counts`
   adds the day up, and `ahead` lists every day from `today` on with a reservation standing (`parties`,
   `guests`). The answer does not say what time it is, so a book nobody changed reads as unchanged (304).
+  With `bonus=true`, each standing reservation of today's book also says the bonus that is due its number
+  (docs/points.md, "The bonus in the host's book"): `back_due`, what a check of today would earn the guest
+  for coming back, and `first_due`, what it would earn a number that is new (points; 0 for none, never
+  both). A count, for the host to say at the door; none for another day's book, whose rules and days away
+  are not today's. A screen that does not ask is answered as before.
 - `GET /reservations/caller?phone=781 555 1234`: the reservations still standing, today's and later ones,
   that were made with this number, the soonest first (`booked`, each as above), with `today` and the number
   as it was compared (`phone`: its digits). For the screen that picks up a call: somebody calling about a
@@ -26,7 +31,9 @@
 Anyone signed in keeps the book. Who that is comes from the token of their sign-in, which the screen sends
 with every call, and not from `staff_id` (`pos.api.auth.acting`): 401 `signed_out` with nobody signed in.
 Every change answers with the book of the reservation's day as it stands now and the `booking` that changed,
-and tells the screens on the change feed (`reservations`).
+and tells the screens on the change feed (`reservations`). Each change takes `bonus=true` too (in the
+address, as the read does): the answer then says the bonus that is due each standing reservation of today,
+so the screen that made the change goes on showing it.
 
 The floor map reads the tables held today with the floor itself (`holds` of `GET /floor`), and reads it again
 when the feed says `reservations`.
@@ -48,7 +55,7 @@ from ..identity.staff import Staff
 from ..reservations import Booking, ReadOnlyError, Refused, Reservations, day_of
 from ..sync.oplog import phone_digits
 from .auth import acting
-from .guests import note_guest
+from .guests import note_guest, with_dues
 
 
 class WhoIn(BaseModel):
@@ -115,9 +122,20 @@ def add_reservations(app: FastAPI) -> None:
             told["booking"] = with_tags([told["booking"]], carried)[0]
         return told
 
-    def done(change: Any) -> dict[str, Any]:
+    def due(told: dict[str, Any]) -> dict[str, Any]:
+        """Today's book with, on each reservation still standing, the bonus that is due its number
+        (`with_dues`): the host can say it at the door. Another day's book is told none: what a check
+        of today would earn says nothing of that day."""
+        if told["day"] != told["today"]:
+            return told
+        told["booked"] = with_dues(app.state, told["booked"])
+        if told.get("booking", {}).get("status") == "booked":
+            told["booking"] = with_dues(app.state, [told["booking"]])[0]
+        return told
+
+    def done(change: Any, bonus: bool = False) -> dict[str, Any]:
         """Makes a change, tells the screens, and answers with the book of that day and the reservation
-        changed."""
+        changed; with `bonus`, as the read says it (`due`)."""
         try:
             booking: Booking = change()
         except Refused as err:
@@ -126,15 +144,18 @@ def add_reservations(app: FastAPI) -> None:
             raise HTTPException(503, {"error": "read_only"}) from err
         note_guest(app.state, "reservation", booking)  # seated with a number: a guest of that check, for the guest list
         app.state.feed.changed("reservations")
-        return tagged(book().book(booking.day, changed=booking))
+        told = tagged(book().book(booking.day, changed=booking))
+        return due(told) if bonus else told
 
     @app.get("/reservations")
-    def read_reservations(day: str | None = None) -> dict[str, Any]:
-        """A day's reservations (today's without `day`), and the days ahead that have any."""
+    def read_reservations(day: str | None = None, bonus: bool = False) -> dict[str, Any]:
+        """A day's reservations (today's without `day`), and the days ahead that have any. With `bonus`,
+        each standing reservation of today's book says the bonus that is due its number."""
         try:
-            return tagged(book().book(None if day is None else day_of(day)))
+            told = tagged(book().book(None if day is None else day_of(day)))
         except Refused as err:
             raise refused(err) from err
+        return due(told) if bonus else told
 
     @app.get("/reservations/caller")
     def caller_reservations(phone: str = "") -> dict[str, Any]:
@@ -147,7 +168,7 @@ def add_reservations(app: FastAPI) -> None:
         }
 
     @app.post("/reservations")
-    def add_booking(body: BookingIn) -> dict[str, Any]:
+    def add_booking(body: BookingIn, bonus: bool = False) -> dict[str, Any]:
         """A table is booked for a day and a time."""
         staff = known(body.staff_id)
         table, label = held(body.table)
@@ -163,11 +184,12 @@ def add_reservations(app: FastAPI) -> None:
                 table_label=label,
                 by_id=staff.staff_id,
                 by=staff.name,
-            )
+            ),
+            bonus,
         )
 
     @app.put("/reservations/{booking_id}")
-    def change_booking(booking_id: str, body: BookingIn) -> dict[str, Any]:
+    def change_booking(booking_id: str, body: BookingIn, bonus: bool = False) -> dict[str, Any]:
         """A standing reservation is put right."""
         known(body.staff_id)
         table, label = held(body.table)
@@ -182,30 +204,33 @@ def add_reservations(app: FastAPI) -> None:
                 note=body.note,
                 table=table,
                 table_label=label,
-            )
+            ),
+            bonus,
         )
 
     @app.post("/reservations/{booking_id}/arrived")
-    def booking_arrived(booking_id: str, body: ArrivedIn) -> dict[str, Any]:
+    def booking_arrived(booking_id: str, body: ArrivedIn, bonus: bool = False) -> dict[str, Any]:
         """The party is here and waits for its table, or is not after all."""
         known(body.staff_id)
-        return done(lambda: book().arrive(booking_id, body.on))
+        return done(lambda: book().arrive(booking_id, body.on), bonus)
 
     @app.post("/reservations/{booking_id}/seat")
-    def seat_booking(booking_id: str, body: SeatIn) -> dict[str, Any]:
+    def seat_booking(booking_id: str, body: SeatIn, bonus: bool = False) -> dict[str, Any]:
         """The party sat down at a table of the floor plan."""
         staff = known(body.staff_id)
         table, label = held(body.table)
-        return done(lambda: book().seat(booking_id, table, table_label=label, order_id=body.order_id, by=staff.name))
+        return done(
+            lambda: book().seat(booking_id, table, table_label=label, order_id=body.order_id, by=staff.name), bonus
+        )
 
     @app.post("/reservations/{booking_id}/cancel")
-    def cancel_booking(booking_id: str, body: CancelIn) -> dict[str, Any]:
+    def cancel_booking(booking_id: str, body: CancelIn, bonus: bool = False) -> dict[str, Any]:
         """The reservation ended without a table: it was called off, or nobody came."""
         staff = known(body.staff_id)
-        return done(lambda: book().cancel(booking_id, body.why, by=staff.name))
+        return done(lambda: book().cancel(booking_id, body.why, by=staff.name), bonus)
 
     @app.post("/reservations/{booking_id}/back")
-    def booking_back(booking_id: str, body: WhoIn) -> dict[str, Any]:
+    def booking_back(booking_id: str, body: WhoIn, bonus: bool = False) -> dict[str, Any]:
         """A reservation that ended stands in the book again."""
         known(body.staff_id)
-        return done(lambda: book().back(booking_id))
+        return done(lambda: book().back(booking_id), bonus)

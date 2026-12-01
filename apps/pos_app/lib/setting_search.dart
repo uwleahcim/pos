@@ -461,7 +461,9 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
     'points',
     'Slow days',
     spot: Spot.key('points-slow'),
-    also: 'double triple points slow quiet day days hours happy hour monday tuesday weekday afternoon more times promotion',
+    also:
+        'double triple points slow quiet day days hours happy hour monday tuesday weekday afternoon more times promotion '
+        'early bird name named call it title label',
   ),
   const SettingEntry(
     'points',

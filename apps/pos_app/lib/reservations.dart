@@ -1,4 +1,5 @@
 import 'floor.dart' show TableHold, TableSpot;
+import 'points.dart' show bonusDueWords;
 import 'table_timers.dart' show TimerLevel;
 import 'takeout.dart' show dayName;
 import 'waitlist.dart' show ArrivingParty, guestWords;
@@ -31,6 +32,8 @@ class Booking implements ArrivingParty {
     this.phone = '',
     this.note = '',
     this.tags = const [],
+    this.backDue = 0,
+    this.firstDue = 0,
     this.atMs = 0,
     this.day = '',
     this.time = '',
@@ -60,6 +63,8 @@ class Booking implements ArrivingParty {
       phone: _s(json['phone']),
       note: _s(json['note']),
       tags: _words(json['tags']),
+      backDue: _i(json['back_due']),
+      firstDue: _i(json['first_due']),
       atMs: _i(json['at_ms']),
       day: _s(json['day']),
       time: _s(json['time']),
@@ -111,6 +116,21 @@ class Booking implements ArrivingParty {
   /// show"): the number's, read by the hub each time, not kept with the reservation. None for no number,
   /// from a hub older than this, and for a table as the floor map was told of it.
   final List<String> tags;
+
+  /// The bonus a check of today would earn the guest at [phone] for coming back (docs/points.md, "The
+  /// bonus in the host's book"), for the host to say at the door: the very count the table says once the
+  /// party sits. Read by the hub each time the book is, where the screen asks, and for a standing
+  /// reservation of today alone. 0 where none is due, for no number, for another day's book, and from a
+  /// hub older than this.
+  final int backDue;
+
+  /// The bonus a check of today would earn a number that is new for a first visit, likewise. Never beside
+  /// [backDue]: a guest who is back is not new.
+  final int firstDue;
+
+  /// The bonus that is due the party, in full: "50 points for coming back, on the next check they pay".
+  /// Null where none is.
+  String? get dueSaid => bonusDueWords(back: backDue, first: firstDue);
 
   /// The time the table is booked for, by the hub's clock; [day] is the day of service it falls in
   /// ("2026-11-21") and [time] the time on the restaurant's clock ("18:30").

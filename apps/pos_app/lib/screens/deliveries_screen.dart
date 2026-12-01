@@ -539,22 +539,32 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
 
   /// Said to be ready for pickup: the food is made and waits for its driver. Sent on the tap, like a
   /// driver's own steps. Shipday's list never shows it, so its own answer is what the screen goes by.
-  Future<void> _ready(ShipdayOrder order) => _change(
-    order,
-    (staffId) => widget.api.shipdayReady(order.id, staffId: staffId),
-    'Shipday was told it is ready for pickup.',
-    listed: false,
-  );
+  /// Where the hub marked the delivery's check Ready with it, the screen says so: the tap was on Shipday's
+  /// button, and the check moved.
+  Future<void> _ready(ShipdayOrder order) {
+    final number = order.check?.orderNo;
+    final check = number == null ? 'its check' : 'check #$number';
+    return _change(
+      order,
+      (staffId) => widget.api.shipdayReady(order.id, staffId: staffId),
+      'Shipday was told it is ready for pickup.',
+      listed: false,
+      didMore: (changed) =>
+          changed.markedReady ? 'Shipday was told it is ready for pickup, and $check is marked Ready.' : null,
+    );
+  }
 
   /// One change in Shipday that a tap asked for: the hub is asked, the screen takes the picture it answers
   /// with, and says what came of it. [listed] is false for a change Shipday's list has no place for.
-  /// [otherwise] words what went wrong where the tap did more than this one change.
+  /// [otherwise] words what went wrong where the tap did more than this one change. [didMore] words what
+  /// was done where the hub's answer says more came of it than [did]; null from it leaves [did].
   Future<void> _change(
     ShipdayOrder order,
     Future<ShipdayChanged> Function(String staffId) ask,
     String did, {
     bool listed = true,
     String Function(String words)? otherwise,
+    String? Function(ShipdayChanged changed)? didMore,
   }) async {
     final staffId = _staffId;
     if (staffId == null || _changing.contains(order.id)) return;
@@ -567,7 +577,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
       final board = changed.board;
       _takeShipday(board);
       final now = board?.orders.where((each) => each.id == order.id).firstOrNull;
-      words = changed.words(did, order: now, listed: listed);
+      words = changed.words(didMore?.call(changed) ?? did, order: now, listed: listed);
       bad = changed.bad;
     } on ApiException catch (err) {
       if (!mounted) return;
@@ -938,10 +948,15 @@ String _shipdayFoot(ShipdayBoard board) => [
     'Delivered on a check that is in Shipday closes the check and ends the delivery there, for one somebody '
         "brought without Shipday's app.",
   if (board.saysReady && board.tellsReady)
-    'A delivery whose check is marked Ready on the POS is told to Shipday as ready for pickup by itself. '
-        'The Ready for pickup button stays for the odd one.'
+    board.readyMarks
+        ? 'Ready goes both ways: a delivery whose check is marked Ready on the POS is told to Shipday as '
+              'ready for pickup by itself, and Ready for pickup on a card marks its check Ready.'
+        : 'A delivery whose check is marked Ready on the POS is told to Shipday as ready for pickup by itself. '
+              'The Ready for pickup button stays for the odd one.'
   else if (board.saysReady)
-    'Ready for pickup tells Shipday the food is made and waits for its driver.',
+    board.readyMarks
+        ? 'Ready for pickup tells Shipday the food is made and waits for its driver, and marks its check Ready.'
+        : 'Ready for pickup tells Shipday the food is made and waits for its driver.',
   if (board.movesChecks)
     'What Shipday says moves the check: picked up takes it Out, and delivered closes it unless money '
         'is still due.',

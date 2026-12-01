@@ -7,6 +7,7 @@ import '../live.dart';
 import '../reservations.dart';
 import '../table_timers.dart' show TimerLevel;
 import '../takeout.dart' show clockTime, dayName;
+import 'bonus_due.dart';
 import 'booking_dialog.dart';
 import 'guest_tag_mark.dart';
 import 'guests_picker.dart';
@@ -117,7 +118,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
     _poll.asked();
     final day = _day;
     try {
-      final book = await widget.api.reservations(day: day);
+      // the book itself asks for the bonus that is due each party: the host says it at the door
+      final book = await widget.api.reservations(day: day, bonus: true);
       if (!mounted || day != _day) return; // another day was picked meanwhile: its own read is on the way
       if (book == null) {
         if (!_older) setState(() => _older = true);
@@ -714,6 +716,21 @@ class _BookingCard extends StatelessWidget {
                         // who it is, as the guest list has them ("VIP"), before what they asked for
                         for (final tag in booking.tags)
                           GuestTagMark(tag, key: ValueKey('booking-tag:${booking.id}:$tag')),
+                        // and the bonus a check of today would earn them, for the host to say at the door
+                        if (booking.backDue > 0)
+                          BonusDue(
+                            key: ValueKey('booking-back-due:${booking.id}'),
+                            points: booking.backDue,
+                            what: BonusDue.forComingBack,
+                            style: small,
+                          )
+                        else if (booking.firstDue > 0)
+                          BonusDue(
+                            key: ValueKey('booking-first-due:${booking.id}'),
+                            points: booking.firstDue,
+                            what: BonusDue.forAFirstVisit,
+                            style: small,
+                          ),
                         if (booking.note.isNotEmpty) Text(booking.note, style: small),
                         if (clash != null)
                           Text(
@@ -826,6 +843,11 @@ class _BookingSheet extends StatelessWidget {
                   runSpacing: 4,
                   children: [for (final tag in booking.tags) GuestTagMark(tag)],
                 ),
+              ),
+            if (booking.dueSaid case final due?)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: BonusDueLine(due, key: const ValueKey('booking-sheet-due')),
               ),
             if (booking.note.isNotEmpty)
               Padding(

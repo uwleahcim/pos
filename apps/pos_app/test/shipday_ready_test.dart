@@ -21,9 +21,15 @@ bool tells(WidgetTester tester) => tester.widget<SwitchListTile>(find.byKey(cons
 bool moves(WidgetTester tester) => tester.widget<SwitchListTile>(find.byKey(const ValueKey('shipday-moves'))).value;
 
 const itself =
+    'Ready goes both ways: a delivery whose check is marked Ready on the POS is told to Shipday as ready for '
+    'pickup by itself, and Ready for pickup on a card marks its check Ready.';
+const byHand = 'Ready for pickup tells Shipday the food is made and waits for its driver, and marks its check Ready.';
+
+/// The same two from a hub older than the tap that marks the check Ready too.
+const itselfOlder =
     'A delivery whose check is marked Ready on the POS is told to Shipday as ready for pickup by itself. '
     'The Ready for pickup button stays for the odd one.';
-const byHand = 'Ready for pickup tells Shipday the food is made and waits for its driver.';
+const byHandOlder = 'Ready for pickup tells Shipday the food is made and waits for its driver.';
 
 void main() {
   group('a check marked Ready tells Shipday', () {
@@ -75,6 +81,16 @@ void main() {
         expect(textOf(tester, 'shipday-foot'), contains(byHand), reason: '$not');
         expect(textOf(tester, 'shipday-foot'), isNot(contains('by itself')), reason: '$not');
         expect(find.byKey(const ValueKey('shipday-ready-7002')), findsOneWidget, reason: 'the button stays');
+      }
+      // a hub from before the button marked the check Ready too claims no more than it does
+      for (final tells in [true, false]) {
+        final picture = evening()
+          ..remove('ready_marks')
+          ..['tells_ready'] = tells;
+        await tester.pumpWidget(const SizedBox());
+        await pumpShipday(tester, picture: picture, size: const Size(390, 2600), staffId: 's3');
+        expect(textOf(tester, 'shipday-foot'), contains(tells ? itselfOlder : byHandOlder), reason: '$tells');
+        expect(textOf(tester, 'shipday-foot'), isNot(contains('marks its check Ready')), reason: '$tells');
       }
       await stop(tester);
     });

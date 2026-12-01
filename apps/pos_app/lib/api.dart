@@ -2468,12 +2468,23 @@ class PosApi {
 
   // The waitlist (docs/waitlist.md). ------------------------------------------------------------------------
 
+  /// What a read of the host's book or the waitlist adds to its address to be told the bonus that is due
+  /// each party (docs/points.md, "The bonus in the host's book"); [_bonus] is the same on a change, whose
+  /// answer is the book or the list the host's screen then shows. A hub from before it takes no notice.
+  static const _withBonus = {'bonus': 'true'};
+  static const _bonus = '?bonus=true';
+
   /// Tonight's waitlist: who is waiting, in the order they came, and who went off the list earlier. The very
   /// same object as last time while nobody changed it. With no backend answering it is the list as it was
   /// last read. Null from a hub older than the waitlist.
-  Future<Waitlist?> waitlist() async {
+  ///
+  /// With [bonus], the hub also says the bonus that is due each party still waiting
+  /// ([WaitParty.backDue], [WaitParty.firstDue]; docs/points.md, "The bonus in the host's book"). It
+  /// looks each number up for that, so only the screen that shows it asks: the waitlist itself, and not
+  /// the button that counts who waits.
+  Future<Waitlist?> waitlist({bool bonus = false}) async {
     try {
-      return await _repeated('/waitlist', Waitlist.fromJson, remember: 'waitlist');
+      return await _repeated('/waitlist', Waitlist.fromJson, query: bonus ? _withBonus : null, remember: 'waitlist');
     } on ApiException catch (err) {
       if (err.status == 404) return null;
       rethrow;
@@ -2510,7 +2521,8 @@ class PosApi {
     String phone = '',
     int? quotedMinutes,
     String note = '',
-  }) async => Waitlist.fromJson(await _post('/waitlist', _party(staffId, name, size, phone, quotedMinutes, note)));
+  }) async =>
+      Waitlist.fromJson(await _post('/waitlist$_bonus', _party(staffId, name, size, phone, quotedMinutes, note)));
 
   /// Puts right what a waiting party told the host. Its place on the list stays. 409 `not_waiting` for a
   /// party that went off the list meanwhile.
@@ -2522,27 +2534,28 @@ class PosApi {
     String phone = '',
     int? quotedMinutes,
     String note = '',
-  }) async =>
-      Waitlist.fromJson(await _put('/waitlist/$partyId', _party(staffId, name, size, phone, quotedMinutes, note)));
+  }) async => Waitlist.fromJson(
+    await _put('/waitlist/$partyId$_bonus', _party(staffId, name, size, phone, quotedMinutes, note)),
+  );
 
   /// The party was told its table is ready; with [on] false, it was not after all.
   Future<Waitlist> partyCalled(String staffId, String partyId, {bool on = true}) async =>
-      Waitlist.fromJson(await _post('/waitlist/$partyId/called', {'staff_id': staffId, 'on': on}));
+      Waitlist.fromJson(await _post('/waitlist/$partyId/called$_bonus', {'staff_id': staffId, 'on': on}));
 
   /// The party sat down at [table]; [orderId] is the check opened for it. A party another screen sat first
   /// stays where that screen put it: [Waitlist.party] says where.
   Future<Waitlist> seatParty(String staffId, String partyId, {required String table, String orderId = ''}) async =>
       Waitlist.fromJson(
-        await _post('/waitlist/$partyId/seat', {'staff_id': staffId, 'table': table, 'order_id': orderId}),
+        await _post('/waitlist/$partyId/seat$_bonus', {'staff_id': staffId, 'table': table, 'order_id': orderId}),
       );
 
   /// The party went off the list without a table: [why] is `left` or `no_show`.
   Future<Waitlist> partyLeft(String staffId, String partyId, {String why = 'left'}) async =>
-      Waitlist.fromJson(await _post('/waitlist/$partyId/left', {'staff_id': staffId, 'why': why}));
+      Waitlist.fromJson(await _post('/waitlist/$partyId/left$_bonus', {'staff_id': staffId, 'why': why}));
 
   /// A party that went off the list tonight is put back where it stood.
   Future<Waitlist> partyBack(String staffId, String partyId) async =>
-      Waitlist.fromJson(await _post('/waitlist/$partyId/back', {'staff_id': staffId}));
+      Waitlist.fromJson(await _post('/waitlist/$partyId/back$_bonus', {'staff_id': staffId}));
 
   // The reservation book (docs/reservations.md). -------------------------------------------------------------
 
@@ -2550,12 +2563,16 @@ class PosApi {
   /// the order of their times, the reservations that ended, and the days ahead that have any. The very same
   /// object as last time while nobody changed it. With no backend answering, today's book is the one last
   /// read. Null from a hub older than the book.
-  Future<Book?> reservations({String? day}) async {
+  ///
+  /// With [bonus], the hub also says the bonus that is due each standing reservation of today
+  /// ([Booking.backDue], [Booking.firstDue]; docs/points.md, "The bonus in the host's book"). It looks
+  /// each number up for that, so only the book itself asks, and not the screens that count what is booked.
+  Future<Book?> reservations({String? day, bool bonus = false}) async {
     try {
       return await _repeated(
         '/reservations',
         Book.fromJson,
-        query: day == null ? null : {'day': day},
+        query: day == null && !bonus ? null : {'day': ?day, if (bonus) ..._withBonus},
         remember: day == null ? 'reservations' : null,
       );
     } on ApiException catch (err) {
@@ -2618,7 +2635,8 @@ class PosApi {
     String phone = '',
     String note = '',
     String table = '',
-  }) async => Book.fromJson(await _post('/reservations', _booking(staffId, name, size, day, time, phone, note, table)));
+  }) async =>
+      Book.fromJson(await _post('/reservations$_bonus', _booking(staffId, name, size, day, time, phone, note, table)));
 
   /// Puts a standing reservation right. Answers the book of the day it is for now. 409 `not_booked` for
   /// one that sat down or was taken out of the book meanwhile.
@@ -2633,27 +2651,27 @@ class PosApi {
     String note = '',
     String table = '',
   }) async => Book.fromJson(
-    await _put('/reservations/$bookingId', _booking(staffId, name, size, day, time, phone, note, table)),
+    await _put('/reservations/$bookingId$_bonus', _booking(staffId, name, size, day, time, phone, note, table)),
   );
 
   /// The party of a reservation of today is here and waits for its table; with [on] false, it is not.
   Future<Book> bookingArrived(String staffId, String bookingId, {bool on = true}) async =>
-      Book.fromJson(await _post('/reservations/$bookingId/arrived', {'staff_id': staffId, 'on': on}));
+      Book.fromJson(await _post('/reservations/$bookingId/arrived$_bonus', {'staff_id': staffId, 'on': on}));
 
   /// The party sat down at [table]; [orderId] is the check opened for it. A party another screen sat first
   /// stays where that screen put it: [Book.booking] says where.
   Future<Book> seatBooking(String staffId, String bookingId, {required String table, String orderId = ''}) async =>
       Book.fromJson(
-        await _post('/reservations/$bookingId/seat', {'staff_id': staffId, 'table': table, 'order_id': orderId}),
+        await _post('/reservations/$bookingId/seat$_bonus', {'staff_id': staffId, 'table': table, 'order_id': orderId}),
       );
 
   /// The reservation ended without a table: [why] is `cancelled` or `no_show`.
   Future<Book> cancelBooking(String staffId, String bookingId, {String why = 'cancelled'}) async =>
-      Book.fromJson(await _post('/reservations/$bookingId/cancel', {'staff_id': staffId, 'why': why}));
+      Book.fromJson(await _post('/reservations/$bookingId/cancel$_bonus', {'staff_id': staffId, 'why': why}));
 
   /// A reservation that ended stands in the book again, for the time it had.
   Future<Book> bookingBack(String staffId, String bookingId) async =>
-      Book.fromJson(await _post('/reservations/$bookingId/back', {'staff_id': staffId}));
+      Book.fromJson(await _post('/reservations/$bookingId/back$_bonus', {'staff_id': staffId}));
 
   // A check's history (docs/check-history.md). ---------------------------------------------------------------
 
