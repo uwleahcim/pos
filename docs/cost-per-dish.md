@@ -81,6 +81,9 @@ third way to rank the list beside How many and Money: **After cost**.
   of 86".
 - A dish opened shows the same for each of its **sizes**.
 - **Worst first** then begins with what leaves least: the dishes to look at.
+- **Push or fix** (since 1 December 2026) puts the list under four headings, by how often a dish sells and
+  what one of it leaves beside the other dishes of its category: Keep, Raise the price, Promote, Rethink.
+  How a dish is placed is in `dishes-sold.md`.
 
 ## Which cost a sale is counted at
 

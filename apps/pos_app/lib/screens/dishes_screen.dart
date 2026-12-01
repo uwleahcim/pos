@@ -60,6 +60,10 @@ class _DishesScreenState extends State<DishesScreen> {
   late DishMeasure _wanted = widget.measure;
   bool _worstFirst = false;
 
+  /// Whether the list was asked to stand in its four groups, "Push or fix" ([DishAdvice]). It does only
+  /// where the hub sorted a dish of these days into one ([DishesReport.sorts]).
+  bool _wantsGroups = false;
+
   /// The category shown ([DishCategory.id]); null for all the menu.
   String? _category;
   final _find = TextEditingController();
@@ -148,6 +152,27 @@ class _DishesScreenState extends State<DishesScreen> {
       grouped.write(digits[i]);
     }
     return grouped.toString();
+  }
+
+  static const _adviceNote =
+      ' Push or fix holds each dish the menu shows against the other dishes of its own category in these days. '
+      'A dish sells often from seven tenths of an even share of what they sold, and leaves much from what one '
+      'dish of the category left on average. Keep what does both; raise the price, or make it for less, where '
+      'a dish sells often but leaves little; promote what leaves much but sells seldom; rethink what does '
+      'neither. A dish that sold none goes by its menu price and the cost typed for it.';
+
+  /// What stands under a dish where the list is in its four groups: what one of it leaves and from how many
+  /// sold a dish sells often, each beside the line of its category that it was held against; or why a dish
+  /// the menu shows is in none of the four.
+  static String _adviceWords(DishSold dish, DishCategory? category) {
+    final each = dish.leftEach;
+    // (a dish the menu no longer has says so where its category stands)
+    if (dish.advice == null || each == null) return dish.onMenu ? notSortedWords(dish.adviceWhy) : '';
+    final from = category?.leftEachFrom, often = category?.oftenFrom;
+    return [
+      'leaves ${dollars(each)} each${from == null ? '' : ' (its category averages ${dollars(from)})'}',
+      if (often != null) 'often means ${_many(often)} or more',
+    ].join(' · ');
   }
 
   static const _costNote =
@@ -348,6 +373,14 @@ class _DishesScreenState extends State<DishesScreen> {
               selected: _worstFirst,
               onSelected: (on) => _relay(() => _worstFirst = on),
             ),
+            // only where the hub could hold a dish of these days against another: there are no groups otherwise
+            if (report.sorts)
+              FilterChip(
+                key: const ValueKey('dishes-advice'),
+                label: const Text('Push or fix'),
+                selected: _wantsGroups,
+                onSelected: (on) => _relay(() => _wantsGroups = on),
+              ),
           ],
         ),
         const SizedBox(height: 8),
@@ -418,7 +451,30 @@ class _DishesScreenState extends State<DishesScreen> {
     );
   }
 
-  Widget _dish(BuildContext context, DishSold dish, int rank, num most) {
+  /// The heading of one of the four groups, or of the dishes in none: what to do with its dishes, how many
+  /// they are, and what puts a dish there.
+  Widget _groupHead(BuildContext context, DishGroup group) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      key: ValueKey('dishes-group:${group.id}'),
+      padding: const EdgeInsets.only(top: 14, bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${group.heading} · ${_count(group.dishes.length, 'dish', 'dishes')}',
+            style: theme.textTheme.titleSmall?.copyWith(color: scheme.primary, fontWeight: FontWeight.w700),
+          ),
+          Text(group.means, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+        ],
+      ),
+    );
+  }
+
+  /// One dish of the list. [sorted] is the report where the list stands in its four groups: the line under
+  /// the dish then says what put it in its group, not the days before.
+  Widget _dish(BuildContext context, DishSold dish, int rank, num most, {DishesReport? sorted}) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
@@ -426,8 +482,11 @@ class _DishesScreenState extends State<DishesScreen> {
     final cost = dish.cost;
     final beside = _byLeft ? _besideLeft(dish) : _beside(dish, byMoney: _byMoney);
     final measure = _byLeft ? (cost?.leftMoney ?? 0) : (_byMoney ? dish.money : dish.count);
+    final advice = sorted == null ? '' : _adviceWords(dish, sorted.categoryOf(dish));
     final where = _category == null ? dish.categoryName : (dish.onMenu ? '' : 'Off the menu now');
-    final sold = dish.count == 0 && dish.beforeCount == 0
+    final sold = sorted != null
+        ? advice
+        : dish.count == 0 && dish.beforeCount == 0
         ? 'none sold'
         : _byLeft
         ? [_costWords(dish), beside.before].where((words) => words.isNotEmpty).join(' · ')
@@ -496,7 +555,7 @@ class _DishesScreenState extends State<DishesScreen> {
                         _byLeft ? (cost == null ? '–' : dollars(cost.left)) : dollars(dish.amount),
                         count: '${_many(dish.count)}×',
                         under: [if (where.isNotEmpty) where, if (sold.isNotEmpty) sold].join(' · '),
-                        change: beside.change,
+                        change: sorted != null ? null : beside.change,
                         underWide: true,
                       ),
                       Align(
@@ -585,16 +644,33 @@ class _DishesScreenState extends State<DishesScreen> {
       }
       final small = Theme.of(context).textTheme.bodySmall
           ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+      // In its four groups where that was asked for and the hub sorted any dish: each group's heading, then
+      // its dishes in the order the list stands in, numbered from the top of their group.
+      final groups = _wantsGroups && report.sorts ? groupedDishes(shown) : null;
+      final lines = <({DishGroup? group, DishSold? dish, int rank})>[
+        if (groups == null)
+          for (final (index, dish) in shown.indexed) (group: null, dish: dish, rank: index + 1)
+        else
+          for (final group in groups) ...[
+            (group: group, dish: null, rank: 0),
+            for (final (index, dish) in group.dishes.indexed) (group: null, dish: dish, rank: index + 1),
+          ],
+      ];
       body = KeyedSubtree(
         key: ValueKey(_laid),
         child: ListView.builder(
           key: const ValueKey('dishes-list'),
           controller: _scroll,
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          itemCount: shown.length + 2,
+          itemCount: lines.length + 2,
           itemBuilder: (context, index) {
             if (index == 0) return _head(context, report, shown);
-            if (index <= shown.length) return _dish(context, shown[index - 1], index, most);
+            if (index <= lines.length) {
+              final line = lines[index - 1];
+              final dish = line.dish;
+              if (dish == null) return _groupHead(context, line.group!);
+              return _dish(context, dish, line.rank, most, sorted: groups == null ? null : report);
+            }
             return Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Text(
@@ -603,7 +679,7 @@ class _DishesScreenState extends State<DishesScreen> {
                 'as well as what was picked, and its money is part of the dish\'s, not on top. A dish chosen '
                 'inside another (the soup of a lunch special) is counted under that dish. A dish voided or taken '
                 'off is not counted. A day runs from 4 AM to 4 AM.'
-                '${_costs(report) ? _costNote : ''}',
+                '${_costs(report) ? _costNote : ''}${report.sorts ? _adviceNote : ''}',
                 key: const ValueKey('dishes-note'),
                 style: small,
               ),
