@@ -700,7 +700,7 @@ def test_the_marks_are_kept_in_postgres():
     from pos.sync.pgstore import PgOpStore
 
     with psycopg.connect(DSN, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS op, order_index, order_number, held_ticket CASCADE")
+        conn.execute("DROP TABLE IF EXISTS op, order_index, order_number, held_ticket, schema_migrations CASCADE")
     store = PgOpStore(DSN, physical=lambda: T0 + 100)
     try:
         c = TestClient(

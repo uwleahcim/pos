@@ -379,7 +379,7 @@ def test_what_waits_is_kept_in_postgres():
     from pos.printing.held import PgHeldTickets
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS held_ticket")
+        conn.execute("DROP TABLE IF EXISTS held_ticket, schema_migrations")
     store = PgHeldTickets(DSN)
     try:
         held = Held("o1", SATURDAY, (Part("f1", ("L1", "L2"), ("bar",)), Part("f2", ("L3",))))

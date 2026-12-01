@@ -45,7 +45,7 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any, Protocol
 
-from . import db
+from . import db, migrations
 from .sync.oplog import phone_digits
 from .text_links import links_in
 from .text_media import kind_of
@@ -466,45 +466,6 @@ class TextStore:
                 del self._pictures[key]
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS text_message (
-    seq        BIGSERIAL PRIMARY KEY,
-    text_id    TEXT NOT NULL UNIQUE,
-    sid        TEXT UNIQUE,
-    phone      TEXT NOT NULL,
-    inbound    BOOLEAN NOT NULL,
-    body       TEXT NOT NULL DEFAULT '',
-    at_ms      BIGINT NOT NULL,
-    state      TEXT NOT NULL,
-    channel    TEXT NOT NULL DEFAULT 'sms',
-    pictures   JSONB NOT NULL DEFAULT '[]',
-    pictures_n INT NOT NULL DEFAULT 0,
-    code       INT,
-    said       TEXT NOT NULL DEFAULT '',
-    kind       TEXT NOT NULL DEFAULT '',
-    order_id   TEXT NOT NULL DEFAULT '',
-    by_id      TEXT NOT NULL DEFAULT '',
-    by_name    TEXT NOT NULL DEFAULT '',
-    device     TEXT NOT NULL DEFAULT ''
-);
-CREATE INDEX IF NOT EXISTS text_message_phone ON text_message (phone, at_ms);
-CREATE TABLE IF NOT EXISTS text_thread (
-    phone      TEXT PRIMARY KEY,
-    name       TEXT NOT NULL DEFAULT '',
-    read_seq   BIGINT NOT NULL DEFAULT 0,
-    read_by    TEXT NOT NULL DEFAULT '',
-    stopped_ms BIGINT
-);
-CREATE TABLE IF NOT EXISTS text_picture (
-    sid   TEXT NOT NULL,
-    n     INT NOT NULL,
-    kind  TEXT NOT NULL DEFAULT '',
-    data  BYTEA NOT NULL,
-    at_ms BIGINT NOT NULL,
-    PRIMARY KEY (sid, n)
-);
-"""
-
 _TEXT = (
     "text_id, phone, inbound, body, at_ms, state, sid, channel, pictures, pictures_n, code, said, kind, "
     "order_id, by_id, by_name, device, seq"
@@ -556,28 +517,28 @@ class PgTextStore(TextStore):
     def __init__(self, dsn: str) -> None:
         super().__init__()
 
-        self._pool = db.pool(dsn)
-        self._prepared = False  # the tables are there: made once, not every time Twilio is asked or calls
+        self._pool = db.pool(dsn)  # which made the tables, on a database that takes writes (pos.migrations)
+        # The tables are there: asked once, not every time Twilio is asked or calls. Not yet where the
+        # database was a standby when the hub started: its tables come from its primary.
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
-                self._prepared = True
+        self._prepared = row is not None and not row[0]
 
     def close(self) -> None:
         self._pool.close()
 
     def writable(self) -> bool:
         """Asked before every look at Twilio, every few seconds, and at each of its calls: one question of the
-        database, and the tables made only where they have not been (a standby promoted since this hub started)."""
+        database, and the database brought up to date only where it has not been (a standby promoted since
+        this hub started)."""
         try:
             with self._pool.connection() as conn:
                 row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-                if row is None or row[0]:
-                    return False  # a standby: the hub that has the database asks Twilio
-                if not self._prepared:
-                    conn.execute(SCHEMA)
-            self._prepared = True  # only once it is committed: tables that could not be made are tried again
+            if row is None or row[0]:
+                return False  # a standby: the hub that has the database asks Twilio
+            if not self._prepared and not migrations.migrate(self._pool).current:
+                return False  # it takes no writes after all
+            self._prepared = True  # only once it is done: tables that could not be made are tried again
             return True
         except Exception:  # noqa: BLE001 - whatever is wrong with the database, nothing can be written
             return False

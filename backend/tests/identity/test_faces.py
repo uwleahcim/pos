@@ -534,7 +534,7 @@ def test_templates_survive_in_postgres():
     from pos.identity.faces import PgFaceStore
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS staff_face")
+        conn.execute("DROP TABLE IF EXISTS staff_face, schema_migrations")
     now = [0.0]
     store = PgFaceStore(DSN, clock=lambda: now[0])
     try:

@@ -310,7 +310,7 @@ def test_it_is_said_the_same_from_postgres():
     import psycopg
 
     with psycopg.connect(DSN, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders, check_guest")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, check_guest, schema_migrations")
     h = Hub(postgres=DSN)
     kept_guests = PgCheckGuests(DSN)
     try:
@@ -336,4 +336,4 @@ def test_it_is_said_the_same_from_postgres():
         kept_guests.close()
         h.store.close()
         with psycopg.connect(DSN, autocommit=True) as conn:
-            conn.execute("DROP TABLE IF EXISTS ops, orders, check_guest")
+            conn.execute("DROP TABLE IF EXISTS ops, orders, check_guest, schema_migrations")

@@ -519,7 +519,7 @@ def test_changes_are_kept_in_postgres_and_are_there_when_the_hub_starts_again():
     from pos.point_changes import PgPointChanges
 
     with psycopg.connect(DSN, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders, point_change")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, point_change, schema_migrations")
     h = Hub(now=ago(500), postgres=DSN)
     kept = PgPointChanges(DSN)
     try:
@@ -546,7 +546,7 @@ def test_changes_are_kept_in_postgres_and_are_there_when_the_hub_starts_again():
             again.close()
         # a hub that took over from one that ran before changes were kept makes the table when it first writes
         with psycopg.connect(DSN, autocommit=True) as conn:
-            conn.execute("DROP TABLE point_change")
+            conn.execute("DROP TABLE point_change, schema_migrations")
         assert kept.of_phone(LINDA) == [] and has(h, LINDA) == 99
         assert change(h, LINDA, 5)["guest"]["points"] == 104
         assert [row["points"] for row in every_change(h)["changes"]] == [5]
@@ -554,7 +554,7 @@ def test_changes_are_kept_in_postgres_and_are_there_when_the_hub_starts_again():
         kept.close()
         h.store.close()
         with psycopg.connect(DSN, autocommit=True) as conn:
-            conn.execute("DROP TABLE IF EXISTS ops, orders, point_change")
+            conn.execute("DROP TABLE IF EXISTS ops, orders, point_change, schema_migrations")
 
 
 def test_another_order_of_hers_earns_on_top_of_what_she_was_given():

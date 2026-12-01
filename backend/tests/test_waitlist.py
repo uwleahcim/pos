@@ -320,7 +320,7 @@ def test_the_list_is_kept_in_postgres():
     from pos.waitlist import PgWaitStore
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS waitlist_party")
+        conn.execute("DROP TABLE IF EXISTS waitlist_party, schema_migrations")
     store = PgWaitStore(DSN)
     try:
         waitlist, wall = list_at(at(18), store)
@@ -372,4 +372,4 @@ def test_the_list_is_kept_in_postgres():
     finally:
         store.close()
         with psycopg.connect(DSN) as conn:
-            conn.execute("DROP TABLE IF EXISTS waitlist_party")
+            conn.execute("DROP TABLE IF EXISTS waitlist_party, schema_migrations")

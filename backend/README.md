@@ -49,3 +49,15 @@ from a terminal without the feed) must cost the same on the hub's thousandth day
 - Every JSON answer to a GET carries an `ETag`, and a client that sends it back gets `304` with no body while
   the answer is the same (`pos/api/conditional.py`). `GET /orders?hours=24&brief=true` is what a list on a
   screen asks for: the open orders and the day's, without each line's choices and price.
+
+The tables in PostgreSQL are made by numbered migrations (`pos/migrations`, `docs/migrations.md`), applied by
+the hub as it starts and written down in `schema_migrations`. What to keep in mind:
+
+- A store carries no `CREATE TABLE` and no `ALTER TABLE`. A new table or column is a new file in
+  `pos/migrations/` and a new line in `MIGRATIONS`; a migration that is out is never edited, and it only adds.
+- A store gets its tables by taking its hold on the database (`pos.db.pool`), whether the whole hub starts or
+  a test makes that one store.
+- A test that drops a table drops `schema_migrations` with it, so that the store it makes next brings the
+  table back.
+- `python -m pos.migrations` (with `DATABASE_URL` set) lists the steps and which a database has; `up`
+  applies what is missing.

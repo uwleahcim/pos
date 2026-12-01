@@ -58,25 +58,12 @@ class PreferenceStore:
         return self.get(staff_id)
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS staff_preference (
-    staff_id   TEXT PRIMARY KEY,
-    data       JSONB NOT NULL DEFAULT '{}'::jsonb,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-"""
-
-
 class PgPreferenceStore(PreferenceStore):
     """The same calls, in PostgreSQL, so preferences follow staff across devices and survive restarts."""
 
     def __init__(self, dsn: str) -> None:
         super().__init__()
         self._pool = db.pool(dsn)
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
 
     def close(self) -> None:
         self._pool.close()

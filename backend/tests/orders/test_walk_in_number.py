@@ -256,7 +256,7 @@ def test_the_walk_in_is_a_guest_from_postgres_too():
     import psycopg
 
     with psycopg.connect(DSN, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")
     h = Hub(now=at(21), postgres=DSN)
     try:
         state = h.c.app.state
@@ -273,4 +273,4 @@ def test_the_walk_in_is_a_guest_from_postgres_too():
     finally:
         h.store.close()
         with psycopg.connect(DSN, autocommit=True) as conn:
-            conn.execute("DROP TABLE IF EXISTS ops, orders")
+            conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")

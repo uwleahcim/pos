@@ -1318,15 +1318,6 @@ class SettingStore:
         return self.get(key)
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS setting (
-    key        TEXT PRIMARY KEY,
-    data       JSONB NOT NULL DEFAULT '{}'::jsonb,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-"""
-
-
 FRESH_SECONDS = 2.0
 """How long a setting read from the database is taken as read. The screens ask for the same few settings
 many times a second (the floor map alone asked for `ticket_skips` once for every dish the kitchen had marked),
@@ -1352,10 +1343,6 @@ class PgSettingStore(SettingStore):
         # after it brings the old row, which is not to be remembered over the new one
         self._saves: dict[str, int] = {}
         self._saving = threading.Lock()  # one save at a time, so the last one written is the one remembered
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
 
     def close(self) -> None:
         self._pool.close()

@@ -361,7 +361,7 @@ def test_the_dishes_are_the_same_from_postgres():
     import psycopg
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")
     h = Hub(now=at(19, day=15), postgres=DSN)
     try:
         week_before(chicken_night(evening(h)))
@@ -373,4 +373,4 @@ def test_the_dishes_are_the_same_from_postgres():
     finally:
         h.store.close()
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")

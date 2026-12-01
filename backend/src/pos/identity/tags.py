@@ -83,16 +83,6 @@ class TagStore:
         return dict(self._tags)
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS staff_tag (
-    staff_id   TEXT PRIMARY KEY,
-    uid        TEXT NOT NULL UNIQUE,
-    device     TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-"""
-
-
 class PgTagStore(TagStore):
     """The tags in PostgreSQL, read in bulk and kept for a few seconds between sign-ins."""
 
@@ -104,10 +94,6 @@ class PgTagStore(TagStore):
         self._pool = db.pool(dsn)
         self._clock = clock
         self._read_at: float | None = None
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
 
     def close(self) -> None:
         self._pool.close()

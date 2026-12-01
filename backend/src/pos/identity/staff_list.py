@@ -127,22 +127,6 @@ class StaffStore:
         return ";".join(f"{m.staff_id}:{m.at_ms}:{int(m.removed)}:{m.role}:{m.name}" for m in self.all())
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS staff_member (
-    staff_id   TEXT PRIMARY KEY,
-    seq        BIGSERIAL,
-    name       TEXT NOT NULL,
-    role       TEXT NOT NULL,
-    pin_salt   TEXT NOT NULL DEFAULT '',
-    pin_hash   TEXT NOT NULL DEFAULT '',
-    removed    BOOLEAN NOT NULL DEFAULT FALSE,
-    by_name    TEXT NOT NULL DEFAULT '',
-    at_ms      BIGINT NOT NULL DEFAULT 0,
-    pin_from   TEXT NOT NULL DEFAULT 'app',
-    pin_by     TEXT NOT NULL DEFAULT '',
-    pin_at_ms  BIGINT NOT NULL DEFAULT 0
-);
-"""
 _COLUMNS = "staff_id, name, role, pin_salt, pin_hash, removed, by_name, at_ms, pin_from, pin_by, pin_at_ms"
 
 
@@ -150,10 +134,6 @@ class PgStaffStore(StaffStore):
     def __init__(self, dsn: str) -> None:
         super().__init__()
         self._pool = db.pool(dsn)
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
 
     def close(self) -> None:
         self._pool.close()

@@ -170,15 +170,19 @@ sudo hubctl update
    An update that brings only new scripts or new settings for the services (`hubctl`, `docker-compose.yml`)
    builds the image the hub already has, and is an update like any other: the version that ran is kept, and
    it is undone when the API does not come up.
-5. **The services start on it, and the update waits for the API** (two minutes at most). When it is up, the
-   update says so. When it is not, the hub **goes back by itself** to the version before, prints the new
+5. **The services start on it, and the update waits for the API** (two minutes at most). As it starts, the
+   hub brings its database up to what the new version needs (`migrations.md`: a new table or column is a
+   numbered step, applied once and written down; `hubctl status` says which the database has). When the API
+   is up, the update says so. When it is not (a step that failed leaves nothing of itself in the database
+   and keeps the hub from starting), the hub **goes back by itself** to the version before, prints the new
    one's last words, and the update fails. The version that did not start is not kept: `hubctl rollback`
    afterwards goes where it went before that update (or says there is nothing to go back to), never to the
    build that left the hub down.
 6. **The firewall's rule is put in place again** where the owner named networks (`hubctl firewall`): an
    update may make the services' networks anew.
 
-The database is not touched by going back: nothing written is lost.
+The database is not touched by going back: nothing written is lost. What the new version added to it (a
+table, a column) stays, and the version before runs on it: a migration only ever adds (`migrations.md`).
 
 ## Going back
 
@@ -323,8 +327,8 @@ package and the version that mends it. `backend/lock.sh --upgrade`, the tests, a
 ## What CI tries of this
 
 On every pull request that touches the hub, CI lays a hub out on a machine of its own from the image it just
-built (`infra/hub/ci/hub-check.sh`): a database from before this layout is still read; every service is held
-in and the networks keep them apart; the face models are run on pictures made there, and a text's sound and
+built (`infra/hub/ci/hub-check.sh`): a database from before this layout is still read, and the hub that
+starts on it brings it under the migrations; every service is held in and the networks keep them apart; the face models are run on pictures made there, and a text's sound and
 PDF are made playable inside the API as it is held in; the API's port is open on IPv4 and on nothing else; a
 backup is taken, put back and that undone; the nightly timer starts its unit, and a backup started before the
 database is up waits for it; the firewall is tried between three machines beside the hub (one on a network

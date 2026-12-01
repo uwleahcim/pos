@@ -954,16 +954,6 @@ class Asked:
             return {service: count for (service, at), count in self._counts.items() if at == month}
 
 
-ASKED_SCHEMA = """
-CREATE TABLE IF NOT EXISTS map_asked (
-    service    TEXT NOT NULL,
-    month      TEXT NOT NULL,
-    asked      BIGINT NOT NULL DEFAULT 0,
-    PRIMARY KEY (service, month)
-);
-"""
-
-
 class PgAsked(Asked):
     """The same in the hub's database: one row for a service and a month, and nothing of what was asked. A
     count that cannot be written (a standby, a database that does not answer in two seconds) is kept in
@@ -976,10 +966,6 @@ class PgAsked(Asked):
         # across a call to the class above (which takes the same lock, and a Lock is not taken twice)
         self._stored: dict[tuple[str, str], int] = {}
         self._pool = db.pool(dsn, timeout=2.0)
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(ASKED_SCHEMA)
 
     def close(self) -> None:
         self._pool.close()

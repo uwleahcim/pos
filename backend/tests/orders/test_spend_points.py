@@ -704,7 +704,7 @@ def test_points_are_spent_from_postgres_too():
     import psycopg
 
     with psycopg.connect(DSN, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")
     h = Hub(now=at(18, day=10), postgres=DSN)
     try:
         save(h, per_dollar="1", worth="10")
@@ -724,4 +724,4 @@ def test_points_are_spent_from_postgres_too():
     finally:
         h.store.close()
         with psycopg.connect(DSN, autocommit=True) as conn:
-            conn.execute("DROP TABLE IF EXISTS ops, orders")
+            conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")

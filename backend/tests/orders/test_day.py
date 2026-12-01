@@ -611,7 +611,7 @@ def test_the_report_is_the_same_from_postgres():
     import psycopg
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")
     h = Hub(now=at(19, day=15), postgres=DSN)
     try:
         evening(h)
@@ -621,7 +621,7 @@ def test_the_report_is_the_same_from_postgres():
     finally:
         h.store.close()
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")
     h = Hub(now=at(15, day=14), postgres=DSN)
     try:
         prepaid(h)

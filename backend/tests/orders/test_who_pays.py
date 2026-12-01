@@ -347,7 +347,7 @@ def test_the_store_keeps_the_word_in_postgres_and_a_table_from_before_it_learns_
 
     # the table as the hub made it before a word about who pays was kept, with a guest in it
     with psycopg.connect(DSN, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS check_guest")
+        conn.execute("DROP TABLE IF EXISTS check_guest, schema_migrations")
         conn.execute(
             """
             CREATE TABLE check_guest (
@@ -370,7 +370,7 @@ def test_the_store_keeps_the_word_in_postgres_and_a_table_from_before_it_learns_
     finally:
         store.close()
         with psycopg.connect(DSN, autocommit=True) as conn:
-            conn.execute("DROP TABLE IF EXISTS check_guest")
+            conn.execute("DROP TABLE IF EXISTS check_guest, schema_migrations")
 
 
 @pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
@@ -378,7 +378,7 @@ def test_the_word_counts_the_same_from_postgres():
     import psycopg
 
     with psycopg.connect(DSN, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders, check_guest")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, check_guest, schema_migrations")
     h = Hub(postgres=DSN)
     kept_guests = PgCheckGuests(DSN)
     try:
@@ -399,4 +399,4 @@ def test_the_word_counts_the_same_from_postgres():
         kept_guests.close()
         h.store.close()
         with psycopg.connect(DSN, autocommit=True) as conn:
-            conn.execute("DROP TABLE IF EXISTS ops, orders, check_guest")
+            conn.execute("DROP TABLE IF EXISTS ops, orders, check_guest, schema_migrations")

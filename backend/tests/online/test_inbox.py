@@ -26,7 +26,7 @@ def inbox(request):
     from pos.online.inbox import PgInbox
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS online_order")
+        conn.execute("DROP TABLE IF EXISTS online_order, schema_migrations")
     box = PgInbox(DSN)
     try:
         yield box
@@ -248,7 +248,7 @@ def test_an_order_written_down_is_there_after_a_restart():
     from pos.online.inbox import PgInbox
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS online_order")
+        conn.execute("DROP TABLE IF EXISTS online_order, schema_migrations")
     first = PgInbox(DSN)
     try:
         first.add(came("1"))
@@ -333,7 +333,7 @@ def test_a_hub_that_wrote_orders_down_before_there_were_accounts_keeps_them_and_
     from pos.online.inbox import PgInbox
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS online_order")
+        conn.execute("DROP TABLE IF EXISTS online_order, schema_migrations")
         conn.execute(OLD_TABLE)
         conn.execute("ALTER TABLE online_order ADD COLUMN via TEXT NOT NULL DEFAULT 'poll'")  # as #134 left it
         conn.execute(
@@ -358,7 +358,7 @@ def test_a_hub_that_wrote_orders_down_before_pushes_keeps_them_and_learns_how_or
     from pos.online.inbox import PgInbox
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS online_order")
+        conn.execute("DROP TABLE IF EXISTS online_order, schema_migrations")
         conn.execute(OLD_TABLE)  # as the hub made it before an order could be pushed
         conn.execute(
             "INSERT INTO online_order (source, ext_id, fetched_ms, kind, state, order_id) "

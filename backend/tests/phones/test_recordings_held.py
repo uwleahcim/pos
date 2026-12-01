@@ -49,7 +49,7 @@ def test_what_a_look_wrote_down_while_a_recording_was_on_its_way_is_not_written_
         import psycopg
 
         with psycopg.connect(DSN) as conn:
-            conn.execute("DROP TABLE IF EXISTS call_recording, call_recording_cursor")
+            conn.execute("DROP TABLE IF EXISTS call_recording, call_recording_cursor, schema_migrations")
         store = PgRecordingStore(DSN)
     else:
         store = made()

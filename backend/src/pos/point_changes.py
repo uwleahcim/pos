@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from . import db, localtime
+from . import db, localtime, migrations
 from .orders.points import HAND_MOST, HAND_REASON_MAX
 
 ID = re.compile(r"^[A-Za-z0-9_-]{8,80}$")
@@ -120,21 +120,6 @@ class PointChanges:
             return [change for change in self._changes if change.at_ms >= at_ms]
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS point_change (
-    seq       BIGSERIAL PRIMARY KEY,
-    change_id TEXT NOT NULL UNIQUE,
-    phone     TEXT NOT NULL,
-    points    INTEGER NOT NULL,
-    reason    TEXT NOT NULL,
-    by_name   TEXT NOT NULL DEFAULT '',
-    by_id     TEXT NOT NULL DEFAULT '',
-    at_ms     BIGINT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS point_change_phone ON point_change (phone);
-CREATE INDEX IF NOT EXISTS point_change_at ON point_change (at_ms);
-"""
-
 _COLUMNS = "change_id, phone, points, reason, by_name, by_id, at_ms"
 
 
@@ -150,10 +135,6 @@ class PgPointChanges(PointChanges):
         super().__init__()
 
         self._pool = db.pool(dsn)
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
 
     def close(self) -> None:
         self._pool.close()
@@ -195,8 +176,7 @@ class PgPointChanges(PointChanges):
                 return run()
             except errors.UndefinedTable:
                 # a hub that took over from one that ran before changes by hand were kept
-                with self._pool.connection() as conn:
-                    conn.execute(SCHEMA)
+                migrations.migrate(self._pool)
                 return run()
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("this database is a standby") from err

@@ -251,7 +251,7 @@ def store():
 
     with psycopg.connect(DSN) as conn:
         for table in TABLES:
-            conn.execute(f"DROP TABLE IF EXISTS {table} CASCADE")
+            conn.execute(f"DROP TABLE IF EXISTS {table}, schema_migrations CASCADE")
     s = MenuStore(DSN)
     yield s
     s.close()

@@ -204,7 +204,7 @@ def test_the_command_lists_then_saves_the_additions(capsys):
 
     with psycopg.connect(DSN) as conn:
         for table in TABLES:
-            conn.execute(f"DROP TABLE IF EXISTS {table} CASCADE")
+            conn.execute(f"DROP TABLE IF EXISTS {table}, schema_migrations CASCADE")
     store = MenuStore(DSN)
     store.save(before_the_bar(), actor="import")
     store.close()
@@ -239,7 +239,7 @@ def test_the_command_moves_a_hub_s_drinks_to_their_menu(capsys):
 
     with psycopg.connect(DSN) as conn:
         for table in TABLES:
-            conn.execute(f"DROP TABLE IF EXISTS {table} CASCADE")
+            conn.execute(f"DROP TABLE IF EXISTS {table}, schema_migrations CASCADE")
     store = MenuStore(DSN)
     store.save(before_the_drinks_menu(), actor="import")
     store.close()

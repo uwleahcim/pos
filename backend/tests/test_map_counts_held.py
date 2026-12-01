@@ -33,7 +33,7 @@ def counts():
     import psycopg
 
     with psycopg.connect(DSN, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS map_asked")
+        conn.execute("DROP TABLE IF EXISTS map_asked, schema_migrations")
     made: list[PgAsked] = []
 
     def hub() -> PgAsked:
@@ -46,7 +46,7 @@ def counts():
         for one in made:
             one.close()
         with psycopg.connect(DSN, autocommit=True) as conn:
-            conn.execute("DROP TABLE IF EXISTS map_asked")
+            conn.execute("DROP TABLE IF EXISTS map_asked, schema_migrations")
 
 
 def rows() -> list[tuple[str, int]]:

@@ -539,7 +539,7 @@ def test_points_are_read_the_same_from_postgres():
     from pos.settings import PgSettingStore
 
     with psycopg.connect(DSN, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders, setting")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, setting, schema_migrations")
     h = Hub(now=ago(500), postgres=DSN)
     settings = PgSettingStore(DSN)
     try:
@@ -557,4 +557,4 @@ def test_points_are_read_the_same_from_postgres():
         settings.close()
         h.store.close()
         with psycopg.connect(DSN, autocommit=True) as conn:
-            conn.execute("DROP TABLE IF EXISTS ops, orders, setting")
+            conn.execute("DROP TABLE IF EXISTS ops, orders, setting, schema_migrations")

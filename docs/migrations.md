@@ -1,0 +1,196 @@
+# The database's migrations
+
+Every table the hub keeps in PostgreSQL is made by a **migration**: a numbered step that is applied to a
+database once and written down there. A hub that starts looks which steps its database has, applies the ones
+it lacks, and goes on. Nothing is asked of the owner: `sudo hubctl update` brings a new version, and the hub
+that starts on it brings its database along.
+
+Until December 2026 each of the two dozen stores made its own tables every time the hub started (a
+`CREATE TABLE IF NOT EXISTS`, and an `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` for every column it had gained
+since its first hubs). That worked, and it could not say which shape a database was in, could not change a
+column, and ran two dozen times at every start. All of it is migration 1 now.
+
+## For the owner
+
+- **Updating is as before**: `sudo hubctl update`. The update backs the database up first, as always.
+- The first update that brings the migrations finds the hub's tables there already and keeps them as they
+  are, with every row. It takes a moment longer than a start usually does, once.
+- `hubctl status` has a line for it:
+
+  ```
+  schema: 1 (baseline)
+  ```
+
+  the newest step the database has. `schema: not known` means the database is down, or the hub has not
+  started on it since the update (`hubctl logs api` says why).
+- Should a step ever fail on a hub, nothing of it stays in the database, the hub does not start on the new
+  version, and `hubctl update` goes back to the version before by itself, as it does for any version that
+  does not come up. The hub runs on as it was.
+
+## How it works
+
+`backend/src/pos/migrations/` holds the steps (`m001_baseline.py`, and each later one in a file of its own)
+and the list of them (`MIGRATIONS` in `__init__.py`). The table that says which are applied:
+
+```sql
+CREATE TABLE schema_migrations (
+    version    INTEGER PRIMARY KEY,
+    name       TEXT NOT NULL,
+    applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+```
+
+`pos.migrations.migrate(pool or URL)` brings a database up to the newest step:
+
+1. **One look.** It reads `schema_migrations`. A database that has every step is left alone: two small
+   questions, no lock, nothing written. This is what happens at every start but the first after an update.
+2. **One program at a time.** Steps are applied under an advisory lock of the session
+   (`pg_advisory_lock(7030)`). A second program that comes meanwhile (another worker, a `hubctl` command)
+   waits, then finds the steps written down and applies none.
+3. **Each step in its own transaction**, with its line in `schema_migrations` written in that same
+   transaction: a step is in the database whole and written down, or not at all.
+4. **A step that fails** is undone with its transaction and raises `migrations.Failed`. The steps before it
+   stay. The hub does not start.
+
+It is called where a store takes its hold on the database (`pos.db.pool`), so it does not matter whether the
+whole hub starts or one store is made by itself (a test, `python -m pos.identity.staffctl`): the tables are
+there. A pool that is handed to `db.pool` instead of a URL is its owner's to prepare.
+
+**A standby** (the second hub, following the first) takes no writes: its steps reach it from its primary, as
+every row does. `migrate` applies nothing there and says so (`Outcome.skipped == "standby"`), the hub starts
+and reads what is there. The same for a database that refuses writes without being a standby
+(`"read_only"`). When a standby is promoted while its hub runs, the stores that write first ask `migrate`
+again (the order log at the next look at the orders, the online orders' inbox and the texts at their next
+round).
+
+**A database from a newer build** (after `hubctl rollback`) has steps this build does not know. They are left
+as they are, and the build runs: this is why a migration only ever adds (below).
+
+## Where a database stands
+
+- `hubctl status`: the line `schema:` (asked of the database itself, so it is there when the API is down).
+- `GET /health` on a hub with a database: `"schema": 1`.
+- In the API's container, every step with when it was applied (on the restaurant's clock):
+
+  ```
+  $ sudo docker compose --project-directory /opt/pos -f /opt/pos/src/infra/hub/docker-compose.yml \
+      exec api python -m pos.migrations
+  001 baseline: applied 2026-12-02 09:14 EST
+  schema version 1; this build knows up to 1
+  ```
+
+  `python -m pos.migrations up` applies what is missing first, as a hub does when it starts.
+- `hubctl psql`, then `SELECT * FROM schema_migrations;`.
+- The hub's log (`hubctl logs api`) says `database schema: applied migration 001 baseline in 0.21 s` when
+  the hub applied one, and when one failed, which and why.
+
+## Updates, going back, backups
+
+- **`hubctl update`** makes its backup, builds, starts the hub. The hub applies what is missing as it
+  starts. If a step fails the API does not come up, and the update goes back by itself (docs/hub-operations.md,
+  "Updating"); the failed step left nothing behind, so the version before finds its database as it was.
+- **`hubctl rollback`** leaves the database as it is. The version before runs on it, because no step takes
+  away or changes what that version reads.
+- **`hubctl restore`** of a backup from before the migrations: the hub that starts on it applies
+  migration 1 to it, as on the first update. A backup made since holds `schema_migrations` like any table.
+
+## Migration 1, the baseline
+
+`m001_baseline.py` is every store's statements as they stood, in the order they stood in. Every one of them
+says `IF NOT EXISTS`, so it meets either kind of database and leaves both the same:
+
+- **an empty one** (a new hub, a test): everything is made;
+- **a hub's from before the migrations**, at whatever build it last ran: what is there is kept, what is
+  missing is added.
+
+It drops, renames and rewrites nothing. One statement changes rows: an index of the orders (`orders`) that
+was made before the customer's number and the promised time were kept in it has every row marked as behind
+the log, and the hub that starts next works them out again from the log (`PgOpStore._ensure_index`). The
+stores did exactly this themselves before.
+
+Where each table came from:
+
+| What | Store | Tables |
+| --- | --- | --- |
+| The order log and its index | `pos.sync.pgstore` | `ops`, `orders` |
+| The menu | `pos.menu.store` | `unit`, `allergen`, `station`, `category`, `item`, `item_variant`, `modifier_group`, `modifier_option`, `option_word`, `modifier_attachment`, `menu`, `menu_section`, `menu_entry`, `availability_state`, `ingredient`, `ingredient_allergen`, `item_allergen_override`, `recipe`, `recipe_component`, `audit_log` |
+| Settings | `pos.settings` | `setting` |
+| The hub's keys | `pos.keys` | `hub_key` |
+| The staff | `pos.identity.staff_list` | `staff_member` |
+| Face templates | `pos.identity.faces` | `staff_face` |
+| Sign-in tags | `pos.identity.tags` | `staff_tag` |
+| Staff preferences | `pos.identity.preferences` | `staff_preference` |
+| The time clock | `pos.timeclock` | `clock_shift`, `clock_log` |
+| Shift notes and the manager's log | `pos.notes` | `shift_note`, `shift_note_seen`, `manager_log` |
+| Notes on a customer | `pos.customers` | `customer_note` |
+| Guest tags | `pos.guest_tags` | `guest_tag` |
+| The guests of a check | `pos.check_guests` | `check_guest` |
+| Points changed by hand | `pos.point_changes` | `point_change` |
+| Reservations | `pos.reservations` | `reservation` |
+| The waitlist | `pos.waitlist` | `waitlist_party` |
+| The waste log | `pos.waste` | `waste_entry` |
+| Tickets that wait for their time | `pos.printing.held` | `held_ticket` |
+| The print log | `pos.printing.log` | `print_log` |
+| Devices that take pushes | `pos.push.devices` | `push_device` |
+| Call recordings | `pos.phones.recordings` | `call_recording`, `call_recording_cursor` |
+| Online orders as they arrived | `pos.online.inbox` | `online_order` |
+| Texts | `pos.texts` | `text_message`, `text_thread`, `text_picture` |
+| How often each map service was asked | `pos.addresses` | `map_asked` |
+
+Fifty tables, twenty-four stores. `backend/tests/migrations/before/hub_2026_12_01.sql` is the database as
+the last build before the migrations made it, written out by PostgreSQL: the tests hold migration 1 to it,
+table by table, column by column, constraint by constraint and index by index.
+
+## Writing a migration
+
+A store that needs a new table or column gets a new migration. Never a `CREATE TABLE` or an `ALTER TABLE`
+of its own: `backend/tests/migrations/test_registry.py` fails the build for one anywhere outside
+`pos/migrations/`.
+
+1. **A new file**, `backend/src/pos/migrations/m002_what_it_does.py`, with the next number. It says what it
+   does as `SQL = """..."""`, or as `def change(conn): ...` when SQL alone cannot (the function is handed
+   the connection inside the step's transaction and must not commit).
+2. **A new line** at the end of `MIGRATIONS`: `Migration(2, "what it does", m002_what_it_does.SQL)`. The
+   name is the file's, with spaces.
+3. **Its line in `RELEASED`** (`test_registry.py`): run the tests once, and the failure prints it.
+4. **A test** of it in `backend/tests/migrations/`: on a database at the step before, with rows in the
+   tables it touches (the `scratch` fixture gives an empty database of the test's own).
+
+The rules it must keep:
+
+- **A migration that is out is never edited**, not even a comment in its SQL. A hub that applied it does not
+  apply it again, so an edit reaches only the hubs installed afterwards, and the two kinds differ for good.
+  What has to change is the next migration. (`RELEASED` holds each one to what it was.)
+- **It only adds.** A new table, a new column that may be empty or has a default, a new index. The version
+  before must run on the database of the version after: that is what `hubctl rollback` and the update's own
+  way back rely on, and what lets a standby hub of the older version follow a primary of the newer. Taking
+  a column away or changing what one means is two releases: stop using it in one, drop it in a later one,
+  once no hub can go back past the first.
+- **It does not need to look first** (`IF NOT EXISTS`). Migration 1 does because it meets databases whose
+  tables were made before there were migrations. A later step runs once on a database that is known to be at
+  the step before it.
+- **It is one transaction.** No `CREATE INDEX CONCURRENTLY`, no `COMMIT`. The hub's tables are small enough
+  for an index to be made in the moment the hub starts; a step that would hold a busy table for long is a
+  reason to think again.
+- **It is quick.** `hubctl update` waits two minutes for the API. A step that has to rewrite many rows does
+  it in batches after the start (as the index of the orders does), not inside the migration.
+- **The code that reads a new column must stand its absence on a standby** whose primary has not been
+  updated yet (it reads what its primary has). The stores do this today: an `UndefinedColumn` on a read is
+  "nothing there yet".
+
+## Tests
+
+- A test that wants a store on empty tables drops the tables **and `schema_migrations`** in one statement
+  (`DROP TABLE IF EXISTS waste_entry, schema_migrations`). The database then looks like one from before the
+  migrations, and the store the test makes next brings back what is missing. With the steps still written
+  down nothing would, and the test would find no table. (`test_registry.py` says so when one is forgotten.)
+- `backend/tests/migrations/`: the runner with made-up steps (`test_runner.py`: a new database, a second
+  run, two programs at once, a standby, a database that refuses writes, a step that fails); migration 1 on an
+  empty database, on a hub's from before the migrations and on one from an older build, with rows in nearly
+  every table (`test_baseline.py`); every store made by itself, and on a database it may only read
+  (`test_stores.py`); the rules above (`test_registry.py`).
+- They need `POS_TEST_DATABASE_URL`, like every PostgreSQL test, and work in schemas of their own, so they
+  leave the suite's tables alone. With `POS_TEST_STANDBY_URL` set to a streaming standby of that database,
+  one more test starts a hub on the standby for real. CI has no standby.
+- On every pull request that touches the hub, CI's own hub (`infra/hub/ci/hub-check.sh`) starts the image on
+  a database from before and checks that it came under the migrations.

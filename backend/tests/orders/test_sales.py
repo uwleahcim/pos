@@ -628,7 +628,7 @@ def test_the_sales_are_the_same_from_postgres():
     import psycopg
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")
     h = Hub(now=at(19, day=15), postgres=DSN)
     try:
         week_before(evening(h))
@@ -640,7 +640,7 @@ def test_the_sales_are_the_same_from_postgres():
     finally:
         h.store.close()
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")
 
 
 def test_the_one_copy_of_a_choice_is_kept_under_the_memo_s_lock():

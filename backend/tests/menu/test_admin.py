@@ -216,7 +216,7 @@ def test_a_stored_save_names_the_manager_in_the_audit_log():
 
     with psycopg.connect(DSN) as conn:
         for table in TABLES:
-            conn.execute(f"DROP TABLE IF EXISTS {table} CASCADE")
+            conn.execute(f"DROP TABLE IF EXISTS {table}, schema_migrations CASCADE")
     store = MenuStore(DSN)
     try:
         staff = Directory([Staff.with_pin("s3", "Mike", "manager", "9999")])

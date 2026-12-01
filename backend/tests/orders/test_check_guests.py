@@ -305,7 +305,7 @@ def test_the_seated_guests_count_the_same_from_postgres():
     import psycopg
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")
     h, memory = Hub(postgres=DSN), Hub()
     try:
         for hub in (h, memory):
@@ -330,7 +330,7 @@ def test_the_seated_guests_count_the_same_from_postgres():
     finally:
         h.store.close()
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")
 
 
 # --- the reckoning by itself -----------------------------------------------------------------------------------
@@ -439,7 +439,7 @@ def test_it_is_kept_in_postgresql_the_same_way():
     from pos.check_guests import PgCheckGuests
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS check_guest")
+        conn.execute("DROP TABLE IF EXISTS check_guest, schema_migrations")
     kept_here = PgCheckGuests(DSN)
     try:
         assert kept_here.since(0) == [] and kept_here.on(["t-1"]) == []
@@ -456,11 +456,11 @@ def test_it_is_kept_in_postgresql_the_same_way():
         assert [g.name for g in again.firsts()] == ["Linda P.", "Omar", "Novak"]
         # a hub that took over from one that ran before the guests were kept makes the table at the first note
         with psycopg.connect(DSN) as conn:
-            conn.execute("DROP TABLE check_guest")
+            conn.execute("DROP TABLE check_guest, schema_migrations")
         assert again.since(0) == [] and again.of_phone(OMAR) == []
         again.put(guest_of("reservation", "b2", "t-3", LINDA, "Linda P.", late := 5))
         assert [g.at_ms for g in again.on(["t-3"])] == [late]
     finally:
         again.close()
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS check_guest")
+        conn.execute("DROP TABLE IF EXISTS check_guest, schema_migrations")

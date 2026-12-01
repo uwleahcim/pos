@@ -23,56 +23,11 @@ from typing import Any
 from psycopg import errors
 from psycopg.types.json import Jsonb
 
-from .. import db
+from .. import db, migrations
 from .hlc import HLC
 from .oplog import KINDS, MAX_DRIFT_MS, ClockDriftError, Op, OrderEntry, OrderState, Views, replay
 
 log = logging.getLogger(__name__)
-
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS ops (
-    seq         BIGINT PRIMARY KEY,
-    op_id       TEXT NOT NULL UNIQUE,
-    order_id    TEXT NOT NULL,
-    hlc_wall    BIGINT NOT NULL,
-    hlc_counter INTEGER NOT NULL,
-    hlc_node    TEXT NOT NULL,
-    device      TEXT NOT NULL,
-    kind        TEXT NOT NULL,
-    data        JSONB NOT NULL DEFAULT '{}'::jsonb,
-    received_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS ops_order_id ON ops (order_id, seq);
-CREATE TABLE IF NOT EXISTS orders (
-    order_id TEXT PRIMARY KEY,
-    status   TEXT NOT NULL,
-    first_ms BIGINT,
-    last_ms  BIGINT,
-    version  BIGINT NOT NULL,
-    tip      TEXT NOT NULL,
-    phone    TEXT NOT NULL DEFAULT '',
-    promised_ms BIGINT
-);
-CREATE INDEX IF NOT EXISTS orders_open ON orders (order_id) WHERE status = 'open';
-CREATE INDEX IF NOT EXISTS orders_first_ms ON orders (first_ms);
-CREATE INDEX IF NOT EXISTS orders_last_ms ON orders (last_ms);
-"""
-
-# What the index came to keep after it was first made: the customer's number on each order, as digits (added
-# 2026-11-15, to find a caller's earlier orders) and the time an order is promised for (added 2026-11-16, to
-# find the orders rung earlier for a day). An index made before either gets the columns and every row is
-# worked out again, once (`_ensure_index`).
-_ADDED = ("phone", "promised_ms")
-_HAS_ADDED = """
-SELECT count(*) FROM information_schema.columns
-WHERE table_schema = current_schema() AND table_name = 'orders' AND column_name = ANY(%s)
-"""
-_ADD = """
-ALTER TABLE orders ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';
-ALTER TABLE orders ADD COLUMN IF NOT EXISTS promised_ms BIGINT;
-CREATE INDEX IF NOT EXISTS orders_phone ON orders (phone, first_ms) WHERE phone <> '';
-CREATE INDEX IF NOT EXISTS orders_promised_ms ON orders (promised_ms) WHERE promised_ms IS NOT NULL;
-"""
 
 _UNINDEXED = """
 SELECT o.order_id
@@ -91,8 +46,6 @@ ON CONFLICT (order_id) DO UPDATE SET status = EXCLUDED.status, first_ms = EXCLUD
 """
 
 _ENTRY = "order_id, status, first_ms, last_ms, version, tip, phone, promised_ms"
-
-_EVERY_ORDER = "SELECT DISTINCT order_id FROM ops ORDER BY order_id"
 
 _APPEND_LOCK = 7_031  # advisory lock key: one appender at a time on this database
 
@@ -125,6 +78,11 @@ class PgOpStore:
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
         return "replica" if row and row[0] else "primary"
+
+    @property
+    def schema(self) -> int:
+        """The newest migration this database has (`pos.migrations`); 0 for one that has none yet."""
+        return migrations.version(self._pool)
 
     def close(self) -> None:
         self._pool.close()
@@ -357,28 +315,33 @@ class PgOpStore:
             cur.executemany(_INDEX, rows)
 
     def _ensure_index(self) -> bool:
-        """Makes the tables and brings the index level with the log, when this database takes writes: a hub
-        updated from a build without the index, a database restored from a backup of one, or a standby that
-        was promoted. False on a standby whose primary has no index yet: reads there fall back to the log.
+        """Brings the index level with the log, when this database takes writes: a hub updated from a build
+        without the index, a database restored from a backup of one, or a standby that was promoted (which
+        gets its tables here, where its primary had not been updated: `pos.migrations`). False on a standby
+        whose primary has no index yet, and on a database that takes no writes: reads there fall back to
+        the log.
 
         An index from a build that did not keep each order's phone number, or the time it is promised for,
-        gets the columns, and every order is indexed again, once: both are in the log, not in the old rows."""
+        was given the columns by the migration, which marked every row as behind the log (version 0): every
+        order is indexed again, once. Both are in the log, not in the old rows."""
         if self.role != "primary":
             return False
+        if not migrations.migrate(self._pool).current:
+            return False
         with self._pool.connection() as conn:
+            try:
+                with conn.transaction():
+                    conn.execute(f"SELECT {_ENTRY} FROM orders LIMIT 0")
+            except (errors.UndefinedTable, errors.UndefinedColumn) as err:
+                # the migrations are written down and the index is not as they leave it: somebody changed
+                # the table by hand. Said, and read around (the log itself answers), not tried for ever.
+                log.error("orders index: the table is not as the migrations made it (%s); reading the log", err)
+                return False
             with conn.transaction():
-                # the lock first, the tables after: two programs that start on one database at the same
-                # moment (the hub and a `hubctl` command) would both make them, and PostgreSQL lets one of
-                # two `CREATE TABLE IF NOT EXISTS` at once fail
+                # one at a time: two programs that start on one database at the same moment (the hub and a
+                # `hubctl` command) would both index the same orders
                 conn.execute("SELECT pg_advisory_xact_lock(%s)", (_APPEND_LOCK,))
-                conn.execute(SCHEMA)
-                had = conn.execute(_HAS_ADDED, (list(_ADDED),)).fetchone()
-                complete = had is not None and had[0] == len(_ADDED)
-                conn.execute(_ADD)
-                if complete:
-                    behind = [row[0] for row in conn.execute(_UNINDEXED)]
-                else:
-                    behind = [row[0] for row in conn.execute(_EVERY_ORDER)]
+                behind = [row[0] for row in conn.execute(_UNINDEXED)]
                 for at in range(0, len(behind), 200):
                     self._index_orders(conn, behind[at : at + 200])
         if behind:

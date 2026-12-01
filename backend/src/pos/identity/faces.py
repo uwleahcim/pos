@@ -429,19 +429,6 @@ def vector_of(vault: Vault | None, kept: bytes) -> np.ndarray | None:
     return np.frombuffer(floats, dtype=np.float32).copy()
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS staff_face (
-    sample_id  TEXT PRIMARY KEY,
-    staff_id   TEXT NOT NULL,
-    model      TEXT NOT NULL,
-    vector     BYTEA NOT NULL,
-    device     TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS staff_face_staff ON staff_face (staff_id);
-"""
-
-
 class PgFaceStore(FaceStore):
     """The templates in PostgreSQL, read in bulk and kept for a few seconds between frames.
 
@@ -468,11 +455,10 @@ class PgFaceStore(FaceStore):
         self._pool = db.pool(dsn)
         self._clock = clock
         self._read_at: float | None = None
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
-                if self._seals:
+        if self._seals:
+            with self._pool.connection() as conn:
+                row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
+                if row is not None and not row[0]:
                     self._seal_old(conn)
         if not self._seals:
             log.warning("face sign-in: this hub has nowhere to keep a secret, so face templates are stored unsealed")

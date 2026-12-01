@@ -509,8 +509,8 @@ def test_the_clock_is_kept_in_postgres():
     from pos.timeclock import PgClockStore
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS clock_shift")
-        conn.execute("DROP TABLE IF EXISTS clock_log")
+        conn.execute("DROP TABLE IF EXISTS clock_shift, schema_migrations")
+        conn.execute("DROP TABLE IF EXISTS clock_log, schema_migrations")
     store = PgClockStore(DSN)
     try:
         clock, wall = clock_at(at(16), store)

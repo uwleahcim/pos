@@ -325,7 +325,7 @@ def test_the_servers_are_the_same_from_postgres():
     import psycopg
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")
     h = two_mondays(Hub(now=at(18, day=9), postgres=DSN))
     try:
         memory = two_mondays()
@@ -335,4 +335,4 @@ def test_the_servers_are_the_same_from_postgres():
     finally:
         h.store.close()
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")

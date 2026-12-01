@@ -659,7 +659,7 @@ place, a number that **carries a tag** is listed even with no order in the 12 mo
   0 with none), the flags false and no favourites, by name and the nameless by number after them.
   `guests`, `totals` and each tag's `guests` are as they were (of the numbers with a visit), so an app
   that does not know `tagged` is not touched. The name is kept with the tags: column `name` of `guest_tag`
-  (added by `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`), `clean_name` (one line, `NAME_MAX = 40`),
+  (made by migration 1, `migrations.md`), `clean_name` (one line, `NAME_MAX = 40`),
   `GuestTags.put(..., name=)` (no name said keeps the one it had; no tags, no name), `rename` (the name
   alone, for a number that carries a tag) and `names()`. `PUT /reports/guests/{phone}` takes `name?` (at
   most 200 letters, tidied; with unchanged tags it is `rename`, so who put the tags on stays) and answers
@@ -783,8 +783,8 @@ place, a number that **carries a tag** is listed even with no order in the 12 mo
   those checks in one call (`store.entries(order_ids)`, new on both stores); `GET /reports/guests/{phone}`
   reads `of_phone` and then everybody `on` those checks. Each `latest` visit says `paid`, and `net` is
   "0.00" when somebody else paid. Tests: `backend/tests/orders/test_check_guests.py`.
-- Who pays: `CheckGuest.pays` and `pays_by` (columns added to `check_guest` with
-  `ADD COLUMN IF NOT EXISTS`; a standby whose primary lacks them reads nobody as paying).
+- Who pays: `CheckGuest.pays` and `pays_by` (columns of `check_guest`, made by migration 1,
+  `migrations.md`; a standby whose primary lacks them reads nobody as paying).
   `CheckGuests.pay(source, source_id, pays, by=)` puts the word on one row and takes it from the others
   of that check; `put` keeps it while the row stays on its check; `follow` takes it off the rows it
   moves. `payer_of(typed, guests, said)`: the guest somebody said, when that is a guest of the check;

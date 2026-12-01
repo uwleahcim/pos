@@ -32,7 +32,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from .. import db
+from .. import db, migrations
 
 STATES = ("new", "placed", "booked", "kept", "failed")
 POLL, PUSH = "poll", "push"
@@ -257,46 +257,7 @@ def restaurant_of(order: Mapping[str, Any]) -> str | None:
     return str(value).strip()
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS online_order (
-    seq        BIGSERIAL PRIMARY KEY,
-    source     TEXT NOT NULL,
-    ext_id     TEXT NOT NULL,
-    fetched_ms BIGINT NOT NULL,
-    raw        JSONB,
-    kind       TEXT NOT NULL DEFAULT '',
-    state      TEXT NOT NULL DEFAULT 'new',
-    order_id   TEXT,
-    said       TEXT NOT NULL DEFAULT '',
-    tries      INTEGER NOT NULL DEFAULT 0,
-    settled_ms BIGINT,
-    via        TEXT NOT NULL DEFAULT 'poll',
-    account    TEXT NOT NULL DEFAULT '',
-    UNIQUE (source, ext_id)
-);
-CREATE INDEX IF NOT EXISTS online_order_fetched ON online_order (fetched_ms);
-"""
-# A hub that wrote orders down before they could also be pushed has the table without `via`. Looked for
-# first, and added only where it is missing: adding a column locks the table, and that is not for every minute.
-HAS_VIA = (
-    "SELECT 1 FROM information_schema.columns "
-    "WHERE table_schema = current_schema() AND table_name = 'online_order' AND column_name = 'via'"
-)
-ADD_VIA = "ALTER TABLE online_order ADD COLUMN IF NOT EXISTS via TEXT NOT NULL DEFAULT 'poll'"
-# The same for `account`, on a hub that wrote orders down before a restaurant could have several.
-HAS_ACCOUNT = HAS_VIA.replace("'via'", "'account'")
-ADD_ACCOUNT = "ALTER TABLE online_order ADD COLUMN IF NOT EXISTS account TEXT NOT NULL DEFAULT ''"
-
 _COLUMNS = "source, ext_id, fetched_ms, raw, kind, state, order_id, said, tries, settled_ms, via, account"
-
-
-def _prepare(conn: Any) -> None:
-    """The table as this version writes it, on a database that can be written."""
-    conn.execute(SCHEMA)
-    if conn.execute(HAS_VIA).fetchone() is None:
-        conn.execute(ADD_VIA)
-    if conn.execute(HAS_ACCOUNT).fetchone() is None:
-        conn.execute(ADD_ACCOUNT)
 
 
 def _arrival_of(row: Sequence[Any]) -> Arrival:
@@ -323,28 +284,27 @@ class PgInbox(Inbox):
     def __init__(self, dsn: str) -> None:
         super().__init__()
 
-        self._pool = db.pool(dsn)
-        self._prepared = False  # the table is there as this version writes it: made once, not at every look
+        self._pool = db.pool(dsn)  # which made the table, on a database that takes writes (pos.migrations)
+        # The table is there as this version writes it: asked once, not at every look. Not yet where the
+        # database was a standby when the hub started: its tables come from its primary.
         with self._pool.connection() as conn:
             row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                _prepare(conn)
-                self._prepared = True
+        self._prepared = row is not None and not row[0]
 
     def close(self) -> None:
         self._pool.close()
 
     def writable(self) -> bool:
-        """Asked before every round, every few seconds: one question of the database, and the table made
-        only where it has not been (a standby that was promoted since this hub started)."""
+        """Asked before every round, every few seconds: one question of the database, and the database
+        brought up to date only where it has not been (a standby that was promoted since this hub started)."""
         try:
             with self._pool.connection() as conn:
                 row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-                if row is None or row[0]:
-                    return False  # a standby: the hub that takes the orders asks
-                if not self._prepared:
-                    _prepare(conn)
-            self._prepared = True  # only once it is committed: a table that could not be made is tried again
+            if row is None or row[0]:
+                return False  # a standby: the hub that takes the orders asks
+            if not self._prepared and not migrations.migrate(self._pool).current:
+                return False  # it takes no writes after all
+            self._prepared = True  # only once it is done: a table that could not be made is tried again
             return True
         except Exception:  # noqa: BLE001 - whatever is wrong with the database, nothing can be written
             return False

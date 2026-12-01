@@ -1229,7 +1229,7 @@ def test_tags_are_kept_in_postgresql_the_same_way():
     from pos.guest_tags import PgGuestTags
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS guest_tag")
+        conn.execute("DROP TABLE IF EXISTS guest_tag, schema_migrations")
     tags = PgGuestTags(DSN)
     try:
         assert tags.get(LINDA) is None and tags.all() == {}
@@ -1248,7 +1248,7 @@ def test_tags_are_kept_in_postgresql_the_same_way():
     finally:
         again.close()
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS guest_tag")
+        conn.execute("DROP TABLE IF EXISTS guest_tag, schema_migrations")
 
 
 @pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
@@ -1259,7 +1259,7 @@ def test_the_name_is_kept_in_postgresql_the_same_way_and_a_table_of_before_gets_
 
     with psycopg.connect(DSN) as conn:
         # the table as the hubs before this had it, with a guest tagged then
-        conn.execute("DROP TABLE IF EXISTS guest_tag")
+        conn.execute("DROP TABLE IF EXISTS guest_tag, schema_migrations")
         conn.execute(
             "CREATE TABLE guest_tag (phone TEXT PRIMARY KEY, tags JSONB NOT NULL DEFAULT '[]'::jsonb, "
             "updated_by TEXT NOT NULL DEFAULT '', updated_ms BIGINT NOT NULL DEFAULT 0)"
@@ -1299,14 +1299,16 @@ def test_the_name_is_kept_in_postgresql_the_same_way_and_a_table_of_before_gets_
         # is read is no name, and the next write puts the column back
         with psycopg.connect(DSN) as conn:
             conn.execute("ALTER TABLE guest_tag DROP COLUMN name")
+            conn.execute("DROP TABLE schema_migrations")  # the older one's database: from before migrations
         assert again.names() == {} and again.all() == {LINDA: ["VIP"], NOBODY: ["VIP"]}
         again.rename(NOBODY, "Novak")
         assert again.names() == {NOBODY: "Novak"}
         with psycopg.connect(DSN) as conn:
             conn.execute("ALTER TABLE guest_tag DROP COLUMN name")
+            conn.execute("DROP TABLE schema_migrations")  # the older one's database: from before migrations
         again.put(LINDA, ["VIP"], by="Mike", at_ms=10, name="Linda")
         assert again.names() == {LINDA: "Linda"}
     finally:
         again.close()
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS guest_tag")
+        conn.execute("DROP TABLE IF EXISTS guest_tag, schema_migrations")

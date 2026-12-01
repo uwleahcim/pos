@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 from psycopg.rows import dict_row, tuple_row
 
 from pos import db
+from pos import migrations as migrations_of
 
 DSN = os.environ.get("POS_TEST_DATABASE_URL")
 
@@ -53,11 +54,35 @@ class FakePool:
         self.closed = True
 
 
+class Migrating:
+    """Stands in for `pos.migrations.migrate`: remembers the pools it was asked to bring up to date."""
+
+    def __init__(self) -> None:
+        self.asked: list[object] = []
+        self.fails = False
+        self.makes: frozenset[str] = frozenset()
+
+    def __call__(self, pool: object, migrations: object = None) -> migrations_of.Outcome:
+        self.asked.append(pool)
+        if self.fails:
+            raise migrations_of.Failed(migrations_of.MIGRATIONS[0], OSError("no room on the disk"))
+        made, self.makes = self.makes, frozenset()
+        return migrations_of.Outcome(1, 1, applied=(1,) if made else (), made=made)
+
+
 @pytest.fixture
-def fake(monkeypatch):
+def migrating(monkeypatch):
+    stand_in = Migrating()
+    monkeypatch.setattr(migrations_of, "migrate", stand_in)
+    return stand_in
+
+
+@pytest.fixture
+def fake(monkeypatch, migrating):
     FakePool.made = []
     monkeypatch.setattr(db, "ConnectionPool", FakePool)
     monkeypatch.setattr(db, "_pools", {})
+    monkeypatch.setattr(db, "_made", {})
     return FakePool.made
 
 
@@ -119,6 +144,49 @@ def test_a_pool_handed_in_is_used_as_it_is_and_left_open(fake):
         assert conn is theirs.conn
     held.close()
     assert not theirs.closed and len(fake) == 1
+
+
+# --- audit of 2026-11-29, 7.2: the hold on the database is where the database gets its tables --------------
+
+
+def test_taking_a_hold_brings_the_database_up_to_date_and_a_pool_handed_in_is_left_alone(fake, migrating):
+    one, two = db.pool("postgresql://hub/pos"), db.pool("postgresql://hub/pos")
+    assert migrating.asked == [fake[0], fake[0]]  # each store that comes asks: the database answers, no memory
+    other = db.pool("postgresql://elsewhere/pos")
+    assert migrating.asked[-1] is fake[1]
+    theirs = FakePool("postgresql://hub/pos")
+    handed = db.pool(theirs)  # its owner prepared it
+    assert len(migrating.asked) == 3
+    for held in (one, two, other, handed):
+        held.close()
+
+
+def test_a_hold_is_not_taken_on_a_database_whose_migration_failed(fake, migrating):
+    migrating.fails = True
+    with pytest.raises(migrations_of.Failed):
+        db.pool("postgresql://hub/pos")
+    assert fake[0].closed and db.open_pools() == 0 and db.holds() == 0  # nothing stays open behind it
+    migrating.fails = False
+    kept = db.pool("postgresql://hub/pos")
+    migrating.fails = True
+    with pytest.raises(migrations_of.Failed):
+        db.pool("postgresql://hub/pos")
+    assert not fake[1].closed and db.holds() == 1  # the store that holds the pool keeps it
+    kept.close()
+
+
+def test_the_first_store_to_ask_is_told_that_its_table_was_only_just_made(fake, migrating):
+    migrating.makes = frozenset({"held_ticket", "ops"})
+    orders = db.pool("postgresql://hub/pos")  # the hold that brought the tables
+    held, again = db.pool("postgresql://hub/pos"), db.pool("postgresql://hub/pos")
+    assert not held.began("waste_entry")  # that one was there
+    assert held.began("held_ticket") and not again.began("held_ticket") and not held.began("held_ticket")
+    assert not db.pool(FakePool("postgresql://hub/pos")).began("ops")  # nobody's migrations ran through it
+    for hold in (orders, held, again):
+        hold.close()
+    later = db.pool("postgresql://hub/pos")  # the hub after a restart: nothing was made this time
+    assert not later.began("ops")
+    later.close()
 
 
 def test_the_size_of_the_pool_can_be_set_for_a_bigger_house(fake, monkeypatch):

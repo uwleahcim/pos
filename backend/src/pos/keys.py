@@ -531,26 +531,10 @@ def _name(row: Kept) -> str:
     return row.name
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS hub_key (
-    name       TEXT PRIMARY KEY,
-    sealed     BYTEA,
-    ending     TEXT NOT NULL DEFAULT '',
-    shown      JSONB NOT NULL DEFAULT '{}'::jsonb,
-    by_name    TEXT NOT NULL DEFAULT '',
-    at_ms      BIGINT NOT NULL DEFAULT 0
-);
-"""
-
-
 class PgKeyStore(KeyStore):
     def __init__(self, dsn: str) -> None:
         super().__init__()
         self._pool = db.pool(dsn)
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
 
     def close(self) -> None:
         self._pool.close()

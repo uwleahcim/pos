@@ -520,7 +520,7 @@ def test_the_costs_are_kept_in_postgres_and_a_hub_from_before_gains_the_column()
     def drop() -> None:
         with psycopg.connect(DSN) as conn:
             for table in TABLES:
-                conn.execute(f"DROP TABLE IF EXISTS {table} CASCADE")
+                conn.execute(f"DROP TABLE IF EXISTS {table}, schema_migrations CASCADE")
 
     drop()
     store = MenuStore(DSN)
@@ -545,6 +545,7 @@ def test_the_costs_are_kept_in_postgres_and_a_hub_from_before_gains_the_column()
         store.close()
     with psycopg.connect(DSN) as conn:
         conn.execute("ALTER TABLE item_variant DROP COLUMN cost")  # a database from before costs were kept
+        conn.execute("DROP TABLE schema_migrations")  # which is from before the migrations
     upgraded = MenuStore(DSN)  # a hub adds the column on start
     try:
         fresh = upgraded.load(defs.localizer)
@@ -560,7 +561,7 @@ def test_the_reports_say_the_same_costs_from_postgres():
     import psycopg
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")
     h = costed_evening(postgres=DSN)
     try:
         memory = costed_evening()
@@ -572,4 +573,4 @@ def test_the_reports_say_the_same_costs_from_postgres():
     finally:
         h.store.close()
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")

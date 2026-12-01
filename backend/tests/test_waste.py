@@ -433,7 +433,7 @@ def test_the_log_is_kept_in_postgres():
     from pos.waste import PgWasteStore
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS waste_entry")
+        conn.execute("DROP TABLE IF EXISTS waste_entry, schema_migrations")
     store = PgWasteStore(DSN)
     try:
         h = week(Hub(store=store))

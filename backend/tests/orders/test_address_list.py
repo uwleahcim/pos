@@ -1709,7 +1709,7 @@ def test_the_months_count_is_kept_in_the_database():
     import psycopg
 
     with psycopg.connect(DSN, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS map_asked")
+        conn.execute("DROP TABLE IF EXISTS map_asked, schema_migrations")
     asked = PgAsked(DSN)
     try:
         assert asked.of("2026-11") == {}
@@ -1741,7 +1741,7 @@ def test_the_months_count_is_kept_in_the_database():
     finally:
         asked.close()
         with psycopg.connect(DSN, autocommit=True) as conn:
-            conn.execute("DROP TABLE IF EXISTS map_asked")
+            conn.execute("DROP TABLE IF EXISTS map_asked, schema_migrations")
 
 
 @pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
@@ -1749,7 +1749,7 @@ def test_the_same_list_from_postgres():
     import psycopg
 
     with psycopg.connect(DSN, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")
     h = Hub(now=at(16), postgres=DSN)
     try:
         delivered(h)
@@ -1760,4 +1760,4 @@ def test_the_same_list_from_postgres():
     finally:
         h.store.close()
         with psycopg.connect(DSN, autocommit=True) as conn:
-            conn.execute("DROP TABLE IF EXISTS ops, orders")
+            conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")

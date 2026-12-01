@@ -375,28 +375,6 @@ class RecordingStore:
         self._cursor = since
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS call_recording (
-    call_id     TEXT PRIMARY KEY,
-    started_ms  BIGINT NOT NULL,
-    number      TEXT NOT NULL DEFAULT '',
-    direction   TEXT NOT NULL DEFAULT 'in',
-    extension   TEXT NOT NULL DEFAULT '',
-    dialed      TEXT NOT NULL DEFAULT '',
-    path        TEXT NOT NULL DEFAULT '',
-    size        BIGINT NOT NULL DEFAULT 0,
-    stereo_path TEXT NOT NULL DEFAULT '',
-    stereo_size BIGINT NOT NULL DEFAULT 0,
-    seconds     INTEGER,
-    measured    BIGINT NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS call_recording_number ON call_recording (number, started_ms);
-CREATE TABLE IF NOT EXISTS call_recording_cursor (
-    one   BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (one),
-    since BIGINT NOT NULL
-);
-"""
-
 _COLUMNS = (
     "call_id, started_ms, number, direction, extension, dialed, path, size, stereo_path, stereo_size, seconds, measured"
 )
@@ -426,10 +404,6 @@ class PgRecordingStore(RecordingStore):
         super().__init__()
 
         self._pool = db.pool(dsn)
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
 
     def close(self) -> None:
         self._pool.close()
