@@ -11,6 +11,7 @@
 library;
 
 import 'api.dart';
+import 'check_order.dart';
 
 typedef Op = (String, Map<String, dynamic>);
 
@@ -102,6 +103,18 @@ LineChange bagChange(Line line, {required int? bag, required double rank}) {
     ('set_line', {'line_id': id, 'seat': bag, 'rank': rank}),
   ]);
 }
+
+/// The operations a drop on the check sends: each line in hand to the course (or, on a check listed by bag,
+/// the bag) and the rank it lands at, then, where the lines around them had left no room, each line that
+/// moves down to make it ([Drop.shifted]): its rank alone, it stays under its own course and in its own bag.
+List<Op> dropOps(Drop drop, {required bool bagged}) => [
+  for (final (i, line) in drop.lines.indexed)
+    if (bagged)
+      ...bagChange(line, bag: int.tryParse(drop.course ?? ''), rank: drop.ranks[i]).ops
+    else
+      ...moveChange(line, course: drop.course, rank: drop.ranks[i]).ops,
+  for (final (line, rank) in drop.shifted) ...moveChange(line, course: line.course, rank: rank).ops,
+];
 
 /// A new line of `qty` of the dish; [replaces] when it takes the line's place rather than adding to it.
 Map<String, dynamic> _copyOf(Line line, String id, int qty, {required String? course, bool replaces = false}) => {

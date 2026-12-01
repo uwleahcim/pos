@@ -3,6 +3,9 @@
 /// offered what the hub would refuse.
 library;
 
+import 'menu.dart';
+import 'money.dart';
+
 /// A reason a price may come down, and its limits.
 class DiscountRule {
   const DiscountRule({
@@ -43,21 +46,26 @@ class DiscountRule {
   bool get onLines => scopes.contains('line');
   bool get onCheck => scopes.contains('check');
 
-  /// Why this value is not allowed for `kind`, or null when it is: the hub's own checks, made here first.
+  /// Why this value is not allowed for `kind`, or null when it is: the hub's own checks, made here first
+  /// (`_discount_problems` in pos.orders.adjustments) on the number exactly as it is typed, so the sheet
+  /// takes what the hub takes and nothing it refuses. A percentage or an amount is a number above nothing
+  /// with no more than two places: words, "NaN" and a third place are none. A limit of the rule that cannot
+  /// be read limits nothing here; the hub still holds the discount to it.
   String? problem(String kind, String value) {
     if (!kinds.contains(kind)) return '$name cannot be a $kind discount';
     if (kind == 'comp') return null;
-    final number = double.tryParse(value);
-    if (number == null || number <= 0) return kind == 'percent' ? 'Enter a percentage' : 'Enter an amount';
+    final typed = typedCents(value);
+    if (typed == null || typed <= 0) return kind == 'percent' ? 'Enter a percentage' : 'Enter an amount';
+    final number = Dec.cents(typed);
     if (kind == 'percent') {
-      if (number > 100) return 'At most 100%';
-      final fixed = fixedPercent;
-      if (fixed != null && number != double.parse(fixed)) return '$name is always $fixed%';
-      final max = maxPercent;
-      if (max != null && number > double.parse(max)) return 'At most $max%';
+      if (typed > 10000) return 'At most 100%';
+      final fixed = Dec.tryParse(fixedPercent);
+      if (fixed != null && number != fixed) return '$name is always $fixedPercent%';
+      final max = Dec.tryParse(maxPercent);
+      if (max != null && number > max) return 'At most $maxPercent%';
     } else {
-      final max = maxAmount;
-      if (max != null && number > double.parse(max)) return 'At most \$$max';
+      final max = Dec.tryParse(maxAmount);
+      if (max != null && number > max) return 'At most \$$maxAmount';
     }
     return null;
   }
@@ -114,6 +122,29 @@ class PricingRules {
   List<ChargeRule> get manualCharges => charges.where((c) => !c.automatic).toList();
 
   ChargeRule? charge(String code) => charges.where((c) => c.code == code).firstOrNull;
+
+  DiscountRule? discount(String code) => discounts.where((d) => d.code == code).firstOrNull;
+
+  /// Why [rule] cannot go on the dish [lineId] (null: on the whole check) with the discounts [existing] on
+  /// the check, or null when it can: the hub's own judgement (`_discount_problems`), made here first.
+  ///
+  /// Two discounts on two different dishes take from different things, and are fine. One on a dish meets
+  /// those on that dish and those on the whole check; one on the check meets every one. Where it meets any,
+  /// it must be a reason that stacks and so must each of them. A guest's points neither stack nor are
+  /// stacked on (pos.orders.spend): they hold nothing back. Nor does a reason the location no longer
+  /// lists, by itself.
+  String? stackingProblem(DiscountRule rule, String? lineId, Iterable<CheckDiscount> existing) {
+    final met = [
+      for (final d in existing)
+        if (!d.spendsPoints && (lineId == null || d.lineId == null || d.lineId == lineId)) d,
+    ];
+    if (met.isEmpty) return null;
+    if (!rule.stacks) return '${rule.name} cannot go on top of ${met.first.name}';
+    for (final d in met) {
+      if (discount(d.reason)?.stacks == false) return 'Nothing goes on top of ${d.name}';
+    }
+    return null;
+  }
 }
 
 /// What the discount sheet hands back: the operation to send, its data without an id, and whether a

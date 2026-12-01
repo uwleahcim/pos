@@ -67,14 +67,12 @@ class _PayDialogState extends State<PayDialog> {
   }
 
   /// What is taken now, in cents: the whole of what is due, or the part typed. Null while what is typed is
-  /// no amount, nothing, or more than is due.
+  /// no amount (read as the hub reads one: dollars and cents, nothing finer), nothing, or more than is due.
   int? get _taking {
     final whole = cents(widget.due);
     if (!widget.partial) return whole;
-    final typed = double.tryParse(_amount.text.trim());
-    if (typed == null) return null;
-    final taking = cents(typed.toStringAsFixed(2));
-    return taking > 0 && taking <= whole ? taking : null;
+    final taking = typedCents(_amount.text);
+    return taking != null && taking > 0 && taking <= whole ? taking : null;
   }
 
   /// Exact, then the next bill up for each note in the drawer: 10.71 due offers 10.71, 15, 20, 50, 100.
@@ -91,9 +89,9 @@ class _PayDialogState extends State<PayDialog> {
   int? get _change {
     final taking = _taking;
     if (_method != 'cash' || taking == null) return null;
-    final tendered = double.tryParse(_tendered.text.trim());
+    final tendered = typedCents(_tendered.text);
     if (tendered == null) return null;
-    final change = cents(tendered.toStringAsFixed(2)) - taking;
+    final change = tendered - taking;
     return change < 0 ? null : change;
   }
 
@@ -106,11 +104,7 @@ class _PayDialogState extends State<PayDialog> {
   void _done() {
     final amount = money(_taking ?? cents(widget.due));
     Navigator.of(context).pop(switch (_method) {
-      'cash' => PayChoice(
-        method: 'cash',
-        amount: amount,
-        tendered: money(cents(double.parse(_tendered.text.trim()).toStringAsFixed(2))),
-      ),
+      'cash' => PayChoice(method: 'cash', amount: amount, tendered: money(typedCents(_tendered.text) ?? 0)),
       'elsewhere' => PayChoice(method: 'elsewhere', amount: amount, note: _note.text.trim()),
       _ => const PayChoice(),
     });

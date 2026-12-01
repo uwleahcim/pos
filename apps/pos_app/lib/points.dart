@@ -17,6 +17,8 @@
 /// points the hub keeps: every change, for good.
 library;
 
+import 'money.dart';
+
 String _s(Object? value, [String or = '']) => value is String ? value : or;
 int _i(Object? value, [int or = 0]) => value is num ? value.toInt() : or;
 DateTime? _day(Object? value) => value is String ? DateTime.tryParse(value) : null;
@@ -70,14 +72,18 @@ String? whyNoPoints(String why) => switch (why) {
 };
 
 /// Dollars as the hub writes them ("5", "0.5", "12.40") read as cents; 0 for what is no amount.
-int _cents(String dollars) => ((double.tryParse(dollars) ?? 0) * 100).round();
+int _cents(String dollars) => cents(dollars);
 
 /// Cents as people read them: "\$5.00".
-String _dollars(int cents) => '\$${(cents / 100).toStringAsFixed(2)}';
+String _dollars(int cents) => '\$${money(cents)}';
 
 /// What so many points take off where 100 of them are worth [worth] dollars, in cents: rounded down, as
-/// the hub does it.
-int pointsCents(int points, String worth) => points <= 0 ? 0 : points * _cents(worth) ~/ 100;
+/// the hub does it (`money_of` in pos.orders.points), on the worth exactly as it is written.
+int pointsCents(int points, String worth) {
+  final each = Dec.tryParse(worth);
+  if (points <= 0 || each == null || each.sign <= 0) return 0;
+  return each.times(points).percent.centsDown;
+}
 
 /// "\$5.00" for what so many points take off.
 String pointsMoney(int points, String worth) => _dollars(pointsCents(points, worth));

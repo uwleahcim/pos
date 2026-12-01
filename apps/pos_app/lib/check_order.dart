@@ -144,7 +144,13 @@ String sentWords(int sentMs, {int? nowMs}) {
 /// Where the lines in hand land: the course they go under, the row the first of them takes, and the lines
 /// themselves (the one held, then the ones picked up to go along, as stacked) with a rank each.
 class Drop {
-  const Drop({required this.course, required this.at, required this.lines, required this.ranks});
+  const Drop({
+    required this.course,
+    required this.at,
+    required this.lines,
+    required this.ranks,
+    this.shifted = const [],
+  });
 
   /// The course they land in; null for none. On a check listed by bag (bags.dart) it is the bag they land
   /// in, its number in words, and null is no bag.
@@ -158,6 +164,10 @@ class Drop {
 
   /// A rank each, in the same order.
   final List<double> ranks;
+
+  /// The lines that stay and move down the ranks to make room, each with the rank it takes: none unless the
+  /// two lines around the room left no rank between them ([ranksBetween]).
+  final List<(Line, double)> shifted;
 }
 
 /// Where the line [held] lands, with the lines [picked] up while it was held, when the stack is let go
@@ -191,14 +201,38 @@ Drop dropOf(List<CheckRow> rows, {required String held, List<String> picked = co
     slot = head + 1;
   }
   final course = (kept[head] as CourseRow).id;
-  final before = slot - 1 > head ? (kept[slot - 1] as LineRow).line.rank : null;
-  final after = slot < kept.length && kept[slot] is LineRow ? (kept[slot] as LineRow).line.rank : null;
+  final above = slot - 1 > head ? (kept[slot - 1] as LineRow).line : null;
+  final below = slot < kept.length && kept[slot] is LineRow ? (kept[slot] as LineRow).line : null;
   return Drop(
     course: course.isEmpty ? null : course,
     at: slot,
     lines: lines,
-    ranks: ranksBetween(before, after, ranks),
+    ranks: ranksBetween(above?.rank, below?.rank, ranks),
+    shifted: above != null && below != null && noRoom(above.rank, below.rank)
+        ? _makingRoom(kept, below, from: above.rank + lines.length + 1)
+        : const [],
   );
+}
+
+/// The lines that stay, from [below] on down the whole check, with the ranks they take to make room above
+/// them: one apart starting at [from], until a line already stands that far down (it and the ones after it
+/// keep their places). They are taken in the check's own order, whatever course or bag each is under, so
+/// every line keeps its place among the others wherever the check is listed another way. A voided line is
+/// left where it is: the hub changes nothing on a void.
+List<(Line, double)> _makingRoom(List<CheckRow> kept, Line below, {required double from}) {
+  final staying = [
+    for (final row in kept)
+      if (row is LineRow) row.line,
+  ]..sort(_byRank);
+  final made = <(Line, double)>[];
+  var next = from;
+  for (final line in staying.skip(staying.indexWhere((l) => l.lineId == below.lineId))) {
+    if (line.rank >= next) break;
+    if (!line.isActive) continue;
+    made.add((line, next));
+    next += 1;
+  }
+  return made;
 }
 
 /// Where the row at [from] lands, on its own, when it is let go at [to], counted among the other rows.
@@ -207,14 +241,21 @@ Drop dropOf(List<CheckRow> rows, {required String held, List<String> picked = co
   return (course: drop.course, rank: drop.ranks.single);
 }
 
+/// Whether two neighbours leave no rank between them to give a line let go there: they are at one rank (two
+/// screens each added a dish after the same last one), or so close that halving the room again and again
+/// has all but used it up. A rank is a `double`, and room that is halved every time a dish is let go in the
+/// same place is gone after some fifty times; long before that, the lines below move down ([Drop.shifted]).
+bool noRoom(double before, double after) => (after - before).abs() < 1e-9;
+
 /// Ranks for lines let go between two neighbours, in order: spread evenly between the two, one apart past
 /// the only one there is, or, with no neighbour at all, the first line's own rank (from [keep], the lines'
-/// ranks now) and the rest one apart after it.
+/// ranks now) and the rest one apart after it. Between two that leave no room ([noRoom]) they go one apart
+/// past the first as well, and whoever asked moves the lines below past them ([dropOf] says which).
 List<double> ranksBetween(double? before, double? after, List<double> keep) {
   final n = keep.length;
   if (n == 0) return const [];
   if (before == null && after == null) return [for (var i = 0; i < n; i++) keep.first + i];
   if (before == null) return [for (var i = 0; i < n; i++) after! - n + i];
-  if (after == null) return [for (var i = 0; i < n; i++) before + 1 + i];
+  if (after == null || noRoom(before, after)) return [for (var i = 0; i < n; i++) before + 1 + i];
   return [for (var i = 0; i < n; i++) before + (after - before) * (i + 1) / (n + 1)];
 }

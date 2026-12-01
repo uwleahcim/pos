@@ -891,6 +891,7 @@ class _OrderScreenState extends State<OrderScreen> {
       itemId: line.itemId,
       entryId: line.request.entryId,
       zhName: line.zhName,
+      taxClass: line.taxClass,
     );
     return {
       'line_id': id,
@@ -2102,14 +2103,7 @@ class _OrderScreenState extends State<OrderScreen> {
   /// already has moves like any other and keeps its place on the ticket it went out on: nothing is voided.
   Future<void> _move(Drop drop) async {
     // on a to-go order in bags the check is listed by bag, and a dish let go under a bag's heading is in it
-    final bagged = _bags(_order) > 0;
-    final ops = [
-      for (var i = 0; i < drop.lines.length; i++)
-        if (bagged)
-          ...bagChange(drop.lines[i], bag: int.tryParse(drop.course ?? ''), rank: drop.ranks[i]).ops
-        else
-          ...moveChange(drop.lines[i], course: drop.course, rank: drop.ranks[i]).ops,
-    ];
+    final ops = dropOps(drop, bagged: _bags(_order) > 0);
     if (ops.isEmpty) return;
     await _appendAll(ops);
   }
@@ -2159,6 +2153,7 @@ class _OrderScreenState extends State<OrderScreen> {
       itemId: line.itemId,
       entryId: line.entryId,
       zhName: line.zhName,
+      taxClass: priced?.taxClass,
     );
   }
 

@@ -13,13 +13,20 @@ import 'api.dart';
 import 'floor.dart';
 import 'kitchen_word.dart';
 import 'menu.dart';
+import 'money.dart';
 import 'outbox.dart';
+
+export 'money.dart';
 
 /// What the screen knew about a line it added: the price the menu showed, the choices picked, and the dish,
 /// so the line can be shown priced and reopened before the backend has answered.
 class LocalLine {
-  const LocalLine({this.unitPrice, this.modifiers = const [], this.itemId, this.entryId, this.zhName});
+  const LocalLine({this.unitPrice, this.modifiers = const [], this.itemId, this.entryId, this.zhName, this.taxClass});
   final String? unitPrice;
+
+  /// The class the dish is taxed as (the menu's `tax_class`: food, an alcoholic drink, a gift card), where
+  /// the screen knew it; a dish it knew none for is taxed as food until the hub answers.
+  final String? taxClass;
 
   /// Its choices with the price of each; the estimate works out what they add for the quantity.
   final List<CheckModifier> modifiers;
@@ -161,12 +168,21 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops) {
   );
 }
 
-/// The backend's check, adjusted for lines this screen added or took off since: `estimated` until the backend
-/// has priced them. Tax uses the backend's own rates and rounding (half up, per component, on the check).
+/// The backend's check, worked out again for the lines this screen added or took off since: `estimated`
+/// until the backend has priced them.
 ///
-/// The discounts and charges the backend last applied are worked out again on the new lines in its order:
-/// on a line first (a comp is the line, a percentage of it, an amount up to it), then on the check, then
-/// charges on what is left, then tax on the discounted lines and the taxed charges.
+/// The same sums in the same order as the hub's `check_for` (pos.orders.check), on what it last said of the
+/// check. Each dish at its price for the quantity on this screen. The discounts on a dish first, then those
+/// on the check, a guest's points last of each, every one capped at what is left to take from (a comp is
+/// all of it, a percentage is of it, an amount goes up to it). A discount on the check is spread over the
+/// dishes it may come off in proportion to what each is worth, so each dish is taxed on what is left of it,
+/// and points take nothing off a class they leave out (alcoholic drinks, unless the owner said otherwise).
+/// Then the charges, on what is left. Then the tax, by the hub's table of rates ([Check.taxTable]): each
+/// rate on the dishes and charges of the classes it taxes and on no others, rounded the way the location
+/// rounds. A check a manager marked tax exempt stays exempt whatever is added to it.
+///
+/// Both sides are held to the same worked examples (backend/tests/contract/golden.json). From a hub older
+/// than the table every rate falls on every dish, as this estimate had it before there was one.
 Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
   final active = order.activeLines;
   final known = {for (final l in check?.lines ?? const <CheckLine>[]) l.lineId: l};
@@ -177,81 +193,108 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
   if (check != null && !changed) return check;
 
   final lines = <CheckLine>[];
-  var subtotal = 0;
   for (final line in active) {
     final priced = known[line.lineId];
     if (priced != null) {
       // the backend's price for one, times the quantity on this screen
-      final total = priced.qty == line.qty || priced.qty == 0
-          ? cents(priced.total)
-          : cents(priced.total) ~/ priced.qty * line.qty;
       lines.add(
         priced.qty == line.qty
             ? priced
-            : priced.withQty(line.qty, money(total), modifiers: _forQty(priced.modifiers, line.qty)),
+            : priced.withQty(
+                line.qty,
+                money(_forMany(priced, line.qty)),
+                modifiers: _forQty(priced.modifiers, line.qty),
+              ),
       );
-      subtotal += total;
       continue;
     }
-    final price = local[line.lineId]?.unitPrice;
-    if (price == null) continue; // added on another device: its price comes with the next read
-    final total = cents(price) * line.qty;
-    subtotal += total;
+    final mine = local[line.lineId];
+    final price = mine?.unitPrice;
+    if (mine == null || price == null) continue; // added on another device: its price comes with the next read
     lines.add(
       CheckLine(
         lineId: line.lineId,
         name: line.item,
         qty: line.qty,
-        total: money(total),
+        total: money(cents(price) * line.qty),
         seat: line.seat,
-        modifiers: _forQty(local[line.lineId]!.modifiers, line.qty),
+        modifiers: _forQty(mine.modifiers, line.qty),
+        unitPrice: price,
+        taxClass: mine.taxClass,
       ),
     );
   }
+  final subtotal = lines.fold(0, (sum, l) => sum + cents(l.total));
 
+  final table = check?.taxTable;
   final net = {for (final l in lines) l.lineId: cents(l.total)}; // what each line is worth after its discounts
-  final off = {for (final l in lines) l.lineId: 0};
-  var checkOff = 0;
+  final classes = {for (final l in lines) l.lineId: l.taxClass ?? _food};
+  final qty = {for (final l in lines) l.lineId: l.qty};
+  final off = {for (final l in lines) l.lineId: 0}; // what came off each line itself
   final discounts = <CheckDiscount>[];
-  for (final d in check?.discounts ?? const <CheckDiscount>[]) {
+  var discountTotal = 0;
+  for (final d in _inOrder(check?.discounts ?? const [])) {
     // an edit voids a line and adds the changed dish as a new one: a comp on the old line is on the new
     final lineId = d.lineId == null ? null : order.currentLine(d.lineId!);
     if (lineId != null && !net.containsKey(lineId)) continue; // its line came off
-    final base = lineId == null ? net.values.fold(0, (a, b) => a + b) - checkOff : net[lineId]!;
-    var amount = switch (d.kind) {
-      'comp' => base,
-      'percent' => _percentOf(base, d.value),
-      // a guest's points: what the hub last said they take off (it leaves the alcoholic drinks out, and
-      // what the points cost is its to say), until it says again
-      _ when d.spendsPoints => cents(d.amount),
-      _ => cents(d.value),
-    };
-    amount = amount.clamp(0, base);
-    if (lineId == null) {
-      checkOff += amount;
+    int amount;
+    if (lineId != null) {
+      amount = _takes(d, net[lineId]!, asSaid: table == null);
+      // points traded for a dish pay for one of it, as it stands after what else came off it
+      if (d.reward != null) amount = math.min(amount, divided(net[lineId]!, math.max(qty[lineId]!, 1)));
+      if (amount > 0) {
+        net[lineId] = net[lineId]! - amount;
+        off[lineId] = off[lineId]! + amount;
+      }
     } else {
-      net[lineId] = base - amount;
-      off[lineId] = off[lineId]! + amount;
+      // off the dishes it may come off: their part of the check is what there is to take from
+      final part = {
+        for (final MapEntry(:key, :value) in net.entries)
+          if (!d.notOn.contains(classes[key])) key: value,
+      };
+      amount = _takes(d, part.values.fold(0, (a, b) => a + b), asSaid: table == null);
+      _spread(amount, part);
+      net.addAll(part);
     }
+    discountTotal += amount;
     discounts.add(d.withAmount(money(amount), lineId: lineId));
   }
-  final discounted = net.values.fold(0, (a, b) => a + b) - checkOff;
+  final discounted = net.values.fold(0, (a, b) => a + b);
+
   final charges = <CheckCharge>[];
   var chargeTotal = 0;
-  var taxedCharges = 0;
   for (final c in check?.charges ?? const <CheckCharge>[]) {
-    final amount = c.kind == 'percent' ? _percentOf(discounted, c.value) : cents(c.value);
+    final amount = c.kind == 'percent' ? percentOf(discounted, c.value) : cents(c.value);
     chargeTotal += amount;
-    if (c.taxed) taxedCharges += amount;
     charges.add(c.withAmount(money(amount)));
   }
 
-  final rates = [for (final t in check?.taxLines ?? const <TaxLine>[]) t.ratePct];
-  if (rates.isEmpty && (check?.taxRatePct ?? '').isNotEmpty) rates.add(check!.taxRatePct);
-  // a check a manager marked tax exempt stays exempt whatever is added to it
-  final tax = check?.exempt != null
-      ? 0
-      : rates.fold(0, (sum, rate) => sum + _percentOf(discounted + taxedCharges, rate));
+  var exempt = check?.exempt;
+  var taxLines = check?.taxLines ?? const <TaxLine>[];
+  var ratePct = check?.taxRatePct ?? '';
+  int tax;
+  if (table != null) {
+    // each dish by its own class on what is left of it, and each charge that is taxed by its own
+    taxLines = table.taxOn([
+      for (final l in lines) (classes[l.lineId]!, net[l.lineId]!),
+      for (final c in charges)
+        if (c.taxClass != null) (c.taxClass!, cents(c.amount)),
+    ]);
+    ratePct = taxLines.fold(Dec.zero, (sum, t) => sum + (Dec.tryParse(t.ratePct) ?? Dec.zero)).toString();
+    tax = taxLines.fold(0, (sum, t) => sum + cents(t.amount));
+    if (exempt != null) {
+      // the lines stay, at nothing, and what the tax would have been is kept beside who the check is for
+      exempt = exempt.withTax(money(tax));
+      taxLines = [for (final t in taxLines) t.withAmount('0.00')];
+      tax = 0;
+    }
+  } else {
+    // a hub older than the table: every rate it named, on every dish and every charge it called taxed
+    final rates = [for (final t in taxLines) t.ratePct];
+    if (rates.isEmpty && ratePct.isNotEmpty) rates.add(ratePct);
+    final taxed = charges.fold(discounted, (sum, c) => c.taxed ? sum + cents(c.amount) : sum);
+    tax = exempt != null ? 0 : rates.fold(0, (sum, rate) => sum + percentOf(taxed, rate));
+  }
   final total = discounted + chargeTotal + tax;
   final paid = order.payments.fold(0, (sum, p) => sum + cents(p.amount));
   return Check(
@@ -261,12 +304,12 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
     ],
     subtotal: money(subtotal),
     discounts: discounts,
-    discountTotal: money(subtotal - discounted),
+    discountTotal: money(discountTotal),
     charges: charges,
     chargeTotal: money(chargeTotal),
-    taxLines: check?.taxLines ?? const [],
+    taxLines: taxLines,
     tax: money(tax),
-    taxRatePct: check?.taxRatePct ?? '',
+    taxRatePct: ratePct,
     total: money(total),
     payments: check?.payments ?? const [],
     paid: money(paid),
@@ -276,10 +319,63 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
     split: check?.split ?? SplitMode.one,
     splits: check?.splits ?? false,
     moves: check?.moves ?? false,
-    exempt: check?.exempt,
+    exempt: exempt,
     exempts: check?.exempts ?? false,
     bags: check?.bags ?? false,
+    taxTable: table,
   );
+}
+
+/// What the hub taxes a dish as when nobody said what it is (`check_for`).
+const _food = 'prepared_food';
+
+/// What [qty] of a dish the hub priced comes to: its price for one, times so many, to the cent.
+int _forMany(CheckLine priced, int qty) {
+  final one = Dec.tryParse(priced.unitPrice);
+  if (one != null) return one.times(qty).cents;
+  // a hub that does not say the price of one: what it charged for those it counted, shared out
+  return priced.qty == 0 ? cents(priced.total) : cents(priced.total) ~/ priced.qty * qty;
+}
+
+/// The order the hub takes discounts off in: a dish's own first, then the check's, a guest's points last of
+/// each, and otherwise as they were put on, which is the order its check lists them in.
+List<CheckDiscount> _inOrder(List<CheckDiscount> discounts) {
+  int place(CheckDiscount d) => (d.lineId == null ? 2 : 0) + (d.spendsPoints ? 1 : 0);
+  final rows = [for (final (i, d) in discounts.indexed) (place(d), i, d)]
+    ..sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
+  return [for (final row in rows) row.$3];
+}
+
+/// What a discount takes off [base], the cents left on its dish or on the dishes of the check it may come
+/// off: all of it for a comp, its percentage of it, or its amount, and never more than there is.
+///
+/// [asSaid] is for a hub that does not say which dishes a guest's points leave out: what it last said they
+/// take off stands, until it says again.
+int _takes(CheckDiscount d, int base, {required bool asSaid}) {
+  if (base <= 0) return 0;
+  final amount = switch (d.kind) {
+    'comp' => base,
+    'percent' => percentOf(base, d.value),
+    _ when asSaid && d.spendsPoints => cents(d.amount),
+    _ => cents(d.value),
+  };
+  return amount.clamp(0, base);
+}
+
+/// Takes [amount] off the lines of [net] in proportion to what each is worth, so each line's tax is on
+/// what is left of it; the odd cent lands on the largest line (the hub's `_spread`).
+void _spread(int amount, Map<String, int> net) {
+  final base = net.values.fold(0, (a, b) => a + b);
+  if (amount <= 0 || base <= 0) return;
+  final shares = {for (final MapEntry(:key, :value) in net.entries) key: divided(amount * value, base)};
+  final odd = amount - shares.values.fold<int>(0, (a, b) => a + b);
+  if (odd != 0) {
+    final largest = net.keys.reduce((a, b) => net[b]! > net[a]! || (net[b] == net[a] && b.compareTo(a) > 0) ? b : a);
+    shares[largest] = shares[largest]! + odd;
+  }
+  for (final MapEntry(:key, :value) in shares.entries) {
+    net[key] = net[key]! - value;
+  }
 }
 
 /// This screen's own price for a configured line, from the menu it has: the size's price plus every chosen
@@ -293,7 +389,7 @@ Priced localPrice(String name, List<VariantOffer> variants, ItemDetail? detail, 
   // a dish that asks its price costs what was typed for it, as the hub will have it
   final base = request.price != null ? cents(request.price!) : (variant == null ? 0 : cents(variant.price));
   final unit = base + choicesPrice(detail?.groups ?? const [], request, problems);
-  return Priced(name: name, unitPrice: money(unit), problems: problems, estimated: true);
+  return Priced(name: name, unitPrice: money(unit), problems: problems, estimated: true, taxClass: detail?.taxClass);
 }
 
 /// What the choices add to one of a dish, in cents, down through the choices on any chosen dish; a problem
@@ -419,26 +515,3 @@ List<CheckModifier> _forQty(List<CheckModifier> modifiers, int qty) => [
   for (final m in modifiers)
     CheckModifier(m.label, price: m.price, amount: money(cents(m.price) * qty), depth: m.depth),
 ];
-
-/// "17.95" -> 1795.
-int cents(String amount) {
-  final negative = amount.startsWith('-');
-  final parts = amount.replaceFirst('-', '').split('.');
-  final whole = int.tryParse(parts[0]) ?? 0;
-  final frac = parts.length > 1 ? int.tryParse(parts[1].padRight(2, '0').substring(0, 2)) ?? 0 : 0;
-  final value = whole * 100 + frac;
-  return negative ? -value : value;
-}
-
-/// 1795 -> "17.95".
-String money(int cents) {
-  final sign = cents < 0 ? '-' : '';
-  final abs = cents.abs();
-  return '$sign${abs ~/ 100}.${(abs % 100).toString().padLeft(2, '0')}';
-}
-
-/// `rate` percent of `amount` cents, rounded half up: "6.25" of 1795 -> 112.
-int _percentOf(int amount, String rate) {
-  final basisPoints = cents(rate); // 6.25 % -> 625
-  return (amount * basisPoints + 5000) ~/ 10000;
-}

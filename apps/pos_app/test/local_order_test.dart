@@ -452,6 +452,27 @@ void main() {
     expect((again.tax, again.total), ('1.66', '25.26')); // 7% of 23.60: 1.475 -> 1.48, 0.177 -> 0.18
   });
 
+  test('a hub from before the tax table: its rate is still read whole, to the third place', () {
+    // No `tax_table` on the check: every rate it listed falls on everything, as before, but 6.875% of
+    // 100.00 is 6.88. Read into hundredths it was 6.87%.
+    const read = Check(
+      lines: [],
+      subtotal: '0.00',
+      taxLines: [TaxLine(name: 'Sales tax', ratePct: '6.875', amount: '0.00')],
+      tax: '0.00',
+      taxRatePct: '6.875',
+      total: '0.00',
+    );
+    final order = withLocalOps(
+      Order(orderId: 'o1', status: 'open', fields: const {}, lines: const [], fired: const {}),
+      [
+        op('add_line', {'line_id': 'L1', 'item': 'Duck', 'qty': 1}),
+      ],
+    );
+    final check = estimateCheck(read, order, {'L1': const LocalLine(unitPrice: '100.00', taxClass: 'alcohol')});
+    expect((check.tax, check.total, check.taxRatePct), ('6.88', '106.88', '6.875'));
+  });
+
   test('money in cents', () {
     expect(cents('17.95'), 1795);
     expect(cents('8.5'), 850);

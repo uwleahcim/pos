@@ -223,6 +223,27 @@ void main() {
       ]);
     });
 
+    test("a guest's points on the check grey nothing out, nor does a reason that left the list by itself", () {
+      // the hub leaves points out of what a discount meets (pos.orders.spend): they neither stack nor are
+      // stacked on, so every reason may still go on a dish of a check that spends points
+      final points = [discount('points', 'Points', 'amount', '4.00')];
+      expect(compChoices(parsed, points, 'L1').map((c) => c.enabled), everyElement(isTrue));
+      // a discount whose reason the location no longer lists holds back only what does not stack
+      final gone = [discount('retired', 'Retired', 'percent', '10', lineId: 'L1')];
+      expect(compChoices(parsed, gone, 'L1').map((c) => (c.rule.code, c.enabled)), [
+        ('comp', false),
+        ('staff_meal', false),
+        ('loyalty', false),
+        ('service_recovery', false),
+        ('birthday', true),
+      ]);
+    });
+
+    test('a cap nobody can read is no cap in what a reason says it gives', () {
+      const odd = DiscountRule(code: 'odd', name: 'Odd', kinds: ['percent'], maxPercent: 'a lot');
+      expect(givesOf(odd), 'any amount');
+    });
+
     test('names a comp on a line by what it is', () {
       expect(compLabel(discount('comp', 'Manager comp', 'comp', '0', lineId: 'L2')), 'Comped · Manager comp');
       expect(compLabel(discount('staff_meal', 'Staff meal', 'percent', '50', lineId: 'L2')), '50% off · Staff meal');

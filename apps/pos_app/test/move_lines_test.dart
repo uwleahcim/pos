@@ -2,9 +2,11 @@ import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/api.dart';
+import 'package:pos_app/bags.dart';
 import 'package:pos_app/check_order.dart';
 import 'package:pos_app/coursing.dart';
 import 'package:pos_app/line_ops.dart';
+import 'package:pos_app/local_order.dart' show withLocalOps;
 import 'package:pos_app/screens/check_list.dart';
 import 'package:pos_app/screens/order_screen.dart';
 
@@ -248,7 +250,139 @@ void main() {
     });
   });
 
+  group('where lines land when the two around the room leave none between them', () {
+    // 0 [Drinks] 1 [Appetizers] 2 Egg roll 3 Spring roll 4 Wonton 5 [Entrees] 6 Duck 7 Mint 8 [Dessert]
+    // The two rolls are at one rank: two screens each added one after the same last dish.
+    List<Line> lines({bool wontonVoid = false}) => [
+      l('L1', 'Egg roll', course: '1', rank: 1),
+      l('L2', 'Spring roll', course: '1', rank: 1),
+      wontonVoid
+          ? const Line(lineId: 'L3', item: 'Wonton', qty: 1, status: 'void', course: '1', rank: 2, fired: true)
+          : l('L3', 'Wonton', course: '1', rank: 2),
+      l('L4', 'Duck', course: '2', rank: 3),
+      l('L5', 'Mint', course: '2', rank: 9),
+    ];
+    Map<String, double> made(Drop drop) => {for (final (line, rank) in drop.shifted) line.lineId: rank};
+
+    test('ranks between two at one rank, or a hair apart: one apart past the first', () {
+      expect(ranksBetween(1, 1, [9]), [2.0]);
+      expect(ranksBetween(1, 1 + 5e-10, [9, 4]), [2.0, 3.0]);
+    });
+
+    test('ranks between two with room, however little: still between them', () {
+      expect(ranksBetween(1, 1 + 4e-9, [9]).single, allOf(greaterThan(1), lessThan(1 + 4e-9)));
+    });
+
+    test('the line in hand goes past the one above, and the ones below take the ranks after it', () {
+      final drop = dropOf(checkRows(orderOf(lines()), Coursing.defaults), held: 'L4', at: 3); // between the rolls
+      expect(drop.course, '1');
+      expect(drop.ranks, [2.0]);
+      expect(made(drop), {'L2': 3.0, 'L3': 4.0}); // the mint (9) stands past them already and keeps its place
+    });
+
+    test('a stack in hand: room for every line of it', () {
+      final drop = dropOf(checkRows(orderOf(lines()), Coursing.defaults), held: 'L4', picked: ['L5'], at: 3);
+      expect(drop.ranks, [2.0, 3.0]);
+      expect(made(drop), {'L2': 4.0, 'L3': 5.0});
+    });
+
+    test('a voided dish below keeps its place: a void is never changed', () {
+      final rows = checkRows(orderOf(lines(wontonVoid: true)), Coursing.defaults);
+      final drop = dropOf(rows, held: 'L4', at: 3);
+      expect(drop.ranks, [2.0]);
+      expect(made(drop), {'L2': 3.0});
+    });
+
+    test('with room between the two, nothing else moves', () {
+      final rows = checkRows(orderOf(lines()), Coursing.defaults);
+      final drop = dropOf(rows, held: 'L4', at: 4); // between the spring roll (1) and the wonton (2)
+      expect(drop.ranks, [1.5]);
+      expect(drop.shifted, isEmpty);
+    });
+
+    test('a dish dragged into the same gap again and again always lands where it was let go', () {
+      // The server adds a dish and drags it up under the first one, eighty times over. Halving the room
+      // between two ranks runs out of numbers after some fifty times; from there the dish landed wherever
+      // its id sorted.
+      var order = orderOf([l('A', 'First', course: '1', rank: 1), l('Z', 'Last', course: '1', rank: 2)]);
+      final expected = ['A', 'Z'];
+      for (var i = 1; i <= 80; i++) {
+        final id = 'N${'$i'.padLeft(2, '0')}';
+        order = withLocalOps(order, [
+          {
+            'kind': 'add_line',
+            'data': {'line_id': id, 'item': id, 'course': '1'},
+          },
+        ]);
+        // 0 [Drinks] 1 [Appetizers] 2 First 3 (the room) ...
+        final drop = dropOf(checkRows(order, Coursing.defaults), held: id, at: 3);
+        order = withLocalOps(order, [
+          for (final (kind, data) in dropOps(drop, bagged: false)) {'kind': kind, 'data': data},
+        ]);
+        expected.insert(1, id);
+        final shown = [
+          for (final row in checkRows(order, Coursing.defaults))
+            if (row is LineRow) row.line.lineId,
+        ];
+        expect(shown, expected, reason: 'after drop $i');
+      }
+    });
+  });
+
   group('the operations a move sends', () {
+    List<Map<String, dynamic>> sent(Drop drop, {bool bagged = false}) => [
+      for (final (kind, data) in dropOps(drop, bagged: bagged)) {'kind': kind, ...data},
+    ];
+
+    test('a drop with no room where it lands: the line in hand, then each line that makes room for it', () {
+      final rows = checkRows(
+        orderOf([
+          l('L1', 'Egg roll', course: '1', rank: 1),
+          l('L2', 'Spring roll', course: '1', rank: 1),
+          l('L3', 'Wonton', course: '1', rank: 2, fired: true),
+          l('L4', 'Duck', course: '2', rank: 3),
+        ]),
+        Coursing.defaults,
+      );
+      expect(sent(dropOf(rows, held: 'L4', at: 3)), [
+        {'kind': 'set_line', 'line_id': 'L4', 'course': '1', 'rank': 2.0},
+        {'kind': 'set_line', 'line_id': 'L2', 'rank': 3.0},
+        {'kind': 'set_line', 'line_id': 'L3', 'rank': 4.0}, // sent or not: its place is the check's alone
+      ]);
+    });
+
+    test('a drop with room where it lands: the line in hand alone', () {
+      final rows = checkRows(
+        orderOf([
+          l('L1', 'Egg roll', course: '1', rank: 1),
+          l('L2', 'Spring roll', course: '1', rank: 2),
+          l('L3', 'Duck', course: '2', rank: 3),
+        ]),
+        Coursing.defaults,
+      );
+      expect(sent(dropOf(rows, held: 'L3', at: 3)), [
+        {'kind': 'set_line', 'line_id': 'L3', 'course': '1', 'rank': 1.5},
+      ]);
+    });
+
+    test('on a check listed by bag: the line in hand takes the bag, the ones that make room only their place', () {
+      Line bagged(String id, String item, int bag, double rank) =>
+          Line(lineId: id, item: item, qty: 1, status: 'active', seat: bag, rank: rank);
+      final order = Order(
+        orderId: 'o1',
+        status: 'open',
+        fields: const {'order_type': 'takeout', 'bags': 2},
+        fired: const {},
+        lines: [bagged('L1', 'Egg roll', 1, 1), bagged('L2', 'Spring roll', 1, 1), bagged('L3', 'Duck', 2, 3)],
+      );
+      // 0 [Bag 1] 1 Egg roll 2 Spring roll 3 [Bag 2] 4 Duck
+      final drop = dropOf(bagRows(order, bags: 2), held: 'L3', at: 2);
+      expect(sent(drop, bagged: true), [
+        {'kind': 'set_line', 'line_id': 'L3', 'seat': 1, 'rank': 2.0},
+        {'kind': 'set_line', 'line_id': 'L2', 'rank': 3.0},
+      ]);
+    });
+
     test('within its course: the place alone, sent or not', () {
       final egg = l('L1', 'Egg roll', course: '1', rank: 1, fired: true);
       final change = moveChange(egg, course: '1', rank: 2.5);

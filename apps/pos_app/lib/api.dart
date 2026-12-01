@@ -1084,6 +1084,8 @@ class PosApi {
         for (final t in json['tax_lines'] as List? ?? const []) {...t as Map<String, dynamic>, 'amount': '0.00'},
       ],
       'tax_rate_pct': json['tax_rate_pct'] ?? '',
+      // which rates fall on which class of dish, for a check opened while no hub answers
+      'tax_table': ?json['tax_table'],
     }),
   );
 
@@ -3142,6 +3144,7 @@ class PosApi {
       taxRatePct: json['tax_rate_pct'] as String? ?? '',
       total: '0.00',
       estimated: true,
+      taxTable: TaxTable.of(json['tax_table']),
     );
   }
 
