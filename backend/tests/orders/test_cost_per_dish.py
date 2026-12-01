@@ -285,13 +285,13 @@ def test_a_cost_of_nothing_is_a_cost_and_no_cost_is_not():
     assert costs_of(report["span"]) == ("0.00", 2, "5.00", "5.00", "0.0") and report["span"]["amount"] == "20.95"
 
 
-def test_the_cost_is_the_dish_as_it_comes_whatever_is_chosen_on_it():
+def test_with_no_cost_typed_for_an_option_the_cost_is_the_dish_as_it_comes_whatever_is_chosen_on_it():
     h = type_costs(hub(), {"GTC:quart": "6.00", "GTC:lunch": "1.50"})
     h.table("c1", at(18))
     h.ring("c1", "L1", QUART, at(18, 1))
     extras = picks(("addons", "shrimp", "extra"), ("rice", "brown"))
     h.ring("c1", "L2", {**QUART, "selections": extras}, at(18, 2))
-    assert (kept(h, "c1", "L1"), kept(h, "c1", "L2")) == ("6.00", "6.00")  # an option's own cost is not in it
+    assert (kept(h, "c1", "L1"), kept(h, "c1", "L2")) == ("6.00", "6.00")  # no option has a cost typed: none adds any
     check = {row["line_id"]: row["total"] for row in h.check("c1")["lines"]}
     assert money(check["L2"]) > money(check["L1"])  # though it is in what the dish sold for
     quart = dish(dishes(h), "General Tso's Chicken")

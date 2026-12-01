@@ -844,10 +844,21 @@ so (`pos.menu.service.MenuService.priced`, docs/cost-per-dish.md). The hub write
 it; it is the owner's figure, and no screen is sent it (`without_cost`)."""
 
 
+OPTION_COSTS = "option_costs"
+"""In what a dish was sold as (`priced`): what each of its choices added to what one of it cost to make when
+it was rung, a list in step with `modifiers`: an amount for a choice whose option had a cost typed
+(`pos.menu.defs.Option.cost`, for as many portions as the choice puts on the dish), None for one that had
+none. Only on a dish with such a choice. Like `COST` it is the owner's figure: the reports read it and no
+screen is sent it (`without_cost`)."""
+
+COSTS = frozenset({COST, OPTION_COSTS})
+
+
 def without_cost(priced: Any) -> Any:
-    """What a dish was sold as, as a screen gets it: without what it costs to make."""
-    if isinstance(priced, Mapping) and COST in priced:
-        return {k: v for k, v in priced.items() if k != COST}
+    """What a dish was sold as, as a screen gets it: without what it costs to make, the dish or any choice
+    on it."""
+    if isinstance(priced, Mapping) and not COSTS.isdisjoint(priced):
+        return {k: v for k, v in priced.items() if k not in COSTS}
     return priced
 
 

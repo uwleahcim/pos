@@ -52,7 +52,7 @@ class SoldRow {
 
   /// What they cost to make and what they leave after it (docs/cost-per-dish.md), in the span and in the
   /// days before: of a dish, a size or a category. Null where no cost is known for any of them, and always
-  /// for an option: a cost is the dish as it comes.
+  /// for an option: what the options a dish went out with cost is in the dish's own.
   final FoodCost? cost;
   final FoodCost? beforeCost;
 

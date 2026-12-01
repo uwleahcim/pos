@@ -117,6 +117,7 @@ PRICES = {
     "Variant.cost": False,
     "Entry.price_overrides": False,
     "Option.price": True,
+    "Option.cost": False,
     "Attachment.overrides.prices": True,
 }
 """The fields that hold money, and whether one may be below zero (a choice may take money off a dish). They

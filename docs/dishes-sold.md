@@ -85,7 +85,7 @@ How a dish is placed:
   together, by how many were sold.
 - A dish exactly on a line counts as often, and as much.
 - **A dish that sold none** is placed by its menu price less the cost typed for it (its sizes evenly), so
-  it is under Promote or Rethink.
+  it is under Promote or Rethink. No option is counted for it: none went out.
 - **A dish with no cost typed** is under Not sorted, and says "no cost typed". What it sold still counts in
   how often the others sell. Type its cost and it is sorted the next time the screen is read.
 - A dish with a cost for some of its sizes only: what one leaves is of the sizes with a cost; how often it
@@ -96,8 +96,9 @@ How a dish is placed:
   rung is sorted by what was rung; with none rung it is not.
 - A dish the menu no longer has is not sorted.
 - The days before play no part: a dish is held against the others in the same days, not against itself.
-- An option's own cost is not in what a dish leaves, and comps and discounts are not taken off: the rules
-  of After cost.
+- What a dish leaves has its options in it, the money they added and, where a cost is typed for an option,
+  what they cost you (`cost-per-dish.md`, "What an option costs"). Comps and discounts are not taken off:
+  the rules of After cost.
 
 **The days change the answer.** One slow Tuesday sorts differently from four weeks. For a decision about
 the menu, read **4 weeks** or more.
@@ -151,7 +152,8 @@ the dish went out.
 
 - Push or fix: where a dish stood in the days before, a line you set yourself (a food cost to aim for, or
   another share than seven tenths), and the four headings on paper.
-- What an option costs to make, and recipes: a dish's own cost is typed (`cost-per-dish.md`).
+- What each option cost you, on its own row: an option's cost is in the cost of the dish it went out on
+  (`cost-per-dish.md`). And recipes: a cost is typed.
 - Printing the list, or sending it by e-mail.
 - Dishes by who rang them in, or by the hour.
 - Holding the days beside the same days a year before.

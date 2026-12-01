@@ -151,9 +151,10 @@ merges after any disconnect.
   price, Promote or Rethink, by how often it sells and what one leaves beside the dishes of its category):
   `docs/dishes-sold.md`
 - What a dish costs to make (a manager types a cost for each size of a dish in the menu editor, or for
-  every dish down one page, "All the costs on one page"; Sales and Dishes sold then say what the dishes and
-  each day cost and leave, with the food cost; no ordering screen is told, and a dish with no cost is left
-  out, never counted as free): `docs/cost-per-dish.md`
+  every dish down one page, "All the costs on one page", and for an option what one portion of it costs:
+  the extra shrimp; Sales and Dishes sold then say what the dishes and each day cost and leave, with the
+  food cost, the options a dish went out with counted in; no ordering screen is told, and a dish with no
+  cost is left out, never counted as free): `docs/cost-per-dish.md`
 - Kitchen times (how long the kitchen takes over the same days, read off what the kitchen screens mark:
   the average ticket, the middle one, the longest and how many were late, beside the days before; each
   station, hour and day, the dishes from the slowest, and the longest tickets by name):

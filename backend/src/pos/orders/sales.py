@@ -28,8 +28,9 @@ The figures add up:
   table's turn; one that was given a table is that table's check.
 - `money.taken` is every payment recorded in the span, by how it was paid, whatever check it was for.
 - `food_cost` (docs/cost-per-dish.md), on the span and on each of its days, is there only where a cost is
-  known for a dish sold: `cost`, what those dishes cost to make; `costed_count` and `costed_amount`, how
-  many they are and what they sold for, a part of `sales.gross`; `left` = costed_amount - cost; and
+  known for a dish sold: `cost`, what those dishes cost to make, the options they went out with in it
+  where a cost is typed for an option (`options_cost`); `costed_count` and `costed_amount`, how many they
+  are and what they sold for, a part of `sales.gross`; `left` = costed_amount - cost; and
   `cost_percent`. A dish with no cost is in none of them (`cost_of`): it is not known, not free. It changes
   no other figure, and no sale.
 - `servers` (docs/sales-report.md, "By server") is the span by whose check it was: a row for each person a
@@ -60,9 +61,9 @@ from sys import intern
 from typing import Any, NamedTuple
 
 from .. import localtime
-from ..menu.defs import Definitions
+from ..menu.defs import Definitions, portions
 from ..money import number
-from ..sync.oplog import COST, OrderEntry, OrderState, is_tab
+from ..sync.oplog import COST, OPTION_COSTS, OrderEntry, OrderState, is_tab
 from ..tax import TaxProfile
 from .adjustments import PricingRules
 from .check import POINTS, _money, check_for
@@ -102,6 +103,9 @@ class Picked(NamedTuple):
     label: str  # what the check called it, without the count: the name to fall back on
     price: Decimal  # what it added to one of the dish
     depth: int  # 1 for a choice of a choice (the sauce on a roll of a combination)
+    # What it added to what one of the dish cost to make, as the line kept it when it was rung (for all its
+    # portions on one of the choice it stands under); None where its option had no cost then (`options_cost`).
+    cost: Decimal | None = None
 
 
 class Sold(NamedTuple):
@@ -138,12 +142,17 @@ def _text(names: Any, fallback: Any = "") -> str:
     return intern(str(said or fallback or ""))
 
 
-def _picked(rows: Any, one: Callable[[Any], Any]) -> tuple[Picked, ...]:
-    """The choices a line's snapshot lists, without the kitchen notes written under a dish inside it."""
+def _picked(rows: Any, one: Callable[[Any], Any], costs: Any = None) -> tuple[Picked, ...]:
+    """The choices a line's snapshot lists, without the kitchen notes written under a dish inside it.
+    `costs` is what the snapshot kept beside them of what each added to the dish's cost (`OPTION_COSTS`),
+    read only where it is a list in step with the rows."""
     out: list[Picked] = []
-    for row in rows or ():
+    rows = rows if isinstance(rows, list | tuple) else ()
+    costs = costs if isinstance(costs, list | tuple) and len(costs) == len(rows) else (None,) * len(rows)
+    for row, kept in zip(rows, costs, strict=True):
         if not isinstance(row, Mapping) or row.get("note"):
             continue
+        cost = number(kept) if kept is not None else None
         qty = row.get("qty")
         qty = qty if isinstance(qty, int) and not isinstance(qty, bool) and qty > 0 else 1
         label = str(row.get("label") or "")
@@ -159,6 +168,7 @@ def _picked(rows: Any, one: Callable[[Any], Any]) -> tuple[Picked, ...]:
                     intern(label),
                     _money(row.get("price")),
                     int(row.get("depth") or 0),
+                    cost if cost is not None and cost >= 0 else None,
                 )
             )
         )
@@ -251,7 +261,7 @@ def sale_of(
             intern(str(typed["menu_name"])) if typed.get("menu_name") else _text(priced.get("names"), row["name"]),
             _text(priced.get("variant_names")),
             intern(str(typed.get("name") or "")),
-            _picked(priced.get("modifiers"), one),
+            _picked(priced.get("modifiers"), one, priced.get(OPTION_COSTS)),
             intern(str(line.by_id or "")),
             intern(str(line.by or "")),
             intern(str(line.went_with or "")),
@@ -331,6 +341,30 @@ def class_net(check: Mapping[str, Any], tax_class: str) -> Decimal:
     return max(mine - (off_check * mine / whole).quantize(CENT, rounding=ROUND_HALF_UP), ZERO)
 
 
+def options_cost(picked: Iterable[Picked], defs: Definitions | None) -> Decimal:
+    """What the choices on one dish add to what it costs to make (docs/cost-per-dish.md, "What an option
+    costs"). Each choice by the same rule as the dish itself: one rung since its option had a cost kept
+    that cost, and keeps it whatever is typed later; one rung before has none of its own and is reckoned
+    at what the menu says the option costs today, for as many portions as it put on the dish (`portions`).
+    A choice whose option has no cost, then or now, adds nothing: the dish costs what it costs as it
+    comes. A choice of a choice counts once for each of the choice it stands under, as it is counted."""
+    total = ZERO
+    above: list[int] = []  # how many of each choice this one stands under, down to the dish
+    for choice in picked:
+        del above[choice.depth :]
+        each = above[-1] if above else 1
+        cost = choice.cost
+        if cost is None and defs is not None:
+            option = defs.options.get(choice.option)
+            today = option.cost if option is not None else None
+            if today is not None and today >= 0:
+                cost = today * portions(choice.qty, choice.word)
+        if cost:
+            total += cost * each
+        above.append(choice.qty * each)
+    return total
+
+
 def cost_of(line: Sold, defs: Definitions | None) -> tuple[Decimal, int, Decimal]:
     """What the dishes of this line cost to make: the cost, how many of them it is known for, and what
     those were sold for (before comps and discounts, as a dish's money always is).
@@ -339,7 +373,10 @@ def cost_of(line: Sold, defs: Definitions | None) -> tuple[Decimal, int, Decimal
     One rung before (or before the hub kept costs at all) has none of its own: it is reckoned at what the
     menu says its size costs today, where it says anything, so the days before a cost was typed read too.
     A dish the menu gives no cost, then or now, is left out of all three: it is said as not known, never
-    as costing nothing."""
+    as costing nothing.
+
+    To each dish whose cost is known is added what the choices on it cost (`options_cost`). The choices on
+    a dish with no cost of its own add nothing to anything: what the dish costs is still not known."""
     cost, units, amount = line.cost, line.costed, line.costed_amount
     rest = line.qty - units
     if rest > 0 and defs is not None:
@@ -349,6 +386,8 @@ def cost_of(line: Sold, defs: Definitions | None) -> tuple[Decimal, int, Decimal
             cost += today * rest
             amount = line.amount
             units = line.qty
+    if units and line.picked:
+        cost += options_cost(line.picked, defs) * units
     return cost, units, amount
 
 
