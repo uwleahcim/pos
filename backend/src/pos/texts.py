@@ -518,19 +518,19 @@ class PgTextStore(TextStore):
         super().__init__()
 
         self._pool = db.pool(dsn)  # which made the tables, on a database that takes writes (pos.migrations)
-        # The tables are there: asked once, not every time Twilio is asked or calls. Not yet where the
-        # database was a standby when the hub started: its tables come from its primary.
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-        self._prepared = row is not None and not row[0]
+        # Whether the tables are there: made sure of once, the first time the database is found writable
+        # (`writable`), not every time Twilio is asked or calls. Not taken on trust from "this is no
+        # standby": a database set to refuse writes says that too, and so does one promoted this moment.
+        self._prepared = False
 
     def close(self) -> None:
         self._pool.close()
 
     def writable(self) -> bool:
         """Asked before every look at Twilio, every few seconds, and at each of its calls: one question of the
-        database, and the database brought up to date only where it has not been (a standby promoted since
-        this hub started)."""
+        database. The first time it is found to take writes it is made sure that it has every step (it has
+        not where it was a standby when this hub started and was promoted since: then it is brought up to
+        date here), and that is remembered once it is so."""
         try:
             with self._pool.connection() as conn:
                 row = conn.execute("SELECT pg_is_in_recovery()").fetchone()

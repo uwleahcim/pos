@@ -46,11 +46,18 @@ CREATE TABLE schema_migrations (
    questions, no lock, nothing written. This is what happens at every start but the first after an update.
 2. **One program at a time.** Steps are applied under an advisory lock of the session
    (`pg_advisory_lock(7030)`). A second program that comes meanwhile (another worker, a `hubctl` command)
-   waits, then finds the steps written down and applies none.
+   waits, then looks again under the lock, finds the steps written down and tries nothing (so a program
+   that may only read is not refused a change nobody needs any more).
 3. **Each step in its own transaction**, with its line in `schema_migrations` written in that same
    transaction: a step is in the database whole and written down, or not at all.
-4. **A step that fails** is undone with its transaction and raises `migrations.Failed`. The steps before it
+4. **A step that fails** is undone with its transaction and raises `migrations.Failed`, which names the
+   step, also when the database says no only at the step's `COMMIT` (a rule that is checked as the
+   transaction ends, `DEFERRABLE INITIALLY DEFERRED`, as the menu's tables have them). The steps before it
    stay. The hub does not start.
+5. **The lock never outlasts the call.** It is the session's, so it would stay on a connection that goes
+   back to the pool. Where it cannot be given back, or the program was stopped before it knew whether it
+   had been given the lock, the connection is closed and the lock goes with it. Steps that are through
+   count all the same: the database is not asked again after the lock.
 
 It is called where a store takes its hold on the database (`pos.db.pool`), so it does not matter whether the
 whole hub starts or one store is made by itself (a test, `python -m pos.identity.staffctl`): the tables are
@@ -62,6 +69,14 @@ and reads what is there. The same for a database that refuses writes without bei
 (`"read_only"`). When a standby is promoted while its hub runs, the stores that write first ask `migrate`
 again: the order log with the first order it writes, the online orders' inbox and the texts at their next
 round. Until then the hub reads the tables as its primary left them.
+
+**A store that asks `migrate` again listens to the answer.** Nothing is raised for a database that takes no
+writes: the answer says so (`Outcome.current` is false). A write that found no table and asks for the
+database to be brought up to date (`PgCheckGuests`, `PgGuestTags`, `PgPointChanges`) answers "this hub is the
+standby" (`ReadOnlyError`, 503) when it was not, and does not try the write a second time. The inbox and
+the texts remember that their tables are there only once `migrate` has said so, not because the database
+is no standby. The order log, on a database that has every step and still refuses writes, starts and
+leaves its index alone.
 
 **A database from a newer build** (after `hubctl rollback`) has steps this build does not know. They are left
 as they are, and the build runs: this is why a migration only ever adds (below).
@@ -185,12 +200,16 @@ The rules it must keep:
   migrations, and the store the test makes next brings back what is missing. With the steps still written
   down nothing would, and the test would find no table. (`test_registry.py` says so when one is forgotten.)
 - `backend/tests/migrations/`: the runner with made-up steps (`test_runner.py`: a new database, a second
-  run, two programs at once, a standby, a database that refuses writes, a step that fails); migration 1 on an
+  run, two programs at once, a program stopped at the lock, a standby, a database that refuses writes, a step
+  that fails, one that fails only at its `COMMIT`); migration 1 on an
   empty database, on a hub's from before the migrations and on one from an older build, with rows in nearly
-  every table (`test_baseline.py`); every store made by itself, and on a database it may only read
-  (`test_stores.py`); the rules above (`test_registry.py`).
+  every table (`test_baseline.py`); every store made by itself, on a database it may only read, and a
+  write to a table that database lacks (`test_stores.py`); the rules above (`test_registry.py`).
 - They need `POS_TEST_DATABASE_URL`, like every PostgreSQL test, and work in schemas of their own, so they
   leave the suite's tables alone. With `POS_TEST_STANDBY_URL` set to a streaming standby of that database,
-  one more test starts a hub on the standby for real. CI has no standby.
+  seven more tests run on the standby for real (a hub that starts on it, and the writes it must refuse). CI
+  has no standby.
+- A test of migration 1 hands `migrate` that one step (`ONE` in `test_baseline.py`), so that it is still
+  about migration 1 when there is a migration 2.
 - On every pull request that touches the hub, CI's own hub (`infra/hub/ci/hub-check.sh`) starts the image on
   a database from before and checks that it came under the migrations.

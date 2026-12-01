@@ -110,6 +110,17 @@ def test_steps_are_numbered_from_one_without_a_gap_and_each_has_a_name(scratch: 
     assert migrate(scratch.url, []) == Outcome(0, 0)  # a build with no steps has nothing to do
 
 
+def test_steps_handed_over_one_by_one_are_all_applied(scratch: Scratch):
+    """Something that can be gone through once (a generator) is looked through for its numbers first, and was
+    at its end when the steps themselves were wanted: a database was left with none, and nobody was told."""
+    steps, registry = three()
+    assert migrations.checked(step for step in registry) == registry
+    outcome = migrate(scratch.url, iter(registry))
+    assert outcome.applied == (1, 2, 3) and outcome.latest == 3
+    assert [step.ran for step in steps] == [1, 1, 1]
+    assert [line.version for line in migrations.status(scratch.url, iter(registry))] == [1, 2, 3]
+
+
 # --- a second run --------------------------------------------------------------------------------------------
 
 
@@ -132,15 +143,20 @@ class Listening:
     def __init__(self, url: str) -> None:
         self.url = url
         self.said: list[str] = []
+        self.refused: list[str] = []  # what the database answered with an error: a line in its own log each
 
     @contextmanager
     def connection(self):
-        said = self.said
+        said, refused = self.said, self.refused
 
         class Cursor(psycopg.Cursor):
             def execute(self, query: Any, params: Any = None, **how: Any):
                 said.append(" ".join(str(query).split()))
-                return super().execute(query, params, **how)
+                try:
+                    return super().execute(query, params, **how)
+                except psycopg.Error as err:
+                    refused.append(f"{said[-1]}: {type(err).__name__}")
+                    raise
 
         with psycopg.connect(self.url, cursor_factory=Cursor) as conn:
             yield conn
@@ -187,6 +203,23 @@ def psycopg_pool_of(url: str) -> Any:
     from psycopg_pool import ConnectionPool
 
     return ConnectionPool(url, min_size=1, max_size=2, open=True)
+
+
+def test_asking_where_a_database_stands_is_never_a_question_the_database_refuses(scratch: Scratch):
+    """`/health` asks which step the database has every few seconds, of a standby too. On one whose primary
+    has not been updated there is no `schema_migrations` to read, and a question about a table that is not
+    there is an ERROR line in the database's own log, each time it is asked. It is asked whether the table is
+    there first."""
+    _, registry = three()
+    pool = Listening(scratch.url)
+    assert migrations.version(pool) == 0
+    assert [(line.version, line.at) for line in migrations.status(pool, registry)] == [(1, None), (2, None), (3, None)]
+    assert migrate(Following(scratch.url), registry).version == 0
+    assert pool.refused == [] and len(pool.said) >= 2
+    migrate(scratch.url, registry[:2])  # and where it is there, it is read
+    assert migrations.version(pool) == 2
+    assert [line.at is not None for line in migrations.status(pool, registry)] == [True, True, False]
+    assert pool.refused == []
 
 
 # --- two programs at once ------------------------------------------------------------------------------------
@@ -241,11 +274,134 @@ def test_many_stores_of_one_hub_starting_together_bring_the_tables_once(scratch:
         callers = [Aside(hold) for _ in range(6)]
         for caller in callers:
             caller.done(120)
-        assert scratch.written() == [(1, "baseline")] and db.open_pools() >= 1
+        assert scratch.written() == [(step.version, step.name) for step in migrations.MIGRATIONS]
+        assert db.open_pools() >= 1
         assert len(made) == 6 and len({id(held._shared) for held in made}) == 1
     finally:
         for held in made:
             held.close()
+
+
+class Stopped(BaseException):
+    """The program was stopped in the middle of something (Ctrl-C, the hub told to end): no `Exception`."""
+
+
+class Meddled:
+    """A real pool of one connection with a test's hand in it: `before` is called with each statement before
+    it is sent, `after` once the database has answered it, and either may raise in the statement's place."""
+
+    def __init__(self, url: str, *, before: Any = None, after: Any = None) -> None:
+        from psycopg_pool import ConnectionPool
+
+        hooks = self
+        self.before, self.after = before, after
+
+        class Cursor(psycopg.Cursor):
+            def execute(self, query: Any, params: Any = None, **how: Any):
+                said = " ".join(str(query).split())
+                if hooks.before is not None:
+                    hooks.before(said)
+                done = super().execute(query, params, **how)
+                if hooks.after is not None:
+                    hooks.after(said)
+                return done
+
+        self._pool = ConnectionPool(url, min_size=1, max_size=1, open=True, kwargs={"cursor_factory": Cursor})
+
+    def connection(self):
+        return self._pool.connection()
+
+    def close(self) -> None:
+        self._pool.close()
+
+
+def raising(when: str, error: BaseException) -> Any:
+    """A hook for `Meddled` that raises `error` at the first statement that names `when`, and only then."""
+    left = [error]
+
+    def hook(said: str) -> None:
+        if when in said and left:
+            raise left.pop()
+
+    return hook
+
+
+@pytest.mark.parametrize("waited", [False, True], ids=["given at once", "given after a wait"])
+def test_a_program_stopped_as_it_was_given_the_lock_does_not_keep_it(scratch: Scratch, waited: bool):
+    """The lock is the session's, not the transaction's: it stays when the statement that took it is undone.
+    A program stopped between the database's "yours" and its own next line handed its connection back to
+    the pool with the lock on it, and every later program waited for as long as that hub ran. Where it
+    cannot know whether it has the lock, the connection is closed, and the lock goes with it."""
+    steps, registry = three()
+    asked = "SELECT pg_advisory_lock" if waited else "SELECT pg_try_advisory_lock"
+    pool = Meddled(scratch.url, after=raising(asked, Stopped()))
+    try:
+        with psycopg.connect(scratch.url, autocommit=True) as other:
+            if waited:  # another program is at its steps, and lets go once this one is seen waiting
+                other.execute("SELECT pg_advisory_lock(%s)", (migrations.LOCK,))
+            stopped = Aside(lambda: migrate(pool, registry))
+            if waited:
+                assert until(lambda: waiting_for_the_lock() == 1), "it did not wait for the lock"
+                other.execute("SELECT pg_advisory_unlock(%s)", (migrations.LOCK,))
+            with pytest.raises(Stopped):
+                stopped.done()
+        assert until(lambda: holding_the_lock() == 0), "the pool's connection still holds the migrations' lock"
+        assert [step.ran for step in steps] == [0, 0, 0] and scratch.written() == []
+        # and the pool has a connection again for whoever comes next: nobody waits, the steps are applied
+        assert migrate(pool, registry).applied == (1, 2, 3) and holding_the_lock() == 0
+    finally:
+        pool.close()
+
+
+def test_a_program_stopped_as_it_gave_the_lock_back_does_not_keep_it(scratch: Scratch):
+    steps, registry = three()
+    pool = Meddled(scratch.url, before=raising("pg_advisory_unlock", Stopped()))
+    try:
+        with pytest.raises(Stopped):  # it is not swallowed: whoever stopped the program gets their way
+            migrate(pool, registry)
+        assert until(lambda: holding_the_lock() == 0), "the pool's connection still holds the migrations' lock"
+        assert scratch.written() == [(1, "table 1"), (2, "table 2"), (3, "table 3")]  # the steps were through
+        assert migrate(pool, registry) == Outcome(3, 3)
+    finally:
+        pool.close()
+
+
+def test_steps_that_are_through_count_when_the_lock_could_not_be_given_back(scratch: Scratch):
+    """The connection was lost between the last step and the unlock. The steps are in the database and
+    written down, the lock went with the session: the hub starts, and is told what was applied."""
+    steps, registry = three()
+    pool = Meddled(scratch.url, before=raising("pg_advisory_unlock", psycopg.OperationalError("the line dropped")))
+    try:
+        outcome = migrate(pool, registry)
+        assert outcome == Outcome(3, 3, applied=(1, 2, 3), made=frozenset({"one", "two", "three"}))
+        assert until(lambda: holding_the_lock() == 0)
+        assert scratch.written() == [(1, "table 1"), (2, "table 2"), (3, "table 3")]
+        assert migrate(pool, registry) == Outcome(3, 3)
+    finally:
+        pool.close()
+
+
+@pytest.mark.parametrize("brought", [3, 2], ids=["every step", "all but the last"])
+def test_a_program_that_may_only_read_finds_what_another_applied_while_it_waited(scratch: Scratch, brought: int):
+    """Two programs see a database without its steps. One may write and applies them; the other may only
+    read (its door refuses writes) and waits at the lock. When it is let in it looks again before it tries
+    anything: the steps are there, so it has nothing to do and nothing to be refused. It used to try to make
+    `schema_migrations` regardless, was refused, and said that every step was still to come."""
+    steps, registry = three()
+    steps[0].go.clear()  # the writer stays at its first step until the reader is seen waiting
+    writer = Aside(lambda: migrate(scratch.url, registry[:brought]))
+    assert steps[0].inside.wait(60), "the writer did not get to its first step"
+    reader = Aside(lambda: migrate(scratch.read_only, registry))
+    assert until(lambda: waiting_for_the_lock() == 1), "the reader did not wait for the lock"
+    steps[0].go.set()
+    assert writer.done().applied == tuple(range(1, brought + 1))
+    found = reader.done()
+    if brought == 3:
+        assert found == Outcome(3, 3) and found.current
+    else:  # one step is left that it cannot apply: said as it stands now, not as it stood before the wait
+        assert found == Outcome(2, 3, waiting=(3,), skipped="read_only")
+    assert until(lambda: holding_the_lock() == 0)
+    assert [step.ran for step in steps] == [1, 1, 1 if brought == 3 else 0]
 
 
 # --- a standby, and a database that takes no writes --------------------------------------------------------------
@@ -378,6 +534,34 @@ def test_sql_the_database_refuses_fails_the_same_way(scratch: Scratch):
     assert failed.value.version == 2 and isinstance(failed.value.__cause__, errors.UndefinedTable)
     assert scratch.tables() == {"one", "schema_migrations"} and scratch.written() == [(1, "one")]
     assert holding_the_lock() == 0
+
+
+def test_a_step_the_database_refuses_only_as_it_is_committed_fails_the_same_way(scratch: Scratch, caplog):
+    """A rule that is checked when the transaction ends, as the menu's tables have them (`DEFERRABLE
+    INITIALLY DEFERRED`): every statement of the step goes through, and the database says no at the COMMIT.
+    That used to come out as the database's own error, unlogged and with no word of which step it was."""
+    registry = (
+        Migration(
+            1,
+            "dishes",
+            "CREATE TABLE dish (id INTEGER PRIMARY KEY);"
+            "CREATE TABLE line (dish INTEGER REFERENCES dish DEFERRABLE INITIALLY DEFERRED);",
+        ),
+        Migration(2, "a line of no dish", "INSERT INTO line (dish) VALUES (7)"),
+        Migration(3, "never reached", "CREATE TABLE later (id INTEGER)"),
+    )
+    with caplog.at_level(logging.INFO, logger="pos.migrations"):
+        with pytest.raises(Failed) as failed:
+            migrate(scratch.url, registry)
+    assert (failed.value.version, failed.value.name) == (2, "a line of no dish")
+    assert isinstance(failed.value.__cause__, errors.ForeignKeyViolation)
+    assert "migration 002 a line of no dish failed and was undone" in caplog.text
+    assert "applied migration 002" not in caplog.text
+    assert scratch.written() == [(1, "dishes")] and scratch.rows("line") == []
+    assert scratch.tables() == {"dish", "line", "schema_migrations"}
+    assert holding_the_lock() == 0
+    mended = (*registry[:1], Migration(2, "a line of no dish", "SELECT 1"), registry[2])
+    assert migrate(scratch.url, mended).applied == (2, 3)
 
 
 def test_a_first_step_that_fails_leaves_a_database_with_no_step(scratch: Scratch):

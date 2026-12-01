@@ -138,6 +138,9 @@ def pool(source: str | Any, *, row_factory: Any = None, timeout: float | None = 
             known = _pools.get(source)
             first = known is None or getattr(known[0], "closed", False)
             if first:
+                # what a pool before this one made (one that was closed from outside, not by its stores
+                # letting go) is not this one's to tell a store about: `began`
+                _made.pop(source, None)
                 shared = ConnectionPool(
                     source,
                     min_size=LEAST,

@@ -197,6 +197,21 @@ def until(what: Callable[[], Any], seconds: float = 30.0) -> Any:
         time.sleep(0.02)
 
 
+def has_followed(standby: Scratch) -> bool:
+    """Waits until the standby has everything its primary had written when this was asked."""
+    import psycopg
+
+    assert DSN is not None
+    with psycopg.connect(DSN, autocommit=True) as conn:
+        written = conn.execute("SELECT pg_current_wal_lsn()::text").fetchone()[0]
+
+    def there() -> bool:
+        with psycopg.connect(standby.url, autocommit=True) as conn:
+            return bool(conn.execute("SELECT pg_last_wal_replay_lsn() >= %s::pg_lsn", (written,)).fetchone()[0])
+
+    return bool(until(there))
+
+
 def waiting_for_the_lock() -> int:
     """How many sessions wait for the migrations' lock right now, as PostgreSQL itself sees it."""
     import psycopg

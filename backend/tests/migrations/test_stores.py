@@ -18,7 +18,7 @@ from pos import db, migrations
 from pos.migrations import MIGRATIONS
 
 from ..conftest import T0, make_op
-from .conftest import BEFORE, STANDBY, Scratch, a_hub_on, needs_database, the_build_before, until
+from .conftest import BEFORE, STANDBY, Scratch, a_hub_on, has_followed, needs_database, the_build_before, until
 
 pytestmark = needs_database
 
@@ -95,6 +95,24 @@ def test_a_store_starts_on_a_database_that_takes_no_writes_and_makes_nothing_the
         store.close()
     assert scratch.written() == [] and scratch.tables() == TABLES
     assert scratch.shape() == shape
+
+
+@pytest.mark.parametrize("name", ["PgInbox", "PgTextStore"])
+def test_the_inbox_and_the_texts_cannot_be_written_where_the_steps_were_refused(scratch: Scratch, name: str):
+    """These two are asked "can you be written?" every few seconds, and answer from memory once they are
+    sure of their tables. A database that is no standby and refused its steps is not one to be sure of."""
+    scratch.run(BEFORE)
+    store = made(name, scratch.read_only)
+    try:
+        assert store.writable() is False and store.writable() is False
+    finally:
+        store.close()
+    assert scratch.written() == []
+    store = made(name, scratch.url)  # and where the steps went in, it can
+    try:
+        assert store.writable() is True and store.writable() is True
+    finally:
+        store.close()
 
 
 def test_two_stores_of_one_hub_bring_the_tables_once_and_the_second_is_told_nothing_new(scratch: Scratch, caplog):
@@ -183,6 +201,158 @@ def test_the_order_log_says_which_version_its_database_is_at(scratch: Scratch):
     finally:
         store.close()
     assert not hasattr(OpStore(), "schema")  # a hub without a database has no version to tell
+
+
+# A write to a table the database lacks, on a hub that may not write
+
+
+def _guest(store: Any) -> None:
+    from pos.check_guests import CheckGuest
+
+    store.put(CheckGuest("reservation", "r1", "t1", "7815550101", "Ana", T0))
+
+
+def _who_pays(store: Any) -> None:
+    store.pay("reservation", "r1", True, by="Mike")
+
+
+def _tag(store: Any) -> None:
+    store.put("7815550101", ["VIP"], by="Mike", at_ms=T0, name="Ana")
+
+
+def _name(store: Any) -> None:
+    store.rename("7815550101", "Ana Novak")
+
+
+def _points(store: Any) -> None:
+    from pos.point_changes import PointChange
+
+    store.put(PointChange("c1", "7815550101", 5, "birthday", "Mike", "s3", T0))
+
+
+LACKING = {
+    # what is written: (the store, what an older primary's database lacks, the write)
+    "a guest of a check, no table": ("PgCheckGuests", "DROP TABLE check_guest", _guest),
+    "who pays, no column": (
+        "PgCheckGuests",
+        "ALTER TABLE check_guest DROP COLUMN pays, DROP COLUMN pays_by",
+        _who_pays,
+    ),
+    "a guest's tags, no table": ("PgGuestTags", "DROP TABLE guest_tag", _tag),
+    "a guest's tags, no name column": ("PgGuestTags", "ALTER TABLE guest_tag DROP COLUMN name", _tag),
+    "a guest's name, no name column": ("PgGuestTags", "ALTER TABLE guest_tag DROP COLUMN name", _name),
+    "points by hand, no table": ("PgPointChanges", "DROP TABLE point_change", _points),
+}
+
+DOORS = [
+    "refuses writes",
+    pytest.param(
+        "a real standby",
+        marks=pytest.mark.skipif(not STANDBY, reason="set POS_TEST_STANDBY_URL to a streaming standby"),
+    ),
+]
+
+
+@pytest.mark.parametrize("door", DOORS)
+@pytest.mark.parametrize("what", sorted(LACKING))
+def test_a_write_to_a_table_the_database_lacks_on_a_hub_that_may_not_write_says_so(
+    scratch: Scratch, what: str, door: str
+):
+    """The standby hub of a primary that has not been updated: its database has no such table (or not the
+    column), and takes no writes. A screen that tries it must be told that this hub is the standby (503,
+    try the other one), as every other write there is. When these stores made their own tables, the
+    attempt to make one was refused by the database and that was the answer; now that the migrations make
+    them, being told "nothing was applied here" has to be heard, or the write is simply tried again and
+    comes back as "no such table": a fault of the hub (500) where there is none."""
+    name, older, write = LACKING[what]
+    scratch.run(BEFORE)
+    scratch.run(older)
+    if door == "a real standby":
+        assert STANDBY is not None
+        following = Scratch(scratch.name, STANDBY)
+        assert has_followed(following)
+        url = following.url
+    else:
+        url = scratch.read_only
+    shape = scratch.shape()
+    store = made(name, url)
+    try:
+        refused = importlib.import_module(STORES[name]).ReadOnlyError
+        for _ in range(2):  # and the same the next time: nothing was remembered wrongly
+            with pytest.raises(refused, match="standby"):
+                write(store)
+    finally:
+        store.close()
+    assert scratch.written() == [] and scratch.shape() == shape  # and nothing was made or changed
+
+
+@pytest.mark.parametrize("what", sorted(LACKING))
+def test_the_same_write_on_a_hub_that_took_over_brings_the_database_up_to_date_first(
+    scratch: Scratch, what: str, monkeypatch
+):
+    """The other half, as before: the standby was promoted while its hub ran. The first write finds no
+    table, the database is brought up to date, and the write is made."""
+    name, older, write = LACKING[what]
+    scratch.run(BEFORE)
+    scratch.run(older)
+    with the_build_before(monkeypatch):  # it started as a standby: nothing was applied then
+        store = made(name, scratch.url)
+    try:
+        assert scratch.written() == []
+        write(store)
+        assert scratch.written() == [(step.version, step.name) for step in MIGRATIONS]
+        assert TABLES <= scratch.tables()
+    finally:
+        store.close()
+
+
+def test_the_order_log_starts_on_a_database_that_is_up_to_date_and_takes_no_writes(scratch: Scratch):
+    """No standby by its own word, at the newest step, set to refuse writes, and its index of the orders
+    behind the log (a copy of a hub's database opened to look into, taken between the step and the
+    indexing). The store tried to level the index, was refused, and did not start. It starts, says that
+    the index is not its to keep, and refuses an order as a standby does."""
+    from pos.sync.pgstore import PgOpStore, ReadOnlyError
+
+    writer = PgOpStore(scratch.url, physical=lambda: T0 + 1_000)
+    try:
+        writer.append([make_op("create", "t1", table=3), make_op("create", "t2", table=4)])
+    finally:
+        writer.close()
+    scratch.run("UPDATE orders SET version = 0 WHERE order_id = 't1'; DELETE FROM orders WHERE order_id = 't2'")
+    index = scratch.rows("orders")
+
+    store = PgOpStore(scratch.read_only, physical=lambda: T0 + 2_000)  # (this raised)
+    try:
+        assert store.role == "primary" and store.schema == MIGRATIONS[-1].version
+        assert store._indexed is False and store._ensure_index() is False
+        assert len(store.for_order("t1")) == 1 and store.cursor == 2  # the log itself is read as ever
+        with pytest.raises(ReadOnlyError):
+            store.append([make_op("create", "t3", table=5)])
+    finally:
+        store.close()
+    assert scratch.rows("orders") == index and scratch.run("SELECT count(*) FROM ops") == [(2,)]
+    # and through a door that takes writes, the next hub levels the index
+    again = PgOpStore(scratch.url, physical=lambda: T0 + 3_000)
+    try:
+        assert again._indexed and sorted(entry.order_id for entry in again.index()) == ["t1", "t2"]
+    finally:
+        again.close()
+
+
+def test_a_pool_opened_in_place_of_one_closed_behind_the_hub_s_back_claims_none_of_its_tables(scratch: Scratch):
+    """`Pool.began(table)` tells a store that the table was made just now, by this pool's own migration. A
+    pool that was closed from outside (not by its stores letting go) left that note behind, and the pool
+    opened in its place handed it on: a store was told its table was new when it was not."""
+    first = db.pool(scratch.url)  # which made every table: nobody has asked `began` yet
+    first._shared.close()  # closed behind the stores' backs
+    second = db.pool(scratch.url)
+    try:
+        assert second._shared is not first._shared
+        assert second.began("held_ticket") is False and second.began("orders") is False
+    finally:
+        second.close()
+        first.close()
+    assert scratch.url not in db._pools and scratch.url not in db._made
 
 
 # A real standby (a second PostgreSQL that follows the test database; no runner of the checks has one)

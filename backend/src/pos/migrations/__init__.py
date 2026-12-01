@@ -38,7 +38,7 @@ from __future__ import annotations
 import logging
 import os
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
@@ -141,14 +141,15 @@ class Applied:
     at: Any = None  # a datetime with its zone, as the database wrote it
 
 
-def checked(steps: Sequence[Migration]) -> tuple[Migration, ...]:
+def checked(steps: Iterable[Migration]) -> tuple[Migration, ...]:
     """The steps, once it is sure that they are numbered 1, 2, 3 and so on, each with a name."""
+    steps = tuple(steps)  # gone through once: what can only be read once would be at its end after the look
     for at, step in enumerate(steps, start=1):
         if step.version != at:
             raise ValueError(f"migrations are numbered from 1 without a gap: number {at} is {step.label!r}")
         if not step.name.strip():
             raise ValueError(f"migration {step.version} has no name")
-    return tuple(steps)
+    return steps
 
 
 @contextmanager
@@ -173,11 +174,18 @@ def _rows(conn: Any, sql: str, args: Sequence[Any] = ()) -> list[tuple[Any, ...]
 
 
 def _stands(conn: Any) -> tuple[bool, dict[int, str]]:
-    """Whether the database is a standby, and the steps written down in it."""
+    """Whether the database is a standby, and the steps written down in it. Whether there is a
+    `schema_migrations` at all is asked first, here and wherever it is read: a question about a table that is
+    not there is an error in the database's own log, and `/health` asks every few seconds, of a standby whose
+    primary has not been updated too."""
     with conn.transaction():
         standby, there = _rows(conn, "SELECT pg_is_in_recovery(), to_regclass('schema_migrations') IS NOT NULL")[0]
         applied = _rows(conn, "SELECT version, name FROM schema_migrations") if there else []
     return bool(standby), {int(version): str(name) for version, name in applied}
+
+
+def _lacking(steps: Sequence[Migration], written: dict[int, str]) -> tuple[int, ...]:
+    return tuple(step.version for step in steps if step.version not in written)
 
 
 def _tables(conn: Any) -> set[str]:
@@ -187,25 +195,56 @@ def _tables(conn: Any) -> set[str]:
 @contextmanager
 def _locked(conn: Any) -> Iterator[None]:
     """Holds the lock of the session for as long as the block runs: one program at a time applies steps to a
-    database, and another that comes meanwhile waits here until the first is through."""
-    with conn.transaction():
-        got = _rows(conn, "SELECT pg_try_advisory_lock(%s)", (LOCK,))[0][0]
-    if not got:
-        # (a warning, as the step applied is below: the hub's log shows nothing quieter, and both are rare)
-        log.warning("database schema: another program is bringing this database up to date; waiting for it")
-        with conn.transaction():
-            conn.execute("SELECT pg_advisory_lock(%s)", (LOCK,))
+    database, and another that comes meanwhile waits here until the first is through.
+
+    The lock is the session's, not a transaction's: it stays when the statement that took it is undone, and
+    it stays on a connection that goes back to its pool. So the connection never leaves here with it. Where
+    the lock cannot be given back, or it is not known whether it was given at all (the program was stopped
+    between the database's answer and its own next line), the connection is closed: the lock goes with its
+    session, and a pool makes itself another connection."""
+    held = False
     try:
+        with conn.transaction():
+            got = _rows(conn, "SELECT pg_try_advisory_lock(%s)", (LOCK,))[0][0]
+        if not got:
+            # (a warning, as the step applied is below: the hub's log shows nothing quieter, and both are rare)
+            log.warning("database schema: another program is bringing this database up to date; waiting for it")
+            with conn.transaction():
+                conn.execute("SELECT pg_advisory_lock(%s)", (LOCK,))
+        held = True
         yield
     finally:
-        try:
-            with conn.transaction():
-                conn.execute("SELECT pg_advisory_unlock(%s)", (LOCK,))
-        except Exception:  # noqa: BLE001 - whatever became of the connection, the lock must not outlast this
-            conn.close()  # the lock goes with its session, and a pool makes itself another connection
+        if not held:
+            conn.close()  # asked for, and the answer never came: it may be this session's all the same
+        else:
+            try:
+                with conn.transaction():
+                    conn.execute("SELECT pg_advisory_unlock(%s)", (LOCK,))
+            except BaseException as err:  # noqa: BLE001 - whatever became of it, the lock must not outlast this
+                conn.close()
+                if not isinstance(err, Exception):
+                    raise  # the program is being stopped (Ctrl-C, the hub told to end): that is not swallowed
 
 
-def migrate(source: Any, migrations: Sequence[Migration] | None = None) -> Outcome:
+def _apply(conn: Any, step: Migration) -> set[str]:
+    """Applies one step in a transaction of its own, writes it down in the same one, and says which tables
+    are new with it. Raises `Failed` when it cannot be applied: nothing of it stays then."""
+    try:
+        # the `with` is inside the `try`: a rule the database checks only as the transaction ends (DEFERRABLE
+        # INITIALLY DEFERRED, as the menu's tables have them) fails the step at its COMMIT, not before
+        with conn.transaction():
+            before = _tables(conn)
+            step.apply(conn)
+            conn.execute("INSERT INTO schema_migrations (version, name) VALUES (%s, %s)", (step.version, step.name))
+            return _tables(conn) - before - {"schema_migrations"}
+    except errors.ReadOnlySqlTransaction:
+        raise  # not the step's fault: the database takes no writes (`migrate` says what that means)
+    except Exception as err:
+        log.error("database schema: migration %s failed and was undone (%s)", step.label, err)
+        raise Failed(step, err) from err
+
+
+def migrate(source: Any, migrations: Iterable[Migration] | None = None) -> Outcome:
     """Brings the database up to the newest step, and says what it found and did. `source` is a pool (or a
     store's hold on one) or the database's URL. Asked again on a database that has every step it is one
     question and no change. Raises `Failed` when a step cannot be applied."""
@@ -213,71 +252,58 @@ def migrate(source: Any, migrations: Sequence[Migration] | None = None) -> Outco
     latest = steps[-1].version if steps else 0
     with _connection(source) as conn:
         standby, written = _stands(conn)
-        at = max(written, default=0)
-        waiting = tuple(step.version for step in steps if step.version not in written)
-        if not waiting:
-            return Outcome(at, latest)
-        if standby:
-            return Outcome(at, latest, waiting=waiting, skipped="standby")
+        if not _lacking(steps, written):
+            return Outcome(max(written, default=0), latest)
         applied: list[int] = []
         made: set[str] = set()
+        refused = False
         try:
-            with _locked(conn):
-                with conn.transaction():
-                    conn.execute(TABLE)
-                for step in steps:
-                    began = time.monotonic()
-                    with conn.transaction():
-                        # looked for under the lock: another program may have applied it while this one waited
-                        if _rows(conn, "SELECT 1 FROM schema_migrations WHERE version = %s", (step.version,)):
+            if not standby:
+                with _locked(conn):
+                    # Looked at again under the lock: another program may have applied the steps while this
+                    # one waited, and then there is nothing to try (and nothing to be refused, on a database
+                    # this program may only read). From here on `written` is what the database has, kept as
+                    # each step goes in: the database is not asked again once the lock is given back, since
+                    # the connection may be gone with it, and the steps that are through count all the same.
+                    standby, written = _stands(conn)
+                    waiting = () if standby else _lacking(steps, written)
+                    if waiting:
+                        with conn.transaction():
+                            conn.execute(TABLE)
+                    for step in steps:
+                        if step.version not in waiting:
                             continue
-                        before = _tables(conn)
-                        try:
-                            step.apply(conn)
-                            conn.execute(
-                                "INSERT INTO schema_migrations (version, name) VALUES (%s, %s)",
-                                (step.version, step.name),
-                            )
-                            new = _tables(conn) - before
-                        except errors.ReadOnlySqlTransaction:
-                            raise
-                        except Exception as err:
-                            log.error("database schema: migration %s failed and was undone (%s)", step.label, err)
-                            raise Failed(step, err) from err
-                    applied.append(step.version)
-                    made |= new - {"schema_migrations"}
-                    # said where the hub's log shows it: a database changes rarely, and whoever looks at
-                    # the log afterwards wants to know that it did, and when
-                    log.warning("database schema: applied migration %s in %.2f s", step.label, time.monotonic() - began)
+                        began = time.monotonic()
+                        made |= _apply(conn, step)
+                        applied.append(step.version)
+                        written[step.version] = step.name
+                        # said where the hub's log shows it: a database changes rarely, and whoever looks at
+                        # the log afterwards wants to know that it did, and when
+                        log.warning(
+                            "database schema: applied migration %s in %.2f s", step.label, time.monotonic() - began
+                        )
         except errors.ReadOnlySqlTransaction:
             # no standby by its own word, and it takes no writes all the same (it is set to refuse them, or
             # it began to follow another database this moment): its steps come from elsewhere, or later
-            left = tuple(version for version in waiting if version not in applied)
-            return Outcome(max([at, *applied]), latest, tuple(applied), left, "read_only", frozenset(made))
-        _, written = _stands(conn)
-    return Outcome(max(written, default=0), latest, tuple(applied), made=frozenset(made))
+            refused = True
+    left = _lacking(steps, written)
+    skipped = "" if not left else "read_only" if refused else "standby"
+    return Outcome(max(written, default=0), latest, tuple(applied), left, skipped, frozenset(made))
 
 
 def version(source: Any) -> int:
     """The newest step the database has; 0 for one that has none (or no `schema_migrations` at all)."""
     with _connection(source) as conn:
-        try:
-            with conn.transaction():
-                return int(_rows(conn, "SELECT COALESCE(MAX(version), 0) FROM schema_migrations")[0][0])
-        except errors.UndefinedTable:
-            return 0
+        return max(_stands(conn)[1], default=0)
 
 
-def status(source: Any, migrations: Sequence[Migration] | None = None) -> list[Applied]:
+def status(source: Any, migrations: Iterable[Migration] | None = None) -> list[Applied]:
     """Every step this build knows and every step the database has, oldest first, each with when it was
     applied there (None: not yet)."""
     steps = checked(MIGRATIONS if migrations is None else migrations)
-    with _connection(source) as conn:
-        try:
-            with conn.transaction():
-                rows = _rows(conn, "SELECT version, name, applied_at FROM schema_migrations ORDER BY version")
-        except errors.UndefinedTable:
-            rows = []
+    with _connection(source) as conn, conn.transaction():
+        there = _rows(conn, "SELECT to_regclass('schema_migrations') IS NOT NULL")[0][0]
+        rows = _rows(conn, "SELECT version, name, applied_at FROM schema_migrations ORDER BY version") if there else []
     there = {int(number): Applied(int(number), str(name), at) for number, name, at in rows}
     known = {step.version: Applied(step.version, step.name) for step in steps}
     return [there.get(number) or known[number] for number in sorted(there.keys() | known.keys())]

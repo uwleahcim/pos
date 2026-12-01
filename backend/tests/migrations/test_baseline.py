@@ -200,7 +200,7 @@ def test_a_hub_from_before_the_migrations_keeps_every_table_and_row_as_it_is(hub
     rows, shape = hub_before.everything(), hub_before.shape()
     filled = {table for table, found in rows.items() if found}
     assert len(filled) >= 45, sorted(TABLES - filled)  # the test has something to lose
-    outcome = migrations.migrate(hub_before.url)
+    outcome = migrations.migrate(hub_before.url, ONE)
     assert outcome.applied == (1,) and outcome.version == 1 and outcome.made == frozenset()
     assert hub_before.written() == [(1, "baseline")]
     assert hub_before.everything() == rows
@@ -212,7 +212,7 @@ def test_a_hub_from_an_older_build_gets_what_it_lacks_and_keeps_every_row(hub_be
     had = {table: hub_before.records(table) for table in sorted(hub_before.tables())}
     assert sum(len(rows) for rows in had.values()) > 300
 
-    outcome = migrations.migrate(hub_before.url)
+    outcome = migrations.migrate(hub_before.url, ONE)
 
     assert outcome.applied == (1,) and outcome.made == frozenset(LATER_TABLES)
     assert hub_before.written() == [(1, "baseline")]
@@ -252,7 +252,7 @@ def test_the_hub_that_starts_on_an_older_database_works_its_orders_out_again(hub
         assert [entry.order_id for entry in store.index(phone=digits("781 555 0101"))] == ["t1"]
         assert store.entry("t1").promised_ms == T0 + 50 * HOUR and store.entry("d1").status == "closed"
     assert hub_before.rows("orders") == index_before  # row for row what the newest build before had written
-    assert hub_before.written() == [(1, "baseline")]
+    assert hub_before.written() == [(step.version, step.name) for step in MIGRATIONS]  # the hub's own start
 
 
 @pytest.mark.parametrize(
@@ -267,7 +267,7 @@ def test_only_an_index_from_before_its_columns_is_marked_to_be_worked_out_again(
     assert len(versions) == 2 and all(version > 0 for version in versions)
     for column in lacking:
         hub_before.run(f"ALTER TABLE orders DROP COLUMN {column}")
-    migrations.migrate(hub_before.url)
+    migrations.migrate(hub_before.url, ONE)
     after = sorted(row["version"] for row in hub_before.records("orders"))
     assert after == ([0, 0] if marked else sorted(versions))
 
@@ -275,7 +275,7 @@ def test_only_an_index_from_before_its_columns_is_marked_to_be_worked_out_again(
 def test_migration_1_run_again_over_its_own_work_changes_nothing(hub_before: Scratch):
     """It never is (the step is written down), and it would do no harm: every statement of it looks first."""
     as_an_older_build_left_it(hub_before)
-    migrations.migrate(hub_before.url)
+    migrations.migrate(hub_before.url, ONE)
     rows, shape = hub_before.everything(), hub_before.shape()
     hub_before.run(m001_baseline.SQL)
     hub_before.run(m001_baseline.SQL)
@@ -294,7 +294,7 @@ def test_an_update_that_fails_half_way_leaves_the_hub_s_database_as_it_was(hub_b
     assert hub_before.written() == [] and migrations.version(hub_before.url) == 0
     assert hub_before.everything() == rows
     same_shape(hub_before.shape(), shape)
-    assert migrations.migrate(hub_before.url).applied == (1,)  # and the next try finds nothing in its way
+    assert migrations.migrate(hub_before.url, ONE).applied == (1,)  # and the next try finds nothing in its way
 
 
 # The text of it

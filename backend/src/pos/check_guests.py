@@ -190,7 +190,8 @@ class PgCheckGuests(CheckGuests):
 
     def _write(self, sql: str, args: Sequence[Any]) -> list[tuple[Any, ...]]:
         """One write, and the rows it hands back (`RETURNING`). On a hub that took over from one that ran
-        before the guests were kept, or before who pays was, the database is brought up to date first."""
+        before the guests were kept, or before who pays was, the database is brought up to date first. Where
+        it cannot be (this hub is still the standby), that is the answer: a screen tries the other hub."""
         from psycopg import errors
 
         def run() -> list[tuple[Any, ...]]:
@@ -202,7 +203,10 @@ class PgCheckGuests(CheckGuests):
             try:
                 return run()
             except (errors.UndefinedTable, errors.UndefinedColumn):
-                migrations.migrate(self._pool)  # this database was a standby when the hub started
+                # this database was a standby when the hub started. It says so itself if it still is one
+                # (nothing is raised for that): heard here, or the write is tried again for nothing
+                if not migrations.migrate(self._pool).current:
+                    raise ReadOnlyError("this database is a standby") from None
                 return run()
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("this database is a standby") from err

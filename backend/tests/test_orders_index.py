@@ -418,11 +418,13 @@ def test_many_writers_at_once_leave_the_store_in_memory_whole():
 
 
 class _Told:
-    """A pool that remembers what its connections were told, in the order they were told it."""
+    """A pool that remembers what its connections were told, in the order they were told it, and who it was
+    that told them (`who`, set by whoever knows)."""
 
     def __init__(self, pool) -> None:
         self._pool = pool
-        self.told: list[str] = []
+        self.who = "the store"
+        self.told: list[tuple[str, str]] = []
 
     def close(self) -> None:
         self._pool.close()
@@ -430,14 +432,14 @@ class _Told:
     def connection(self, *args, **kwargs):
         from contextlib import contextmanager
 
-        told = self.told
+        pool = self
 
         class Listening:
             def __init__(self, conn) -> None:
                 self._conn = conn
 
             def execute(self, sql, *more, **how):
-                told.append(" ".join(str(sql).split()))
+                pool.told.append((pool.who, " ".join(str(sql).split())))
                 return self._conn.execute(sql, *more, **how)
 
             def __getattr__(self, name):
@@ -451,16 +453,33 @@ class _Told:
         return held()
 
 
-def test_the_log_s_tables_are_made_by_one_hub_at_a_time(pg):
+def test_the_log_s_tables_are_made_by_one_hub_at_a_time(pg, monkeypatch):
     """Two programs that start on one database at the same moment (the hub and `hubctl`, two workers) both
     made the tables, each before it held the lock that keeps the writers apart: PostgreSQL lets one of two
     `CREATE TABLE IF NOT EXISTS` at once fail. The tables are the migrations' to make now, under a lock of
     their own (tests/migrations/test_runner.py has two programs at once); the store makes none, on a
     database that is up to date and on one that is not, and levels its index under the writers' lock."""
+    import re
+
     import psycopg
+
+    from pos import migrations
 
     listening = _Told(pg._pool)
     pg._pool = listening
+    bring = migrations.migrate
+
+    def brought(source, steps=None):
+        """The migrations at work for the store: what is said meanwhile is theirs, said by name and not
+        guessed from how a statement begins."""
+        listening.who = "the migrations"
+        try:
+            return bring(source, steps)
+        finally:
+            listening.who = "the store"
+
+    monkeypatch.setattr(migrations, "migrate", brought)
+    makes = re.compile(r"\b(CREATE|ALTER|DROP)\s+(TABLE|(UNIQUE\s+)?INDEX|TYPE)\b", re.IGNORECASE)
     for behind in (False, True):
         if behind:
             with psycopg.connect(DSN) as conn:  # a standby of an older hub, promoted since this one started
@@ -468,8 +487,11 @@ def test_the_log_s_tables_are_made_by_one_hub_at_a_time(pg):
         listening.told.clear()
         pg._indexed = False
         assert pg._ensure_index() is True
-        ours = [said for said in listening.told if "schema_migrations" not in said]
-        assert not [said for said in ours if said.startswith(("CREATE", "ALTER"))]
+        ours = [said for who, said in listening.told if who == "the store"]
+        theirs = [said for who, said in listening.told if who == "the migrations"]
+        assert ours and not [said for said in ours if makes.search(said)]  # wherever in a statement it stood
+        # (and a table being made is heard here: on the database that was behind, the migrations made them)
+        assert bool([said for said in theirs if makes.search(said)]) is behind
         lock = next(at for at, said in enumerate(ours) if "pg_advisory_xact_lock" in said)
         level = next(at for at, said in enumerate(ours) if said.startswith("SELECT o.order_id"))
         assert lock < level

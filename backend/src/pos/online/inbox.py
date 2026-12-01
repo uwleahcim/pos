@@ -285,18 +285,19 @@ class PgInbox(Inbox):
         super().__init__()
 
         self._pool = db.pool(dsn)  # which made the table, on a database that takes writes (pos.migrations)
-        # The table is there as this version writes it: asked once, not at every look. Not yet where the
-        # database was a standby when the hub started: its tables come from its primary.
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-        self._prepared = row is not None and not row[0]
+        # Whether the table is there as this version writes it: made sure of once, the first time the
+        # database is found writable (`writable`), not at every look. Not taken on trust from "this is no
+        # standby": a database set to refuse writes says that too, and so does one promoted this moment.
+        self._prepared = False
 
     def close(self) -> None:
         self._pool.close()
 
     def writable(self) -> bool:
-        """Asked before every round, every few seconds: one question of the database, and the database
-        brought up to date only where it has not been (a standby that was promoted since this hub started)."""
+        """Asked before every round, every few seconds: one question of the database. The first time it is
+        found to take writes it is made sure that it has every step (it has not where it was a standby when
+        this hub started and was promoted since: then it is brought up to date here), and that is remembered
+        once it is so."""
         try:
             with self._pool.connection() as conn:
                 row = conn.execute("SELECT pg_is_in_recovery()").fetchone()

@@ -337,13 +337,19 @@ class PgOpStore:
                 # the table by hand. Said, and read around (the log itself answers), not tried for ever.
                 log.error("orders index: the table is not as the migrations made it (%s); reading the log", err)
                 return False
-            with conn.transaction():
-                # one at a time: two programs that start on one database at the same moment (the hub and a
-                # `hubctl` command) would both index the same orders
-                conn.execute("SELECT pg_advisory_xact_lock(%s)", (_APPEND_LOCK,))
-                behind = [row[0] for row in conn.execute(_UNINDEXED)]
-                for at in range(0, len(behind), 200):
-                    self._index_orders(conn, behind[at : at + 200])
+            try:
+                with conn.transaction():
+                    # one at a time: two programs that start on one database at the same moment (the hub and
+                    # a `hubctl` command) would both index the same orders
+                    conn.execute("SELECT pg_advisory_xact_lock(%s)", (_APPEND_LOCK,))
+                    behind = [row[0] for row in conn.execute(_UNINDEXED)]
+                    for at in range(0, len(behind), 200):
+                        self._index_orders(conn, behind[at : at + 200])
+            except errors.ReadOnlySqlTransaction:
+                # no standby by its own word and at the newest step, and it takes no writes all the same:
+                # the index is not this hub's to keep. The store starts, and an order is refused as a
+                # standby refuses it.
+                return False
         if behind:
             log.info("orders index: %d orders indexed from the log", len(behind))
         self._indexed = True

@@ -175,8 +175,11 @@ class PgPointChanges(PointChanges):
             try:
                 return run()
             except errors.UndefinedTable:
-                # a hub that took over from one that ran before changes by hand were kept
-                migrations.migrate(self._pool)
+                # a hub that took over from one that ran before changes by hand were kept. If it has not
+                # taken over (it is still the standby) the database says so itself and nothing is raised
+                # for it: heard here, or the write is tried again for nothing
+                if not migrations.migrate(self._pool).current:
+                    raise ReadOnlyError("this database is a standby") from None
                 return run()
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("this database is a standby") from err
