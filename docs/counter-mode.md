@@ -107,8 +107,8 @@ as its time to start cooking nears (its time less its quote):
 - red **Not sent, due to start 18:10** when that time has come and it was never sent, so nothing printed.
 
 The colours are the floor map's timer colours. The list redraws at the moment a mark changes, not by the
-second. While a rush is on, one line above the checks says so on every screen ("Kitchen is busy: new
-quotes +20 min").
+second. While a rush is on, the **To go** button says so on every screen, on a tag over its corner (a
+flame and "+20 min").
 
 ## Order numbers
 
@@ -131,9 +131,13 @@ kitchen.
 
 When the kitchen is behind, a manager taps **More** on the orders screen, then **Kitchen rush** (the
 flame), gives the PIN and picks **+10, +15, +20, +30 or +45 min**, or **Off**. From then on every
-new to-go quote on every screen is that much longer, and one line above the checks says so. Tapping that
-line changes the rush the same way (it asks for a manager's PIN, whoever taps). The Kitchen card on Today
-(`today.md`) sets it too, with the PIN that opened Today.
+new to-go quote on every screen is that much longer, and the **To go** button of every home screen says by
+how much on a tag over its corner: a flame and "+20 min". The tag takes no room, so nothing on anybody's
+screen moves when the rush is set, changed or over (`nothing-shifts.md`; it was a line above the checks
+until December 2026, which pushed every row down as it came). A to-go order's details say it again where
+the time is quoted ("busy kitchen: +20"). The rush is changed where it was set: **Kitchen rush**, whose
+tile is filled while a rush runs and says until when. The Kitchen card on Today (`today.md`) sets it too,
+with the PIN that opened Today.
 
 - The rush is set, not added to: +30 after +20 is 30 minutes, not 50.
 - Orders already promised keep their time. Nobody is texted.

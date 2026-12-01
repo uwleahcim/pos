@@ -8,6 +8,7 @@ import 'package:pos_app/online_orders.dart';
 import 'package:pos_app/outbox.dart';
 import 'package:pos_app/photos.dart';
 import 'package:pos_app/queue_store.dart';
+import 'package:pos_app/screens/home_bar.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/screens/online_orders_screen.dart';
 import 'package:pos_app/screens/order_screen.dart';
@@ -65,7 +66,12 @@ Future<void> tapKey(WidgetTester tester, String name) async {
   await tester.pumpAndSettle();
 }
 
-String alertWords(WidgetTester tester) => tester.widget<Text>(key('online-alert-words')).data!;
+/// What the online orders' button in a manager's bar says of them when pointed at; null with nothing to say.
+/// The mark itself is a number on the button's corner or its colour (docs/nothing-shifts.md).
+String? alertWords(WidgetTester tester) => tester.widget<HomePill>(key('home-quick:online')).tooltip;
+
+/// Whether that button is in the colour of trouble: no online order is reaching the POS.
+bool inTrouble(WidgetTester tester) => tester.widget<HomePill>(key('home-quick:online')).trouble;
 
 String rowWords(WidgetTester tester, String name) {
   final row = tester.widget<ListTile>(key(name));
@@ -235,6 +241,42 @@ void main() {
       );
     });
 
+    test('the alert in the few words a button and a phone\'s bar have room for', () {
+      OnlineStatus of(Map<String, dynamic> json) => OnlineStatus.fromJson(json);
+      final quiet = of(Hub.onlineStatus(came: 2, placed: 2));
+      expect((quiet.mark, quiet.briefs.length), (null, 0));
+      // looked at already: nothing to mark
+      expect(of(Hub.onlineStatus(look: [lost(isNew: false)])).mark, isNull);
+
+      final two = of(Hub.onlineStatus(came: 3, placed: 1, look: [lost(), short()]));
+      expect(two.mark, '2 to look at');
+      expect(two.briefs, ['Online orders: 2 to look at', '2 online to look at', '2 online']);
+
+      // none reaching the POS comes before the ones to look at, and each of its forms is shorter than the last
+      final stopped = of(Hub.onlineStatus(look: [lost()], trouble: [silent()]));
+      expect(stopped.mark, 'Not arriving since ${clockTime(ago(9))}');
+      expect(stopped.briefs, [
+        'Online orders are not arriving',
+        'Online orders stopped',
+        'Online stopped',
+        'Online down',
+      ]);
+      for (final briefs in [two.briefs, stopped.briefs]) {
+        final lengths = [for (final words in briefs) words.length];
+        expect(lengths, [...lengths]..sort((a, b) => b - a));
+      }
+      expect(
+        of(
+          Hub.onlineStatus(
+            trouble: [
+              {...silent(), 'since_ms': 0},
+            ],
+          ),
+        ).mark,
+        'Not arriving',
+      );
+    });
+
     test('the one line of the row under Location', () {
       String summary(Map<String, dynamic> json) => OnlineStatus.fromJson(json).summary;
       expect(summary(Hub.onlineStatus(asks: false, pushes: false)), 'Off: the hub has no key from GloriaFood');
@@ -258,6 +300,7 @@ void main() {
       // the net is gone while the orders still arrive: said, and nobody is alerted
       final late = OnlineStatus.fromJson(Hub.onlineStatus(came: 2, placed: 2, trouble: [silent(urgent: false)]));
       expect((late.summary, late.alert, late.urgent), ('GloriaFood does not answer the hub', null, null));
+      expect((late.mark, late.briefs.length), (null, 0));
       expect(summary(Hub.onlineStatus(writable: false)), 'This hub is the standby: it takes no online orders now');
       expect(summary(Hub.onlineStatus(running: false)), 'The hub has stopped asking GloriaFood: sudo hubctl restart');
     });
@@ -391,7 +434,7 @@ void main() {
       expect(alertWords(tester), 'Online orders: 1 to look at');
       expect(t.hub.onlineSeenBy, isEmpty); // the alert alone is nobody looking
 
-      await tapKey(tester, 'online-alert');
+      await tapKey(tester, 'home-quick:online');
       expect(find.byType(OnlineOrdersScreen), findsOneWidget);
       expect(t.hub.onlineSeenBy, ['Mike']);
       // it stays listed, and keeps its mark while this screen is open
@@ -404,7 +447,7 @@ void main() {
 
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(key('online-alert'), findsNothing);
+      expect(key('home-quick-mark:online'), findsNothing);
       // the way back to them is in the menu, for as long as the hub takes online orders
       expect(homeIds(tester), contains('online'));
       await openHome(tester, 'online');
@@ -420,7 +463,7 @@ void main() {
       t.hub.orders.add(table('o1', {'L1': line('Egg Roll', course: '1')}));
       t.hub.online = Hub.onlineStatus(came: 1, byPush: 1, placed: 1, look: [short()]);
       await pumpOrdersOn(tester, t);
-      await tapKey(tester, 'online-alert');
+      await tapKey(tester, 'home-quick:online');
       expect(
         rowWords(tester, 'online-look:7790'),
         'On the POS: the website charged \$1.00 more than the POS: it is a row on the check',
@@ -436,13 +479,11 @@ void main() {
       final t = await terminal(tester);
       t.hub.online = Hub.onlineStatus(came: 4, byPush: 0, placed: 4, pushes: false, trouble: [silent()]);
       await pumpOrdersOn(tester, t);
-      final words = 'Online orders are not reaching the POS since ${clockTime(ago(9))}';
+      final words = 'Online orders: Not arriving since ${clockTime(ago(9))}';
       expect(alertWords(tester), words);
-      final scheme = Theme.of(tester.element(key('online-alert'))).colorScheme;
-      final strip = find.descendant(of: key('online-alert'), matching: find.byType(Material)).first;
-      expect(tester.widget<Material>(strip).color, scheme.errorContainer);
+      expect(inTrouble(tester), isTrue);
 
-      await tapKey(tester, 'online-alert');
+      await tapKey(tester, 'home-quick:online');
       expect(key('online-trouble:not_answering'), findsOneWidget);
       expect(find.textContaining('look for new orders in GloriaFood\'s own app'), findsOneWidget);
       expect(rowWords(tester, 'online-pushes'), 'Off: the hub has no key for it. Orders come by the asking alone.');
@@ -455,7 +496,7 @@ void main() {
       t.hub.online = Hub.onlineStatus(came: 4, placed: 4, pushes: false, answeredMs: ago(0));
       await tester.pump(const Duration(seconds: 31));
       await tester.pumpAndSettle();
-      expect(key('online-alert'), findsNothing);
+      expect((inTrouble(tester), alertWords(tester)), (false, null));
       await stop(tester);
     });
 
@@ -463,28 +504,28 @@ void main() {
       final t = await terminal(tester, role: 'server');
       t.hub.online = Hub.onlineStatus(look: [lost()], trouble: [silent()]);
       await pumpOrdersOn(tester, t);
-      expect(key('online-alert'), findsNothing);
+      expect(key('home-quick:online'), findsNothing);
       await tester.pump(const Duration(seconds: 31));
       await tester.pumpAndSettle();
-      expect((shown('online-alert'), t.hub.onlineAsks), (0, 0));
+      expect((shown('home-quick:online'), t.hub.onlineAsks), (0, 0));
 
       // a manager signs in on the same screen: alerted at once
       t.session.applySignIn({'staff_id': 's9', 'name': 'Holly', 'role': 'owner', 'method': 'pin'});
       await tester.pumpAndSettle();
-      expect(key('online-alert'), findsOneWidget);
+      expect(key('home-quick-mark:online'), findsOneWidget);
       await stop(tester);
     });
 
     testWidgets('a hub that takes no online orders, or is older than them, shows nothing of them', (tester) async {
       final t = await terminal(tester);
       await pumpOrdersOn(tester, t); // older: 404
-      expect((shown('online-alert'), homeIds(tester).contains('online')), (0, false));
+      expect((shown('home-quick:online'), homeIds(tester).contains('online')), (0, false));
       await stop(tester);
 
       final off = await terminal(tester);
       off.hub.online = Hub.onlineStatus(asks: false, pushes: false);
       await pumpOrdersOn(tester, off);
-      expect((shown('online-alert'), homeIds(tester).contains('online')), (0, false));
+      expect((shown('home-quick:online'), homeIds(tester).contains('online')), (0, false));
       await stop(tester);
     });
 
@@ -493,7 +534,7 @@ void main() {
       t.hub.online = Hub.onlineStatus(came: 1, failed: 1, look: [lost()]);
       t.hub.onlineReadOnly = true;
       await pumpOrdersOn(tester, t);
-      await tapKey(tester, 'online-alert');
+      await tapKey(tester, 'home-quick:online');
       expect((shown('online-look:7781'), shown('online-new:7781')), (1, 1));
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -529,7 +570,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
-      expect(key('online-alert'), findsNothing);
+      expect(key('home-quick-mark:online'), findsNothing);
 
       hub.online = Hub.onlineStatus(came: 3, placed: 2, failed: 1, look: [lost()]);
       live.changed(topics: ['online']);
@@ -542,7 +583,7 @@ void main() {
       live.changed(topics: ['online']);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 10));
-      expect(key('online-alert'), findsNothing);
+      expect(key('home-quick-mark:online'), findsNothing);
 
       await stop(tester);
       live.close();

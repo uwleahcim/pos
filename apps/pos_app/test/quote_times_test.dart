@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/api.dart';
+import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/rush.dart';
 import 'package:pos_app/takeout.dart';
 
 import 'counter_test.dart';
 import 'details.dart';
-import 'hub.dart' show homeIds, openHome;
+import 'hub.dart' show homeIds, homeTile, openHome, openMore;
 import 'location_rows.dart';
 
 /// Quote times that follow the kitchen (the Toast comparison, 2026-11-15): a manager's rush adds minutes to
@@ -118,11 +119,13 @@ void main() {
     expect(next(DateTime(2026, 11, 15, 18, 10)), isNull);
   });
 
-  testWidgets('a manager sets the rush: every new quote is longer, the strip says so, Off takes it away', (
+  testWidgets('a manager sets the rush: every new quote is longer, To go says so on its tag, Off takes it away', (
     tester,
   ) async {
     final t = await pumpOrders(tester, const [], before: (hub) async => hub.quotes = quotesNow());
-    expect(find.byKey(const ValueKey('rush-strip')), findsNothing);
+    Finder tag(String minutes) =>
+        find.descendant(of: find.byKey(const ValueKey('rush-tag')), matching: find.text(minutes));
+    expect(find.byKey(const ValueKey('rush-tag')), findsNothing);
 
     await openHome(tester, 'rush');
     await tester.pumpAndSettle();
@@ -139,9 +142,10 @@ void main() {
 
     expect(t.hub.rushSet, [20]);
     expect(t.hub.rushAuth, 'Bearer tok-admin');
-    expect(find.byKey(const ValueKey('rush-strip')), findsOneWidget);
-    expect(find.text('Kitchen is busy: new quotes +20 min'), findsOneWidget);
-    expect(find.text('until ${clockTime(t.hub.rushUntil)}'), findsOneWidget);
+    // The button that starts a to-go order says by how much, on a tag over its corner (no line stands above
+    // the checks: docs/nothing-shifts.md), and pointing at it says the rest.
+    expect(tag('+20 min'), findsOneWidget);
+    expect(find.byTooltip('Kitchen is busy: new quotes +20 min'), findsOneWidget);
     expect(find.text('New to-go orders are quoted 20 minutes longer on every screen, until closing.'), findsOneWidget);
 
     // The next to-go order is quoted the channel's minutes and the rush, and its details say why.
@@ -161,8 +165,14 @@ void main() {
     final promisedAt = DateTime.fromMillisecondsSinceEpoch(data['promised_at'] as int);
     expect(promisedAt.difference(before).inMinutes, inInclusiveRange(39, 40));
 
-    // Back on the checks, the strip is the way to change it: Off, and the usual quote is back.
-    await tester.tap(find.byKey(const ValueKey('rush-strip')));
+    // Back on the checks, it is changed where it was set, and the tile says until when: Off, and the usual
+    // quote is back.
+    await openMore(tester);
+    expect(
+      find.descendant(of: homeTile('rush'), matching: find.text('+20 min until ${clockTime(t.hub.rushUntil)}')),
+      findsOneWidget,
+    );
+    await tester.tap(homeTile('rush'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '9999');
     await tester.pumpAndSettle();
@@ -170,7 +180,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('rush:0')));
     await tester.pumpAndSettle();
     expect(t.hub.rushSet, [20, 0]);
-    expect(find.byKey(const ValueKey('rush-strip')), findsNothing);
+    expect(find.byKey(const ValueKey('rush-tag')), findsNothing);
     expect(find.text('The rush is off. New orders get the usual quote.'), findsOneWidget);
     await tester.tap(find.text('To go'));
     await tester.pumpAndSettle();
@@ -186,25 +196,26 @@ void main() {
       role: 'server',
       before: (hub) async => hub.quotes = quotesNow(rush: 30),
     );
-    expect(find.text('Kitchen is busy: new quotes +30 min'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('rush-tag')), matching: find.text('+30 min')), findsOneWidget);
+    // nothing on a server's screen sets it: the tag is no button of its own, and the menu has no tile
     expect(homeIds(tester), isNot(contains('rush')));
-    await tester.tap(find.byKey(const ValueKey('rush-strip')));
+    final at = tester.getRect(find.byKey(const ValueKey('rush-tag')));
+    await tester.tapAt(Offset(at.center.dx, at.bottom - 2));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, '1111');
-    await tester.pumpAndSettle();
-    expect(find.text('Only a manager can add minutes to the quotes'), findsOneWidget);
+    expect(find.text('Manager PIN'), findsNothing);
+    expect(find.byType(OrderScreen), findsOneWidget); // the tap was on To go, which the tag stands on
     expect(t.hub.rushSet, isEmpty);
     await stop(tester);
 
     await pumpOrders(tester, const []); // a manager, on a hub that was not updated yet
     expect(homeIds(tester), isNot(contains('rush')));
-    expect(find.byKey(const ValueKey('rush-strip')), findsNothing);
+    expect(find.byKey(const ValueKey('rush-tag')), findsNothing);
     await stop(tester);
   });
 
   testWidgets('a rush left on from last night shows nowhere, and one that runs out leaves by itself', (tester) async {
     await pumpOrders(tester, const [], before: (hub) async => hub.quotes = quotesNow(rush: 20, until: inMinutes(-5)));
-    expect(find.byKey(const ValueKey('rush-strip')), findsNothing);
+    expect(find.byKey(const ValueKey('rush-tag')), findsNothing);
     await tester.tap(find.text('To go'));
     await tester.pumpAndSettle();
     await openDetails(tester);
@@ -213,11 +224,11 @@ void main() {
 
     final soon = DateTime.now().add(const Duration(milliseconds: 1500)).millisecondsSinceEpoch;
     await pumpOrders(tester, const [], before: (hub) async => hub.quotes = quotesNow(rush: 20, until: soon));
-    expect(find.byKey(const ValueKey('rush-strip')), findsOneWidget);
+    expect(find.byKey(const ValueKey('rush-tag')), findsOneWidget);
     // The screen's clock rings once, when the rush is over; the wall clock has to get there too.
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1700)));
     await tester.pump(const Duration(seconds: 4));
-    expect(find.byKey(const ValueKey('rush-strip')), findsNothing);
+    expect(find.byKey(const ValueKey('rush-tag')), findsNothing);
     await stop(tester);
   });
 

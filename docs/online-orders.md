@@ -578,7 +578,8 @@ account for testing wears **TEST ORDER**: see [Several accounts](#several-accoun
 What `sudo hubctl online status` says is on a screen too, and a manager is told when there is something to
 look at without anybody running a command.
 
-**The alert.** While a manager or an owner is signed in, one slim line stands above the checks when:
+**The alert.** While a manager or an owner is signed in, the button **Online orders** in the top row of
+the home screen is marked (below) when:
 
 - there is something about an online order **to look at**: it could not be put on the POS; it went on
   late and was not sent to the kitchen; it went on with a dish as written, or with a total that differs
@@ -586,18 +587,28 @@ look at without anybody running a command.
   order the hub is still trying to put on does not alert until the hub gives up on it, which is when its
   slip prints;
 - **no online order is reaching the POS**: the hub has asked GloriaFood for five minutes and got no answer,
-  and nothing says the orders GloriaFood sends by itself are getting in. The line is red: "Online orders
-  are not reaching the POS since 18:40". Until it is over, new orders are in GloriaFood's own app.
+  and nothing says the orders GloriaFood sends by itself are getting in. The button is red. Until it is
+  over, new orders are in GloriaFood's own app.
 
-A tap opens **Online orders**. Opening it is the looking: the hub writes down that somebody looked, and the
-line goes away **on every manager's screen**, not only this one. Nothing is taken off the list by that. The
-red line is different: it stays until GloriaFood answers again, whoever looked, and goes by itself within
-half a minute of that.
+The mark takes no room and moves nothing (`nothing-shifts.md`; until December 2026 it was a line above the
+checks, which pushed every row down as it came):
 
-Servers, bartenders and hosts see no such line. An order that comes in the normal way alerts nobody: its
+- **On a tablet or a Mac** the button stands in a manager's row all the time, with its word where the row
+  has room and as a globe where it has not. The number to look at is on its corner; while no order arrives
+  the button is red. Pointing at it says the rest ("Online orders: Not arriving since 18:40").
+- **On a phone**, which has no room for the button, a few words stand under the manager's name in the top
+  row ("3 online to look at", in red "Online orders stopped"), in the room the row has there; **More**
+  carries its red dot, and the tile **Online orders** in the menu says the same.
+
+A tap on the button or the tile opens **Online orders**. Opening it is the looking: the hub writes down
+that somebody looked, and the count goes away **on every manager's screen**, not only this one. Nothing is
+taken off the list by that. The red is different: it stays until GloriaFood answers again, whoever looked,
+and goes by itself within half a minute of that.
+
+Servers, bartenders and hosts see no such mark. An order that comes in the normal way alerts nobody: its
 ticket prints and it is in the list of checks.
 
-**Online orders** opens from that line, from the menu of the list of checks (managers and owners, on a hub
+**Online orders** opens from that button, from the menu of the list of checks (managers and owners, on a hub
 that takes online orders) and from **Location › Online orders**, whose row says in one line how they stand.
 It shows:
 
@@ -897,9 +908,11 @@ how an order is stored, numbered and printed). Tests: `backend/tests/online/`.
   a hub that cannot write). The change feed says the topic `online` when there is a new one to look at
   (`OnlineOrders.news`), slip or none, and when somebody looked. In the app: `OnlineStatus`, `OnlineLook`, `OnlineTrouble` (`lib/online_orders.dart`),
   `PosApi.onlineStatus` (null from an older hub) and `onlineSeen`, `LiveChange.online`,
-  `lib/screens/online_orders_screen.dart` (the screen, and `OnlineAlertStrip`), `_readOnline` in
+  `lib/screens/online_orders_screen.dart` (the screen), `_readOnline` in
   `orders_screen.dart` (managers and owners only: told by the feed, and every half minute by the screen's
-  own timer, since nothing announces that GloriaFood stopped answering). Tests:
+  own timer, since nothing announces that GloriaFood stopped answering). The mark is the home screen's
+  entry `online` (`HomeEntry.count`, `attention`, `trouble`) and, on a phone, `HomeNotice` with
+  `OnlineStatus.briefs`. Tests:
   `backend/tests/online/test_look.py`, `apps/pos_app/test/online_status_test.dart`.
 
 - **A push.** `POST /online/push` on the API, header `Authorization: <the key>` (`POS_GLORIAFOOD_PUSH_KEY`,

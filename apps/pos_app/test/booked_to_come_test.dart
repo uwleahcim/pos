@@ -272,9 +272,13 @@ void main() {
 
     testWidgets('on a phone the menu says how many are to come, and the bar keeps its room', (tester) async {
       const phone = Size(390, 800);
-      // a server with nobody waiting: no button for booked tables alone, the count is on the menu's row
+      // a server with nobody waiting: the button is in the bar all the same (it no longer comes and goes
+      // with the parties waiting: docs/nothing-shifts.md), with the booked tables' mark and no number of
+      // parties, and the count is on the menu's row as well
       await pumpFloor(tester, amy, size: phone);
-      expect(key('waitlist-open'), findsNothing);
+      expect(key('waitlist-open'), findsOneWidget);
+      expect(marked(tester, 'ok'), '2');
+      expect(find.byTooltip('Waitlist · 2 booked tables to come'), findsOneWidget);
       await openMore(tester);
       expect(homeTile('waitlist'), findsOneWidget);
       expect(find.descendant(of: homeTile('reservations'), matching: find.text('2 to come')), findsOneWidget);
@@ -291,7 +295,7 @@ void main() {
       expect(find.descendant(of: homeTile('reservations'), matching: find.byType(Text)), findsOneWidget);
       await stop(tester);
 
-      // the host's button, and everybody's while a party waits, carries the mark
+      // the host's button carries the mark too, and so does everybody's while a party waits
       await pumpFloor(tester, holly, size: phone);
       expect(marked(tester, 'ok'), '2');
       expect(tester.takeException(), isNull);

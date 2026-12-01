@@ -5,16 +5,26 @@ import 'package:pos_app/camera.dart';
 import 'package:pos_app/face_signin.dart';
 import 'package:pos_app/screens/bar_note.dart';
 import 'package:pos_app/screens/home_bar.dart';
+import 'package:pos_app/online_orders.dart';
+import 'package:pos_app/outbox.dart';
+import 'package:pos_app/photos.dart';
+import 'package:pos_app/queue_store.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/orders_ahead_screen.dart';
+import 'package:pos_app/screens/orders_screen.dart';
 import 'package:pos_app/screens/signin_screen.dart';
 import 'package:pos_app/screens/time_clock_card.dart';
 import 'package:pos_app/session.dart';
+import 'package:pos_app/settings.dart';
+import 'package:pos_app/takeout.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'catering_test.dart' show week;
 import 'hub.dart';
 import 'kitchen_screen_test.dart' as kitchen;
+import 'online_status_test.dart' show ago, lost, silent;
 import 'pin_auto_test.dart' show Pad, pumpBox, pumpPad, tapKeys, terminalFor, type;
+import 'quote_times_test.dart' show quotesNow;
 import 'time_clock_test.dart' show clockOn;
 
 /// Nothing comes onto a screen by itself, or goes from it, in a way that moves the rest of the screen. The
@@ -31,6 +41,11 @@ import 'time_clock_test.dart' show clockOn;
 /// - While the hub is not answering, a screen says so in its top bar (its colour, and a line under its
 ///   title), and whatever is under the bar is where it was: the home screen, a check, a list that may be
 ///   behind, a kitchen screen.
+/// - What the home screen has to say besides stands on the button it belongs to: that the kitchen is busy,
+///   on a tag over the corner of To go; the online orders a manager has to look at, on their own button
+///   in the bar (under the manager's name on a phone, which has no room for the button). Nothing on the
+///   screen moves as either comes or goes, and the bar's buttons are where they will stay from the first
+///   frame after somebody signs in.
 
 Rect where(WidgetTester tester, Finder what) => tester.getRect(what);
 
@@ -44,6 +59,83 @@ Map<String, Rect> padPlaces(WidgetTester tester) => {
   for (final key in ['1', '5', '9', '0']) 'key $key': where(tester, find.widgetWithText(FilledButton, key)),
   'key C': where(tester, find.widgetWithText(OutlinedButton, 'C')),
 };
+
+/// Where the home screen's parts are: its bar and every button in it, the row over the list, the list and
+/// its first check, and the two buttons at the bottom.
+Map<String, Rect> homePlaces(WidgetTester tester) => {
+  'the bar': where(tester, find.byType(HomeBar)),
+  'the switch': where(tester, find.byType(ViewSwitch)),
+  'find': where(tester, byKey('find-open')),
+  'the list': where(tester, byKey('orders-list')),
+  'the check': where(tester, find.text('Table A1')),
+  'Tab': where(tester, byKey('new-tab')),
+  'To go': where(tester, byKey('to-go')),
+  'More': where(tester, byKey('home-more')),
+  'the connection': where(tester, byKey('status')),
+  ...barButtons(tester),
+};
+
+/// Where the buttons of a tablet's or a Mac's bar are, each by its key.
+Map<String, Rect> barButtons(WidgetTester tester) => {
+  for (final quick in find.byType(HomePill).evaluate())
+    '${quick.widget.key}': where(tester, find.byWidget(quick.widget)),
+};
+
+/// The hub has something else to say: the screen hears of it at its next asking, half a minute on at most.
+Future<void> later(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 31));
+  await tester.pumpAndSettle();
+}
+
+/// The home screen of [role] on a screen of [size], under the hub's change feed: what a manager or a host
+/// does on another screen is told here ([LiveHub.changed]), as it is in the restaurant. [hub] sets the hub
+/// up before the screen opens.
+Future<(Terminal, LiveHub)> pumpLiveHome(
+  WidgetTester tester, {
+  required Size size,
+  String role = 'manager',
+  void Function(Hub hub)? hub,
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  final settings = Settings(device: 't1', endpoints: ['http://hub:8000'], prefs: await SharedPreferences.getInstance());
+  final pretend = Hub()..orders.add(table('o1', {'L1': line('Egg roll')}));
+  hub?.call(pretend);
+  final live = LiveHub(pretend);
+  final api = PosApi(settings, client: live.client);
+  final session = Session(api)..staff = Staff(staffId: 's3', name: 'Mike', role: role, method: 'pin');
+  final outbox = Outbox(api, settings, store: MemoryStore());
+  final photos = PhotoQueue(api, settings, NoCamera(), session, store: MemoryStore());
+  tester.view
+    ..physicalSize = size
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  api.live.start();
+  final t = Terminal(pretend, api, outbox, photos, session, settings);
+  await pumpOrdersOn(tester, t);
+  live.hello();
+  live.beats();
+  await tester.pumpAndSettle();
+  await tester.pump(const Duration(seconds: 1));
+  await tester.pump();
+  return (t, live);
+}
+
+/// The hub says [topic] changed, and the screen has read it: at once where it reads when told, at its next
+/// own asking otherwise.
+Future<void> told(WidgetTester tester, LiveHub live, String topic) async {
+  live.changed(topics: [topic]);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 10));
+  await later(tester);
+}
+
+/// Ends a test under the feed: the screen's timers, the pretend hub's heartbeat, the feed's own.
+Future<void> finish(WidgetTester tester, Terminal t, LiveHub live) async {
+  await stop(tester);
+  live.close();
+  t.api.dispose();
+  await tester.pump();
+}
 
 Color? barColor(WidgetTester tester) => tester.widget<AppBar>(find.byType(AppBar).last).backgroundColor;
 
@@ -142,6 +234,288 @@ void main() {
       await type(tester, '9', box: box);
       expect(find.text('Wrong PIN'), findsNothing);
       expect(places(), before, reason: 'and left it there');
+    });
+  });
+
+  group('what the home screen has to say stands on a button', () {
+    const mac = Size(1600, 900), upright = Size(768, 1024), phone = Size(390, 844);
+
+    for (final (name, size) in [('a Mac', mac), ('a tablet held upright', upright), ('a phone', phone)]) {
+      testWidgets('on $name To go says the kitchen is busy on its own corner, and nothing moves', (tester) async {
+        final (t, live) = await pumpLiveHome(
+          tester,
+          size: size,
+          role: 'server',
+          hub: (hub) => hub.quotes = quotesNow(),
+        );
+        final before = homePlaces(tester);
+        expect(byKey('rush-tag'), findsNothing);
+
+        // a manager sets the rush on another screen
+        t.hub.quotes = quotesNow(rush: 15);
+        await told(tester, live, 'settings');
+        expect(find.descendant(of: byKey('rush-tag'), matching: find.text('+15 min')), findsOneWidget);
+        expect(homePlaces(tester), before);
+        // the tag is over the top edge of To go, within its width: it covers no other button and no row
+        final tag = where(tester, byKey('rush-tag'));
+        final toGo = before['To go']!;
+        expect(tag.left >= toGo.left && tag.right <= toGo.right, isTrue, reason: '$tag on $toGo');
+        expect(tag.top < toGo.top && tag.bottom > toGo.top && tag.bottom < toGo.center.dy, isTrue, reason: '$tag');
+        for (final MapEntry(key: what, value: at) in before.entries) {
+          if (!const {'To go', 'the list'}.contains(what)) expect(tag.overlaps(at), isFalse, reason: what);
+        }
+        expect(find.byTooltip('Kitchen is busy: new quotes +15 min'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // it is changed to more, and then it is over: the same holds
+        t.hub.quotes = quotesNow(rush: 45);
+        await told(tester, live, 'settings');
+        expect(find.descendant(of: byKey('rush-tag'), matching: find.text('+45 min')), findsOneWidget);
+        expect(homePlaces(tester), before);
+        t.hub.quotes = quotesNow();
+        await told(tester, live, 'settings');
+        expect(byKey('rush-tag'), findsNothing);
+        expect(homePlaces(tester), before);
+        await finish(tester, t, live);
+      });
+    }
+
+    testWidgets('a tap on the tag is a tap on To go, with a caller\'s number on the button or not', (tester) async {
+      final t = await terminal(tester, role: 'server');
+      t.hub.quotes = quotesNow(rush: 20);
+      await pumpOrdersOn(tester, t);
+      final tag = where(tester, byKey('rush-tag'));
+      await tester.tapAt(Offset(tag.center.dx, tag.bottom - 2));
+      await tester.pumpAndSettle();
+      expect(find.byType(OrderScreen), findsOneWidget);
+      await stop(tester);
+    });
+
+    for (final (name, size) in [('a Mac', mac), ('a tablet held upright', upright)]) {
+      testWidgets('on $name the online orders to look at are counted on their button in a manager\'s bar', (
+        tester,
+      ) async {
+        final t = await terminal(tester);
+        tester.view.physicalSize = size;
+        t.hub
+          ..online = Hub.onlineStatus(came: 3, byPush: 3, placed: 3, answeredMs: ago(1))
+          ..orders.add(table('o1', {'L1': line('Egg roll')}));
+        await pumpOrdersOn(tester, t);
+        // the button is there with nothing to look at: it does not come with the first order that wants a look
+        expect(byKey('home-quick:online'), findsOneWidget);
+        expect(byKey('home-quick-mark:online'), findsNothing);
+        final before = homePlaces(tester);
+        HomePill button() => tester.widget<HomePill>(byKey('home-quick:online'));
+        // it has its word where every button has one, and is the first to be its icon alone
+        expect(button().labeled, size == mac);
+        expect(tester.widget<HomePill>(byKey('home-quick:reservations')).labeled, size == mac);
+
+        t.hub.online = Hub.onlineStatus(came: 5, byPush: 5, placed: 3, failed: 2, look: [lost(), lost()]);
+        await later(tester);
+        expect(find.descendant(of: byKey('home-quick-mark:online'), matching: find.text('2')), findsOneWidget);
+        expect(homePlaces(tester), before);
+        expect(button().trouble, isFalse);
+        expect(find.byTooltip('Online orders: 2 to look at'), findsOneWidget);
+        // the button says it: More has no dot for it, and no line stands anywhere
+        expect(
+          tester.widget<Badge>(find.descendant(of: byKey('home-more'), matching: find.byType(Badge))).isLabelVisible,
+          isFalse,
+        );
+        expect(byKey('home-notice'), findsNothing);
+
+        // no online order is reaching the POS: the same button, in the colour of trouble, as wide as it was
+        t.hub.online = Hub.onlineStatus(came: 5, placed: 5, pushes: false, trouble: [silent()]);
+        await later(tester);
+        expect(button().trouble, isTrue);
+        expect(homePlaces(tester), before);
+        expect(find.byTooltip('Online orders: Not arriving since ${clockTime(ago(9))}'), findsOneWidget);
+
+        // GloriaFood answers again
+        t.hub.online = Hub.onlineStatus(came: 5, placed: 5, pushes: false, answeredMs: ago(0));
+        await later(tester);
+        expect(button().trouble, isFalse);
+        expect(byKey('home-quick-mark:online'), findsNothing);
+        expect(homePlaces(tester), before);
+        expect(tester.takeException(), isNull);
+        await stop(tester);
+      });
+    }
+
+    testWidgets('where the bar is short the online orders\' button is its icon and the others keep their words', (
+      tester,
+    ) async {
+      final t = await terminal(tester);
+      tester.view.physicalSize = const Size(2400, 820);
+      t.hub
+        ..online = Hub.onlineStatus()
+        ..parties = [];
+      await pumpOrdersOn(tester, t);
+      bool worded(String key) => tester.widget<HomePill>(byKey(key)).labeled;
+      // The test's letters are far wider than a device's, so the width at which a word is given up is not an
+      // iPad's here. What holds at every width: the others have their words together or not at all, the
+      // online orders' button never has its word while they have none, and it is the first to give it up.
+      var alone = 0;
+      for (var width = 2400.0; width >= 900; width -= 20) {
+        tester.view.physicalSize = Size(width, 820);
+        await tester.pump();
+        final others = [worded('home-quick:reservations'), worded('home-quick:ahead'), worded('waitlist-open')];
+        expect(others.toSet().length, 1, reason: '$width: $others');
+        if (worded('home-quick:online')) expect(others.first, isTrue, reason: '$width');
+        if (!worded('home-quick:online') && others.first) alone += 1;
+        expect(tester.takeException(), isNull, reason: '$width');
+      }
+      expect(alone, greaterThan(0));
+      await stop(tester);
+    });
+
+    testWidgets('a phone says it under the manager\'s name, in the room the bar has there', (tester) async {
+      for (final (width, fits) in [(430.0, true), (390.0, true), (320.0, false)]) {
+        final t = await terminal(tester);
+        tester.view.physicalSize = Size(width, 844);
+        t.hub
+          ..online = Hub.onlineStatus(came: 3, byPush: 3, placed: 3, answeredMs: ago(1))
+          ..orders.add(table('o1', {'L1': line('Egg roll')}));
+        await pumpOrdersOn(tester, t);
+        Map<String, Rect> places() => {
+          'the name': where(tester, byKey('home-name')),
+          'the switch': where(tester, find.byType(ViewSwitch)),
+          'find': where(tester, byKey('find-open')),
+          'the check': where(tester, find.text('Table A1')),
+          'To go': where(tester, byKey('to-go')),
+          'More': where(tester, byKey('home-more')),
+          'the connection': where(tester, byKey('status')),
+        };
+        final before = places();
+        expect(byKey('home-notice'), findsNothing);
+        expect(byKey('home-quick:online'), findsNothing); // a phone's bar has no room for the button
+
+        final look = Hub.onlineStatus(came: 4, byPush: 4, placed: 3, failed: 1, look: [lost()]);
+        t.hub.online = look;
+        await later(tester);
+        expect(places(), before, reason: '$width');
+        expect(byKey('home-notice'), fits ? findsOneWidget : findsNothing, reason: '$width');
+        if (fits) {
+          final note = where(tester, byKey('home-notice'));
+          expect(tester.widget<Text>(byKey('home-notice')).data, isIn(OnlineStatus.fromJson(look).briefs));
+          expect(note.top >= before['the name']!.bottom - 0.5 && note.bottom <= 56, isTrue, reason: '$note');
+          expect(note.right <= before['the switch']!.left, isTrue, reason: '$note');
+        }
+        // More carries the dot on every phone, words or none
+        expect(
+          tester.widget<Badge>(find.descendant(of: byKey('home-more'), matching: find.byType(Badge))).isLabelVisible,
+          isTrue,
+        );
+
+        final stopped = Hub.onlineStatus(came: 4, placed: 4, pushes: false, trouble: [silent()]);
+        t.hub.online = stopped;
+        await later(tester);
+        expect(places(), before, reason: '$width');
+        if (fits) {
+          final said = tester.widget<Text>(byKey('home-notice'));
+          expect(said.data, isIn(OnlineStatus.fromJson(stopped).briefs));
+          expect(said.style?.color, Theme.of(tester.element(byKey('home-notice'))).colorScheme.error);
+        }
+        expect(tester.takeException(), isNull, reason: '$width');
+        await stop(tester);
+      }
+    });
+
+    testWidgets('a server is told of no online order, on any size of screen', (tester) async {
+      for (final size in [mac, phone]) {
+        final t = await terminal(tester, role: 'server');
+        tester.view.physicalSize = size;
+        t.hub.online = Hub.onlineStatus(look: [lost()], trouble: [silent()]);
+        await pumpOrdersOn(tester, t);
+        await later(tester);
+        expect(byKey('home-quick:online'), findsNothing);
+        expect(byKey('home-notice'), findsNothing);
+        expect(t.hub.onlineAsks, 0);
+        await stop(tester);
+      }
+    });
+
+    testWidgets('whoever signs in next finds the bar\'s buttons and marks where they will stay', (tester) async {
+      final t = await terminal(tester);
+      tester.view.physicalSize = mac;
+      t.hub
+        ..parties = [Hub.waitParty('p1', 'Chen', 4, atMs: ago(5), quoted: 20)]
+        ..shipday = Hub.shipdayStands()
+        ..quotes = quotesNow(rush: 15)
+        ..online = Hub.onlineStatus(came: 4, byPush: 4, placed: 3, failed: 1, look: [lost()]);
+      Future<void> signIn() => tester.pumpWidget(
+        MaterialApp(
+          home: OrdersScreen(
+            api: t.api,
+            outbox: t.outbox,
+            settings: t.settings,
+            session: t.session,
+            camera: NoCamera(),
+            photos: t.photos,
+          ),
+        ),
+      );
+      await signIn();
+      await tester.pumpAndSettle();
+      final settled = barButtons(tester);
+      expect(
+        settled.keys,
+        containsAll([
+          for (final id in ['reservations', 'ahead', 'deliveries', 'online']) "[<'home-quick:$id'>]",
+          "[<'waitlist-open'>]",
+        ]),
+      );
+      final more = where(tester, byKey('home-more'));
+      await stop(tester);
+
+      // The next person signs in. In the very first frame, before the hub has answered anything, every
+      // button is where it will be: none pops in beside the one a finger is on its way to.
+      await signIn();
+      expect(barButtons(tester), settled);
+      expect(where(tester, byKey('home-more')), more);
+      expect(find.descendant(of: byKey('home-quick-mark:online'), matching: find.text('1')), findsOneWidget);
+      expect(find.descendant(of: byKey('waitlist-open'), matching: find.text('1')), findsOneWidget);
+      expect(byKey('rush-tag'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(barButtons(tester), settled);
+      await stop(tester);
+
+      // A server signs in after the manager: nothing of the online orders is theirs to see, held or not.
+      t.session.staff = const Staff(staffId: 's1', name: 'Amy', role: 'server', method: 'pin');
+      await signIn();
+      expect(byKey('home-quick:online'), findsNothing);
+      expect(byKey('home-quick:deliveries'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(byKey('home-quick:online'), findsNothing);
+      await stop(tester);
+    });
+
+    testWidgets('a phone\'s waitlist button is there whether anybody waits or not, and the switch never moves', (
+      tester,
+    ) async {
+      final (t, live) = await pumpLiveHome(tester, size: phone, role: 'server', hub: (hub) => hub.parties = []);
+      Map<String, Rect> places() => {
+        'the name': where(tester, byKey('home-name')),
+        'the switch': where(tester, find.byType(ViewSwitch)),
+        'the waitlist': where(tester, byKey('waitlist-open')),
+        'More': where(tester, byKey('home-more')),
+        'the connection': where(tester, byKey('status')),
+        'the check': where(tester, find.text('Table A1')),
+      };
+      final before = places();
+      expect(find.descendant(of: byKey('waitlist-open'), matching: find.byType(Text)), findsNothing);
+
+      // a host adds a party on another screen
+      t.hub.parties = [Hub.waitParty('p1', 'Chen', 4, atMs: ago(1), quoted: 20)];
+      await told(tester, live, 'waitlist');
+      expect(find.descendant(of: byKey('waitlist-open'), matching: find.text('1')), findsOneWidget);
+      expect(places(), before);
+      // and seats it
+      t.hub.parties = [];
+      await told(tester, live, 'waitlist');
+      expect(find.descendant(of: byKey('waitlist-open'), matching: find.byType(Text)), findsNothing);
+      expect(places(), before);
+      expect(tester.takeException(), isNull);
+      await finish(tester, t, live);
     });
   });
 

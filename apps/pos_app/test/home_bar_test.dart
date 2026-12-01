@@ -159,8 +159,9 @@ void main() {
     ) async {
       await pumpHome(tester, mike, upright);
       expect(tester.takeException(), isNull);
-      expect(inRow(tester), ['reservations', 'ahead', 'deliveries']);
-      for (final name in ['home-sign-out', 'home-view', 'waitlist-open', 'status', 'home-more']) {
+      // (a manager's row has the online orders' button too, for the count it carries: nothing-shifts.md)
+      expect(inRow(tester), ['reservations', 'ahead', 'deliveries', 'online']);
+      for (final name in ['home-sign-out', 'home-view', 'home-quick:online', 'waitlist-open', 'status', 'home-more']) {
         final box = tester.getRect(key(name));
         expect(box.left, greaterThanOrEqualTo(0), reason: name);
         expect(box.right, lessThanOrEqualTo(upright.width), reason: name);
@@ -173,9 +174,17 @@ void main() {
       // the tests' type is wide: a row this long has the room for the words
       await pumpHome(tester, mike, const Size(1900, 900));
       expect(tester.takeException(), isNull);
-      expect(inRow(tester), ['reservations', 'ahead', 'deliveries']);
+      expect(inRow(tester), ['reservations', 'ahead', 'deliveries', 'online']);
       final row = find.byType(HomeBar);
-      for (final word in ['Reservations', 'Orders ahead', 'Deliveries', 'Waitlist', 'Floor', 'Checks']) {
+      for (final word in [
+        'Reservations',
+        'Orders ahead',
+        'Deliveries',
+        'Online orders',
+        'Waitlist',
+        'Floor',
+        'Checks',
+      ]) {
         expect(
           find.descendant(of: row, matching: find.text(word)),
           findsOneWidget,
@@ -186,7 +195,7 @@ void main() {
 
       await pumpHome(tester, mike, onItsSide);
       expect(tester.takeException(), isNull);
-      expect(inRow(tester), ['reservations', 'ahead', 'deliveries']);
+      expect(inRow(tester), ['reservations', 'ahead', 'deliveries', 'online']);
       expect(find.descendant(of: find.byType(HomeBar), matching: find.text('Orders ahead')), findsNothing);
       expect(find.byTooltip('Orders ahead'), findsOneWidget); // the icon says its name when pointed at
       await stop(tester);
@@ -199,7 +208,7 @@ void main() {
       expect(tester.takeException(), isNull);
       final shown = inRow(tester);
       expect(shown.length, lessThan(3));
-      expect(['reservations', 'ahead', 'deliveries'].take(shown.length), shown); // the first ones stay
+      expect(['reservations', 'ahead', 'deliveries', 'online'].take(shown.length), shown); // the first ones stay
       expect(key('waitlist-open'), findsOneWidget);
       expect(tester.getRect(key('home-more')).right, lessThanOrEqualTo(600));
       await openMore(tester);
@@ -265,17 +274,20 @@ void main() {
     });
 
     testWidgets('a screen turned on its side gains and loses the words at once, with nothing run off', (tester) async {
-      await pumpHome(tester, mike, upright);
-      expect(tester.widget<ViewSwitch>(find.byType(ViewSwitch)).labeled, isTrue);
-      for (final size in [phone, onItsSide, smallPhone, upright]) {
-        tester.view.physicalSize = size;
-        await tester.pump(); // the first frame of the new size, before anything has settled
-        expect(tester.takeException(), isNull, reason: '$size');
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull, reason: '$size');
-        expect(tester.getRect(key('home-more')).right, lessThanOrEqualTo(size.width), reason: '$size');
+      // (a server's row and a manager's, which has one button more)
+      for (final who in [amy, mike]) {
+        await pumpHome(tester, who, upright);
+        if (who == amy) expect(tester.widget<ViewSwitch>(find.byType(ViewSwitch)).labeled, isTrue);
+        for (final size in [phone, onItsSide, smallPhone, upright]) {
+          tester.view.physicalSize = size;
+          await tester.pump(); // the first frame of the new size, before anything has settled
+          expect(tester.takeException(), isNull, reason: '$size');
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: '$size');
+          expect(tester.getRect(key('home-more')).right, lessThanOrEqualTo(size.width), reason: '$size');
+        }
+        await stop(tester);
       }
-      await stop(tester);
     });
 
     testWidgets('Sign out is one tap beside the name on a tablet', (tester) async {
@@ -300,7 +312,9 @@ void main() {
       await stop(tester);
     });
 
-    testWidgets('More has a dot while online orders want a look, and its tile says so', (tester) async {
+    testWidgets('on a phone More has a dot while online orders want a look, and its tile says how many', (
+      tester,
+    ) async {
       Badge dot() => tester.widget<Badge>(find.descendant(of: key('home-more'), matching: find.byType(Badge)));
       await pumpHome(tester, mike, phone);
       expect(dot().isLabelVisible, isFalse);
@@ -319,7 +333,8 @@ void main() {
       );
       expect(dot().isLabelVisible, isTrue);
       await openMore(tester);
-      expect(find.descendant(of: homeTile('online'), matching: find.text('Take a look')), findsOneWidget);
+      expect(find.descendant(of: homeTile('online'), matching: find.text('1 to look at')), findsOneWidget);
+      expect(key('home-count:online:ok'), findsOneWidget); // and the number is on its icon
       await stop(tester);
     });
   });

@@ -5,51 +5,45 @@ import '../takeout.dart';
 /// The minutes a manager can add to every new quote while the kitchen is behind. 0 takes the rush off.
 const rushChoices = [0, 10, 15, 20, 30, 45];
 
-/// One slim line above the checks while a rush runs, so whoever takes the next to-go order knows the quote
-/// is longer tonight and by how much. Tapping it changes the rush (a manager's PIN is asked for).
-class RushStrip extends StatelessWidget {
-  const RushStrip({super.key, required this.rush, this.onTap});
+/// The tag on the button that starts a to-go order while a rush runs, so whoever takes the next one knows
+/// the quote is longer tonight and by how much. It stands over the button's corner and takes no room: the
+/// rush comes from a manager on another screen and goes by the clock, and neither may move anything here
+/// (docs/nothing-shifts.md). The rush is changed from **Kitchen rush** in the menu behind More.
+class RushTag extends StatelessWidget {
+  const RushTag({super.key, required this.minutes});
 
-  final Rush rush;
-  final VoidCallback? onTap;
+  final int minutes;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Material(
-      color: scheme.tertiaryContainer,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-          // The minutes are what matters: on the narrowest phones the hour it ends gives way to them.
-          child: LayoutBuilder(
-            builder: (context, box) => Row(
-              children: [
-                Icon(Icons.local_fire_department_outlined, size: 16, color: scheme.onTertiaryContainer),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Kitchen is busy: new quotes +${rush.minutes} min',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onTertiaryContainer,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                if (box.maxWidth >= 330) ...[
-                  const SizedBox(width: 8),
-                  Text(
-                    'until ${clockTime(rush.until)}',
-                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onTertiaryContainer),
-                  ),
-                ],
-              ],
+    return Semantics(
+      label: 'Kitchen is busy: new quotes $minutes minutes longer',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(5, 2, 8, 2),
+        decoration: BoxDecoration(
+          color: scheme.tertiaryContainer,
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(color: scheme.surface, width: 1.5),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.local_fire_department, size: 14, color: scheme.onTertiaryContainer),
+            const SizedBox(width: 2),
+            Text(
+              '+$minutes min',
+              maxLines: 1,
+              softWrap: false,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: scheme.onTertiaryContainer,
+                fontWeight: FontWeight.w800,
+                height: 1.2,
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

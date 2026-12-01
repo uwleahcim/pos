@@ -598,11 +598,17 @@ void main() {
       await stop(tester);
     });
 
-    testWidgets('on a phone the button shows while a party waits and for whoever gives tables out', (tester) async {
+    testWidgets('on a phone the button is there whether anybody waits or not, for a server as for the host', (
+      tester,
+    ) async {
       const phone = Size(390, 800);
-      // a server with nobody waiting: the list is in the menu, and the bar keeps its room
+      // A server with nobody waiting: the button is there with no number on it. (It used to come with the
+      // first party and go with the last, and the switch beside it moved over: docs/nothing-shifts.md.) The
+      // list is in the menu too.
       await pumpFloorWith(tester, amy, parties: (_) => [], size: phone);
-      expect(key('waitlist-open'), findsNothing);
+      expect(key('waitlist-open'), findsOneWidget);
+      expect(find.descendant(of: key('waitlist-open'), matching: find.byType(Text)), findsNothing);
+      expect(tester.takeException(), isNull);
       await openHome(tester, 'waitlist');
       await tester.pumpAndSettle();
       expect(find.byType(WaitlistScreen), findsOneWidget);
