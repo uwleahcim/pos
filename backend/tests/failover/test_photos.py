@@ -223,6 +223,40 @@ def test_photos_sent_at_the_same_moment_are_each_kept_once(scratch: Scratch, hub
     assert all((folder / file_of(f"ph{n}")).read_bytes() == photo(n).jpeg for n in range(6))
 
 
+def test_the_same_photo_from_eight_screens_in_the_same_instant_is_refused_to_none(
+    scratch: Scratch, hub: Hub, folder: Path
+):
+    """A photo's row is refused by none of the table's unique indexes when the same photo arrives twice in
+    one instant: each sender hears that it is kept, and it is kept once.
+
+    The statement once went by `photo_id` alone (`ON CONFLICT (photo_id)`). PostgreSQL then waits out a row
+    that is arriving this moment on that index only, and the index on `file` now and then refused the
+    second one (`UniqueViolation`: a 500 to the screen, which takes that for a hub that failed). It takes
+    two arrivals inside the same few microseconds, so one go seldom shows it (the test above passed many
+    times before it once did not): a hundred and fifty goes of eight at a time showed it every time."""
+    wrong: list[BaseException] = []
+    for n in range(150):
+        go = threading.Barrier(8)
+
+        def send(n: int = n, go: threading.Barrier = go) -> None:
+            try:
+                go.wait(timeout=30)
+                hub.store.put(photo(n))
+            except BaseException as err:  # noqa: BLE001 - told below, on the test's own thread
+                wrong.append(err)
+
+        senders = [threading.Thread(target=send) for _ in range(8)]
+        for sender in senders:
+            sender.start()
+        for sender in senders:
+            sender.join(timeout=120)
+        assert not any(sender.is_alive() for sender in senders)
+    assert hub.store.tidied()
+    assert wrong == []
+    assert sorted(rows(scratch)) == sorted(f"ph{n}" for n in range(150))
+    assert files(folder) == sorted(file_of(f"ph{n}") for n in range(150))
+
+
 # Names ------------------------------------------------------------------------------------------------------
 
 AWKWARD = [

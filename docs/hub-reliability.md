@@ -159,6 +159,12 @@ loses power in the middle has the old file or the new one, never half of one.
   next address, or says that nothing answers. Only `read_only` (503) is meant to send it on.
 - A hub that stops waits a moment for what would otherwise be done twice after the start (a paper a
   printer is taking: `Lines.stop`), and the container is given the time for it (`stop_grace_period`).
+- An `INSERT ... ON CONFLICT (one column) DO NOTHING` is safe against the same row arriving twice in one
+  instant only where that column's index is the table's one unique index. PostgreSQL waits out a row
+  that is arriving on the index the statement names, and raises `UniqueViolation` from any other. A
+  table with more than one (`event_photo`: `photo_id`, `file`, `seq`) says `ON CONFLICT DO NOTHING`
+  with no column. One go in a test seldom shows it: `tests/failover/test_photos.py` sends eight at a
+  time a hundred and fifty times over.
 
 ## Where the audit's reading did not hold
 

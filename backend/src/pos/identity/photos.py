@@ -273,11 +273,16 @@ class PgPhotoStore(PhotoStore):
         def keep() -> bool:
             with self._pool.connection() as conn:
                 # the row first, and it is refused before anything is written where the database takes no
-                # writes; the picture inside the same transaction, so a row that stays has its file
+                # writes; the picture inside the same transaction, so a row that stays has its file.
+                # `ON CONFLICT` names no column on purpose: the table has two more unique indexes (`file`,
+                # `seq`), and PostgreSQL waits out a row that is arriving this moment only on the ones the
+                # statement goes by. Told to go by `photo_id` alone, the same photo sent twice in the same
+                # instant was now and then refused by the index on `file` (a `UniqueViolation`, which the
+                # screen got as a 500). A file name is the digest of the id, so the two say the same.
                 made = conn.execute(
                     """
                     INSERT INTO event_photo (photo_id, device, op_id, event, staff_id, taken_at, kept_at, size, file)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (photo_id) DO NOTHING
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING
                     """,
                     row,
                 )
