@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/screens/order_details.dart';
 
 /// The details of a to-go order or a bar tab on the order itself (docs/order-details.md), as the tests

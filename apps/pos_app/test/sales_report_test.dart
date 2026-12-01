@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/sales_report.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/screens/sales_screen.dart';

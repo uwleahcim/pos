@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/screens/text_arrows.dart';
 
 /// Arrows in a text box (Mike, 2026-11-14): an arrow leaves the box only when it can no longer move the

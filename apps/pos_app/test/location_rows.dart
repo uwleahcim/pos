@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
 
 /// A screen tall enough for the whole of Location settings with nothing to scroll, and room for the rows

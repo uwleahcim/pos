@@ -5,7 +5,7 @@
 /// reason's button says how many of the dishes it goes on.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../menu.dart';
 import '../pricing.dart';

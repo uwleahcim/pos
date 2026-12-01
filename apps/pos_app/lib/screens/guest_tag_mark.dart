@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A tag a guest carries ("VIP"), as a small label: under their name in the guest list, beside what the
 /// restaurant knows of them where their call and their order are taken, and at the host stand on the call

@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../day_report.dart' show dollars, kindLabel;
@@ -114,7 +116,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
         _reshow();
       });
       for (final phone in _open) {
-        _loadDetail(phone);
+        unawaited(_loadDetail(phone)); // each guest's visits on their own: none waits for another
       }
     } on ApiException catch (err) {
       if (!mounted || ask != _asked) return;
@@ -201,13 +203,13 @@ class _GuestsScreenState extends State<GuestsScreen> {
         builder: (_) => WhoPaidScreen(api: widget.api, token: widget.token, onSaid: () => said = true),
       ),
     );
-    if (said && mounted) _load();
+    if (said && mounted) unawaited(_load());
   }
 
   /// The guests of the check of one visit, to say (or say otherwise) who paid it.
   Future<void> _whoPaid(GuestVisit visit) async {
     final said = await showWhoPaid(context, api: widget.api, token: widget.token, orderId: visit.orderId);
-    if (said && mounted) _load();
+    if (said && mounted) unawaited(_load());
   }
 
   /// A manager gives [guest] points or takes some away, with a reason and their PIN. The hub answers with

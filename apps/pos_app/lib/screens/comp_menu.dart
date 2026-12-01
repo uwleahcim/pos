@@ -5,7 +5,7 @@
 /// on top of it are greyed out, as the hub would refuse them. The hub keeps the rules and checks again.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../menu.dart';
 import '../money.dart';
