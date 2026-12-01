@@ -236,41 +236,6 @@ def _wanted(note: Note, now_ms: int, since_ms: int | None) -> bool:
     return note.at_ms >= since_ms or (note.ended_ms(now_ms) or 0) >= since_ms
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS shift_note (
-    note_id    TEXT PRIMARY KEY,
-    text       TEXT NOT NULL,
-    by_id      TEXT NOT NULL DEFAULT '',
-    by_name    TEXT NOT NULL DEFAULT '',
-    at_ms      BIGINT NOT NULL,
-    until_ms   BIGINT,
-    edited_ms  BIGINT,
-    edited_by  TEXT NOT NULL DEFAULT '',
-    removed_ms BIGINT,
-    removed_by TEXT NOT NULL DEFAULT ''
-);
-CREATE INDEX IF NOT EXISTS shift_note_written ON shift_note (at_ms);
-CREATE TABLE IF NOT EXISTS shift_note_seen (
-    note_id  TEXT NOT NULL,
-    staff_id TEXT NOT NULL,
-    at_ms    BIGINT NOT NULL,
-    PRIMARY KEY (note_id, staff_id)
-);
-CREATE TABLE IF NOT EXISTS manager_log (
-    seq       BIGSERIAL PRIMARY KEY,
-    entry_id  TEXT NOT NULL UNIQUE,
-    subject   TEXT NOT NULL,
-    text      TEXT NOT NULL,
-    by_id     TEXT NOT NULL DEFAULT '',
-    by_name   TEXT NOT NULL DEFAULT '',
-    at_ms     BIGINT NOT NULL,
-    device    TEXT NOT NULL DEFAULT '',
-    struck_ms BIGINT,
-    struck_by TEXT NOT NULL DEFAULT ''
-);
-CREATE INDEX IF NOT EXISTS manager_log_subject ON manager_log (subject);
-"""
-
 _NOTE = "note_id, text, by_id, by_name, at_ms, until_ms, edited_ms, edited_by, removed_ms, removed_by"
 _ENTRY = "entry_id, subject, text, by_id, by_name, at_ms, device, struck_ms, struck_by"
 
@@ -300,10 +265,6 @@ class PgNoteStore(NoteStore):
         super().__init__()
 
         self._pool = db.pool(dsn)
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
 
     def close(self) -> None:
         self._pool.close()

@@ -4,6 +4,8 @@ version that ran kept to go back to, and an update that leaves the API down undo
 
 from __future__ import annotations
 
+import re
+
 from .rig import REPO
 
 OLD, NEW = "1111111111111111111111111111111111111111", "2222222222222222222222222222222222222222"
@@ -360,6 +362,29 @@ def test_status_says_how_the_backups_stand(hub):
     hub.rule("systemctl", has=["is-enabled"], code=0)
     said = hub.hubctl("status").stdout
     assert "backup: the newest is pos-20261129-034100.sql.gz; one every night" in said
+
+
+def test_status_says_which_migration_the_database_has(hub):
+    """Asked of the database itself and not of the API, so that it is said when the API is what is down: the
+    newest step written down in `schema_migrations` (docs/migrations.md)."""
+    hub.rule("docker", has=["exec", "psql"], like="schema_migrations", out="1 (baseline)\n")
+    hub.rule("curl", like=r"127\.0\.0\.1:8000/health", code=7)
+    done = hub.hubctl("status")
+    assert done.returncode == 0, done.stderr
+    assert "schema: 1 (baseline)" in done.stdout.splitlines()
+    asked = hub.asked("docker", "psql")
+    assert len(asked) == 1 and "exec -T db psql -U pos -d pos " in asked[0]
+    assert "SELECT" in asked[0] and not re.search(r"\b(CREATE|ALTER|INSERT|UPDATE|DELETE|DROP)\b", asked[0])
+
+
+def test_status_goes_on_when_the_database_cannot_say_which_migration_it_has(hub):
+    """A database that is down, or one from before the migrations on a hub whose API never came up."""
+    hub.rule("docker", has=["exec", "psql"], code=1, err='ERROR:  relation "schema_migrations" does not exist\n')
+    done = hub.hubctl("status")
+    assert done.returncode == 0, done.stderr
+    assert "schema: not known (" in done.stdout and "hubctl logs api" in done.stdout
+    assert "disk:" in done.stdout and "backup:" in done.stdout
+    assert "does not exist" not in done.stderr  # what psql said is not passed on as if something were wrong
 
 
 def test_status_goes_on_to_the_end_when_the_clock_does_not_answer(hub):

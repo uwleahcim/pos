@@ -38,7 +38,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from . import db
+from . import db, migrations
 from .guest_tags import NAME_MAX, clean_name
 
 KEEP_DAYS = 765
@@ -169,23 +169,6 @@ def _in_order(guests: Iterable[CheckGuest]) -> list[CheckGuest]:
     return sorted(guests, key=_when)
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS check_guest (
-    source    TEXT NOT NULL,
-    source_id TEXT NOT NULL,
-    order_id  TEXT NOT NULL,
-    phone     TEXT NOT NULL,
-    name      TEXT NOT NULL DEFAULT '',
-    at_ms     BIGINT NOT NULL,
-    PRIMARY KEY (source, source_id)
-);
-CREATE INDEX IF NOT EXISTS check_guest_order ON check_guest (order_id);
-CREATE INDEX IF NOT EXISTS check_guest_phone ON check_guest (phone);
-CREATE INDEX IF NOT EXISTS check_guest_at ON check_guest (at_ms);
-ALTER TABLE check_guest ADD COLUMN IF NOT EXISTS pays BOOLEAN NOT NULL DEFAULT FALSE;
-ALTER TABLE check_guest ADD COLUMN IF NOT EXISTS pays_by TEXT NOT NULL DEFAULT '';
-"""
-
 _COLUMNS = "source, source_id, order_id, phone, name, at_ms"
 _ALL = f"{_COLUMNS}, pays, pays_by"
 
@@ -201,17 +184,14 @@ class PgCheckGuests(CheckGuests):
         super().__init__()
 
         self._pool = db.pool(dsn)
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
 
     def close(self) -> None:
         self._pool.close()
 
     def _write(self, sql: str, args: Sequence[Any]) -> list[tuple[Any, ...]]:
         """One write, and the rows it hands back (`RETURNING`). On a hub that took over from one that ran
-        before the guests were kept, or before who pays was, the table is made or brought up first."""
+        before the guests were kept, or before who pays was, the database is brought up to date first. Where
+        it cannot be (this hub is still the standby), that is the answer: a screen tries the other hub."""
         from psycopg import errors
 
         def run() -> list[tuple[Any, ...]]:
@@ -223,8 +203,10 @@ class PgCheckGuests(CheckGuests):
             try:
                 return run()
             except (errors.UndefinedTable, errors.UndefinedColumn):
-                with self._pool.connection() as conn:
-                    conn.execute(SCHEMA)
+                # this database was a standby when the hub started. It says so itself if it still is one
+                # (nothing is raised for that): heard here, or the write is tried again for nothing
+                if not migrations.migrate(self._pool).current:
+                    raise ReadOnlyError("this database is a standby") from None
                 return run()
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("this database is a standby") from err

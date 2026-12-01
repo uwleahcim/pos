@@ -947,7 +947,7 @@ def test_the_conversations_are_the_same_in_postgresql_and_are_there_after_a_rest
 
     with psycopg.connect(DSN, autocommit=True) as conn:
         for table in ("text_message", "text_thread", "text_picture"):
-            conn.execute(f"DROP TABLE IF EXISTS {table}")
+            conn.execute(f"DROP TABLE IF EXISTS {table}, schema_migrations")
     store = PgTextStore(DSN)
     try:
         twilio = FakeTwilio(
@@ -1007,4 +1007,4 @@ def test_the_conversations_are_the_same_in_postgresql_and_are_there_after_a_rest
         store.close()
         with psycopg.connect(DSN, autocommit=True) as conn:
             for table in ("text_message", "text_thread", "text_picture"):
-                conn.execute(f"DROP TABLE IF EXISTS {table}")
+                conn.execute(f"DROP TABLE IF EXISTS {table}, schema_migrations")

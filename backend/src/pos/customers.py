@@ -69,16 +69,6 @@ class CustomerNotes:
             return {phone: kept["note"] for phone, kept in self._notes.items() if kept["note"]}
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS customer_note (
-    phone      TEXT PRIMARY KEY,
-    note       TEXT NOT NULL DEFAULT '',
-    updated_by TEXT NOT NULL DEFAULT '',
-    updated_ms BIGINT NOT NULL DEFAULT 0
-);
-"""
-
-
 class ReadOnlyError(RuntimeError):
     """This database is a standby: the note is saved on the primary."""
 
@@ -90,10 +80,6 @@ class PgCustomerNotes(CustomerNotes):
         super().__init__()
 
         self._pool = db.pool(dsn)
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
 
     def close(self) -> None:
         self._pool.close()

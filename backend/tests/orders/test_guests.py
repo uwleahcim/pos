@@ -372,7 +372,7 @@ def test_the_guest_list_is_the_same_from_postgres():
     import psycopg
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")
     h = Hub(postgres=DSN)
     try:
         a_year(h)
@@ -386,4 +386,4 @@ def test_the_guest_list_is_the_same_from_postgres():
     finally:
         h.store.close()
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")

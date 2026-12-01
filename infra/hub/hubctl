@@ -367,6 +367,10 @@ case "${1:-status}" in
     printf 'api:  '
     curl -fsS http://127.0.0.1:8000/health || printf 'down'
     echo
+    # The newest migration the database has (docs/migrations.md), asked of the database itself: it is there to
+    # be read when the API is what is down. The hub applies what is missing as it starts.
+    schema=$(compose exec -T db psql -U pos -d pos -Atq -c "SELECT version || ' (' || name || ')' FROM schema_migrations ORDER BY version DESC LIMIT 1" 2> /dev/null || true)
+    echo "schema: ${schema:-not known (the database is down, or the hub has not brought it up to date yet: hubctl logs api)}"
     printf 'pbx:  '
     curl -fsS http://127.0.0.1:8000/phones/status 2> /dev/null | jq -r 'if .configured then "\(.host) \(if .connected then "connected" else "NOT connected: \(.last_error // "")" end); \(.answers) answers, \(.pops) opened on a screen, \(.links) phones linked" else "not linked (hubctl pbx link)" end' || echo "unknown"
     printf 'push: '

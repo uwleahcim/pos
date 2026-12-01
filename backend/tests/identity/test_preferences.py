@@ -59,7 +59,7 @@ def test_preferences_survive_in_postgres():
     from pos.identity.preferences import PgPreferenceStore
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS staff_preference")
+        conn.execute("DROP TABLE IF EXISTS staff_preference, schema_migrations")
     store = PgPreferenceStore(DSN)
     try:
         assert store.get("s9") == DEFAULTS

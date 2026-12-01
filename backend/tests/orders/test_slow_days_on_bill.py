@@ -508,7 +508,7 @@ def test_the_bill_names_the_slow_days_from_postgres_too():
     from pos.settings import PgSettingStore
 
     with psycopg.connect(DSN, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders, setting")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, setting, schema_migrations")
     h = with_parties(Hub(now=ago(40), postgres=DSN))
     settings = PgSettingStore(DSN)
     try:
@@ -521,4 +521,4 @@ def test_the_bill_names_the_slow_days_from_postgres_too():
         settings.close()
         h.store.close()
         with psycopg.connect(DSN, autocommit=True) as conn:
-            conn.execute("DROP TABLE IF EXISTS ops, orders, setting")
+            conn.execute("DROP TABLE IF EXISTS ops, orders, setting, schema_migrations")

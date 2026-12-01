@@ -30,7 +30,7 @@ import threading
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from . import db
+from . import db, migrations
 from .sync.oplog import phone_digits
 
 TAG_MAX = 24
@@ -157,17 +157,6 @@ class GuestTags:
             return dict(self._names)
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS guest_tag (
-    phone      TEXT PRIMARY KEY,
-    tags       JSONB NOT NULL DEFAULT '[]'::jsonb,
-    updated_by TEXT NOT NULL DEFAULT '',
-    updated_ms BIGINT NOT NULL DEFAULT 0
-);
-ALTER TABLE guest_tag ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT '';
-"""
-
-
 class ReadOnlyError(RuntimeError):
     """This database is a standby: the tags are saved on the primary."""
 
@@ -183,10 +172,6 @@ class PgGuestTags(GuestTags):
         super().__init__()
 
         self._pool = db.pool(dsn)
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
 
     def close(self) -> None:
         self._pool.close()
@@ -204,17 +189,22 @@ class PgGuestTags(GuestTags):
         return None if row is None else {"tags": _listed(row[0]), "by": row[1], "at_ms": int(row[2])}
 
     def _write(self, sql: str, args: Sequence[Any]) -> None:
-        """One write. A table that has no `name` yet (this hub took over from one that ran before the name
-        was kept, and has not been restarted since) is given the column, and the write is made again."""
+        """One write. Where there is no table yet, or it has no `name` (this hub took over from one that ran
+        before the tags, or the name, were kept, and has not been restarted since), the database is brought
+        up to date and the write is made again. Where it cannot be (this hub is still the standby), that is
+        the answer: a screen tries the other hub."""
         from psycopg import errors
 
         try:
             try:
                 with self._pool.connection() as conn:
                     conn.execute(sql, args)
-            except errors.UndefinedColumn:
+            except (errors.UndefinedTable, errors.UndefinedColumn):
+                # this database was a standby when the hub started. It says so itself if it still is one
+                # (nothing is raised for that): heard here, or the write is tried again for nothing
+                if not migrations.migrate(self._pool).current:
+                    raise ReadOnlyError("this database is a standby") from None
                 with self._pool.connection() as conn:
-                    conn.execute(SCHEMA)
                     conn.execute(sql, args)
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("this database is a standby") from err

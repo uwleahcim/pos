@@ -24,7 +24,7 @@ def pg():
     from pos.sync.pgstore import PgOpStore
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops")
+        conn.execute("DROP TABLE IF EXISTS ops, schema_migrations")
     store = PgOpStore(DSN, physical=lambda: T0 + 1_000)
     yield store
     store.close()

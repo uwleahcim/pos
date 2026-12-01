@@ -547,8 +547,8 @@ def test_what_another_process_writes_to_the_database_is_told():
     from pos.sync.pgstore import PgOpStore
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops")
-        conn.execute("DROP TABLE IF EXISTS orders")
+        conn.execute("DROP TABLE IF EXISTS ops, schema_migrations")
+        conn.execute("DROP TABLE IF EXISTS orders, schema_migrations")
     here, there = PgOpStore(DSN, physical=lambda: T0 + 1_000), PgOpStore(DSN, physical=lambda: T0 + 1_000)
     try:
         there.append([make_op("create", "o0")])

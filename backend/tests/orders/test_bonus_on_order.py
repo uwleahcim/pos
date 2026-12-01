@@ -331,7 +331,7 @@ def test_what_is_due_is_read_the_same_from_postgres():
     from pos.settings import PgSettingStore
 
     with psycopg.connect(DSN, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders, setting, check_guest")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, setting, check_guest, schema_migrations")
     h = with_parties(Hub(now=ago(800), postgres=DSN))
     settings, kept = PgSettingStore(DSN), PgCheckGuests(DSN)
     try:
@@ -356,4 +356,4 @@ def test_what_is_due_is_read_the_same_from_postgres():
         kept.close()
         h.store.close()
         with psycopg.connect(DSN, autocommit=True) as conn:
-            conn.execute("DROP TABLE IF EXISTS ops, orders, setting, check_guest")
+            conn.execute("DROP TABLE IF EXISTS ops, orders, setting, check_guest, schema_migrations")

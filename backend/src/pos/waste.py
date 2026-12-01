@@ -129,27 +129,6 @@ class WasteStore:
             return [e for e in self._entries if since_ms <= e.at_ms < until_ms]
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS waste_entry (
-    seq        BIGSERIAL PRIMARY KEY,
-    entry_id   TEXT NOT NULL UNIQUE,
-    at_ms      BIGINT NOT NULL,
-    name       TEXT NOT NULL,
-    qty        INTEGER NOT NULL,
-    reason     TEXT NOT NULL,
-    item       TEXT,
-    variant_id TEXT,
-    each       TEXT,
-    note       TEXT NOT NULL DEFAULT '',
-    by_id      TEXT NOT NULL DEFAULT '',
-    by_name    TEXT NOT NULL DEFAULT '',
-    device     TEXT NOT NULL DEFAULT '',
-    struck_ms  BIGINT,
-    struck_by  TEXT NOT NULL DEFAULT ''
-);
-CREATE INDEX IF NOT EXISTS waste_entry_written ON waste_entry (at_ms);
-"""
-
 _COLUMNS = (
     "entry_id, at_ms, name, qty, reason, item, variant_id, each, note, by_id, by_name, device, struck_ms, struck_by"
 )
@@ -181,10 +160,6 @@ class PgWasteStore(WasteStore):
         super().__init__()
 
         self._pool = db.pool(dsn)
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
 
     def close(self) -> None:
         self._pool.close()

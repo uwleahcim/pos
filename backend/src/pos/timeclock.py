@@ -241,38 +241,6 @@ class ClockStore:
             return next((e for e in self._log if e.entry_id == entry_id), None)
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS clock_shift (
-    shift_id  TEXT PRIMARY KEY,
-    staff_id  TEXT NOT NULL,
-    name      TEXT NOT NULL DEFAULT '',
-    role      TEXT NOT NULL DEFAULT '',
-    in_ms     BIGINT NOT NULL,
-    out_ms    BIGINT,
-    breaks    JSONB NOT NULL DEFAULT '[]'::jsonb,
-    closed_by TEXT NOT NULL DEFAULT '',
-    edited    BOOLEAN NOT NULL DEFAULT FALSE,
-    removed   BOOLEAN NOT NULL DEFAULT FALSE
-);
-CREATE INDEX IF NOT EXISTS clock_shift_began ON clock_shift (in_ms);
-CREATE UNIQUE INDEX IF NOT EXISTS clock_shift_open ON clock_shift (staff_id) WHERE out_ms IS NULL AND NOT removed;
-CREATE TABLE IF NOT EXISTS clock_log (
-    seq      BIGSERIAL PRIMARY KEY,
-    entry_id TEXT NOT NULL UNIQUE,
-    shift_id TEXT NOT NULL,
-    staff_id TEXT NOT NULL,
-    action   TEXT NOT NULL,
-    at_ms    BIGINT NOT NULL,
-    by_id    TEXT NOT NULL DEFAULT '',
-    by_name  TEXT NOT NULL DEFAULT '',
-    device   TEXT NOT NULL DEFAULT '',
-    reason   TEXT NOT NULL DEFAULT '',
-    before   JSONB,
-    after    JSONB
-);
-CREATE INDEX IF NOT EXISTS clock_log_shift ON clock_log (shift_id);
-"""
-
 _SHIFT = "shift_id, staff_id, name, role, in_ms, out_ms, breaks, closed_by, edited, removed"
 _ENTRY = "entry_id, shift_id, staff_id, action, at_ms, by_id, by_name, device, reason, before, after"
 
@@ -294,10 +262,6 @@ class PgClockStore(ClockStore):
         super().__init__()
 
         self._pool = db.pool(dsn)
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
 
     def close(self) -> None:
         self._pool.close()

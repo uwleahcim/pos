@@ -113,6 +113,14 @@ compose up -d
 up || fail "the API did not come up"
 [[ "$(sql 'SELECT note FROM before_the_update')" == kept ]] || fail "the database from before is not read"
 
+step "The hub brought that database under its migrations as it started, and says which one it has"
+# (docs/migrations.md: the tables are made by numbered steps, written down in schema_migrations as they are applied)
+[[ "$(sql 'SELECT max(version) FROM schema_migrations' || true)" -ge 1 ]] || fail "the hub did not bring its database up to date"
+curl -fsS http://127.0.0.1:8000/health | jq -e '.schema >= 1' > /dev/null || fail "the API does not say which migration its database has"
+listed=$(compose exec -T api python -m pos.migrations) || fail "python -m pos.migrations did not run in the API's container"
+echo "$listed"
+grep -q '^001 baseline: applied ' <<< "$listed" || fail "the first migration is not listed as applied"
+
 step "Every service is held in: no root, no capabilities, nothing written to its own files, limits, logs that end"
 for service in db api door tunnel; do
   held=$(docker inspect "$(compose ps -q "$service")" | jq '.[0].HostConfig | {
@@ -171,7 +179,9 @@ hubctl restore undo --yes
 up || fail "the API did not come up after the undo"
 [[ "$(notes)" == 2 ]] || fail "the undo did not bring back what was there: $(notes) notes"
 hubctl backup list
-hubctl status
+said=$(hubctl status) || fail "hubctl status failed"
+echo "$said"
+grep -Eq '^schema: [0-9]+ \(' <<< "$said" || fail "hubctl status does not say which migration the database has"
 
 step "A backup every night: the timer, and the unit it starts"
 if [[ -z "$root" && -d /run/systemd/system ]]; then

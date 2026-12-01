@@ -27,7 +27,7 @@ def _postgres():
     from pos.sync.pgstore import PgOpStore
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")
     return PgOpStore(DSN, physical=lambda: NOW)
 
 
@@ -176,7 +176,7 @@ def test_a_log_written_before_the_index_is_indexed_when_the_hub_starts(pg):
     want = pg.index()
     pg.close()
     with psycopg.connect(DSN) as conn:  # as a build without the index left it
-        conn.execute("DROP TABLE orders")
+        conn.execute("DROP TABLE orders, schema_migrations")
     again = PgOpStore(DSN, physical=lambda: NOW)
     try:
         assert again.index() == want and [e.order_id for e in again.index(status="open")] == ["late"]
@@ -242,10 +242,12 @@ def test_an_index_made_before_phone_numbers_were_kept_is_worked_out_again_once(p
     day(pg, 3)
     pg.append([make_op("create", "t1", at=10_000, order_type="takeout", phone="781 555 0101")])
     want = pg.index()
-    with psycopg.connect(DSN) as conn:  # the index as an older build made it
+    with psycopg.connect(DSN) as conn:  # the index as an older build made it, before there were migrations
         conn.execute("ALTER TABLE orders DROP COLUMN phone")
+        conn.execute("DROP TABLE schema_migrations")
     updated = PgOpStore(DSN, physical=lambda: NOW)
     try:
+        assert updated._indexed  # read from the index, not around it
         assert updated.index() == want
         assert [e.order_id for e in updated.index(phone="7815550101")] == ["t1"]
     finally:
@@ -304,10 +306,12 @@ def test_an_index_made_before_promised_times_were_kept_is_worked_out_again_once(
         ]
     )
     want = pg.index()
-    with psycopg.connect(DSN) as conn:  # the index as an older build made it
+    with psycopg.connect(DSN) as conn:  # the index as an older build made it, before there were migrations
         conn.execute("ALTER TABLE orders DROP COLUMN promised_ms")
+        conn.execute("DROP TABLE schema_migrations")
     updated = PgOpStore(DSN, physical=lambda: NOW)
     try:
+        assert updated._indexed  # read from the index, not around it
         assert updated.index() == want
         assert [e.order_id for e in updated.index(promised=(T0 + 48 * hour, T0 + 72 * hour))] == ["t1"]
     finally:
@@ -414,11 +418,13 @@ def test_many_writers_at_once_leave_the_store_in_memory_whole():
 
 
 class _Told:
-    """A pool that remembers what its connections were told, in the order they were told it."""
+    """A pool that remembers what its connections were told, in the order they were told it, and who it was
+    that told them (`who`, set by whoever knows)."""
 
     def __init__(self, pool) -> None:
         self._pool = pool
-        self.told: list[str] = []
+        self.who = "the store"
+        self.told: list[tuple[str, str]] = []
 
     def close(self) -> None:
         self._pool.close()
@@ -426,14 +432,14 @@ class _Told:
     def connection(self, *args, **kwargs):
         from contextlib import contextmanager
 
-        told = self.told
+        pool = self
 
         class Listening:
             def __init__(self, conn) -> None:
                 self._conn = conn
 
             def execute(self, sql, *more, **how):
-                told.append(" ".join(str(sql).split()))
+                pool.told.append((pool.who, " ".join(str(sql).split())))
                 return self._conn.execute(sql, *more, **how)
 
             def __getattr__(self, name):
@@ -447,14 +453,46 @@ class _Told:
         return held()
 
 
-def test_the_log_s_tables_are_made_by_one_hub_at_a_time(pg):
+def test_the_log_s_tables_are_made_by_one_hub_at_a_time(pg, monkeypatch):
     """Two programs that start on one database at the same moment (the hub and `hubctl`, two workers) both
     made the tables, each before it held the lock that keeps the writers apart: PostgreSQL lets one of two
-    `CREATE TABLE IF NOT EXISTS` at once fail. The lock is taken first."""
+    `CREATE TABLE IF NOT EXISTS` at once fail. The tables are the migrations' to make now, under a lock of
+    their own (tests/migrations/test_runner.py has two programs at once); the store makes none, on a
+    database that is up to date and on one that is not, and levels its index under the writers' lock."""
+    import re
+
+    import psycopg
+
+    from pos import migrations
+
     listening = _Told(pg._pool)
     pg._pool = listening
-    pg._indexed = False
-    assert pg._ensure_index() is True
-    lock = next(at for at, said in enumerate(listening.told) if "pg_advisory_xact_lock" in said)
-    makes = [at for at, said in enumerate(listening.told) if said.startswith(("CREATE", "ALTER"))]
-    assert makes and lock < min(makes)
+    bring = migrations.migrate
+
+    def brought(source, steps=None):
+        """The migrations at work for the store: what is said meanwhile is theirs, said by name and not
+        guessed from how a statement begins."""
+        listening.who = "the migrations"
+        try:
+            return bring(source, steps)
+        finally:
+            listening.who = "the store"
+
+    monkeypatch.setattr(migrations, "migrate", brought)
+    makes = re.compile(r"\b(CREATE|ALTER|DROP)\s+(TABLE|(UNIQUE\s+)?INDEX|TYPE)\b", re.IGNORECASE)
+    for behind in (False, True):
+        if behind:
+            with psycopg.connect(DSN) as conn:  # a standby of an older hub, promoted since this one started
+                conn.execute("DROP TABLE orders, schema_migrations")
+        listening.told.clear()
+        pg._indexed = False
+        assert pg._ensure_index() is True
+        ours = [said for who, said in listening.told if who == "the store"]
+        theirs = [said for who, said in listening.told if who == "the migrations"]
+        assert ours and not [said for said in ours if makes.search(said)]  # wherever in a statement it stood
+        # (and a table being made is heard here: on the database that was behind, the migrations made them)
+        assert bool([said for said in theirs if makes.search(said)]) is behind
+        lock = next(at for at, said in enumerate(ours) if "pg_advisory_xact_lock" in said)
+        level = next(at for at, said in enumerate(ours) if said.startswith("SELECT o.order_id"))
+        assert lock < level
+    assert pg.index() == []  # and the index that was dropped is there again

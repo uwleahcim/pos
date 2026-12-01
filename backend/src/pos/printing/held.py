@@ -100,16 +100,6 @@ def _soonest(held: Held) -> tuple[int, str]:
     return held.start_ms, held.order_id
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS held_ticket (
-    order_id TEXT PRIMARY KEY,
-    start_ms BIGINT NOT NULL,
-    parts    JSONB NOT NULL
-);
-CREATE INDEX IF NOT EXISTS held_ticket_start_ms ON held_ticket (start_ms);
-"""
-
-
 class PgHeldTickets(HeldTickets):
     """The same calls, in PostgreSQL, so what waits is there after a restart and on the hub that takes over."""
 
@@ -117,11 +107,8 @@ class PgHeldTickets(HeldTickets):
         super().__init__()
 
         self._pool = db.pool(dsn)
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery(), to_regclass('held_ticket') IS NULL").fetchone()
-            self.fresh = bool(row is not None and not row[0] and row[1])  # this start is the one that makes it
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
+        # this start is the one that makes the list: the migration that brings the table ran just now, here
+        self.fresh = self._pool.began("held_ticket")
 
     def close(self) -> None:
         self._pool.close()

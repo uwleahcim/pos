@@ -169,7 +169,7 @@ def test_on_postgresql_a_hub_started_again_goes_on_counting_the_day_where_it_sto
     import psycopg
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS map_asked")
+        conn.execute("DROP TABLE IF EXISTS map_asked, schema_migrations")
     counts = PgAsked(DSN)
     try:
         restarted(counts)

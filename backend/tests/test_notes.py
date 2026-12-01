@@ -435,9 +435,9 @@ def test_the_notes_and_the_log_are_kept_in_postgres():
     from pos.notes import PgNoteStore
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS shift_note")
-        conn.execute("DROP TABLE IF EXISTS shift_note_seen")
-        conn.execute("DROP TABLE IF EXISTS manager_log")
+        conn.execute("DROP TABLE IF EXISTS shift_note, schema_migrations")
+        conn.execute("DROP TABLE IF EXISTS shift_note_seen, schema_migrations")
+        conn.execute("DROP TABLE IF EXISTS manager_log, schema_migrations")
     store = PgNoteStore(DSN)
     try:
         notes, wall = notes_at(at(16), store)
@@ -515,6 +515,6 @@ def test_the_notes_and_the_log_are_kept_in_postgres():
     finally:
         store.close()
         with psycopg.connect(DSN) as conn:
-            conn.execute("DROP TABLE IF EXISTS shift_note")
-            conn.execute("DROP TABLE IF EXISTS shift_note_seen")
-            conn.execute("DROP TABLE IF EXISTS manager_log")
+            conn.execute("DROP TABLE IF EXISTS shift_note, schema_migrations")
+            conn.execute("DROP TABLE IF EXISTS shift_note_seen, schema_migrations")
+            conn.execute("DROP TABLE IF EXISTS manager_log, schema_migrations")

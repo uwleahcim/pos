@@ -219,7 +219,7 @@ def test_notes_are_kept_in_postgresql_the_same_way():
     from pos.customers import PgCustomerNotes
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS customer_note")
+        conn.execute("DROP TABLE IF EXISTS customer_note, schema_migrations")
     notes = PgCustomerNotes(DSN)
     try:
         assert notes.get("7815550101") is None

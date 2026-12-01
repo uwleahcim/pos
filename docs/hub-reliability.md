@@ -119,7 +119,8 @@ loses power in the middle has the old file or the new one, never half of one.
 
 ## Rules for later work
 
-- A new store takes `db.pool(dsn)`; it opens no pool of its own.
+- A new store takes `db.pool(dsn)`; it opens no pool of its own. It makes no table of its own either: its
+  table is a new migration (`migrations.md`), and the hold it takes has brought it.
 - A new loop gets `stop()` with an event of its own for every start, and a line in `lifespan`.
 - A new connection to a service gets `close()`, and closes only a client it opened itself.
 - A wait goes by `ticks`; a moment that is written down, by the wall clock. A test hands in both.

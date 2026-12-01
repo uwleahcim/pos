@@ -238,7 +238,7 @@ def test_it_reads_the_same_from_postgres():
     import psycopg
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")
     h = Hub(now=at(17, day=9), postgres=DSN)
     try:
         two_mondays(h)

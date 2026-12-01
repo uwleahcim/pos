@@ -131,7 +131,7 @@ names; the address works everywhere. Run the backend's own test suite against th
 
 | Command | Does |
 | --- | --- |
-| `hubctl status` | Services, API health, time, disk, temperature |
+| `hubctl status` | Services, API health, which migration the database has (`docs/migrations.md`), time, disk, temperature |
 | `hubctl logs api` | Follow the API log (`db` for PostgreSQL) |
 | `hubctl update` | Back the database up, pull the clone, rebuild the image, restart what changed and wait for the API; when it does not come up, go back to the version before (`docs/hub-operations.md`, "Updating"). The first build with face sign-in downloads its two models, about 290 MB, once (`docs/face-signin.md`) |
 | `hubctl rollback` | Back to the version from before the last update; the database stays as it is |

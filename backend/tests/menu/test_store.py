@@ -34,7 +34,7 @@ def store():
 
     with psycopg.connect(DSN) as conn:
         for table in TABLES:
-            conn.execute(f"DROP TABLE IF EXISTS {table} CASCADE")
+            conn.execute(f"DROP TABLE IF EXISTS {table}, schema_migrations CASCADE")
     s = MenuStore(DSN)
     yield s
     s.close()
@@ -222,7 +222,7 @@ def test_what_the_words_charge_is_kept_and_a_hub_from_before_gains_the_table_and
     del again.words["light"]
     assert store.save(again, actor="mike").deleted == 1
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE option_word")
+        conn.execute("DROP TABLE option_word, schema_migrations")
         conn.execute("ALTER TABLE modifier_group DROP COLUMN word_factors")
         standby = MenuStore.__new__(MenuStore)  # a standby makes no table: it reads the menu as it finds it
     from psycopg.rows import dict_row
@@ -265,6 +265,7 @@ def test_the_stations_a_group_is_hidden_at_are_kept_and_a_hub_from_before_gains_
     assert store.audit(1)[0]["table_name"] == "modifier_group"
     with psycopg.connect(DSN) as conn:
         conn.execute("ALTER TABLE modifier_group DROP COLUMN hidden_station_ids")
+        conn.execute("DROP TABLE schema_migrations")  # a database made before the column is from before the migrations
     upgraded = MenuStore(DSN)  # a hub adds the column on start
     try:
         again = upgraded.load(defs.localizer)

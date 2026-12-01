@@ -175,30 +175,6 @@ class WaitStore:
                     self._parties[party_id] = replace(party, name="", phone="", note="")
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS waitlist_party (
-    seq         BIGSERIAL,
-    party_id    TEXT PRIMARY KEY,
-    name        TEXT NOT NULL DEFAULT '',
-    size        INTEGER NOT NULL,
-    phone       TEXT NOT NULL DEFAULT '',
-    quoted_min  INTEGER,
-    note        TEXT NOT NULL DEFAULT '',
-    at_ms       BIGINT NOT NULL,
-    by_id       TEXT NOT NULL DEFAULT '',
-    by_name     TEXT NOT NULL DEFAULT '',
-    called_ms   BIGINT,
-    seated_ms   BIGINT,
-    table_id    TEXT NOT NULL DEFAULT '',
-    table_label TEXT NOT NULL DEFAULT '',
-    order_id    TEXT NOT NULL DEFAULT '',
-    left_ms     BIGINT,
-    left_why    TEXT NOT NULL DEFAULT '',
-    ended_by    TEXT NOT NULL DEFAULT ''
-);
-CREATE INDEX IF NOT EXISTS waitlist_party_added ON waitlist_party (at_ms);
-"""
-
 _COLUMNS = (
     "party_id, name, size, phone, quoted_min, note, at_ms, by_id, by_name, called_ms, seated_ms, table_id, "
     "table_label, order_id, left_ms, left_why, ended_by"
@@ -238,10 +214,6 @@ class PgWaitStore(WaitStore):
         super().__init__()
 
         self._pool = db.pool(dsn)
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
 
     def close(self) -> None:
         self._pool.close()

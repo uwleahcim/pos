@@ -687,7 +687,7 @@ def test_the_book_is_kept_in_postgres():
     from pos.reservations import PgBookStore
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS reservation")
+        conn.execute("DROP TABLE IF EXISTS reservation, schema_migrations")
     store = PgBookStore(DSN)
     try:
         book, wall = book_at(at(15), store)
@@ -754,4 +754,4 @@ def test_the_book_is_kept_in_postgres():
     finally:
         store.close()
         with psycopg.connect(DSN) as conn:
-            conn.execute("DROP TABLE IF EXISTS reservation")
+            conn.execute("DROP TABLE IF EXISTS reservation, schema_migrations")

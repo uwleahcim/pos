@@ -192,32 +192,6 @@ class BookStore:
                     self._bookings[booking_id] = replace(booking, name="", phone="", note="")
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS reservation (
-    seq          BIGSERIAL,
-    booking_id   TEXT PRIMARY KEY,
-    name         TEXT NOT NULL DEFAULT '',
-    size         INTEGER NOT NULL,
-    at_ms        BIGINT NOT NULL,
-    phone        TEXT NOT NULL DEFAULT '',
-    note         TEXT NOT NULL DEFAULT '',
-    table_id     TEXT NOT NULL DEFAULT '',
-    table_label  TEXT NOT NULL DEFAULT '',
-    made_ms      BIGINT NOT NULL,
-    by_id        TEXT NOT NULL DEFAULT '',
-    by_name      TEXT NOT NULL DEFAULT '',
-    arrived_ms   BIGINT,
-    seated_ms    BIGINT,
-    seated_table TEXT NOT NULL DEFAULT '',
-    seated_label TEXT NOT NULL DEFAULT '',
-    order_id     TEXT NOT NULL DEFAULT '',
-    ended_ms     BIGINT,
-    ended_why    TEXT NOT NULL DEFAULT '',
-    ended_by     TEXT NOT NULL DEFAULT ''
-);
-CREATE INDEX IF NOT EXISTS reservation_at ON reservation (at_ms);
-"""
-
 _COLUMNS = (
     "booking_id, name, size, at_ms, phone, note, table_id, table_label, made_ms, by_id, by_name, arrived_ms, "
     "seated_ms, seated_table, seated_label, order_id, ended_ms, ended_why, ended_by"
@@ -263,10 +237,6 @@ class PgBookStore(BookStore):
         super().__init__()
 
         self._pool = db.pool(dsn)
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
 
     def close(self) -> None:
         self._pool.close()

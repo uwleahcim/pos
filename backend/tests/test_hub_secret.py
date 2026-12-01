@@ -64,7 +64,7 @@ def test_the_database_holds_no_face_in_the_clear_and_the_old_rows_are_sealed_at_
     import psycopg
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS staff_face")
+        conn.execute("DROP TABLE IF EXISTS staff_face, schema_migrations")
     vault = vault_from_env(ENV, purpose="faces")
     amy, ben = AMY.astype(np.float32).tobytes(), BEN.astype(np.float32).tobytes()
     store = PgFaceStore(DSN, vault=vault)

@@ -99,29 +99,12 @@ class PushDevices:
         ]
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS push_device (
-    token      TEXT PRIMARY KEY,
-    device     TEXT NOT NULL,
-    platform   TEXT NOT NULL,
-    kind       TEXT NOT NULL,
-    extension  TEXT NOT NULL DEFAULT '',
-    env        TEXT,
-    seen_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-"""
-
-
 class PgPushDevices(PushDevices):
     """The same calls in PostgreSQL, so both hubs (one the other's replica) know every screen's tokens."""
 
     def __init__(self, dsn: str, *, clock: Callable[[], float] = time.time) -> None:
         super().__init__(clock=clock)
         self._pool = db.pool(dsn)
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
 
     def close(self) -> None:
         self._pool.close()

@@ -914,7 +914,7 @@ def test_a_sent_picture_is_kept_in_postgresql_with_its_text():
     tables = ("text_message", "text_thread", "text_picture")
     with psycopg.connect(DSN, autocommit=True) as conn:
         for table in tables:
-            conn.execute(f"DROP TABLE IF EXISTS {table}")
+            conn.execute(f"DROP TABLE IF EXISTS {table}, schema_migrations")
     store = PgTextStore(DSN)
     try:
         texts = Texts(store, now=lambda: float(T0), location="China Sky")
@@ -937,7 +937,7 @@ def test_a_sent_picture_is_kept_in_postgresql_with_its_text():
         store.close()
         with psycopg.connect(DSN, autocommit=True) as conn:
             for table in tables:
-                conn.execute(f"DROP TABLE IF EXISTS {table}")
+                conn.execute(f"DROP TABLE IF EXISTS {table}, schema_migrations")
 
 
 # --- a name that leads inside the building ---------------------------------------------------------------------

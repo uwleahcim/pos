@@ -504,7 +504,7 @@ def test_the_book_and_the_list_say_it_the_same_from_postgres():
     from pos.settings import PgSettingStore
 
     with psycopg.connect(DSN, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders, setting, check_guest")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, setting, check_guest, schema_migrations")
     h = with_parties(Hub(now=ago(800), postgres=DSN))
     settings, guests_kept = PgSettingStore(DSN), PgCheckGuests(DSN)
     try:
@@ -533,4 +533,4 @@ def test_the_book_and_the_list_say_it_the_same_from_postgres():
         guests_kept.close()
         h.store.close()
         with psycopg.connect(DSN, autocommit=True) as conn:
-            conn.execute("DROP TABLE IF EXISTS ops, orders, setting, check_guest")
+            conn.execute("DROP TABLE IF EXISTS ops, orders, setting, check_guest, schema_migrations")

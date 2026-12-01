@@ -1693,16 +1693,21 @@ def create_app(
     @app.get("/health")
     def health() -> dict[str, Any]:
         """`role` is primary (takes orders), replica (reads only, a standby hub) or memory (no database);
-        `screens` counts the terminals holding the change feed open (`/live`) on this process."""
+        `screens` counts the terminals holding the change feed open (`/live`) on this process; `schema`,
+        where there is a database, is the newest migration it has (`pos.migrations`, docs/migrations.md)."""
         store = app.state.store
         role = getattr(store, "role", "memory")
-        return {
+        answer = {
             "status": "ok",
             "cursor": store.cursor,
             "role": role,
             "node": os.environ.get("POS_NODE", ""),
             "screens": app.state.feed.screens,
         }
+        schema = getattr(store, "schema", None)
+        if schema is not None:
+            answer["schema"] = schema
+        return answer
 
     @app.get("/live")
     def live(device: str = Query("", max_length=120)) -> StreamingResponse:

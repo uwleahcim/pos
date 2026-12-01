@@ -42,7 +42,7 @@ def store(request):
     import psycopg
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS text_message, text_thread, text_picture CASCADE")
+        conn.execute("DROP TABLE IF EXISTS text_message, text_thread, text_picture, schema_migrations CASCADE")
     made = PgTextStore(DSN)
     try:
         yield made

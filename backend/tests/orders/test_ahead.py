@@ -248,7 +248,7 @@ def test_the_orders_ahead_on_postgres():
     import psycopg
 
     with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS ops, orders CASCADE")
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations CASCADE")
     h = week(Hub(now=at(17), postgres=DSN))
     try:
         assert days(h) == [("2026-11-16", ["p1"]), ("2026-11-21", ["c1", "c2"])]

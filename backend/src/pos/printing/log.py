@@ -391,24 +391,6 @@ class PrintLog:
             return len(old)
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS print_log (
-    job_id  TEXT PRIMARY KEY,
-    at_ms   BIGINT NOT NULL,
-    printer TEXT NOT NULL,
-    trouble BOOLEAN NOT NULL,
-    entry   JSONB NOT NULL,
-    script  JSONB NOT NULL
-);
-CREATE INDEX IF NOT EXISTS print_log_newest ON print_log (at_ms DESC, job_id);
-CREATE INDEX IF NOT EXISTS print_log_printer ON print_log (printer, at_ms DESC, job_id);
-ALTER TABLE print_log ADD COLUMN IF NOT EXISTS types TEXT;
-ALTER TABLE print_log ADD COLUMN IF NOT EXISTS words TEXT;
-"""
-"""`types` is the print's types between spaces (" kitchen reprint "), `words` what a search looks through
-(`words_of`). Both are null on a print written by a hub from before them, until `restamp` fills them."""
-
-
 def _typed(entry: Print) -> str:
     return f" {' '.join(types_of(entry))} "
 
@@ -421,10 +403,6 @@ class PgPrintLog(PrintLog):
         super().__init__()
 
         self._pool = db.pool(dsn)
-        with self._pool.connection() as conn:
-            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is not None and not row[0]:
-                conn.execute(SCHEMA)
 
     def close(self) -> None:
         self._pool.close()

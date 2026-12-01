@@ -128,7 +128,7 @@ third way to rank the list beside How many and Money: **After cost**.
 ## For developers
 
 - The figure: `Variant.cost` (`backend/src/pos/menu/defs.py`), optional, a column of `item_variant`
-  (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS cost numeric(10,2)` in `pos/menu/store.py`), money that may
+  (`cost numeric(10,2)`, made with the menu's other tables by migration 1, `migrations.md`), money that may
   not be below zero (`PRICES` in `pos/menu/admin.py`). It travels with `GET /admin/menu` and
   `POST /admin/menu/changes` like any field of a size; a size sent without it keeps none. The menu's
   spreadsheet (`pos/menu/sheet.py`) has no column for it and keeps every cost when it is brought back.
