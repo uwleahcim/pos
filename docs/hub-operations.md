@@ -191,8 +191,8 @@ sudo hubctl update
    no longer write. (Where only root has a key for GitHub, it fetches as root as before, and says so.)
 3. **The `hubctl` that came with the source does the rest**, so what a version needs done at an update is done
    by the update that brings it.
-4. **The image is built**, and the one that ran is kept as `pos-backend:previous`, with the commit it was
-   built from in `/opt/pos/previous-commit`. A build that fails changes nothing: the hub runs on as it was.
+4. **The image is built**, and the one that ran is kept as `pos-backend:previous` (by a name it is given
+   before the build, see below), with the commit it was built from in `/opt/pos/previous-commit`. A build that fails changes nothing: the hub runs on as it was.
    An update that brings only new scripts or new settings for the services (`hubctl`, `docker-compose.yml`)
    builds the image the hub already has, and is an update like any other: the version that ran is kept, and
    it is undone when the API does not come up.
@@ -206,6 +206,25 @@ sudo hubctl update
    build that left the hub down.
 6. **The firewall's rule is put in place again** where the owner named networks (`hubctl firewall`): an
    update may make the services' networks anew.
+
+**An update that worked says so on its last lines:** `Updated (1a2b3c4 to 5d6e7f8), and the API is up.`, or
+`Nothing new to build; the API is up.` Any other ending means the hub does not run the new version. An update
+that ends where it does not mean to says `The update STOPPED before the new version was started`, under
+whatever stopped it, and the hub runs on as it was.
+
+It did not always. On a hub whose Docker keeps its images in containerd's store (a new install of Docker
+does), every update built the new version and ended on `Error response from daemon: No such image`, before
+starting it, and said nothing more: the hub ran the version of the day before with nobody the wiser (found
+2026-12-01). Two things about that store, which `hubctl` now goes by:
+
+- **An image is there for as long as a name carries it.** The build that takes `pos-backend:local` leaves
+  the image that ran with no name, and the id read before the build then names nothing. So the version
+  that ran is given a name of its own before the build (`pos-backend:before-update`) and kept from that
+  name, never from its id; `hubctl rollback` swaps the two versions by names as well.
+- **A build of nothing new is a new id every time** (a build is signed with the moment it was made). So
+  whether an update brought another image is told by what the image is made of (its layers and what it is
+  set to run with), and when it is the same, the image that runs takes its name back: an update that
+  brought nothing starts nothing again, and leaves the version to go back to as it was.
 
 The database is not touched by going back: nothing written is lost. What the new version added to it (a
 table, a column) stays, and the version before runs on it: a migration only ever adds (`migrations.md`).

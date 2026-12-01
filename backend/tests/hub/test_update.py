@@ -11,6 +11,8 @@ from .rig import REPO
 OLD, NEW = "1111111111111111111111111111111111111111", "2222222222222222222222222222222222222222"
 OLDER = "0000000000000000000000000000000000000000"
 HEALTH = r"127\.0\.0\.1:8000/health"
+# the names an image keeps while its own goes to another one (hubctl, `aside`)
+RAN, KEPT, LEAVING = "pos-backend:before-update", "pos-backend:previous-kept", "pos-backend:leaving"
 
 
 def an_update_waits(hub, *, built: bool = True, fetched: bool = True) -> None:
@@ -21,7 +23,8 @@ def an_update_waits(hub, *, built: bool = True, fetched: bool = True) -> None:
     hub.rule("git", has=["rev-parse", "HEAD"], out=OLD + "\n", times=1)
     now = "sha256:new\n" if built else "sha256:old\n"
     hub.rule("docker", has=["image", "inspect"], like="pos-backend:local", out=now)
-    hub.rule("docker", has=["image", "inspect"], like="pos-backend:local", out="sha256:old\n", times=1)
+    # asked twice before the build: which image runs, and what it is made of
+    hub.rule("docker", has=["image", "inspect"], like="pos-backend:local", out="sha256:old\n", times=2)
 
 
 def at(lines: list[str], *words: str) -> int:
@@ -111,10 +114,18 @@ def test_a_source_that_cannot_be_fetched_changes_nothing(hub):
 def test_the_version_that_ran_is_kept_to_go_back_to(hub):
     an_update_waits(hub)
     assert hub.hubctl("update").returncode == 0
-    assert hub.asked("docker", "tag") == ["docker tag sha256:old pos-backend:previous"]
+    assert hub.asked("docker", "tag") == [
+        f"docker tag pos-backend:local {RAN}",  # while the name still is the version that ran
+        f"docker tag pos-backend:previous {KEPT}",
+        f"docker tag {RAN} pos-backend:previous",
+    ]
     assert (hub.home / "previous-commit").read_text().strip() == OLD
     order = hub.asked()
-    assert at(order, "docker build") < at(order, "docker tag") < at(order, "docker", "up -d")
+    kept = at(order, f"docker tag {RAN} pos-backend:previous")
+    assert at(order, f"docker tag pos-backend:local {RAN}") < at(order, "docker build") < kept
+    assert kept < at(order, "docker", "up -d")
+    # the names of the meantime are taken off again, and only the names
+    assert hub.asked("docker", "rmi") == [f"docker rmi --no-prune {RAN}", f"docker rmi --no-prune {KEPT}"]
 
 
 def test_an_update_that_brought_nothing_keeps_the_way_back_it_had(hub):
@@ -123,7 +134,9 @@ def test_an_update_that_brought_nothing_keeps_the_way_back_it_had(hub):
     (hub.home / "previous-commit").write_text("0000000\n")
     done = hub.hubctl("update")
     assert done.returncode == 0 and "Nothing new" in done.stdout
-    assert hub.asked("docker", "tag") == []
+    # nothing onto "previous"; and the image that runs has its name back from the build that made the same
+    assert hub.asked("docker", "tag") == [f"docker tag pos-backend:local {RAN}", f"docker tag {RAN} pos-backend:local"]
+    assert hub.asked("docker", "rmi") == [f"docker rmi --no-prune {RAN}"]
     assert (hub.home / "previous-commit").read_text() == "0000000\n"
 
 
@@ -135,7 +148,7 @@ def test_new_scripts_with_the_same_image_are_an_update_to_go_back_from_too(hub):
     (hub.home / "previous-commit").write_text(OLDER + "\n")
     done = hub.hubctl("update")
     assert done.returncode == 0, done.stderr
-    assert hub.asked("docker", "tag") == ["docker tag sha256:old pos-backend:previous"]
+    assert hub.asked("docker", "tag")[-1] == f"docker tag {RAN} pos-backend:previous"
     assert (hub.home / "previous-commit").read_text().strip() == OLD
     assert f"Updated ({OLD[:7]} to {NEW[:7]})" in done.stdout and "hubctl rollback" in done.stdout
 
@@ -166,8 +179,8 @@ def test_an_update_undone_by_itself_leaves_the_version_before_as_it_was(hub):
     assert done.returncode != 0 and "went back" in done.stderr
     tags = hub.asked("docker", "tag")
     assert "docker tag pos-backend:previous pos-backend:local" in tags
-    assert "docker tag sha256:new pos-backend:previous" not in tags
-    assert tags[-1] == "docker tag sha256:older pos-backend:previous"
+    assert "docker tag pos-backend:local pos-backend:previous" not in tags  # never the build that did not start
+    assert tags[-1] == f"docker tag {KEPT} pos-backend:previous"
     assert (hub.home / "previous-commit").read_text().strip() == OLDER
     assert f"reset --keep {OLD}" in " ".join(hub.asked("git", "reset"))  # the source is the one that ran
 
@@ -176,13 +189,140 @@ def test_a_first_update_undone_by_itself_keeps_no_version_to_go_to(hub):
     """With nothing kept before the update, nothing is kept after it: `hubctl rollback` says so, where it
     would have started the build that did not come up."""
     an_update_waits(hub)
-    hub.rule("docker", has=["image", "inspect"], like="pos-backend:previous", code=1, err="No such image\n")
+    hub.rule("docker", has=["tag", "pos-backend:previous", KEPT], code=1, err="No such image\n")
     hub.rule("curl", like=HEALTH, code=7, times=3)
     done = hub.hubctl("update", POS_HEALTH_WAIT="3")
     assert done.returncode != 0 and "went back" in done.stderr
-    assert "docker tag sha256:new pos-backend:previous" not in hub.asked("docker", "tag")
-    assert hub.asked("docker", "rmi") == ["docker rmi --no-prune pos-backend:previous"]
+    assert "docker tag pos-backend:local pos-backend:previous" not in hub.asked("docker", "tag")
+    assert hub.asked("docker", "rmi") == [f"docker rmi --no-prune {RAN}", "docker rmi --no-prune pos-backend:previous"]
     assert not (hub.home / "previous-commit").exists()
+
+
+def test_an_update_goes_through_on_a_docker_that_forgets_an_image_with_no_name(hub):
+    """The owner's hub, 2026-12-01. Its Docker keeps images in containerd's store, where the build that takes
+    `pos-backend:local` leaves the image that ran with no name, and so with no id that names it. `docker tag
+    <that id> pos-backend:previous` answered "No such image", and under `set -e` the update ended there: the
+    new version built, never started, and not a word said. Every update had ended so for a day."""
+    an_update_waits(hub)
+    hub.a_docker_that_forgets(local="sha256:ran", previous="sha256:older")
+    (hub.home / "previous-commit").write_text(OLDER + "\n")
+    done = hub.hubctl("update")
+    assert done.returncode == 0, done.stderr + done.stdout
+    assert f"Updated ({OLD[:7]} to {NEW[:7]}), and the API is up" in done.stdout
+    assert len(hub.asked("docker", "up", "--remove-orphans")) == 1
+    # the version that ran is the one to go back to, and no name of the meantime is left
+    assert hub.images() == {"pos-backend:local": "sha256:built1", "pos-backend:previous": "sha256:ran"}
+    assert (hub.home / "previous-commit").read_text().strip() == OLD
+    assert not [call for call in hub.asked("docker", "tag") if "sha256:" in call]  # by a name, never by an id
+
+
+def test_an_update_that_brought_nothing_starts_nothing_again_on_such_a_docker(hub):
+    """There, a build of nothing new is a new id every time (it is signed with the moment it was made). Told
+    by the id, an update that brought nothing was "another image": the API was started again, in the middle
+    of a service, and "the version before" became the very one that runs. An image is the same when it is
+    made of the same things, and then the one that runs keeps its name."""
+    an_update_waits(hub, built=False, fetched=False)
+    hub.a_docker_that_forgets(local="sha256:ran", previous="sha256:older")
+    hub.the_build_makes("sha256:ran")
+    (hub.home / "previous-commit").write_text(OLDER + "\n")
+    done = hub.hubctl("update")
+    assert done.returncode == 0 and "Nothing new to build; the API is up." in done.stdout
+    assert hub.images() == {"pos-backend:local": "sha256:ran", "pos-backend:previous": "sha256:older"}
+    assert (hub.home / "previous-commit").read_text().strip() == OLDER
+
+
+def test_new_scripts_with_the_same_image_are_kept_to_go_back_from_on_such_a_docker(hub):
+    an_update_waits(hub, built=False)
+    hub.a_docker_that_forgets(local="sha256:ran", previous="sha256:older")
+    hub.the_build_makes("sha256:ran")
+    done = hub.hubctl("update")
+    assert done.returncode == 0 and f"Updated ({OLD[:7]} to {NEW[:7]})" in done.stdout
+    assert hub.images() == {"pos-backend:local": "sha256:ran", "pos-backend:previous": "sha256:ran"}
+    assert (hub.home / "previous-commit").read_text().strip() == OLD
+
+
+def test_an_update_undone_on_such_a_docker_leaves_both_versions_as_they_were(hub):
+    an_update_waits(hub)
+    hub.a_docker_that_forgets(local="sha256:ran", previous="sha256:older")
+    (hub.home / "previous-commit").write_text(OLDER + "\n")
+    hub.rule("curl", like=HEALTH, code=7, times=3)  # down for the new one, up for the one that ran
+    done = hub.hubctl("update", POS_HEALTH_WAIT="3")
+    assert done.returncode != 0 and "went back" in done.stderr
+    assert hub.images() == {"pos-backend:local": "sha256:ran", "pos-backend:previous": "sha256:older"}
+    assert (hub.home / "previous-commit").read_text().strip() == OLDER
+    assert len(hub.asked("docker", "up", "--remove-orphans")) == 2
+    assert not [call for call in hub.asked("docker", "tag") if "sha256:" in call]
+
+
+def test_a_first_update_undone_on_such_a_docker_keeps_no_version_to_go_to(hub):
+    an_update_waits(hub)
+    hub.a_docker_that_forgets(local="sha256:ran")
+    hub.rule("curl", like=HEALTH, code=7, times=3)
+    done = hub.hubctl("update", POS_HEALTH_WAIT="3")
+    assert done.returncode != 0 and "went back" in done.stderr
+    assert hub.images() == {"pos-backend:local": "sha256:ran"}
+    assert not (hub.home / "previous-commit").exists()
+
+
+def test_rollback_on_such_a_docker_goes_back_and_again_goes_forward(hub):
+    hub.rule("git", has=["rev-parse", "HEAD"], out=NEW + "\n")
+    hub.a_docker_that_forgets(local="sha256:new", previous="sha256:old")
+    (hub.home / "previous-commit").write_text(OLD + "\n")
+    done = hub.hubctl("rollback")
+    assert done.returncode == 0, done.stderr
+    assert hub.images() == {"pos-backend:local": "sha256:old", "pos-backend:previous": "sha256:new"}
+    done = hub.hubctl("rollback")
+    assert done.returncode == 0, done.stderr
+    assert hub.images() == {"pos-backend:local": "sha256:new", "pos-backend:previous": "sha256:old"}
+    assert not [call for call in hub.asked("docker", "tag") if "sha256:" in call]
+
+
+def test_an_update_that_stops_short_says_that_the_hub_runs_on_as_it_was(hub):
+    """Whatever ends an update between the build and the start, where it does not mean to end: the owner is
+    told that the new version was not started. Before, the last line was the failing step's own, and the
+    hub ran the old version with nobody the wiser."""
+    an_update_waits(hub)
+    hub.rule("docker", has=["tag", RAN, "pos-backend:previous"], code=1, err="Error response from daemon: busy\n")
+    done = hub.hubctl("update")
+    assert done.returncode != 0
+    assert "STOPPED before the new version was started" in done.stderr and "The hub runs on as" in done.stderr
+    assert done.stderr.index("daemon: busy") < done.stderr.index("STOPPED")  # under what stopped it
+    assert hub.asked("docker", "up") == []
+
+
+def test_an_update_that_ends_as_it_means_to_says_nothing_of_stopping(hub):
+    an_update_waits(hub)
+    done = hub.hubctl("update")
+    assert done.returncode == 0 and "STOPPED" not in done.stderr + done.stdout
+    hub.rule("curl", like=HEALTH, code=7)  # and one that went back, with the API down either way, says that
+    done = hub.hubctl("update", POS_HEALTH_WAIT="2")
+    assert done.returncode != 0 and "NOT up" in done.stderr and "STOPPED" not in done.stderr
+
+
+def test_a_version_docker_has_no_more_does_not_keep_the_new_one_from_starting(hub):
+    """The image that ran cannot be given a name to be kept by (Docker has it no more). The new version is
+    started all the same, and the owner is told that this update has no way back of its own."""
+    an_update_waits(hub)
+    hub.rule("docker", has=["tag", "pos-backend:local", RAN], code=1, err="No such image\n")
+    (hub.home / "previous-commit").write_text(OLDER + "\n")
+    done = hub.hubctl("update")
+    assert done.returncode == 0, done.stderr
+    assert "could NOT be kept" in done.stdout and "The version before is kept" not in done.stdout
+    assert len(hub.asked("docker", "up", "--remove-orphans")) == 1
+    assert [call for call in hub.asked("docker", "tag") if call.endswith(" pos-backend:previous")] == []
+    assert (hub.home / "previous-commit").read_text().strip() == OLDER  # what was kept earlier still is
+
+
+def test_and_one_that_then_does_not_come_up_is_not_put_back_to_some_other_version(hub):
+    an_update_waits(hub)
+    hub.rule("docker", has=["tag", "pos-backend:local", RAN], code=1, err="No such image\n")
+    (hub.home / "previous-commit").write_text(OLDER + "\n")
+    hub.rule("curl", like=HEALTH, code=7)
+    done = hub.hubctl("update", POS_HEALTH_WAIT="2")
+    assert done.returncode != 0
+    assert "could not be kept" in done.stderr and "hubctl rollback" in done.stderr and "STOPPED" not in done.stderr
+    assert "docker tag pos-backend:previous pos-backend:local" not in hub.asked("docker", "tag")
+    assert len(hub.asked("docker", "up", "--remove-orphans")) == 1 and hub.asked("git", "reset") == []
 
 
 def test_a_build_that_fails_leaves_the_hub_as_it_was(hub):
@@ -190,8 +330,11 @@ def test_a_build_that_fails_leaves_the_hub_as_it_was(hub):
     hub.rule("docker", has=["build"], code=1, err="ERROR: failed to solve\n")
     done = hub.hubctl("update")
     assert done.returncode != 0 and "Nothing was updated" in done.stderr
-    assert hub.asked("docker", "up") == [] and hub.asked("docker", "tag") == []
+    assert hub.asked("docker", "up") == []
+    assert hub.asked("docker", "tag") == [f"docker tag pos-backend:local {RAN}"]  # nothing onto "previous"
+    assert hub.asked("docker", "rmi") == [f"docker rmi --no-prune {RAN}"]
     assert hub.asked("git", "reset") == [f"git -C {REPO} reset --keep {OLD}"]  # the source is back where it was
+    assert "STOPPED" not in done.stderr  # it said what happened itself
 
 
 def test_an_api_that_does_not_come_up_is_put_back_to_the_version_before(hub):
@@ -202,7 +345,7 @@ def test_an_api_that_does_not_come_up_is_put_back_to_the_version_before(hub):
     assert "went back" in done.stderr
     order = hub.asked()
     back = at(order, "docker tag pos-backend:previous pos-backend:local")
-    assert at(order, "docker tag sha256:old pos-backend:previous") < back
+    assert at(order, f"docker tag {RAN} pos-backend:previous") < back
     assert at(order, "git", f"reset --keep {OLD}") > back
     assert len(hub.asked("docker", "up", "--remove-orphans")) == 2
     assert "hubctl logs api" in done.stderr
@@ -210,13 +353,12 @@ def test_an_api_that_does_not_come_up_is_put_back_to_the_version_before(hub):
 
 def test_a_kept_version_docker_no_longer_has_does_not_stop_the_going_back(hub):
     an_update_waits(hub)
-    hub.rule("docker", has=["image", "inspect"], like="pos-backend:previous", out="sha256:older\n")
-    hub.rule("docker", has=["tag", "sha256:older"], code=1, err="Error response from daemon: No such image\n")
+    hub.rule("docker", has=["tag", KEPT, "pos-backend:previous"], code=1, err="No such image\n")
     (hub.home / "previous-commit").write_text(OLDER + "\n")
     hub.rule("curl", like=HEALTH, code=7, times=3)
     done = hub.hubctl("update", POS_HEALTH_WAIT="3")
     assert "went back" in done.stderr and len(hub.asked("docker", "up", "--remove-orphans")) == 2
-    assert hub.asked("docker", "rmi") == ["docker rmi --no-prune pos-backend:previous"]
+    assert "docker rmi --no-prune pos-backend:previous" in hub.asked("docker", "rmi")
     assert not (hub.home / "previous-commit").exists()
 
 
@@ -235,9 +377,11 @@ def test_rollback_goes_back_and_again_goes_forward(hub):
     done = hub.hubctl("rollback")
     assert done.returncode == 0, done.stderr
     assert hub.asked("docker", "tag") == [
+        f"docker tag pos-backend:local {LEAVING}",  # what runs keeps a name while "local" goes to the other
         "docker tag pos-backend:previous pos-backend:local",
-        "docker tag sha256:new pos-backend:previous",
+        f"docker tag {LEAVING} pos-backend:previous",
     ]
+    assert hub.asked("docker", "rmi") == [f"docker rmi --no-prune {LEAVING}"]
     assert hub.asked("git", "reset") == [f"git -C {REPO} reset --keep {OLD}"]
     assert (hub.home / "previous-commit").read_text().strip() == NEW  # so that a second rollback goes forward
     assert len(hub.asked("docker", "up", "--remove-orphans")) == 1
