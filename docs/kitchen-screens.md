@@ -226,8 +226,9 @@ The device is still a POS screen.
 
 ## Good to know
 
-- **With the hub away** the screen keeps its last picture and says "This screen may be behind: the hub is
-  not answering." A dish tapped meanwhile is shown as made at once and reaches the hub when it is back;
+- **With the hub away** the screen keeps its last picture, its top turns red and says "May be behind: the
+  hub is not answering" beside the station's name (a crossed-out cloud on a narrow screen). No ticket
+  moves for it (`nothing-shifts.md`). A dish tapped meanwhile is shown as made at once and reaches the hub when it is back;
   no tap is lost. New tickets do not arrive until then: the paper is what the kitchen cooks from.
 - **The minutes** are counted on the device's own clock from the moment the dish was sent. A device whose
   clock is a minute off shows the tickets a minute older or younger.

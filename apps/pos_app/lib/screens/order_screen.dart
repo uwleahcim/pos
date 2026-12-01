@@ -42,6 +42,7 @@ import '../voids.dart';
 import 'allergy_dialog.dart';
 import 'bag_labels_dialog.dart';
 import 'bag_sheet.dart';
+import 'bar_note.dart';
 import 'bonus_due.dart';
 import 'calls_sheet.dart';
 import 'check_history_screen.dart';
@@ -998,8 +999,8 @@ class _OrderScreenState extends State<OrderScreen> {
     if (ops.isNotEmpty) await _appendAll(ops);
   }
 
-  /// What a bag is called ("Mom", "Office"): asked for when its heading on the check is tapped, or its chip
-  /// a second time. Optional: a bag without a name is its number. The tickets and the labels say it.
+  /// What a bag is called ("Mom", "Office"): asked for when the pencil on its heading on the check is
+  /// tapped, or its chip a second time. Optional: a bag without a name is its number. The tickets and the labels say it.
   Future<void> _nameBag(Order order, int bag) async {
     if (!order.isOpen) return;
     final said = await showDialog<String>(
@@ -2340,7 +2341,14 @@ class _OrderScreenState extends State<OrderScreen> {
       open: open,
       bags: bags,
       bagNames: bagNames,
+      // a bag's heading on the check picks the bag, as its chip on the bar does; its pencil names it
+      bag: order == null || !open || bags == 0 ? null : _bagNow(order),
+      onPickBag: order == null || !open ? null : (bag) => setState(() => _bag = bag),
       onNameBag: order == null || !open ? null : (bag) => _nameBag(order, bag),
+      // and a course's heading picks the course, on the checks whose bar offers the courses: a table's
+      // and a bar tab's
+      course: order == null || !open || order.isTakeout ? null : _course,
+      onPickCourse: order == null || !open || order.isTakeout ? null : (course) => setState(() => _course = course),
       allergenNames: _allergenNames,
       coursing: widget.coursing,
       seats: widget.seats,
@@ -2458,50 +2466,61 @@ class _OrderScreenState extends State<OrderScreen> {
     return PopScope(
       onPopInvokedWithResult: (didPop, result) => _left(didPop, result),
       child: Scaffold(
-        appBar: AppBar(
-          // The title held opens the check's history: a phone's bar has no room for one more button, and
-          // would cut the check's name short to fit one.
-          // A bar tab's title tapped puts the cursor in the name under it.
-          title: GestureDetector(
-            key: const ValueKey('order-title'),
-            onTap: order != null && open && order.isTab ? () => _details.currentState?.editName() : null,
-            onLongPress: order == null ? null : _history,
-            child: Text(
-              order == null
-                  ? 'Order'
-                  : order.isTakeout
-                  ? _takeoutTitle(order, _readyAt(order))
-                  : order.isTab
-                  // an open tab is its name alone: a phone's bar cuts a long title short, and the name is
-                  // what the tab is known by
-                  ? (open ? order.tabLabel : '${order.tabLabel} · ${order.status}')
-                  : 'Table ${order.table} · ${order.status}',
-            ),
-          ),
-          actions: [
-            StatusIcon(api: widget.api, outbox: widget.outbox, phone: widget.phone),
-            if (order != null && open && !order.isTakeout)
-              _FireMenu(
-                order: order,
-                coursing: widget.coursing,
-                onFire: _fire,
-                signsOut: widget.api.settings.signOutAfterSend && (widget.session?.signedIn ?? false),
+        // (the bar is built again by itself when the hub drops out or comes back)
+        appBar: WhileCapturing(
+          api: widget.api,
+          bar: (context, capturing) => AppBar(
+            // The title held opens the check's history: a phone's bar has no room for one more button, and
+            // would cut the check's name short to fit one.
+            // A bar tab's title tapped puts the cursor in the name under it.
+            // While no backend answers the bar is the colour of trouble and says what that means under the
+            // title: nothing under the bar moves when the hub drops out or comes back.
+            backgroundColor: awayBarColor(context, away: capturing),
+            title: BarTitle(
+              note: capturing ? captureWords : null,
+              briefer: captureBriefer,
+              noteKey: const ValueKey('capture-note'),
+              title: GestureDetector(
+                key: const ValueKey('order-title'),
+                onTap: order != null && open && order.isTab ? () => _details.currentState?.editName() : null,
+                onLongPress: order == null ? null : _history,
+                child: Text(
+                  order == null
+                      ? 'Order'
+                      : order.isTakeout
+                      ? _takeoutTitle(order, _readyAt(order))
+                      : order.isTab
+                      // an open tab is its name alone: a phone's bar cuts a long title short, and the name is
+                      // what the tab is known by
+                      ? (open ? order.tabLabel : '${order.tabLabel} · ${order.status}')
+                      : 'Table ${order.table} · ${order.status}',
+                ),
               ),
-            // Counter mode: pay first, then everything goes to the kitchen at once and the screen comes back.
-            if (order != null && open && order.isTakeout && order.heldCourses.isNotEmpty)
-              check != null && cents(check.due) > 0
-                  ? _Action('Pay & send', Icons.point_of_sale, () => _payAndSend(order, check))
-                  : _Action('Send', Icons.send, () => _sendToGo(order)),
-            if (order != null && open) _Action('Discount', Icons.percent, _discount),
-            if (order != null && open) _Action('Close', Icons.check, () => _append('close')),
-            if (order != null && order.status == 'closed') _Action('Reopen', Icons.undo, _reopen),
-            // Where the bar has room for it: a phone holds the title instead.
-            if (order != null && !compact(context)) _Action('History', Icons.history, _history),
-          ],
+            ),
+            actions: [
+              StatusIcon(api: widget.api, outbox: widget.outbox, phone: widget.phone),
+              if (order != null && open && !order.isTakeout)
+                _FireMenu(
+                  order: order,
+                  coursing: widget.coursing,
+                  onFire: _fire,
+                  signsOut: widget.api.settings.signOutAfterSend && (widget.session?.signedIn ?? false),
+                ),
+              // Counter mode: pay first, then everything goes to the kitchen at once and the screen comes back.
+              if (order != null && open && order.isTakeout && order.heldCourses.isNotEmpty)
+                check != null && cents(check.due) > 0
+                    ? _Action('Pay & send', Icons.point_of_sale, () => _payAndSend(order, check))
+                    : _Action('Send', Icons.send, () => _sendToGo(order)),
+              if (order != null && open) _Action('Discount', Icons.percent, _discount),
+              if (order != null && open) _Action('Close', Icons.check, () => _append('close')),
+              if (order != null && order.status == 'closed') _Action('Reopen', Icons.undo, _reopen),
+              // Where the bar has room for it: a phone holds the title instead.
+              if (order != null && !compact(context)) _Action('History', Icons.history, _history),
+            ],
+          ),
         ),
         body: Column(
           children: [
-            CaptureBanner(api: widget.api, outbox: widget.outbox),
             // what the guests cannot have, over the check and the menu alike: on a phone they are two tabs
             if (order != null && told.isNotEmpty)
               _AllergyStrip(
@@ -2603,7 +2622,11 @@ class _TicketPanel extends StatefulWidget {
     this.seats = true,
     this.bags = 0,
     this.bagNames = const {},
+    this.bag,
+    this.onPickBag,
     this.onNameBag,
+    this.course,
+    this.onPickCourse,
     required this.lastAdded,
     required this.now,
     required this.zhNameOf,
@@ -2640,8 +2663,22 @@ class _TicketPanel extends StatefulWidget {
   final int bags;
   final Map<int, String> bagNames;
 
-  /// A bag's heading tapped: asks what the bag is called. Null on a closed check.
+  /// The bag the next dish goes in: its heading is filled in. Null for an order in no bags and on a closed
+  /// check.
+  final int? bag;
+
+  /// A bag's heading tapped: the next dish goes in that bag. Null on a closed check.
+  final ValueChanged<int>? onPickBag;
+
+  /// The pencil on a bag's heading tapped: asks what the bag is called. Null on a closed check.
   final ValueChanged<int>? onNameBag;
+
+  /// The course the next dish goes to, where the bar over the menu offers the courses (a table's check and
+  /// a bar tab, with coursing on): its heading is filled in. Null elsewhere, and on a closed check.
+  final String? course;
+
+  /// A course's heading tapped: the next dish goes to that course. Null where the bar offers no courses.
+  final ValueChanged<String>? onPickCourse;
   final String? lastAdded;
 
   /// Takes money on the order: the Pay button on what is due. Null where there is none.
@@ -2764,6 +2801,10 @@ class _TicketPanelState extends State<_TicketPanel> {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
+  /// Whether a dish can be rung into the course with this id: one of the courses the location serves, with
+  /// coursing on. Those are the ones with a chip on the bar over the menu.
+  bool _offered(String id) => widget.coursing.active.any((course) => course.id == id);
+
   @override
   void initState() {
     super.initState();
@@ -2858,8 +2899,9 @@ class _TicketPanelState extends State<_TicketPanel> {
                 targets: open ? (inHand) => _lotTargets(inHand, moves: check?.moves ?? false) : null,
                 onTarget: (target, lines) => unawaited(widget.onLot(target, lines)),
                 rowBuilder: (context, i, row, drag) => switch (row) {
-                  // a bag's heading: tapped, it asks what the bag is called (not the one over the dishes
-                  // in no bag, and not while a dish is in hand: it is being carried here)
+                  // a bag's heading: tapped, the next dish goes in that bag, and its pencil asks what the
+                  // bag is called (not the one over the dishes in no bag, which is no bag to ring into,
+                  // and not while a dish is in hand: it is being carried here)
                   CourseRow(:final name, :final state, :final sentMs, :final int bag) => _CourseHeader(
                     key: ValueKey('bag-row:$bag'),
                     id: 'bag:$bag',
@@ -2867,9 +2909,14 @@ class _TicketPanelState extends State<_TicketPanel> {
                     state: state,
                     sentMs: sentMs,
                     minute: open ? _minute : null,
+                    picked: bag != 0 && bag == widget.bag,
+                    onPick: bag == 0 || drag != null || widget.onPickBag == null ? null : () => widget.onPickBag!(bag),
+                    pickTip: bag == widget.bag ? 'Dishes go in this bag' : 'Ring the next dishes into bag $bag',
                     onName: bag == 0 || drag != null || widget.onNameBag == null ? null : () => widget.onNameBag!(bag),
                     named: widget.bagNames.containsKey(bag),
                   ),
+                  // a course's heading: tapped, the next dish goes to that course (one the location serves
+                  // now: a course no longer on its list, and the dishes with none, have no chip either)
                   CourseRow(:final id, :final name, :final state, :final sentMs) => _CourseHeader(
                     key: ValueKey('course-row:$id'),
                     id: id,
@@ -2877,6 +2924,11 @@ class _TicketPanelState extends State<_TicketPanel> {
                     state: state,
                     sentMs: sentMs,
                     minute: open ? _minute : null,
+                    picked: _offered(id) && id == widget.course,
+                    onPick: drag != null || widget.onPickCourse == null || !_offered(id)
+                        ? null
+                        : () => widget.onPickCourse!(id),
+                    pickTip: id == widget.course ? 'Dishes go to this course' : 'Ring the next dishes into $name',
                   ),
                   final LineRow row => _lineTile(context, i, row, drag),
                 },
@@ -3380,6 +3432,11 @@ class _QtyDialogState extends State<_QtyDialog> {
 /// A course on the check: its name and state, or the name alone, dimmed, while nothing is under it (a
 /// line can be dragged there). Once the kitchen has dishes of it, it says when the first of them went,
 /// before the state: "sent 18:42", and on an open check ([minute], the time it is now) how long ago.
+///
+/// A heading the next dish can go under is tapped to pick it ([onPick]): a course of a table's check, a bag
+/// of a to-go order (docs/bags.md). It does what the course's or the bag's chip over the menu does, and the
+/// one that is picked ([picked]) is filled in the way that chip is, so the check says where the next dish
+/// lands, on a phone too, where the chips are on the other tab.
 class _CourseHeader extends StatelessWidget {
   const _CourseHeader({
     super.key,
@@ -3388,6 +3445,9 @@ class _CourseHeader extends StatelessWidget {
     required this.state,
     this.sentMs,
     this.minute,
+    this.picked = false,
+    this.onPick,
+    this.pickTip,
     this.onName,
     this.named = false,
   });
@@ -3397,14 +3457,25 @@ class _CourseHeader extends StatelessWidget {
   final int? sentMs;
   final ValueListenable<int>? minute;
 
-  /// For a bag's heading on a to-go order (docs/bags.md): a tap asks what the bag is called. A pencil
-  /// beside the name says so; [named] is whether it has a name already.
+  /// The next dish goes under this heading: it is filled in, with a bar down its left edge.
+  final bool picked;
+
+  /// The heading tapped: the next dish goes under it. Null for a heading that cannot be picked (a course
+  /// the location no longer serves, the dishes in no bag, a closed check, a dish in hand).
+  final VoidCallback? onPick;
+
+  /// What a tap does, for a pointer that rests on the heading.
+  final String? pickTip;
+
+  /// For a bag's heading on a to-go order (docs/bags.md): the pencil at its end asks what the bag is
+  /// called; [named] is whether it has a name already. The rest of the heading picks the bag.
   final VoidCallback? onName;
   final bool named;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final posColors = PosColors.of(context);
     final fired = state == 'fired';
     final empty = state.isEmpty;
@@ -3413,90 +3484,139 @@ class _CourseHeader extends StatelessWidget {
     final badgeBorder = fired ? posColors.firedBorder : posColors.waitingBorder;
     final sentMs = this.sentMs;
     final minute = this.minute;
+    // the colours of a picked chip on the bar over the menu, which says the same thing
+    final ink = picked ? scheme.onPrimaryContainer : null;
+    final quiet = picked ? scheme.onPrimaryContainer : scheme.onSurfaceVariant;
     // in the type of the words under a dish ("not sent yet"), which it reads along with
     Widget sentText(String words) => Text(
       words,
       key: ValueKey('course-sent:$id'),
-      style: theme.textTheme.bodySmall?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
-        fontFeatures: PosTheme.tabular,
-      ),
+      style: theme.textTheme.bodySmall?.copyWith(color: quiet, fontFeatures: PosTheme.tabular),
     );
-    final header = Container(
-      decoration: BoxDecoration(
-        color: posColors.checkHeader,
-        border: Border.symmetric(horizontal: BorderSide(color: theme.colorScheme.outlineVariant, width: 0.7)),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      child: Row(
-        children: [
-          // The name, and beside it when the course went. Where the check is too narrow for both on one
-          // line (a phone, a long name, large type) the time goes under the name, whole and no smaller.
-          Expanded(
-            child: Wrap(
-              spacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: empty ? theme.colorScheme.onSurfaceVariant : null,
-                  ),
-                ),
-                // a bag's heading takes a name: the pencil says a tap gives it one
-                if (onName != null)
-                  Icon(
-                    Icons.edit_outlined,
-                    size: 14,
-                    color: theme.colorScheme.onSurfaceVariant,
-                    semanticLabel: named ? 'rename the bag' : 'name the bag',
-                  ),
-                if (sentMs != null && !empty)
-                  if (minute != null)
-                    ValueListenableBuilder<int>(
-                      valueListenable: minute,
-                      builder: (context, now, _) => sentText(sentWords(sentMs, nowMs: now)),
-                    )
-                  else
-                    sentText(sentWords(sentMs)),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          if (empty)
-            const SizedBox(height: 20) // the row keeps the height of the state it will show
-          else
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    final header = Material(
+      color: picked ? scheme.primaryContainer : posColors.checkHeader,
+      child: InkWell(
+        onTap: onPick,
+        child: Stack(
+          children: [
+            Container(
               decoration: BoxDecoration(
-                color: badgeBg,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: badgeBorder.withValues(alpha: 0.5)),
+                border: Border.symmetric(horizontal: BorderSide(color: scheme.outlineVariant, width: 0.7)),
               ),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(fired ? Icons.local_fire_department : Icons.pause_circle_outline, size: 14, color: badgeFg),
-                  const SizedBox(width: 4),
-                  Text(
-                    state,
-                    style: theme.textTheme.labelSmall?.copyWith(color: badgeFg, fontWeight: FontWeight.w700),
+                  // The name, and beside it when the course went. Where the check is too narrow for both on
+                  // one line (a phone, a long name, large type) the time goes under the name, whole and no
+                  // smaller.
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Wrap(
+                        spacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: empty && !picked ? scheme.onSurfaceVariant : ink,
+                            ),
+                          ),
+                          if (sentMs != null && !empty)
+                            if (minute != null)
+                              ValueListenableBuilder<int>(
+                                valueListenable: minute,
+                                builder: (context, now, _) => sentText(sentWords(sentMs, nowMs: now)),
+                              )
+                            else
+                              sentText(sentWords(sentMs)),
+                        ],
+                      ),
+                    ),
                   ),
+                  // a bag's heading takes a name: the pencil asks for it, a button of its own as tall as the
+                  // heading, at its end, out of the way of a finger that picks the bag by its name
+                  if (onName != null)
+                    Semantics(
+                      container: true,
+                      button: true,
+                      child: Tooltip(
+                        message: named ? 'Change what this bag is called' : 'Give this bag a name',
+                        waitDuration: const Duration(seconds: 1),
+                        child: InkResponse(
+                          key: ValueKey('name-$id'),
+                          onTap: onName,
+                          radius: 20,
+                          child: SizedBox(
+                            width: 40,
+                            height: 32,
+                            child: Icon(
+                              Icons.edit_outlined,
+                              size: 16,
+                              color: quiet,
+                              semanticLabel: named ? 'rename the bag' : 'name the bag',
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: 8),
+                  if (empty)
+                    const SizedBox(height: 20) // the row keeps the height of the state it will show
+                  else
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: badgeBg,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: badgeBorder.withValues(alpha: 0.5)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            fired ? Icons.local_fire_department : Icons.pause_circle_outline,
+                            size: 14,
+                            color: badgeFg,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            state,
+                            style: theme.textTheme.labelSmall?.copyWith(color: badgeFg, fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),
-        ],
+            // told by more than its colour: a bar down the left edge of the heading that is picked
+            if (picked)
+              Positioned(
+                key: ValueKey('picked-$id'),
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 4,
+                child: ColoredBox(color: scheme.primary),
+              ),
+          ],
+        ),
       ),
     );
-    if (onName == null) return header;
-    return Tooltip(
-      message: named ? 'Change what this bag is called' : 'Give this bag a name',
-      waitDuration: const Duration(seconds: 1),
-      child: InkWell(onTap: onName, child: header),
+    final tip = pickTip;
+    // a button that says whether it is the one picked, to a screen reader too
+    return Semantics(
+      container: true,
+      button: onPick != null,
+      selected: onPick != null || picked ? picked : null,
+      child: onPick == null || tip == null
+          ? header
+          : Tooltip(message: tip, waitDuration: const Duration(seconds: 1), child: header),
     );
   }
 }

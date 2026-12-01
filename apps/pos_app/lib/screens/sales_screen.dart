@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../api.dart';
 import '../day_report.dart';
+import '../dishes_report.dart' show DishMeasure;
 import '../sales_report.dart';
 import '../timeclock.dart' show hoursMinutes;
 import 'dishes_screen.dart';
@@ -327,6 +328,7 @@ class _SalesScreenState extends State<SalesScreen> {
               ),
         onTap: _copying ? null : () => _copy(span),
       ),
+      if (span.foodCost case final cost?) ..._leaves(context, report, cost),
       if (span.days.length > 1) ...[
         const Divider(height: 28),
         _Heading('By day', dollars(span.net), key: const ValueKey('sales-by-day')),
@@ -450,6 +452,83 @@ class _SalesScreenState extends State<SalesScreen> {
           key: const ValueKey('sales-note'),
           style: small,
         ),
+      ),
+    ];
+  }
+
+  /// What the dishes sold leave after what they cost to make (docs/cost-per-dish.md), where the menu says
+  /// what any of them costs: the dishes a cost is known for, their cost, what is left, the same of each
+  /// day, and the way to each dish. A dish with no cost is left out and said so, never counted as free.
+  List<Widget> _leaves(BuildContext context, SalesReport report, FoodCost cost) {
+    final theme = Theme.of(context);
+    final small = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final span = report.span, was = report.before.foodCost;
+    final rest = _n(span.gross) - _n(cost.sales);
+    final some = rest >= 0.005; // dishes were sold that no cost is known for
+    final days = span.days.length > 1 && span.days.any((day) => day.foodCost != null);
+    return [
+      const Divider(height: 28),
+      _Heading('After cost', dollars(cost.left), key: const ValueKey('sales-cost')),
+      ReportLine(
+        key: const ValueKey('sales-costed'),
+        some ? 'Dishes sold that have a cost' : 'Dishes sold',
+        dollars(cost.sales),
+        under: some
+            ? 'Dishes sold for ${dollars(rest.toStringAsFixed(2))} more have no cost typed: left out here.'
+            : '',
+        underWide: true,
+      ),
+      ReportLine(
+        key: const ValueKey('sales-cost-made'),
+        'What they cost to make',
+        dollars('-${cost.cost}'),
+        under: cost.percentWords,
+      ),
+      ReportLine(
+        key: const ValueKey('sales-left'),
+        'That leaves',
+        dollars(cost.left),
+        under: leftBeside(cost, was).before,
+        change: leftBeside(cost, was).change,
+        strong: true,
+      ),
+      if (days) ...[
+        const SizedBox(height: 4),
+        const _Label('What each day leaves'),
+        for (final day in span.days)
+          ReportLine(
+            key: ValueKey('sales-left-day:${dayName(day.day)}'),
+            MaterialLocalizations.of(context).formatMediumDate(day.day),
+            day.foodCost == null ? '–' : dollars(day.foodCost!.left),
+            under: day.foodCost?.percentWords ?? (isMoney(day.gross) ? 'no cost typed for what sold' : ''),
+          ),
+      ],
+      ListTile(
+        key: const ValueKey('sales-cost-dishes'),
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.savings_outlined),
+        title: const Text('Each dish by what it leaves'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => DishesScreen(
+              api: widget.api,
+              token: widget.token,
+              now: widget.now,
+              pickSpan: widget.pickSpan,
+              choice: _choice,
+              other: _other,
+              measure: DishMeasure.left,
+            ),
+          ),
+        ),
+      ),
+      Text(
+        'What a dish was sold for minus what it costs you to make, as the menu editor has it. Comps and '
+        'discounts are not taken off, and wages, rent and every other cost are not in it.',
+        key: const ValueKey('sales-cost-note'),
+        style: small,
       ),
     ];
   }

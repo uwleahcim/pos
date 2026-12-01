@@ -114,6 +114,7 @@ def decode(cls: type, data: Mapping[str, Any]) -> Any:
 
 PRICES = {
     "Variant.base_price": False,
+    "Variant.cost": False,
     "Entry.price_overrides": False,
     "Option.price": True,
     "Attachment.overrides.prices": True,

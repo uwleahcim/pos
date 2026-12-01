@@ -27,6 +27,11 @@ The figures add up:
 - A bar tab that never sat down is a kind of its own in `kinds` (`tab`), apart from the tables, and is no
   table's turn; one that was given a table is that table's check.
 - `money.taken` is every payment recorded in the span, by how it was paid, whatever check it was for.
+- `food_cost` (docs/cost-per-dish.md), on the span and on each of its days, is there only where a cost is
+  known for a dish sold: `cost`, what those dishes cost to make; `costed_count` and `costed_amount`, how
+  many they are and what they sold for, a part of `sales.gross`; `left` = costed_amount - cost; and
+  `cost_percent`. A dish with no cost is in none of them (`cost_of`): it is not known, not free. It changes
+  no other figure, and no sale.
 
 `day_sheet` is the same days laid out for a spreadsheet, a line a day and a line of totals under them: the
 figures a bookkeeper enters (docs/sales-report.md, "For the accountant"). Every figure in it is one the
@@ -47,7 +52,8 @@ from typing import Any, NamedTuple
 
 from .. import localtime
 from ..menu.defs import Definitions
-from ..sync.oplog import OrderEntry, OrderState, is_tab
+from ..money import number
+from ..sync.oplog import COST, OrderEntry, OrderState, is_tab
 from ..tax import TaxProfile
 from .adjustments import PricingRules
 from .check import POINTS, _money, check_for
@@ -106,6 +112,12 @@ class Sold(NamedTuple):
     by_id: str = ""  # who rang it in: their staff id where the line carries one,
     by: str = ""  # and their name as the line says it (the day's report counts its staff by these two)
     went_with: str = ""  # the dish whose suggestion it was taken from (docs/goes-with.md); "" for any other
+    # What they cost to make (docs/cost-per-dish.md), as far as the lines themselves kept it when they were
+    # rung: the cost of the ones that did, how many those are, and what those sold for. The rest are costed,
+    # where they can be, when a report is read (`cost_of`).
+    cost: Decimal = ZERO
+    costed: int = 0
+    costed_amount: Decimal = ZERO
 
 
 def _same(thing: Any) -> Any:
@@ -230,9 +242,14 @@ def sale_of(
             intern(str(line.by or "")),
             intern(str(line.went_with or "")),
         )
-        sold = lines.setdefault(key, [ZERO, 0])
+        sold = lines.setdefault(key, [ZERO, 0, ZERO, 0, ZERO])
         sold[0] += Decimal(row["total"])
         sold[1] += row["qty"]
+        each = number(priced.get(COST))
+        if each is not None and each >= 0:  # what one cost to make when it was rung, where the menu said so
+            sold[2] += each * row["qty"]
+            sold[3] += row["qty"]
+            sold[4] += Decimal(row["total"])
     spent, spender, spent_ms = 0, "", None
     for row in check["discounts"]:
         if row["reason"] == POINTS and row.get("points"):
@@ -259,7 +276,7 @@ def sale_of(
         kind=intern(str(kind)),
         exempt=Decimal(check["tax_exempt"]["tax"]) if check.get("tax_exempt") else None,
         stood_ms=stood,
-        lines=tuple(Sold(*key[:3], amount, qty, *key[3:]) for key, (amount, qty) in lines.items()),
+        lines=tuple(Sold(*key[:3], sold[0], sold[1], *key[3:], *sold[2:]) for key, sold in lines.items()),
         voids=voids,
         alcohol=class_net(check, ALCOHOL_CLASS),
         spent=spent,
@@ -297,6 +314,47 @@ def class_net(check: Mapping[str, Any], tax_class: str) -> Decimal:
     if off_check <= ZERO:
         return mine
     return max(mine - (off_check * mine / whole).quantize(CENT, rounding=ROUND_HALF_UP), ZERO)
+
+
+def cost_of(line: Sold, defs: Definitions | None) -> tuple[Decimal, int, Decimal]:
+    """What the dishes of this line cost to make: the cost, how many of them it is known for, and what
+    those were sold for (before comps and discounts, as a dish's money always is).
+
+    A dish rung since its size had a cost kept that cost with it, and keeps it whatever is typed later.
+    One rung before (or before the hub kept costs at all) has none of its own: it is reckoned at what the
+    menu says its size costs today, where it says anything, so the days before a cost was typed read too.
+    A dish the menu gives no cost, then or now, is left out of all three: it is said as not known, never
+    as costing nothing."""
+    cost, units, amount = line.cost, line.costed, line.costed_amount
+    rest = line.qty - units
+    if rest > 0 and defs is not None:
+        variant = defs.variants.get(line.variant)
+        today = variant.cost if variant is not None else None
+        if today is not None and today >= 0:
+            cost += today * rest
+            amount = line.amount
+            units = line.qty
+    return cost, units, amount
+
+
+def percent(cost: Decimal, sales: Decimal) -> str | None:
+    """The food cost: what the dishes cost to make as so many hundredths of what they sold for, to a tenth.
+    None where they sold for nothing."""
+    return str((cost / sales * 100).quantize(Decimal("0.1"), ROUND_HALF_UP)) if sales > 0 else None
+
+
+def after_cost(cost: Decimal, units: int, sales: Decimal) -> dict[str, Any]:
+    """What a report says of the cost of some dishes: `cost`, what they cost to make; `costed_count` and
+    `costed_amount`, how many of them that is known for and what those sold for; `left`, what those leave
+    after it; and `cost_percent`, their food cost. Amounts to the cent."""
+    cost, sales = cost.quantize(CENT, ROUND_HALF_UP), sales.quantize(CENT, ROUND_HALF_UP)
+    return {
+        "cost": str(cost),
+        "costed_count": units,
+        "costed_amount": str(sales),
+        "left": str(sales - cost),
+        "cost_percent": percent(cost, sales),
+    }
 
 
 class OrderMemo:
@@ -401,14 +459,17 @@ def _a_day() -> dict[str, Any]:
         "voided_checks": {"count": 0, "amount": ZERO},  # the day's checks voided whole
         "taken": {},  # how it was paid -> how much
         "sold": {},  # (dish, menu entry) -> what it sold for
+        "cost": [ZERO, 0, ZERO],  # what its dishes cost to make, how many that is known for, their sales
     }
 
 
 class _Span:
     """What one span of days comes to, added up one order at a time."""
 
-    def __init__(self, first: date, last: date) -> None:
+    def __init__(self, first: date, last: date, defs: Definitions | None = None) -> None:
         self.first, self.last = first, last
+        self.defs = defs  # today's menu: what a dish with no cost of its own is reckoned at (`cost_of`)
+        self.cost = [ZERO, 0, ZERO]  # what the dishes cost to make, how many that is known for, their sales
         self.since, self.until = span_ms(first, last)
         self.days = {first + timedelta(days=i): _a_day() for i in range((last - first).days + 1)}
         self.checks = self.guests = 0
@@ -486,6 +547,12 @@ class _Span:
             sold[1] += line.qty
             dish = (line.item, line.entry)
             sold_that_day[dish] = sold_that_day.get(dish, ZERO) + line.amount
+            cost, units, amount = cost_of(line, self.defs)
+            if units:
+                for sums_up in (self.cost, day["cost"]):
+                    sums_up[0] += cost
+                    sums_up[1] += units
+                    sums_up[2] += amount
 
     def report(self, menu: _Menu, now_ms: int) -> dict[str, Any]:
         menus, categories, hours = _Tally(), _Tally(), _Tally()
@@ -534,6 +601,10 @@ class _Span:
                 "tables": len(self.turns),
                 "minutes": round(median(self.turns) / 60000) if self.turns else None,
             },
+            # What the dishes sold cost to make (docs/cost-per-dish.md), only where a cost is known for any of
+            # them: a location that typed none reads what it always read. Of the dishes it is known for:
+            # their sales are before comps and discounts, like every dish's money.
+            **({"food_cost": after_cost(*self.cost)} if self.cost[1] else {}),
             "days": [
                 {
                     "day": day.isoformat(),
@@ -542,6 +613,7 @@ class _Span:
                     "gross": str(row["gross"]),
                     "net": str(row["gross"] - row["discounts"]),
                     "total": str(row["total"]),
+                    **({"food_cost": after_cost(*row["cost"])} if row["cost"][1] else {}),
                 }
                 for day, row in self.days.items()
             ],
@@ -650,10 +722,12 @@ def _cell(words: str) -> str:
     return " ".join(words.split())
 
 
-def _added_up(sales: Iterable[Sale], spans: Sequence[tuple[date, date]]) -> list[_Span]:
+def _added_up(
+    sales: Iterable[Sale], spans: Sequence[tuple[date, date]], defs: Definitions | None = None
+) -> list[_Span]:
     """Each of `spans` (first day, last day; no day in two of them) added up in one pass over the orders'
-    sales given."""
-    sums = [_Span(first, last) for first, last in spans]
+    sales given. `defs` is today's menu, for what a dish with no cost of its own is reckoned at."""
+    sums = [_Span(first, last, defs) for first, last in spans]
     for sale in sales:
         for span in sums:
             span.paid(sale)
@@ -679,7 +753,7 @@ def sales_reports(
     earliest began, and every order promised for a day in between. An order that belongs to no day of any
     span costs a look and counts only for the money taken on it."""
     menu = _Menu(defs)
-    return [span.report(menu, now_ms) for span in _added_up(sales, spans)]
+    return [span.report(menu, now_ms) for span in _added_up(sales, spans, defs)]
 
 
 def day_sheet(sales: Iterable[Sale], first: date, last: date, *, defs: Definitions, now_ms: int) -> dict[str, Any]:

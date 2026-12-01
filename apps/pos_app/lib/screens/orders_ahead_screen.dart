@@ -7,6 +7,7 @@ import '../live.dart';
 import '../local_order.dart';
 import '../orders_ahead.dart';
 import '../takeout.dart';
+import 'bar_note.dart';
 import 'prep_list_screen.dart';
 import 'theme.dart';
 
@@ -95,8 +96,6 @@ class _OrdersAheadScreenState extends State<OrdersAheadScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final list = _list;
     final Widget body;
     if (_old) {
@@ -123,31 +122,20 @@ class _OrdersAheadScreenState extends State<OrdersAheadScreen> {
         ],
       );
     }
+    final behind = _away && list != null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Orders ahead')),
-      body: Column(
-        children: [
-          if (_away && list != null)
-            Material(
-              color: scheme.errorContainer,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'The hub is not answering: this list may be behind.',
-                        key: const ValueKey('ahead-away'),
-                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onErrorContainer),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          Expanded(child: body),
-        ],
+      // While the hub is not answering the bar says so, in its colour and under its title: the list under
+      // it stays where it is (bar_note.dart).
+      appBar: AppBar(
+        backgroundColor: awayBarColor(context, away: behind),
+        title: BarTitle(
+          title: const Text('Orders ahead'),
+          note: behind ? awayWords : null,
+          briefer: awayBriefer,
+          noteKey: const ValueKey('ahead-away'),
+        ),
       ),
+      body: body,
     );
   }
 }

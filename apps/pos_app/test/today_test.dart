@@ -605,10 +605,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('today-refresh')));
       await tester.pumpAndSettle();
       expect(said(tester, 'today-stopped'), 'The hour of this PIN is over.');
-      expect(find.text('These are the figures of 9:00 PM.'), findsOneWidget);
-      expect(find.byKey(const ValueKey('today-asof')), findsNothing);
+      expect(said(tester, 'today-asof'), 'As of 9:00 PM. Type a PIN to read on.');
       expect(said(tester, 'today-net'), r'$56.60');
-      expect(tester.widget<IconButton>(find.byKey(const ValueKey('today-refresh'))).onPressed, isNull);
+      // the button to type a PIN stands where the one to read again stood
+      expect(find.byKey(const ValueKey('today-refresh')), findsNothing);
       // and it asks no more until somebody types a PIN
       final asks = t.hub.todayAsks;
       await tester.pump(const Duration(seconds: 65));
@@ -668,7 +668,8 @@ void main() {
     });
 
     testWidgets('says so when no hub answers, before the first figures and after', (tester) async {
-      final t = await pumpToday(tester, before: (hub) => hub.down = true);
+      // (on a wide screen: the bar has room there for the whole line in the font of the tests too)
+      final t = await pumpToday(tester, size: const Size(1100, 1600), before: (hub) => hub.down = true);
       expect(said(tester, 'today-error'), 'The hub is not answering');
       t.hub.down = false;
       await tester.tap(find.text('Try again'));
@@ -678,45 +679,69 @@ void main() {
       t.hub.down = true;
       await tester.tap(find.byKey(const ValueKey('today-refresh')));
       await tester.pumpAndSettle();
-      expect(said(tester, 'today-asof'), 'The hub is not answering. These are the figures of 9:00 PM.');
+      // the bar says it, under its title, and the first line of the list says the hour in its place
+      expect(said(tester, 'today-away'), 'The hub is not answering: figures of 9:00 PM');
+      expect(said(tester, 'today-asof'), 'As of 9:00 PM. The hub is not answering.');
       expect(said(tester, 'today-net'), r'$56.60');
-      expect(find.byKey(const ValueKey('today-standing')), findsOneWidget);
 
       t.hub.down = false;
       await tester.pump(const Duration(seconds: 31));
       await tester.pumpAndSettle();
       expect(said(tester, 'today-asof'), 'As of 9:00 PM. It reads again by itself.');
-      expect(find.byKey(const ValueKey('today-standing')), findsNothing);
+      expect(find.byKey(const ValueKey('today-away')), findsNothing);
       await stop(tester);
     });
 
-    testWidgets('keeps what stands in the way in sight however far the list is scrolled', (tester) async {
+    testWidgets('keeps what stands in the way in sight however far the list is scrolled, and moves no card', (
+      tester,
+    ) async {
       final t = await pumpToday(tester, size: const Size(390, 700));
       final list = find.descendant(of: find.byKey(const ValueKey('today-list')), matching: find.byType(Scrollable));
+      // at the top of the list: no card moves for what the bar says
+      final top = (card(tester, 'sales'), tester.getRect(find.byKey(const ValueKey('today-asof'))));
+      t.hub.down = true;
+      await tester.tap(find.byKey(const ValueKey('today-refresh')));
+      await tester.pumpAndSettle();
+      // (a phone's bar says it in fewer words where the whole line does not fit, as in the wide font of the
+      // tests: the hour is in the first line of the list either way)
+      expect(said(tester, 'today-away'), 'The hub is not answering');
+      expect(said(tester, 'today-asof'), 'As of 9:00 PM. The hub is not answering.');
+      expect((card(tester, 'sales'), tester.getRect(find.byKey(const ValueKey('today-asof')))), top);
+      t.hub.down = false;
+      await tester.tap(find.byKey(const ValueKey('today-refresh')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('today-away')), findsNothing);
+      expect((card(tester, 'sales'), tester.getRect(find.byKey(const ValueKey('today-asof')))), top);
+
       await tester.scrollUntilVisible(find.byKey(const ValueKey('today-hour:21')), 300, scrollable: list.first);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('today-asof')), findsNothing); // the line of the hour scrolled away
       double scrolled() => tester.state<ScrollableState>(list.first).position.pixels;
       final where = scrolled();
       expect(where > 300, isTrue);
+      final hour = tester.getRect(find.byKey(const ValueKey('today-hour:21')));
 
       t.hub.down = true;
       await tester.tap(find.byKey(const ValueKey('today-refresh')));
       await tester.pumpAndSettle();
-      expect(said(tester, 'today-asof'), 'The hub is not answering. These are the figures of 9:00 PM.');
-      expect(find.byKey(const ValueKey('today-asof')).hitTestable(), findsOneWidget);
+      // the bar is in sight wherever the list is, and says it
+      expect(find.byKey(const ValueKey('today-away')).hitTestable(), findsOneWidget);
+      expect(tester.getRect(find.byKey(const ValueKey('today-away'))).bottom <= 56, isTrue);
       expect(scrolled(), where); // and the list stays where it was
+      expect(tester.getRect(find.byKey(const ValueKey('today-hour:21'))), hour);
 
       t.hub.down = false;
       t.hub.refuseToday = 401;
       await tester.pump(const Duration(seconds: 31));
       await tester.pumpAndSettle();
+      // so is the hour of the PIN, with the button to type it again in the bar
       expect(said(tester, 'today-stopped'), 'The hour of this PIN is over.');
       expect(find.byKey(const ValueKey('today-pin')).hitTestable(), findsOneWidget);
-      final strip = tester.getRect(find.byKey(const ValueKey('today-standing')));
-      expect(strip.top, 56); // right under the bar, above the list
-      expect(strip.bottom < 350, isTrue);
+      expect(tester.getRect(find.byKey(const ValueKey('today-pin'))).bottom <= 56, isTrue);
+      expect(tester.getRect(find.byKey(const ValueKey('today-stopped'))).bottom <= 56, isTrue);
       expect(scrolled(), where);
+      expect(tester.getRect(find.byKey(const ValueKey('today-hour:21'))), hour);
+      expect(tester.takeException(), isNull);
       await stop(tester);
     });
 
@@ -771,7 +796,7 @@ void main() {
           await tester.pumpAndSettle();
         }
       }
-      // and so does the strip that says the PIN's hour is over, with its button whole
+      // and so does the bar that says the PIN's hour is over, with its button whole
       t.hub.refuseToday = 401;
       await tester.tap(find.byKey(const ValueKey('today-refresh')));
       await tester.pumpAndSettle();

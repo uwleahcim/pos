@@ -184,9 +184,10 @@ class _PayDialogState extends State<PayDialog> {
                     helperMaxLines: 2,
                     errorMaxLines: 2,
                     errorText: taking == null ? 'From 0.01 to ${widget.due}' : null,
+                    // (a blank line otherwise: what is under the box stays where it is as the amount is typed)
                     helperText: taking != null && taking < whole
                         ? 'A deposit: \$${money(whole - taking)} stays due'
-                        : null,
+                        : ' ',
                   ),
                   onChanged: _amountChanged,
                 ),
@@ -215,12 +216,17 @@ class _PayDialogState extends State<PayDialog> {
                   onChanged: (_) => setState(() {}),
                 ),
                 const SizedBox(height: 10),
-                if (taking != null)
-                  Text(
-                    change == null ? 'Not enough' : 'Change \$${money(change)}',
-                    key: const ValueKey('change'),
-                    style: theme.textTheme.titleMedium?.copyWith(color: change == null ? scheme.error : null),
-                  ),
+                // (the line keeps its room while the amount over it is half typed and is no amount yet: the
+                // buttons under it stay where they are)
+                Text(
+                  taking == null
+                      ? ' '
+                      : change == null
+                      ? 'Not enough'
+                      : 'Change \$${money(change)}',
+                  key: const ValueKey('change'),
+                  style: theme.textTheme.titleMedium?.copyWith(color: change == null ? scheme.error : null),
+                ),
               ],
               if (_method == 'elsewhere')
                 TextField(

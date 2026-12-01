@@ -14,6 +14,7 @@ from decimal import Decimal
 
 import pytest
 
+from pos import localtime
 from pos.orders.points import REWARDS_SHOWN, Points, reward_words
 from pos.printing.escpos import Builder
 
@@ -411,11 +412,15 @@ def test_a_bill_prints_whether_or_not_the_dishes_can_be_read():
     assert named(lines) == [] and any(line.startswith("TOTAL") for line in lines)
 
 
-def test_no_trade_is_made_and_no_figure_moves():
+def test_no_trade_is_made_and_no_figure_moves(monkeypatch):
     h = naming(worth="10")
     table(h)
     listed = guests(h)
     before = (h.check("w-1"), listed["guests"], listed["totals"], h.report(), offer(h))
+    # A bill says the moment it was printed, to the second. The two that are held side by side below are
+    # printed at one moment, so they differ in what the switch adds and never in a second that turned between.
+    moment = localtime.now()
+    monkeypatch.setattr(localtime, "now", lambda: moment)
     save(h, rewards_on_bill=False)
     quiet = bill(h)
     save(h, rewards_on_bill=True)

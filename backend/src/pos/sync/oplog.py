@@ -476,7 +476,7 @@ class OrderState:
                     # from another check already sent keeps the time it was sent there.
                     "sent_ms": line.fired_at.wall_ms if line.fired_at is not None else None,
                     "request": line.request,
-                    "priced": line.priced,
+                    "priced": without_cost(line.priced),  # what it costs to make stays on the hub
                     "replaces": line.replaces,
                     "by": line.by,
                     "by_id": line.by_id,
@@ -836,6 +836,19 @@ def _priced(priced: Any) -> dict[str, Any] | None:
     if "unit_price" in priced and number(priced["unit_price"]) is None:
         return {**priced, "unit_price": "0"}
     return priced  # type: ignore[return-value]
+
+
+COST = "cost"
+"""In what a dish was sold as (`priced`): what one of it cost to make when it was rung, where the menu said
+so (`pos.menu.service.MenuService.priced`, docs/cost-per-dish.md). The hub writes it and the reports read
+it; it is the owner's figure, and no screen is sent it (`without_cost`)."""
+
+
+def without_cost(priced: Any) -> Any:
+    """What a dish was sold as, as a screen gets it: without what it costs to make."""
+    if isinstance(priced, Mapping) and COST in priced:
+        return {k: v for k, v in priced.items() if k != COST}
+    return priced
 
 
 def good_qty(value: Any) -> bool:

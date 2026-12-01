@@ -174,6 +174,12 @@ class MenuCatalog {
 
   List<Map<String, dynamic>> stations() => all('station').toList();
 
+  // --- what a dish costs to make ------------------------------------------------------------------------
+
+  /// Whether the hub keeps what a dish costs to make (docs/cost-per-dish.md): every size it sent then
+  /// carries `cost`. An older hub refuses the field, so the editor offers no box for it there.
+  bool get keepsCosts => all('variant').any((v) => v.containsKey('cost'));
+
   // --- what the one-tap words charge ---------------------------------------------------------------------
 
   /// Whether the hub keeps what Extra, On the side and Light charge: every group it sent then carries

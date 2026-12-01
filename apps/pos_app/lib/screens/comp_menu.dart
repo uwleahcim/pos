@@ -277,13 +277,15 @@ class _HowMuchDialogState extends State<HowMuchDialog> {
                     prefixText: _kind == 'amount' ? '\$ ' : null,
                     suffixText: _kind == 'percent' ? '%' : null,
                     errorText: _value.text.trim().isEmpty ? null : problem,
+                    // (a blank line where there is no limit to say: what is wrong with the figure typed takes
+                    // that line, and the buttons under the box stay where they are)
                     helperText: _kind == 'percent'
                         ? (rule.fixedPercent != null
                               ? 'Always ${rule.fixedPercent}%'
                               : rule.maxPercent != null
                               ? 'Up to ${rule.maxPercent}%'
-                              : null)
-                        : (rule.maxAmount != null ? 'Up to \$${rule.maxAmount}' : null),
+                              : ' ')
+                        : (rule.maxAmount != null ? 'Up to \$${rule.maxAmount}' : ' '),
                   ),
                   onChanged: (_) => setState(() {}),
                   onSubmitted: (_) => problem == null ? _apply() : null,

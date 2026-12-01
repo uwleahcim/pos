@@ -291,7 +291,14 @@ void main() {
       ];
       expect([for (final dish in sortedDishes(same, DishSort.most)) dish.name], ['C', 'a', 'B']);
       expect([for (final dish in sortedDishes(same, DishSort.least)) dish.name], ['a', 'B', 'C']);
-      expect(DishSort.values.map((sort) => sort.words), ['Most sold', 'Least sold', 'Most money', 'Least money']);
+      expect(DishSort.values.map((sort) => sort.words), [
+        'Most sold',
+        'Least sold',
+        'Most money',
+        'Least money',
+        'Leaves most', // by what each leaves after its cost (docs/cost-per-dish.md; test/cost_per_dish_test.dart)
+        'Leaves least',
+      ]);
     });
 
     test('a dish is found by the words of its name, whatever their order and case', () {

@@ -7,6 +7,7 @@ import '../live.dart';
 import '../runs.dart';
 import '../session.dart';
 import '../shipday.dart';
+import 'bar_note.dart';
 import 'theme.dart';
 
 /// The drivers' runs of a day of service (docs/delivery.md, "Runs"): for each driver who took a delivery
@@ -162,8 +163,19 @@ class _RunsScreenState extends State<RunsScreen> {
         },
       );
     }
+    final behind = _away && report != null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Runs')),
+      // While the hub is not answering the bar says so, in its colour and under its title: the day's row
+      // and the list under it stay where they are (bar_note.dart).
+      appBar: AppBar(
+        backgroundColor: awayBarColor(context, away: behind),
+        title: BarTitle(
+          title: const Text('Runs'),
+          note: behind ? awayWords : null,
+          briefer: awayBriefer,
+          noteKey: const ValueKey('runs-away'),
+        ),
+      ),
       body: Column(
         children: [
           if (!_old)
@@ -192,17 +204,6 @@ class _RunsScreenState extends State<RunsScreen> {
                     icon: const Icon(Icons.chevron_right),
                   ),
                 ],
-              ),
-            ),
-          if (_away && report != null)
-            Container(
-              key: const ValueKey('runs-away'),
-              width: double.infinity,
-              color: scheme.errorContainer,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: Text(
-                'This list may be behind: the hub is not answering.',
-                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onErrorContainer),
               ),
             ),
           Expanded(child: body),

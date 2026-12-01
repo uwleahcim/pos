@@ -26,7 +26,9 @@ import 'split_test.dart' as split show dish, hubCheck, key, pumpSplit, row, tap;
 /// So a to-go order's bar has **Bags**. Tapped, the order has Bag 1 and Bag 2 and a chip for each: the dish
 /// rung in next goes in the bag that is picked, the way a table's dish goes on the seat that is picked. The
 /// check lists the dishes under a heading for each bag, a dish dragged under another heading changes bags,
-/// and a heading tapped asks what the bag is called. It is one order all through: one number, one total,
+/// a heading tapped picks its bag as its chip does (the owner, 2026-11-30: "Clicking on the banner for the
+/// bag or course or seat selects the respective seat"), and the pencil on a heading asks what the bag is
+/// called. It is one order all through: one number, one total,
 /// one payment. The hub prints the bags on the tickets (backend/tests/printing/test_bags.py); these tests
 /// are about what the screen shows and sends.
 
@@ -36,6 +38,12 @@ const springRoll = 'e:dinner:2:SPRINGROLL';
 Finder key(String name) => find.byKey(ValueKey(name));
 Finder chip(int bag) => key('bag-chip:$bag');
 Finder heading(int bag) => key('bag-row:$bag');
+
+/// The pencil on a bag's heading, which asks what the bag is called.
+Finder pencil(int bag) => key('name-bag:$bag');
+
+/// Whether a bag's heading on the check is filled in as the one the next dish goes under.
+bool marked(int bag) => key('picked-bag:$bag').evaluate().isNotEmpty;
 
 /// A line of a to-go order: in [bag], or in none.
 Map<String, dynamic> toGoLine(String item, {int? bag, bool fired = false, double? rank}) =>
@@ -418,11 +426,12 @@ void main() {
   });
 
   group('the name of a bag', () {
-    testWidgets('its heading on the check tapped asks for it; the chip and the heading then say it', (tester) async {
+    testWidgets('the pencil on its heading asks for it; the chip and the heading then say it', (tester) async {
       final t = await pumpToGo(tester, linda({'L1': toGoLine('Egg roll', bag: 1), 'L2': toGoLine('Duck', bag: 2)}));
       expect(find.byTooltip('Give this bag a name'), findsNWidgets(2));
-      await tap(tester, heading(2));
+      await tap(tester, pencil(2));
       expect(find.text('Name bag 2'), findsOneWidget);
+      expect((picked(tester, 1), picked(tester, 2)), (true, false)); // naming a bag picks nothing
       expect(key('bag-name-clear'), findsNothing); // it has none to take off
       await tester.enterText(key('bag-name-field'), '  Office   desk ');
       await tap(tester, key('bag-name-save'));
@@ -459,16 +468,16 @@ void main() {
 
     testWidgets('No name takes it off, and the last name off clears the field; Cancel changes nothing', (tester) async {
       final t = await pumpToGo(tester, linda({'L1': toGoLine('Egg roll', bag: 1)}, names: {'1': 'Mom'}));
-      await tap(tester, heading(1));
+      await tap(tester, pencil(1));
       expect(tester.widget<TextField>(key('bag-name-field')).controller!.text, 'Mom');
       await tap(tester, find.text('Cancel'));
       expect(sent(t), isEmpty);
       // saved as it was: nothing to send
-      await tap(tester, heading(1));
+      await tap(tester, pencil(1));
       await tap(tester, key('bag-name-save'));
       expect(sent(t), isEmpty);
 
-      await tap(tester, heading(1));
+      await tap(tester, pencil(1));
       await tap(tester, key('bag-name-clear'));
       expect(sent(t).single.$2, {'bag_names': null});
       expect(find.descendant(of: heading(1), matching: find.text('Bag 1')), findsOneWidget);
@@ -477,7 +486,7 @@ void main() {
 
     testWidgets('a name is a line of at most twenty letters', (tester) async {
       await pumpToGo(tester, linda({'L1': toGoLine('Egg roll', bag: 1)}));
-      await tap(tester, heading(1));
+      await tap(tester, pencil(1));
       expect(tester.widget<TextField>(key('bag-name-field')).maxLength, bagNameMax);
       await tester.enterText(key('bag-name-field'), 'x' * 30);
       await tester.pump();
@@ -485,11 +494,135 @@ void main() {
       await stop(tester);
     });
 
-    testWidgets('the dishes in no bag have a heading that takes no name', (tester) async {
-      await pumpToGo(tester, linda({'L1': toGoLine('Egg roll', bag: 1), 'L2': toGoLine('Soda')}));
+    testWidgets('the dishes in no bag have a heading that takes no name and is no bag to pick', (tester) async {
+      final t = await pumpToGo(tester, linda({'L1': toGoLine('Egg roll', bag: 1), 'L2': toGoLine('Soda')}));
       expect(find.descendant(of: heading(0), matching: find.text('Any bag')), findsOneWidget);
+      expect(pencil(0), findsNothing);
       await tap(tester, heading(0));
       expect(find.byType(AlertDialog), findsNothing);
+      expect((marked(0), marked(1)), (false, true));
+      await ring(tester, springRoll);
+      expect(last(t)['seat'], 1); // still the bag that was picked
+      await stop(tester);
+    });
+  });
+
+  group('a bag picked by its heading on the check', () {
+    testWidgets('a heading tapped picks its bag: the next dish goes in it, and nothing is asked', (tester) async {
+      final t = await pumpToGo(
+        tester,
+        linda({'L1': toGoLine('Egg roll', bag: 1), 'L2': toGoLine('Duck', bag: 2)}, names: {'3': 'Office'}),
+      );
+      // the first bag is picked to start, and its heading says so as its chip does
+      expect((picked(tester, 1), marked(1), marked(2), marked(3)), (true, true, false, false));
+      await tap(tester, heading(2));
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(sent(t), isEmpty); // picking a bag changes nothing on the order
+      expect((picked(tester, 1), picked(tester, 2)), (false, true));
+      expect((marked(1), marked(2)), (false, true));
+      await ring(tester, springRoll);
+      expect(kinds(t), ['add_line']);
+      expect(last(t)['seat'], 2);
+
+      // tapped again it is still the bag picked, and still nothing is asked
+      await tap(tester, heading(2));
+      expect(find.byType(AlertDialog), findsNothing);
+      expect((picked(tester, 2), marked(2)), (true, true));
+
+      // a bag with nothing in it is picked the same way
+      await tap(tester, heading(3));
+      expect((picked(tester, 3), marked(2), marked(3)), (true, false, true));
+      await ring(tester, eggRoll);
+      expect(last(t)['seat'], 3);
+      expect(tester.takeException(), isNull);
+      await stop(tester);
+    });
+
+    testWidgets('the chip and the heading say the same bag, whichever was tapped', (tester) async {
+      await pumpToGo(tester, linda({'L1': toGoLine('Egg roll', bag: 1), 'L2': toGoLine('Duck', bag: 2)}));
+      await tap(tester, chip(2));
+      expect((marked(1), marked(2)), (false, true));
+      await tap(tester, heading(1));
+      expect((picked(tester, 1), picked(tester, 2)), (true, false));
+      // a bag added with + is the one picked, and its new heading says so
+      await tap(tester, key('bag-add'));
+      expect((picked(tester, 3), marked(1), marked(3)), (true, false, true));
+      await stop(tester);
+    });
+
+    testWidgets('a heading says what a tap does, and whether it is the bag picked', (tester) async {
+      await pumpToGo(tester, linda({'L1': toGoLine('Egg roll', bag: 1), 'L2': toGoLine('Duck', bag: 2)}));
+      expect(find.byTooltip('Dishes go in this bag'), findsOneWidget);
+      expect(find.byTooltip('Ring the next dishes into bag 2'), findsNWidgets(2)); // its heading, and its chip
+      // a screen reader hears a button, and which one is picked; the pencil is a button of its own
+      final semantics = tester.ensureSemantics();
+      Finder button(int bag) => find.descendant(of: heading(bag), matching: find.byType(InkWell)).first;
+      expect(
+        tester.getSemantics(button(1)),
+        isSemantics(isButton: true, isSelected: true, label: 'Bag 1\nheld', tooltip: 'Dishes go in this bag'),
+      );
+      expect(
+        tester.getSemantics(button(2)),
+        isSemantics(
+          isButton: true,
+          isSelected: false,
+          label: 'Bag 2\nheld',
+          tooltip: 'Ring the next dishes into bag 2',
+        ),
+      );
+      expect(
+        tester.getSemantics(pencil(2)),
+        isSemantics(isButton: true, label: 'name the bag', tooltip: 'Give this bag a name'),
+      );
+      semantics.dispose();
+      await stop(tester);
+    });
+
+    testWidgets('a closed order picks no bag: no heading is filled in, and a tap does nothing', (tester) async {
+      final t = await pumpToGo(
+        tester,
+        linda({'L1': toGoLine('Egg roll', bag: 1), 'L2': toGoLine('Duck', bag: 2)}, status: 'closed'),
+      );
+      expect((marked(1), marked(2)), (false, false));
+      expect(pencil(1), findsNothing);
+      await tap(tester, heading(2));
+      expect((marked(1), marked(2)), (false, false));
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(sent(t), isEmpty);
+      await stop(tester);
+    });
+
+    testWidgets('on a phone the heading is tapped on the Check tab, and the dish rung on the Menu tab goes there', (
+      tester,
+    ) async {
+      final t = await pumpToGo(
+        tester,
+        linda({'L1': toGoLine('Egg roll', bag: 1), 'L2': toGoLine('Duck', bag: 2)}, names: {'2': 'Office'}),
+        size: const Size(390, 844),
+      );
+      await tester.tap(find.textContaining('Check'));
+      await tester.pumpAndSettle();
+      expect((marked(1), marked(2)), (true, false));
+      await tap(tester, heading(2));
+      expect((marked(1), marked(2)), (false, true));
+      // the pencil is a button of its own, whole on the screen and clear of the bag's name
+      final name = find.descendant(of: heading(2), matching: find.text('Bag 2 · Office'));
+      expect(tester.getTopLeft(pencil(2)).dx, greaterThan(tester.getTopRight(name).dx));
+      expect(tester.getSize(pencil(2)), const Size(40, 32));
+      expect(tester.getTopRight(pencil(2)).dx, lessThan(390));
+      await tester.tap(find.text('Menu'));
+      await tester.pumpAndSettle();
+      expect(picked(tester, 2), isTrue);
+      await ring(tester, springRoll);
+      expect(last(t)['seat'], 2);
+      expect(tester.takeException(), isNull);
+      await stop(tester);
+    });
+
+    testWidgets('a heading is as tall with its pencil as without, so the check does not jump', (tester) async {
+      await pumpToGo(tester, linda({'L1': toGoLine('Egg roll', bag: 1), 'L2': toGoLine('Soda')}));
+      // Bag 1 has a pencil, Any bag has none
+      expect(tester.getSize(heading(1)).height, tester.getSize(heading(0)).height);
       await stop(tester);
     });
   });

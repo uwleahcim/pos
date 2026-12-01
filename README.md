@@ -147,6 +147,9 @@ merges after any disconnect.
 - Dishes sold, best to worst (every dish over the same days, how many and for how much beside the days
   before, best or worst first, with the sizes it went out in and every choice made on it; a dish on the menu
   that sold none is listed too): `docs/dishes-sold.md`
+- What a dish costs to make (a manager types a cost for each size of a dish in the menu editor; Sales and
+  Dishes sold then say what the dishes and each day cost and leave, with the food cost; no ordering screen
+  is told, and a dish with no cost is left out, never counted as free): `docs/cost-per-dish.md`
 - Kitchen times (how long the kitchen takes over the same days, read off what the kitchen screens mark:
   the average ticket, the middle one, the longest and how many were late, beside the days before; each
   station, hour and day, the dishes from the slowest, and the longest tickets by name):
@@ -262,6 +265,10 @@ merges after any disconnect.
 - Recorded calls on a phone order (the PBX's own recordings of the calls with the order's number, listed on
   the order and played back behind a PIN; the steps for stereo recordings on FreePBX and for telling callers
   they are recorded): `docs/call-recordings.md`
+- Nothing shifts by itself (the owner's rule for every screen: nothing drops in or goes away in a way that
+  moves the rest of the screen; trouble with the hub is said in the top bar, which turns red, and a line
+  that may appear under a box has its room from the start; what is done and what is left):
+  `docs/nothing-shifts.md`
 - Keeping a hub (a backup of the database every night, root's alone and whole or not there, with how a copy
   leaves the hub encrypted; a backup put back after asking, and that undone; an update that backs up first,
   waits for the API and goes back by itself when it does not come up, and `hubctl rollback`; which networks

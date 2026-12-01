@@ -36,12 +36,21 @@ What stands above the list changes it:
 | Control | What it does |
 | --- | --- |
 | **How many / Money** | ranks by the number sold, or by the money they were sold for |
+| **After cost** | ranks by what each dish leaves after what it costs to make; only where a cost is typed for a dish (`cost-per-dish.md`) |
 | **Worst first** | turns the list over: what sold least is at the top |
 | **All dishes** | opens the categories, each with what its dishes came to; tap one to see only its dishes |
 | **Find a dish** | type any words of the name, in any order |
 
 **Every dish the menu shows is in the list, sold or not.** So Worst first begins with what nobody ordered
 in those days, and the line over the list says how many there are ("3 on the menu sold none").
+
+## After cost
+
+Where the menu editor says what a dish costs to make (`cost-per-dish.md`), the top of the screen also says
+what the dishes **cost to make** and what **that leaves**, with the food cost, and **After cost** ranks the
+list by what each dish leaves. The row then says what the dish was sold for, what it cost and its food
+cost. A dish with no cost shows a dash and "no cost typed", after the dishes that have one, and is in none
+of those figures. With no cost typed for any dish, none of this shows.
 
 ## Under a dish
 
@@ -84,7 +93,7 @@ the dish went out.
 
 ## Not built
 
-- What a dish costs to make, and so what it earns. The POS knows prices, not costs.
+- What an option costs to make, and recipes: a dish's own cost is typed (`cost-per-dish.md`).
 - Printing the list, or sending it by e-mail.
 - Dishes by who rang them in, or by the hour.
 - Holding the days beside the same days a year before.
@@ -105,4 +114,6 @@ the dish went out.
   `dishesNamed`), `lib/screens/dishes_screen.dart` (`DishesScreen`), `PosApi.dishesReport` (which waits 90
   seconds). What it shares with Sales is in `lib/screens/span_report.dart`: the day chips, the heading, the
   calendar and `ReportLine`.
+- What a dish cost and leaves (`cost`, `costed_count`, `costed_amount`, `left`, `cost_percent`, and
+  `before_...`) is on the span, a dish, a size and a category only where it is known: `cost-per-dish.md`.
 - Tests: `backend/tests/orders/test_dishes.py`, `apps/pos_app/test/dishes_report_test.dart`.

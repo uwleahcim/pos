@@ -489,12 +489,18 @@ void main() {
       expect(tester.widget<TextField>(find.byKey(const ValueKey('pay-amount'))).controller!.text, '65.01');
       expect(find.text('Later'), findsOneWidget); // it may always go with money still to collect
       expect(find.textContaining('A deposit'), findsNothing); // the whole of it, until less is typed
+      // the line under the box has its room from the start, and so has the line of the change: nothing under
+      // them moves while what is typed is no amount yet (the bills offered are another matter: they are the
+      // bills for the amount)
+      Rect under() => tester.getRect(find.byKey(const ValueKey('pay-send')));
+      final before = under();
 
       for (final wrong in ['0', '70', 'abc']) {
         await tester.enterText(find.byKey(const ValueKey('pay-amount')), wrong);
         await tester.pumpAndSettle();
         expect(find.text('From 0.01 to 65.01'), findsOneWidget, reason: wrong);
         expect(enabled(tester, 'pay-send'), isFalse, reason: wrong);
+        expect(under(), before, reason: wrong);
       }
       await tester.enterText(find.byKey(const ValueKey('pay-amount')), '20');
       await tester.pumpAndSettle();

@@ -21,7 +21,8 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from .. import localtime
-from .defs import Availability, Definitions, StaleMenu, money
+from ..sync.oplog import COST
+from .defs import Availability, Definitions, StaleMenu, Variant, money
 from .engine import PREFIXES, MenuEngine, ResolvedEntry, ResolvedSection, all_problems, flatten_modifiers
 from .request import ComponentRequest, LineRequest, Selection
 from .resolved import ResolvedLine, ResolvedModifier
@@ -585,9 +586,25 @@ class MenuService:
             out["name"] = line.names.get("en", "")
         return out
 
+    def _cost(self, line: ResolvedLine, variant: Variant | None) -> Decimal | None:
+        """What one of this dish costs to make, or None where the menu cannot say. The figure typed for its
+        size (`Variant.cost`) where there is one: the owner's own word, which stands in for a recipe and
+        counts over one. It is the dish as it comes: what a choice adds to the cost is not in it, and a
+        dish chosen inside it adds none of its own. With nothing typed, what its recipe comes to where it
+        has one that comes to anything, its choices in it (the menu engine's figure, from the ingredients).
+        A dish with no recipe and nothing typed has no cost, whatever a choice on it is made of: the
+        shrimp added is not what the dish costs."""
+        typed = variant.cost if variant is not None else None
+        if typed is not None:
+            return money(typed)
+        if line.snapshot.recipe_version is None:
+            return None
+        return money(line.cost) if line.cost > 0 else None
+
     @_of_one_menu
     def priced(self, request: Mapping[str, Any], at: datetime | None = None) -> dict[str, Any]:
-        """The snapshot an order line keeps: names, the price of one, tax class, kitchen lines, problems."""
+        """The snapshot an order line keeps: names, the price of one, tax class, kitchen lines, problems, and
+        what one costs to make where the menu says it (`cost`, never sent to a screen)."""
         line = self.resolve(request, at)
         loc = self.defs.localizer
         problems = [asdict(p) for p in all_problems(line)]
@@ -626,6 +643,11 @@ class MenuService:
             **({"typed": typed} if (typed := self._typed(line)) else {}),
             # What one of this line takes off the numbers left, when it is more than one of its own dish.
             **({"uses": uses} if len(uses := _uses(line)) > 1 else {}),
+            # What one of it costs to make (docs/cost-per-dish.md), kept with the dish as it was sold: a cost
+            # typed or changed later moves no sale that is made. Only on a dish that has one. For the reports
+            # alone: the hub leaves it out of every order and every price it answers a screen with
+            # (`pos.sync.oplog.without_cost`).
+            **({COST: str(cost)} if (cost := self._cost(line, variant)) is not None else {}),
             "problems": problems,
             "snapshot": {
                 "recipe_version": line.snapshot.recipe_version,

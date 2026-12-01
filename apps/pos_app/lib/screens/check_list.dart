@@ -6,11 +6,15 @@
 /// spreads into full rows, the rows around it moving apart to fit them; then the lines take their places in
 /// the order stacked.
 ///
+/// Nothing is carried above the check's top heading: every dish is under a heading (a course, a bag), so
+/// the stack stops under the first of them, which never moves down to make room over itself.
+///
 /// While dishes are in hand, the foot of the check offers places to drop them on instead of putting them
 /// back down ([LotTarget]: Comp, Void): let go over one and the lines go nowhere, and the screen is told
 /// which place took them.
 library;
 
+import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/gestures.dart';
@@ -269,8 +273,22 @@ class CheckListState extends State<CheckList> with TickerProviderStateMixin {
   int _slotOf(_Hold hold, List<CheckRow> remaining) {
     if (hold.roomBefore == null) return remaining.length;
     final slot = remaining.indexWhere((row) => row.rowId == hold.roomBefore);
-    return slot < 0 ? remaining.length : slot;
+    return slot < 0 ? remaining.length : math.max(slot, _firstSlot(remaining));
   }
+
+  /// The first place among the rows that stay where the stack can land: under the check's top heading,
+  /// never over it.
+  static int _firstSlot(List<CheckRow> remaining) => remaining.isNotEmpty && remaining.first is CourseRow ? 1 : 0;
+
+  /// How far down the check's rows its top heading ends: the stack in hand is carried no higher.
+  double _ceiling(_Hold hold) {
+    final first = widget.rows.firstOrNull;
+    return first is CourseRow ? hold.heights[first.rowId] ?? 0 : 0;
+  }
+
+  /// Where the top of the stack is with the finger where it is, as a height down the check's rows: under
+  /// the finger by as much as when it lifted, and no higher than the foot of the top heading.
+  double _topUnderFinger(_Hold hold) => math.max(_ceiling(hold), hold.finger.dy + _offset - hold.grab);
 
   Drag? _lift(int index, Offset global) {
     if (_hold != null || index >= widget.rows.length) return null;
@@ -299,8 +317,8 @@ class CheckListState extends State<CheckList> with TickerProviderStateMixin {
   void _update(Offset global) {
     final hold = _hold;
     if (hold == null || hold.landing) return;
-    hold.top = _contentY(global) - hold.grab;
     hold.finger = _local(global);
+    hold.top = _topUnderFinger(hold);
     if (_over(hold) == null) {
       _settle(hold);
       _scrollIfAtEdge(hold);
@@ -312,13 +330,15 @@ class CheckListState extends State<CheckList> with TickerProviderStateMixin {
 
   /// Moves the room to where the stack is: going down, the row just under the room comes up over the
   /// stack once the stack's foot passes the row's middle; going up, the row just above it goes down under
-  /// the stack once the stack's head passes its middle.
+  /// the stack once the stack's head passes its middle. The check's top heading never goes down under it:
+  /// the room opens no higher than under that heading.
   void _settle(_Hold hold) {
     final remaining = _remaining(hold);
     final h = [for (final row in remaining) hold.heights[row.rowId] ?? 0];
     final height = _deckHeight(hold);
     final head = hold.top;
     final foot = head + height;
+    final first = _firstSlot(remaining);
     var slot = _slotOf(hold, remaining);
     var base = 0.0; // how far down the row at `slot` starts, before the room
     for (var i = 0; i < slot; i++) {
@@ -328,7 +348,7 @@ class CheckListState extends State<CheckList> with TickerProviderStateMixin {
       base += h[slot];
       slot++;
     }
-    while (slot > 0 && base - h[slot - 1] / 2 >= head) {
+    while (slot > first && base - h[slot - 1] / 2 >= head) {
       slot--;
       base -= h[slot];
     }
@@ -368,9 +388,10 @@ class CheckListState extends State<CheckList> with TickerProviderStateMixin {
   /// The room has moved [by] with the rows above it: the stack goes with it, the finger keeping its place
   /// on the screen, and the stack slides there rather than jumps.
   void _shiftBy(_Hold hold, double by) {
-    hold.top += by;
     hold.grab -= by;
-    _shiftFrom = _shift - by;
+    final top = _topUnderFinger(hold);
+    _shiftFrom = _shift - (top - hold.top);
+    hold.top = top;
     _shifting.forward(from: 0);
   }
 
@@ -443,7 +464,7 @@ class CheckListState extends State<CheckList> with TickerProviderStateMixin {
   void _scrollIfAtEdge(_Hold hold) {
     final box = _viewport.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !_scroll.hasClients) return;
-    final finger = hold.top + hold.grab - _offset;
+    final finger = hold.finger.dy;
     // the foot of the list is above the places to drop on
     final atEdge = finger < _edge || finger > box.size.height - _barHeight(hold) - _edge;
     if (atEdge && !_ticker.isActive) _ticker.start();
@@ -457,7 +478,7 @@ class CheckListState extends State<CheckList> with TickerProviderStateMixin {
       _ticker.stop();
       return;
     }
-    final finger = hold.top + hold.grab - _offset;
+    final finger = hold.finger.dy;
     final height = box.size.height - _barHeight(hold);
     final double delta;
     if (finger < _edge) {
@@ -473,8 +494,8 @@ class CheckListState extends State<CheckList> with TickerProviderStateMixin {
       _ticker.stop();
       return;
     }
-    hold.top += target - _offset;
     _scroll.jumpTo(target);
+    hold.top = _topUnderFinger(hold); // the list moved under the finger, which kept its place on the screen
     _settle(hold);
     setState(() {});
   }
