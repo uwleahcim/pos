@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/screens/order_screen.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/takeout.dart';
 
 import 'counter_test.dart' show takeout;
@@ -592,11 +593,31 @@ void main() {
     testWidgets('one that does not look like an address is said so, and kept all the same', (tester) async {
       final t = await stand(tester);
       t.hub.emails = true;
-      await pumpOrdersOn(tester, t);
+      // (in the app's own look: its boxes are outlined, and words on a box's edge take no room there)
+      await pumpOrdersOn(tester, t, theme: PosTheme.light());
       await newToGo(tester);
+      // It is said on the box's own edge. A line under the box came with the first letter of every address
+      // and went with its last, and moved what stands under the box both times (docs/nothing-shifts.md,
+      // "Under a box"): the box and the details are as tall with the words as without.
+      (Size, double) tall() => (
+        tester.getSize(key('takeout-email')),
+        tester.getRect(find.text('Counter')).top - tester.getRect(key('takeout-email')).top, // what is under it
+      );
+      final before = tall();
+      await tester.enterText(key('takeout-email'), 'l');
+      await tester.pumpAndSettle();
+      expect(key('email-odd'), findsOneWidget);
+      expect(tall(), before);
+      await tester.enterText(key('takeout-email'), 'linda@example.com');
+      await tester.pumpAndSettle();
+      expect(key('email-odd'), findsNothing);
+      expect(tall(), before);
       await tester.enterText(key('takeout-email'), 'linda at example');
       await tester.pumpAndSettle();
       expect(key('email-odd'), findsOneWidget);
+      expect(tall(), before);
+      final said = tester.getRect(key('email-odd')), box = tester.getRect(key('takeout-email'));
+      expect(said.top >= box.top - 12 && said.bottom <= box.bottom, isTrue); // on the box, not under it
       expect(missing(tester), isNull); // it never stands between the order and the kitchen
       await ringDish(tester);
       expect(created(t)['email'], 'lindaatexample');

@@ -7187,9 +7187,10 @@ Future<Terminal> pumpOrders(WidgetTester tester, List<Map<String, dynamic>> orde
 }
 
 /// The list of orders on a terminal whose hub a test has already set up; with [phone], its softphone.
-Future<void> pumpOrdersOn(WidgetTester tester, Terminal t, {PhoneClient? phone}) async {
+Future<void> pumpOrdersOn(WidgetTester tester, Terminal t, {PhoneClient? phone, ThemeData? theme}) async {
   await tester.pumpWidget(
     MaterialApp(
+      theme: theme,
       home: OrdersScreen(
         api: t.api,
         outbox: t.outbox,

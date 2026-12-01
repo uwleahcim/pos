@@ -5,6 +5,7 @@ import '../delivery_fee.dart';
 import 'fee_lookup.dart';
 import 'menu_panel.dart';
 import 'theme.dart';
+import 'under_a_box.dart';
 
 /// What a delivery costs the customer, picked on its form (docs/delivery.md, "The delivery fee"): the
 /// location's prices as the menu's own buttons, each headed by what it costs over "Up to 2.5 mi", and "No
@@ -327,14 +328,16 @@ class _FeePickerState extends State<FeePicker> {
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         textInputAction: TextInputAction.done,
         inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')), LengthLimitingTextInputFormatter(6)],
-        decoration: InputDecoration(
+        // What is typed that is no amount is said on the box's own edge, in place of its label: a line under
+        // the box would push the rest of the order's details down, and pull it up again with the next digit
+        // (docs/nothing-shifts.md, "Under a box").
+        decoration: const InputDecoration(
           isDense: true,
           labelText: 'Custom fee',
           floatingLabelBehavior: FloatingLabelBehavior.always,
           prefixText: '\$',
           hintText: '0.00',
-          errorText: typed.isNotEmpty && FeePick.money(typed) == null ? 'Dollars and cents, such as 12 or 12.50' : null,
-        ),
+        ).saying(typed.isNotEmpty && FeePick.money(typed) == null ? 'Dollars and cents, such as 12 or 12.50' : null),
         onChanged: (text) => widget.onPick(FeePick.typed(text)),
       ),
     );

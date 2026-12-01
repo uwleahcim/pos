@@ -53,7 +53,12 @@ String? marked(WidgetTester tester) => [
 ].firstOrNull;
 
 /// The message under the box a custom fee is typed in, when what is typed is no amount.
-String? amountProblem(WidgetTester tester) => tester.widget<TextField>(key('fee-custom-amount')).decoration!.errorText;
+/// What the box for a custom fee says is wrong with what is typed: on its own edge, in place of its label,
+/// so no line comes under it (docs/nothing-shifts.md, "Under a box").
+String? amountProblem(WidgetTester tester) {
+  final box = tester.widget<TextField>(key('fee-custom-amount')).decoration!;
+  return box.error == null ? null : box.labelText;
+}
 
 void main() {
   group('the custom fee, as it is kept and sent', () {
@@ -222,10 +227,22 @@ void main() {
       await stop(tester);
     });
 
-    testWidgets('what is no amount is said under the box, and the order cannot be sent yet', (tester) async {
+    testWidgets('what is no amount is said on the box, nothing moves for it, and the order cannot be sent yet', (
+      tester,
+    ) async {
       await pumpForm(tester, fees: Hub.customFees);
       await typeDelivery(tester);
       await tapKey(tester, 'fee:custom');
+      // The box is where it was among the fees, and the fees are as tall as they were, whatever is typed:
+      // what is wrong is said on the box's own edge, and no line comes under it (docs/nothing-shifts.md,
+      // "Under a box"). Measured within the fees: the line at the foot of the form that asks for a fee
+      // comes and goes with it, and the form, which is scrolled to its end here, moves by that line.
+      (Size, Size, double) places() {
+        final box = tester.getRect(key('fee-custom-amount')), fees = tester.getRect(key('fee-picker'));
+        return (box.size, fees.size, box.top - fees.top);
+      }
+
+      final before = places();
       for (final (text, problem) in [
         ('0', true),
         ('12.345', true),
@@ -236,6 +253,8 @@ void main() {
         await tester.enterText(key('fee-custom-amount'), text);
         await tester.pumpAndSettle();
         expect(amountProblem(tester) != null, problem, reason: text);
+        expect(find.text('Dollars and cents, such as 12 or 12.50').evaluate().isNotEmpty, problem, reason: text);
+        expect(places(), before, reason: text);
         expect(missing(tester) == null, text == '12', reason: text);
       }
       // letters are not taken at all
@@ -347,7 +366,7 @@ void main() {
       expect(find.text('Delivery fee, up to'), findsOneWidget);
       expect(offered(tester), [r'$3.00, 2 mi', r'$5.00, 4.5 mi', r'$8.50, 8 mi', 'Custom fee, Past 8 mi', 'No fee']);
       await tapKey(tester, 'fee:custom');
-      await tester.enterText(key('fee-custom-amount'), '0'); // with the line that says what is wrong
+      await tester.enterText(key('fee-custom-amount'), '0'); // with what is wrong said on the box
       await tester.pumpAndSettle();
       expect(amountProblem(tester), isNotNull);
       await tester.enterText(key('fee-custom-amount'), '999.99');

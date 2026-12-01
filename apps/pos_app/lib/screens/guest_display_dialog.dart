@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../api.dart';
 import '../guest_display.dart';
+import 'under_a_box.dart';
 
 /// The tip rules of the guest displays, as a manager sets them (docs/guest-display.md): whether a tip is
 /// suggested under the total, up to six percentages and what they are percentages of, the dollar amounts a
@@ -263,12 +264,15 @@ class _GuestDisplayDialogState extends State<GuestDisplayDialog> {
         inputFormatters: [
           dollars ? FilteringTextInputFormatter.allow(RegExp('[0-9.]')) : FilteringTextInputFormatter.digitsOnly,
         ],
+        // What is wrong with a box ("Twice") is said on its own edge: a line under it would push everything
+        // under the boxes down, and pull it up again with the next digit (docs/nothing-shifts.md, "Under a
+        // box").
         decoration: InputDecoration(
           prefixText: dollars ? '\$' : null,
           suffixText: dollars ? null : '%',
           border: const OutlineInputBorder(),
-          errorText: problem?.call(i),
-        ),
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+        ).saying(problem?.call(i)),
         onChanged: (_) => _changed(() {}),
       ),
     );
@@ -392,6 +396,7 @@ class _GuestDisplayDialogState extends State<GuestDisplayDialog> {
           hintText: 'never',
           border: const OutlineInputBorder(),
           errorText: under == null ? 'An amount' : null,
+          helperText: ' ', // the line is there from the start: the boxes under it stay where they are
         ),
         onChanged: (_) => _changed(() {}),
       ),
