@@ -668,7 +668,7 @@ class _PointsDialogState extends State<PointsDialog> {
     final rate = _typedRate;
     final earns = rate != null && rateOf(rate) > 0;
     // $20.00 of food at this rate, so the figure means something before it is saved
-    final sample = earns ? (rateOf(rate) * 20).floor() : 0;
+    final sample = earns ? pointsEarned(20, rate) : 0;
     final worth = _typedWorth;
     final spends = worth != null && rateOf(worth) > 0;
     final first = _typedFirst;
@@ -1104,8 +1104,8 @@ class _PointsDialogState extends State<PointsDialog> {
                     helperText: !spends
                         ? 'Off: points cannot be spent. Set 5 and 100 points take \$5.00 off'
                         : earns
-                        ? 'A guest who spends \$100.00 earns ${pointsWords((rateOf(rate) * 100).floor())}, '
-                              'worth ${pointsMoney((rateOf(rate) * 100).floor(), worth)}: '
+                        ? 'A guest who spends \$100.00 earns ${pointsWords(pointsEarned(100, rate))}, '
+                              'worth ${pointsMoney(pointsEarned(100, rate), worth)}: '
                               '${backPercent(rate, worth)}% back'
                         : worthWords(worth),
                     helperMaxLines: 3,
@@ -1382,7 +1382,7 @@ String _dateSays(SlowDate one, String day, String? rate) {
       '$day${one.allDay ? '' : ', ${clockWords(one.from!)} to ${clockWords(one.until!)}'}';
   return rate == null
       ? '$said: ${timesWords(one.times)} points, once a dollar earns points'
-      : '$said: a \$20.00 check earns ${pointsWords((rateOf(rate) * rateOf(one.times) * 20).floor())}';
+      : '$said: a \$20.00 check earns ${pointsWords(pointsEarned(20, rate, one.times))}';
 }
 
 /// One slow time in a line, with what a check of $20.00 earns in it at the rate typed ([rate]; null where
@@ -1393,5 +1393,5 @@ String _slowSays(SlowTime slow, String? rate) {
   final said = '${slow.name.isEmpty ? '' : '${slow.name} · '}${when[0].toUpperCase()}${when.substring(1)}';
   return rate == null
       ? '$said: ${timesWords(slow.times)} points, once a dollar earns points'
-      : '$said: a \$20.00 check earns ${pointsWords((rateOf(rate) * rateOf(slow.times) * 20).floor())}';
+      : '$said: a \$20.00 check earns ${pointsWords(pointsEarned(20, rate, slow.times))}';
 }

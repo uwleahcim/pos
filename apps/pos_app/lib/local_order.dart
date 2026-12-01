@@ -38,6 +38,31 @@ class LocalLine {
   final String? zhName;
 }
 
+/// What a screen knows of [line], to price a copy of it before the hub does (more of a dish the kitchen
+/// already has is a new line of the extra). Where the hub has priced the line ([priced]) its word comes
+/// first: the price of one as it wrote it, its choices and the class it taxes the dish as. That is not
+/// always what this screen reckoned when it added the dish ([mine]: it knows nothing of a group's free
+/// picks, and an older hub's menu named no class). What a check line does not carry (which dish of the menu
+/// it is, its Chinese name) is still this screen's to say.
+LocalLine knownOf(Line line, {LocalLine? mine, CheckLine? priced}) {
+  if (priced == null) return mine ?? LocalLine(itemId: line.itemId, entryId: line.entryId, zhName: line.zhName);
+  final String? one;
+  if (Dec.tryParse(priced.unitPrice) != null) {
+    one = priced.unitPrice;
+  } else {
+    // a hub that does not say the price of one: what it charged for those it counted, shared out
+    one = priced.qty == 0 ? mine?.unitPrice : money(cents(priced.total) ~/ priced.qty);
+  }
+  return LocalLine(
+    unitPrice: one,
+    modifiers: priced.modifiers,
+    itemId: line.itemId ?? mine?.itemId,
+    entryId: line.entryId ?? mine?.entryId,
+    zhName: line.zhName ?? mine?.zhName,
+    taxClass: priced.taxClass ?? mine?.taxClass,
+  );
+}
+
 Order withLocalOps(Order order, List<Map<String, dynamic>> ops) {
   if (ops.isEmpty) return order;
   var status = order.status;
@@ -216,7 +241,8 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
         lineId: line.lineId,
         name: line.item,
         qty: line.qty,
-        total: money(cents(price) * line.qty),
+        // the price of one times so many, then to the cent: the hub's `cents(unit * qty)`
+        total: money((Dec.tryParse(price) ?? Dec.zero).times(line.qty).cents),
         seat: line.seat,
         modifiers: _forQty(mine.modifiers, line.qty),
         unitPrice: price,
@@ -367,7 +393,7 @@ int _takes(CheckDiscount d, int base, {required bool asSaid}) {
 void _spread(int amount, Map<String, int> net) {
   final base = net.values.fold(0, (a, b) => a + b);
   if (amount <= 0 || base <= 0) return;
-  final shares = {for (final MapEntry(:key, :value) in net.entries) key: divided(amount * value, base)};
+  final shares = {for (final MapEntry(:key, :value) in net.entries) key: divided(amount, base, times: value)};
   final odd = amount - shares.values.fold<int>(0, (a, b) => a + b);
   if (odd != 0) {
     final largest = net.keys.reduce((a, b) => net[b]! > net[a]! || (net[b] == net[a] && b.compareTo(a) > 0) ? b : a);

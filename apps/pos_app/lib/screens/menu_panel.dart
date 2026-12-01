@@ -1968,7 +1968,8 @@ class _PendingItemSelection {
       modifiers: pickedModifiers(groups, request),
       itemId: entry.item,
       wentWith: wentWith,
-      taxClass: detail?.taxClass,
+      // a dish with nothing to ask has no detail here: its tile says what it is taxed as
+      taxClass: detail?.taxClass ?? entry.taxClass,
     );
   }
 }
@@ -2699,7 +2700,7 @@ class _ItemSheetState extends State<ItemSheet> {
         unitPrice: priced.unitPrice,
         modifiers: _picked,
         itemId: widget.entry.item,
-        taxClass: priced.taxClass ?? _detail?.taxClass,
+        taxClass: priced.taxClass ?? _detail?.taxClass ?? widget.entry.taxClass,
       ),
     );
   }

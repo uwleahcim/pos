@@ -60,6 +60,11 @@ void main() {
       expect(Dec.tryParse('-1.011')!.centsDown, -102);
     });
 
+    test('the whole of a number is what stands before the point, towards less', () {
+      expect((Dec.tryParse('34.5')!.floor, Dec.tryParse('34.999')!.floor, Dec.whole(34).floor), (34, 34, 34));
+      expect((Dec.tryParse('0.4')!.floor, Dec.tryParse('-0.4')!.floor, Dec.tryParse('-2')!.floor), (0, -1, -2));
+    });
+
     test('a rate of a hundred dollars is read whole, to as many places as it is written', () {
       expect(percentOf(10000, '6.875'), 688); // 6.87 on a rate cut to hundredths
       expect(percentOf(10000, '6.25'), 625);
@@ -77,6 +82,16 @@ void main() {
       expect(typedCents('1000000'), 100000000);
       expect(typedCents('1000000.01'), isNull);
       expect(typedCents('NaN'), isNull);
+    });
+
+    test('an amount is shared out to the nearest cent, however large the sum it is worked out on', () {
+      expect((divided(7, 2), divided(-7, 2), divided(1, 3), divided(2, 3), divided(0, 5)), (4, -4, 0, 1, 0));
+      // what one dish bears of a discount: the discount times what the dish is worth, over the check
+      expect(divided(500, 3250, times: 250), 38); // 38.46
+      expect(divided(-500, 3250, times: 250), -38);
+      // on a check of tens of millions the product is past what a whole number of 64 bits holds
+      expect(divided(9000000000, 9000000001, times: 9000000000), 8999999999);
+      expect(divided(7500000000, 15000000000, times: 9000000000), 4500000000);
     });
 
     test('cents are written back as the hub writes an amount', () {

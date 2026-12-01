@@ -263,10 +263,32 @@ void main() {
       l('L5', 'Mint', course: '2', rank: 9),
     ];
     Map<String, double> made(Drop drop) => {for (final (line, rank) in drop.shifted) line.lineId: rank};
+    Line voided(String id, String item, {String course = '1', required double rank}) =>
+        Line(lineId: id, item: item, qty: 1, status: 'void', course: course, rank: rank, fired: true);
 
-    test('ranks between two at one rank, or a hair apart: one apart past the first', () {
+    /// The check's lines in the order its rows list them, once [drop] has been sent: what the person sees.
+    List<String> listed(List<Line> lines, Drop drop) {
+      final order = withLocalOps(orderOf(lines), [
+        for (final (kind, data) in dropOps(drop, bagged: false)) {'kind': kind, 'data': data},
+      ]);
+      return [
+        for (final row in checkRows(order, Coursing.defaults))
+          if (row is LineRow) row.line.lineId,
+      ];
+    }
+
+    test('two at one rank, a hair apart, or the wrong way round leave no room', () {
+      expect(noRoom(1, 1), isTrue);
+      expect(noRoom(1, 1 + 5e-10), isTrue);
+      expect(noRoom(2, 1), isTrue); // the one below is ranked before the one above: nothing lies between
+      expect(noRoom(1, 1 + 4e-9), isFalse);
+      expect(noRoom(1, 2), isFalse);
+    });
+
+    test('ranks between two that leave no room: one apart past the first', () {
       expect(ranksBetween(1, 1, [9]), [2.0]);
       expect(ranksBetween(1, 1 + 5e-10, [9, 4]), [2.0, 3.0]);
+      expect(ranksBetween(2, 1, [9]), [3.0]);
     });
 
     test('ranks between two with room, however little: still between them', () {
@@ -278,19 +300,67 @@ void main() {
       expect(drop.course, '1');
       expect(drop.ranks, [2.0]);
       expect(made(drop), {'L2': 3.0, 'L3': 4.0}); // the mint (9) stands past them already and keeps its place
+      expect(listed(lines(), drop), ['L1', 'L4', 'L2', 'L3', 'L5']);
     });
 
     test('a stack in hand: room for every line of it', () {
       final drop = dropOf(checkRows(orderOf(lines()), Coursing.defaults), held: 'L4', picked: ['L5'], at: 3);
       expect(drop.ranks, [2.0, 3.0]);
       expect(made(drop), {'L2': 4.0, 'L3': 5.0});
+      expect(listed(lines(), drop), ['L1', 'L4', 'L5', 'L2', 'L3']);
     });
 
-    test('a voided dish below keeps its place: a void is never changed', () {
-      final rows = checkRows(orderOf(lines(wontonVoid: true)), Coursing.defaults);
-      final drop = dropOf(rows, held: 'L4', at: 3);
+    test('a voided dish further down stays where it is: the lines fit between the one above and it', () {
+      // A void is never changed (the hub takes no new place for one), so one apart would carry the duck
+      // and the spring roll past the voided wonton, and the wonton would jump up above them.
+      final all = lines(wontonVoid: true);
+      final drop = dropOf(checkRows(orderOf(all), Coursing.defaults), held: 'L4', at: 3); // between the rolls
+      expect(drop.ranks.single, allOf(greaterThan(1), lessThan(2)));
+      expect(made(drop).keys, ['L2']);
+      expect(made(drop)['L2'], allOf(greaterThan(drop.ranks.single), lessThan(2)));
+      expect(listed(all, drop), ['L1', 'L4', 'L2', 'L3', 'L5']);
+    });
+
+    test('a voided dish right under the room stays where it is: the lines above move up instead', () {
+      // 0 [Drinks] 1 [Appetizers] 2 Egg roll 3 Spring roll 4 Wonton (void) 5 [Entrees] 6 Duck 7 [Dessert]
+      final all = [
+        l('L1', 'Egg roll', course: '1', rank: 0.5),
+        l('L2', 'Spring roll', course: '1', rank: 1),
+        voided('L3', 'Wonton', rank: 1),
+        l('L4', 'Duck', course: '2', rank: 3),
+      ];
+      final drop = dropOf(checkRows(orderOf(all), Coursing.defaults), held: 'L4', at: 4); // above the wonton
+      expect(drop.course, '1');
+      expect(drop.ranks.single, lessThan(1)); // before the wonton, which cannot move
+      expect(made(drop).keys, containsAll(['L2']));
+      expect(made(drop).keys, isNot(contains('L3')));
+      expect(listed(all, drop), ['L1', 'L2', 'L4', 'L3']);
+    });
+
+    test('a voided dish above the room is no trouble: the lines below move down past it as ever', () {
+      final all = [
+        voided('L1', 'Egg roll', rank: 1),
+        l('L2', 'Spring roll', course: '1', rank: 1),
+        l('L3', 'Wonton', course: '1', rank: 2),
+        l('L4', 'Duck', course: '2', rank: 3),
+      ];
+      final drop = dropOf(checkRows(orderOf(all), Coursing.defaults), held: 'L4', at: 3);
       expect(drop.ranks, [2.0]);
-      expect(made(drop), {'L2': 3.0});
+      expect(made(drop), {'L2': 3.0, 'L3': 4.0});
+      expect(listed(all, drop), ['L1', 'L4', 'L2', 'L3']);
+    });
+
+    test('voided dishes on both sides, with room on neither: the lines fit between the nearest two', () {
+      final all = [
+        voided('L0', 'Soup', rank: 0),
+        l('L1', 'Egg roll', course: '1', rank: 1),
+        voided('L3', 'Wonton', rank: 1),
+        l('L4', 'Duck', course: '2', rank: 3),
+      ];
+      // 0 [Drinks] 1 [Appetizers] 2 Soup (void) 3 Egg roll 4 Wonton (void) 5 [Entrees] 6 Duck
+      final drop = dropOf(checkRows(orderOf(all), Coursing.defaults), held: 'L4', at: 4);
+      expect(made(drop).keys, ['L1']);
+      expect(listed(all, drop), ['L0', 'L1', 'L4', 'L3']);
     });
 
     test('with room between the two, nothing else moves', () {
@@ -298,6 +368,7 @@ void main() {
       final drop = dropOf(rows, held: 'L4', at: 4); // between the spring roll (1) and the wonton (2)
       expect(drop.ranks, [1.5]);
       expect(drop.shifted, isEmpty);
+      expect(listed(lines(), drop), ['L1', 'L2', 'L4', 'L3', 'L5']);
     });
 
     test('a dish dragged into the same gap again and again always lands where it was let go', () {

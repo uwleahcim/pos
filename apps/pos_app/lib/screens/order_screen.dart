@@ -1058,7 +1058,12 @@ class _OrderScreenState extends State<OrderScreen> {
       return;
     }
     if (!mounted) return;
-    final check = _readCheck;
+    // the check as the screen shows it, like a dish's comp menu: a dish this screen just took off is not
+    // offered, and a discount that was on it holds nothing back, though the hub has not answered yet
+    final order = _order;
+    final check = order == null
+        ? _readCheck
+        : estimateCheck(_readCheck ?? widget.api.savedTaxesFor(order.orderType), order, _local);
     final choice = await showDialog<Adjustment>(
       context: context,
       builder: (_) => DiscountSheet(
@@ -1159,7 +1164,9 @@ class _OrderScreenState extends State<OrderScreen> {
     if (!mounted || !anchor.mounted) return;
     // the check as the screen shows it: a comp that followed an edited dish counts on the new line
     final order = _order;
-    final check = order == null ? _readCheck : estimateCheck(_readCheck ?? widget.api.savedTaxes, order, _local);
+    final check = order == null
+        ? _readCheck
+        : estimateCheck(_readCheck ?? widget.api.savedTaxesFor(order.orderType), order, _local);
     final priced = check?.line(line.lineId);
     final choice = await showCompMenu(
       anchor,
@@ -1743,7 +1750,7 @@ class _OrderScreenState extends State<OrderScreen> {
     if (order == null) return null;
     return SplitView(
       order: order,
-      check: estimateCheck(_readCheck ?? widget.api.savedTaxes, order, _local),
+      check: estimateCheck(_readCheck ?? widget.api.savedTaxesFor(order.orderType), order, _local),
       billing: _billing,
     );
   }
@@ -2052,7 +2059,9 @@ class _OrderScreenState extends State<OrderScreen> {
     }
     if (!mounted) return;
     final order = _order;
-    final check = order == null ? _readCheck : estimateCheck(_readCheck ?? widget.api.savedTaxes, order, _local);
+    final check = order == null
+        ? _readCheck
+        : estimateCheck(_readCheck ?? widget.api.savedTaxesFor(order.orderType), order, _local);
     final chosen = await showDialog<LotComp>(
       context: context,
       builder: (_) => LotCompDialog(
@@ -2143,19 +2152,7 @@ class _OrderScreenState extends State<OrderScreen> {
   }
 
   /// What this screen knows of a line, to price a copy of it before the backend does.
-  LocalLine _localFor(Line line) {
-    final known = _local[line.lineId];
-    if (known != null) return known;
-    final priced = _readCheck?.line(line.lineId);
-    return LocalLine(
-      unitPrice: priced == null || priced.qty == 0 ? null : money(cents(priced.total) ~/ priced.qty),
-      modifiers: priced?.modifiers ?? const [],
-      itemId: line.itemId,
-      entryId: line.entryId,
-      zhName: line.zhName,
-      taxClass: priced?.taxClass,
-    );
-  }
+  LocalLine _localFor(Line line) => knownOf(line, mine: _local[line.lineId], priced: _readCheck?.line(line.lineId));
 
   Future<void> _typeQty(Line line) async {
     final qty = await showDialog<int>(
@@ -2300,7 +2297,9 @@ class _OrderScreenState extends State<OrderScreen> {
     final order = _order;
     // With no check from a backend yet (a check opened while nothing answers), the tax comes from the rates
     // the last priced check carried, and the total shows as an estimate until a backend prices it.
-    final check = order == null ? null : estimateCheck(_readCheck ?? widget.api.savedTaxes, order, _local);
+    final check = order == null
+        ? null
+        : estimateCheck(_readCheck ?? widget.api.savedTaxesFor(order.orderType), order, _local);
     final open = order?.isOpen ?? true;
     final seats = _seats(order);
     final told = order?.allergies ?? const <Allergy>[];

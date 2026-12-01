@@ -37,19 +37,21 @@ List<CompChoice> compChoices(PricingRules rules, List<CheckDiscount> existing, S
       CompChoice(rule: rule, gives: givesOf(rule), enabled: rules.stackingProblem(rule, lineId, existing) == null),
 ];
 
-/// What a reason gives, in a few words.
+/// What a reason gives, in a few words. A limit of the rule that nobody can read limits nothing here, as in
+/// [DiscountRule.problem] (the hub still holds the discount to it): never "up to $a lot".
 String givesOf(DiscountRule rule) {
   final comp = rule.kinds.contains('comp');
   final percent = rule.kinds.contains('percent');
   final amount = rule.kinds.contains('amount');
   if (comp && !percent && !amount) return 'free';
-  final fixed = rule.fixedPercent;
+  String? read(String? limit) => Dec.tryParse(limit) == null ? null : limit;
+  final fixed = read(rule.fixedPercent), maxAmount = read(rule.maxAmount);
   if (percent && !amount && !comp && fixed != null) return '$fixed% off';
-  final maxPercent = Dec.tryParse(rule.maxPercent); // a limit nobody can read limits nothing here
+  final maxPercent = Dec.tryParse(rule.maxPercent);
   final anyPercent = percent && fixed == null && (maxPercent == null || maxPercent >= Dec.whole(100));
-  final anyAmount = amount && rule.maxAmount == null;
+  final anyAmount = amount && maxAmount == null;
   if (anyPercent || anyAmount) return 'any amount';
-  final caps = [if (percent) fixed != null ? '$fixed%' : '${rule.maxPercent}%', if (amount) '\$${rule.maxAmount}'];
+  final caps = [if (percent) fixed != null ? '$fixed%' : '${rule.maxPercent}%', if (amount) '\$$maxAmount'];
   final cap = 'up to ${caps.join(' or ')}';
   return comp ? 'free, or $cap' : cap;
 }

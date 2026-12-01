@@ -32,6 +32,9 @@ class FakeBackends {
   /// What the hub's checks say of which rates tax which class of dish; none from a hub older than the table.
   Map<String, dynamic>? taxTable;
 
+  /// The checks of other orders, by the order's id: `/orders/o1/check` is the fixture's dine-in check.
+  final Map<String, Map<String, dynamic>> checks = {};
+
   int reads(String path) => requests.where((p) => p == path).length;
 
   http.Client client() => MockClient((request) async {
@@ -62,6 +65,7 @@ class FakeBackends {
       '/menu/price' => {'name': "General Tso's Chicken (Pint)", 'unit_price': '13.95', 'problems': []},
       '/floor' => fixture('floor'),
       '/orders/o1/check' => {...fixture('check'), 'tax_table': ?taxTable},
+      final path when path.endsWith('/check') => checks[path.split('/')[2]],
       _ => null,
     };
     if (body == null) return http.Response('{"detail":"no such thing"}', 404);
@@ -229,6 +233,66 @@ void main() {
       [('ma_meals', '1.25'), ('ma_local_meals', '0.15'), ('liquor', '0.20')],
     );
     expect((check.subtotal, check.tax, check.taxRatePct, check.total), ('70.00', '1.60', '9.50', '71.60'));
+  });
+
+  test('the saved rates are kept for each kind of order: a takeout check opened with no backend is taxed by '
+      'the takeout table, though a dine-in check was read last', () async {
+    // a location where food to take out pays no local meals tax (the hub's table depends on the kind of order)
+    const meals = {'component': 'ma_meals', 'name': 'MA meals tax', 'jurisdiction': 'MA', 'rate_pct': '6.25'};
+    const local = {'component': 'ma_local_meals', 'name': 'Local meals tax', 'jurisdiction': 'MA', 'rate_pct': '0.75'};
+    Map<String, dynamic> table(List<String> onFood) => {
+      'rounding': 'check',
+      'rates': [meals, local],
+      'classes': {'default': onFood},
+    };
+    final backends = FakeBackends()
+      ..taxTable = table(['ma_meals', 'ma_local_meals'])
+      ..checks['o5'] = {
+        ...fixture('check'),
+        'order_id': 'o5',
+        'order_type': 'takeout',
+        'tax_lines': [
+          {...meals, 'base': '38.95', 'amount': '2.43'},
+        ],
+        'tax': '2.43',
+        'total': '41.38',
+        'tax_rate_pct': '6.25',
+        'tax_table': table(['ma_meals']),
+      };
+    final folder = await Directory.systemTemp.createTemp('pos_read_cache');
+    addTearDown(() => folder.delete(recursive: true));
+    final (_, api, _, _) = await harness(backends: backends, folder: folder);
+    await api.check('o5'); // a takeout check
+    await api.check('o1'); // then a dine-in check, the last one read before the hub went
+    backends.down.add('http://hub:8000');
+
+    Check estimate(PosApi api, String? kind) {
+      final order = withLocalOps(const Order.empty('o6'), [
+        {
+          'order_id': 'o6',
+          'kind': 'create',
+          'data': {'order_type': ?kind, 'customer_name': 'Linda'},
+        },
+        {
+          'order_id': 'o6',
+          'kind': 'add_line',
+          'data': {'line_id': 'L1', 'item': 'Egg roll', 'qty': 1},
+        },
+      ]);
+      return estimateCheck(api.savedTaxesFor(order.orderType), order, {'L1': const LocalLine(unitPrice: '10.00')});
+    }
+
+    expect((estimate(api, 'takeout').taxRatePct, estimate(api, 'takeout').tax), ('6.25', '0.63'));
+    expect((estimate(api, 'dine_in').taxRatePct, estimate(api, 'dine_in').tax), ('7.00', '0.71'));
+    expect(estimate(api, null).tax, '0.71'); // an order that names no kind is dine-in, as on the hub
+    // a kind no check was read of: the rates of the last check read, as before
+    expect(api.savedTaxesFor('delivery')!.taxRatePct, '7.00');
+    expect(api.savedTaxes!.taxRatePct, '7.00');
+
+    // and they are still there when the app starts again with no hub
+    final (_, restarted, _, _) = await harness(backends: backends, folder: folder);
+    expect(estimate(restarted, 'takeout').tax, '0.63');
+    expect(estimate(restarted, 'dine_in').tax, '0.71');
   });
 
   test('checks opened offline are listed and on the floor until a backend has them', () async {

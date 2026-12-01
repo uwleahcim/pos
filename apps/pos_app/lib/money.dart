@@ -87,6 +87,13 @@ class Dec implements Comparable<Dec> {
     return (_units.isNegative && _units.remainder(by) != BigInt.zero ? down - BigInt.one : down).toInt();
   }
 
+  /// The whole of it, what is past the point dropped (towards less): 34.5 points earned are 34.
+  int get floor {
+    final by = BigInt.from(10).pow(_scale);
+    final down = _units ~/ by; // towards nothing
+    return (_units.isNegative && _units.remainder(by) != BigInt.zero ? down - BigInt.one : down).toInt();
+  }
+
   Dec operator +(Dec other) {
     final scale = _scale > other._scale ? _scale : other._scale;
     return Dec._(_at(scale) + other._at(scale), scale);
@@ -165,8 +172,11 @@ int percentOf(int amount, String? rate) {
 }
 
 /// [a] divided by [b] (above nothing), to the nearest whole, a half going away from nothing: the cents of
-/// an amount shared out in proportion, as the hub rounds them.
-int divided(int a, int b) {
-  final rounded = (a.abs() * 2 + b) ~/ (b * 2);
-  return a < 0 ? -rounded : rounded;
+/// an amount shared out in proportion, as the hub rounds them. With [times], [a] times that many first: what
+/// one dish bears of a discount is the discount times what the dish is worth, over what the check is worth.
+/// The product is not kept in an `int`, which a check of tens of millions would run past.
+int divided(int a, int b, {int times = 1}) {
+  final n = BigInt.from(a) * BigInt.from(times), by = BigInt.from(b);
+  final rounded = ((n.abs() * BigInt.two + by) ~/ (by * BigInt.two)).toInt();
+  return n.isNegative ? -rounded : rounded;
 }

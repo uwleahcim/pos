@@ -91,6 +91,7 @@ class MenuEntry {
     this.asksPrice = false,
     this.asksName = false,
     this.goesWith = const [],
+    this.taxClass,
   });
 
   factory MenuEntry.fromJson(Map<String, dynamic> json) {
@@ -116,6 +117,9 @@ class MenuEntry {
         for (final code in json['goes_with'] as List? ?? const [])
           if (code is String) code,
       ],
+      taxClass: json['tax_class'] is String && (json['tax_class'] as String).isNotEmpty
+          ? json['tax_class'] as String
+          : null,
     );
   }
 
@@ -130,6 +134,7 @@ class MenuEntry {
     variants: detail.variants,
     asksPrice: detail.asksPrice,
     asksName: detail.asksName,
+    taxClass: detail.taxClass,
   );
 
   final String entryId;
@@ -160,6 +165,12 @@ class MenuEntry {
   /// editor: once this dish is rung, the order screen shows them as tiles under the dishes, one tap each
   /// (docs/goes-with.md). Empty for most dishes, and from an older hub, which does not say.
   final List<String> goesWith;
+
+  /// The class the dish is taxed as (the menu's `tax_class`: food, an alcoholic drink, a gift card). A dish
+  /// with nothing to ask is rung with one tap and its [ItemDetail] is never read, so this is where the
+  /// screen learns it for its own total before the hub has priced the line. Null from a hub that does not
+  /// say it on a tile; the dish is then taxed as food until the hub answers, as it was.
+  final String? taxClass;
 
   /// One tap adds it: a single variant and no questions to ask.
   bool get quickAdd => !hasOptions && variants.length == 1 && !asksPrice;
@@ -1141,7 +1152,7 @@ class TaxTable {
       byLine: json['rounding'] == 'line',
       rates: [
         for (final rate in rates)
-          if (rate is Map<String, dynamic>) TaxLine.fromJson(rate),
+          if (rate is Map) TaxLine.fromJson(rate.cast<String, dynamic>()),
       ],
       classes: {
         for (final MapEntry(:key, :value) in classes.entries)

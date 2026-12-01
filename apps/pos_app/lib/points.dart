@@ -91,13 +91,23 @@ String pointsMoney(int points, String worth) => _dollars(pointsCents(points, wor
 /// "100 points take \$5.00 off".
 String worthWords(String worth) => '100 points take ${_dollars(_cents(worth))} off';
 
+/// What a check of [dollars] of food earns where a dollar earns [perDollar] points, at [times] the points (a
+/// slow time or a date that earns more): a sample for the settings, before anything is saved. Worked out on
+/// the rates as they are written and a part of a point dropped, as the hub earns them (`made` in
+/// pos.orders.points): 1.15 a dollar is 115 on $100.00, where a `double` holds 1.1499... and said 114.
+int pointsEarned(int dollars, String perDollar, [String times = '1']) {
+  final rate = Dec.tryParse(perDollar), by = Dec.tryParse(times);
+  if (dollars <= 0 || rate == null || by == null || rate.sign <= 0 || by.sign <= 0) return 0;
+  return (rate * by).times(dollars).floor;
+}
+
 /// What a guest gets back of what they spend, in percent, where a dollar earns [perDollar] points and 100
-/// points are worth [worth] dollars: "5", "2.5".
+/// points are worth [worth] dollars: "5", "2.5". To two places, a half going up, on the rates as written.
 String backPercent(String perDollar, String worth) {
-  final back = rateOf(perDollar) * rateOf(worth);
-  return back == back.roundToDouble()
-      ? back.toStringAsFixed(0)
-      : back.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
+  final rate = Dec.tryParse(perDollar), each = Dec.tryParse(worth);
+  if (rate == null || each == null) return '0';
+  final hundredths = (rate * each).cents; // a percentage to two places is so many hundredths
+  return hundredths % 100 == 0 ? '${hundredths ~/ 100}' : money(hundredths).replaceFirst(RegExp(r'0+$'), '');
 }
 
 /// What points are worth when they are spent, and how (the `spend` of the hub's rules).

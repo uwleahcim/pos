@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -110,8 +111,14 @@ final check = {
   'total': '3.13',
 };
 
-/// The order screen on a pretend hub that records what it is sent and approves PIN 9999.
-Future<(List<Map<String, dynamic>>, List<String>)> pump(WidgetTester tester) async {
+/// The order screen on a pretend hub that records what it is sent and approves PIN 9999. It serves [serves]
+/// for the check ([check] by default), and with [slow] it holds its answer to what it is sent until that is
+/// done: the screen has changed the order, and the hub's check is still the one from before.
+Future<(List<Map<String, dynamic>>, List<String>)> pump(
+  WidgetTester tester, {
+  Map<String, dynamic>? serves,
+  Completer<void>? slow,
+}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
   final settings = Settings(device: 't1', endpoints: ['http://hub:8000'], prefs: prefs);
@@ -128,7 +135,7 @@ Future<(List<Map<String, dynamic>>, List<String>)> pump(WidgetTester tester) asy
             'lines': {'L1': line('Egg roll'), 'L2': line('Peking Duck', fired: true)},
           });
         case '/orders/o1/check':
-          return json(check);
+          return json(serves ?? check);
         case '/pricing/rules':
           return json(rules);
         case '/approvals':
@@ -145,6 +152,7 @@ Future<(List<Map<String, dynamic>>, List<String>)> pump(WidgetTester tester) asy
         case '/orders/o1/ops':
           final ops = (jsonDecode(request.body) as List).cast<Map<String, dynamic>>();
           sent.addAll(ops);
+          await slow?.future;
           return json({'accepted': ops.map((o) => o['op_id']).toList(), 'cursor': 1}, 202);
         case '/menu':
           return json(fixture('menu'));
@@ -256,6 +264,55 @@ void main() {
     expect(find.text('Loyalty reward cannot go on top of Manager comp'), findsOneWidget);
     expect(apply(tester).onPressed, isNull);
     expect(sent, isEmpty);
+  });
+
+  testWidgets('the sheet is of the check as the screen shows it: a dish just taken off is not offered, and a '
+      'comp that was on it holds nothing back', (tester) async {
+    // the egg roll is comped; this screen takes it off, and the hub is slow to answer: its check still
+    // lists the egg roll and the comp on it
+    final slow = Completer<void>();
+    final (sent, _) = await pump(
+      tester,
+      slow: slow,
+      serves: {
+        ...check,
+        'lines': [
+          {'line_id': 'L1', 'name': 'Egg roll', 'qty': 1, 'total': '2.50', 'discount': '2.50'},
+          {'line_id': 'L2', 'name': 'Peking Duck', 'qty': 1, 'total': '30.00'},
+        ],
+        'discounts': [
+          {...(check['discounts'] as List).single as Map<String, dynamic>, 'line_id': 'L1', 'amount': '2.50'},
+        ],
+        'discount_total': '2.50',
+      },
+    );
+    await tester.longPress(find.byKey(const ValueKey('bin-L1')));
+    await tester.pumpAndSettle();
+    expect(sent.single['kind'], 'void_line');
+
+    await openSheet(tester);
+    await tester.tap(find.byKey(const ValueKey('reason:loyalty')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('preset:10')));
+    await tester.pumpAndSettle();
+    // on the whole check, which is the duck alone now: nothing on it to go on top of
+    expect(find.byKey(const ValueKey('discount-stacking')), findsNothing);
+    expect(apply(tester).onPressed, isNotNull);
+    // and the dishes to pick from are the ones still on the check
+    await tester.ensureVisible(find.byKey(const ValueKey('discount-scope')));
+    await tester.tap(find.byKey(const ValueKey('discount-scope')));
+    await tester.pumpAndSettle();
+    expect(find.text('1× Peking Duck'), findsWidgets);
+    expect(find.text('1× Egg roll'), findsNothing);
+    await tester.tap(find.text('1× Peking Duck').last);
+    await tester.pumpAndSettle();
+    expect(apply(tester).onPressed, isNotNull);
+
+    // the hub answers at last: what waited is asked again (the outbox asks every few seconds) and goes
+    slow.complete();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(sent.map((op) => op['kind']).toSet(), {'void_line'});
   });
 
   testWidgets('what is typed for a discount is read exactly: no third decimal, and words are no number', (
