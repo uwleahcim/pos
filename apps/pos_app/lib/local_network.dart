@@ -18,22 +18,28 @@ bool plainHttpAllowed(Uri url) => !url.isScheme('http') || isLocalHost(url.host)
 ///   (127.x, ::1), of a link with no router (169.254.x, fe80::/10), or of a private overlay network
 ///   (100.64.0.0/10);
 /// - a name of the network's own: one word that starts with a letter (`hub`, `pos-hub1`, `localhost`), or
-///   one ending in `.local` (as a hub announces itself), `.lan`, `.home.arpa` or `.internal`.
+///   one ending in `.local` (as a hub announces itself), `.lan`, `.home.arpa` or `.internal` (`1hub.local`
+///   too: with such an ending no system reads it as a number).
 ///
 /// Anything else is out there. That includes whatever is neither a name nor an address as people write
-/// one (`3405803785`, `0x0a.0.0.1`): the system might read such a thing as an address after all.
+/// one (`3405803785`, `0x0a.0.0.1`): the system might read such a thing as an address after all. And a
+/// name with a `%` in it (`hub%25.example.com`, or `café.example.com`, which arrives here as
+/// `caf%C3%A9.example.com`): what stands before the `%` is not the name the call would go to.
 bool isLocalHost(String host) {
-  var name = host.toLowerCase().split('%').first; // an IPv6 address may name its link after a %
+  var name = host.toLowerCase();
   if (name.endsWith('.')) name = name.substring(0, name.length - 1);
-  final address = InternetAddress.tryParse(name);
+  // An IPv6 address may name its link after a % (fe80::1%eth0), and only an address may: it is the colon
+  // that says this is one.
+  final address = InternetAddress.tryParse(name.contains(':') ? name.split('%').first : name);
   if (address != null) return _local(address.rawAddress);
   if (!_hostName.hasMatch(name)) return false;
-  if (!name.contains('.')) return true;
+  if (!name.contains('.')) return !name.startsWith(_digit);
   return _ownEndings.any(name.endsWith);
 }
 
-/// Labels of letters, digits and hyphens, the first starting with a letter.
-final _hostName = RegExp(r'^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$');
+/// Labels of letters, digits and hyphens.
+final _hostName = RegExp(r'^[a-z0-9][a-z0-9-]*(\.[a-z0-9-]+)*$');
+final _digit = RegExp('[0-9]');
 const _ownEndings = ['.local', '.lan', '.home.arpa', '.internal'];
 
 bool _local(List<int> bytes) {
@@ -56,15 +62,24 @@ bool _local(List<int> bytes) {
   return (bytes[0] & 0xfe) == 0xfc || (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80);
 }
 
-/// Of the backend addresses as they are typed in Settings (with `http://` taken when none is typed, as
-/// Settings does), the hosts the app will not send anything to: plain http, and not on the local network.
+/// A backend address as Settings keeps it: its `http://` or `https://` in small letters however it was
+/// typed (a tablet's keyboard starts a line with a capital: `Http://…`), and `http://` before an address
+/// typed with neither.
+String withScheme(String typed) {
+  final scheme = _scheme.firstMatch(typed);
+  if (scheme == null) return 'http://$typed';
+  return scheme[0]!.toLowerCase() + typed.substring(scheme.end);
+}
+
+final _scheme = RegExp('^https?://', caseSensitive: false);
+
+/// Of the backend addresses as they are typed in Settings (read as Settings keeps them: [withScheme]),
+/// the hosts the app will not send anything to: plain http, and not on the local network.
 List<String> notLocal(Iterable<String> typed) {
   final hosts = <String>[];
   for (final line in typed) {
-    var text = line.trim();
-    if (text.isEmpty) continue;
-    if (!text.startsWith('http://') && !text.startsWith('https://')) text = 'http://$text';
-    final url = Uri.tryParse(text);
+    if (line.trim().isEmpty) continue;
+    final url = Uri.tryParse(withScheme(line.trim()));
     if (url != null && url.host.isNotEmpty && !plainHttpAllowed(url)) hosts.add(url.host);
   }
   return hosts;

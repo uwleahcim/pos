@@ -39,6 +39,10 @@ class Backends {
   /// its own: the hub behind it has the call and says nothing, or is not there.
   final door = <String, Map<String, int>>{};
 
+  /// Something that is not the hub stands at these addresses (a guest network's sign-in page) and answers
+  /// every call with "go there instead".
+  final sendsOn = <String>{};
+
   /// What the device says of a call to these instead of sending it: nothing reaches them.
   final fails = <String, Object>{};
 
@@ -57,6 +61,7 @@ class Backends {
     if (down.contains(base)) throw http.ClientException('Connection refused', url);
     if (fails[base] case final Object error) throw error;
     asked.add((base, call));
+    if (sendsOn.contains(base)) return http.Response('{}', 302, headers: {'location': 'http://sign-in.example.com/'});
     final ignores = deaf[base] ?? const <String>{};
     if (ignores.contains('*') || ignores.contains(call)) await Completer<void>().future;
     if (cut[base]?.contains(call) ?? false) {
@@ -161,6 +166,23 @@ void main() {
         expect(on(api), hub2);
         use(async, api, 10);
         expect(on(api), hub);
+        api.dispose();
+      });
+    });
+
+    test('an address where something sends every call on is not the hub come back', () {
+      fakeAsync((async) {
+        final (backends, api) = device(async);
+        backends.down.add(hub);
+        read(async, api);
+        backends.down.clear();
+        backends.sendsOn.add(hub); // the hub's address answers again, but it is not the hub that answers
+        final went = <String?>[];
+        api.connection.addListener(() => went.add(on(api)));
+        use(async, api, 60);
+        expect(probes(backends, hub), greaterThan(2), reason: 'it was asked');
+        expect(went, isNot(contains(hub)), reason: 'and never gone back to, not for one call');
+        expect(on(api), hub2);
         api.dispose();
       });
     });
