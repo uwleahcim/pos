@@ -1,0 +1,635 @@
+"""The worked examples a screen's own arithmetic is held to (`golden.json`, beside this file).
+
+The hub owns every business rule. A screen still works some money out itself: what a check comes to while no
+hub answers (`estimateCheck` in apps/pos_app/lib/local_order.dart), what a choice with a word on it adds
+(`choiceCents`), which check of a split table a dish is on (`placedOn`), and whether a discount may be offered
+at all (lib/pricing.dart). Each of those is a second copy of a rule that lives here, and a second copy drifts.
+
+So every example in `golden.json` is worked out by the hub's own code, in `build` below, and this test fails
+when the file says anything else: after a change to how the hub reckons, write the file again
+(`POS_GOLDEN_WRITE=1 pytest tests/contract`) and read the difference. The app's test
+(apps/pos_app/test/golden_contract_test.dart) reads the same file and holds the Dart code to it, so a change
+on either side that the other does not follow turns one of the two suites red.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import replace
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+from pos.menu.defs import Group, Option
+from pos.menu.engine import MenuEngine, all_problems
+from pos.menu.fixtures.example import build_example
+from pos.menu.request import LineRequest, Selection
+from pos.money import cents, money, read
+from pos.orders.adjustments import PricingRules, default_rules
+from pos.orders.check import check_for
+from pos.orders.points import money_of
+from pos.orders.split import parts, placed, split_of
+from pos.sync.hlc import HLC
+from pos.sync.oplog import Op, replay
+from pos.tax import TaxProfile, massachusetts
+
+from ..conftest import T0
+from ..menu.conftest import DINNER_TIME
+
+GOLDEN = Path(__file__).parent / "golden.json"
+HUNDRED = Decimal(100)
+
+
+def in_cents(amount: Decimal) -> int:
+    return int(cents(amount) * HUNDRED)
+
+
+# --- money as it is read ------------------------------------------------------------------------------------------
+
+READ = ["17.95", "5", "0", "0.5", ".5", "5.", "-2.50", "17.955", "17.945", "0.005", "-0.005", "1e2", " 12.30 "]
+READ += ["", "abc", "1,000", "12.3.4", "NaN", "Infinity", "$5", "--1", "1e", "0x10"]
+"""What the log may hold where an amount belongs: `pos.money.read` makes a number of it, or nothing."""
+
+TYPED = ["18.50", "18.5", "18", "0", "0.00", ".5", "1e2", "999999.99", "1000000", "1000000.01", "18.505"]
+TYPED += ["-1", "", "abc", "NaN", "Infinity", "1,000", " 7 "]
+"""What somebody types where an amount is asked: `pos.money.money` takes dollars and cents, or refuses."""
+
+PERCENT = [(1795, "6.25"), (10000, "6.875"), (1000, "8.875"), (999, "7"), (1, "50"), (3, "50"), (0, "7")]
+PERCENT += [(-1000, "6.25"), (2050, "0.75"), (123456, "6.875"), (333, "33.333"), (1795, "7.00"), (1795, "abc")]
+"""So many cents, and a rate in percent with as many places as its jurisdiction writes."""
+
+POINTS = [(100, "5"), (250, "5"), (33, "0.5"), (199, "0.75"), (1, "0.99"), (0, "5"), (-5, "5"), (120, "0")]
+POINTS += [(100, "0.125"), (40, "0.125"), (100, "abc"), (100, "-5")]  # a worth is not rounded before it is used
+"""So many points, where 100 of them are worth so many dollars (`pos.orders.points.money_of`)."""
+
+
+def money_cases() -> dict[str, Any]:
+    return {
+        "cents": [{"text": text, "cents": in_cents(read(text))} for text in READ],
+        "typed": [
+            {"text": text, "cents": None if money(text) is None else in_cents(money(text))}  # type: ignore[arg-type]
+            for text in TYPED
+        ],
+        "percent": [
+            {"cents": amount, "rate": rate, "of": in_cents(Decimal(amount) / HUNDRED * read(rate) / HUNDRED)}
+            for amount, rate in PERCENT
+        ],
+        "points": [
+            {"points": points, "worth": worth, "cents": in_cents(money_of(points, read(worth)))}
+            for points, worth in POINTS
+        ],
+    }
+
+
+# --- what a choice adds -------------------------------------------------------------------------------------------
+
+CHOICES = [
+    # (the option's price, what the word charges in its group, the word, how many)
+    ("4.00", "2", "extra", 1),
+    ("4.00", "2", "extra", 2),
+    ("4.00", "1", "side", 1),
+    ("0.50", "1.5", "extra", 1),
+    ("0.50", "0.75", "light", 1),  # 0.375: a half cent goes up
+    ("0.35", "1.1", "extra", 1),  # 0.385
+    ("0.35", "1.1", "extra", 3),  # 1.155
+    ("1.15", "0.3", "light", 1),  # 0.345
+    ("1.15", "1.5", "extra", 3),  # 5.175
+    ("0.99", "0.5", "light", 5),  # 2.475
+    ("0.99", "2.5", "extra", 1),  # 2.475
+    ("0.05", "0.5", "light", 1),  # 0.025
+    ("2.25", "1.1", "extra", 3),  # 7.425
+    # through floating point these four come a cent short: 0.45 x 0.7 is 0.315 there only nearly
+    ("0.45", "0.7", "light", 1),
+    ("0.25", "2.3", "extra", 1),
+    ("0.25", "1.15", "extra", 2),
+    ("0.90", "0.35", "light", 1),
+    ("4.00", "2", "no", 1),
+    ("4.00", "2", None, 3),
+    ("0.00", "2", "extra", 2),
+]
+
+
+def choice_cases() -> list[dict[str, Any]]:
+    out = []
+    for price, factor, word, qty in CHOICES:
+        defs = build_example()
+        words = {"extra": Decimal(1), "side": Decimal(1), "light": Decimal(1)}
+        if word in words:
+            words[word] = Decimal(factor)
+        defs.add(
+            Group("golden", {"en": "Golden"}, 0, None, allow_quantity=True, word_factors=words),
+            Option("golden:it", "golden", "it", {"en": "It"}, "IT", price=Decimal(price)),
+        )
+        defs.attachments.append(replace(defs.attachments[0], owner_kind="item", owner="GTC", group="golden", sort=9))
+        engine = MenuEngine(defs, now=lambda: DINNER_TIME)
+        line = engine.resolve(
+            LineRequest("GTC:pint", 1, "dinner:87", (Selection("golden", "golden:it", qty, prefix=word),))
+        )
+        assert list(all_problems(line)) == []
+        delta = next(m.price_delta for m in line.modifiers if m.option_id == "golden:it")
+        out.append(
+            {
+                "price": price,
+                "words": {code: str(times) for code, times in words.items()},
+                "word": word,
+                "qty": qty,
+                "cents": in_cents(delta),
+            }
+        )
+    return out
+
+
+# --- a table that pays on several checks --------------------------------------------------------------------------
+
+PARTS = [(1000, 3), (1001, 3), (1002, 3), (1, 4), (0, 3), (999, 2), (5000, 20), (7, 7), (10, 1)]
+
+
+def op(order: int, does: str, **data: Any) -> Op:
+    return Op(op_id=f"op-{order}", order_id="o1", hlc=HLC(T0 + order, 0, "t1"), device="t1", kind=does, data=data)
+
+
+def a_dish(line_id: str, **more: Any) -> dict[str, Any]:
+    return {"line_id": line_id, "item": line_id, "qty": 1, "priced": {"unit_price": "10.00", "name": line_id}, **more}
+
+
+PLACED = [
+    ("by seat", {"by": "seat"}, [a_dish("a", seat=1), a_dish("b", seat=2), a_dish("c", seat=2)]),
+    ("by seat, a dish for the table", {"by": "seat"}, [a_dish("a", seat=1), a_dish("b", seat=3), a_dish("c")]),
+    ("by seat, every dish the table's", {"by": "seat"}, [a_dish("a"), a_dish("b")]),
+    ("by seat, a seat past the last check", {"by": "seat"}, [a_dish("a", seat=1), a_dish("b", seat=21)]),
+    ("by seat, one put by hand", {"by": "seat"}, [a_dish("a", seat=1), a_dish("b", seat=1, checks=[2, 4])]),
+    ("by hand", {"by": "dish"}, [a_dish("a"), a_dish("b", checks=[2]), a_dish("c", checks=[1, 2])]),
+    ("by hand, nothing moved", {"by": "dish"}, [a_dish("a"), a_dish("b", seat=3)]),
+    ("in equal parts", {"by": "even", "ways": 3}, [a_dish("a", seat=1), a_dish("b", seat=2)]),
+    ("one check", None, [a_dish("a", seat=1), a_dish("b", seat=2)]),
+]
+
+
+def split_cases() -> dict[str, Any]:
+    placing = []
+    for name, split, dishes in PLACED:
+        ops = [op(0, "create", table="12", split=split)]
+        ops += [op(n + 1, "add_line", **dish) for n, dish in enumerate(dishes)]
+        state = replay(ops)
+        numbers, on = placed(state, split_of(state.fields))
+        placing.append(
+            {
+                "name": name,
+                "split": split,
+                "lines": [{"line_id": d["line_id"], "seat": d.get("seat"), "checks": d.get("checks")} for d in dishes],
+                "numbers": numbers,
+                "on": on,
+            }
+        )
+    return {
+        "parts": [
+            {"cents": amount, "n": n, "parts": [in_cents(p) for p in parts(Decimal(amount) / HUNDRED, n)]}
+            for amount, n in PARTS
+        ],
+        "placed": placing,
+    }
+
+
+# --- what a discount may be ---------------------------------------------------------------------------------------
+
+RULES = {
+    "discounts": [
+        *default_rules().as_json()["discounts"],
+        {
+            "code": "happy_hour",
+            "name": "Happy hour",
+            "kinds": ["percent", "amount"],
+            "scopes": ["line"],
+            "max_percent": "12.5",
+            "max_amount": "7.25",
+            "approval": "none",
+            "stacks": True,
+        },
+        {"code": "birthday", "name": "Birthday", "kinds": ["amount"], "scopes": ["check"], "stacks": True},
+    ],
+    "charges": default_rules().as_json()["charges"],
+}
+
+VALUES = [
+    ("loyalty", "percent", ["10", "20", "20.00", "20.01", "0", "-5", "100", "100.01", "12.5", "12.555", ""]),
+    ("loyalty", "percent", ["abc", "NaN", "Infinity", "1e1", " 15 ", ".5"]),
+    ("loyalty", "amount", ["5", "20", "20.01", "0.01", "0", "0.005", "abc", "NaN", "5.5", "5.555"]),
+    ("staff_meal", "percent", ["50", "50.0", "50.00", "49.99", "5e1", "25"]),
+    ("staff_meal", "amount", ["5"]),
+    ("comp", "comp", [None]),
+    ("comp", "percent", ["10"]),
+    ("happy_hour", "percent", ["12.5", "12.50", "12.51", "12"]),
+    ("happy_hour", "amount", ["7.25", "7.26", "7.250"]),
+    ("service_recovery", "amount", ["5000", "1000000", "1000000.01"]),
+    ("birthday", "amount", ["3"]),
+]
+"""A reason, a kind, and what is typed for it. `approved` throughout: who must be there is another matter."""
+
+STACKING = [
+    # (the reason, the dish it is put on or None for the check, what stands on the check already)
+    ("loyalty", None, []),
+    ("loyalty", None, [("comp", "L1")]),
+    ("loyalty", "L2", [("comp", "L1")]),  # two discounts on two dishes take from different things
+    ("loyalty", "L1", [("comp", "L1")]),
+    ("loyalty", "L1", [("loyalty", None)]),  # a discount on the check takes from every dish
+    ("happy_hour", "L1", [("happy_hour", "L1")]),  # both stack
+    ("happy_hour", "L1", [("comp", "L1")]),  # the one that is there does not
+    ("happy_hour", "L1", [("comp", "L2")]),
+    ("happy_hour", "L1", [("birthday", None)]),
+    ("birthday", None, [("happy_hour", "L1"), ("happy_hour", "L2")]),
+    ("birthday", None, [("happy_hour", "L1"), ("loyalty", "L2")]),
+    ("happy_hour", "L1", [("gone_from_the_list", "L1")]),  # a reason the list no longer names holds nothing back
+    ("loyalty", "L1", [("gone_from_the_list", "L1")]),
+]
+"""The hub leaves a guest's points out of what stands on the check (pos.api.app, `_adjustment_ops`): points
+neither stack nor are stacked on, so no row here spends any."""
+
+
+def pricing_cases() -> dict[str, Any]:
+    rules = PricingRules.from_json(RULES)
+
+    def codes(data: dict[str, Any], existing: list[dict[str, Any]] | None = None) -> list[str]:
+        return [p["code"] for p in rules.problems("discount", data, approved=True, existing=existing or [])]
+
+    values = []
+    for reason, kind, typed in VALUES:
+        scope = {} if "check" in rules.discounts[reason].scopes else {"line_id": "L1"}
+        for value in typed:
+            data = {"reason": reason, "kind": kind, **scope, **({} if value is None else {"value": value})}
+            values.append({"reason": reason, "kind": kind, "value": value, "problems": codes(data)})
+    stacking = []
+    for reason, line_id, standing in STACKING:
+        kind = rules.discounts[reason].kinds[0]
+        data = {"reason": reason, "kind": kind, "value": "5", **({"line_id": line_id} if line_id else {})}
+        existing = [{"reason": r, "line_id": on} for r, on in standing]
+        stacking.append(
+            {
+                "reason": reason,
+                "line_id": line_id,
+                "existing": existing,
+                "refused": "no_stacking" in codes(data, existing),
+            }
+        )
+    return {"rules": rules.as_json(), "values": values, "stacking": stacking}
+
+
+# --- what a check comes to while no hub answers -------------------------------------------------------------------
+
+TWO_RATES = {
+    "location": "Bar Town",
+    "rounding": "check",
+    "components": [
+        {"code": "state", "name": "State sales tax", "jurisdiction": "State", "rate_pct": "6.875"},
+        {"code": "liquor", "name": "Liquor tax", "jurisdiction": "State", "rate_pct": "2.5"},
+    ],
+    "groups": [{"code": "food", "components": ["state"]}, {"code": "drink", "components": ["state", "liquor"]}],
+    "rules": [
+        {"tax_class": "default", "group": "food"},
+        {"tax_class": "alcohol", "group": "drink"},
+        {"tax_class": "gratuity", "group": None, "reason": "paid over to staff"},
+        {"tax_class": "gift_card", "group": None, "reason": "not a sale"},
+    ],
+}
+BY_LINE = {**TWO_RATES, "location": "Line Town", "rounding": "line"}
+ONE_RATE = {
+    "location": "Yonkers",
+    "rounding": "check",
+    "components": [{"code": "sales", "name": "Sales tax", "jurisdiction": "Yonkers", "rate_pct": "8.875"}],
+    "groups": [{"code": "all", "components": ["sales"]}],
+    "rules": [{"tax_class": "default", "group": "all"}],
+}
+PROFILES = {"massachusetts": None, "two_rates": TWO_RATES, "by_line": BY_LINE, "one_rate": ONE_RATE}
+
+
+def dish(line_id: str, price: str, tax_class: str = "prepared_food", qty: int = 1, **more: Any) -> tuple[str, dict]:
+    priced = {"unit_price": price, "tax_class": tax_class, "name": line_id}
+    return "add_line", {"line_id": line_id, "item": line_id, "qty": qty, "priced": priced, **more}
+
+
+def off(discount_id: str, reason: str, kind: str, value: str | None = None, **more: Any) -> tuple[str, dict]:
+    return "discount", {
+        "discount_id": discount_id,
+        "reason": reason,
+        "kind": kind,
+        **({} if value is None else {"value": value}),
+        **more,
+    }
+
+
+def points(discount_id: str, value: str, **more: Any) -> tuple[str, dict]:
+    """A guest's points as the hub writes them into the log once it has judged them (pos.orders.spend)."""
+    spent = {"points": 80, "worth": "5", "guest": "7815550101", "not_on": ["alcohol"], **more}
+    return off(discount_id, "points", "amount", value, **spent)
+
+
+def charge(charge_id: str, kind: str, value: str, tax_class: str, **more: Any) -> tuple[str, dict]:
+    return "charge", {
+        "charge_id": charge_id,
+        "name": charge_id,
+        "kind": kind,
+        "value": value,
+        "tax_class": tax_class,
+        **more,
+    }
+
+
+EXEMPT = {
+    "organisation": "Winchester Public Schools",
+    "certificate": "E-123",
+    "approved_by": {"staff_id": "s3", "name": "Mike"},
+    "by": "Amy",
+    "at_ms": T0,
+}
+GUEST = {"phone": "781 555 0101"}
+DELIVERY = {"order_type": "delivery", "handover": "delivery"}
+
+ESTIMATES: list[dict[str, Any]] = [
+    {
+        "name": "a beer and a second tea go on where drinks pay a tax of their own",
+        "taxes": "two_rates",
+        "before": [dish("tea", "10.00"), dish("beer", "8.00", "alcohol")],
+        "after": [dish("ale", "7.50", "alcohol"), ("set_line", {"line_id": "tea", "qty": 2})],
+    },
+    {
+        "name": "a rate with three places is the rate, not its first two",
+        "taxes": "one_rate",
+        "before": [dish("duck", "100.00")],
+        "after": [dish("rice", "19.99")],
+    },
+    {
+        "name": "a gift card is sold beside the food and pays no tax",
+        "taxes": "two_rates",
+        "before": [dish("tea", "10.00")],
+        "after": [dish("card", "50.00", "gift_card")],
+    },
+    {
+        "name": "where each dish's tax is rounded by itself",
+        "taxes": "by_line",
+        "before": [dish("a", "0.99"), dish("b", "0.99"), dish("c", "0.99", "alcohol")],
+        "after": [dish("d", "1.07"), dish("e", "3.33", "alcohol")],
+    },
+    {
+        "name": "ten percent off the check is spread over food and drink",
+        "taxes": "two_rates",
+        "before": [dish("tea", "10.00"), dish("beer", "8.00", "alcohol"), off("d1", "loyalty", "percent", "10")],
+        "after": [dish("wine", "12.35", "alcohol")],
+    },
+    {
+        "name": "a dish is comped, and the percentage is of what is left",
+        "taxes": "two_rates",
+        "before": [
+            dish("duck", "20.00"),
+            dish("tea", "10.00"),
+            dish("beer", "8.00", "alcohol"),
+            # put on the check first, and still reckoned after the comp: a dish's own discount comes first
+            off("d1", "promotion", "percent", "15"),
+            off("d2", "comp", "comp", line_id="duck"),
+        ],
+        "after": [dish("noodles", "11.95")],
+    },
+    {
+        "name": "an amount off the check lands its odd cent on the largest dish",
+        "taxes": "two_rates",
+        "before": [
+            dish("a", "3.33"),
+            dish("b", "3.33", "alcohol"),
+            dish("c", "3.34"),
+            off("d1", "loyalty", "amount", "1.00"),
+        ],
+        "after": [dish("d", "5.55", "alcohol")],
+    },
+    {
+        "name": "a guest's points take nothing off the drinks",
+        "taxes": "two_rates",
+        "fields": GUEST,
+        "before": [dish("tea", "10.00"), dish("beer", "8.00", "alcohol"), points("p1", "4.00")],
+        "after": [dish("ale", "7.50", "alcohol")],
+    },
+    {
+        "name": "the food the points paid for comes off and less food goes on",
+        "taxes": "two_rates",
+        "fields": GUEST,
+        "before": [dish("tea", "10.00"), dish("beer", "8.00", "alcohol"), points("p1", "4.00")],
+        "after": [("void_line", {"line_id": "tea"}), dish("rice", "3.00")],
+    },
+    {
+        "name": "points come off last, whenever they were put on",
+        "taxes": "two_rates",
+        "fields": GUEST,
+        "before": [
+            dish("tea", "10.00"),
+            dish("beer", "8.00", "alcohol"),
+            points("p1", "6.00"),
+            off("d1", "promotion", "percent", "50"),
+        ],
+        "after": [dish("soup", "1.00")],
+    },
+    {
+        "name": "a dish had for points is one of it, however many are rung",
+        "taxes": "massachusetts",
+        "fields": GUEST,
+        "before": [
+            dish("roll", "6.50", qty=2),
+            dish("tea", "10.00"),
+            points("p1", "6.50", line_id="roll", reward="free_roll", points=200, not_on=[]),
+        ],
+        "after": [("set_line", {"line_id": "roll", "qty": 3}), dish("beer", "8.00", "alcohol")],
+    },
+    {
+        "name": "a party of six: the gratuity is not taxed, the service charge is",
+        "taxes": "massachusetts",
+        "fields": {"guests": 6},
+        "before": [dish("tea", "10.00"), dish("duck", "20.00"), charge("c1", "percent", "5", "service_charge")],
+        "after": [dish("beer", "8.00", "alcohol")],
+    },
+    {
+        "name": "a corkage that is taxed as a drink",
+        "taxes": "two_rates",
+        "before": [dish("tea", "10.00"), charge("c1", "amount", "15.00", "alcohol")],
+        "after": [dish("duck", "20.00")],
+    },
+    {
+        "name": "a delivery with the fee the list charges",
+        "taxes": "massachusetts",
+        "fields": {"order_type": "delivery"},
+        "before": [dish("duck", "20.00")],
+        "after": [dish("rice", "3.00", qty=2)],
+    },
+    {
+        "name": "a delivery with a fee picked for it, taxed",
+        "taxes": "massachusetts",
+        "fields": {**DELIVERY, "delivery_fee": {"by": "custom", "amount": "6.00", "taxed": True}},
+        "before": [dish("duck", "20.00")],
+        "after": [dish("rice", "3.00", qty=2)],
+    },
+    {
+        "name": "a delivery with a fee picked for it, not taxed",
+        "taxes": "massachusetts",
+        "fields": {**DELIVERY, "delivery_fee": {"by": "custom", "amount": "6.00", "taxed": False}},
+        "before": [dish("duck", "20.00")],
+        "after": [dish("rice", "3.00", qty=2)],
+    },
+    {
+        "name": "a check a manager marked exempt stays exempt",
+        "taxes": "two_rates",
+        "fields": {"tax_exempt": EXEMPT},
+        "before": [dish("tea", "10.00")],
+        "after": [dish("beer", "8.00", "alcohol")],
+    },
+    {
+        "name": "money taken here comes off what is due",
+        "taxes": "massachusetts",
+        "before": [dish("duck", "20.00"), ("pay", {"payment_id": "pay1", "method": "cash", "amount": "10.00"})],
+        "after": [dish("tea", "10.00"), ("pay", {"payment_id": "pay2", "method": "cash", "amount": "5.00"})],
+    },
+    {
+        "name": "a dish that was changed keeps its comp",
+        "taxes": "massachusetts",
+        "before": [dish("duck", "20.00"), dish("tea", "10.00"), off("d1", "comp", "comp", line_id="duck")],
+        "after": [("void_line", {"line_id": "duck"}), dish("duck2", "22.00", replaces="duck")],
+    },
+    {
+        "name": "a dish comes off and its discount with it",
+        "taxes": "massachusetts",
+        "before": [dish("tea", "10.00"), dish("duck", "20.00"), off("d1", "loyalty", "percent", "20", line_id="tea")],
+        "after": [("void_line", {"line_id": "tea"})],
+    },
+    {
+        "name": "an amount off a dish is no more than the dish",
+        "taxes": "massachusetts",
+        "before": [
+            dish("tea", "10.00", qty=2),
+            dish("duck", "20.00"),
+            off("d1", "loyalty", "amount", "15.00", line_id="tea"),
+        ],
+        "after": [("set_line", {"line_id": "tea", "qty": 1})],
+    },
+    {
+        "name": "nothing on the check yet",
+        "taxes": "two_rates",
+        "before": [],
+        "after": [dish("beer", "8.00", "alcohol"), dish("tea", "10.00")],
+    },
+]
+
+
+def estimate_cases() -> list[dict[str, Any]]:
+    out = []
+    for case in ESTIMATES:
+        profile = PROFILES[case["taxes"]]
+        taxes = massachusetts() if profile is None else TaxProfile.from_json(profile)
+        rules = default_rules()
+        fields = {"table": "12", "order_type": "dine_in", **case.get("fields", {})}
+        first = [op(0, "create", **fields)]
+        first += [op(n + 1, does, **data) for n, (does, data) in enumerate(case["before"])]
+        later = [op(n + 100, does, **data) for n, (does, data) in enumerate(case["after"])]
+        before = check_for(replay(first), taxes, rules)
+        state = replay(first + later)
+        after = check_for(state, taxes, rules)
+        out.append(
+            {
+                "name": case["name"],
+                # what the hub last said of the check, whole, as a screen holds it
+                "check": before,
+                # the order as the screen has it now, with its own taps laid on
+                "order": {
+                    "lines": [
+                        {
+                            "line_id": line.line_id,
+                            "item": line.item,
+                            "qty": line.qty,
+                            "status": line.status,
+                            "seat": line.seat,
+                            "replaces": line.replaces,
+                        }
+                        for line in state.ordered_lines()
+                    ],
+                    "payments": [
+                        {"payment_id": pid, "method": p.method, "amount": p.amount}
+                        for pid, p in sorted(state.payments.items())
+                    ],
+                },
+                # what the screen knew of each dish it added: the menu's price and the class it is taxed as
+                "local": {
+                    data["line_id"]: {
+                        "unit_price": data["priced"]["unit_price"],
+                        "tax_class": data["priced"]["tax_class"],
+                    }
+                    for does, data in case["after"]
+                    if does == "add_line"
+                },
+                # what the hub says of that order: what the screen's estimate has to come to
+                "expected": {
+                    **{
+                        k: after[k]
+                        for k in ("subtotal", "discount_total", "charge_total", "tax", "total", "paid", "due")
+                    },
+                    "lines": [{k: row[k] for k in ("line_id", "qty", "total", "discount")} for row in after["lines"]],
+                    "discounts": [
+                        {k: row[k] for k in ("discount_id", "line_id", "amount")} for row in after["discounts"]
+                    ],
+                    "charges": [{k: row[k] for k in ("charge_id", "amount")} for row in after["charges"]],
+                    "tax_lines": [
+                        {k: row[k] for k in ("component", "rate_pct", "amount")} for row in after["tax_lines"]
+                    ],
+                    "exempt_tax": after["tax_exempt"]["tax"] if "tax_exempt" in after else None,
+                },
+            }
+        )
+    return out
+
+
+def build() -> dict[str, Any]:
+    return {
+        "about": "Worked out by the hub's own code (backend/tests/contract/test_golden.py). Never edited by hand.",
+        "money": money_cases(),
+        "choice": choice_cases(),
+        "split": split_cases(),
+        "pricing": pricing_cases(),
+        "estimate": estimate_cases(),
+    }
+
+
+def written(cases: dict[str, Any]) -> str:
+    return json.dumps(cases, indent=1, ensure_ascii=False) + "\n"
+
+
+def test_the_examples_are_what_the_hub_works_out():
+    cases = build()
+    if os.environ.get("POS_GOLDEN_WRITE"):
+        GOLDEN.write_text(written(cases), encoding="utf-8")
+    assert GOLDEN.exists(), "no golden.json: POS_GOLDEN_WRITE=1 pytest tests/contract writes it"
+    held = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    # through JSON both ways, so a tuple and a list, or 1 and 1.0, are not a difference
+    assert held == json.loads(written(cases)), (
+        "golden.json is not what the hub works out now. If the hub's arithmetic was changed on purpose: "
+        "POS_GOLDEN_WRITE=1 pytest tests/contract, read the difference, and bring the app's own arithmetic "
+        "after it (apps/pos_app/test/golden_contract_test.dart)."
+    )
+
+
+def test_the_examples_cover_what_they_are_for():
+    """A case that quietly stopped showing its point shows nothing: each of these is why a case is there."""
+    cases = {case["name"]: case for case in build()["estimate"]}
+    two = cases["a beer and a second tea go on where drinks pay a tax of their own"]["expected"]
+    assert [t["component"] for t in two["tax_lines"]] == ["state", "liquor"]
+    assert cases["a rate with three places is the rate, not its first two"]["expected"]["tax"] == "10.65"  # not 10.64
+    assert cases["a gift card is sold beside the food and pays no tax"]["expected"]["tax"] == "0.69"
+    spent = cases["the food the points paid for comes off and less food goes on"]["expected"]["discounts"]
+    assert [d["amount"] for d in spent] == ["3.00"]
+    last = cases["points come off last, whenever they were put on"]["expected"]["discounts"]
+    assert [d["discount_id"] for d in last] == ["d1", "p1"]
+    one = cases["a dish had for points is one of it, however many are rung"]["expected"]["discounts"]
+    assert [d["amount"] for d in one] == ["6.50"]
+    kept = cases["a dish that was changed keeps its comp"]["expected"]["discounts"]
+    assert [(d["line_id"], d["amount"]) for d in kept] == [("duck2", "22.00")]
+    assert cases["a check a manager marked exempt stays exempt"]["expected"]["tax"] == "0.00"
+    listed = cases["a delivery with the fee the list charges"]["expected"]
+    assert [c["charge_id"] for c in listed["charges"]] == ["delivery_fee"]
+    picked = cases["a delivery with a fee picked for it, taxed"]["expected"]
+    assert ([c["charge_id"] for c in picked["charges"]], picked["tax"]) == (["fee:delivery"], "2.24")
+    plain = cases["a delivery with a fee picked for it, not taxed"]["expected"]
+    assert ([c["charge_id"] for c in plain["charges"]], plain["tax"]) == (["fee:delivery"], "1.83")
+    drift = [c for c in build()["choice"] if c["word"] in ("extra", "light") and c["cents"] % 5]
+    assert drift, "no choice whose price with its word is a half cent rounded"
