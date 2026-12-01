@@ -18,13 +18,15 @@ List<Map<String, dynamic>> _rows(Object? value) => [
 /// the one the location aims for (docs/food-cost-aim.md): the price each would have to sell for to meet it,
 /// beside what one sold for, the options it went out with counted in both.
 class OverAim {
-  const OverAim({required this.each, this.soldEach = ''});
+  const OverAim({required this.each, this.soldEach = '', this.own});
 
   /// What a row of the report says of it, or null where it says nothing: no aim is set, it is not over, or
   /// the hub is from before there was one.
   static OverAim? of(Map<String, dynamic> json) {
     final each = json['aim_each'];
-    return json['over_aim'] == true && each is String ? OverAim(each: each, soldEach: _s(json['sold_each'])) : null;
+    return json['over_aim'] == true && each is String
+        ? OverAim(each: each, soldEach: _s(json['sold_each']), own: _aim(json['aim_percent']))
+        : null;
   }
 
   /// The price that would meet the aim, for one ("9.17").
@@ -32,7 +34,14 @@ class OverAim {
 
   /// What one sold for in the span ("3.25"); nothing where the hub did not say.
   final String soldEach;
+
+  /// The food cost it was held to where that is its category's own, whole percent; null where it was held to
+  /// the location's ([DishesReport.aimPercent]).
+  final int? own;
 }
+
+/// A whole percent as the hub says a food cost to aim for, or null.
+int? _aim(Object? said) => said is num ? said.toInt() : null;
 
 /// What is said of a dish or a size that is [over] the [aim], whole percent: the price that would meet it
 /// and what one sold for. With [percent] ("food cost 84.6%") where the line does not say its food cost yet.
@@ -236,9 +245,11 @@ class DishCategory extends SoldRow {
     super.beforeCost,
     this.oftenFrom,
     this.leftEachFrom,
+    this.aimPercent,
   });
 
   factory DishCategory.fromJson(Map<String, dynamic> json) => DishCategory(
+    aimPercent: _aim(json['aim_percent']),
     name: _s(json['name']),
     menu: _s(json['menu']),
     menuName: _s(json['menu_name']),
@@ -260,6 +271,10 @@ class DishCategory extends SoldRow {
 
   /// How many dishes it lists.
   final int dishes;
+
+  /// The food cost its dishes were held to where that is a category's own (its own, or that of a category
+  /// above it), whole percent; null where they went by the location's, or by none.
+  final int? aimPercent;
 
   /// The two lines its dishes were held against: a dish sells often from so many sold, and one of it leaves
   /// much from so much ("4.16"). Null where the hub sorted none of its dishes.
@@ -321,7 +336,7 @@ class DishesReport {
     categories: [for (final row in _rows(json['categories'])) DishCategory.fromJson(row)],
     maxDays: json['max_days'] is num ? (json['max_days'] as num).toInt() : 92,
     nowMs: _i(json['now_ms']),
-    aimPercent: json['aim_percent'] is num ? (json['aim_percent'] as num).toInt() : null,
+    aimPercent: _aim(json['aim_percent']),
   );
 
   final DishesSpan span;
@@ -338,8 +353,20 @@ class DishesReport {
   final int nowMs;
 
   /// The food cost the location aims for, whole percent of the price (docs/food-cost-aim.md); null while
-  /// none is set and from a hub older than it. The hub held each dish against it ([SoldRow.over]).
+  /// none is set and from a hub older than it. The hub held each dish against it ([SoldRow.over]), or
+  /// against its category's own where the category has one ([DishCategory.aimPercent]).
   final int? aimPercent;
+
+  /// Whether some category aims for a food cost of its own: there is then no one number for the whole list.
+  bool get ownAims => categories.any((category) => category.aimPercent != null);
+
+  /// Whether the hub held any dish against a food cost: the location's, or a category's own.
+  bool get aims => aimPercent != null || ownAims;
+
+  /// The one food cost every dish of [category] was held to, or of the whole list for null; null where
+  /// there is none, and for the whole list where the categories do not all go by one.
+  int? aimOf(DishCategory? category) =>
+      category == null ? (ownAims ? null : aimPercent) : category.aimPercent ?? aimPercent;
 
   /// Dishes the menu shows that nobody ordered in the span.
   int get unsold => dishes.where((dish) => dish.onMenu && dish.count == 0).length;

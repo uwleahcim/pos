@@ -39,7 +39,7 @@ What stands above the list changes it:
 | **After cost** | ranks by what each dish leaves after what it costs to make; only where a cost is typed for a dish (`cost-per-dish.md`) |
 | **Worst first** | turns the list over: what sold least is at the top |
 | **Push or fix** | puts the list under four headings: Keep, Raise the price, Promote, Rethink; only where the hub could sort a dish (see below) |
-| **Over 30%** | holds the list to the dishes whose food cost is over the one you aim for (it says your number); only where one is set (see "Over the food cost you aim for") |
+| **Over 30%** | holds the list to the dishes whose food cost is over the one you aim for (it says your number, or **Over the aim** where a category has a number of its own); only where one is set (see "Over the food cost you aim for") |
 | **All dishes** | opens the categories, each with what its dishes came to; tap one to see only its dishes |
 | **Find a dish** | type any words of the name, in any order |
 
@@ -124,6 +124,10 @@ for**, `food-cost-aim.md`), the screen marks what is over it in the days you pic
   or by the money is left as it was.
 - A dish is held by what it really sold for and cost in those days, the options it went out with counted.
   A dish that sold none, one the menu no longer shows and one with no cost say nothing.
+- **A category with a number of its own** (Location › **Food cost for each category**): its dishes are
+  held to that number and say it ("over your 15%"), the others to the restaurant's. The button then reads
+  **Over the aim**, the top names no one number, and the line over the list says "5 over the aim", or
+  the number of the category you picked with the filter ("1 over your 15%").
 
 Nothing changes a price, and every dish and every sale stays in the figures: the button only chooses what
 the list shows.
@@ -171,8 +175,8 @@ the dish went out.
 
 - Push or fix: where a dish stood in the days before, another share than seven tenths for "sells often",
   and the four headings on paper.
-- A food cost to aim for each category by itself, and a dish that sold none held against the aim (the page
-  of every cost holds its menu price against it).
+- A dish that sold none held against the aim (the page of every cost holds its menu price against it),
+  and a category's sales together held against its number: each dish is held by itself.
 - What each option cost you, on its own row: an option's cost is in the cost of the dish it went out on
   (`cost-per-dish.md`). And recipes: a cost is typed.
 - Printing the list, or sending it by e-mail.
@@ -206,7 +210,10 @@ the dish went out.
 - Over the aim (`food-cost-aim.md`): `aim_percent` on the report, and `over_aim`, `aim_each`, `sold_each`
   on a dish the menu shows and on a size, only where it is over (`_Sold.aimed` in `dishes.py`). App:
   `OverAim`, `overAimWords`, `DishSold.anyOver`, `DishesReport.aimPercent`; key `dishes-over-aim` (the
-  button). The hub says which are over; the app only lays out.
+  button). The hub says which are over; the app only lays out. Where a dish was held to a category's own
+  number, its over row says `aim_percent` too and so does its category's row (`aims=` of `dishes_report`);
+  app: `OverAim.own`, `DishCategory.aimPercent`, `DishesReport.ownAims`, `aims`, `aimOf`.
 - Tests: `backend/tests/orders/test_dishes.py`, `backend/tests/orders/test_push_or_fix.py`,
   `backend/tests/orders/test_food_cost_aim.py`, `apps/pos_app/test/dishes_report_test.dart`,
-  `apps/pos_app/test/dishes_advice_test.dart`, `apps/pos_app/test/food_cost_aim_test.dart`.
+  `apps/pos_app/test/dishes_advice_test.dart`, `apps/pos_app/test/food_cost_aim_test.dart`,
+  `apps/pos_app/test/food_cost_categories_test.dart`.

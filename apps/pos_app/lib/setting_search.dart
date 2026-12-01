@@ -500,6 +500,14 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
         'over it and say the price that would meet it',
     also: 'target goal margin percentage percent markup what to charge too expensive',
   ),
+  const SettingEntry(
+    'food-cost-categories',
+    'Food cost for each category',
+    about:
+        'A percent of its own for a category that is not like the rest (the bar, the sushi); its dishes are '
+        'held to that, and the others to the restaurant\'s',
+    also: 'target goal margin percentage percent bar sushi kitchen drinks beer wine each category own',
+  ),
 
   // the floor
   const SettingEntry(

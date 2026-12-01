@@ -230,10 +230,13 @@ void main() {
       expect([for (final c in listed) (c.code, c.over(30))], [('apps', 2), ('mains', 0), ('drinks', 1)]);
       expect([for (final c in listed) c.over(50)], [0, 0, 0]); // 50.0% is not over 50
       expect([for (final c in listed) c.over(10)], [3, 1, 2]); // the lobster, typed when rung, is in none
-      expect(costsLine(listed, const [], 30), 'Cost typed for 7 of 11 sizes · 3 over your 30%');
-      expect(costsLine(listed, const [], 50), 'Cost typed for 7 of 11 sizes · 0 over your 50%');
+      expect(costsLine(listed, const [], const FoodCostAim(30)), 'Cost typed for 7 of 11 sizes · 3 over your 30%');
+      expect(costsLine(listed, const [], const FoodCostAim(50)), 'Cost typed for 7 of 11 sizes · 0 over your 50%');
       expect(costsLine(listed), 'Cost typed for 7 of 11 sizes'); // no aim: as it always was
-      expect(longestCostsLine(listed, const [], 30), 'Cost typed for 00 of 00 sizes · 00 over your 00%');
+      expect(
+        longestCostsLine(listed, const [], const FoodCostAim(30)),
+        'Cost typed for 00 of 00 sizes · 00 over your 00%',
+      );
       expect(longestCostsLine(listed), 'Cost typed for 00 of 00 sizes');
     });
 

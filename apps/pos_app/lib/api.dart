@@ -1857,16 +1857,19 @@ class PosApi {
     }
   }
 
-  /// A manager (token from [adminSession]) types the percent, or empties the box for none.
-  Future<FoodCostAim> saveFoodCostAim(String token, FoodCostAim aim) async => FoodCostAim.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/food_cost'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode(aim.toJson()),
-      ),
-    ),
-  );
+  /// A manager (token from [adminSession]) types the percent, or empties the box for none. The hub keeps
+  /// what the categories have of their own; [withCategories] sends those of [aim] too, all of them, and
+  /// the hub then keeps exactly those.
+  Future<FoodCostAim> saveFoodCostAim(String token, FoodCostAim aim, {bool withCategories = false}) async =>
+      FoodCostAim.fromJson(
+        await _withFailover(
+          (base) => _client.put(
+            Uri.parse('$base/settings/food_cost'),
+            headers: {'content-type': 'application/json', ..._bearer(token)},
+            body: jsonEncode(aim.toJson(withCategories: withCategories)),
+          ),
+        ),
+      );
 
   // The time clock (docs/time-clock.md). --------------------------------------------------------------------
 

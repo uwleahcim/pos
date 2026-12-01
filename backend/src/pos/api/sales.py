@@ -43,7 +43,7 @@ from ..identity.tokens import Grant
 from ..orders.dishes import dishes_report
 from ..orders.sales import MAX_DAYS, Sale, SaleMemo, comparison, day_sheet, sales_reports, span_ms
 from ..orders.suggested import suggestions_report
-from ..settings import food_cost_aim
+from ..settings import food_cost_aims
 from ..sync.oplog import OrderEntry
 from .auth import holder_from
 
@@ -162,13 +162,16 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
     ) -> dict[str, Any]:
         """The dishes sold in a span of days and in the days to hold beside it: each dish with how many and
         for how much, its sizes and its options, and every dish on the menu that sold none. Where the
-        location aims for a food cost (`PUT /settings/food_cost`), which dishes and sizes are over it."""
+        location aims for a food cost (`PUT /settings/food_cost`), which dishes and sizes are over it, each
+        held to its category's own where the category has one."""
         manager(authorization)
         now_ms = app.state.store.now_ms()
         span = the_span(first, last, now_ms)
         before = comparison(*span)
-        aim = food_cost_aim(getattr(app.state, "settings", None))
-        report = dishes_report(sold_in(before, span), span, before, defs=app.state.menu.defs, now_ms=now_ms, aim=aim)
+        aim, aims = food_cost_aims(getattr(app.state, "settings", None))
+        report = dishes_report(
+            sold_in(before, span), span, before, defs=app.state.menu.defs, now_ms=now_ms, aim=aim, aims=aims
+        )
         return {**report, "max_days": MAX_DAYS, "now_ms": now_ms}
 
     @app.get("/reports/suggestions")

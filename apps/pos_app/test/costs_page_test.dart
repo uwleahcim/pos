@@ -108,8 +108,14 @@ Map<String, dynamic> costsCatalog({int revision = 7, Map<String, String?> costs 
 /// A hub for the editor that keeps what is saved: every save is in [sent], and the menu read after it says
 /// the costs that were saved, a revision later. [refuse] answers a save with that status and saves nothing.
 class CostsHub {
-  CostsHub({Map<String, String?> costs = costsAtFirst, this.older = false, this.aim, this.knowsAim = true})
-    : costs = {...costs};
+  CostsHub({
+    Map<String, String?> costs = costsAtFirst,
+    this.older = false,
+    this.aim,
+    this.knowsAim = true,
+    this.aims,
+    this.above = const {},
+  }) : costs = {...costs};
 
   final Map<String, String?> costs;
 
@@ -121,6 +127,13 @@ class CostsHub {
   /// read is counted in [aimAsks], with the token it carried in [aimAuth].
   int? aim;
   final bool knowsAim;
+
+  /// The categories that aim for a food cost of their own, by code; null is a hub from before it kept one
+  /// for a category, which says the location's alone.
+  Map<String, int>? aims;
+
+  /// The category each of these stands under, by code: the small menu has none under another otherwise.
+  final Map<String, String> above;
   bool aimDown = false;
   int aimAsks = 0;
   String? aimAuth;
@@ -131,6 +144,9 @@ class CostsHub {
 
   Map<String, dynamic> catalog() {
     final json = costsCatalog(revision: revision, costs: costs);
+    for (final category in ((json['catalog'] as Map)['category'] as List).cast<Map<String, dynamic>>()) {
+      if (above[category['code']] case final parent?) category['parent'] = parent;
+    }
     if (older) {
       for (final size in ((json['catalog'] as Map)['variant'] as List).cast<Map<String, dynamic>>()) {
         size.remove('cost');
@@ -148,7 +164,11 @@ class CostsHub {
           aimAsks++;
           aimAuth = request.headers['authorization'];
           if (aimDown) return http.Response('{"detail": "Internal Server Error"}', 500);
-          return http.Response(jsonEncode({'aim_percent': aim}), 200, headers: {'content-type': 'application/json'});
+          return http.Response(
+            jsonEncode({'aim_percent': aim, if (aims != null) 'categories': aims}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
         case '/admin/menu':
           reads++;
           return http.Response.bytes(

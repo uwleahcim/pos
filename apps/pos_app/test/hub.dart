@@ -598,7 +598,12 @@ class Hub {
   /// every save as it was sent, [foodCostAuth] the token of the last read or save and [foodCostAsks] how
   /// many times it was read; [refuseFoodCost] answers the next save with the hub's words for a value it does
   /// not take, and [foodCostDown] fails it as if no hub answered.
-  Map<String, dynamic>? foodCost = {'aim_percent': null};
+  Map<String, dynamic>? foodCost = {'aim_percent': null, 'categories': <String, dynamic>{}};
+
+  /// The menu as the menu editor reads it (`GET /admin/menu`), which the page of a food cost for each
+  /// category lists the categories of; null answers as a hub in trouble. [adminMenuAsks] counts the reads.
+  Map<String, dynamic>? adminMenu;
+  int adminMenuAsks = 0;
   final foodCostSaves = <Map<String, dynamic>>[];
   String? foodCostAuth;
   int foodCostAsks = 0;
@@ -6460,8 +6465,21 @@ class Hub {
             'detail': {'error': 'bad_value', 'message': refuseFoodCost},
           }, 422);
         }
-        foodCost = {'aim_percent': sent['aim_percent']};
+        // (a hub that keeps a food cost for a category keeps what it has where nothing is said of them, and
+        // drops a category sent with none; one from before it reads the location's alone)
+        final kept = foodCost!['categories'];
+        foodCost = {
+          'aim_percent': sent['aim_percent'],
+          if (kept is Map)
+            'categories': sent['categories'] is Map
+                ? {for (final MapEntry(:key, :value) in (sent['categories'] as Map).entries) key: ?value}
+                : kept,
+        };
         return json(foodCost!);
+      case '/admin/menu':
+        adminMenuAsks++;
+        if (adminMenu == null) return json({'detail': 'Internal Server Error'}, 500);
+        return json(adminMenu!);
       case '/settings/address_list/try':
         if (addressList == null) return json({'detail': 'Not Found'}, 404);
         addressTries++;
