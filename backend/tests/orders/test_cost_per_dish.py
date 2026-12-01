@@ -120,6 +120,41 @@ def test_a_cost_that_is_not_an_amount_or_is_below_zero_is_refused_and_nothing_is
     assert size(h, "WINGS:6pc")["cost"] == "2.50" and catalog(h)["revision"] == revision
 
 
+def test_a_cost_for_every_size_of_the_menu_is_typed_in_one_sitting_and_saved_in_one_go():
+    """The page of every cost (docs/cost-per-dish.md): the editor sends every size it changed in one save."""
+    h = hub()
+    before = catalog(h)
+    sizes = [v["key"] for v in before["catalog"]["variant"]]
+    assert len(sizes) > 20  # the whole sample menu, not a dish of it
+    typed = {key: f"{1 + n % 7}.{(n * 13) % 100:02d}" for n, key in enumerate(sizes)}
+    saved = save_costs(h, typed)
+    assert saved.status_code == 200, saved.text
+    after = catalog(h)
+    assert {v["key"]: v["cost"] for v in after["catalog"]["variant"]} == typed
+
+    # and nothing else of the menu moved: without its costs it is the menu it was
+    def uncosted(read: dict) -> dict:
+        variants = [{k: value for k, value in v.items() if k != "cost"} for v in read["catalog"]["variant"]]
+        return read["catalog"] | {"variant": variants}
+
+    assert uncosted(after) == uncosted(before)
+    assert after["revision"] == before["revision"] + 1  # one save, whatever the number of sizes
+
+
+def test_one_cost_that_is_no_amount_among_many_saves_none_of_them():
+    h = type_costs(hub(), {"WINGS:6pc": "2.50"})
+    read = catalog(h)
+    sizes = [v["key"] for v in read["catalog"]["variant"]]
+    typed = {key: "1.00" for key in sizes} | {sizes[len(sizes) // 2]: "1.0.0"}
+    refused = save_costs(h, typed)
+    assert refused.status_code == 422 and refused.json()["detail"]["error"] == "bad_change", refused.text
+    after = catalog(h)
+    assert after["revision"] == read["revision"]
+    assert {v["key"]: v["cost"] for v in after["catalog"]["variant"]} == {
+        key: ("2.50" if key == "WINGS:6pc" else None) for key in sizes
+    }
+
+
 def test_only_whoever_may_edit_the_menu_types_a_cost_or_reads_one():
     h = type_costs(hub(), {"WINGS:6pc": "2.37"})
     server = h.c.post("/signin", json={"device": "t1", "pin": "1111"}).json()

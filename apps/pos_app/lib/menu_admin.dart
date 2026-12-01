@@ -148,6 +148,16 @@ class MenuCatalog {
 
   List<Map<String, dynamic>> variantsOf(String item) => _sorted(all('variant').where((v) => v['item'] == item));
 
+  /// Every dish's sizes by the dish's code, each dish's in menu order: [variantsOf] for the whole menu in one
+  /// pass, for a page that lists them all.
+  Map<String, List<Map<String, dynamic>>> variantsByItem() {
+    final by = <String, List<Map<String, dynamic>>>{};
+    for (final v in _sorted(all('variant'))) {
+      (by['${v['item']}'] ??= []).add(v);
+    }
+    return by;
+  }
+
   List<Map<String, dynamic>> entriesOf(String item) => all('entry').where((e) => e['item'] == item).toList();
 
   List<Map<String, dynamic>> optionsOf(String group) => _sorted(all('option').where((o) => o['group'] == group));

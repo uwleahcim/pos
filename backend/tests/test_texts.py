@@ -670,6 +670,10 @@ def test_a_try_says_why_the_text_did_not_go(twilio, state, code, words):
 
 def test_the_last_text_that_failed_is_named_by_its_order_s_number():
     api, _ = wired(FakeTwilio((400, 21610)))
+    # The hub's clock on the wall is held at one moment. The page says when the text failed, in milliseconds,
+    # and a real moment holds any four digits now and then: also the last four of the customer's number,
+    # which this test looks for in all the page is told.
+    api.app.state.texts_made_with["now"] = lambda: NOW_MS / 1000
     auth = token(api)
     api.put("/hub/keys/texts", json=TYPED, headers=auth)
     pickup_made_ready(api, "o7")
@@ -677,6 +681,7 @@ def test_the_last_text_that_failed_is_named_by_its_order_s_number():
     listed = api.get("/hub/keys", headers=auth)
     failed = texts_of(listed)["last_failed"]
     assert (failed["order_id"], failed["order_no"], failed["kind"], failed["code"]) == ("o7", 1, "ready", 21610)
+    assert failed["at_ms"] == NOW_MS
     assert failed["said"].startswith("the customer answered STOP to an earlier text")
     assert "0142" not in listed.text and "Pat" not in listed.text
 
