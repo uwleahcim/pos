@@ -3264,7 +3264,8 @@ def create_app(
             raise HTTPException(503, {"error": "read_only"}) from err
         except OSError as err:
             # the hub's photos folder cannot be written: said in the hub's log when it started. The action
-            # the photo was taken with went through long ago; it goes without its picture
+            # the photo was taken with went through long ago; the screen keeps the picture and offers it
+            # again (as after any 5xx), so it arrives once the folder is put right (`hubctl status`)
             raise HTTPException(503, {"error": "photos_unavailable"}) from err
         return {"photo_id": photo.photo_id, "bytes": len(jpeg)}
 
