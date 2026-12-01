@@ -128,6 +128,30 @@ class TaxProfile:
             )
         return out
 
+    def table(self, order_type: str | None = None, on: date | None = None) -> dict[str, Any]:
+        """What a screen needs to work a check's tax out the way `compute` does, for its own estimate while
+        no hub answers: the rates in force on the day, in the order the tax lines come in, which of them tax
+        each class of thing sold on this kind of order, and how the cents are rounded. A class that is not
+        named is taxed as `default`, where there is one, and not at all where there is none; a class that
+        names no rate is exempt."""
+        on = on or date.today()
+        live = [c for c in self.components.values() if c.live(on)]
+        classes: dict[str, list[str]] = {}
+        for tax_class in dict.fromkeys(rule.tax_class for rule in self.rules):
+            rule = self.rule_for(tax_class, order_type)
+            if rule is None:
+                continue  # its rules are for other kinds of order: on this one it is taxed as `default`
+            codes = self.groups[rule.group].components if rule.group is not None else ()
+            classes[tax_class] = [code for code in codes if self.components[code].live(on)]
+        return {
+            "rounding": self.rounding,
+            "rates": [
+                {"component": c.code, "name": c.name, "jurisdiction": c.jurisdiction, "rate_pct": str(c.rate_pct)}
+                for c in live
+            ],
+            "classes": classes,
+        }
+
     # --- loading -------------------------------------------------------------------------------
 
     @classmethod

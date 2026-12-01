@@ -144,7 +144,13 @@ String sentWords(int sentMs, {int? nowMs}) {
 /// Where the lines in hand land: the course they go under, the row the first of them takes, and the lines
 /// themselves (the one held, then the ones picked up to go along, as stacked) with a rank each.
 class Drop {
-  const Drop({required this.course, required this.at, required this.lines, required this.ranks});
+  const Drop({
+    required this.course,
+    required this.at,
+    required this.lines,
+    required this.ranks,
+    this.shifted = const [],
+  });
 
   /// The course they land in; null for none. On a check listed by bag (bags.dart) it is the bag they land
   /// in, its number in words, and null is no bag.
@@ -158,6 +164,10 @@ class Drop {
 
   /// A rank each, in the same order.
   final List<double> ranks;
+
+  /// The lines that stay and take a new rank to make room, each with the rank it takes: none unless the
+  /// two lines around the room left no rank between them ([noRoom]). Never a voided line.
+  final List<(Line, double)> shifted;
 }
 
 /// Where the line [held] lands, with the lines [picked] up while it was held, when the stack is let go
@@ -191,15 +201,102 @@ Drop dropOf(List<CheckRow> rows, {required String held, List<String> picked = co
     slot = head + 1;
   }
   final course = (kept[head] as CourseRow).id;
-  final before = slot - 1 > head ? (kept[slot - 1] as LineRow).line.rank : null;
-  final after = slot < kept.length && kept[slot] is LineRow ? (kept[slot] as LineRow).line.rank : null;
-  return Drop(
-    course: course.isEmpty ? null : course,
-    at: slot,
-    lines: lines,
-    ranks: ranksBetween(before, after, ranks),
-  );
+  final above = slot - 1 > head ? (kept[slot - 1] as LineRow).line : null;
+  final below = slot < kept.length && kept[slot] is LineRow ? (kept[slot] as LineRow).line : null;
+  final (placed, shifted) = above != null && below != null && noRoom(above.rank, below.rank)
+      ? _makeRoom(
+          [
+            for (final row in kept)
+              if (row is LineRow) row.line,
+          ]..sort(_byRank),
+          above,
+          below,
+          lines.length,
+        )
+      : (ranksBetween(above?.rank, below?.rank, ranks), const <(Line, double)>[]);
+  return Drop(course: course.isEmpty ? null : course, at: slot, lines: lines, ranks: placed, shifted: shifted);
 }
+
+/// Ranks for [n] lines let go between [above] and [below], two lines that leave no room between them
+/// ([noRoom]), and the lines that stay but take a new rank to make that room. [staying] is every line that
+/// stays, in the check's own order (rank, then id) whatever course or bag each is under, so every line
+/// keeps its place among the others wherever the check is listed another way.
+///
+/// A voided line cannot take a new rank (the hub changes nothing on a void), so it is a wall the others
+/// are fitted against, never carried past:
+///
+/// 1. Down the check. The lines in hand go one apart past [above], and [below] and the lines after it move
+///    down, one apart, until a line already stands that far down. Where a voided line stands in the way,
+///    the lines in hand and the ones before the void are spread evenly between [above] and it instead.
+/// 2. Up the check, where there is no room that way (a voided line right under the gap): [above] and the
+///    lines before it move up, one apart, until a line already stands that far up, and the lines in hand go
+///    just before [below]; spread evenly after a voided line that stands in the way there.
+/// 3. Voided lines both ways with no room between them: the lines go down the check as in 1, past the
+///    void. The dishes still on the check are in the right order; the void lists a little early.
+(List<double>, List<(Line, double)>) _makeRoom(List<Line> staying, Line above, Line below, int n) {
+  final from = staying.indexWhere((l) => l.lineId == below.lineId);
+  final down = <Line>[];
+  Line? wall;
+  for (final line in staying.skip(from)) {
+    if (line.rank >= above.rank + n + 1 + down.length) break;
+    if (!line.isActive) {
+      wall = line;
+      break;
+    }
+    down.add(line);
+  }
+  if (wall == null) return _oneApart(above.rank, n, down);
+  if (_fits(above.rank, wall.rank, n + down.length)) {
+    final step = (wall.rank - above.rank) / (n + down.length + 1);
+    return (
+      [for (var i = 0; i < n; i++) above.rank + step * (i + 1)],
+      [for (final (j, line) in down.indexed) (line, above.rank + step * (n + 1 + j))],
+    );
+  }
+
+  final to = staying.indexWhere((l) => l.lineId == above.lineId);
+  final up = <Line>[]; // the nearest first: [above], then the line before it
+  Line? ceiling;
+  for (final line in staying.take(to + 1).toList().reversed) {
+    if (line.rank <= below.rank - n - 1 - up.length) break;
+    if (!line.isActive) {
+      ceiling = line;
+      break;
+    }
+    up.add(line);
+  }
+  if (ceiling == null) {
+    return (
+      [for (var i = 0; i < n; i++) below.rank - n + i],
+      [for (final (j, line) in up.indexed) (line, below.rank - n - 1 - j)],
+    );
+  }
+  if (_fits(ceiling.rank, below.rank, n + up.length)) {
+    final step = (below.rank - ceiling.rank) / (n + up.length + 1);
+    return (
+      [for (var i = 0; i < n; i++) ceiling.rank + step * (up.length + 1 + i)],
+      [for (final (j, line) in up.indexed) (line, ceiling.rank + step * (up.length - j))],
+    );
+  }
+
+  // walled in both ways: past the voided lines after all
+  final active = <Line>[];
+  for (final line in staying.skip(from)) {
+    if (line.rank >= above.rank + n + 1 + active.length) break;
+    if (line.isActive) active.add(line);
+  }
+  return _oneApart(above.rank, n, active);
+}
+
+/// [n] lines one apart past [rank], then [after], the lines that follow them, one apart again.
+(List<double>, List<(Line, double)>) _oneApart(double rank, int n, List<Line> after) =>
+    ([for (var i = 0; i < n; i++) rank + 1 + i], [for (final (j, line) in after.indexed) (line, rank + n + 1 + j)]);
+
+/// Whether [count] lines fit between two ranks with room left between every two of them ([noRoom]).
+bool _fits(double low, double high, int count) => (high - low) / (count + 1) >= _least;
+
+/// The least two ranks may be apart and still have room between them.
+const _least = 1e-9;
 
 /// Where the row at [from] lands, on its own, when it is let go at [to], counted among the other rows.
 ({String? course, double rank}) placement(List<CheckRow> rows, int from, int to) {
@@ -207,14 +304,23 @@ Drop dropOf(List<CheckRow> rows, {required String held, List<String> picked = co
   return (course: drop.course, rank: drop.ranks.single);
 }
 
+/// Whether two neighbours leave no rank between them to give a line let go there: they are at one rank (two
+/// screens each added a dish after the same last one), so close that halving the room again and again has
+/// all but used it up, or the wrong way round (the one below ranked before the one above, which no rank
+/// lies between). A rank is a `double`, and room that is halved every time a dish is let go in the same
+/// place is gone after some fifty times; long before that, lines move to make room ([Drop.shifted]).
+bool noRoom(double before, double after) => after - before < _least;
+
 /// Ranks for lines let go between two neighbours, in order: spread evenly between the two, one apart past
 /// the only one there is, or, with no neighbour at all, the first line's own rank (from [keep], the lines'
-/// ranks now) and the rest one apart after it.
+/// ranks now) and the rest one apart after it. Between two that leave no room ([noRoom]) they go one apart
+/// past the first as well; [dropOf], which knows the lines around them, says which lines move to make that
+/// room and fits them against a voided line where one is in the way.
 List<double> ranksBetween(double? before, double? after, List<double> keep) {
   final n = keep.length;
   if (n == 0) return const [];
   if (before == null && after == null) return [for (var i = 0; i < n; i++) keep.first + i];
   if (before == null) return [for (var i = 0; i < n; i++) after! - n + i];
-  if (after == null) return [for (var i = 0; i < n; i++) before + 1 + i];
+  if (after == null || noRoom(before, after)) return [for (var i = 0; i < n; i++) before + 1 + i];
   return [for (var i = 0; i < n; i++) before + (after - before) * (i + 1) / (n + 1)];
 }

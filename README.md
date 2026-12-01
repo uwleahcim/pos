@@ -16,6 +16,9 @@ merges after any disconnect.
   location's rule and a group that charges otherwise, both in the menu editor): `docs/word-prices.md`
 - Discounts, comps and service charges (reasons, who approves, a comp for several dishes picked up together,
   the rules file, the report): `docs/discounts.md`
+- What a screen works out by itself before the hub answers (the total of a check, tax by class of dish, a
+  choice's price, discount stacking), the one exact way the app reads money, and the worked examples that
+  hold the app and the hub to the same arithmetic: `docs/offline-totals.md`
 - Voids of sent dishes (a reason, a manager's PIN unless the location lets servers void, several dishes
   voided together with one reason and one PIN, the report of who voided what and why, and of every dish
   taken off a check before it was sent): `docs/voids.md`

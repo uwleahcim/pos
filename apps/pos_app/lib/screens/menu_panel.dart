@@ -13,6 +13,7 @@ import '../live.dart';
 import '../local_order.dart' show localPrice;
 import '../menu.dart';
 import '../menu_search.dart';
+import '../money.dart';
 import 'drill_down.dart';
 import 'tap_focus.dart';
 import 'text_arrows.dart';
@@ -30,6 +31,7 @@ class ChosenLine {
     this.itemId,
     this.zhName,
     this.wentWith,
+    this.taxClass,
   });
 
   /// What the line is recorded as: the dish's English name, whoever rings it in.
@@ -49,6 +51,10 @@ class ChosenLine {
   final List<CheckModifier> modifiers;
   final String? itemId;
 
+  /// The class the dish is taxed as, as the menu or the hub's price gave it, so the check taxes the line as
+  /// the hub will before the hub has priced it; null where neither said.
+  final String? taxClass;
+
   /// The dish (its item code) whose suggestion this one was added from, in the tray "Goes with ..."; null
   /// for a dish rung any other way. The hub keeps it on the line for the report of suggestions taken
   /// (docs/goes-with.md); nothing else about the line is different.
@@ -65,6 +71,7 @@ class ChosenLine {
     itemId: itemId,
     zhName: zhName,
     wentWith: dish,
+    taxClass: taxClass,
   );
 }
 
@@ -1961,6 +1968,8 @@ class _PendingItemSelection {
       modifiers: pickedModifiers(groups, request),
       itemId: entry.item,
       wentWith: wentWith,
+      // a dish with nothing to ask has no detail here: its tile says what it is taxed as
+      taxClass: detail?.taxClass ?? entry.taxClass,
     );
   }
 }
@@ -2691,6 +2700,7 @@ class _ItemSheetState extends State<ItemSheet> {
         unitPrice: priced.unitPrice,
         modifiers: _picked,
         itemId: widget.entry.item,
+        taxClass: priced.taxClass ?? _detail?.taxClass ?? widget.entry.taxClass,
       ),
     );
   }
@@ -2762,7 +2772,7 @@ class _ItemSheetState extends State<ItemSheet> {
     final scheme = theme.colorScheme;
     final detail = _detail;
     final priced = _priced;
-    final total = priced == null ? null : (double.parse(priced.unitPrice) * _qty).toStringAsFixed(2);
+    final total = priced == null ? null : money(cents(priced.unitPrice) * _qty);
     final (name, second) = namesShown(
       widget.entry.name,
       widget.entry.secondName,
@@ -3034,7 +3044,7 @@ class _ChoicesEditorState extends State<ChoicesEditor> {
   /// nothing for a choice left off).
   String? _optionPrice(Choices choices, GroupDetail g, OptionDetail o) {
     final price = choiceCents(g, o, choices.prefixes[o.optionId]);
-    return price == 0 ? null : '+${(price / 100).toStringAsFixed(2)}';
+    return price == 0 ? null : '+${money(price)}';
   }
 
   /// One fewer of a choice in a group that takes several: the minus on its chip.

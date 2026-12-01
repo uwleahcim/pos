@@ -82,6 +82,14 @@ class _DiscountSheetState extends State<DiscountSheet> {
     return rule.problem(_kind, _value.text.trim());
   }
 
+  /// Why the reason cannot go where it is put, over what is on the check already, or null when it can: the
+  /// hub would refuse it, so Apply is off and this says why. It is judged for the dish picked, as the hub
+  /// judges it: a comp on one dish does not hold back a discount on another.
+  String? get _stacking {
+    final rule = _rule;
+    return rule == null ? null : widget.rules.stackingProblem(rule, _lineId, widget.existing);
+  }
+
   void _apply() {
     final rule = _rule!;
     Navigator.of(context).pop(
@@ -106,7 +114,7 @@ class _DiscountSheetState extends State<DiscountSheet> {
     final scheme = theme.colorScheme;
     final rule = _rule;
     final problem = _problem;
-    final stacked = rule != null && !rule.stacks && widget.existing.isNotEmpty;
+    final stacking = _stacking;
     return Dialog(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
@@ -171,7 +179,7 @@ class _DiscountSheetState extends State<DiscountSheet> {
                       spacing: 8,
                       children: [
                         for (final p in _presets)
-                          if (rule.maxPercent == null || p <= double.parse(rule.maxPercent!))
+                          if (rule.problem('percent', '$p') == null)
                             ChoiceChip(
                               key: ValueKey('preset:$p'),
                               label: Text('$p%'),
@@ -226,11 +234,12 @@ class _DiscountSheetState extends State<DiscountSheet> {
                   controller: _note,
                   decoration: const InputDecoration(labelText: 'Note (optional)'),
                 ),
-                if (stacked)
+                if (stacking != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: Text(
-                      'This check already has a discount; ${rule.name} cannot go on the same items.',
+                      stacking,
+                      key: const ValueKey('discount-stacking'),
                       style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
                     ),
                   ),
@@ -301,7 +310,7 @@ class _DiscountSheetState extends State<DiscountSheet> {
                   final cancel = TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel'));
                   final apply = FilledButton(
                     key: const ValueKey('discount-apply'),
-                    onPressed: problem == null ? _apply : null,
+                    onPressed: problem == null && stacking == null ? _apply : null,
                     child: Text(rule?.needsManager ?? false ? 'Manager PIN' : 'Apply'),
                   );
                   // a small phone has no room for the reason beside the buttons, nor always for both buttons

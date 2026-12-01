@@ -381,6 +381,10 @@ class MenuService:
                     "tags": list(e.tags),
                     "has_options": bool(self.defs.attachments_for(e.item)),
                     "needs_choice": self._needs_choice(e),
+                    # what it is taxed as (its own class, its category's, or food): a dish with nothing to
+                    # ask is rung with one tap and its detail never read, so the tile is where a screen
+                    # learns it for its own total before the hub has priced the line
+                    "tax_class": self.defs.inherited(self.defs.items[e.item], "tax_class"),
                     # a dish whose price, or name and price, are typed when it is rung; said only for those
                     **self._asks(e.item),
                     # the dishes a screen suggests once this one is rung; said only for a dish that has any

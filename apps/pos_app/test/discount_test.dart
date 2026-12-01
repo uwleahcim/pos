@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -110,8 +111,14 @@ final check = {
   'total': '3.13',
 };
 
-/// The order screen on a pretend hub that records what it is sent and approves PIN 9999.
-Future<(List<Map<String, dynamic>>, List<String>)> pump(WidgetTester tester) async {
+/// The order screen on a pretend hub that records what it is sent and approves PIN 9999. It serves [serves]
+/// for the check ([check] by default), and with [slow] it holds its answer to what it is sent until that is
+/// done: the screen has changed the order, and the hub's check is still the one from before.
+Future<(List<Map<String, dynamic>>, List<String>)> pump(
+  WidgetTester tester, {
+  Map<String, dynamic>? serves,
+  Completer<void>? slow,
+}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
   final settings = Settings(device: 't1', endpoints: ['http://hub:8000'], prefs: prefs);
@@ -128,7 +135,7 @@ Future<(List<Map<String, dynamic>>, List<String>)> pump(WidgetTester tester) asy
             'lines': {'L1': line('Egg roll'), 'L2': line('Peking Duck', fired: true)},
           });
         case '/orders/o1/check':
-          return json(check);
+          return json(serves ?? check);
         case '/pricing/rules':
           return json(rules);
         case '/approvals':
@@ -145,6 +152,7 @@ Future<(List<Map<String, dynamic>>, List<String>)> pump(WidgetTester tester) asy
         case '/orders/o1/ops':
           final ops = (jsonDecode(request.body) as List).cast<Map<String, dynamic>>();
           sent.addAll(ops);
+          await slow?.future;
           return json({'accepted': ops.map((o) => o['op_id']).toList(), 'cursor': 1}, 202);
         case '/menu':
           return json(fixture('menu'));
@@ -172,6 +180,18 @@ Future<void> openSheet(WidgetTester tester) async {
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('reason:loyalty')), findsOneWidget);
 }
+
+/// Picks what the discount is on in the sheet: a dish as its row reads, or "The whole check".
+Future<void> on(WidgetTester tester, String what) async {
+  await tester.ensureVisible(find.byKey(const ValueKey('discount-scope')));
+  await tester.tap(find.byKey(const ValueKey('discount-scope')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(what).last);
+  await tester.pumpAndSettle();
+}
+
+/// The sheet's Apply button.
+FilledButton apply(WidgetTester tester) => tester.widget<FilledButton>(find.byKey(const ValueKey('discount-apply')));
 
 Future<void> enterPin(WidgetTester tester, String pin) async {
   await tester.enterText(find.byKey(const ValueKey('approval-pin')), pin);
@@ -208,6 +228,7 @@ void main() {
     expect(find.byKey(const ValueKey('preset:50')), findsNothing); // over the 20% cap
     await tester.tap(find.byKey(const ValueKey('preset:10')));
     await tester.pumpAndSettle();
+    await on(tester, '1× Egg roll'); // the duck is comped: the hub takes this on the egg roll, not on the check
     await tester.ensureVisible(find.byKey(const ValueKey('discount-apply'))); // the sheet scrolls on a short screen
     await tester.tap(find.byKey(const ValueKey('discount-apply')));
     await tester.pumpAndSettle();
@@ -219,7 +240,112 @@ void main() {
     expect(data['discount_id'], isNotEmpty);
     expect((data['reason'], data['kind'], data['value'], data['applied_by']), ('loyalty', 'percent', '10', 'Amy'));
     expect(data.containsKey('approval'), isFalse);
-    expect(data.containsKey('line_id'), isFalse); // the whole check
+    expect(data['line_id'], 'L1');
+  });
+
+  testWidgets('a discount the hub would refuse on top of another cannot be applied, and the sheet says why', (
+    tester,
+  ) async {
+    final (sent, _) = await pump(tester);
+    await openSheet(tester);
+    await tester.tap(find.byKey(const ValueKey('reason:loyalty')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('preset:10')));
+    await tester.pumpAndSettle();
+    // on the whole check it would take from the duck, which is comped: nothing goes on top of a comp
+    expect(find.text('Loyalty reward cannot go on top of Manager comp'), findsOneWidget);
+    expect(apply(tester).onPressed, isNull);
+    // on the egg roll it takes from another dish: the hub lets it, and so does the sheet
+    await on(tester, '1× Egg roll');
+    expect(find.byKey(const ValueKey('discount-stacking')), findsNothing);
+    expect(apply(tester).onPressed, isNotNull);
+    // on the duck itself it meets the comp
+    await on(tester, '1× Peking Duck');
+    expect(find.text('Loyalty reward cannot go on top of Manager comp'), findsOneWidget);
+    expect(apply(tester).onPressed, isNull);
+    expect(sent, isEmpty);
+  });
+
+  testWidgets('the sheet is of the check as the screen shows it: a dish just taken off is not offered, and a '
+      'comp that was on it holds nothing back', (tester) async {
+    // the egg roll is comped; this screen takes it off, and the hub is slow to answer: its check still
+    // lists the egg roll and the comp on it
+    final slow = Completer<void>();
+    final (sent, _) = await pump(
+      tester,
+      slow: slow,
+      serves: {
+        ...check,
+        'lines': [
+          {'line_id': 'L1', 'name': 'Egg roll', 'qty': 1, 'total': '2.50', 'discount': '2.50'},
+          {'line_id': 'L2', 'name': 'Peking Duck', 'qty': 1, 'total': '30.00'},
+        ],
+        'discounts': [
+          {...(check['discounts'] as List).single as Map<String, dynamic>, 'line_id': 'L1', 'amount': '2.50'},
+        ],
+        'discount_total': '2.50',
+      },
+    );
+    await tester.longPress(find.byKey(const ValueKey('bin-L1')));
+    await tester.pumpAndSettle();
+    expect(sent.single['kind'], 'void_line');
+
+    await openSheet(tester);
+    await tester.tap(find.byKey(const ValueKey('reason:loyalty')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('preset:10')));
+    await tester.pumpAndSettle();
+    // on the whole check, which is the duck alone now: nothing on it to go on top of
+    expect(find.byKey(const ValueKey('discount-stacking')), findsNothing);
+    expect(apply(tester).onPressed, isNotNull);
+    // and the dishes to pick from are the ones still on the check
+    await tester.ensureVisible(find.byKey(const ValueKey('discount-scope')));
+    await tester.tap(find.byKey(const ValueKey('discount-scope')));
+    await tester.pumpAndSettle();
+    expect(find.text('1× Peking Duck'), findsWidgets);
+    expect(find.text('1× Egg roll'), findsNothing);
+    await tester.tap(find.text('1× Peking Duck').last);
+    await tester.pumpAndSettle();
+    expect(apply(tester).onPressed, isNotNull);
+
+    // the hub answers at last: what waited is asked again (the outbox asks every few seconds) and goes
+    slow.complete();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(sent.map((op) => op['kind']).toSet(), {'void_line'});
+  });
+
+  testWidgets('what is typed for a discount is read exactly: no third decimal, and words are no number', (
+    tester,
+  ) async {
+    await pump(tester);
+    await openSheet(tester);
+    await tester.tap(find.byKey(const ValueKey('reason:loyalty')));
+    await tester.pumpAndSettle();
+    await on(tester, '1× Egg roll');
+    Future<bool> taken(String typed) async {
+      await tester.enterText(find.byKey(const ValueKey('discount-value')), typed);
+      await tester.pumpAndSettle();
+      return apply(tester).onPressed != null;
+    }
+
+    expect(await taken('12.5'), isTrue);
+    expect(await taken('12.555'), isFalse); // the hub takes a percentage to two places
+    expect(await taken('NaN'), isFalse); // a `double` reads this as a number that is neither over nor under any cap
+    expect(await taken('Infinity'), isFalse);
+    expect(await taken('20.00'), isTrue); // the cap itself
+    expect(await taken('20.01'), isFalse);
+    expect(find.text('At most 20%'), findsOneWidget);
+  });
+
+  test('a limit of a rule that cannot be read breaks nothing: it limits nothing here, the hub still does', () {
+    const rule = DiscountRule(code: 'odd', name: 'Odd', maxPercent: 'a lot', maxAmount: '', fixedPercent: null);
+    expect(rule.problem('percent', '35'), isNull);
+    expect(rule.problem('amount', '35'), isNull);
+    expect(rule.problem('percent', '101'), 'At most 100%');
+    const fixed = DiscountRule(code: 'half', name: 'Half', kinds: ['percent'], fixedPercent: '50.0');
+    expect((fixed.problem('percent', '50'), fixed.problem('percent', '50.00')), (null, null)); // one number
+    expect(fixed.problem('percent', '49.99'), 'Half is always 50.0%');
   });
 
   testWidgets('a comp asks for the manager PIN on the spot and carries the approval', (tester) async {

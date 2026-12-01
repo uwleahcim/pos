@@ -173,6 +173,9 @@ def check_for(
                 **({"points": _points_held(discount, amount, state.status)} if discount.reason == POINTS else {}),
                 # and on one that trades them for this dish (`pos.orders.rewards`): which reward
                 **({"reward": discount.reward} if discount.reason == POINTS and discount.reward else {}),
+                # the classes it takes nothing off (a guest's points and alcoholic drinks), for a screen's own
+                # estimate: only on one that leaves any out
+                **({"not_on": list(discount.not_on)} if discount.not_on else {}),
             }
         )
     discounted = sum(net.values(), ZERO)
@@ -194,6 +197,7 @@ def check_for(
         taxable.append(TaxableLine(f"charge:{rule.code}", rule.tax_class, amount))
         row = _charge_row(rule.code, rule.name, rule.kind, str(rule.value), amount, rule.gratuity, True)
         row["taxed"] = exempt is None and _taxed(taxes, rule.tax_class, order_type, on)
+        row["tax_class"] = rule.tax_class
         charge_rows.append(row)
         charge_classes.append(rule.tax_class)
     for charge in state.charges.values():
@@ -206,6 +210,7 @@ def check_for(
             taxable.append(TaxableLine(f"charge:{charge.charge_id}", charge_class, amount))
         row = _charge_row(charge.charge_id, charge.name, charge.kind, charge.value, amount, charge.gratuity, False)
         row["taxed"] = exempt is None and charge_class is not None and _taxed(taxes, charge_class, order_type, on)
+        row["tax_class"] = charge_class
         row["applied_by"] = charge.applied_by
         charge_rows.append(row)
         charge_classes.append(charge_class)
@@ -219,6 +224,7 @@ def check_for(
             taxable.append(TaxableLine(f"charge:{FEE_ID}", fee_class, amount))
         row = _charge_row(FEE_ID, FEE_NAME, "amount", fee["amount"], amount, False, False)
         row["taxed"] = exempt is None and fee_class is not None
+        row["tax_class"] = fee_class
         row["delivery"] = {"by": fee["by"], "up_to": fee["up_to"]}
         charge_rows.append(row)
         charge_classes.append(fee_class)
@@ -264,6 +270,9 @@ def check_for(
         **({"tax_exempt": exempt} if exempt is not None else {}),
         # customers see one tax line; the split by jurisdiction is for the back office
         "tax_rate_pct": str(sum((t.rate_pct for t in tax_lines), ZERO)),
+        # which rates tax which class of dish on this check, and how the cents are rounded: what a screen
+        # works its own estimate from while no hub answers (each line and each charge says its `tax_class`)
+        "tax_table": taxes.table(order_type, on),
         "total": str(total),
         # Counter mode pays before the kitchen sees the order; `due` is what is still owed at pickup.
         "payments": [

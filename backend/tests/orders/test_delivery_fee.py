@@ -200,6 +200,7 @@ def test_the_band_picked_is_charged_as_a_fee_of_its_own_and_is_not_taxed():
             "gratuity": False,
             "automatic": False,
             "taxed": False,
+            "tax_class": None,  # and so it is taxed as nothing (what a screen estimating the check goes by)
             "delivery": {"by": "miles", "up_to": "4.5"},
         }
     ]

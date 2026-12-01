@@ -1,0 +1,254 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pos_app/api.dart';
+import 'package:pos_app/local_order.dart';
+import 'package:pos_app/menu.dart';
+import 'package:pos_app/points.dart';
+import 'package:pos_app/pricing.dart';
+import 'package:pos_app/split.dart';
+
+/// The worked examples the hub's own code wrote (backend/tests/contract/golden.json, held to that code by
+/// backend/tests/contract/test_golden.py). The hub owns every rule; whatever this app works out by itself
+/// while no hub answers is held to the same examples here, so the two cannot drift apart unseen: a change on
+/// either side that the other does not follow turns one of the two suites red.
+Map<String, dynamic> golden() {
+  var dir = Directory.current;
+  while (true) {
+    final file = File('${dir.path}/backend/tests/contract/golden.json');
+    if (file.existsSync()) return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+    if (dir.parent.path == dir.path) throw StateError('golden.json is not above ${Directory.current.path}');
+    dir = dir.parent;
+  }
+}
+
+List<Map<String, dynamic>> rows(Object? list) => [for (final row in list as List) (row as Map).cast<String, dynamic>()];
+
+Map<String, dynamic> part(Map<String, dynamic> of, String name) => (of[name] as Map).cast<String, dynamic>();
+
+/// A check as the hub's examples describe one: the same names, so the two are compared whole.
+Map<String, dynamic> seen(Check check) => {
+  'subtotal': check.subtotal,
+  'discount_total': check.discountTotal,
+  'charge_total': check.chargeTotal,
+  'tax': check.tax,
+  'total': check.total,
+  'paid': check.paid,
+  'due': check.due,
+  'lines': [
+    for (final l in check.lines) {'line_id': l.lineId, 'qty': l.qty, 'total': l.total, 'discount': l.discount},
+  ],
+  'discounts': [
+    for (final d in check.discounts) {'discount_id': d.discountId, 'line_id': d.lineId, 'amount': d.amount},
+  ],
+  'charges': [
+    for (final c in check.charges) {'charge_id': c.chargeId, 'amount': c.amount},
+  ],
+  'tax_lines': [
+    for (final t in check.taxLines) {'component': t.component, 'rate_pct': t.ratePct, 'amount': t.amount},
+  ],
+  'exempt_tax': check.exempt?.tax,
+};
+
+void main() {
+  final cases = golden();
+
+  group('money as the hub reads it', () {
+    final money = part(cases, 'money');
+
+    test('an amount is its cents, a half going up, and nothing when it is no number', () {
+      final wrong = [
+        for (final c in rows(money['cents']))
+          if (cents(c['text'] as String) != c['cents'])
+            '"${c['text']}" is ${cents(c['text'] as String)} here and ${c['cents']} on the hub',
+      ];
+      expect(wrong, isEmpty);
+    });
+
+    test('an amount somebody typed is dollars and cents, or it is refused', () {
+      final wrong = [
+        for (final c in rows(money['typed']))
+          if (typedCents(c['text'] as String) != c['cents'])
+            '"${c['text']}" is ${typedCents(c['text'] as String)} here and ${c['cents']} on the hub',
+      ];
+      expect(wrong, isEmpty);
+    });
+
+    test('a percentage is of the whole rate, however many places it is written to', () {
+      final wrong = [
+        for (final c in rows(money['percent']))
+          if (percentOf(c['cents'] as int, c['rate'] as String) != c['of'])
+            '${c['rate']}% of ${c['cents']} is ${percentOf(c['cents'] as int, c['rate'] as String)} here '
+                'and ${c['of']} on the hub',
+      ];
+      expect(wrong, isEmpty);
+    });
+
+    test('points take off what they are worth, rounded down', () {
+      final wrong = [
+        for (final c in rows(money['points']))
+          if (pointsCents(c['points'] as int, c['worth'] as String) != c['cents'])
+            '${c['points']} points at ${c['worth']} are '
+                '${pointsCents(c['points'] as int, c['worth'] as String)} here and ${c['cents']} on the hub',
+      ];
+      expect(wrong, isEmpty);
+    });
+  });
+
+  test('a choice adds what the hub charges for it, with its word and for how many', () {
+    final wrong = <String>[];
+    for (final c in rows(cases['choice'])) {
+      final group = GroupDetail.fromJson({
+        'group_id': 'golden',
+        'name': 'Golden',
+        'allow_quantity': true,
+        'words': c['words'],
+        'options': const <Object>[],
+      });
+      final option = OptionDetail(
+        optionId: 'golden:it',
+        name: 'It',
+        price: c['price'] as String,
+        isDefault: false,
+        status: 'available',
+      );
+      final got = choiceCents(group, option, c['word'] as String?, c['qty'] as int);
+      if (got != c['cents']) {
+        wrong.add('${c['qty']} of ${c['price']} with ${c['word']} ${c['words']}: $got here, ${c['cents']} on the hub');
+      }
+      expect(choicePrice(group, option, c['word'] as String?, c['qty'] as int), money(got));
+    }
+    expect(wrong, isEmpty);
+  });
+
+  group('a table that pays on several checks', () {
+    final split = part(cases, 'split');
+
+    test('an amount in equal parts adds up to it, the odd cents on the first', () {
+      for (final c in rows(split['parts'])) {
+        expect(equalParts(c['cents'] as int, c['n'] as int), c['parts'], reason: '${c['cents']} in ${c['n']}');
+      }
+    });
+
+    for (final c in rows(split['placed'])) {
+      test('which check each dish is on: ${c['name']}', () {
+        final order = Order(
+          orderId: 'o1',
+          status: 'open',
+          fields: {'split': c['split']},
+          fired: const {},
+          lines: [
+            for (final l in rows(c['lines']))
+              Line(
+                lineId: l['line_id'] as String,
+                item: l['line_id'] as String,
+                qty: 1,
+                status: 'active',
+                seat: l['seat'] as int?,
+                checks: (l['checks'] as List?)?.cast<int>(),
+              ),
+          ],
+        );
+        final placed = placedOn(order);
+        expect(placed.numbers, c['numbers']);
+        expect(placed.on, c['on']);
+      });
+    }
+  });
+
+  group('what a discount may be', () {
+    final pricing = part(cases, 'pricing');
+    final rules = PricingRules.fromJson(part(pricing, 'rules'));
+
+    test('what is typed for it is taken here exactly when the hub takes it', () {
+      final wrong = <String>[];
+      for (final c in rows(pricing['values'])) {
+        final said = rules.discount(c['reason'] as String)!.problem(c['kind'] as String, c['value'] as String? ?? '');
+        final refused = (c['problems'] as List).isNotEmpty;
+        if ((said != null) != refused) {
+          wrong.add(
+            '${c['reason']} ${c['kind']} "${c['value']}": ${said ?? 'taken'} here, '
+            '${refused ? c['problems'] : 'taken'} on the hub',
+          );
+        }
+      }
+      expect(wrong, isEmpty);
+    });
+
+    test('it goes on top of another exactly when the hub lets it', () {
+      final wrong = <String>[];
+      for (final c in rows(pricing['stacking'])) {
+        final standing = [
+          for (final (i, e) in rows(c['existing']).indexed)
+            CheckDiscount(
+              discountId: 'e$i',
+              reason: e['reason'] as String,
+              name: e['reason'] as String,
+              kind: 'amount',
+              value: '5',
+              amount: '5.00',
+              lineId: e['line_id'] as String?,
+            ),
+        ];
+        final said = rules.stackingProblem(rules.discount(c['reason'] as String)!, c['line_id'] as String?, standing);
+        if ((said != null) != c['refused']) {
+          wrong.add(
+            '${c['reason']} on ${c['line_id'] ?? 'the check'} over ${c['existing']}: '
+            '${said ?? 'allowed'} here, ${c['refused'] == true ? 'refused' : 'allowed'} on the hub',
+          );
+        }
+      }
+      expect(wrong, isEmpty);
+    });
+
+    test("a guest's points on the check hold no discount back, as on the hub", () {
+      const points = CheckDiscount(
+        discountId: 'p1',
+        reason: 'points',
+        name: 'Points',
+        kind: 'amount',
+        value: '4.00',
+        amount: '4.00',
+      );
+      expect(rules.stackingProblem(rules.discount('loyalty')!, null, const [points]), isNull);
+      expect(rules.stackingProblem(rules.discount('comp')!, 'L1', const [points]), isNull);
+    });
+  });
+
+  group('what a check comes to while no hub answers', () {
+    for (final c in rows(cases['estimate'])) {
+      test(c['name'] as String, () {
+        final held = part(c, 'order');
+        final order = Order(
+          orderId: 'o1',
+          status: 'open',
+          fields: const {},
+          fired: const {},
+          lines: [
+            for (final l in rows(held['lines']))
+              Line(
+                lineId: l['line_id'] as String,
+                item: l['item'] as String,
+                qty: l['qty'] as int,
+                status: l['status'] as String,
+                seat: l['seat'] as int?,
+                replaces: l['replaces'] as String?,
+              ),
+          ],
+          payments: [
+            for (final p in rows(held['payments']))
+              Payment(paymentId: p['payment_id'] as String, method: p['method'] as String, amount: '${p['amount']}'),
+          ],
+        );
+        final local = {
+          for (final MapEntry(:key, :value) in part(c, 'local').entries)
+            key: LocalLine(unitPrice: (value as Map)['unit_price'] as String, taxClass: value['tax_class'] as String?),
+        };
+        final got = estimateCheck(Check.fromJson(part(c, 'check')), order, local);
+        expect(got.estimated, isTrue);
+        expect(seen(got), c['expected']);
+      });
+    }
+  });
+}

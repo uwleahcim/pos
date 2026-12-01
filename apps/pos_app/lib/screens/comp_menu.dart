@@ -8,6 +8,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../menu.dart';
+import '../money.dart';
 import '../pricing.dart';
 
 /// A reason the menu offers for one item.
@@ -30,33 +31,27 @@ class CompChoice {
 
 /// The reasons the rules allow on one item, in the rules' order, each enabled unless a discount already
 /// on the item (or on the whole check) does not stack with it (the hub's own rule, made here first).
-List<CompChoice> compChoices(PricingRules rules, List<CheckDiscount> existing, String lineId) {
-  final byCode = {for (final r in rules.discounts) r.code: r};
-  final overlapping = [
-    for (final d in existing)
-      if (d.lineId == null || d.lineId == lineId) d,
-  ];
-  final othersStack = overlapping.every((d) => byCode[d.reason]?.stacks ?? false);
-  return [
-    for (final rule in rules.discounts)
-      if (rule.onLines)
-        CompChoice(rule: rule, gives: givesOf(rule), enabled: overlapping.isEmpty || (rule.stacks && othersStack)),
-  ];
-}
+List<CompChoice> compChoices(PricingRules rules, List<CheckDiscount> existing, String lineId) => [
+  for (final rule in rules.discounts)
+    if (rule.onLines)
+      CompChoice(rule: rule, gives: givesOf(rule), enabled: rules.stackingProblem(rule, lineId, existing) == null),
+];
 
-/// What a reason gives, in a few words.
+/// What a reason gives, in a few words. A limit of the rule that nobody can read limits nothing here, as in
+/// [DiscountRule.problem] (the hub still holds the discount to it): never "up to $a lot".
 String givesOf(DiscountRule rule) {
   final comp = rule.kinds.contains('comp');
   final percent = rule.kinds.contains('percent');
   final amount = rule.kinds.contains('amount');
   if (comp && !percent && !amount) return 'free';
-  final fixed = rule.fixedPercent;
+  String? read(String? limit) => Dec.tryParse(limit) == null ? null : limit;
+  final fixed = read(rule.fixedPercent), maxAmount = read(rule.maxAmount);
   if (percent && !amount && !comp && fixed != null) return '$fixed% off';
-  final maxPercent = rule.maxPercent == null ? null : double.parse(rule.maxPercent!);
-  final anyPercent = percent && fixed == null && (maxPercent == null || maxPercent >= 100);
-  final anyAmount = amount && rule.maxAmount == null;
+  final maxPercent = Dec.tryParse(rule.maxPercent);
+  final anyPercent = percent && fixed == null && (maxPercent == null || maxPercent >= Dec.whole(100));
+  final anyAmount = amount && maxAmount == null;
   if (anyPercent || anyAmount) return 'any amount';
-  final caps = [if (percent) fixed != null ? '$fixed%' : '${rule.maxPercent}%', if (amount) '\$${rule.maxAmount}'];
+  final caps = [if (percent) fixed != null ? '$fixed%' : '${rule.maxPercent}%', if (amount) '\$$maxAmount'];
   final cap = 'up to ${caps.join(' or ')}';
   return comp ? 'free, or $cap' : cap;
 }
@@ -221,7 +216,6 @@ class _HowMuchDialogState extends State<HowMuchDialog> {
     final scheme = theme.colorScheme;
     final rule = widget.rule;
     final problem = _problem;
-    final maxPercent = rule.maxPercent == null ? null : double.parse(rule.maxPercent!);
     return AlertDialog(
       title: Text('${rule.name} on ${widget.dish}', maxLines: 2, overflow: TextOverflow.ellipsis),
       content: SizedBox(
@@ -259,7 +253,7 @@ class _HowMuchDialogState extends State<HowMuchDialog> {
                   spacing: 8,
                   children: [
                     for (final p in _presets)
-                      if (maxPercent == null || p <= maxPercent)
+                      if (rule.problem('percent', '$p') == null)
                         ChoiceChip(
                           key: ValueKey('preset:$p'),
                           label: Text('$p%'),

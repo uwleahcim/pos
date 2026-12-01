@@ -180,6 +180,48 @@ void main() {
     expect(estimateCheck(read, removed, const {}).total, '0.00');
   });
 
+  test("a copy of a dish the hub has priced is priced by the hub's word, not by what this screen reckoned", () {
+    const line = Line(lineId: 'L1', item: 'Combination Plate', qty: 2, status: 'active', fired: true);
+    // this screen reckoned 12.00 for one and knew no class; the hub sold it for 10.00 (a pick was free)
+    const mine = LocalLine(unitPrice: '12.00', itemId: 'C5', entryId: 'dinner:C5', zhName: '\u5957\u9910');
+    const priced = CheckLine(
+      lineId: 'L1',
+      name: 'Combination Plate',
+      qty: 2,
+      total: '20.00',
+      unitPrice: '10.00',
+      taxClass: 'alcohol',
+      modifiers: [CheckModifier('Brown rice', price: '1.00', amount: '2.00')],
+    );
+    final known = knownOf(line, mine: mine, priced: priced);
+    expect((known.unitPrice, known.taxClass), ('10.00', 'alcohol'));
+    expect(known.modifiers.single.label, 'Brown rice');
+    // what the line does not say of itself, this screen still knows from when it added it
+    expect((known.itemId, known.entryId, known.zhName), ('C5', 'dinner:C5', '\u5957\u9910'));
+
+    // the price of one as the hub wrote it, not its total shared out: three at 3.335 are 10.01 (10.00 shared
+    // out is 3.33 each, and two of a copy came to 6.66 where the hub says 6.67)
+    const fine = CheckLine(lineId: 'L1', name: 'Half roll', qty: 3, total: '10.01', unitPrice: '3.335');
+    expect(knownOf(line, priced: fine).unitPrice, '3.335');
+    const order = Order(
+      orderId: 'o1',
+      status: 'open',
+      fields: {},
+      lines: [Line(lineId: 'N1', item: 'Half roll', qty: 2, status: 'active')],
+      fired: {},
+    );
+    final check = estimateCheck(null, order, {'N1': knownOf(line, priced: fine)});
+    expect(check.line('N1')!.total, '6.67');
+
+    // a hub that does not say the price of one: its total shared out, as before
+    const old = CheckLine(lineId: 'L1', name: 'Combination Plate', qty: 2, total: '20.00');
+    expect(knownOf(line, mine: mine, priced: old).unitPrice, '10.00');
+    // and a dish no hub has priced yet is what this screen reckoned
+    expect(knownOf(line, mine: mine).unitPrice, '12.00');
+    expect(knownOf(line).unitPrice, isNull);
+    expect(knownOf(line).modifiers, isEmpty);
+  });
+
   test('a price change reads with its sign, and what a discount took off in parentheses', () {
     expect(priceChange('0.50'), '+0.50');
     expect(priceChange('-2.00'), '(2.00)');
@@ -450,6 +492,27 @@ void main() {
     expect(again.discounts, isEmpty);
     expect(again.charges.single.amount, '3.60');
     expect((again.tax, again.total), ('1.66', '25.26')); // 7% of 23.60: 1.475 -> 1.48, 0.177 -> 0.18
+  });
+
+  test('a hub from before the tax table: its rate is still read whole, to the third place', () {
+    // No `tax_table` on the check: every rate it listed falls on everything, as before, but 6.875% of
+    // 100.00 is 6.88. Read into hundredths it was 6.87%.
+    const read = Check(
+      lines: [],
+      subtotal: '0.00',
+      taxLines: [TaxLine(name: 'Sales tax', ratePct: '6.875', amount: '0.00')],
+      tax: '0.00',
+      taxRatePct: '6.875',
+      total: '0.00',
+    );
+    final order = withLocalOps(
+      Order(orderId: 'o1', status: 'open', fields: const {}, lines: const [], fired: const {}),
+      [
+        op('add_line', {'line_id': 'L1', 'item': 'Duck', 'qty': 1}),
+      ],
+    );
+    final check = estimateCheck(read, order, {'L1': const LocalLine(unitPrice: '100.00', taxClass: 'alcohol')});
+    expect((check.tax, check.total, check.taxRatePct), ('6.88', '106.88', '6.875'));
   });
 
   test('money in cents', () {

@@ -223,6 +223,46 @@ void main() {
       ]);
     });
 
+    test("a guest's points on the check grey nothing out, nor does a reason that left the list by itself", () {
+      // the hub leaves points out of what a discount meets (pos.orders.spend): they neither stack nor are
+      // stacked on, so every reason may still go on a dish of a check that spends points
+      final points = [discount('points', 'Points', 'amount', '4.00')];
+      expect(compChoices(parsed, points, 'L1').map((c) => c.enabled), everyElement(isTrue));
+      // a discount whose reason the location no longer lists holds back only what does not stack
+      final gone = [discount('retired', 'Retired', 'percent', '10', lineId: 'L1')];
+      expect(compChoices(parsed, gone, 'L1').map((c) => (c.rule.code, c.enabled)), [
+        ('comp', false),
+        ('staff_meal', false),
+        ('loyalty', false),
+        ('service_recovery', false),
+        ('birthday', true),
+      ]);
+    });
+
+    test('a cap nobody can read is no cap in what a reason says it gives', () {
+      const odd = DiscountRule(code: 'odd', name: 'Odd', kinds: ['percent'], maxPercent: 'a lot');
+      expect(givesOf(odd), 'any amount');
+      // the same for the most in dollars and for a percentage it is "always": never "up to $a lot"
+      DiscountRule rule(List<String> kinds, {String? fixed, String? percent, String? amount}) => DiscountRule(
+        code: 'odd',
+        name: 'Odd',
+        kinds: kinds,
+        fixedPercent: fixed,
+        maxPercent: percent,
+        maxAmount: amount,
+      );
+      expect(givesOf(rule(['amount'], amount: 'a lot')), 'any amount');
+      expect(givesOf(rule(['amount'], amount: '')), 'any amount');
+      expect(givesOf(rule(['percent', 'amount'], percent: '20', amount: 'NaN')), 'any amount');
+      expect(givesOf(rule(['percent'], fixed: 'half')), 'any amount');
+      expect(givesOf(rule(['percent'], fixed: 'half', percent: '20')), 'up to 20%');
+      expect(givesOf(rule(['comp', 'amount'], amount: '')), 'any amount');
+      // and what can be read is said as it was written
+      expect(givesOf(rule(['percent'], fixed: '50')), '50% off');
+      expect(givesOf(rule(['percent', 'amount'], percent: '20', amount: '20')), 'up to 20% or \$20');
+      expect(givesOf(rule(['comp', 'amount'], amount: '5.00')), 'free, or up to \$5.00');
+    });
+
     test('names a comp on a line by what it is', () {
       expect(compLabel(discount('comp', 'Manager comp', 'comp', '0', lineId: 'L2')), 'Comped · Manager comp');
       expect(compLabel(discount('staff_meal', 'Staff meal', 'percent', '50', lineId: 'L2')), '50% off · Staff meal');

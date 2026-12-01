@@ -233,6 +233,22 @@ void main() {
       expect((backPercent('1', '5'), backPercent('1.5', '2.5'), backPercent('2', '0.25')), ('5', '3.75', '0.5'));
     });
 
+    test('what a check earns and what comes back are worked out on the rates as written', () {
+      // 1.15 held as a double is 1.149999999999999911, and a hundred times it came to 114 points
+      expect(pointsEarned(100, '1.15'), 115);
+      expect(pointsEarned(100, '0.29'), 29);
+      expect(pointsEarned(20, '1.15'), 23);
+      expect(pointsEarned(20, '2', '1.5'), 60); // a slow time's one and a half times the points
+      expect(pointsEarned(20, '1.15', '1.5'), 34); // 34.5, and a part of a point is not earned
+      expect(pointsEarned(20, '0.01'), 0);
+      expect((pointsEarned(20, 'abc'), pointsEarned(20, '1', 'abc'), pointsEarned(20, '-1')), (0, 0, 0));
+      // 1.15 points a dollar, 100 of them worth $0.30: 0.345% back, which is 0.35 and was 0.34
+      expect(backPercent('1.15', '0.3'), '0.35');
+      expect(backPercent('1.5', '2'), '3'); // a whole percentage has no point after it
+      expect(backPercent('1', '2.999'), '3');
+      expect((backPercent('abc', '5'), backPercent('1', '')), ('0', '0'));
+    });
+
     test('what the hub says of spending on a check: whose points, the most, and why not where not', () {
       final offer = SpendOffer.fromJson(Hub.spendable());
       expect((offer.spend.on, offer.spend.worth, offer.spend.pin, offer.guest), (true, '10', true, true));

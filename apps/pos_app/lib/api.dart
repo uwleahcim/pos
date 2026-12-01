@@ -392,6 +392,12 @@ class Order {
   /// "Linda's tab", or "A tab" when nobody named it.
   String get tabLabel => customerName.trim().isEmpty ? 'A tab' : "${customerName.trim()}'s tab";
 
+  /// The kind of order it is as the hub's check reads it: dine-in where it names none.
+  String get orderType => switch (fields['order_type']) {
+    final String kind when kind.isNotEmpty => kind,
+    _ => 'dine_in',
+  };
+
   // Counter mode and takeout (architecture section 12): numbered by the hub, named by the operator.
   bool get isTakeout => table.isEmpty && !isTab;
   int? get orderNo => fields['order_no'] as int?;
@@ -1075,17 +1081,31 @@ class PosApi {
       BoardRow.fromJson(row as Map<String, dynamic>),
   ];
 
-  /// What the table owes. The tax rates on every new answer are kept for [savedTaxes].
-  Future<Check> check(String orderId) => _repeated(
-    '/orders/$orderId/check',
-    Check.fromJson,
-    fresh: (json) async => cache?.put('taxes', {
+  /// What the table owes. The tax rates on every new answer are kept for [savedTaxesFor].
+  Future<Check> check(String orderId) => _repeated('/orders/$orderId/check', Check.fromJson, fresh: _saveTaxes);
+
+  /// Keeps the rates a check came with, for a check opened while no backend answers: as the last ones read,
+  /// and under the kind of order the check is of (`order_type`), because the hub's table is the one for
+  /// that kind (food to take out can be taxed otherwise than food at a table).
+  Future<void> _saveTaxes(Map<String, dynamic> json) async {
+    final saved = cache;
+    if (saved == null) return;
+    final rates = {
       'tax_lines': [
         for (final t in json['tax_lines'] as List? ?? const []) {...t as Map<String, dynamic>, 'amount': '0.00'},
       ],
       'tax_rate_pct': json['tax_rate_pct'] ?? '',
-    }),
-  );
+      // which rates fall on which class of dish
+      'tax_table': ?json['tax_table'],
+    };
+    final kind = json['order_type'];
+    final before = saved.peek('taxes')?['by_type'];
+    final kinds = {
+      ...?(before is Map ? before.cast<String, dynamic>() : null),
+      if (kind is String && kind != '') kind: rates,
+    };
+    await saved.put('taxes', {...rates, if (kinds.isNotEmpty) 'by_type': kinds});
+  }
 
   /// Whether a table's dishes are rung in on seats (`GET /settings/seats`, docs/location-settings.md); the
   /// last answer read when nothing answers, so a check taken with no hub looks the way the location set
@@ -3129,9 +3149,16 @@ class PosApi {
 
   /// The tax rates from the last check any backend priced, as an empty estimated check: what a screen with
   /// no backend works a new check's tax from. Null until a check has been read on this device.
-  Check? get savedTaxes {
-    final json = cache?.peek('taxes');
-    if (json == null) return null;
+  Check? get savedTaxes => savedTaxesFor(null);
+
+  /// The same for an order of one kind ([Order.orderType]): the rates of the last check of that kind read on
+  /// this device, and those of the last check read, whatever its kind, where none of that kind was.
+  Check? savedTaxesFor(String? orderType) {
+    final last = cache?.peek('taxes');
+    if (last == null) return null;
+    final kinds = last['by_type'];
+    final ofKind = kinds is Map ? kinds[orderType] : null;
+    final json = ofKind is Map ? ofKind.cast<String, dynamic>() : last;
     return Check(
       lines: const [],
       subtotal: '0.00',
@@ -3142,6 +3169,7 @@ class PosApi {
       taxRatePct: json['tax_rate_pct'] as String? ?? '',
       total: '0.00',
       estimated: true,
+      taxTable: TaxTable.of(json['tax_table']),
     );
   }
 

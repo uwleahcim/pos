@@ -1,6 +1,8 @@
 /// The menu as the backend shows it. The app displays it and sends choices back; it never prices anything.
 library;
 
+import 'money.dart';
+
 class VariantOffer {
   const VariantOffer({
     required this.variantId,
@@ -89,6 +91,7 @@ class MenuEntry {
     this.asksPrice = false,
     this.asksName = false,
     this.goesWith = const [],
+    this.taxClass,
   });
 
   factory MenuEntry.fromJson(Map<String, dynamic> json) {
@@ -114,6 +117,9 @@ class MenuEntry {
         for (final code in json['goes_with'] as List? ?? const [])
           if (code is String) code,
       ],
+      taxClass: json['tax_class'] is String && (json['tax_class'] as String).isNotEmpty
+          ? json['tax_class'] as String
+          : null,
     );
   }
 
@@ -128,6 +134,7 @@ class MenuEntry {
     variants: detail.variants,
     asksPrice: detail.asksPrice,
     asksName: detail.asksName,
+    taxClass: detail.taxClass,
   );
 
   final String entryId;
@@ -158,6 +165,12 @@ class MenuEntry {
   /// editor: once this dish is rung, the order screen shows them as tiles under the dishes, one tap each
   /// (docs/goes-with.md). Empty for most dishes, and from an older hub, which does not say.
   final List<String> goesWith;
+
+  /// The class the dish is taxed as (the menu's `tax_class`: food, an alcoholic drink, a gift card). A dish
+  /// with nothing to ask is rung with one tap and its [ItemDetail] is never read, so this is where the
+  /// screen learns it for its own total before the hub has priced the line. Null from a hub that does not
+  /// say it on a tile; the dish is then taxed as food until the hub answers, as it was.
+  final String? taxClass;
 
   /// One tap adds it: a single variant and no questions to ask.
   bool get quickAdd => !hasOptions && variants.length == 1 && !asksPrice;
@@ -282,7 +295,7 @@ class OptionDetail {
   final int? maxQty;
 
   bool get available => status == 'available';
-  bool get free => double.tryParse(price) == 0;
+  bool get free => Dec.tryParse(price)?.isZero ?? false;
   bool get isDish => linkedItem != null;
 }
 
@@ -300,7 +313,7 @@ class GroupDetail {
   factory GroupDetail.fromJson(Map<String, dynamic> json) => GroupDetail(
     allowQuantity: json['allow_quantity'] as bool? ?? false,
     words: {
-      for (final e in (json['words'] as Map? ?? const {}).entries) '${e.key}': double.tryParse('${e.value}') ?? 1,
+      for (final e in (json['words'] as Map? ?? const {}).entries) '${e.key}': Dec.tryParse('${e.value}') ?? Dec.one,
     },
     groupId: json['group_id'] as String,
     name: json['name'] as String? ?? '',
@@ -323,12 +336,13 @@ class GroupDetail {
 
   /// What each one-tap word charges on this group's choices, as times the option's price (the hub's `words`):
   /// 2 for an Extra that charges the option again. Empty from a hub older than the rule, where every word but
-  /// "no" charges the option once.
-  final Map<String, double> words;
+  /// "no" charges the option once. Each is kept exactly as the hub wrote it: 1.15 is 1.15, and not the
+  /// nearest thing a `double` holds.
+  final Map<String, Dec> words;
 
   /// How many times its price a choice of this group costs with [word] on it: nothing with "no", once with
   /// no word, and what the menu says for Extra, On the side and Light.
-  double factor(String? word) => word == null ? 1 : (word == 'no' ? 0 : words[word] ?? 1);
+  Dec factor(String? word) => word == null ? Dec.one : (word == 'no' ? Dec.zero : words[word] ?? Dec.one);
 
   bool get single => maxSelect == 1;
   bool get required => minSelect > 0;
@@ -343,12 +357,14 @@ class ItemDetail {
     this.secondName,
     this.asksPrice = false,
     this.asksName = false,
+    this.taxClass,
   });
 
   factory ItemDetail.fromJson(Map<String, dynamic> json) => ItemDetail(
     item: json['item'] as String,
     name: json['name'] as String? ?? '',
     secondName: json['second_name'] as String?,
+    taxClass: json['tax_class'] as String?,
     asksName: json['asks_name'] as bool? ?? false,
     asksPrice: (json['asks_price'] as bool? ?? false) || (json['asks_name'] as bool? ?? false),
     variants: (json['variants'] as List? ?? const [])
@@ -366,6 +382,11 @@ class ItemDetail {
   /// See [MenuEntry.asksPrice] and [MenuEntry.asksName].
   final bool asksPrice;
   final bool asksName;
+
+  /// The class the dish is taxed as (the menu's `tax_class`: "prepared_food", "alcohol", "gift_card"), so a
+  /// check priced on this screen while no hub answers taxes it as the hub will. Null where the menu on
+  /// disk is from a hub that did not say.
+  final String? taxClass;
 }
 
 /// The one-tap instructions a choice can carry, as the backend spells them, with the word shown for each.
@@ -374,15 +395,19 @@ const instructions = {'no': 'No', 'extra': 'Extra', 'side': 'On the side', 'ligh
 /// What [qty] of [option] adds to one of the dish with [word] on it, in cents, as the hub charges it: nothing
 /// for a free choice or one marked "no", and the word's factor in its group for the others ("extra shrimp"
 /// charges the shrimp again). A choice that is a dish is never charged again for its word.
+///
+/// Rounded where the hub rounds (pos.menu.engine): the price of so many to the cent, then that times the
+/// word's factor to the cent, a half going up each time, and never through a `double`.
 int choiceCents(GroupDetail group, OptionDetail option, String? word, [int qty = 1]) {
   if (option.free || word == 'no') return 0;
-  final each = ((double.tryParse(option.price) ?? 0) * 100).round();
-  return (each * qty * (option.isDish ? 1 : group.factor(word))).round();
+  final all = cents(option.price) * qty;
+  if (word == null || option.isDish) return all;
+  return (Dec.cents(all) * group.factor(word)).cents;
 }
 
 /// [choiceCents] as the app writes money: "6.00".
 String choicePrice(GroupDetail group, OptionDetail option, String? word, [int qty = 1]) =>
-    (choiceCents(group, option, word, qty) / 100).toStringAsFixed(2);
+    money(choiceCents(group, option, word, qty));
 
 /// What was chosen on a dish: the options picked in each of its groups, the word on any of them, and, for a
 /// choice that is itself a dish (the soup with a lunch special, each roll of a maki combination), the choices
@@ -597,14 +622,10 @@ class LineRequest extends Choices {
 /// spaces are let through.
 String? typedPrice(String text) {
   final said = text.trim().replaceFirst(RegExp(r'^\$\s*'), '');
-  final match = RegExp(r'^(\d{0,4})(?:\.(\d{0,2}))?$').firstMatch(said);
-  if (match == null) return null;
-  final whole = match.group(1) ?? '';
-  final part = match.group(2) ?? '';
-  if (whole.isEmpty && part.isEmpty) return null;
-  final cents = (int.tryParse(whole) ?? 0) * 100 + (int.tryParse(part.padRight(2, '0')) ?? 0);
-  if (cents <= 0) return null;
-  return '${cents ~/ 100}.${(cents % 100).toString().padLeft(2, '0')}';
+  // digits and a point, as a price is typed: the reader would also take a sign and an exponent ("1e3")
+  if (!RegExp(r'^[\d.]+$').hasMatch(said)) return null;
+  final typed = typedCents(said, most: 999999);
+  return typed == null || typed <= 0 ? null : money(typed);
 }
 
 /// The longest name the hub takes for an off-menu dish: about a line of a kitchen ticket.
@@ -691,11 +712,20 @@ List<CheckModifier> pickedModifiers(List<GroupDetail> groups, Choices choices, {
 
 /// The backend's price for a configured line: what it costs and anything wrong with it.
 class Priced {
-  const Priced({required this.name, required this.unitPrice, required this.problems, this.estimated = false});
+  const Priced({
+    required this.name,
+    required this.unitPrice,
+    required this.problems,
+    this.estimated = false,
+    this.taxClass,
+  });
 
   factory Priced.fromJson(Map<String, dynamic> json) => Priced(
     name: json['name'] as String? ?? '',
     unitPrice: json['unit_price'] as String? ?? '0.00',
+    taxClass: json['tax_class'] is String && (json['tax_class'] as String).isNotEmpty
+        ? json['tax_class'] as String
+        : null,
     problems: (json['problems'] as List? ?? const [])
         .map((p) => (p as Map<String, dynamic>)['message'] as String? ?? '')
         .toList(),
@@ -704,6 +734,9 @@ class Priced {
   final String name;
   final String unitPrice;
   final List<String> problems;
+
+  /// The class the dish is taxed as ([ItemDetail.taxClass]); null where nobody said.
+  final String? taxClass;
 
   /// Worked out on this screen from the menu it has, because no backend answered (ADR 6).
   final bool estimated;
@@ -739,7 +772,7 @@ class CheckModifier {
   final int depth;
 
   /// It costs something: the check shows its amount on its line.
-  bool get charged => (double.tryParse(price) ?? 0) != 0;
+  bool get charged => cents(price) != 0;
 }
 
 class CheckLine {
@@ -751,6 +784,8 @@ class CheckLine {
     this.seat,
     this.modifiers = const [],
     this.discount = '0.00',
+    this.unitPrice,
+    this.taxClass,
   });
 
   factory CheckLine.fromJson(Map<String, dynamic> json) => CheckLine(
@@ -761,6 +796,8 @@ class CheckLine {
     seat: json['seat'] as int?,
     modifiers: [for (final m in json['modifiers'] as List? ?? const []) CheckModifier.fromJson(m)],
     discount: json['discount'] as String? ?? '0.00',
+    unitPrice: json['unit_price'] as String?,
+    taxClass: json['tax_class'] as String?,
   );
 
   final String lineId;
@@ -775,6 +812,12 @@ class CheckLine {
   /// What came off this line itself (a comp, a percentage or an amount on it); a check discount is its own row.
   final String discount;
 
+  /// The price of one with its choices, as the hub sold it; null on a line priced on this screen.
+  final String? unitPrice;
+
+  /// The class the dish is taxed as; null where nobody said, and the hub then taxes it as food.
+  final String? taxClass;
+
   bool get isDiscounted => discount != '0.00' && discount != '0';
 
   CheckLine withQty(int qty, String total, {String? discount, List<CheckModifier>? modifiers}) => CheckLine(
@@ -785,6 +828,8 @@ class CheckLine {
     seat: seat,
     modifiers: modifiers ?? this.modifiers,
     discount: discount ?? this.discount,
+    unitPrice: unitPrice,
+    taxClass: taxClass,
   );
 }
 
@@ -802,6 +847,8 @@ class CheckDiscount {
     this.appliedBy = '',
     this.approvedBy,
     this.points,
+    this.notOn = const [],
+    this.reward,
   });
 
   factory CheckDiscount.fromJson(Map<String, dynamic> json) => CheckDiscount(
@@ -816,6 +863,11 @@ class CheckDiscount {
     appliedBy: json['applied_by'] as String? ?? '',
     approvedBy: (json['approved_by'] as Map?)?['name'] as String?,
     points: json['points'] is num ? (json['points'] as num).toInt() : null,
+    notOn: [
+      for (final taxClass in json['not_on'] as List? ?? const [])
+        if (taxClass is String) taxClass,
+    ],
+    reward: json['reward'] as String?,
   );
 
   final String discountId;
@@ -832,6 +884,13 @@ class CheckDiscount {
   /// Set on a discount that spends a guest's points (docs/points.md): how many it spends as the check
   /// stands. Null on every other discount.
   final int? points;
+
+  /// The classes of dish it takes nothing off: a guest's points and alcoholic drinks, unless the owner said
+  /// otherwise. Empty on a discount that comes off everything, and from a hub that does not say.
+  final List<String> notOn;
+
+  /// Set on points traded for a dish (docs/points.md): which reward. It pays for one of the dish.
+  final String? reward;
 
   /// It spends a guest's points: the hub alone says what it takes off.
   bool get spendsPoints => reason == 'points';
@@ -850,6 +909,8 @@ class CheckDiscount {
     appliedBy: appliedBy,
     approvedBy: approvedBy,
     points: points,
+    notOn: notOn,
+    reward: reward,
   );
 }
 
@@ -865,6 +926,7 @@ class CheckCharge {
     this.automatic = false,
     this.taxed = false,
     this.appliedBy,
+    this.taxClass,
   });
 
   factory CheckCharge.fromJson(Map<String, dynamic> json) => CheckCharge(
@@ -877,6 +939,7 @@ class CheckCharge {
     automatic: json['automatic'] as bool? ?? false,
     taxed: json['taxed'] as bool? ?? false,
     appliedBy: json['applied_by'] as String?,
+    taxClass: json['tax_class'] as String?,
   );
 
   final String chargeId;
@@ -888,6 +951,10 @@ class CheckCharge {
   final bool automatic;
   final bool taxed;
   final String? appliedBy;
+
+  /// The class it is taxed as, for a screen's own estimate; null for one that is not taxed, and from a hub
+  /// that does not say (then [taxed] is all there is to go by).
+  final String? taxClass;
 
   /// What a delivery costs the customer (docs/delivery.md, "The delivery fee"): picked with how the order
   /// leaves, not put on or taken off like a charge.
@@ -903,21 +970,27 @@ class CheckCharge {
     automatic: automatic,
     taxed: taxed,
     appliedBy: appliedBy,
+    taxClass: taxClass,
   );
 }
 
 class TaxLine {
-  const TaxLine({required this.name, required this.ratePct, required this.amount});
+  const TaxLine({required this.name, required this.ratePct, required this.amount, this.component = ''});
 
   factory TaxLine.fromJson(Map<String, dynamic> json) => TaxLine(
+    component: json['component'] as String? ?? '',
     name: json['name'] as String? ?? '',
     ratePct: json['rate_pct'] as String? ?? '',
     amount: json['amount'] as String? ?? '0.00',
   );
 
+  /// The rate's code in the location's tax profile ("ma_meals"): what the hub's table of rates names it by.
+  final String component;
   final String name;
   final String ratePct;
   final String amount;
+
+  TaxLine withAmount(String amount) => TaxLine(component: component, name: name, ratePct: ratePct, amount: amount);
 }
 
 /// A payment as the backend's check lists it.
@@ -1058,6 +1131,74 @@ class TaxExempt {
 
   /// The tax the check would have paid.
   final String tax;
+
+  /// The same exemption with what the check would have paid worked out again.
+  TaxExempt withTax(String tax) =>
+      TaxExempt(organisation: organisation, certificate: certificate, approvedBy: approvedBy, by: by, tax: tax);
+}
+
+/// Which of a location's tax rates fall on which class of thing sold on a check, and how the cents are
+/// rounded (the check's `tax_table`, written by the hub's `TaxProfile.table`): what a screen works its own
+/// estimate from while no hub answers, the way the hub's `TaxProfile.compute` works the real one.
+class TaxTable {
+  const TaxTable({required this.rates, required this.classes, this.byLine = false});
+
+  /// What a check says of its rates, or null from a hub that does not say.
+  static TaxTable? of(Object? json) {
+    if (json is! Map) return null;
+    final rates = json['rates'], classes = json['classes'];
+    if (rates is! List || classes is! Map) return null;
+    return TaxTable(
+      byLine: json['rounding'] == 'line',
+      rates: [
+        for (final rate in rates)
+          if (rate is Map) TaxLine.fromJson(rate.cast<String, dynamic>()),
+      ],
+      classes: {
+        for (final MapEntry(:key, :value) in classes.entries)
+          if (value is List)
+            '$key': [
+              for (final code in value)
+                if (code is String) code,
+            ],
+      },
+    );
+  }
+
+  /// The rates in force on the check's day, in the order the tax lines come in (each at 0.00).
+  final List<TaxLine> rates;
+
+  /// For each class the location names: the rates ([TaxLine.component]) that tax it, none for an exempt one.
+  final Map<String, List<String>> classes;
+
+  /// Each dish's tax is rounded by itself and then added; otherwise each rate's tax is added exactly over
+  /// the check and rounded once.
+  final bool byLine;
+
+  /// The rates that tax a dish or a charge of [taxClass]: its own; where the location does not name it,
+  /// those of `default`; and none where there is no `default` either.
+  List<String> ratesOn(String taxClass) => classes[taxClass] ?? classes['default'] ?? const [];
+
+  /// The tax on [taxable], the class and the cents of each dish and of each charge that is taxed: a line
+  /// for every rate that falls on any of it, in the order of [rates] (the hub's `TaxProfile.compute`).
+  /// With nothing to tax it is the rates of `default` at 0.00, so an empty check still names its rates.
+  List<TaxLine> taxOn(List<(String, int)> taxable) {
+    final whole = <String, int>{}; // for each rate: the cents it falls on
+    final each = <String, int>{}; // and its tax on each of them, rounded by itself and added up
+    for (final (taxClass, amount) in taxable.isEmpty ? const [('default', 0)] : taxable) {
+      for (final code in ratesOn(taxClass)) {
+        final rate = rates.where((r) => r.component == code).firstOrNull;
+        if (rate == null) continue;
+        whole[code] = (whole[code] ?? 0) + amount;
+        each[code] = (each[code] ?? 0) + percentOf(amount, rate.ratePct);
+      }
+    }
+    return [
+      for (final rate in rates)
+        if (whole.containsKey(rate.component))
+          rate.withAmount(money(byLine ? each[rate.component]! : percentOf(whole[rate.component]!, rate.ratePct))),
+    ];
+  }
 }
 
 /// What the table owes, as the backend adds it up. `taxLines` split the tax by jurisdiction for the back
@@ -1085,6 +1226,7 @@ class Check {
     this.exempt,
     this.exempts = false,
     this.bags = false,
+    this.taxTable,
   });
 
   factory Check.fromJson(Map<String, dynamic> json) => Check(
@@ -1117,6 +1259,7 @@ class Check {
     exempt: TaxExempt.of(json['tax_exempt']),
     exempts: json['exempts'] == true,
     bags: json['bags'] == true,
+    taxTable: TaxTable.of(json['tax_table']),
   );
 
   final List<CheckLine> lines;
@@ -1159,6 +1302,10 @@ class Check {
   /// Whether the hub knows the bags of a to-go order (bags.dart): one older than that keeps no names for
   /// them and prints a bag as a seat, so the screen then offers no Bags.
   final bool bags;
+
+  /// Which rates tax which class of dish on this check: what [estimateCheck] works the tax from. Null from
+  /// a hub older than the table, where the estimate puts every rate on everything, as it always did.
+  final TaxTable? taxTable;
 
   CheckPart? part(int number) {
     for (final p in parts) {
