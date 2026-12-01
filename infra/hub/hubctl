@@ -147,6 +147,25 @@ src_back() { # the source where it was before this update, with its hubctl; quie
   }
   [[ ! -x "$POS_SYSROOT/usr/local/bin/hubctl" ]] || install -m 0755 "$POS_HOME/src/infra/hub/hubctl" "$POS_SYSROOT/usr/local/bin/hubctl"
 }
+# An image is carried from one name to another BY A NAME, never by its id. Docker's newer image store (containerd's,
+# the one a new install of Docker has) forgets an image the moment its last name goes to another one: a build
+# that takes `pos-backend:local` leaves the id read before it naming nothing, and `docker tag <id> ...` answers
+# "No such image". On a hub found so on 2026-12-01 every update had built the new version and ended there, under
+# `set -e`, without starting it or saying a word. So the image that is about to lose its name is given a second
+# one first (`aside`), and that name is taken off again once it is not needed (`unnamed`: the name only).
+aside() { # $1 the image, $2 the name it keeps meanwhile; fails, quietly, where Docker has no such image
+  docker tag "$1" "$2" 2> /dev/null
+}
+unnamed() {
+  docker rmi --no-prune "$1" > /dev/null 2>&1 || true
+}
+# What an image is made of: its layers, and what it is set to run with. Two builds of the same source have the
+# same one. Their ids do not, in that store: a build signs what it made with the moment it made it, so a build
+# of nothing new is a new id every time. Empty where Docker has no such image.
+made_of() {
+  # shellcheck disable=SC2016  # the template is Docker's, not the shell's
+  docker image inspect -f '{{json .RootFS.Layers}} {{json .Config}}' "$1" 2> /dev/null || true
+}
 # Back to pos-backend:previous and the source it was built from. The database is not touched.
 #
 # `hubctl rollback` (no word given): what ran takes its place as "previous", so a second time goes forward again.
@@ -156,9 +175,10 @@ src_back() { # the source where it was before this update, with its hubctl; quie
 # "previous" is again what it was before the update, or nothing. Before, it became the build that did not
 # start, and the next `hubctl rollback` took the hub down with it.
 roll_back() {
-  local commit now now_commit kept=""
+  local commit now="" now_commit kept=""
   commit=$(head -n 1 "$POS_HOME/previous-commit" 2> /dev/null || true)
-  now=$(docker image inspect -f '{{.Id}}' pos-backend:local 2> /dev/null || true)
+  # what runs now keeps a name of its own while "local" goes to the other version (see `aside`)
+  if [[ "${1:-}" != undo ]] && aside pos-backend:local pos-backend:leaving; then now=pos-backend:leaving; fi
   now_commit=$(src_git rev-parse HEAD 2> /dev/null || true)
   docker tag pos-backend:previous pos-backend:local
   if [[ "${1:-}" != undo ]]; then
@@ -168,6 +188,7 @@ roll_back() {
   else
     docker rmi --no-prune pos-backend:previous > /dev/null 2>&1 || true # the name only: the hub runs that image
   fi
+  [[ -z "$now" ]] || unnamed "$now"
   if [[ "$commit" =~ ^[0-9a-f]{7,64}$ ]]; then
     if src_git reset --keep "$commit" > /dev/null; then
       [[ "${1:-}" == undo ]] || printf '%s\n' "$now_commit" > "$POS_HOME/previous-commit"
@@ -445,9 +466,33 @@ case "${1:-status}" in
     build_args=()
     tunnel_image=$(env_get POS_TUNNEL_IMAGE)
     [[ -z "$tunnel_image" ]] || build_args+=(--build-arg "CLOUDFLARED_IMAGE=$tunnel_image")
+    # An update that ends anywhere it does not mean to says so. (Before, a step that failed between the build
+    # and the start ended it under `set -e` with nothing but that step's own words: the new version was
+    # built, never started, and nothing said that the hub ran on as it was.)
+    update_said=""
+    update_started=""
+    trap '
+      if [[ $? -ne 0 && -z "$update_said" ]]; then
+        echo >&2
+        if [[ -z "$update_started" ]]; then
+          echo "The update STOPPED before the new version was started (what stopped it is above). The hub runs on as" >&2
+          echo "it was. hubctl status says how it stands." >&2
+        else
+          echo "The update STOPPED before it was done (what stopped it is above). hubctl status says how the hub" >&2
+          echo "stands; hubctl logs api says more." >&2
+        fi
+      fi' EXIT
+    # the version that ran keeps a name of its own while the new one is built, to be kept from (see `aside`)
+    was_named="" was_made=""
+    if [[ -n "$was_image" ]] && aside pos-backend:local pos-backend:before-update; then
+      was_named=yes
+      was_made=$(made_of pos-backend:local)
+    fi
     if ! (umask 022 && docker build "${build_args[@]}" -t pos-backend:local "$POS_HOME/src/backend"); then
+      [[ -z "$was_named" ]] || unnamed pos-backend:before-update
       src_back
       echo "Nothing was updated: the new version did not build (above). The hub runs on as it was." >&2
+      update_said=yes
       exit 1
     fi
     # The version that ran is kept as pos-backend:previous, with the commit it was built from. Only when this
@@ -455,26 +500,47 @@ case "${1:-status}" in
     # runs. Another one is another image, or the same image from another commit: an update of the hub's own
     # scripts and of the settings of its services (this file, docker-compose.yml) is one to go back from too,
     # and one that is undone when the API does not come up under it.
-    now_image=$(docker image inspect -f '{{.Id}}' pos-backend:local 2> /dev/null || true)
+    #
+    # The same image is one made of the same things (`made_of`), whatever its id. Then the image that runs
+    # takes its name back from the build: nothing is started again for a build that made what the hub has.
+    # (Told by the id, every update was "another image" on a hub with the newer store: one that brought nothing
+    # started the API again, and made "the version before" the very one that runs.)
     now_commit=$(src_git rev-parse HEAD 2> /dev/null || true)
-    changed=""
-    [[ "$was_image" == "$now_image" ]] || changed=yes
+    changed=yes
+    if [[ -n "$was_made" && "$was_made" == "$(made_of pos-backend:local)" ]]; then
+      docker tag pos-backend:before-update pos-backend:local
+      changed=""
+    fi
     [[ -z "$was_commit" || "$was_commit" == "$now_commit" ]] || changed=yes
     [[ -n "$was_image" ]] || changed="" # a hub that ran nothing has nothing to go back to
+    way_back="" kept_image="" kept_commit=""
     if [[ -n "$changed" ]]; then
-      # what "previous" was until now, for an update that has to be undone (roll_back)
-      kept_image=$(docker image inspect -f '{{.Id}}' pos-backend:previous 2> /dev/null || true)
-      kept_commit=$(head -n 1 "$POS_HOME/previous-commit" 2> /dev/null || true)
-      docker tag "$was_image" pos-backend:previous
-      printf '%s\n' "$was_commit" > "$POS_HOME/previous-commit"
+      if [[ -n "$was_named" ]]; then
+        # what "previous" was until now, for an update that has to be undone (roll_back): by a name as well
+        if aside pos-backend:previous pos-backend:previous-kept; then kept_image=pos-backend:previous-kept; fi
+        kept_commit=$(head -n 1 "$POS_HOME/previous-commit" 2> /dev/null || true)
+        docker tag pos-backend:before-update pos-backend:previous
+        printf '%s\n' "$was_commit" > "$POS_HOME/previous-commit"
+        way_back=yes
+      else
+        # Docker had the version that ran no more, so no name could be kept for it. The new one is started all
+        # the same: an update that ends here leaves the hub on the old version with nobody told.
+        echo "(The version that ran could not be kept to go back to: Docker has its image no more. The update goes on.)" >&2
+      fi
     fi
+    [[ -z "$was_named" ]] || unnamed pos-backend:before-update
+    update_started=yes
     compose up -d --remove-orphans || true # what did not start shows below, as an API that is not up
     docker network rm pos_default > /dev/null 2>&1 || true # the one network of before, once nothing is on it
     firewall_again
     if api_up; then
       compose ps
-      if [[ -n "$changed" ]]; then
+      [[ -z "$kept_image" ]] || unnamed "$kept_image"
+      if [[ -n "$way_back" ]]; then
         echo "Updated (${was_commit:0:7} to ${now_commit:0:7}), and the API is up. The version before is kept: hubctl rollback goes back to it."
+      elif [[ -n "$changed" ]]; then
+        echo "Updated (${was_commit:0:7} to ${now_commit:0:7}), and the API is up. The version before could NOT be kept: hubctl"
+        echo "rollback goes to the one kept at an earlier update, where there is one."
       else
         echo "Nothing new to build; the API is up."
       fi
@@ -485,11 +551,21 @@ case "${1:-status}" in
     if [[ -z "$changed" ]]; then
       echo "The API is NOT up, and this update changed nothing that could be undone. hubctl status says how the" >&2
       echo "hub stands; hubctl logs api says why." >&2
+      update_said=yes
+      exit 1
+    fi
+    if [[ -z "$way_back" ]]; then
+      compose logs --no-log-prefix --tail 30 api 2> /dev/null | sed 's/^/  | /' >&2 || true
+      echo "The API did NOT come up on the new version, and the version before could not be kept, so the hub was not" >&2
+      echo "put back by itself. The new one's last words are above; hubctl logs api has more. hubctl rollback goes to" >&2
+      echo "the version kept at an earlier update, where there is one. The backup made before the update: hubctl backup list." >&2
+      update_said=yes
       exit 1
     fi
     echo "The API did not come up on the new version. Going back to the version before..." >&2
     compose logs --no-log-prefix --tail 30 api 2> /dev/null | sed 's/^/  | /' >&2 || true
     roll_back undo "$kept_image" "$kept_commit"
+    [[ -z "$kept_image" ]] || unnamed "$kept_image"
     if api_up; then
       echo "The hub went back to the version before (${was_commit:0:7}) and its API is up. The new one's last words are" >&2
       echo "above; hubctl logs api has more. The database is as it is now: nothing written was lost." >&2
@@ -497,6 +573,7 @@ case "${1:-status}" in
       echo "The hub went back to the version before, and its API is NOT up either. hubctl status says how the hub" >&2
       echo "stands; hubctl logs api says why. The backup made before the update: hubctl backup list." >&2
     fi
+    update_said=yes
     exit 1
     ;;
   rollback)
