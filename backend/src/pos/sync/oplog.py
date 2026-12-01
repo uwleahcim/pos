@@ -37,14 +37,17 @@ KINDS = frozenset(
         # still to be paid for, over there.
         "move_line",  # data: line_id, to (order_id, line_id), by?, by_id?
         # data: line_id + any line fields (a drag on the check: course and rank), by?, by_id? (who, when it
-        # changes how many: fewer of a dish the kitchen has not seen is in the report of dishes taken off)
+        # changes how many: fewer of a dish the kitchen has not seen is in the report of dishes taken off).
+        # `on_hold` puts a dish that was not sent on hold, or takes it off again (docs/hold.md).
         "set_line",
         # void_line removes a line the kitchen has not seen and voids one it has. A void of a sent line says
         # why (a reason from the location's list) and who (`by`, `by_id`); the hub adds the reason's name
         # and the manager who approved it (pos.orders.voids). Taking off an unsent line says who as well,
         # for the report of dishes taken off before sending (pos.orders.taken_off).
         "void_line",  # data: line_id, reason?, by?, by_id?, reason_name?, approved_by?
-        "fire",  # data: course ("*" = everything); sends that course's lines not yet sent
+        # data: course ("*" = everything); sends that course's lines not yet sent, but for the ones on hold:
+        # those stay. Once it sent a dish, every hold on the check is over (docs/hold.md)
+        "fire",
         "close",
         "reopen",
         "void_order",  # data: reason?
@@ -154,9 +157,16 @@ ORDER_FIELDS = frozenset(
 )
 ALLERGY_NOTE_MAX = 80
 """How long the words of an allergy may be: a line of a kitchen ticket and a little more."""
-LINE_FIELDS = frozenset({"qty", "seat", "course", "note", "rank", "checks"})
+ON_HOLD = "on_hold"
+"""A line field: the dish is on hold (true), kept back from a `fire` that would send it. Only a dish the
+kitchen was not sent can be: see `apply` and docs/hold.md. Not to be mixed up with a course that waits its
+turn (a floor map calls that one held) or with an order sent ahead of its time, whose tickets wait
+(`pos.printing.held`): those are whole courses and whole orders nobody fired or whose time has not come,
+and this is one dish a person kept back by hand."""
+LINE_FIELDS = frozenset({"qty", "seat", "course", "note", "rank", "checks", ON_HOLD})
 """`checks` is which of a split table's checks a dish is on (several: shared between them in equal parts).
-Like `rank` it is the check's business alone: the kitchen hears nothing when a sent dish changes checks."""
+Like `rank` it is the check's business alone: the kitchen hears nothing when a sent dish changes checks.
+Nor does it hear of `on_hold`: a dish on hold is one it was not sent."""
 MAX_CHECKS = 20
 """The most checks one table splits into: a check's number, and the ways of an even split, stop here."""
 MAX_QTY = 999
@@ -239,6 +249,12 @@ class Line:
     # its word back is not in it. `done_stamps` is the last word of each station, to tell which stands.
     done: dict[str, int] = field(default_factory=dict)
     done_stamps: dict[str, HLC] = field(default_factory=dict)
+    # On hold (docs/hold.md): kept back by hand, so that no fire sends it, its own course's and everything's
+    # neither. Only a dish the kitchen was not sent is. The hold is over once a fire sent other dishes
+    # (`left_at`: that fire; Mike, 2026-12-01: any fire on the check, whichever course), or when it is taken
+    # off by hand.
+    on_hold: bool = False
+    left_at: HLC | None = None  # the last fire that sent other dishes and so ended this one's hold
     added_at: HLC | None = None  # when it came onto the check: what a floor map times an unsent dish from
     fired_at: HLC | None = None  # the fire that sent this line to the kitchen
     stamps: dict[str, HLC] = field(default_factory=dict)
@@ -251,6 +267,15 @@ class Line:
     def moved(self) -> bool:
         """Whether the dish went to another check (it is `removed` here, and neither voided nor taken off)."""
         return self.moved_to is not None
+
+    @property
+    def waiting_since(self) -> HLC | None:
+        """Since when a dish that was not sent has been waiting for a fire: since it came onto the check, or
+        since the fire that ended its hold when that was later. Until then it was kept back on purpose,
+        and nobody forgot it."""
+        if self.added_at is None or self.left_at is None:
+            return self.added_at
+        return max(self.added_at, self.left_at)
 
 
 @dataclass
@@ -472,6 +497,7 @@ class OrderState:
                     "voided": line.voided,
                     "modified_after_fire": line.modified_after_fire,
                     "fired": line.fired_at is not None,
+                    "on_hold": line.on_hold and line.active,  # kept back by hand from the fires (docs/hold.md)
                     # when the kitchen got it: the clock of the screen that sent it. A dish that came over
                     # from another check already sent keeps the time it was sent there.
                     "sent_ms": line.fired_at.wall_ms if line.fired_at is not None else None,
@@ -546,6 +572,9 @@ def apply(state: OrderState, op: Op) -> None:
         if line.went_with is None and line.replaces in state.lines:
             # and it is still the dish that was taken from a suggestion
             line.went_with = state.lines[line.replaces].went_with
+        if line.replaces in state.lines and state.lines[line.replaces].fired_at is None:
+            # and while the kitchen was not sent it, it is still on hold if the dish was (docs/hold.md)
+            line.on_hold = state.lines[line.replaces].on_hold
         rank = _rank(data.get("rank"))
         if rank is None:  # after everything on the check so far
             rank = max((other.rank for other in state.lines.values()), default=0.0) + 1
@@ -580,6 +609,9 @@ def apply(state: OrderState, op: Op) -> None:
                     value = _checks(value)  # nothing usable puts the dish back where the split places it
                 if value is None and name == "rank":
                     continue  # not a number: the line keeps its place
+                if name == ON_HOLD:
+                    # only a dish the kitchen was not sent is kept back; anything but true takes the hold off
+                    value = value is True and line.fired_at is None
                 if name == "qty":
                     value = _qty(value, line.qty)  # not a number: the line keeps how many it holds
                 if name == "qty" and line.fired_at is None:
@@ -682,12 +714,27 @@ def apply(state: OrderState, op: Op) -> None:
     elif kind == "fire":
         course = data.get("course", "*")
         state.fired.setdefault(course, op.hlc)
+        went = False
         for line in state.lines.values():
             # the dishes on the check that were not sent yet, and the ones a void reached first by its stamp
             # though the hub says the kitchen had them: this is the fire that took them there
             waits = line.active or (line.status == "void" and line.added_at is not None and not line.stood_in)
             if waits and line.fired_at is None and (course == "*" or line.course == course):
+                if line.active and line.on_hold:
+                    continue  # on hold: this fire would have sent it, and it stays (docs/hold.md)
                 line.fired_at = op.hlc
+                went = True
+        if went:
+            # Other dishes went: that was what the holds were for, and they are over, every one on the
+            # check, whichever course this fire was for (Mike, 2026-12-01). The next fire sends those
+            # dishes like any other. A fire that sent nothing leaves them on hold. A dish that a void
+            # reached first by its stamp went all the same, as the kitchen knows: were it not counted, a
+            # void that came late would put back a hold this fire had ended, and the dish it was on, sent
+            # since, would read as never sent.
+            for line in state.lines.values():
+                if line.on_hold:
+                    line.on_hold, line.left_at = False, op.hlc
+                    line.stamps[ON_HOLD] = op.hlc
 
     elif kind == "close":
         if state.status == "open":

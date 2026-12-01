@@ -105,6 +105,7 @@ from ..orders.delivery_fee import band_for, fee_ops
 from ..orders.exempt import exempt_ops
 from ..orders.moves import carried, carry_ops, moving
 from ..orders.numbers import OrderNumbers
+from ..orders.on_hold import hold_ops, holding
 from ..orders.points import Points
 from ..orders.rewards import MOVED as REWARD_STAYS
 from ..orders.rewards import WORDS as REWARD_WORDS
@@ -1410,6 +1411,8 @@ def create_app(
     app.state.pricing = pricing if pricing is not None else load_rules()
     app.state.spending = threading.Lock()  # held while a guest's points are read and spent (pos.orders.spend)
     app.state.moving = threading.Lock()  # held while a dish is taken from another check (pos.orders.moves)
+    # held while a dish is put on hold, and while one is fired: one of the two is stored first (pos.orders.on_hold)
+    app.state.holding = threading.Lock()
     app.state.floor = floor if floor is not None else load_floor()
     app.state.store = store if store is not None else default_store()
     # The staff: the list a manager keeps in the app once anything was changed there, and until then the
@@ -1757,8 +1760,10 @@ def create_app(
         fresh.sort(key=lambda op: op.sort_key)
         # a dish goes to one check: who holds it is asked and the batch is stored as one step, so two
         # screens cannot both take it (pos.orders.moves)
-        with moving(app.state.moving, fresh):
+        with moving(app.state.moving, fresh), holding(app.state.holding, fresh):
             fresh, refused_moves = carry_ops(store, fresh)
+            # a dish on hold: never one the kitchen already has, whatever the stamps say came first
+            fresh = hold_ops(store, fresh)
             fresh, refused = price_lines(app.state.menu, store, fresh)
             refused = refused_moves + refused
             fresh, refused_voids = void_ops(
@@ -2004,8 +2009,9 @@ def create_app(
             raise HTTPException(404, "no such order")
         # `moves`: this hub can pass a dish from one check to another (pos.orders.moves), so a screen may offer it;
         # `exempts`: it can mark a check tax exempt (pos.orders.exempt); `bags`: it knows the bags of a to-go
-        # order (pos.orders.bags), so a screen may put dishes in them
-        said = {"moves": True, "exempts": True, "bags": True}
+        # order (pos.orders.bags), so a screen may put dishes in them; `on_hold`: it keeps a dish on hold
+        # back from a fire (pos.orders.on_hold), so a screen may offer to hold one
+        said = {"moves": True, "exempts": True, "bags": True, "on_hold": True}
         return polled({**check_for(state, app.state.taxes, app.state.pricing), **said})
 
     @app.post("/orders/{order_id}/bill", status_code=202)

@@ -110,6 +110,8 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 
           checks: checkNumbers(data['checks']) ?? lines[data['replaces']]?.checks,
           // a dish that came from another check already sent: the kitchen has it
           fired: data['from'] is Map && data['sent'] != null,
+          // changed while it was on hold: the changed dish is still kept back
+          onHold: lines[data['replaces']]?.fired == false && lines[data['replaces']]!.onHold,
           pending: waits,
         );
       case 'set_line':
@@ -125,6 +127,8 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 
             rank: (data['rank'] as num?)?.toDouble(),
             checks: checkNumbers(data['checks']),
             clearChecks: data.containsKey('checks') && checkNumbers(data['checks']) == null,
+            // only a dish the kitchen was not sent is kept back, and only a plain yes is a hold
+            onHold: data.containsKey('on_hold') ? data['on_hold'] == true && !line.fired : null,
             pending: marked,
           );
         }
@@ -148,9 +152,17 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 
         final course = data['course'] as String? ?? '*';
         // sent when this screen stamped it, as the hub will say once it has it
         final at = int.tryParse((op['hlc'] as String? ?? '').split('-').first);
+        // as the hub reads it (docs/hold.md): a dish on hold stays, and once a dish went every hold is over
+        var went = false;
         for (final line in lines.values.toList()) {
-          if (line.isActive && !line.fired && (course == '*' || line.course == course)) {
+          if (line.isActive && !line.fired && !line.onHold && (course == '*' || line.course == course)) {
             lines[line.lineId] = line.copyWith(fired: true, sentMs: at, pending: marked);
+            went = true;
+          }
+        }
+        if (went) {
+          for (final line in lines.values.toList()) {
+            if (line.onHold) lines[line.lineId] = line.copyWith(onHold: false);
           }
         }
       case 'done':
@@ -355,6 +367,7 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
     split: check?.split ?? SplitMode.one,
     splits: check?.splits ?? false,
     moves: check?.moves ?? false,
+    holds: check?.holds ?? false,
     exempt: exempt,
     exempts: check?.exempts ?? false,
     bags: check?.bags ?? false,

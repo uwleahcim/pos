@@ -1329,11 +1329,38 @@ class _OrderScreenState extends State<OrderScreen> {
   }
 
   /// Sends a held course (or everything) to the kitchen. Sending has two forms: stay on the check for the
-  /// next round, or leave it for the next table.
-  Future<void> _fire(String course, {bool leave = false}) async {
+  /// next round, or leave it for the next table. A dish kept back on hold is left by the hub, whichever
+  /// course is fired (docs/hold.md); [onHold] is "Fire the 2 on hold", offered once nothing else is left to
+  /// send: the holds are taken off by hand and the dishes go.
+  Future<void> _fire(String course, {bool leave = false, bool onHold = false}) async {
     _sentHere = true;
-    await _append('fire', {'course': course});
+    await _appendAll([
+      if (onHold)
+        for (final line in _order?.activeLines ?? const <Line>[])
+          if (line.onHold && !line.fired) _holdOp(line, false),
+      ('fire', {'course': course}),
+    ]);
     if (leave && mounted) Navigator.of(context).pop();
+  }
+
+  /// A dish put on hold, or let go again, by whoever is at the screen.
+  (String, Map<String, dynamic>) _holdOp(Line line, bool on) =>
+      ('set_line', {'line_id': line.lineId, 'on_hold': on, 'by': ?_staffName, 'by_id': ?_staffId});
+
+  /// The dishes in hand were let go over Hold: the ones the kitchen was not sent are kept back from the
+  /// next fire, whichever course it is for. Over Unhold (every one of them is on hold already) they are let
+  /// go again. A dish the kitchen has is left as it is: there is nothing to keep back.
+  Future<void> _holdLot(List<Line> lines) async {
+    final unsent = [
+      for (final line in lines)
+        if (!line.fired) line,
+    ];
+    if (unsent.isEmpty) return;
+    final on = unsent.any((line) => !line.onHold);
+    await _appendAll([
+      for (final line in unsent)
+        if (line.onHold != on) _holdOp(line, on),
+    ]);
   }
 
   /// Whether leaving this check signs the person out: the device goes back to sign-in after sending
@@ -1961,6 +1988,7 @@ class _OrderScreenState extends State<OrderScreen> {
 
   /// The dishes in hand were let go over Comp or Void at the foot of the check: one reason and, where one
   /// is needed, one manager's PIN for all of them, sent as one change (so the kitchen gets one VOID ticket).
+  /// Over Move they go to another check, and over Hold they are kept back from the next fire.
   Future<void> _lot(String target, List<Line> picked) async {
     final lines = [
       for (final line in picked)
@@ -1970,6 +1998,7 @@ class _OrderScreenState extends State<OrderScreen> {
     if (target == 'comp') return _compLot(lines);
     if (target == 'void') return _voidLot(lines);
     if (target == 'move') return _moveLot(lines);
+    if (target == 'hold') return _holdLot(lines);
   }
 
   /// The lot goes to another table's check: asked which, then each dish goes over as it is, with its
@@ -2963,7 +2992,14 @@ class _TicketPanelState extends State<_TicketPanel> {
                 rows: rows,
                 paper: posColors.checkPaper,
                 onDrop: _dropped,
-                targets: open ? (inHand) => _lotTargets(inHand, moves: check?.moves ?? false) : null,
+                targets: open
+                    ? (inHand) => _lotTargets(
+                        inHand,
+                        moves: check?.moves ?? false,
+                        // a to-go order is sent whole, for its bag: nothing of it is kept back
+                        holds: (check?.holds ?? false) && !order.isTakeout,
+                      )
+                    : null,
                 onTarget: (target, lines) => unawaited(widget.onLot(target, lines)),
                 rowBuilder: (context, i, row, drag) => switch (row) {
                   // a bag's heading: tapped, the next dish goes in that bag, and its pencil asks what the
@@ -3104,6 +3140,8 @@ class _TicketPanelState extends State<_TicketPanel> {
           )
         : child;
     final on = _placed.isSplit && line.isActive ? _placed.on[line.lineId] : null;
+    // kept back from the next fire (docs/hold.md): the count's box says so, in the room it always has
+    final onHold = line.isActive && line.onHold && !line.fired;
     final sentAt = row.sentMs; // a dish that went later than its course's header says: it says its own time
     // what the kitchen has said of it: ready, gone out, or one of its stations still cooking
     final said = line.isActive ? line.kitchen : null;
@@ -3114,7 +3152,8 @@ class _TicketPanelState extends State<_TicketPanel> {
       // on a split table: the check the dish is on, or the checks it is shared between
       if (on != null) on.length == 1 ? 'check ${on.single}' : 'shared by checks ${on.join(', ')}',
       if (line.isVoid) line.voidReason.isEmpty ? 'void' : 'void · ${line.voidReason}',
-      if (line.isActive && !line.fired && row.courseState != 'held') 'not sent yet',
+      // in the same words' place, so a hold that a fire ends moves nothing (docs/nothing-shifts.md)
+      if (line.isActive && !line.fired && row.courseState != 'held') onHold ? 'on hold' : 'not sent yet',
       if (sentAt != null) sentWords(sentAt, nowMs: waited ? null : now),
       if (line.isActive && line.modifiedAfterFire) 'added after fire',
       if (line.note.isNotEmpty) line.note,
@@ -3159,7 +3198,9 @@ class _TicketPanelState extends State<_TicketPanel> {
           : () => widget.onEdit(line),
       leading: _Hold(
         key: ValueKey('qty-${line.lineId}'),
-        tooltip: 'Tap for one more, hold to type how many',
+        tooltip: onHold
+            ? 'On hold: the next fire leaves it. Tap for one more, hold to type how many'
+            : 'Tap for one more, hold to type how many',
         onTap: changeable && !held ? () => widget.onQty(line, line.qty + 1) : null,
         onLongPress: changeable && !held ? () => widget.onTypeQty(line) : null,
         // the sync mark has its own fixed slot on the far left, so nothing moves when it shows
@@ -3180,37 +3221,71 @@ class _TicketPanelState extends State<_TicketPanel> {
             SizedBox(
               width: 40,
               height: 34,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: line.isVoid ? scheme.surfaceContainerHighest : scheme.surfaceContainer,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: scheme.outlineVariant),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          '${line.qty}×',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: PosTheme.tabular,
-                          ),
+              child: Stack(
+                clipBehavior: Clip.none,
+                fit: StackFit.expand,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: line.isVoid
+                          ? scheme.surfaceContainerHighest
+                          : (onHold ? posColors.waiting : scheme.surfaceContainer),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: onHold ? posColors.waitingBorder : scheme.outlineVariant,
+                        width: onHold ? 1.5 : 1,
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              '${line.qty}×',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: PosTheme.tabular,
+                                color: onHold ? posColors.waitingText : null,
+                              ),
+                            ),
+                            // (under a bag's heading a dish says no seat: its bag is over it; a dish taken off
+                            // a to-go order that is in no bags any more says the bag it was in)
+                            if (widget.bags == 0 && (widget.seats || line.seat != null))
+                              Text(
+                                line.seat == null ? 'table' : '${toGo ? 'bag' : 'seat'} ${line.seat}',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: onHold ? posColors.waitingText : scheme.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
                         ),
-                        // (under a bag's heading a dish says no seat: its bag is over it; a dish taken off
-                        // a to-go order that is in no bags any more says the bag it was in)
-                        if (widget.bags == 0 && (widget.seats || line.seat != null))
-                          Text(
-                            line.seat == null ? 'table' : '${toGo ? 'bag' : 'seat'} ${line.seat}',
-                            style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
+                  // on hold: a mark over the box's own corner, which takes no room whenever it comes or goes
+                  if (onHold)
+                    Positioned(
+                      top: -6,
+                      right: -6,
+                      child: Semantics(
+                        key: ValueKey('hold-mark:${line.lineId}'),
+                        label: 'On hold: the next fire leaves it',
+                        child: Container(
+                          width: 17,
+                          height: 17,
+                          decoration: BoxDecoration(
+                            color: posColors.waitingBorder,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: posColors.checkPaper, width: 1.5),
+                          ),
+                          child: Icon(Icons.pause, size: 11, color: posColors.checkPaper),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ],
@@ -3279,13 +3354,27 @@ class _TicketPanelState extends State<_TicketPanel> {
   }
 
   /// Where the dishes in hand can be let go instead of put back down: over Move (to another table's check,
-  /// on a hub that [moves] dishes), over Comp, or over Void ("Take off" while the kitchen has seen none of
-  /// them). With several in hand each says how many it takes.
-  static List<LotTarget> _lotTargets(List<Line> inHand, {bool moves = false}) {
+  /// on a hub that [moves] dishes), over Hold (on a hub that [holds] dishes back from a fire, while the
+  /// kitchen was not sent one of them at least: docs/hold.md), over Comp, or over Void ("Take off" while the
+  /// kitchen has seen none of them). With several in hand each says how many it takes. Hold reads Unhold
+  /// once every dish it would take is on hold already: let go there, they go with the next fire again.
+  static List<LotTarget> _lotTargets(List<Line> inHand, {bool moves = false, bool holds = false}) {
     final count = inHand.length == 1 ? '' : ' ${inHand.length}';
     final sent = inHand.any((line) => line.fired);
+    final unsent = [
+      for (final line in inHand)
+        if (line.isActive && !line.fired) line,
+    ];
+    final kept = unsent.every((line) => line.onHold);
     return [
       if (moves) LotTarget(id: 'move', label: 'Move$count', icon: Icons.open_with_rounded, plain: true),
+      if (holds && unsent.isNotEmpty)
+        LotTarget(
+          id: 'hold',
+          label: '${kept ? 'Unhold' : 'Hold'}${inHand.length == 1 ? '' : ' ${unsent.length}'}',
+          icon: kept ? Icons.play_circle_outline : Icons.pause_circle_outline,
+          waits: true,
+        ),
       LotTarget(id: 'comp', label: 'Comp$count', icon: Icons.card_giftcard_outlined),
       LotTarget(
         id: 'void',
@@ -4610,12 +4699,16 @@ class _WhenStrip extends StatelessWidget {
 
 /// Fire one held course, or everything at once: and stay on the check, or leave it. With coursing off
 /// (or dishes not coursed) only everything can go, and the button counts the dishes still to send.
+///
+/// A dish kept back on hold (docs/hold.md) is none of them: no fire sends it, so it is not counted, a
+/// course with nothing else to send is not offered, and the menu's first line says how many stay back.
+/// Once the dishes on hold are all that is left, the button counts them and the menu sends them.
 class _FireMenu extends StatelessWidget {
   const _FireMenu({required this.order, required this.coursing, required this.onFire, this.signsOut = false});
 
   final Order order;
   final Coursing coursing;
-  final void Function(String course, {bool leave}) onFire;
+  final void Function(String course, {bool leave, bool onHold}) onFire;
 
   /// Whether leaving after a send signs the person out here (a shared screen): the last choice says so.
   final bool signsOut;
@@ -4623,22 +4716,51 @@ class _FireMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final posColors = PosColors.of(context);
-    final waiting = order.heldCourses;
+    final toSend = [
+      for (final l in order.activeLines)
+        if (!l.fired && !l.onHold) l,
+    ];
+    final kept = order.activeLines.where((l) => !l.fired && l.onHold).length;
+    final waiting = {for (final l in toSend) l.course ?? ''};
     final held = [
       for (final c in coursing.courses)
         if (waiting.contains(c.id)) c,
     ];
-    final unsent = order.activeLines.where((l) => !l.fired).length;
-    final anyHeld = unsent > 0;
+    final unsent = toSend.length;
+    final onlyKept = unsent == 0 && kept > 0; // nothing but dishes on hold: the menu sends those
+    final anyHeld = unsent > 0 || kept > 0;
     final label = held.isNotEmpty
         ? 'Fire (${held.length} held)'
-        : anyHeld
+        : unsent > 0
         ? 'Fire ($unsent to send)'
+        : kept > 0
+        ? 'Fire ($kept on hold)'
         : 'Fire';
+    final everything = onlyKept ? 'Fire the $kept on hold' : 'Fire everything';
     return PopupMenuButton<(String, bool)>(
       tooltip: 'Fire',
-      onSelected: (choice) => onFire(choice.$1, leave: choice.$2),
+      onSelected: (choice) => onFire(choice.$1, leave: choice.$2, onHold: onlyKept),
       itemBuilder: (_) => [
+        // said, not offered: the dishes on hold stay back from whatever is picked below
+        if (kept > 0 && !onlyKept)
+          PopupMenuItem(
+            key: const ValueKey('fire-leaves-on-hold'),
+            enabled: false,
+            height: 36,
+            child: Row(
+              children: [
+                Icon(Icons.pause_circle_outline, size: 18, color: posColors.waitingBorder),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    '$kept on hold ${kept == 1 ? 'stays' : 'stay'} back',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ),
         for (final c in held)
           PopupMenuItem(
             value: (c.id, false),
@@ -4651,7 +4773,7 @@ class _FireMenu extends StatelessWidget {
             ),
           ),
         if (held.isNotEmpty) const PopupMenuDivider(),
-        const PopupMenuItem(value: ('*', false), child: Text('Fire everything')),
+        PopupMenuItem(value: ('*', false), child: Text(everything)),
         PopupMenuItem(
           key: const ValueKey('fire-and-leave'),
           value: ('*', true),
@@ -4660,10 +4782,7 @@ class _FireMenu extends StatelessWidget {
               const Icon(Icons.logout, size: 18),
               const SizedBox(width: 8),
               Flexible(
-                child: Text(
-                  signsOut ? 'Fire everything and sign out' : 'Fire everything and leave',
-                  overflow: TextOverflow.ellipsis,
-                ),
+                child: Text('$everything and ${signsOut ? 'sign out' : 'leave'}', overflow: TextOverflow.ellipsis),
               ),
             ],
           ),
@@ -4674,7 +4793,13 @@ class _FireMenu extends StatelessWidget {
         child: compact(context)
             ? Badge(
                 isLabelVisible: anyHeld,
-                label: Text('${held.isNotEmpty ? held.length : unsent}'),
+                label: Text(
+                  '${held.isNotEmpty
+                      ? held.length
+                      : unsent > 0
+                      ? unsent
+                      : kept}',
+                ),
                 child: const Icon(Icons.local_fire_department),
               )
             : AnimatedContainer(

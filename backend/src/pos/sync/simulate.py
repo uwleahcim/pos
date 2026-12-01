@@ -167,8 +167,10 @@ def random_action(rng: random.Random, replica: Replica, order_id: str, *, offlin
             **flag,
         )
     if kind == "set_line":
-        name = rng.choice(["qty", "seat", "note", "course", "rank", "checks"])
-        if name == "checks":  # moved to another check of a split table, shared between some, or put back
+        name = rng.choice(["qty", "seat", "note", "course", "rank", "checks", "on_hold"])
+        if name == "on_hold":  # kept back from the next fire, or let go again (docs/hold.md)
+            value = rng.choice([True, True, False])
+        elif name == "checks":  # moved to another check of a split table, shared between some, or put back
             value = rng.choice([None, [rng.randint(1, 4)], rng.sample(range(1, 5), 2)])
         elif name == "note":
             value = rng.choice(["extra spicy", "no MSG", ""])
