@@ -52,7 +52,7 @@ void main() {
     final item = ItemDetail.fromJson(withWords('item_gtc'));
     final addons = groupOf(item, 'addons');
     final shrimp = optionOf(addons, 'addons:shrimp'); // 4.00 on this dish
-    expect(addons.words, {'extra': 2.0, 'side': 1.0, 'light': 1.0});
+    expect(addons.words, {'extra': Dec.whole(2), 'side': Dec.one, 'light': Dec.one}); // read exactly, as written
     expect(
       [
         for (final word in [null, 'extra', 'side', 'light', 'no']) choiceCents(addons, shrimp, word),
