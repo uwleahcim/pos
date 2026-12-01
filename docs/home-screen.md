@@ -26,12 +26,24 @@ From left to right:
   room for all of them (an iPad on its side, a Mac), as icons while it does not (an upright iPad). Where
   even the icons do not fit, the last of them are in the menu only. Deliveries shows where somebody takes
   deliveries out (`delivery.md`).
+- **Online orders**, for a manager or an owner, where the hub takes orders from the website
+  (`online-orders.md`). It is there for its mark: the number of online orders to look at stands on its
+  corner, and the button is red while no online order is reaching the POS. So that it never costs the
+  other buttons their words, it is the first to be its icon alone (a globe) where the row is short.
 - **Waitlist**, with its two counts as before (`waitlist.md`): parties waiting in the round badge, booked
-  tables still to come in the square one. A tablet or a Mac always has it; a phone has it while a party
-  waits, and always for whoever gives tables out.
+  tables still to come in the square one. Every screen has it, a phone too, for as long as the hub keeps a
+  waitlist.
 - **The connection** (the cloud), as before: a tap says what answers and what still waits to be sent.
 - **More** (four squares). A red dot on it says something in the menu wants a look that nothing in the row
-  says: online orders to look at, for a manager.
+  says: a text nobody has read, and on a phone, online orders to look at.
+
+The row never changes by itself. What it has to say is said on a button that is already there
+(`nothing-shifts.md`): a count on a button's corner, the colour of the Online orders button, and on a
+phone, which has no button for the online orders, a few words under your name ("3 online to look at").
+The same goes for the bottom of the screen: while the kitchen is busy, **To go** carries a tag over its
+corner that says by how much the quotes are longer (a flame and "+15 min"). And the row is the same from
+the moment somebody signs in: its buttons stand as the last person at this screen had them while the hub
+is asked again, so none pops in beside the one a finger is on its way to.
 
 The row never runs off the screen: what does not fit is in the menu.
 
@@ -57,7 +69,8 @@ Some tiles say what is going on behind them:
 - **Waitlist** and **Reservations** carry their count on the icon ("3 waiting", "2 to come"), in amber
   when a party or a table is near its time and red when one is past it.
 - **Kitchen rush** is filled while a rush runs, and says how many minutes it adds and until when.
-- **Online orders** has a red dot and "Take a look" while there is something to look at.
+- **Online orders** carries the number there is to look at ("3 to look at"), or says "Not arriving since
+  18:40" while no online order is reaching the POS.
 - **Deliveries** is there where somebody on the staff takes deliveries out, or once the hub has a key for
   Shipday. With the key it says how Shipday's deliveries stand ("2 need a driver", "3 out") and carries the
   number that need a driver on its icon: `shipday.md`. (Shipday had a tile of its own at first; it is on
@@ -92,6 +105,7 @@ over the list of checks, and the rooms over the floor map.
 What costs one tap more than before, on a tablet or a Mac only: **Closed checks** and the eleven things in
 the last row of the table, which are now two taps (More, then the tile) where each was an icon in the row.
 **Reservations** costs one tap fewer there. A phone needs the same two taps as before for everything.
+(Since December 2026 **Online orders** is back in a manager's row on a tablet or a Mac, one tap.)
 
 ## With a keyboard
 

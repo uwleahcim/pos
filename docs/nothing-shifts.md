@@ -36,13 +36,33 @@ getting the address boxes) may make room for it: that is the person's own doing,
   (the change due in the pay dialog) is drawn empty the rest of the time.
 - **A screen that can no longer read** (Today, once the PIN's hour is over) says so in its bar as well,
   with the button to go on where the bar's own button was.
+- **News that is not trouble with the hub stands on the button it belongs to**, as a mark over the
+  button's own corner or in its colour. A mark takes no room on any size of screen, and a tap on it is a
+  tap on the button that was there anyway. On the home screen (since December 2026; both were lines
+  between the bar and the list before, and pushed every row down as they came):
+  - **The kitchen is busy**: the **To go** button carries a tag over its corner, a flame and "+15 min"
+    (`RushTag` in `lib/screens/rush.dart`). It is where whoever takes the next to-go order is about to
+    tap. The rush is changed from **Kitchen rush** behind More, not from the tag.
+  - **Online orders to look at**, for a manager: their number stands on the corner of the **Online
+    orders** button, which is in a manager's bar all the time for that, and the button is red while no
+    online order arrives (`HomeEntry.count`, `attention` and `trouble`; a button that `yields` is the
+    first to be its icon alone, so it never costs the others their words). A phone's bar has no room for
+    the button: there the words stand under the manager's name, in the room the bar always has under it
+    (`HomeNotice`), and More carries its dot.
+- **A bar holds the same buttons all night.** A button that came with the first party waiting and went
+  with the last (the waitlist's, on a phone) moved the switch beside it each time: it is there all the
+  time now, with its count on it. And the bar is the same from the moment somebody signs in: the home
+  screen starts from the answers the last person at the screen had (`PosApi.quotesHeld`, `waitlistHeld`
+  and their like) while it asks the hub again, so no button pops in beside the one a finger is on its
+  way to. Only the first sign-in after the app was started has nothing to start from.
 
 ## What is tested
 
 `apps/pos_app/test/nothing_shifts_test.dart` holds the rule as positions that must not change: the sign-in
 pad through digits, a wrong PIN and the camera's words; a PIN box before, with and after "Wrong PIN"; the
-home screen, the floor map, a check, a list and the kitchen screen as the hub goes and comes back; and the
-bar's own line at every size of type. `today_test.dart`, `catering_test.dart` and `texts_test.dart` hold it
+home screen, the floor map, a check, a list and the kitchen screen as the hub goes and comes back; the
+home screen as the kitchen gets busy and online orders want a look, and in the first frame after the next
+person signs in; and the bar's own line at every size of type. `today_test.dart`, `catering_test.dart` and `texts_test.dart` hold it
 for their screens. A new screen that can fall behind the hub says so with `BarTitle` and adds its case.
 
 ## Not done yet
@@ -50,8 +70,10 @@ for their screens. A new screen that can fall behind the hub says so with `BarTi
 These still take room when they come, and give it back when they go. Each needs a new home that was not
 obvious enough to pick without the owner, so they are listed instead of guessed at:
 
-- **The home screen's two lines**: "Kitchen is busy: new quotes +15 min", and the alarm for online orders
-  waiting. Both are lines to tap, and both come because of somebody else's doing.
+- **On the home screen**: the **To go** button names the caller while a call is on the line and for a
+  little after ("To go · 781 555 0142"), and grows to the left for it; on a phone the **Tab** button beside
+  it gives up its word then. Over the floor map, the count of tables that need a look stands at the end of
+  the rooms' row only while there is one (the rooms' names scroll under it; none of them moves).
 - **The lines over a check**: allergies, food ready to carry, the guest's note and tags, calls and texts
   from this customer, the website's order, and when a to-go order is for. Most are there from the moment
   the check opens, but "food ready", a call and a text arrive while it is open.

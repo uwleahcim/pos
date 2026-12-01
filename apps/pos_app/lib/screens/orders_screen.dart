@@ -135,7 +135,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   int _deskCalls = 0;
   bool _ordering = false; // a new to-go order is open with nothing on it yet: a call brings up no second one
   bool _inFront = true; // no check, screen or dialog is open over this one
-  // The quote times as the hub last gave them: a rush shows above the checks, for everyone taking orders.
+  // The quote times as the hub last gave them: a rush shows on the To go button, for everyone taking orders.
   Quotes? _quotes;
   bool _quotesStale = true; // the hub said a setting changed, or nothing was read yet
   // Whether the location uses the time clock: read with the quotes, for the Time clock entry of the menu.
@@ -210,6 +210,20 @@ class _OrdersScreenState extends State<OrdersScreen> {
     _floor = widget.settings.opensOnFloor;
     _staffId = widget.session.staff?.staffId;
     _notesFor = _staffId;
+    // The bar's buttons and their marks follow from what the hub says (is there a waitlist, who drives, is
+    // the kitchen busy). Somebody who has just signed in is reaching for one of them: they stand from the
+    // first frame as the last person at this screen had them, and every one is read again at once, so
+    // nothing pops in beside the button a finger is on its way to (docs/nothing-shifts.md).
+    _quotes = widget.api.quotesHeld;
+    _wait = widget.api.waitlistHeld;
+    _book = widget.api.reservationsHeld;
+    _shipday = widget.api.shipdayHeld;
+    if (alwaysRoles.contains(widget.session.staff?.role)) _online = widget.api.onlineStatusHeld;
+    final staff = widget.api.staffHeld;
+    if (staff != null) {
+      _roster = staff;
+      _rosterAsked = true;
+    }
     _rosterRead = _readRoster();
     _orderRequests = widget.phone?.orderRequests ?? 0;
     _answers = widget.phone?.answers ?? 0;
@@ -392,8 +406,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
   }
 
-  /// The quote times, for the rush strip: read when the hub says a setting changed, and now and then while
-  /// it cannot say (twice a minute at most). The answer is the one already held unless something changed.
+  /// The quote times, for the rush's tag on To go: read when the hub says a setting changed, and now and
+  /// then while it cannot say (twice a minute at most). The answer is the one already held unless something
+  /// changed.
   Future<void> _readQuotes() async {
     final now = DateTime.now();
     if (!_quotesStale && now.difference(_quotesRead) < const Duration(seconds: 30)) return;
@@ -410,7 +425,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       setState(() => _quotes = quotes);
       _armClock();
     } on ApiException {
-      // nothing answers, or a hub with no quotes: the strip keeps what it showed
+      // nothing answers, or a hub with no quotes: the tag keeps what it showed
     }
   }
 
@@ -505,7 +520,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
   }
 
-  /// How the online orders are doing, for the alert above the checks: read for a manager or an owner only,
+  /// How the online orders are doing, for the mark on their button: read for a manager or an owner only,
   /// when the hub says there is something new to look at, and every half minute by this screen's own timer
   /// (that the website stopped answering, or answers again, is nothing the hub announces). The answer is the
   /// one already held unless something changed.
@@ -1779,11 +1794,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final manages = alwaysRoles.contains(role); // a manager finds a check of any day
     final rush = _quotes?.rush;
     final runs = rush != null && rush.runsAt(now);
-    // The waitlist: its button stands in the bar wherever there is room, and on a phone while a party is
-    // waiting or for whoever gives tables out. It is in the menu behind More on every screen.
+    // The waitlist: its button stands in the bar on every screen, a phone's too, for as long as the hub
+    // keeps a waitlist. (On a phone it used to come when the first party waited and go with the last one,
+    // and the switch beside it moved over each time: docs/nothing-shifts.md.) It is in the menu behind More
+    // as well.
     final wait = _wait;
     final waiting = wait?.waiting.length ?? 0;
-    final waitInBar = wait != null && (!small || waiting > 0 || _roster.assigns(widget.session.staff?.staffId));
+    final waitInBar = wait != null;
     final waitLevel = wait?.levelAt(widget.api.nowMs()) ?? TimerLevel.ok;
     // The booked tables of today still to sit down are counted on the same button, under the parties
     // waiting: whoever gives tables out sees both at a glance. The menu says the count on Reservations.
@@ -1839,8 +1856,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
           'Online orders',
           Icons.language,
           _onlineOrders,
-          note: OnlineAlertStrip.shows(_online) ? 'Take a look' : null,
-          attention: OnlineAlertStrip.shows(_online),
+          // what there is to look at is counted on its button, which stands in a manager's bar on a tablet or
+          // a Mac for that; while no order is reaching the POS the button is the colour of trouble
+          note: _online!.mark,
+          count: _online!.urgent == null ? _online!.news : 0,
+          attention: _online!.alert != null,
+          trouble: _online!.urgent != null,
+          quick: true,
+          yields: true,
         ),
       if (showsTexts)
         HomeEntry(
@@ -1962,6 +1985,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
           },
           status: StatusIcon(api: widget.api, outbox: widget.outbox, phone: widget.phone),
           entries: entries,
+          // (a phone has no button for the online orders in its bar: what a manager has to look at is said
+          // under their name there)
+          notice: manages && (_online?.alert != null)
+              ? HomeNotice(_online!.briefs, trouble: _online!.urgent != null)
+              : null,
           onSignOut: widget.session.signOut,
           waitlist: !waitInBar
               ? null
@@ -2010,9 +2038,6 @@ class _OrdersScreenState extends State<OrdersScreen> {
       ),
       body: Column(
         children: [
-          if (manages && OnlineAlertStrip.shows(_online))
-            OnlineAlertStrip(key: const ValueKey('online-alert'), status: _online!, onTap: _onlineOrders),
-          if (rush != null && rush.runsAt(now)) RushStrip(key: const ValueKey('rush-strip'), rush: rush, onTap: _rush),
           // One row over the list: the way into the search and the to-go orders by stage; the search box
           // takes the whole of it while a check is being looked for.
           if (!_floor)
@@ -2319,15 +2344,32 @@ class _OrdersScreenState extends State<OrdersScreen> {
                           label: const Text('Tab'),
                         ),
                       const SizedBox(width: 10),
-                      FloatingActionButton.extended(
-                        key: const ValueKey('to-go'),
-                        heroTag: 'to-go',
-                        onPressed: () => _newOrder(),
-                        icon: const Icon(Icons.shopping_bag_outlined),
-                        label: Text(switch (widget.phone?.callerForOrder) {
-                          null => 'To go',
-                          final caller => caller.formatted.isEmpty ? 'To go' : 'To go · ${caller.formatted}',
-                        }),
+                      // While the kitchen is busy the button that starts a to-go order says by how much the
+                      // quotes are longer, on a tag over its own corner: it takes no room, so nothing moves
+                      // when a manager sets the rush on another screen, or when it runs out.
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          FloatingActionButton.extended(
+                            key: const ValueKey('to-go'),
+                            heroTag: 'to-go',
+                            tooltip: runs ? 'Kitchen is busy: new quotes +${rush.minutes} min' : null,
+                            onPressed: () => _newOrder(),
+                            icon: const Icon(Icons.shopping_bag_outlined),
+                            label: Text(switch (widget.phone?.callerForOrder) {
+                              null => 'To go',
+                              final caller => caller.formatted.isEmpty ? 'To go' : 'To go · ${caller.formatted}',
+                            }),
+                          ),
+                          if (runs)
+                            Positioned(
+                              right: 8,
+                              top: -11,
+                              child: IgnorePointer(
+                                child: RushTag(key: const ValueKey('rush-tag'), minutes: rush.minutes),
+                              ),
+                            ),
+                        ],
                       ),
                     ],
                   ),

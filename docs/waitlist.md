@@ -13,10 +13,10 @@ On the orders screen, in the row at the top: the button with the group of people
 many parties are waiting. The number turns amber when a party's time is nearly up and red once one has
 waited longer than it was told, so the whole floor sees it without opening the list.
 
-- **Tablets and Macs** always have the button.
-- **A phone** has it while a party is waiting, and always for a host, a manager or an owner. A server's
-  phone with nobody waiting keeps the room for their name: the list is then under **More**, the tile
-  **Waitlist**. That tile is there on every screen, and says how many are waiting.
+- **Every screen** has the button, a phone too, whether anybody is waiting or not. (Until December 2026 a
+  server's phone had it only while a party waited: it came with the first party and went with the last,
+  and the switch beside it moved over each time, which `nothing-shifts.md` rules out.)
+- The tile **Waitlist** under **More** is there on every screen as well, and says how many are waiting.
 
 Anyone signed in can open the list, add a party and seat one. No PIN is asked: on a busy night whoever is
 at the door keeps it.

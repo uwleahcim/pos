@@ -41,7 +41,7 @@ Color awayInk(BuildContext context) => Theme.of(context).colorScheme.onErrorCont
 /// in fewer words where the bar is narrow (a phone), and cut short with "…" where even those do not fit. So
 /// a line that comes or goes moves nothing.
 class BarTitle extends StatelessWidget {
-  const BarTitle({super.key, required this.title, this.note, this.briefer = const [], this.noteKey});
+  const BarTitle({super.key, required this.title, this.note, this.briefer = const [], this.noteKey, this.noteColor});
 
   final Widget title;
 
@@ -53,6 +53,10 @@ class BarTitle extends StatelessWidget {
 
   /// The line's key, for the tests of the screen it is on.
   final Key? noteKey;
+
+  /// The line's colour on a bar that is its usual colour; the one for a bar in the colour of trouble
+  /// ([awayInk]) while null.
+  final Color? noteColor;
 
   @override
   Widget build(BuildContext context) {
@@ -71,7 +75,7 @@ class BarTitle extends StatelessWidget {
                     builder: (context, box) {
                       final style = DefaultTextStyle.of(context).style.merge(
                         Theme.of(context).textTheme.labelSmall
-                            ?.copyWith(color: awayInk(context), fontWeight: FontWeight.w700, height: 1.15),
+                            ?.copyWith(color: noteColor ?? awayInk(context), fontWeight: FontWeight.w700, height: 1.15),
                       );
                       final words = [note, ...briefer];
                       final said = words.firstWhere(

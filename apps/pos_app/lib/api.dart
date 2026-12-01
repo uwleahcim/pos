@@ -3219,6 +3219,36 @@ class PosApi {
   final _answers = <String, (String, Object)>{};
   static const _keep = 64;
 
+  /// The answer to the repeated read of [path] as this device last had it, without asking anybody: null
+  /// until it was read since the app started, and from a backend that names no answers.
+  T? _held<T extends Object>(String path) => switch (_answers[path]) {
+    (_, final T value) => value,
+    _ => null,
+  };
+
+  // What the home screen starts from when somebody signs in: the answers the last person at this screen
+  // had, so that the buttons and marks that follow from them are there from its first frame and do not pop
+  // in, moving their neighbours, when the hub answers a moment later (docs/nothing-shifts.md). Each is read
+  // again at once as before; none of them is anything only the last person was allowed to see.
+
+  /// The staff as last read ([staff]).
+  Roster? get staffHeld => _held('/staff');
+
+  /// The quote times and the rush as last read ([quotes]).
+  Quotes? get quotesHeld => _held('/settings/quotes');
+
+  /// The waitlist as last read ([waitlist]).
+  Waitlist? get waitlistHeld => _held('/waitlist');
+
+  /// Today's reservation book as last read ([reservations]).
+  Book? get reservationsHeld => _held('/reservations');
+
+  /// How the online orders were doing when last read ([onlineStatus]).
+  OnlineStatus? get onlineStatusHeld => _held('/online/status');
+
+  /// Shipday's picture as last read ([shipday]).
+  ShipdayBoard? get shipdayHeld => _held('/shipday');
+
   /// A read a screen repeats, parsed by [parse]. The request names the answer this device already has
   /// (`If-None-Match`); a backend with nothing newer answers 304 with no body, and the object parsed last
   /// time comes back as it is: nothing is downloaded, decoded, parsed or saved, and the caller can tell by

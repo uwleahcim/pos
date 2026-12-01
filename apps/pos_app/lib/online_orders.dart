@@ -607,6 +607,23 @@ class OnlineStatus {
     return null;
   }
 
+  /// The alert in the few words there is room for on a button: under the name of its tile in the menu, and
+  /// what its button in the bar says when pointed at. Null while there is nothing to alert anybody to.
+  String? get mark {
+    final urgent = this.urgent;
+    if (urgent != null) return urgent.sinceMs > 0 ? 'Not arriving since ${clockTime(urgent.sinceMs)}' : 'Not arriving';
+    return news > 0 ? '$news to look at' : null;
+  }
+
+  /// The alert for the line under the name in a phone's bar, longest first: the first that fits is said.
+  List<String> get briefs {
+    if (urgent != null) {
+      return const ['Online orders are not arriving', 'Online orders stopped', 'Online stopped', 'Online down'];
+    }
+    if (news > 0) return ['Online orders: $news to look at', '$news online to look at', '$news online'];
+    return const [];
+  }
+
   /// One line for the row under Location.
   String get summary {
     if (!isOn) return 'Off: the hub has no key from GloriaFood';
