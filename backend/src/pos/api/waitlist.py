@@ -8,7 +8,11 @@
   `table_label`, `order_id`, `left_why`, `ended_by` and `waited_minutes`. `counts` has how many parties and
   guests wait, how many were seated or left, and the `average_wait_minutes` of the seated. `quotes` are the
   waits to offer as buttons. Every stamp is the hub's clock; the answer does not say what time it is now, so
-  a list nobody changed reads as unchanged (304).
+  a list nobody changed reads as unchanged (304). With `bonus=true`, each party still waiting also says the
+  bonus that is due its number (docs/points.md, "The bonus in the host's book"): `back_due`, what a check of
+  today would earn the guest for coming back, and `first_due`, what it would earn a number that is new
+  (points; 0 for none, never both). A count, for the host to say at the door. A screen that does not ask is
+  answered as before.
 - `GET /waitlist/suggest`: the wait to tell a party that comes now (`pos.waitlist.suggestions`). `suggest` has
   a row for each band of sizes tonight's list says enough about: `from` and `to` (guests), `minutes` (the
   wait to mark, one of `quotes`), `about_minutes`, `by` (`pace` or `longest`), `ahead`, `each_minutes`,
@@ -26,7 +30,9 @@
 Anyone signed in can keep the list. Who that is comes from the token of their sign-in, which the screen
 sends with every call, and not from `staff_id` (`pos.api.auth.acting`): 401 `signed_out` with nobody signed
 in. Every change answers with the list as it stands now and the `party` that changed, and tells the screens
-on the change feed (`waitlist`).
+on the change feed (`waitlist`). Each change takes `bonus=true` too (in the address, as the read does):
+the answer then says the bonus that is due each party still waiting, so the screen that made the change goes
+on showing it.
 
 A party that is not waiting any more answers 409 `not_waiting`; one that is not on tonight's list 404
 `unknown_party`.
@@ -44,7 +50,7 @@ from ..guest_tags import with_tags
 from ..identity.staff import Staff
 from ..waitlist import Party, ReadOnlyError, Refused, Waitlist
 from .auth import acting
-from .guests import note_guest
+from .guests import note_guest, with_dues
 
 
 class WhoIn(BaseModel):
@@ -93,8 +99,17 @@ def add_waitlist(app: FastAPI) -> None:
             told["party"] = with_tags([told["party"]], carried)[0]
         return told
 
-    def done(change: Any) -> dict[str, Any]:
-        """Makes a change, tells the screens, and answers with the list as it stands and the party changed."""
+    def due(told: dict[str, Any]) -> dict[str, Any]:
+        """Tonight's list with, on each party still waiting, the bonus that is due its number
+        (`with_dues`): the host can say it at the door."""
+        told["waiting"] = with_dues(app.state, told["waiting"])
+        if told.get("party", {}).get("status") == "waiting":
+            told["party"] = with_dues(app.state, [told["party"]])[0]
+        return told
+
+    def done(change: Any, bonus: bool = False) -> dict[str, Any]:
+        """Makes a change, tells the screens, and answers with the list as it stands and the party changed;
+        with `bonus`, as the read says it (`due`)."""
         try:
             party: Party = change()
         except Refused as err:
@@ -103,12 +118,15 @@ def add_waitlist(app: FastAPI) -> None:
             raise HTTPException(503, {"error": "read_only"}) from err
         note_guest(app.state, "waitlist", party)  # seated with a number: a guest of that check, for the guest list
         app.state.feed.changed("waitlist")
-        return tagged({**waitlist().tonight(), "party": party.as_json()})
+        told = tagged({**waitlist().tonight(), "party": party.as_json()})
+        return due(told) if bonus else told
 
     @app.get("/waitlist")
-    def read_waitlist() -> dict[str, Any]:
-        """Tonight's waitlist: who is waiting, in the order they came, and who went off it earlier."""
-        return tagged(waitlist().tonight())
+    def read_waitlist(bonus: bool = False) -> dict[str, Any]:
+        """Tonight's waitlist: who is waiting, in the order they came, and who went off it earlier. With
+        `bonus`, each party still waiting says the bonus that is due its number."""
+        told = tagged(waitlist().tonight())
+        return due(told) if bonus else told
 
     @app.get("/waitlist/suggest")
     def suggest_wait() -> dict[str, Any]:
@@ -116,7 +134,7 @@ def add_waitlist(app: FastAPI) -> None:
         return waitlist().suggest()
 
     @app.post("/waitlist")
-    def add_party(body: PartyIn) -> dict[str, Any]:
+    def add_party(body: PartyIn, bonus: bool = False) -> dict[str, Any]:
         """A party is put on the list, behind the ones already waiting."""
         staff = known(body.staff_id)
         return done(
@@ -128,27 +146,29 @@ def add_waitlist(app: FastAPI) -> None:
                 note=body.note,
                 by_id=staff.staff_id,
                 by=staff.name,
-            )
+            ),
+            bonus,
         )
 
     @app.put("/waitlist/{party_id}")
-    def change_party(party_id: str, body: PartyIn) -> dict[str, Any]:
+    def change_party(party_id: str, body: PartyIn, bonus: bool = False) -> dict[str, Any]:
         """What a waiting party told the host is put right. Its place on the list stays."""
         known(body.staff_id)
         return done(
             lambda: waitlist().change(
                 party_id, body.name, body.size, phone=body.phone, quoted_minutes=body.quoted_minutes, note=body.note
-            )
+            ),
+            bonus,
         )
 
     @app.post("/waitlist/{party_id}/called")
-    def call_party(party_id: str, body: CalledIn) -> dict[str, Any]:
+    def call_party(party_id: str, body: CalledIn, bonus: bool = False) -> dict[str, Any]:
         """The party was told its table is ready, or was not after all."""
         known(body.staff_id)
-        return done(lambda: waitlist().call(party_id, body.on))
+        return done(lambda: waitlist().call(party_id, body.on), bonus)
 
     @app.post("/waitlist/{party_id}/seat")
-    def seat_party(party_id: str, body: SeatIn) -> dict[str, Any]:
+    def seat_party(party_id: str, body: SeatIn, bonus: bool = False) -> dict[str, Any]:
         """The party sat down at a table of the floor plan."""
         staff = known(body.staff_id)
         plan = plan_of(app.state)
@@ -156,17 +176,18 @@ def add_waitlist(app: FastAPI) -> None:
         if table is None:
             raise HTTPException(404, {"error": "unknown_table", "message": "The floor plan has no such table."})
         return done(
-            lambda: waitlist().seat(party_id, table.id, table_label=table.label, order_id=body.order_id, by=staff.name)
+            lambda: waitlist().seat(party_id, table.id, table_label=table.label, order_id=body.order_id, by=staff.name),
+            bonus,
         )
 
     @app.post("/waitlist/{party_id}/left")
-    def party_left(party_id: str, body: LeftIn) -> dict[str, Any]:
+    def party_left(party_id: str, body: LeftIn, bonus: bool = False) -> dict[str, Any]:
         """The party went off the list without a table: it left, or it did not show when called."""
         staff = known(body.staff_id)
-        return done(lambda: waitlist().leave(party_id, body.why, by=staff.name))
+        return done(lambda: waitlist().leave(party_id, body.why, by=staff.name), bonus)
 
     @app.post("/waitlist/{party_id}/back")
-    def party_back(party_id: str, body: WhoIn) -> dict[str, Any]:
+    def party_back(party_id: str, body: WhoIn, bonus: bool = False) -> dict[str, Any]:
         """A party that went off the list tonight is put back where it stood."""
         known(body.staff_id)
-        return done(lambda: waitlist().back(party_id))
+        return done(lambda: waitlist().back(party_id), bonus)
