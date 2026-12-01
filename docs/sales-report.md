@@ -57,6 +57,11 @@ letters, because more of those is not simply better.
 the total, exactly as in The day. When checks of those days were marked tax exempt, a line under the sales
 tax says on how many and how much tax was not charged (`tax-exempt.md`).
 
+**After cost**, only where the menu editor says what a dish costs to make (`cost-per-dish.md`): what the
+dishes with a cost were sold for, what they cost to make with the food cost, what that leaves beside the
+days before, what each day leaves, and the way to each dish ranked by what it leaves. Dishes with no cost
+are left out of it and the screen says how much they sold for. No figure of the sales moves.
+
 **By day** (for more than one day): the net sales of each day as a bar, with the same day of the weeks
 before as a thin bar and a small figure under it.
 
@@ -180,4 +185,6 @@ finished.
   `lib/screens/sales_screen.dart` (`SalesScreen`), its row in `lib/screens/location_settings_screen.dart`,
   `PosApi.salesReport` (which waits 90 seconds, not 2). The day chips, the heading, the calendar and the
   rows (`ReportLine`) are in `lib/screens/span_report.dart`, shared with Dishes sold.
+- `food_cost` on a span and on each of its days (`cost`, `costed_count`, `costed_amount`, `left`,
+  `cost_percent`), only where a cost is known for a dish sold: `cost-per-dish.md`.
 - Tests: `backend/tests/orders/test_sales.py`, `apps/pos_app/test/sales_report_test.dart`.

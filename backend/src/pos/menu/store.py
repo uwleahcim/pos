@@ -128,6 +128,8 @@ CREATE TABLE IF NOT EXISTS item_variant (
   active              boolean NOT NULL DEFAULT true,
   UNIQUE (item_id, code)
 );
+-- What one of the size costs to make, typed by the owner (2026-12, docs/cost-per-dish.md); NULL: not typed.
+ALTER TABLE item_variant ADD COLUMN IF NOT EXISTS cost numeric(10,2);
 CREATE TABLE IF NOT EXISTS modifier_group (
   id               uuid PRIMARY KEY,
   code             text UNIQUE NOT NULL,
@@ -664,6 +666,7 @@ def _rows(defs: Definitions, ids: _Ids) -> dict[str, list[dict[str, Any]]]:
                 "plu": v.plu,
                 "sort": v.sort,
                 "active": v.active,
+                "cost": v.cost,
             }
         )
     for g in defs.groups.values():
@@ -958,6 +961,7 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
                 r["plu"],
                 r["sort"],
                 r["active"],
+                r.get("cost"),
             )
         )
     for r in by_sort(rows["modifier_group"]):

@@ -234,7 +234,7 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
       'active': true,
       'sort': catalog.itemsIn(made.category).length,
     });
-    catalog.put('variant', newVariant(code, 'regular', 'Regular', made.price, 0));
+    catalog.put('variant', newVariant(code, 'regular', 'Regular', made.price, 0, costs: catalog.keepsCosts));
     catalog.put('entry', newEntry(catalog, code, section, made.number));
     setState(() {
       _pane = _Pane.dishes;
@@ -658,7 +658,7 @@ class ItemEditor extends StatelessWidget {
           },
         ),
         const SizedBox(height: 10),
-        for (final v in sizes)
+        for (final v in sizes) ...[
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Row(
@@ -693,13 +693,52 @@ class ItemEditor extends StatelessWidget {
               ],
             ),
           ),
+          // what one of this size costs to make, under its price (docs/cost-per-dish.md); a hub from before
+          // it kept costs refuses the field, and gets no box
+          if (catalog.keepsCosts)
+            Padding(
+              padding: const EdgeInsets.only(left: 212, bottom: 12),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 140,
+                    child: _cost('${v['id']}/cost', v['cost']?.toString(), (cost) {
+                      v['cost'] = cost;
+                      onChanged();
+                    }),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      leavesWords(v, asks: asksPrice(item)),
+                      key: ValueKey('${v['id']}/leaves'),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+        if (catalog.keepsCosts)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              'Cost to make is what one of that size costs you. Only this editor and a manager\'s reports show '
+              'it: Sales and Dishes sold then say what the dishes leave. Leave it empty where you do not know.',
+              key: const ValueKey('costs-note'),
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
         TextButton.icon(
           icon: const Icon(Icons.add),
           label: const Text('Add a size'),
           onPressed: () {
             final code = _uniqueCode(catalog, 'variant', 'size', prefix: '$itemKey:');
             final price = sizes.isEmpty ? '0.00' : sizes.last['base_price'] as String;
-            catalog.put('variant', newVariant(itemKey, code, 'New size', price, sizes.length));
+            catalog.put(
+              'variant',
+              newVariant(itemKey, code, 'New size', price, sizes.length, costs: catalog.keepsCosts),
+            );
             onChanged();
           },
         ),
@@ -1725,6 +1764,52 @@ Widget _price(String key, String value, ValueChanged<String> onChanged, {String 
   },
 );
 
+/// A box for what a size costs to make: empty is "nobody said", and a change is kept only while the text is
+/// empty or an amount, as dollars and cents.
+Widget _cost(String key, String? value, ValueChanged<String?> onChanged) => TextFormField(
+  key: ValueKey(key),
+  initialValue: value ?? '',
+  decoration: const InputDecoration(
+    labelText: 'Cost to make',
+    prefixText: '\$',
+    isDense: true,
+    border: OutlineInputBorder(),
+  ),
+  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+  autovalidateMode: AutovalidateMode.onUserInteraction,
+  validator: (t) => (t ?? '').trim().isEmpty || _money.hasMatch(t!.trim()) ? null : 'Not an amount',
+  onChanged: (t) {
+    final text = t.trim();
+    if (text.isEmpty) {
+      onChanged(null);
+    } else if (_money.hasMatch(text)) {
+      onChanged(normalizePrice(text));
+    }
+  },
+);
+
+/// What a size leaves after what it costs to make, for the line beside its cost: "Leaves $20.85 · food cost
+/// 16.4%", or that it costs more than its price; nothing while no cost is typed. A dish whose price is typed
+/// when it is rung ([asks]) has no price to take it from here. Reckoned in whole cents, the percentage to a
+/// tenth with a half going up, as the hub's reports say it.
+String leavesWords(Map<String, dynamic> variant, {bool asks = false}) {
+  int? cents(Object? amount) {
+    final value = double.tryParse('${amount ?? ''}');
+    return value == null ? null : (value * 100).round();
+  }
+
+  String money(int cents) => '\$${(cents / 100).toStringAsFixed(2)}';
+  final cost = cents(variant['cost']);
+  if (cost == null) return '';
+  if (asks) return 'What it leaves is reckoned from the price typed when it is rung.';
+  final price = cents(variant['base_price']) ?? 0;
+  final tenths = price > 0 ? (cost * 2000 + price) ~/ (2 * price) : null;
+  final percent = tenths == null ? '' : ' · food cost ${tenths ~/ 10}.${tenths % 10}%';
+  return price < cost
+      ? 'Costs ${money(cost - price)} more than its price$percent'
+      : 'Leaves ${money(price - cost)}$percent';
+}
+
 /// "8.5" -> "8.50", "12" -> "12.00".
 String normalizePrice(String text) {
   final parts = text.split('.');
@@ -1756,18 +1841,22 @@ Widget _dropdown<T>({
 
 // --- what a change takes with it ------------------------------------------------------------------------
 
-Map<String, dynamic> newVariant(String item, String code, String name, String price, int sort) => {
-  'id': '$item:$code',
-  'item': item,
-  'code': code,
-  'names': {'en': name},
-  'base_price': price,
-  'recipe_scale': '1',
-  'component_overrides': <dynamic>[],
-  'plu': null,
-  'sort': sort,
-  'active': true,
-};
+/// A new size of a dish. [costs] where the hub keeps what a dish costs to make: only then does the size
+/// carry the field, with nobody having said yet (a hub from before it refuses a field it does not know).
+Map<String, dynamic> newVariant(String item, String code, String name, String price, int sort, {bool costs = false}) =>
+    {
+      'id': '$item:$code',
+      'item': item,
+      'code': code,
+      'names': {'en': name},
+      'base_price': price,
+      'recipe_scale': '1',
+      'component_overrides': <dynamic>[],
+      'plu': null,
+      'sort': sort,
+      'active': true,
+      if (costs) 'cost': null,
+    };
 
 Map<String, dynamic> newEntry(MenuCatalog catalog, String item, Map<String, dynamic> section, String number) {
   final menu = section['menu'] as String;

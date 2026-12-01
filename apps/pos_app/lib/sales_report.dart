@@ -20,9 +20,58 @@ int calendarDays(DateTime first, DateTime last) =>
     DateTime.utc(last.year, last.month, last.day).difference(DateTime.utc(first.year, first.month, first.day)).inDays +
     1;
 
+/// What some dishes cost to make and what they leave after it, as the hub reckons it (docs/cost-per-dish.md):
+/// of a span of days, one day, a dish, a size or a category. It covers the dishes a cost is known for and
+/// no others: a dish with none is left out of it, not counted as free.
+class FoodCost {
+  const FoodCost({required this.cost, required this.sales, required this.left, this.count = 0, this.percent});
+
+  /// What a row of a report says of its cost, or null where it says none: no cost is known for any of it.
+  /// With [prefix] `before_`, the same for the days before.
+  static FoodCost? of(Object? row, [String prefix = '']) {
+    if (row is! Map) return null;
+    final cost = row['${prefix}cost'], count = _i(row['${prefix}costed_count']);
+    if (cost is! String || count <= 0) return null;
+    return FoodCost(
+      cost: cost,
+      sales: _s(row['${prefix}costed_amount'], '0.00'),
+      left: _s(row['${prefix}left'], '0.00'),
+      count: count,
+      percent: _maybe(row['${prefix}cost_percent']),
+    );
+  }
+
+  /// What the dishes cost to make.
+  final String cost;
+
+  /// What those dishes were sold for, before comps and discounts.
+  final String sales;
+
+  /// What they leave after their cost: [sales] less [cost].
+  final String left;
+
+  /// How many dishes the cost is known for.
+  final int count;
+
+  /// The food cost: [cost] as hundredths of [sales], to a tenth ("31.2"); null where they sold for nothing.
+  final String? percent;
+
+  num get leftMoney => double.tryParse(left) ?? 0;
+
+  /// "food cost 31.2%", or nothing where there is no percentage to say.
+  String get percentWords => percent == null ? '' : 'food cost $percent%';
+}
+
 /// One day of a span.
 class SalesDay {
-  const SalesDay({required this.day, this.checks = 0, this.guests = 0, this.gross = '0.00', this.net = '0.00'});
+  const SalesDay({
+    required this.day,
+    this.checks = 0,
+    this.guests = 0,
+    this.gross = '0.00',
+    this.net = '0.00',
+    this.foodCost,
+  });
 
   factory SalesDay.fromJson(Map<String, dynamic> json) => SalesDay(
     day: DateTime.tryParse(_s(json['day'])) ?? DateTime(2000),
@@ -30,6 +79,7 @@ class SalesDay {
     guests: _i(json['guests']),
     gross: _s(json['gross'], '0.00'),
     net: _s(json['net'], '0.00'),
+    foodCost: FoodCost.of(json['food_cost']),
   );
 
   final DateTime day;
@@ -39,6 +89,9 @@ class SalesDay {
 
   /// The dishes sold that day less comps and discounts: what the days of a span are compared by.
   final String net;
+
+  /// What the day's dishes cost to make; null where a cost is known for none of them.
+  final FoodCost? foodCost;
 }
 
 /// The time clock's part of a span, where the location uses it.
@@ -91,6 +144,7 @@ class SalesSpan {
     this.taken = const [],
     this.takenTotal = '0.00',
     this.clock,
+    this.foodCost,
   });
 
   factory SalesSpan.fromJson(Map<String, dynamic> json) {
@@ -125,6 +179,7 @@ class SalesSpan {
       taken: [for (final row in _rows(money['taken'])) DayRow.fromJson(row, name: 'method')],
       takenTotal: of(money, 'taken_total'),
       clock: json['clock'] is Map ? SalesClock.fromJson((json['clock'] as Map).cast<String, dynamic>()) : null,
+      foodCost: FoodCost.of(json['food_cost']),
     );
   }
 
@@ -172,6 +227,10 @@ class SalesSpan {
   final List<DayRow> taken;
   final String takenTotal;
   final SalesClock? clock;
+
+  /// What the dishes sold cost to make and what they leave (docs/cost-per-dish.md); null where a cost is
+  /// known for none of them, or the hub is from before it kept costs.
+  final FoodCost? foodCost;
 
   /// How many days it is.
   int get dayCount => calendarDays(first, last);

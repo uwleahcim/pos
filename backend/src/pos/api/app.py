@@ -158,7 +158,18 @@ from ..settings import (
 from ..shipday.board import ShipdayBoard
 from ..shipday.follow import own_word as shipday_word
 from ..sync.hlc import HLC
-from ..sync.oplog import KINDS, MAX_QTY, ClockDriftError, Discount, Op, OpStore, OrderState, apply, good_qty
+from ..sync.oplog import (
+    KINDS,
+    MAX_QTY,
+    ClockDriftError,
+    Discount,
+    Op,
+    OpStore,
+    OrderState,
+    apply,
+    good_qty,
+    without_cost,
+)
 from ..tax import TaxProfile, load_profile
 from ..text_links import TILES, Outside, Previews
 from ..text_media import Tools, Turns
@@ -3120,7 +3131,7 @@ def create_app(
         menu: MenuService = app.state.menu
         menu.refresh()
         try:
-            priced = menu.priced(body.model_dump())
+            priced = without_cost(menu.priced(body.model_dump()))  # what it costs to make is not a screen's
             priced["problems"] = [p for p in priced["problems"] if p["code"] != COUNTED_OUT]
             return priced
         except KeyError as err:
