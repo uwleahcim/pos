@@ -25,8 +25,17 @@ if (!hasReleaseKey && listOf(keystorePath, keystorePassword, keyName, keyOwnPass
             "POS_ANDROID_KEYSTORE_PASSWORD and POS_ANDROID_KEY_ALIAS, or none of them for the debug key.",
     )
 }
+// A keystore that is named and is not there stops the build that would sign with it: a release. Before, it
+// stopped every build, as soon as Gradle read this file: with the key's place in ~/.gradle/gradle.properties
+// and the keystore on a drive that is not plugged in, a debug build (flutter run), a clean and the IDE's own
+// reading of the project stopped here too.
 if (hasReleaseKey && !file(keystorePath!!).isFile) {
-    throw GradleException("The release key's keystore is not there: ${file(keystorePath)}")
+    val ofThisApp = "${project.path}:"
+    gradle.taskGraph.whenReady {
+        if (allTasks.any { it.path.startsWith(ofThisApp) && it.name.contains("Release") }) {
+            throw GradleException("The release key's keystore is not there: ${file(keystorePath)}")
+        }
+    }
 }
 
 android {

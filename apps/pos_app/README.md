@@ -184,9 +184,16 @@ key of the restaurant's own ends that. It is made once and kept for as long as t
    | `POS_ANDROID_KEY_ALIAS` | `pos` |
 
    (`POS_ANDROID_KEY_PASSWORD` only for a key with a password of its own, which this keystore's has not.)
-3. **The next build** says "The APK will be signed with the release key" in its log, and fails if the APK then
-   is not. With none of the secrets the build is signed with the debug key as before; with some and not all it
-   stops and says which it takes.
+3. **The next build on main** (or a run on demand: Actions, ci, Run workflow) says "The APK will be signed
+   with the release key" in its log, and fails if the APK then is not. With none of the secrets the build is
+   signed with the debug key as before; with some and not all it stops and says which it takes.
+
+**A pull request's APK is always signed with the debug key**, also once the secrets are there. What a pull
+request brings is run by the build (its Gradle scripts, its packages), so the key and its passwords are not
+handed to it. The APK to put on the restaurant's devices is the one from main. (A run on demand is handed
+the key whatever branch it is run from: start one only from a branch you would merge.) The keystore is on
+the build machine only while the app is built, and is deleted before the steps that follow. The secret may
+be pasted in one line or in many, with or without a line end.
 
 The first APK signed with the release key does not install over a debug-signed one either: write down the
 device's name and the hub's address from Settings, delete the app, install, and type them in again. From
@@ -194,7 +201,8 @@ then on each new APK installs over the last and keeps them.
 
 A build on a Mac takes the same key from `~/.gradle/gradle.properties` (`pos.android.keystore=/Users/<you>/pos-release.jks`,
 `pos.android.keystorePassword=...`, `pos.android.keyAlias=pos`) or from the environment (`POS_ANDROID_KEYSTORE`,
-`POS_ANDROID_KEYSTORE_PASSWORD`, `POS_ANDROID_KEY_ALIAS`).
+`POS_ANDROID_KEYSTORE_PASSWORD`, `POS_ANDROID_KEY_ALIAS`). A keystore that is named there and is not at that
+place (a drive that is not plugged in) stops a release build and no other: `flutter run` goes on working.
 
 The release build is shrunk by R8, which Flutter's Gradle plugin turns on. `android/app/proguard-rules.pro` keeps
 the app's own classes by name (the method channels look them up); the packages bring their own rules. CI

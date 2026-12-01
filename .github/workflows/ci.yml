@@ -307,12 +307,21 @@ jobs:
         # POS_ANDROID_KEYSTORE_BASE64, with POS_ANDROID_KEYSTORE_PASSWORD and POS_ANDROID_KEY_ALIAS beside it.
         # With none of them the APK is signed with the debug key, as it always was; with some and not all, the
         # build below stops and says which it takes.
+        # Never for a pull request: what a pull request brings is run by this job (its Gradle scripts, its
+        # packages), and would have the key and its passwords in hand. A pull request's APK is signed with the
+        # debug key; the release key signs what is on main, and a run on demand.
+        id: key
+        if: github.event_name != 'pull_request'
         env:
           KEYSTORE_BASE64: ${{ secrets.POS_ANDROID_KEYSTORE_BASE64 }}
         run: |
           if [[ -n "$KEYSTORE_BASE64" ]]; then
-            (umask 077 && base64 -d <<< "$KEYSTORE_BASE64" > "$RUNNER_TEMP/pos-release.jks")
-            echo "POS_ANDROID_KEYSTORE=$RUNNER_TEMP/pos-release.jks" >> "$GITHUB_ENV"
+            # However it was pasted into the secret: in one line or in many, with Windows' line ends, with a
+            # space after it. (`base64 -d` alone stops at some of these with "invalid input".)
+            (umask 077 && tr -d '[:space:]' <<< "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/pos-release.jks")
+            chmod 0600 "$RUNNER_TEMP/pos-release.jks"
+            # Its path goes to the build alone (below), not into the environment of every step after this one.
+            echo "keystore=$RUNNER_TEMP/pos-release.jks" >> "$GITHUB_OUTPUT"
             echo "The APK will be signed with the release key."
           else
             echo "No release key in this repository's secrets: the APK will be signed with the debug key."
@@ -321,21 +330,29 @@ jobs:
         # Every Galaxy tablet and phone the restaurant would install it on is arm64; the 32-bit ARM and x86_64
         # builds of a fat APK would triple the native compile for nothing.
         env:
-          POS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.POS_ANDROID_KEYSTORE_PASSWORD }}
-          POS_ANDROID_KEY_ALIAS: ${{ secrets.POS_ANDROID_KEY_ALIAS }}
-          POS_ANDROID_KEY_PASSWORD: ${{ secrets.POS_ANDROID_KEY_PASSWORD }}
+          POS_ANDROID_KEYSTORE: ${{ steps.key.outputs.keystore }}
+          POS_ANDROID_KEYSTORE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.POS_ANDROID_KEYSTORE_PASSWORD || '' }}
+          POS_ANDROID_KEY_ALIAS: ${{ github.event_name != 'pull_request' && secrets.POS_ANDROID_KEY_ALIAS || '' }}
+          POS_ANDROID_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.POS_ANDROID_KEY_PASSWORD || '' }}
         run: flutter build apk --release --target-platform android-arm64
+      - name: The release key is gone from the runner
+        # Whatever came of the build. The steps after this one need no key, and one of them is other people's
+        # code (the upload).
+        if: always()
+        run: rm -f "$RUNNER_TEMP/pos-release.jks"
       - name: "The APK as built: who signed it, R8's map, no backups, no plain http from the system's own code"
         # What android/app/src/main/AndroidManifest.xml and build.gradle.kts say, read back from the APK itself:
         # a manifest of a package merged over ours, or a build type that lost its shrinking, shows here.
+        env:
+          RELEASE_KEY: ${{ steps.key.outputs.keystore }} # where the key was, when the build was handed one
         run: |
           apk=build/app/outputs/flutter-apk/app-release.apk
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
           certs=$("$tools/apksigner" verify --print-certs "$apk")
           signer=$(grep -m 1 'certificate DN' <<< "$certs")
           echo "$signer"
-          if [[ -n "${POS_ANDROID_KEYSTORE:-}" && "$signer" == *"Android Debug"* ]]; then
-            echo "::error::this repository has a release key, and the APK is signed with the debug key"
+          if [[ -n "${RELEASE_KEY:-}" && "$signer" == *"Android Debug"* ]]; then
+            echo "::error::the build was handed the release key, and the APK is signed with the debug key"
             exit 1
           fi
           map=build/app/outputs/mapping/release/mapping.txt
@@ -345,6 +362,10 @@ jobs:
           grep -E 'android:(allowBackup|dataExtractionRules|networkSecurityConfig|usesCleartextTraffic)\(' <<< "$manifest" || true
           grep -Eq 'android:allowBackup\(0x[0-9a-f]+\)=(false|\(type 0x12\)0x0)' <<< "$manifest" \
             || { echo "::error::the APK lets Android back the app's data up"; exit 1; }
+          # (from Android 12 on these rules, not allowBackup, say what a cloud backup and a move to another
+          # device take along: nothing)
+          grep -q 'android:dataExtractionRules(' <<< "$manifest" \
+            || { echo "::error::the APK names no rules for what may leave the device (dataExtractionRules)"; exit 1; }
           grep -q 'android:networkSecurityConfig(' <<< "$manifest" \
             || { echo "::error::the APK names no network security config"; exit 1; }
           if grep -Eq 'android:usesCleartextTraffic\(0x[0-9a-f]+\)=(true|\(type 0x12\)0xffffffff)' <<< "$manifest"; then
@@ -378,6 +399,19 @@ jobs:
           fi
           grep -q 'The release key is given in part' <<< "$said" || { echo "$said"; exit 1; }
           echo "A key handed over in part stops the build."
+          # A keystore that is named and is not there stops a release, and nothing else. (It stopped every
+          # build, a debug one too, as soon as Gradle read build.gradle.kts.) Asked without building: what
+          # Gradle would run (--dry-run).
+          gone=(-Ppos.android.keystore="$RUNNER_TEMP/not-there.jks" -Ppos.android.keystorePassword=thrown-away
+            -Ppos.android.keyAlias=thrown-away)
+          ./gradlew --console=plain :app:assembleDebug --dry-run "${gone[@]}" > /dev/null \
+            || { echo "::error::a keystore that is not there stopped a build that signs nothing with it"; exit 1; }
+          if said=$(./gradlew --console=plain :app:assembleRelease --dry-run "${gone[@]}" 2>&1); then
+            echo "::error::a keystore that is not there did not stop the release"
+            exit 1
+          fi
+          grep -q "The release key's keystore is not there" <<< "$said" || { echo "$said"; exit 1; }
+          echo "A keystore that is not there stops a release, and only a release."
       # The APK stays with the run: Actions, the run, Artifacts, pos-app-apk. Install it on a tablet or phone from
       # there (apps/pos_app/README.md, "Android tablets and phones"). A week for main and a run on demand, a day
       # for a pull request: at 59 MB each, a month of them used up the account's artifact storage, and GitHub
