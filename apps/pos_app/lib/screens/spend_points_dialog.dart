@@ -194,7 +194,9 @@ class _SpendPointsDialogState extends State<SpendPointsDialog> {
                     labelText: 'Points to spend',
                     border: const OutlineInputBorder(),
                     errorText: _points.text.trim().isEmpty ? null : problem,
-                    helperText: problem == null ? 'Takes ${offer.takesWords(typed)} off the check' : null,
+                    // (an empty line while the box is empty: the first digit brings words into it, and the
+                    // buttons under the box stay where they are; docs/nothing-shifts.md, "Under a box")
+                    helperText: problem == null ? 'Takes ${offer.takesWords(typed)} off the check' : ' ',
                     helperMaxLines: 2,
                   ),
                   onChanged: (_) => setState(() {}),

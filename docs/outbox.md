@@ -25,6 +25,18 @@ Nothing else. In particular, these leave everything waiting, and the hub is aske
 A status alone never sets anything aside. A proxy, a sign-in page or another machine at the hub's address
 answer 4xx too, so the screen only believes a refusal written the way the hub's API writes it.
 
+## The little cloud on a line of the check
+
+A dish that was just rung in, or whose count or place was just changed, shows the change at once, with a
+small cloud at the left of its count. The cloud says one thing: **this change has not reached a hub yet.**
+It goes the moment a hub answers that it took the change. With no hub in reach it stays, for as long as the
+change waits, and goes when a hub takes it. Its place is kept on every line from the start, so nothing
+moves when it comes or goes (`docs/nothing-shifts.md`).
+
+It waits for nothing else. Until 2026-12-01 it stayed until the screen had read the check again after the
+answer, and a line whose count or place had changed could keep it for half a minute although the hub had
+the change (see "For whoever changes this").
+
 ## The clock
 
 Steps are stamped by the **hub's** clock as the screen last heard it (every answer carries the time), not
@@ -88,6 +100,14 @@ hub, and the next save is tried as if nothing had happened.
 - `Outbox(...)` stamps by `PosApi.nowMs` unless told otherwise; `main.dart` says so too.
 - Accepted steps are held for the reads that began before they were accepted: at most 500, for at most two
   minutes (`acceptedMost`, `acceptedFor`).
+- A held accepted step is laid over a read like a waiting one (`Outbox.localOps`), and it can stay held well
+  after the hub has it. The hub tells its feed before it answers the call (`feed.poke()` in `append_ops`),
+  so the screen is often reading the check again when the answer comes in. That read began before the
+  answer and does not count as showing the step (`Outbox.seen`), and the next read can be the half-minute
+  one. So what is laid over is not what is on its way: `Outbox.accepted(orderId)` says how many of an
+  order's `localOps` a hub has taken (they come first), and `withLocalOps(..., accepted:)` marks a line or
+  a payment `pending` only for the rest. A screen that shows a mark for "not sent yet" passes it.
+  Tests: `test/sync_mark_test.dart`.
 - A closed outbox does nothing more when an answer comes (`_disposed` after every wait).
 - Tests: `test/outbox_keeps_test.dart` (a hub that answers as the real one does), `test/outbox_test.dart`.
 - The hub side is `POST /orders/{id}/ops` in `backend/src/pos/api/app.py`. It asks for no sign-in yet

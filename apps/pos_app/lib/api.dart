@@ -201,7 +201,7 @@ class Line {
   bool get isRemoved => status == 'removed';
   bool get canEdit => isActive && request != null && itemId != null;
 
-  /// Shown from this device's own operations; the backend has not confirmed it yet.
+  /// Made or changed by an operation of this device that is still waiting to be sent: no backend has it yet.
   final bool pending;
 
   /// The same line with some fields changed; [clearCourse] takes the course off, [clearSeat] the seat (a

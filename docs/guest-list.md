@@ -257,6 +257,11 @@ That makes the check this guest's visit, and where a rate is set they earn point
   or where their number is new ("50 points for a first visit, on the first check they pay"; `points.md`,
   "The first-visit bonus on the order"), and their tags. The name it knows them by fills the name box,
   unless one was typed.
+  **Nothing in the box moves while the number is typed** (the owner, 1 December 2026; `nothing-shifts.md`,
+  "Under a box"). The line under the phone box is there from the start: it is empty, then says "At least
+  7 digits", then how often they ordered and when last. Points, a bonus and tags stand under the boxes in
+  room that is kept once a guest needed it; a restaurant that counts no points and tags nobody has no
+  empty room there.
   A number the hub knows nothing of is kept all the same, and so is one typed while no hub answers.
 - **Save**, and the strip under the app bar says the guest: the name (**Guest** for none), their
   points, the bonus that is due them for coming back ("+50 pts for coming back") or for a first visit

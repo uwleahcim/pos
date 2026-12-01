@@ -60,6 +60,38 @@ class SoldRow {
   num get beforeMoney => double.tryParse(beforeAmount) ?? 0;
 }
 
+/// What to do with a dish, as the hub puts it beside the other dishes of its category by how often it sold
+/// and what one of it leaves (docs/dishes-sold.md, "Push or fix"): the hub's word, the heading the dishes
+/// stand under, and what the heading means.
+enum DishAdvice {
+  keep('keep', 'Keep', 'sells often and leaves much'),
+  raisePrice('raise_price', 'Raise the price', 'sells often but leaves little'),
+  promote('promote', 'Promote', 'leaves much but sells seldom'),
+  rethink('rethink', 'Rethink', 'sells seldom and leaves little');
+
+  const DishAdvice(this.word, this.heading, this.means);
+
+  final String word;
+  final String heading;
+  final String means;
+
+  static DishAdvice? of(Object? word) {
+    for (final advice in values) {
+      if (advice.word == word) return advice;
+    }
+    return null;
+  }
+}
+
+/// Why the hub puts a dish in none of the four, in words for under its name; nothing where it gave no reason.
+String notSortedWords(String why) => switch (why) {
+  'no_cost' => 'no cost typed',
+  'no_price' => 'its price is typed when it is rung, and none was',
+  'nothing_beside' => 'nothing in its category to hold it against in these days',
+  'typed' => 'typed when it is rung',
+  _ => '',
+};
+
 /// One dish of the menu, or one sold that the menu no longer has.
 class DishSold extends SoldRow {
   const DishSold({
@@ -79,6 +111,11 @@ class DishSold extends SoldRow {
     this.sizes = const [],
     this.typed = const [],
     this.options = const [],
+    this.advice,
+    this.adviceWhy = '',
+    this.often = false,
+    this.much = false,
+    this.leftEach,
   });
 
   factory DishSold.fromJson(Map<String, dynamic> json) => DishSold(
@@ -98,6 +135,11 @@ class DishSold extends SoldRow {
     sizes: [for (final row in _rows(json['sizes'])) SoldRow.fromJson(row)],
     typed: [for (final row in _rows(json['typed'])) SoldRow.fromJson(row)],
     options: [for (final row in _rows(json['options'])) SoldRow.fromJson(row)],
+    advice: DishAdvice.of(json['advice']),
+    adviceWhy: _s(json['advice_why']),
+    often: json['often'] == true,
+    much: json['much'] == true,
+    leftEach: json['left_each'] is String ? json['left_each'] as String : null,
   );
 
   /// The dish's code on the menu; null for one the menu no longer has.
@@ -119,6 +161,19 @@ class DishSold extends SoldRow {
   /// Every choice made on it, in the order of its groups.
   final List<SoldRow> options;
 
+  /// Which of the four it is beside the other dishes of its category; null where the hub sorted it into none
+  /// ([adviceWhy] says why, for a dish the menu shows) or sorts no dish at all.
+  final DishAdvice? advice;
+  final String adviceWhy;
+
+  /// Whether it sells often and whether one of it leaves much, as the hub held it against its category
+  /// ([DishCategory.oftenFrom], [DishCategory.leftEachFrom]); both false where [advice] is null.
+  final bool often;
+  final bool much;
+
+  /// What one of it leaves after what it costs to make ("8.75"); null where [advice] is.
+  final String? leftEach;
+
   /// What tells it apart from every other line of the list.
   String get id => item ?? 'gone:$name';
 
@@ -139,6 +194,8 @@ class DishCategory extends SoldRow {
     super.beforeAmount,
     super.cost,
     super.beforeCost,
+    this.oftenFrom,
+    this.leftEachFrom,
   });
 
   factory DishCategory.fromJson(Map<String, dynamic> json) => DishCategory(
@@ -153,6 +210,8 @@ class DishCategory extends SoldRow {
     beforeAmount: _s(json['before_amount'], '0.00'),
     cost: FoodCost.of(json),
     beforeCost: FoodCost.of(json, 'before_'),
+    oftenFrom: json['often_from'] is num ? (json['often_from'] as num).toInt() : null,
+    leftEachFrom: json['left_each_from'] is String ? json['left_each_from'] as String : null,
   );
 
   final String menu;
@@ -161,6 +220,11 @@ class DishCategory extends SoldRow {
 
   /// How many dishes it lists.
   final int dishes;
+
+  /// The two lines its dishes were held against: a dish sells often from so many sold, and one of it leaves
+  /// much from so much ("4.16"). Null where the hub sorted none of its dishes.
+  final int? oftenFrom;
+  final String? leftEachFrom;
 
   String get id => '$menu:$code';
 }
@@ -233,7 +297,41 @@ class DishesReport {
 
   /// Dishes the menu shows that nobody ordered in the span.
   int get unsold => dishes.where((dish) => dish.onMenu && dish.count == 0).length;
+
+  /// Whether the hub put any dish into one of the four: only then can the list stand in them.
+  bool get sorts => dishes.any((dish) => dish.advice != null);
+
+  /// The category a dish stands in, for the lines it was held against; null where the report has none.
+  DishCategory? categoryOf(DishSold dish) {
+    for (final category in categories) {
+      if (category.menu == dish.menu && category.code == dish.category) return category;
+    }
+    return null;
+  }
 }
+
+/// Some dishes under one heading of "Push or fix": one of the four, or ([advice] null) the dishes in none.
+class DishGroup {
+  const DishGroup(this.advice, this.dishes);
+
+  final DishAdvice? advice;
+  final List<DishSold> dishes;
+
+  /// What tells the heading apart: the hub's word, or "none".
+  String get id => advice?.word ?? 'none';
+  String get heading => advice?.heading ?? 'Not sorted';
+  String get means => advice?.means ?? 'no cost typed, or nothing to hold the dish against';
+}
+
+/// [dishes] under the four headings, in the order keep, raise the price, promote, rethink, and after them
+/// the dishes in none; each heading's dishes in the order they came in, and no heading with no dish.
+List<DishGroup> groupedDishes(Iterable<DishSold> dishes) => [
+  for (final advice in <DishAdvice?>[...DishAdvice.values, null])
+    DishGroup(advice, [
+      for (final dish in dishes)
+        if (dish.advice == advice) dish,
+    ]),
+].where((group) => group.dishes.isNotEmpty).toList();
 
 /// The orders the list can stand in.
 enum DishSort {

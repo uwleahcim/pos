@@ -7,6 +7,11 @@ The owner's rule, 2026-11-30, in his words:
 > elements of the UI to shift. When the pos app cannot connect to the server/hub, a red banner pops up
 > across the screen and shifts everything below it down.
 
+And on 2026-12-01, with pictures of the box a walk-in's number is typed in:
+
+> When entering guest information, "At least 7 digits" phone number text causes the elements below to
+> shift down when it appears and then shift back up when it disappears.
+
 A finger is on its way to a button when the hub drops out, a text arrives or the fourth digit is typed. If
 the screen moves under it, the tap lands on something else. So:
 
@@ -27,9 +32,7 @@ getting the address boxes) may make room for it: that is the person's own doing,
   says "Nothing prints, cash only, prices are estimates" under its title. The home screen says it beside
   the Floor and Checks switch where a wide bar has room, under the name on a phone, and by its colour alone
   where neither fits. The red cloud in the same bar opens the whole card, as before.
-- **A line that may appear under a box has its room from the start.** A box whose "Wrong PIN" or "From 0.01
-  to 65.01" shows up as the person types gets `helperText: ' '` in its decoration (`PinPrompt` does this
-  for every PIN box), so the box and the buttons under it are as tall before, with and after the words.
+- **What a box says about what is typed in it has its room from the start**: see "Under a box" below.
 - **Words that change keep their place.** The sign-in pad's "Enter your PIN" stays while the PIN is typed;
   the dots under it say how far it is, each in a box that does not grow with its dot. The line under the
   camera's picture has room for two lines whatever it says. A line that only sometimes has something to say
@@ -79,6 +82,46 @@ getting the address boxes) may make room for it: that is the person's own doing,
   in `bar_note.dart`). Room is kept by measuring, not by drawing words nobody sees: a hidden copy would be
   found by the tests and read out by a screen reader.
 
+## Under a box
+
+Typing is the person's own act, but the line it brings under the box is not what they asked for, and it
+moves the next box and the buttons while a finger is on its way to them. A box says what it has to say in
+one of three ways (`lib/screens/under_a_box.dart`), by how dear the room is where it stands:
+
+- **A line that is always there**: `helperText: words ?? ' '` in the box's decoration. An empty line stands
+  under the box until there are words for it, and a mistake (`errorText`) takes that same line. For a
+  dialog, where one line costs little: every PIN box (`PinPrompt`), the pay dialog, a comp or discount, a
+  new text's number, points given by hand or spent, the guest display's "Dollar amounts on a check under".
+- **The box's own label says it, and there is no line**: `InputDecoration(...).saying(wrong)`. The label on
+  the box's edge becomes "Not a price", in the colour of a mistake, with the box's outline; when the figure
+  is right again the label is back. For places with no line to spare: a price or a cost in a row of the
+  menu editor (`_MoneyBox`), the price typed for an off-menu dish, a custom delivery fee in an order's
+  details, the six boxes of tip suggestions. Only for a box whose label can be done without for a moment.
+  An email address that does not look like one is said the same way in an order's details, without the
+  colour of a mistake: it is kept as typed all the same. This leans on the app's look: its boxes are
+  outlined (`PosTheme`), and words on the edge of an outlined box take no room. A test that measures such
+  a box pumps it in `PosTheme.light()`; under Flutter's own look the words would stand inside the box and
+  make it taller.
+- **What the hub says of what was typed goes in room that is kept** (`KeptRoom`): who is at a number, their
+  points, a bonus that is due, their tags. Those lines come with the hub's answer and go with the next
+  digit, so room they took once is never given back: the place is as tall as the tallest it ever held
+  while the app runs, and is there before a digit is typed the next time. A restaurant that says less of a
+  guest (no points, no tags) keeps no empty room for them.
+
+**The box a walk-in's number is typed in** (`GuestNumberDialog`) uses the first and the third. The line
+under the phone box is always there: empty, then "At least 7 digits", then how often the guest at the number
+came ("7 orders since Nov 2026, the last yesterday"), which stood under the name box before and pushed the
+buttons down when the hub answered. It is one line whatever it says; on a small phone a long one ends in
+"…". Points, a bonus and tags stand under the boxes in kept room. A tab has no name box, so the line for the
+name the hub has for the number is there from the start.
+
+**The name of a date or a slow time** (Points, under Location): the example under the box ("Such as Early
+bird…") stays from the tap that opened the box until the name is taken off or the rules are closed. It used
+to go with the first letter typed, and pulled every row under it up.
+
+A new box: if words can come under it while somebody types, give them one of these three, and measure it
+in a test as `under_a_box_test.dart` does.
+
 ## What is tested
 
 `apps/pos_app/test/nothing_shifts_test.dart` holds the rule as positions that must not change: the sign-in
@@ -89,6 +132,14 @@ person signs in; a check as food gets ready and goes out, as a call is recorded 
 first frame that shows it (on a hub that takes a moment, and on one too slow to wait for), and as a driver
 takes its delivery; and the bar's own line at every size of type. `today_test.dart`, `catering_test.dart` and `texts_test.dart` hold it
 for their screens. A new screen that can fall behind the hub says so with `BarTitle` and adds its case.
+
+`under_a_box_test.dart` types a walk-in's number digit by digit against a hub that answers when the test
+says so, and measures the title, both boxes and the buttons before, with and after every line; it opens the
+box a second time to see the kept room is there from the start. The other boxes are measured where they
+were already tested: `delivery_fee_far_test.dart` (a custom fee), `typed_dish_test.dart` (a typed price),
+`cost_per_dish_test.dart` (the menu editor), `order_details_test.dart` (an email address),
+`guest_display_test.dart`, `points_by_hand_test.dart`, `spend_points_test.dart`, `slow_names_test.dart` and
+`date_names_test.dart`. Each was seen to fail with its fix taken out.
 
 ## Not done yet
 
@@ -118,6 +169,20 @@ obvious enough to pick without the owner, so they are listed instead of guessed 
   Save, which is why it was left; reserving a line in each is mechanical work.
 - **A refusal longer than one line** in a PIN box on a small phone set to large type: it wraps, and the box
   grows by that line.
+- **Under a box**, what is left after December 2026:
+  - **Words under a box that run to a second line** where the box is narrow or the type large: what points
+    are worth as a figure is typed (Points under Location, spending points), a long refusal. The line is
+    there from the start; its second line is not.
+  - **The first guest with points, a bonus or tags** a terminal shows in the Guest's number box since the
+    app was started: those lines make their room then, once (`KeptRoom` cannot know before the hub says).
+  - **Texts**: the count of letters that comes under a very long text near the limit, and "Too long for one
+    text".
+  - **A comp or a discount on a small phone**: why it cannot be applied stands over the buttons there, and
+    comes and goes as the figure is typed. On anything wider it stands beside them.
+  - **The to-go details**: the line at the foot of the form that says what a send still misses ("Type the
+    delivery fee.") goes when it is typed; a form scrolled to its end moves by that line.
+  - **Points under Location**: what a row of dates or slow times says grows to a second line as its name is
+    typed.
 
 Things that open because the person tapped them (a section, the seating bar on the floor, the time clock's
 note at sign-in) are within the rule and stay.

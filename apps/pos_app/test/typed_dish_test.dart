@@ -293,14 +293,32 @@ void main() {
     expect(button(tester, 'Add').onPressed, isNull);
     expect(t.hub.priced, isEmpty);
 
-    // no free dish: the box says how a price looks, and the button stays off
+    // no free dish: the box says how a price looks, and the button stays off. It says it on its own edge, in
+    // place of its label, so nothing under it moves (docs/nothing-shifts.md, "Under a box")
+    final places = [
+      tester.getRect(find.byKey(priceBox)),
+      tester.getRect(find.byKey(nameBox)),
+      tester.getRect(find.text('Add')),
+    ];
     await type(tester, priceBox, '0');
-    expect(find.text('Like 18.50'), findsOneWidget);
+    expect(find.text('Price, like 18.50'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byKey(priceBox)).decoration!.errorText, isNull); // no line under the box
+    expect([
+      tester.getRect(find.byKey(priceBox)),
+      tester.getRect(find.byKey(nameBox)),
+      tester.getRect(find.text('Add')),
+    ], places);
     expect(button(tester, 'Add').onPressed, isNull);
     expect(t.hub.priced, isEmpty);
 
     await type(tester, priceBox, '38');
-    expect(find.text('Like 18.50'), findsNothing);
+    expect(find.text('Price, like 18.50'), findsNothing);
+    expect(find.text('Price'), findsOneWidget);
+    expect([
+      tester.getRect(find.byKey(priceBox)),
+      tester.getRect(find.byKey(nameBox)),
+      tester.getRect(find.text('Add')),
+    ], places);
     expect((t.hub.priced.last['price'], t.hub.priced.last['name']), ('38.00', 'Lobster special'));
     expect(button(tester, 'Add').onPressed, isNotNull);
 

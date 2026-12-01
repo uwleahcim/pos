@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../customers.dart';
 import '../points.dart';
+import 'bar_note.dart';
 import 'guest_tag_mark.dart';
+import 'under_a_box.dart';
 
 /// What whoever serves a table typed for the guest who left a number: the number as it was typed, and the
 /// name (empty where none was given, and on a bar tab, which has its own).
@@ -17,6 +19,10 @@ const guestNumberOff = (phone: '', name: '');
 /// number"): typed on the table's check, it makes the check that guest's visit in the guest list, and where
 /// the owner set a rate they earn points on it (docs/points.md). As the number is typed the hub says who
 /// it is, the way the to-go form does: the name they ordered under, how often they came, and their points.
+///
+/// Nothing in it moves while the number is typed (docs/nothing-shifts.md, "Under a box"): the line under the
+/// phone box is always there, and says what the number still lacks and then how often they came; what more
+/// the hub says of them stands under the boxes in room that is kept ([KeptRoom]).
 ///
 /// Closed with the number and the name to keep, with [guestNumberOff] to take the number off, or with
 /// nothing when it was left.
@@ -110,7 +116,37 @@ class _GuestNumberDialogState extends State<GuestNumberDialog> {
     final theme = Theme.of(context);
     final faint = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final had = widget.phone.trim().isNotEmpty;
-    final card = _card;
+    // what the hub says is of the number as it stands: of one that is too short again it says nothing
+    final card = _isNumber ? _card : null;
+    final known = theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700);
+    final due = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurface, fontWeight: FontWeight.w600);
+    // who the hub says it is, as the to-go form says a caller; how often they came is under the phone box
+    final more = <Widget>[
+      if (card != null) ...[
+        // a tab has no name box to say it in
+        if (!widget.named && card.name.trim().isNotEmpty)
+          Text(card.name.trim(), key: const ValueKey('guest-number-known'), style: known),
+        if (card.points case final points?)
+          Text(
+            points > 0 ? 'They have ${pointsWords(points)}' : 'No points yet',
+            key: const ValueKey('guest-number-points'),
+            style: faint,
+          ),
+        // and the bonus that is due them for coming back, for whoever types the number to say
+        if (card.backSaid case final back?) Text(back, key: const ValueKey('guest-number-back-due'), style: due),
+        // or, for a number that is new, the bonus for a first visit
+        if (card.firstSaid case final first?) Text(first, key: const ValueKey('guest-number-first-due'), style: due),
+        if (card.tags.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 2,
+              children: [for (final tag in card.tags) GuestTagMark(tag, key: ValueKey('guest-number-tag:$tag'))],
+            ),
+          ),
+      ],
+    ];
     return AlertDialog(
       // a phone's width less a finger at each side: the boxes and the buttons keep their room at large type
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
@@ -136,7 +172,24 @@ class _GuestNumberDialogState extends State<GuestNumberDialog> {
                 textInputAction: widget.named ? TextInputAction.next : TextInputAction.done,
                 decoration: InputDecoration(
                   labelText: 'Phone number',
-                  helperText: _phone.text.trim().isEmpty || _isNumber ? null : 'At least $customerDigits digits',
+                  // One line under the box that is there from the start, so the name box and the buttons
+                  // never move: it is empty, then says what the number still lacks, then how often the
+                  // guest at it came. One line whatever it says: on a small phone a long one ends in "…".
+                  helper: card != null
+                      ? Text(
+                          card.summary(DateTime.now()),
+                          key: const ValueKey('guest-number-summary'),
+                          style: faint,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        )
+                      : Text(
+                          _phone.text.trim().isEmpty || _isNumber ? ' ' : 'At least $customerDigits digits',
+                          key: const ValueKey('guest-number-lacks'),
+                          style: faint,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                 ),
                 onChanged: (_) {
                   setState(() {});
@@ -158,55 +211,24 @@ class _GuestNumberDialogState extends State<GuestNumberDialog> {
                   onSubmitted: (_) => _done(),
                 ),
               ],
-              // who the hub says it is, as the to-go form says a caller
-              if (_isNumber && card != null) ...[
-                const SizedBox(height: 8),
-                // a tab has no name box to say it in
-                if (!widget.named && card.name.trim().isNotEmpty)
-                  Text(
-                    card.name.trim(),
-                    key: const ValueKey('guest-number-known'),
-                    style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                Text(card.summary(DateTime.now()), key: const ValueKey('guest-number-summary'), style: faint),
-                if (card.points case final points?)
-                  Text(
-                    points > 0 ? 'They have ${pointsWords(points)}' : 'No points yet',
-                    key: const ValueKey('guest-number-points'),
-                    style: faint,
-                  ),
-                // and the bonus that is due them for coming back, for whoever types the number to say
-                if (card.backSaid case final back?)
-                  Text(
-                    back,
-                    key: const ValueKey('guest-number-back-due'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                // or, for a number that is new, the bonus for a first visit
-                if (card.firstSaid case final first?)
-                  Text(
-                    first,
-                    key: const ValueKey('guest-number-first-due'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                if (card.tags.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 2,
-                      children: [
-                        for (final tag in card.tags) GuestTagMark(tag, key: ValueKey('guest-number-tag:$tag')),
-                      ],
-                    ),
-                  ),
-              ],
+              // What more the hub says comes with its answer and goes with the next digit: room it took
+              // once stays, here and the next time this is opened, so the buttons under it stand still.
+              KeptRoom(
+                key: const ValueKey('guest-number-more'),
+                name: widget.named ? 'guest-number' : 'guest-number-tab',
+                // the name the hub has for a tab's number has its line from the start
+                least: widget.named ? 0 : 8 + linesTall(context, 1, known),
+                child: more.isEmpty
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: more,
+                        ),
+                      ),
+              ),
             ],
           ),
         ),

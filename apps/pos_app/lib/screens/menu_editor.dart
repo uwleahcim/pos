@@ -8,6 +8,7 @@ import '../settings.dart';
 import 'compact.dart';
 import 'menu_costs.dart';
 import 'pin_prompt.dart';
+import 'under_a_box.dart';
 
 /// The menu editor, for managers: dishes by category on the left, the chosen dish, category or option
 /// group on the right. Edits stay on this screen until Save; the backend checks the whole menu and saves
@@ -1825,41 +1826,86 @@ Widget _text(
 final _money = RegExp(r'^\d+(\.\d{0,2})?$');
 
 /// A price box: a change is kept only while the text is a price, and is kept as dollars and cents.
-Widget _price(String key, String value, ValueChanged<String> onChanged, {String label = 'Price'}) => TextFormField(
-  key: ValueKey(key),
-  initialValue: value,
-  decoration: InputDecoration(labelText: label, prefixText: '\$', isDense: true, border: const OutlineInputBorder()),
-  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-  autovalidateMode: AutovalidateMode.onUserInteraction,
-  validator: (t) => _money.hasMatch((t ?? '').trim()) ? null : 'Not a price',
-  onChanged: (t) {
-    if (_money.hasMatch(t.trim())) onChanged(normalizePrice(t.trim()));
-  },
+Widget _price(String key, String value, ValueChanged<String> onChanged, {String label = 'Price'}) => _MoneyBox(
+  key: ValueKey('money/$key'),
+  name: key,
+  label: label,
+  value: value,
+  wrong: 'Not a price',
+  fine: _money.hasMatch,
+  onFine: (text) => onChanged(normalizePrice(text)),
 );
 
 /// A box for what a size costs to make: empty is "nobody said", and a change is kept only while the text is
 /// empty or an amount, as dollars and cents.
-Widget _cost(String key, String? value, ValueChanged<String?> onChanged) => TextFormField(
-  key: ValueKey(key),
-  initialValue: value ?? '',
-  decoration: const InputDecoration(
-    labelText: 'Cost to make',
-    prefixText: '\$',
-    isDense: true,
-    border: OutlineInputBorder(),
-  ),
-  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-  autovalidateMode: AutovalidateMode.onUserInteraction,
-  validator: (t) => (t ?? '').trim().isEmpty || _money.hasMatch(t!.trim()) ? null : 'Not an amount',
-  onChanged: (t) {
-    final text = t.trim();
-    if (text.isEmpty) {
-      onChanged(null);
-    } else if (_money.hasMatch(text)) {
-      onChanged(normalizePrice(text));
-    }
-  },
+Widget _cost(String key, String? value, ValueChanged<String?> onChanged) => _MoneyBox(
+  key: ValueKey('money/$key'),
+  name: key,
+  label: 'Cost to make',
+  value: value ?? '',
+  wrong: 'Not an amount',
+  fine: (text) => text.isEmpty || _money.hasMatch(text),
+  onFine: (text) => onChanged(text.isEmpty ? null : normalizePrice(text)),
 );
+
+/// A box for dollars and cents in a row of the editor. Once somebody typed in it what is no amount, the box
+/// says so on its own edge, in place of its label, and in the colour of a mistake ([SaysInLabel]): a line
+/// under the box would push every row under this one down, and pull them up again with the next digit
+/// (docs/nothing-shifts.md, "Under a box").
+class _MoneyBox extends StatefulWidget {
+  const _MoneyBox({
+    required super.key,
+    required this.name,
+    required this.label,
+    required this.value,
+    required this.wrong,
+    required this.fine,
+    required this.onFine,
+  });
+
+  /// The key of the box that is typed in.
+  final String name;
+  final String label;
+
+  /// What the box starts with.
+  final String value;
+
+  /// What it says of what is no amount: "Not a price".
+  final String wrong;
+
+  /// Whether what is typed, less the spaces around it, can be kept.
+  final bool Function(String text) fine;
+
+  /// What is typed, less the spaces around it, each time it can be kept.
+  final ValueChanged<String> onFine;
+
+  @override
+  State<_MoneyBox> createState() => _MoneyBoxState();
+}
+
+class _MoneyBoxState extends State<_MoneyBox> {
+  /// Whether what stands in the box was typed and cannot be kept. What the box started with is not judged.
+  bool _wrong = false;
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+    key: ValueKey(widget.name),
+    initialValue: widget.value,
+    decoration: InputDecoration(
+      labelText: widget.label,
+      prefixText: '\$',
+      isDense: true,
+      border: const OutlineInputBorder(),
+    ).saying(_wrong ? widget.wrong : null),
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    onChanged: (typed) {
+      final text = typed.trim();
+      final fine = widget.fine(text);
+      if (fine == _wrong) setState(() => _wrong = !fine);
+      if (fine) widget.onFine(text);
+    },
+  );
+}
 
 /// What a size leaves after what it costs to make, for the line beside its cost: "Leaves $20.85 · food cost
 /// 16.4%", or that it costs more than its price; nothing while no cost is typed. A dish whose price is typed

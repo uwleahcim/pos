@@ -295,10 +295,11 @@ With it **on**, a PIN is taken the moment its fourth digit is typed, with nothin
   the shift, the contests, a guest's tags, the recorded calls): the fourth digit opens it.
 
 The boxes that ask for a PIN take digits only then, four at most, and have no button beside **Cancel**.
+Enter sends nothing there while fewer than four digits stand: half a PIN is not a wrong PIN.
 
 With it **off**, a PIN waits to be confirmed: the pad has an **OK** button under its keys, lit once four
 digits stand, and each box has its button back (**Approve**, **Open**, ...); Enter on a keyboard does the
-same. That is for a house that wants a slip of the finger taken back before it counts: five wrong PINs on
+same, on the pad too (`staff.md`, "A keyboard at the sign-in pad"). That is for a house that wants a slip of the finger taken back before it counts: five wrong PINs on
 one device lock its pad for a minute.
 
 Either way **a wrong PIN empties what was typed**, says why ("Wrong PIN", "Only a manager can approve

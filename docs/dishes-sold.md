@@ -2,8 +2,8 @@
 
 Every dish and how it sold over a week, a month, or any days you pick: how many, for how much, and beside
 it the same days whole weeks earlier. Best first or worst first, by how many or by the money. Under a dish:
-the sizes it went out in and every choice made on it, with how many times. It is for a manager, and it only
-reads.
+the sizes it went out in and every choice made on it, with how many times. Where costs are typed, it also
+says which dishes to keep, raise the price of, promote or rethink. It is for a manager, and it only reads.
 
 Since 16 November 2026 (the Toast comparison, row 9, second step). Sales (`sales-report.md`) says what the
 days came to; this says what was sold in them.
@@ -38,6 +38,7 @@ What stands above the list changes it:
 | **How many / Money** | ranks by the number sold, or by the money they were sold for |
 | **After cost** | ranks by what each dish leaves after what it costs to make; only where a cost is typed for a dish (`cost-per-dish.md`) |
 | **Worst first** | turns the list over: what sold least is at the top |
+| **Push or fix** | puts the list under four headings: Keep, Raise the price, Promote, Rethink; only where the hub could sort a dish (see below) |
 | **All dishes** | opens the categories, each with what its dishes came to; tap one to see only its dishes |
 | **Find a dish** | type any words of the name, in any order |
 
@@ -51,6 +52,61 @@ what the dishes **cost to make** and what **that leaves**, with the food cost, a
 list by what each dish leaves. The row then says what the dish was sold for, what it cost and its food
 cost. A dish with no cost shows a dash and "no cost typed", after the dishes that have one, and is in none
 of those figures. With no cost typed for any dish, none of this shows.
+
+## Push or fix
+
+Since 1 December 2026. Where costs are typed (`cost-per-dish.md`), **Push or fix** puts the list under four
+headings. For each dish it answers two questions, beside the other dishes of its category in the days you
+picked: does it **sell often**, and does one of it **leave much** after what it costs to make?
+
+| Heading | The dish | What owners usually do |
+| --- | --- | --- |
+| **Keep** | sells often and leaves much | leave it as it is, and keep it where guests see it |
+| **Raise the price** | sells often but leaves little | ask a little more, or make it for less: it is ordered anyway |
+| **Promote** | leaves much but sells seldom | a better place on the menu, a word from the server, a special |
+| **Rethink** | sells seldom and leaves little | change it, price it anew, or take it off |
+
+Under those stands **Not sorted**: the dishes that could not be held against anything, each saying why.
+Every heading says how many dishes it has. Inside a heading the dishes stand in the order the list is in
+(How many, Money or After cost; Worst first turns each heading over), numbered from one. One category or a
+name typed shows the same headings with only those dishes. Tap **Push or fix** again for the one list.
+
+Each row says what put the dish where it is, beside its own count:
+"leaves $6.45 each (its category averages $4.16) · often means 34 or more".
+
+How a dish is placed:
+
+- **Beside its own category, never the whole menu.** A soda and a lobster are not rivals: a beer is held
+  against the other beers, an appetizer against the other appetizers.
+- **Sells often**: from seven tenths of an even share of its category. Where ten dishes sold 200 between
+  them, an even share is 20, and a dish sells often from 14. (A dish need not reach the average to be one
+  people order. This is the line menu engineering usually draws.)
+- **Leaves much**: from what one dish of its category left on average in those days: what its dishes left
+  together, by how many were sold.
+- A dish exactly on a line counts as often, and as much.
+- **A dish that sold none** is placed by its menu price less the cost typed for it (its sizes evenly), so
+  it is under Promote or Rethink.
+- **A dish with no cost typed** is under Not sorted, and says "no cost typed". What it sold still counts in
+  how often the others sell. Type its cost and it is sorted the next time the screen is read.
+- A dish with a cost for some of its sizes only: what one leaves is of the sizes with a cost; how often it
+  sells is all of them.
+- A category is sorted only where it sold something with a cost in those days and has two dishes to hold
+  against each other. Elsewhere its dishes say "nothing in its category to hold it against in these days".
+- Open Food, and any dish named when it is rung, is never sorted. A dish whose price is typed when it is
+  rung is sorted by what was rung; with none rung it is not.
+- A dish the menu no longer has is not sorted.
+- The days before play no part: a dish is held against the others in the same days, not against itself.
+- An option's own cost is not in what a dish leaves, and comps and discounts are not taken off: the rules
+  of After cost.
+
+**The days change the answer.** One slow Tuesday sorts differently from four weeks. For a decision about
+the menu, read **4 weeks** or more.
+
+**It is a reading of numbers, not an order.** "Leaves" is not profit, and a dish under Rethink may be the
+one a regular comes for. The headings say where to look; what to do with a dish is the owner's call.
+
+With no cost typed for any dish, or on days when nothing can be held against anything, the button is not
+there and the list is the one it always was.
 
 ## Under a dish
 
@@ -93,6 +149,8 @@ the dish went out.
 
 ## Not built
 
+- Push or fix: where a dish stood in the days before, a line you set yourself (a food cost to aim for, or
+  another share than seven tenths), and the four headings on paper.
 - What an option costs to make, and recipes: a dish's own cost is typed (`cost-per-dish.md`).
 - Printing the list, or sending it by e-mail.
 - Dishes by who rang them in, or by the hour.
@@ -116,4 +174,11 @@ the dish went out.
   calendar and `ReportLine`.
 - What a dish cost and leaves (`cost`, `costed_count`, `costed_amount`, `left`, `cost_percent`, and
   `before_...`) is on the span, a dish, a size and a category only where it is known: `cost-per-dish.md`.
-- Tests: `backend/tests/orders/test_dishes.py`, `apps/pos_app/test/dishes_report_test.dart`.
+- Push or fix: `_advise` in `dishes.py` (`OFTEN`, `ADVICE`, `_left_each`). On a dish the menu shows:
+  `advice` ("keep", "raise_price", "promote", "rethink") with `often`, `much` and `left_each`, or
+  `advice_why` ("no_cost", "no_price", "nothing_beside", "typed"). On a category whose dishes were sorted:
+  `often_from` and `left_each_from`. None of these keys where no dish of the report can be sorted. App:
+  `DishAdvice`, `DishGroup`, `groupedDishes`, `notSortedWords`, `DishesReport.sorts`; keys `dishes-advice`
+  (the button) and `dishes-group:<word|none>` (a heading). The hub sorts; the app only lays out.
+- Tests: `backend/tests/orders/test_dishes.py`, `backend/tests/orders/test_push_or_fix.py`,
+  `apps/pos_app/test/dishes_report_test.dart`, `apps/pos_app/test/dishes_advice_test.dart`.

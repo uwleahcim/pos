@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../api.dart';
 import '../camera.dart';
@@ -10,9 +11,12 @@ import '../live.dart';
 import '../session.dart';
 import '../settings.dart';
 import '../staff_list.dart' show pinLength;
+import '../tags.dart';
 import '../timeclock.dart';
 import 'compact.dart';
 import 'face_guide.dart';
+import 'pad_keys.dart';
+import 'text_arrows.dart';
 import 'theme.dart';
 import 'time_clock_card.dart';
 
@@ -24,6 +28,13 @@ import 'time_clock_card.dart';
 /// With auto-confirm on (the location's choice, `PosApi.pinAuto`, on to start) the PIN is sent the moment its
 /// fourth digit is tapped. Off, an OK button stands under the pad and the PIN waits for it. A wrong PIN
 /// empties the dots either way, and the next try is tapped at once.
+///
+/// A keyboard types the PIN as fingers tap it (the owner, 2026-12-01: "allow using keyboard and/or other
+/// input device to enter pin on the login screen"): the digits of the row and of the number pad, Backspace
+/// for one digit back, Escape for all of them, and Enter for OK where the PIN waits for it ([padKeyOf]). The
+/// keys are heard wherever the keyboard's focus is, so nothing has to be clicked first; not while another
+/// screen or a dialog lies over the pad, and not while a text box has the keyboard. A badge reader types
+/// too, far faster than fingers: its digits are a tag's and never a PIN ([BurstDetector]).
 ///
 /// Where the location uses the time clock (docs/time-clock.md) the bar has a Time clock button: the pad then
 /// takes a PIN for the clock instead of signing in, and the person's card, with their punches, takes the
@@ -58,6 +69,10 @@ class SignInScreen extends StatefulWidget {
   /// every other device.
   final VoidCallback? onBoard;
 
+  /// The time, for telling a badge reader's typing from fingers on a keyboard. Tests set it.
+  @visibleForTesting
+  static DateTime Function() now = DateTime.now;
+
   @override
   State<SignInScreen> createState() => _SignInScreenState();
 }
@@ -75,6 +90,12 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
   bool _clocking = false;
   (String, ClockStand)? _atClock;
   StreamSubscription<LiveChange>? _live;
+  // A keyboard at the pad. A badge reader types a tag's id and Enter far faster than fingers (tags.dart):
+  // what it types is a tag on its way to the sign-in, and none of its digits is a PIN's. [_took] is the key
+  // the pad has just used, which then presses nothing else.
+  final _pace = BurstDetector();
+  KeyEvent? _took;
+  ModalRoute<dynamic>? _route;
 
   @override
   void initState() {
@@ -98,6 +119,15 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
         unawaited(widget.session.api.readPinAuto());
       }
     });
+    // Every key of the keyboard, wherever the focus is: nobody clicks the pad before typing a PIN.
+    HardwareKeyboard.instance.addHandler(_onHardwareKey);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // (none over a locked screen, where the pad lies over the navigator)
+    _route = ModalRoute.of(context);
   }
 
   bool get _auto => widget.session.api.pinAuto.value;
@@ -132,6 +162,7 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     unawaited(_live?.cancel());
     widget.session.api.pinAuto.removeListener(_autoChanged);
     widget.camera.removeListener(_changed);
@@ -246,8 +277,59 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
     if (_auto && was < pinLength && _pin.length == pinLength) unawaited(_submit());
   }
 
+  /// Whether a key typed now is the pad's: the pad is what is on the screen (not the time clock's card, not
+  /// under a dialog or another screen, not on its way out after a sign-in), and no text box has the keyboard.
+  bool get _keysAreThePads =>
+      mounted &&
+      _atClock == null &&
+      !widget.session.signedIn &&
+      (_route?.isCurrent ?? true) &&
+      ArrowsLeaveTextBoxes.focusedTextBox() == null;
+
+  /// One key of a keyboard. True when the pad used it, as a tap on the pad's own key would have been.
+  bool _onHardwareKey(KeyEvent event) {
+    _took = null;
+    // A fresh press only: a key held down counts once, and one the system made up is nobody's. (Shift is
+    // no key of the pad, and no end of a reader's burst: tags.dart.)
+    if (event is! KeyDownEvent || event.synthesized || typesNothing(event.logicalKey)) return false;
+    final enter = event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.numpadEnter;
+    final tag = _pace.feed(character: enter ? null : event.character, enter: enter, at: SignInScreen.now());
+    if (!_keysAreThePads) return false;
+    if (_pace.reading || tag != null) {
+      // A reader is typing a tag, or has just ended one: its first digits looked like a PIN's, and go.
+      if (_pin.isNotEmpty && !_busy) setState(() => _pin = '');
+      return false;
+    }
+    final key = padKeyOf(event);
+    if (key == null) return false;
+    if (key == padEnter) {
+      // Enter is OK where the pad has one and a whole PIN waits for it. Anywhere else it is left to what has
+      // the keyboard's focus, as it always was.
+      if (_auto || _busy || _pin.length < pinLength) return false;
+      _took = event;
+      unawaited(_submit());
+      return true;
+    }
+    _took = event;
+    if (!_busy) _tap(key); // (while a PIN is being checked the pad's own keys take nothing either)
+    return true;
+  }
+
+  /// The key the pad has just used presses nothing else: Enter that sent the PIN does not also press the
+  /// button clicked last, which has the keyboard's focus.
+  KeyEventResult _usedByThePad(FocusNode node, KeyEvent event) =>
+      identical(event, _took) ? KeyEventResult.handled : KeyEventResult.ignored;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    includeSemantics: false,
+    onKeyEvent: _usedByThePad,
+    child: _screen(context),
+  );
+
+  Widget _screen(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final clockOn = _clock?.enabled ?? false;

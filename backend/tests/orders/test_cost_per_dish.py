@@ -24,6 +24,8 @@ from .test_sales import sales, sheet, week_before
 QUART = {"variant_id": "GTC:quart", "entry_id": "dinner:87"}  # 24.95
 COSTS = {"WINGS:6pc": "2.50", "EGGROLL:regular": "0.50", "PUPU:regular": "4.00", "TSINGTAO:bottle": "1.25"}
 COST_KEYS = ("cost", "costed_count", "costed_amount", "left", "cost_percent")
+# what the costs let the list of dishes say besides (docs/dishes-sold.md, "Push or fix")
+ADVICE_KEYS = ("advice", "advice_why", "often", "much", "left_each", "often_from", "left_each_from")
 
 
 def bare() -> Definitions:
@@ -451,7 +453,9 @@ def test_typing_costs_moves_no_sale_and_no_other_figure():
     def without(report):
         if isinstance(report, dict):
             return {
-                key: without(value) for key, value in report.items() if "cost" not in key and not key.endswith("left")
+                key: without(value)
+                for key, value in report.items()
+                if "cost" not in key and not key.endswith("left") and key not in ADVICE_KEYS
             }
         return [without(value) for value in report] if isinstance(report, list) else report
 
