@@ -180,6 +180,9 @@ def a_hub_on(database: Scratch, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any
         try:
             yield TestClient(app)
         finally:
+            # the one loop a hub runs from the moment it is built (the printers' second chance), ended as the
+            # hub's own stop ends it: left running it would ask a closed store for its tickets every 3 seconds
+            app.state.printing.stop()
             app.state.close_stores()
 
 
