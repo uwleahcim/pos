@@ -296,7 +296,11 @@ jobs:
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
-          java-version: "17"
+          # 21 and no older: the Android Gradle plugin 9.3 checks each package's release code with a lint that
+          # calls a method Java has from 21 on. With 17 the build stopped in
+          # `:camera_android_camerax:lintVitalAnalyzeRelease` ("NoSuchMethodError: java.util.List.removeLast()").
+          # What the app itself is compiled for stays Java 17 (android/app/build.gradle.kts).
+          java-version: "21"
       # Gradle itself, dependencies, and the local build cache (org.gradle.caching=true): written on main, read on PRs.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2

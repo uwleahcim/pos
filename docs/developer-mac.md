@@ -11,7 +11,7 @@ Every version here comes from the repository, so the new Mac builds what CI buil
 | --- | --- | --- |
 | Xcode | The current one (27 at the time of writing) | The app builds for iOS 15 and macOS 12 or later (`apps/pos_app/ios`, `apps/pos_app/macos`) |
 | Flutter | 3.50 or later from the stable channel, with Dart 3.14 | `apps/pos_app/pubspec.yaml` (`flutter: ">=3.50.0"`, `sdk: ^3.14.0`) and `pubspec.lock`; CI installs the newest 3.50 (`flutter-version: 3.50.x`), and a test keeps the two and `.agents/setup.sh` together (`apps/pos_app/README.md`, "The Flutter the app is built with"). Since 3.50 the Material widgets come from the package `material_ui`, not from Flutter itself |
-| Android Studio | The current one, for the Android SDK and its own Java (17 or later) | `android/settings.gradle.kts` (Android Gradle plugin 9.3.1, Kotlin 2.4.20) and `gradle-wrapper.properties` (Gradle 9.5.0), the three a new project of Flutter 3.50 starts with; `app/build.gradle.kts` (Java 17); CI builds with Temurin 17 |
+| Android Studio | The current one, for the Android SDK and its own Java (21 or later) | `android/settings.gradle.kts` (Android Gradle plugin 9.3.1, Kotlin 2.4.20) and `gradle-wrapper.properties` (Gradle 9.5.0), the three a new project of Flutter 3.50 starts with; `app/build.gradle.kts` (the app is compiled for Java 17); CI builds with Temurin 21 |
 | Python | 3.12, with uv for the environment | `backend/pyproject.toml` (`requires-python >= 3.12`); CI and the hub image run 3.12 |
 | ruff, pytest, Hypothesis | Current, from the `dev` extra | `backend/pyproject.toml`; CI runs `ruff check .` and `pytest` |
 | Docker Desktop, shellcheck | Optional | Only to build the hub's image or lint the hub scripts the way CI's `hub` job does |
@@ -131,9 +131,11 @@ flutter doctor --android-licenses
 flutter doctor
 ```
 
-No Java of your own: Flutter builds with the Java inside Android Studio (`flutter doctor -v` names it), and
-anything from 17 up suits Gradle 9.5.0 and the Android Gradle plugin 9.3.1; CI uses Temurin 17. Android
-Studio's Flutter and Dart plugins are optional (Settings, Plugins); the command line is enough.
+No Java of your own: Flutter builds with the Java inside Android Studio (`flutter doctor -v` names it). It
+has to be 21 or later, which a current Android Studio brings; CI uses Temurin 21. Gradle 9.5.0 would run on
+17, but the Android Gradle plugin 9.3.1 checks each package's release code with a lint that needs 21, and
+with 17 a release build stops in `lintVitalAnalyzeRelease` (see the table at the end). Android Studio's
+Flutter and Dart plugins are optional (Settings, Plugins); the command line is enough.
 
 The tablet itself: Developer options (tap Build number seven times), USB debugging, and Samsung's Auto
 Blocker off, as the "Android tablets and phones" section of `apps/pos_app/README.md` describes.
@@ -307,6 +309,7 @@ device with `flutter run --release`.
 | `flutter doctor`: `CocoaPods not installed` | Expected: the projects use Swift packages | Nothing; see step 3 |
 | `flutter doctor`: `Android sdkmanager not found` or `Some Android licenses not accepted` | The command-line tools are missing, or the licenses | SDK Manager, SDK Tools, Android SDK Command-line Tools; then `flutter doctor --android-licenses` |
 | `flutter doctor`: `Unable to find bundled Java version` or a Gradle error about the Java version | Flutter found no Java, or one older than 17 | Install Android Studio (step 4); or `flutter config --jdk-dir "/Applications/Android Studio.app/Contents/jbr/Contents/Home"` |
+| The Android release build stops in `lintVitalAnalyzeRelease` with `NoSuchMethodError` and `java.util.List.removeLast()` | The build runs on a Java older than 21 (`flutter doctor -v` names it) | Update Android Studio, which brings Java 21 or later; or point Flutter at a newer one with `flutter config --jdk-dir` |
 | `flutter --version` prints a Dart older than 3.14 and `pub get` refuses the SDK constraint | A Flutter older than 3.50 | `flutter channel stable && flutter upgrade` |
 | `git clone` asks for a password, or `Permission denied (publickey)` | No GitHub login on this Mac | Step 5: `gh auth login`, or the key from step 0 or 9 added to GitHub |
 | `git pull` refused: local changes would be overwritten | Flutter rewrote a generated file that an old commit tracked | `git checkout -- <the paths it lists>` from the repository root, then pull |

@@ -151,6 +151,18 @@ machine and not first in CI's Android job. What a new project of a Flutter start
 `packages/flutter_tools/lib/src/android/gradle_utils.dart` (`templateDefaultGradleVersion` and the two below
 it).
 
+Two things about the Android build that no file of Flutter's says:
+
+- **It runs on Java 21 or later** (CI: Temurin 21; a Mac: the Java inside a current Android Studio). Flutter
+  3.50 itself asks for 17, but the Android Gradle plugin 9.3 checks each package's release code with a lint
+  that calls a method Java has from 21 on, and with 17 the release build stopped in
+  `:camera_android_camerax:lintVitalAnalyzeRelease` (`NoSuchMethodError`, `java.util.List.removeLast()`). The
+  app itself is still compiled for Java 17 (`android/app/build.gradle.kts`); the same test holds CI to 21.
+- **`flutter_webrtc` will stand in the way of a later Flutter.** The build warns that the package applies the
+  Kotlin Gradle plugin itself, and that "future versions of Flutter will fail to build" with such a package.
+  3.50 builds with it. It comes in with the phone (`sip_ua`); before the Flutter that makes the warning an
+  error, it needs a version that has moved to Kotlin as the Android Gradle plugin brings it.
+
 ## The app's version
 
 One line in `pubspec.yaml`, and nowhere else:

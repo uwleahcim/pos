@@ -172,6 +172,22 @@ void main() {
       }
     });
 
+    test('is run by CI on Java 21 or later', () {
+      // Flutter 3.50 itself asks for Java 17. The Android Gradle plugin 9.3 checks each package's release code
+      // with a lint that calls a method Java has from 21 on: on 17 the build stopped in
+      // `:camera_android_camerax:lintVitalAnalyzeRelease` with "NoSuchMethodError: java.util.List.removeLast()".
+      final javas = [
+        for (final workflow in workflows)
+          for (final match in RegExp(
+            r'^\s+java-version: "?(\d+)"?$',
+            multiLine: true,
+          ).allMatches(workflow.readAsStringSync()))
+            int.parse(match[1]!),
+      ];
+      expect(javas, isNotEmpty, reason: 'the job that builds the APK says which Java it builds with');
+      expect(javas, everyElement(greaterThanOrEqualTo(21)), reason: 'the Android build needs Java 21 or later');
+    });
+
     test('tells a version that reaches another from one that does not', () {
       expect(reaches('9.1.1', '9.1.1'), isTrue);
       expect(reaches('9.3.1', '9.1.1'), isTrue);
