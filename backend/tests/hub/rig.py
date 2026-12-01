@@ -43,6 +43,43 @@ STOOD_IN = (
     "date",
 )
 
+# Docker as it keeps images in containerd's store (what a new install of Docker has): an image is there for as
+# long as a name carries it. Each name is a file holding the image's id; a build gives `pos-backend:local`
+# to a new image, and the one that had it, if no other name carries it, is no image any more. Every build is
+# a new id, also one that made what the last one made: what an image is made of (its layers, its settings) is
+# said apart, the id itself unless `build-makes` names what the builds make.
+STORE = r"""
+store="$POS_RIG/images"
+carried() { grep -qrxF -- "$1" "$store"; }
+none() { echo "Error response from daemon: No such image: $1" >&2; exit 1; }
+made_of() { cat "$POS_RIG/made-of/$1" 2> /dev/null || echo "$1"; }
+case "$1" in
+  tag)
+    if [[ -f "$store/$2" ]]; then id=$(cat "$store/$2"); elif carried "$2"; then id=$2; else none "$2"; fi
+    echo "$id" > "$store/$3"
+    ;;
+  build)
+    n=$(($(cat "$POS_RIG/builds" 2> /dev/null || echo 0) + 1))
+    echo "$n" > "$POS_RIG/builds"
+    if [[ -f "$POS_RIG/build-makes" ]]; then
+      mkdir -p "$POS_RIG/made-of"
+      cp "$POS_RIG/build-makes" "$POS_RIG/made-of/sha256:built$n"
+    fi
+    echo "sha256:built$n" > "$store/pos-backend:local"
+    ;;
+  image)
+    name="${*: -1}"
+    [[ -f "$store/$name" ]] || none "$name"
+    case "$*" in *RootFS*) made_of "$(cat "$store/$name")" ;; *) cat "$store/$name" ;; esac
+    ;;
+  rmi)
+    name="${*: -1}"
+    [[ -f "$store/$name" ]] || none "$name"
+    rm -f "$store/$name"
+    ;;
+esac
+"""
+
 # A dump as pg_dump ends one: the last line is how a whole one is known.
 # (PostgreSQL 16.10 and later put a line of their own after it.)
 DUMP = (
@@ -157,6 +194,24 @@ class Hub:
         )
         self.rule("ssh", out="pos-tunnel-only\n", run=knows)
         self.rule("curl", like=r"127\.0\.0\.1:8000/phones/status", out='{"connected": true}')
+
+    def a_docker_that_forgets(self, **images: str) -> None:
+        """Docker with the newer image store (`STORE`), holding these images: `local="sha256:a"` is
+        `pos-backend:local`. An id that no name carries any more names nothing there: "No such image"."""
+        store = self.rig / "images"
+        store.mkdir()
+        for name, image in images.items():
+            (store / f"pos-backend:{name}").write_text(image + "\n")
+        for words in (["tag"], ["build"], ["image", "inspect"], ["rmi"]):
+            self.rule("docker", has=words, run=STORE)
+
+    def the_build_makes(self, image: str) -> None:
+        """On that Docker, a build from now on makes what this image is made of: under a new id all the same."""
+        (self.rig / "build-makes").write_text(image + "\n")
+
+    def images(self) -> dict[str, str]:
+        """The images that Docker has: each name, and the id it carries."""
+        return {file.name: file.read_text().strip() for file in sorted((self.rig / "images").iterdir())}
 
     def open_by_default(self) -> None:
         """A machine that makes a new file readable by everybody whatever the umask says: its folders carry a
