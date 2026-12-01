@@ -12,7 +12,9 @@ import 'package:pos_app/main.dart';
 import 'package:pos_app/phone.dart';
 import 'package:pos_app/print_relay.dart';
 import 'package:pos_app/screens/kitchen_screen.dart';
+import 'package:pos_app/screens/kitchen_stations.dart';
 import 'package:pos_app/screens/orders_screen.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'hub.dart';
@@ -22,10 +24,14 @@ import 'phone_test.dart' show FakeStack;
 
 /// A kitchen screen's name is a button (docs/kitchen-screens.md, "At the screen itself"; the owner,
 /// 2026-12-01: "on the kds display, clicking on the name of the station/station pulls up window to change the
-/// selected stations"). A tap opens a window under it with the location's stations, this screen's ticked;
-/// Save keeps what is ticked on the device and the screen is of those stations from then on. The window is
-/// the screen's own, so it opens over a locked screen too, and it moves nothing: not when it opens, not when
-/// a station is ticked, not when the hub answers while it is open.
+/// selected stations"). A tap opens a window under it with the location's stations, this screen's lit; Save
+/// keeps what is lit on the device and the screen is of those stations from then on. The window is the
+/// screen's own, so it opens over a locked screen too, and it moves nothing: not when it opens, not when a
+/// station is picked, not when the hub answers while it is open.
+///
+/// Its buttons are the ones Settings has (the owner, 2026-12-01: "No need for check marks. It should be like
+/// the kitchen screen in settings where selected stations are highlighted. Keep the interface language the
+/// same through out the whole pos."): a station picked is a lit button, and no button has a tick.
 
 ValueKey<String> k(String name) => ValueKey(name);
 final nameButton = find.byKey(k('kitchen-name'));
@@ -38,7 +44,8 @@ String title(WidgetTester tester) => tester.widget<Text>(find.byKey(k('kitchen-t
 String line(WidgetTester tester) => tester.widget<Text>(find.byKey(k('kitchen-stations-line'))).data!;
 bool canSave(WidgetTester tester) => tester.widget<FilledButton>(save).onPressed != null;
 
-/// The window's buttons as they read: "Wok ✓", "Fryer", and "(Sushi bar)" for one that cannot be tapped.
+/// The window's buttons, in this file's own shorthand: "Wok ✓" for one that is lit (picked), "Fryer" for one
+/// that is not, and "(Sushi bar)" for one that cannot be tapped.
 List<String> offered(WidgetTester tester) => [
   for (final chip in tester.widgetList<FilterChip>(find.descendant(of: window, matching: find.byType(FilterChip))))
     () {
@@ -48,8 +55,8 @@ List<String> offered(WidgetTester tester) => [
     }(),
 ];
 
-/// A kitchen screen whose name is a button, as a device has it: what its window saves is what the screen is
-/// built with next ([kept]).
+/// A kitchen screen whose name is a button, as a device has it, in the app's own colours and buttons: what
+/// its window saves is what the screen is built with next ([kept]).
 Future<({Terminal t, ValueNotifier<List<String>> kept, PosApi api})> pumpPicking(
   WidgetTester tester, {
   List<String> stations = const ['wok'],
@@ -60,6 +67,7 @@ Future<({Terminal t, ValueNotifier<List<String>> kept, PosApi api})> pumpPicking
   Map<String, dynamic>? location,
   http.Client Function(Hub hub)? client,
   bool fed = false,
+  ThemeData? theme,
 }) async {
   final t = await terminal(tester);
   t.session.signOut();
@@ -73,6 +81,7 @@ Future<({Terminal t, ValueNotifier<List<String>> kept, PosApi api})> pumpPicking
   addTearDown(kept.dispose);
   await tester.pumpWidget(
     MaterialApp(
+      theme: theme ?? PosTheme.light(),
       home: ValueListenableBuilder(
         valueListenable: kept,
         builder: (context, stations, _) => KitchenScreen(
@@ -99,7 +108,7 @@ Future<void> open(WidgetTester tester) async {
   expect(window, findsOneWidget);
 }
 
-Future<void> tick(WidgetTester tester, String code) async {
+Future<void> toggle(WidgetTester tester, String code) async {
   await tester.tap(pick(code));
   await tester.pumpAndSettle();
 }
@@ -143,7 +152,7 @@ Map<String, dynamic> dozen() => {
 
 void main() {
   group('the name of a kitchen screen', () {
-    testWidgets('is a button; a tap opens the window under it, the screen\'s own stations ticked', (tester) async {
+    testWidgets('is a button; a tap opens the window under it, the screen\'s own stations lit', (tester) async {
       final d = await pumpPicking(tester);
       expect(title(tester), 'Wok');
       expect(nameButton, findsOneWidget);
@@ -165,14 +174,14 @@ void main() {
       await away(tester);
     });
 
-    testWidgets('another station ticked and Save: the screen is of both, and each dish says whose it is', (
+    testWidgets('another station picked and Save: the screen is of both, and each dish says whose it is', (
       tester,
     ) async {
       final d = await pumpPicking(tester);
       expect(standing(tester), ['o1', 'o2', 'o3', 'o4']);
       expect(words(tester, 'o2'), isNot(contains('Fryer')));
       await open(tester);
-      await tick(tester, 'fryer');
+      await toggle(tester, 'fryer');
       expect(offered(tester), ['Wok ✓', 'Fryer ✓', 'Sushi bar', 'Takeout']);
       expect(d.kept.value, ['wok'], reason: 'not before Save');
       expect(canSave(tester), isTrue);
@@ -195,8 +204,8 @@ void main() {
     ) async {
       final d = await pumpPicking(tester);
       await open(tester);
-      await tick(tester, 'sushi');
-      await tick(tester, 'wok');
+      await toggle(tester, 'sushi');
+      await toggle(tester, 'wok');
       expect(offered(tester), ['Wok', 'Fryer', 'Sushi bar ✓', 'Takeout']);
       d.t.hub.down = true; // the cable, just as Save is tapped
       await tester.tap(save);
@@ -222,14 +231,14 @@ void main() {
     testWidgets('a station\'s screen keeps one station at least: Save waits, and the window says why', (tester) async {
       final d = await pumpPicking(tester);
       await open(tester);
-      await tick(tester, 'wok');
+      await toggle(tester, 'wok');
       expect(offered(tester), ['Wok', 'Fryer', 'Sushi bar', 'Takeout']);
       expect(line(tester), 'Pick at least one station.');
       expect(canSave(tester), isFalse);
       await tester.tap(save, warnIfMissed: false);
       await tester.pumpAndSettle();
       expect(window, findsOneWidget);
-      await tick(tester, 'wok'); // back as it was: nothing to save either
+      await toggle(tester, 'wok'); // back as it was: nothing to save either
       expect(canSave(tester), isFalse);
       await tester.tap(cancel);
       await tester.pumpAndSettle();
@@ -249,7 +258,7 @@ void main() {
         final d = await pumpPicking(tester);
         final before = standingAt(tester);
         await open(tester);
-        await tick(tester, 'fryer');
+        await toggle(tester, 'fryer');
         await close(tester);
         await tester.pumpAndSettle();
         expect(window, findsNothing);
@@ -257,7 +266,7 @@ void main() {
         expect(title(tester), 'Wok');
         expect(standingAt(tester), before);
         expect(marks(d.t.hub), isEmpty, reason: 'a tap beside the window is on no ticket');
-        // what was ticked and not saved is forgotten
+        // what was picked and not saved is forgotten
         await open(tester);
         expect(offered(tester), ['Wok ✓', 'Fryer', 'Sushi bar', 'Takeout']);
         await away(tester);
@@ -268,7 +277,7 @@ void main() {
       await pumpPicking(tester);
       await open(tester);
       await tester.pump(const Duration(seconds: 50));
-      await tick(tester, 'fryer');
+      await toggle(tester, 'fryer');
       await tester.pump(const Duration(seconds: 50));
       await tester.pumpAndSettle();
       expect(window, findsOneWidget);
@@ -327,7 +336,38 @@ void main() {
   });
 
   group('the window', () {
-    testWidgets('moves nothing when a station is ticked or taken off: buttons, line, Cancel and Save stay', (
+    testWidgets('has the buttons Settings has: a station picked is lit, and no button has a tick', (tester) async {
+      for (final theme in [PosTheme.light(), PosTheme.dark()]) {
+        await pumpPicking(tester, theme: theme);
+        await open(tester);
+        final chips = find.descendant(of: window, matching: find.byType(FilterChip));
+        // the one picker of stations, and nothing said on a button that the app's own theme does not say
+        expect(find.descendant(of: window, matching: find.byType(KitchenStationChips)), findsOneWidget);
+        for (final chip in tester.widgetList<FilterChip>(chips)) {
+          expect(
+            (chip.showCheckmark, chip.avatar, chip.labelStyle, chip.labelPadding, chip.selectedColor, chip.side),
+            (null, null, null, null, null, null),
+            reason: '${chip.key}',
+          );
+        }
+        expect(ChipTheme.of(tester.element(window)).showCheckmark, isFalse);
+        expect(find.descendant(of: chips, matching: find.byType(Icon)), findsNothing);
+        // lit is the colour the app's theme gives a picked button, and the others have the plain one
+        Color? fill(String code) {
+          final ink = tester.widget<Ink>(find.descendant(of: pick(code), matching: find.byType(Ink)).first);
+          return (ink.decoration! as ShapeDecoration).color;
+        }
+
+        final scheme = theme.colorScheme;
+        expect((fill('wok'), fill('fryer')), (scheme.primaryContainer, scheme.surfaceContainerLow));
+        await toggle(tester, 'fryer');
+        expect((fill('wok'), fill('fryer')), (scheme.primaryContainer, scheme.primaryContainer));
+        expect(find.descendant(of: chips, matching: find.byType(Icon)), findsNothing);
+        await away(tester);
+      }
+    });
+
+    testWidgets('moves nothing when a station is picked or taken off: buttons, line, Cancel and Save stay', (
       tester,
     ) async {
       for (final size in [const Size(1100, 800), const Size(390, 844)]) {
@@ -335,7 +375,7 @@ void main() {
         await open(tester);
         final before = windowAt(tester);
         for (final code in ['fryer', 'sushi', 'takeout', 'wok', 'fryer', 'sushi', 'takeout']) {
-          await tick(tester, code);
+          await toggle(tester, code);
           expect(windowAt(tester), before, reason: 'after $code, ${size.width} wide: ${offered(tester)}');
         }
         expect(line(tester), 'Pick at least one station.');
@@ -353,7 +393,7 @@ void main() {
         expect(screen.contains(tester.getRect(window).topLeft), isTrue);
         expect(screen.contains(tester.getRect(window).bottomRight), isTrue);
         expect(screen.contains(tester.getRect(save).bottomRight), isTrue, reason: '$size at $type');
-        await tick(tester, 'fryer');
+        await toggle(tester, 'fryer');
         await tester.tap(save);
         await tester.pumpAndSettle();
         expect(title(tester), 'Fryer · Wok');
@@ -374,11 +414,11 @@ void main() {
       expect(offered(tester).sublist(8), ['(Station 9)', '(Station 10)', '(Station 11)', '(Station 12)']);
       expect(line(tester), 'No more than 8 on one screen: tap one off first.');
       expect((Offset.zero & const Size(390, 600)).contains(tester.getRect(save).bottomRight), isTrue);
-      await tick(tester, 's1');
+      await toggle(tester, 's1');
       expect(offered(tester).first, 'Station 1');
       expect(offered(tester).last, 'Station 12');
       await tester.ensureVisible(pick('s12'));
-      await tick(tester, 's12');
+      await toggle(tester, 's12');
       expect(offered(tester).last, 'Station 12 ✓');
       await tester.tap(save);
       await tester.pumpAndSettle();
@@ -387,14 +427,14 @@ void main() {
       await away(tester);
     });
 
-    testWidgets('at the pass it is the stations watched, and none ticked is every station', (tester) async {
+    testWidgets('at the pass it is the stations watched, and none picked is every station', (tester) async {
       final d = await pumpPicking(tester, pass: true, stations: const ['wok']);
       expect(title(tester), 'The pass · Wok');
       await open(tester);
       expect(tester.widget<Text>(find.byKey(k('kitchen-stations-title'))).data, 'Stations the pass watches');
       expect(line(tester), 'With none picked the pass watches every station.');
       expect(offered(tester), ['Wok ✓', 'Fryer', 'Sushi bar', 'Takeout']);
-      await tick(tester, 'wok');
+      await toggle(tester, 'wok');
       expect(line(tester), 'With none picked the pass watches every station.');
       expect(canSave(tester), isTrue);
       await tester.tap(save);
@@ -438,7 +478,7 @@ void main() {
       final d = await pumpPicking(tester, stations: const ['wok', 'grill']);
       await open(tester);
       expect(offered(tester), ['Wok ✓', 'Fryer', 'Sushi bar', 'Takeout', 'grill ✓']);
-      await tick(tester, 'grill');
+      await toggle(tester, 'grill');
       await tester.tap(save);
       await tester.pumpAndSettle();
       expect(d.kept.value, ['wok']);
@@ -541,8 +581,8 @@ void main() {
       final chime = FakeChime();
       final d = await pumpPicking(tester, bell: KitchenBell(chime));
       await open(tester);
-      await tick(tester, 'sushi');
-      await tick(tester, 'wok');
+      await toggle(tester, 'sushi');
+      await toggle(tester, 'wok');
       await tester.tap(save);
       await tester.pumpAndSettle();
       expect(standing(tester), ['o3']);
@@ -612,7 +652,7 @@ void main() {
       final t = await pumpDevice(tester);
       expect(nameButton, findsOneWidget);
       await open(tester);
-      await tick(tester, 'fryer');
+      await toggle(tester, 'fryer');
       await tester.tap(save);
       await tester.pumpAndSettle();
       expect(t.settings.kitchenStations, ['wok', 'fryer']);
@@ -626,11 +666,11 @@ void main() {
       await away(tester);
     });
 
-    testWidgets('the pass stays the pass, with every station once none is ticked', (tester) async {
+    testWidgets('the pass stays the pass, with every station once none is picked', (tester) async {
       final t = await pumpDevice(tester, stations: const ['wok'], pass: true);
       expect(title(tester), 'The pass · Wok');
       await open(tester);
-      await tick(tester, 'wok');
+      await toggle(tester, 'wok');
       await tester.tap(save);
       await tester.pumpAndSettle();
       expect(t.settings.kitchenStations, isEmpty);
@@ -651,8 +691,8 @@ void main() {
       await open(tester);
       expect(offered(tester), ['Wok ✓', 'Fryer', 'Sushi bar', 'Takeout']);
       expect(tester.takeException(), isNull);
-      await tick(tester, 'sushi');
-      await tick(tester, 'wok');
+      await toggle(tester, 'sushi');
+      await toggle(tester, 'wok');
       await tester.sendKeyEvent(LogicalKeyboardKey.tab); // the keys reach it there too
       await tester.pump();
       expect(focusIn('kitchen-stations'), isTrue);

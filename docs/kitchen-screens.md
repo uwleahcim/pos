@@ -197,19 +197,20 @@ Each device keeps its own.
 
 Since 1 December 2026. **Tap the name at the top left of the kitchen screen** ("Wok", or "Fryer · Wok" on a
 screen for two): a window opens under it with every station of the location as a button, the screen's own
-ticked. Tap stations on and off, then **Save**. The screen shows the tickets of what is ticked from then
-on, and the device keeps it, exactly as if it had been picked in Settings.
+highlighted. Tap stations on and off, then **Save**. The screen shows the tickets of what is highlighted
+from then on, and the device keeps it, exactly as if it had been picked in Settings. The buttons are the
+ones Settings has, as everywhere in the app: a station picked is a highlighted button, with no tick.
 
 - A small arrow after the name marks it as a button. It is there all the time.
 - **Nobody signs in for it**, like for marking a dish: a cook who moves from the wok to the fryer taps the
   name and moves the screen with them. (Settings, behind Staff and the gear, asks for no PIN either.)
 - **Cancel**, a tap beside the window, **Escape**, or the name tapped again close it with nothing changed.
   So does **a minute with nobody touching it**: a window left open covers tickets.
-- **A station's screen keeps at least one station**: with none ticked, Save waits and the window says "Pick
+- **A station's screen keeps at least one station**: with none picked, Save waits and the window says "Pick
   at least one station". To make the device a plain screen again, use Settings (see "Turning it on").
-- **At the pass** the window is the stations the pass watches, and none ticked is every station. The pass
+- **At the pass** the window is the stations the pass watches, and none picked is every station. The pass
   stays the pass: that switch is in Settings.
-- One screen stands for eight stations at most (a pass watches up to 32): with that many ticked the others
+- One screen stands for eight stations at most (a pass watches up to 32): with that many picked the others
   wait until one is tapped off.
 - **The tickets of the stations taken off leave at once**, before the hub has answered about the new ones:
   no ticket of the wok is left standing under the sushi bar's name for the wrong cook to make. With the

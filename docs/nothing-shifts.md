@@ -142,7 +142,7 @@ person signs in; a check as food gets ready and goes out, as a call is recorded 
 first frame that shows it (on a hub that takes a moment, and on one too slow to wait for), and as a driver
 takes its delivery; and the bar's own line at every size of type. `today_test.dart`, `catering_test.dart` and `texts_test.dart` hold it
 for their screens, and `kitchen_stations_test.dart` for the window under a kitchen screen's name (the
-tickets as it opens, its buttons as a station is ticked, and an answer of the hub's that comes while it is
+tickets as it opens, its buttons as a station is picked, and an answer of the hub's that comes while it is
 open). A new screen that can fall behind the hub says so with `BarTitle` and adds its case.
 
 `under_a_box_test.dart` types a walk-in's number digit by digit against a hub that answers when the test

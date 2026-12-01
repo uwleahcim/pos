@@ -9,10 +9,11 @@ import '../settings.dart';
 /// The stations a kitchen screen can stand at, as buttons to tap on and off (docs/kitchen-screens.md): the
 /// one picker of them, in the device's Settings and in the window a kitchen screen opens under its own name.
 ///
-/// No more than [most] are picked: with that many on, the others cannot be tapped until one comes off.
+/// It looks the same in both, and as every pick of several things does in the app: a station picked is a lit
+/// button, with no tick (the app's chip theme, `theme.dart`). A tick would also widen its button and push
+/// the ones after it along, under a finger on its way to one of them.
 ///
-/// [large] is for the kitchen itself, read from where the food is and tapped with a wet finger: larger words,
-/// and a box for the tick on every button from the start, so that ticking one moves none of the others.
+/// No more than [most] are picked: with that many on, the others cannot be tapped until one comes off.
 class KitchenStationChips extends StatelessWidget {
   const KitchenStationChips({
     super.key,
@@ -21,7 +22,6 @@ class KitchenStationChips extends StatelessWidget {
     required this.most,
     required this.onChanged,
     this.keyOf = 'kitchen-station',
-    this.large = false,
     this.autofocus = false,
   });
 
@@ -37,15 +37,12 @@ class KitchenStationChips extends StatelessWidget {
 
   /// What each button's key starts with: `<keyOf>:<code>`.
   final String keyOf;
-  final bool large;
 
   /// The keyboard starts on the first button.
   final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final on = picked.toSet();
     return Wrap(
       spacing: 8,
@@ -56,17 +53,6 @@ class KitchenStationChips extends StatelessWidget {
             key: ValueKey('$keyOf:${station.code}'),
             autofocus: autofocus && index == 0,
             label: Text(station.name),
-            labelStyle: large ? theme.textTheme.titleMedium : null,
-            labelPadding: large ? const EdgeInsets.symmetric(horizontal: 6, vertical: 6) : null,
-            // (the tick's own box, there whether ticked or not: a tick that makes its room pushes the
-            // buttons after it along, under a finger on its way to one of them)
-            showCheckmark: !large,
-            avatar: large
-                ? Icon(
-                    on.contains(station.code) ? Icons.check_box : Icons.check_box_outline_blank,
-                    color: on.contains(station.code) ? scheme.primary : scheme.onSurfaceVariant,
-                  )
-                : null,
             selected: on.contains(station.code),
             onSelected: !on.contains(station.code) && on.length >= most
                 ? null
@@ -78,7 +64,7 @@ class KitchenStationChips extends StatelessWidget {
 }
 
 /// The window a kitchen screen opens under its name when the name is tapped (docs/kitchen-screens.md, "At
-/// the screen itself"): the location's stations as buttons, the screen's own ticked, with Cancel and Save.
+/// the screen itself"): the location's stations as buttons, the screen's own lit, with Cancel and Save.
 ///
 /// It is part of the screen it belongs to, not a dialog of the app: a kitchen screen also stands over a
 /// locked screen, above everything a dialog could open in. So it draws itself, and closes itself: Cancel, a
@@ -131,7 +117,7 @@ class _KitchenStationsWindowState extends State<KitchenStationsWindow> {
 
   int get _most => widget.pass ? Settings.kitchenPassMax : Settings.kitchenStationsMax;
 
-  /// The stations ticked, in the order they are offered.
+  /// The stations picked, in the order they are offered.
   List<String> get _codes => [
     for (final station in widget.offered)
       if (_picked.contains(station.code)) station.code,
@@ -271,13 +257,12 @@ class _KitchenStationsWindowState extends State<KitchenStationsWindow> {
                                           picked: _picked,
                                           most: _most,
                                           keyOf: 'kitchen-pick',
-                                          large: true,
                                           autofocus: true,
                                           onChanged: (code, on) =>
                                               setState(() => on ? _picked.add(code) : _picked.remove(code)),
                                         ),
                                         const SizedBox(height: 10),
-                                        // What it says changes with what is ticked; the room is that of the
+                                        // What it says changes with what is picked; the room is that of the
                                         // longest it can come to say, so Cancel and Save stay where they are.
                                         LayoutBuilder(
                                           builder: (context, box) => ConstrainedBox(
