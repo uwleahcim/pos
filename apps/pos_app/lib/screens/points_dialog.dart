@@ -83,6 +83,12 @@ abstract class _MoreRow {
   final FocusNode nameFocus = FocusNode();
   bool naming;
 
+  /// Whether the box says an example of a name under it: it does from the tap that opened it empty until
+  /// the name is taken off or the rules are closed, whatever is typed meanwhile. Words that went with the
+  /// first letter pulled every row under this one up (docs/nothing-shifts.md, "Under a box"). A row that
+  /// came with its name has none: it is no taller than it must be.
+  bool example = false;
+
   /// The name as it would be saved: its spaces put right, and none while its box is closed.
   String get named => naming ? dateName(name.text) : '';
 
@@ -356,6 +362,7 @@ class _PointsDialogState extends State<PointsDialog> {
     setState(() {
       _message = null;
       row.naming = true;
+      row.example = true;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && row.naming) row.nameFocus.requestFocus();
@@ -367,6 +374,7 @@ class _PointsDialogState extends State<PointsDialog> {
     _message = null;
     row.name.clear();
     row.naming = false;
+    row.example = false;
   });
 
   /// A date or a slow time comes off its list.
@@ -403,9 +411,10 @@ class _PointsDialogState extends State<PointsDialog> {
         isDense: true,
         border: const OutlineInputBorder(),
         errorText: _nameProblem(row),
-        // the example stands under the box and not in it, where it could be taken for a name already typed;
-        // and only until there is a name, as space is dear
-        helperText: row.named.isNotEmpty
+        // the example stands under the box and not in it, where it could be taken for a name already typed.
+        // It stays while the name is typed, so the rows under this one do not move at the first letter; a
+        // row that came with its name has none, as space is dear
+        helperText: !row.example
             ? null
             : kind == 'slow'
             ? 'Such as Early bird. The bill says it with the days'

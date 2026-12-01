@@ -18,6 +18,7 @@ import 'drill_down.dart';
 import 'tap_focus.dart';
 import 'text_arrows.dart';
 import 'theme.dart';
+import 'under_a_box.dart';
 
 /// A line the operator configured: what to send in `add_line`.
 class ChosenLine {
@@ -2728,13 +2729,14 @@ class _ItemSheetState extends State<ItemSheet> {
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
       textInputAction: TextInputAction.done,
-      decoration: InputDecoration(
+      // Said only once something is typed that is no price: an empty box says it by itself. And said on the
+      // box's own edge, in place of its label: a line under the box would push the choices under it down
+      // and pull them up again with the next digit (docs/nothing-shifts.md, "Under a box").
+      decoration: const InputDecoration(
         labelText: 'Price',
         prefixText: '\$ ',
         isDense: true,
-        // said only once something is typed that is no price: an empty box says it by itself
-        errorText: said.isNotEmpty && _request.price == null ? 'Like 18.50' : null,
-      ),
+      ).saying(said.isNotEmpty && _request.price == null ? 'Price, like 18.50' : null),
       onChanged: (_) => _readTyped(),
       onSubmitted: (_) => _done(),
     );

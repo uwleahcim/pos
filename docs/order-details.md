@@ -135,8 +135,10 @@ or wider, a tablet or a Mac, always shows the boxes.
 
 Under the arrow, the first box is **Email** (the owner, 29 November 2026: "for additional field allow
 email"). It is kept on the order as typed, without its spaces. An address that does not look like one
-("linda at example") is said so under the box and kept all the same: it never stands between an order and
-the kitchen.
+("linda at example") is said so on the box's own upper edge and kept all the same: it never stands between
+an order and the kitchen. (The words stood on a line under the box until December 2026. That line came with
+the first letter of every address and went with its last, and moved what is under the box both times:
+docs/nothing-shifts.md, "Under a box".)
 
 - **A customer who gave an address before has it filled in** with their name when their number is typed or
   their call is answered: the address of their latest order that has one. An address somebody typed stays.

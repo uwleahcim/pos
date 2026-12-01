@@ -1462,12 +1462,25 @@ class OrderDetailsState extends State<OrderDetails> {
               enableSuggestions: false,
               textCapitalization: TextCapitalization.none,
               textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'Email',
+                // An address that does not look like one is said on the box's own edge, and kept as it was
+                // typed all the same: whoever reads it back to the customer sees it is off. A line under
+                // the box came with the first letter of every address and went with its last, and moved
+                // the cards under it both times (docs/nothing-shifts.md, "Under a box").
+                label: email.isNotEmpty && !_mailShape.hasMatch(email)
+                    ? const Text(
+                        'That does not look like an email address',
+                        key: ValueKey('email-odd'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      )
+                    : null,
+                floatingLabelBehavior: FloatingLabelBehavior.always,
                 isDense: true,
-                contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                prefixIcon: Icon(Icons.mail_outline, size: 18),
-                prefixIconConstraints: BoxConstraints(minWidth: 34),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                prefixIcon: const Icon(Icons.mail_outline, size: 18),
+                prefixIconConstraints: const BoxConstraints(minWidth: 34),
               ),
               onChanged: (_) => setState(() {
                 _emailDirty = true;
@@ -1476,9 +1489,6 @@ class OrderDetailsState extends State<OrderDetails> {
               onSubmitted: (_) => _commitTexts(),
             ),
           ),
-          // kept as it was typed all the same: whoever reads it back to the customer sees it is off
-          if (email.isNotEmpty && !_mailShape.hasMatch(email))
-            _hint(theme, 'email-odd', 'That does not look like an email address.'),
           const SizedBox(height: 10),
         ],
         if (tables != null && tables.booked.isNotEmpty) _tablesCard(theme, tables),

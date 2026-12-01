@@ -686,15 +686,25 @@ void main() {
   group('the box, where it asks and where it cannot', () {
     testWidgets('only a count the check takes can be spent', (tester) async {
       final popped = await pumpBox(tester, Hub.spendable());
+      // the line under the box is there whatever stands in it, a mistake or nothing: the box and the button
+      // under it stay where they are (docs/nothing-shifts.md, "Under a box"). What comes off the check is
+      // said in that line too, and is not measured here: in a test's letters, each as wide as it is tall,
+      // those words take two lines
+      List<Rect> places() => [tester.getRect(key('spend-points')), tester.getRect(key('spend-go'))];
+      await type(tester, 'spend-points', '');
+      final before = places();
       await type(tester, 'spend-points', '300'); // more than the check takes
       expect(box(tester, 'spend-points').decoration!.errorText, 'At most 175 points on this check');
       expect(enabled(tester, 'spend-go'), isFalse);
+      expect(places(), before);
       await type(tester, 'spend-points', '');
       expect(box(tester, 'spend-points').decoration!.errorText, isNull); // an empty box nags nobody
       expect(enabled(tester, 'spend-go'), isFalse);
+      expect(places(), before);
       await type(tester, 'spend-points', '0');
       expect(box(tester, 'spend-points').decoration!.errorText, 'Say how many points');
       expect(enabled(tester, 'spend-go'), isFalse);
+      expect(places(), before);
       // digits only: a point is whole
       expect(box(tester, 'spend-points').inputFormatters!.single, FilteringTextInputFormatter.digitsOnly);
       await type(tester, 'spend-points', '120');

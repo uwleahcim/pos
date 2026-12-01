@@ -1709,13 +1709,27 @@ void main() {
     testWidgets('a percentage that cannot be, one typed twice or none at all is not saved', (tester) async {
       final t = await pumpLocation(tester, hub: (hub) => hub.guestDisplayRules!['tips'] = true);
       await open(tester);
+      // a box says what is wrong with it on its own edge: no line comes under it, and neither the boxes nor
+      // what the page says under them move (docs/nothing-shifts.md, "Under a box")
+      // (measured from the first box: the page scrolls a box that is typed in into view)
+      List<Rect> places() {
+        final first = tester.getRect(find.byKey(const ValueKey('guest-tip-percent:0'))).topLeft;
+        return [
+          for (var i = 0; i < 3; i++) tester.getRect(find.byKey(ValueKey('guest-tip-percent:$i'))).shift(-first),
+          tester.getRect(find.byKey(const ValueKey('guest-tip-sample'))).shift(-first).topLeft & Size.zero,
+        ];
+      }
+
+      final before = places();
       await tester.enterText(find.byKey(const ValueKey('guest-tip-percent:0')), '0');
       await tester.pumpAndSettle();
       expect(find.text('1 to 100'), findsOneWidget);
+      expect(places(), before);
       expect(canSave(tester), isFalse);
       await tester.enterText(find.byKey(const ValueKey('guest-tip-percent:0')), '20');
       await tester.pumpAndSettle();
       expect(find.text('Twice'), findsOneWidget); // on the second of the two, not on both
+      expect(places(), before);
       expect(sample(tester), startsWith('Whole percentages from 1 to 100, no two alike.'));
       expect(canSave(tester), isFalse);
       for (var i = 0; i < 3; i++) {
@@ -1868,12 +1882,31 @@ void main() {
 
       // what cannot be an amount is not saved, and the page says what is wrong
       await open(tester);
+      // (said on the box's own edge, and of the box above in a line that is always there: nothing moves)
+      List<Rect> places() {
+        final first = tester.getRect(find.byKey(const ValueKey('guest-small-under'))).topLeft;
+        return [
+          tester.getRect(find.byKey(const ValueKey('guest-small-under'))).shift(-first),
+          for (var i = 0; i < 6; i++) tester.getRect(find.byKey(ValueKey('guest-small-amount:$i'))).shift(-first),
+          tester.getRect(find.byKey(const ValueKey('guest-small-says'))).shift(-first).topLeft & Size.zero,
+        ];
+      }
+
+      final before = places();
       await type(tester, 'guest-small-amount:0', '0');
       expect(find.text('An amount'), findsOneWidget);
+      expect(places(), before);
       expect(canSave(tester), isFalse);
       await type(tester, 'guest-small-amount:0', '2.5');
       expect(find.text('Twice'), findsOneWidget);
+      expect(places(), before);
       expect(canSave(tester), isFalse);
+      // the box above them: what is no amount is said in the line under it
+      await type(tester, 'guest-small-under', '.');
+      expect(find.text('An amount'), findsOneWidget);
+      expect(places(), before);
+      await type(tester, 'guest-small-under', '15');
+      expect(places(), before);
       for (var i = 0; i < 6; i++) {
         await type(tester, 'guest-small-amount:$i', '');
       }

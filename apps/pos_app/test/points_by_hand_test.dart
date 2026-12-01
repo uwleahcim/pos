@@ -359,12 +359,21 @@ void main() {
       await type(tester, 'hand-reason', 'Thank you');
       expect(ready(tester), isFalse);
       expect(box(tester, 'hand-points').errorText, isNull); // nothing typed yet is no mistake
+      // the line under the box is there before a digit is typed: what it comes to say moves neither the
+      // box for the reason nor the buttons (docs/nothing-shifts.md, "Under a box")
+      List<Rect> places() => [
+        for (final name in ['hand-points', 'hand-reason', 'hand-go']) tester.getRect(key(name)),
+      ];
+      final before = places();
       await type(tester, 'hand-points', '0');
       expect((box(tester, 'hand-points').errorText, ready(tester)), ('Say how many points', false));
+      expect(places(), before);
       await type(tester, 'hand-points', '10001');
       expect((box(tester, 'hand-points').errorText, ready(tester)), ('10,000 at most in one change', false));
+      expect(places(), before);
       await type(tester, 'hand-points', '10000');
       expect((box(tester, 'hand-points').errorText, ready(tester)), (null, true));
+      expect(places(), before);
       // the box takes digits only: a sign or a fraction never reaches the hub
       await type(tester, 'hand-points', '-1.5');
       expect(tester.widget<TextField>(key('hand-points')).controller!.text, '15');

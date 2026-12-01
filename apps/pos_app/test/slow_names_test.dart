@@ -150,10 +150,16 @@ void main() {
       expect(field.decoration!.helperText, 'Such as Early bird. The bill says it with the days');
       // an open box with nothing in it is no name
       expect(said(tester, 'points-slow-words:0'), 'Mondays: a \$20.00 check earns 40 points');
+      final tall = tester.getSize(key('points-slow-name:0'));
       await type(tester, 'points-slow-name:0', 'Quiet Mondays');
       expect(said(tester, 'points-slow-words:0'), 'Quiet Mondays · Mondays: a \$20.00 check earns 40 points');
-      // the words under the box are for an empty one: a row with a name is no taller than it must be
-      expect(box(tester, 'points-slow-name:0').decoration!.helperText, isNull);
+      // the words under the box stay while the name is typed, and the box with them is as tall as it was:
+      // what stands under it does not jump up at the first letter (docs/nothing-shifts.md, "Under a box")
+      expect(
+        box(tester, 'points-slow-name:0').decoration!.helperText,
+        'Such as Early bird. The bill says it with the days',
+      );
+      expect(tester.getSize(key('points-slow-name:0')), tall);
       // Enter in the box saves nothing: a badge reader presses nothing
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();

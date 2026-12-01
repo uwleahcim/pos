@@ -552,14 +552,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(said(tester, 'GTC:quart/leaves'), r'Leaves $20.85 · food cost 16.4%');
       expect(find.text('Save 1'), findsOneWidget);
-      // what is not an amount is said, and is not kept
+      // what is not an amount is said, and is not kept. The box says it on its own edge, in place of its
+      // label: no line comes under it, and what stands under the row stays where it is
+      // (docs/nothing-shifts.md, "Under a box")
+      List<Rect> places() => [
+        tester.getRect(find.byKey(const ValueKey('GTC:quart/cost'))),
+        tester.getRect(find.byKey(const ValueKey('GTC:quart/leaves'))),
+        tester.getRect(find.byKey(const ValueKey('costs-note'))),
+      ];
+      final before = places();
       await tester.enterText(find.byKey(const ValueKey('GTC:quart/cost')), '4.1x');
       await tester.pumpAndSettle();
       expect(find.text('Not an amount'), findsOneWidget);
+      expect(find.text('Cost to make'), findsNothing);
+      expect(places(), before);
       expect(said(tester, 'GTC:quart/leaves'), r'Leaves $20.85 · food cost 16.4%');
       await tester.enterText(find.byKey(const ValueKey('GTC:quart/cost')), '4.10');
       await tester.pumpAndSettle();
       expect(find.text('Not an amount'), findsNothing);
+      expect(find.text('Cost to make'), findsOneWidget);
+      expect(places(), before);
 
       await tester.tap(find.text('Save 1'));
       await tester.pumpAndSettle();

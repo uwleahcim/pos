@@ -190,9 +190,11 @@ class _PointsByHandDialogState extends State<PointsByHandDialog> {
                   border: const OutlineInputBorder(),
                   errorText: _points.text.trim().isEmpty ? null : problem,
                   errorMaxLines: 3,
+                  // (an empty line while the box is empty: the first digit brings words into it, and what
+                  // stands under the box stays where it is; docs/nothing-shifts.md, "Under a box")
                   helperText: problem == null
                       ? (after > 0 ? 'They will have ${pointsWords(after)}' : 'They will have no points')
-                      : null,
+                      : ' ',
                   helperMaxLines: 2,
                 ),
                 onChanged: (_) => _edited(),
