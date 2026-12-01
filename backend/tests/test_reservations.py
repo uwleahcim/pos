@@ -414,8 +414,11 @@ def test_the_floor_map_is_told_which_tables_are_held_today():
         "until_ms": at(20),
     }
     assert at(18, 30) - hold["held_ms"] == hold["until_ms"] - at(18, 30) == HOLD_MIN * MINUTE
-    # the guest's number and the note stay in the book
-    assert "781" not in str(hold) and "booth" not in str(hold)
+    # the guest's number and the note stay in the book. The number is looked for whole and beside the id: an id
+    # is random letters and digits, and three digits of the number ("781") stood in one, one run in a hundred odd.
+    told = str({key: value for key, value in hold.items() if key != "id"})
+    assert chen["phone"] == "781 555 0101" and chen["phone"] not in told and "7815550101" not in told
+    assert "booth" not in told
     # two of one table stand in the order of their times; no table held, and another day, are not on the map
     okafor = add(c, "Okafor", 6, "17:00", table="A7")
     add(c, "Garcia", 2, "19:00")

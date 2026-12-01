@@ -32,6 +32,7 @@ import 'kitchen_screen.dart';
 import 'kitchen_times.dart';
 import 'kitchen_word.dart';
 import 'live.dart';
+import 'local_network.dart';
 import 'menu.dart';
 import 'online_orders.dart';
 import 'orders_ahead.dart';
@@ -600,6 +601,13 @@ class _SignedIn extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    // Nothing goes out in the clear to an address that is not on the restaurant's own network: not the call,
+    // and not who is signed in (local_network.dart).
+    if (!plainHttpAllowed(request.url)) throw NotLocalException(request.url);
+    // And it goes to the address it was sent to, no further. An answer that says "go there instead" is not
+    // the hub's (it sends nobody anywhere): a guest network's sign-in page or a proxy stands at the address,
+    // and followed, the call would leave for an address nobody typed and nothing above looked at.
+    request.followRedirects = false;
     final token = _token();
     // A call that brought a token of its own is not about who is at the screen, whatever the hub says of it.
     final explicitAuth = request.headers.keys.any((name) => name.toLowerCase() == 'authorization');
@@ -3652,7 +3660,8 @@ class PosApi {
   /// [once]: the call must not be done twice. A backend that took it and did not answer (in time, or because
   /// the connection was cut, or by the word of the door in front of it: 502, 504) may have done it, so no
   /// other is asked and the caller is told so ([ApiException.unsure]). A backend that could not be reached
-  /// at all, or that answered with a failure of its own (500, 503), did not: the next is asked.
+  /// at all, or that answered with a failure of its own (500, 503), did not: the next is asked. Nor did one
+  /// at whose address something sent the call on elsewhere (a redirect, which is never followed).
   Future<http.Response> _send(
     Future<http.Response> Function(String base) send, {
     Duration? timeout,
@@ -3678,6 +3687,16 @@ class PosApi {
         continue;
       }
       final status = response.statusCode;
+      if (_sentElsewhere.contains(status)) {
+        // Not the hub's word: it sends no call elsewhere, and none is followed ([_SignedIn]). Whatever
+        // stands at the address did not pass the call on either, so the hub never had it and the next is
+        // asked, even with a call that is sent once.
+        final there = response.headers['location'] ?? 'another address';
+        lastError = ApiException('$base is not the hub: it sent the call on to $there', status: status);
+        failed[base] = had;
+        _back.remove(base);
+        continue;
+      }
       if (status >= 500) {
         if (once && (status == 502 || status == 504)) {
           // Not the hub's word but its door's: the door passed the call on and the hub behind it said
@@ -3704,6 +3723,9 @@ class PosApi {
     }
     throw ApiException(message);
   }
+
+  /// The answers that send a call to another address. (304 is not one: it is the hub's "nothing new".)
+  static const _sentElsewhere = {301, 302, 303, 307, 308};
 
   /// Whether a backend's 503 is its own word that it takes nothing but reads just now (`read_only`): a hub
   /// that was made the standby.
@@ -3797,7 +3819,8 @@ class PosApi {
       try {
         final response = await _client.get(Uri.parse('$base/health')).timeout(timeout);
         // A hub that came back as the standby answers too, and refuses every step: not one to go back to.
-        if (response.statusCode < 400) {
+        // Nor is whatever stands at the address and sends the call on ([_sentElsewhere]): that is no hub.
+        if (response.statusCode < 400 && !_sentElsewhere.contains(response.statusCode)) {
           final said = jsonDecode(response.body);
           takesOrders = said is! Map || said['role'] != 'replica';
         }

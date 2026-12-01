@@ -55,28 +55,37 @@ cd ~/pos
 sudo ./infra/hub/bootstrap.sh --name pos-hub1
 ```
 
-What it does, in order, each step only if missing:
+What it does, in order, each step only if missing. Run again on a hub in use, it leaves what is its owner's:
+it resets no firewall rule, takes nobody's SSH password away who has no key yet, and turns neither the API's
+firewall rule nor the nightly backup on by itself (`docs/hub-operations.md`).
 
 1. Sets the hostname.
-2. Installs the base packages, and Docker from Docker's own repository.
+2. Installs the base packages, and Docker from Docker's own repository, with every container's log cut off
+   at 100 MB.
 3. Makes the hub the clock for the POS network: chrony serves time to the LAN, and keeps serving it from
    its own clock when the internet is down. Every terminal and printer syncs to the hub, which keeps the
    order log's timestamps honest.
-4. Turns on unattended security updates, with a reboot (only when one is needed) at 04:30.
-5. Sets the firewall: SSH, the API, time and discovery from the POS network only; nothing else inbound.
+4. Turns on unattended security updates, with a reboot (only when one is needed) at a quiet hour that goes
+   by the hub's number: `pos-hub1` at 04:30, `pos-hub2` at 04:50, so the two hubs of a location are never
+   down together.
+5. Sets the firewall: SSH, time and discovery from the POS network only; nothing else inbound. Where the
+   admin has an SSH key on the hub, SSH stops taking passwords (and says so where there is none yet).
 6. Publishes the hub's name on the network (`pos-hub1.local`).
 7. Creates `/opt/pos` with a generated database password in `.env`, builds the backend image from the
    clone, starts PostgreSQL 16 and the API with Docker Compose, and waits for the API's health check.
 8. Installs `hubctl`.
+9. On a new hub: lets only the POS network reach the API's port, by a rule Docker heeds
+   (`hubctl firewall on`), and turns on a backup every night (`hubctl backup nightly on`).
 
 | Flag | Default | Use it when |
 | --- | --- | --- |
-| `--name` | `pos-hub1` | The second hub: `--name pos-hub2` |
+| `--name` | `pos-hub1` | The second hub: `--name pos-hub2`. Lowercase letters, digits and hyphens |
 | `--lan` | detected from the default route | The hub has several networks, or detection picks the wrong one |
 | `--ssh-from` | the LAN | You manage the hub from another subnet or a VPN. Without it you lock yourself out of SSH (the console still works) |
 | `--admin` | the user running sudo | Another user should be in the docker group |
 | `--src` | the clone the script runs from | The clone lives somewhere else |
-| `--reboot-at` | `04:30` | A different quiet hour |
+| `--reboot-at` | by the hub's number: 04:30, 04:50, ... | A different quiet hour (`05:10`), or `never` |
+| `--keep-ssh-passwords` | off | SSH should go on taking passwords although the admin has a key on the hub |
 
 ## 4. Check it
 
@@ -109,11 +118,13 @@ names; the address works everywhere. Run the backend's own test suite against th
 | Google's key for the same lookup when the first service gives no distance, and for the list of addresses while typing where a manager turned that on (`POS_MAPS_GOOGLE_KEY`; see "A second map service" and "A list of addresses while typing" in `docs/delivery.md`; `POS_MAPS_SUGGEST_DAILY` is the most the list asks Google in a day, 300 unless set), written by `hubctl maps google` | `/opt/pos/.env`, optional |
 | GloriaFood's key for online orders (`POS_GLORIAFOOD_KEY`; see `docs/online-orders.md`), written by `hubctl online key` | `/opt/pos/.env`, optional |
 | The key GloriaFood's own pushes carry (`POS_GLORIAFOOD_PUSH_KEY`; "Push" in `docs/online-orders.md`), written by `hubctl online push key` | `/opt/pos/.env`, optional |
-| The Cloudflare Tunnel's token, the way in for those pushes (`POS_TUNNEL_TOKEN`), written by `hubctl online tunnel token`; `POS_TUNNEL_IMAGE` names another image to take Cloudflare's program from than `cloudflare/cloudflared:latest` | `/opt/pos/.env`, optional |
+| The Cloudflare Tunnel's token, the way in for those pushes (`POS_TUNNEL_TOKEN`), written by `hubctl online tunnel token`; `POS_TUNNEL_IMAGE` names another image to take Cloudflare's program from than the version `backend/Dockerfile` names (`docs/hub-operations.md`, "Moving the pins") | `/opt/pos/.env`, optional |
+| Which networks reach the API's port (`POS_API_FROM`), written by `hubctl firewall on`; how many backups are kept (`POS_BACKUPS_KEEP`, 14 unless set); the most memory the API and the database may take (`POS_API_MEMORY`, `POS_DB_MEMORY`, 2 GB each unless set) | `/opt/pos/.env`, optional |
 | What the hub's program hands the push door (a fingerprint of the key for pushes) and the tunnel (its token), and how the tunnel says it stands | Docker volumes `pos_pos-door` and `pos_pos-tunnel`; written anew at every start, part of no backup |
 | The code the hub runs | `/opt/pos/src`, a link to the clone |
 | PostgreSQL data | Docker volume `pos_pos-db` |
-| Backups from `hubctl backup` | `/var/backups/pos/` |
+| Backups from `hubctl backup` | `/var/backups/pos/`, root's alone; on this hub only until copies are sent away (`docs/hub-operations.md`, "A copy somewhere else") |
+| The version from before the last update, for `hubctl rollback` | The image `pos-backend:previous`, and the commit it was built from in `/opt/pos/previous-commit` |
 | Compose file | `infra/hub/docker-compose.yml` in the clone |
 
 ## Day to day
@@ -122,9 +133,12 @@ names; the address works everywhere. Run the backend's own test suite against th
 | --- | --- |
 | `hubctl status` | Services, API health, time, disk, temperature |
 | `hubctl logs api` | Follow the API log (`db` for PostgreSQL) |
-| `hubctl update` | Pull the clone, rebuild the image, restart what changed (the first build with face sign-in downloads its two models, about 290 MB, once; see `docs/face-signin.md`; an update also fetches Cloudflare's current tunnel program, a few tens of MB, and goes on with the one the hub has when it cannot) |
+| `hubctl update` | Back the database up, pull the clone, rebuild the image, restart what changed and wait for the API; when it does not come up, go back to the version before (`docs/hub-operations.md`, "Updating"). The first build with face sign-in downloads its two models, about 290 MB, once (`docs/face-signin.md`) |
+| `hubctl rollback` | Back to the version from before the last update; the database stays as it is |
 | `hubctl restart` | Restart the services |
-| `hubctl backup` | A compressed SQL dump of the database |
+| `hubctl backup` | A compressed SQL dump of the database, whole or not there; `list` shows them, `nightly on` makes one every night |
+| `hubctl restore latest` | Put the database back to a backup, after asking; `hubctl restore undo` takes that back |
+| `hubctl firewall status` / `on 172.19.1.0/24` / `off` | Which networks reach the API's port, and which addresses did in the last day / only these from now on / everybody who reaches the hub, as before |
 | `hubctl psql` | A database shell |
 | `hubctl staff` | Everybody on the staff: id, name, role and where their PIN is from, never the PIN; and whether the list is kept in the app or is still the hub's own (`docs/staff.md`) |
 | `hubctl staff pin Mike` | A new PIN for somebody, by name or id, when no manager can sign in any more: asks for it twice without showing it; it works within a minute, with no restart |
@@ -161,7 +175,7 @@ The keys of the `maps` and `online` commands, the tunnel's token among them, can
 | Port | Who may reach it | What |
 | --- | --- | --- |
 | 22/tcp | `--ssh-from` (the LAN) | SSH |
-| 8000/tcp | the LAN | The POS API |
+| 8000/tcp | the networks named to `hubctl firewall on` (a new hub: the LAN); every address that reaches the hub until then | The POS API |
 | 123/udp | the LAN | Time |
 | 5353/udp | the LAN | Name discovery (`pos-hub1.local`) |
 | 5432/tcp | the hub itself | PostgreSQL; the standby hub gets its own rule in the failover spike |
@@ -175,8 +189,9 @@ the door (`hubctl online tunnel token`). Never forward a port from the internet 
 
 - The order log lives in the hub's PostgreSQL (`ops` table, created on first start), so `hubctl update`
   and reboots keep every order. `hubctl backup` dumps it; replication to the second hub is the failover spike.
-- Docker publishes its ports past ufw, so the API port is open to whatever can reach the hub. The hub sits
-  on the closed POS network; the phase 1 appliance image adds firewall rules Docker respects.
+- Docker publishes its ports past ufw, so ufw's own rule for the API port holds nothing. The rule that
+  does is `hubctl firewall on <networks>` (`docs/hub-operations.md`, "Who reaches the hub"): a new hub has
+  it from the bootstrap, a hub installed before 2026-12 once somebody types it.
 - No disk encryption, no UPS agent and no monitoring agent yet; they come with the appliance image.
 - Updates are `hubctl update`; the staged release process (test location first, standby before primary)
   arrives with the cloud in phase 2.
@@ -193,6 +208,9 @@ and the witness vote. Nothing in this guide depends on it.
 | The hostname came out as `Ubuntu` | A bug in the first version of the script | `git -C ~/pos pull` and run the bootstrap again |
 | `hubctl` says permission denied | An old copy of hubctl ran without root | `git -C ~/pos pull` and run the bootstrap again; hubctl now uses sudo itself |
 | Locked out of SSH after the script | Your laptop is not on the LAN the script detected | Log in on the hub's console and run the script again with `--ssh-from` |
+| SSH asks for no password any more and refuses yours | The admin has a key on the hub, so the script turned passwords off | Sign in with the key; or on the console run the script again with `--keep-ssh-passwords` |
+| A screen cannot reach the hub right after `hubctl firewall on` | It is on a network that was not named | `sudo hubctl firewall off`, then `on` again with its network too |
+| `hubctl update` says the hub went back to the version before | The new version's API did not come up | Nothing is lost: the hub runs as before. The new version's last words are above that line; send them to the thread |
 | `docker compose build` fails downloading packages | No internet on the hub, or a proxy | Check `curl -I https://pypi.org` on the hub; run the script again once it works |
 | The API never becomes healthy | The container crashed | `hubctl logs api`; send the last lines to the thread |
 | `pos-hub1.local` does not resolve | The laptop lacks mDNS (Windows without Bonjour) | Use the address from `hubctl status` |

@@ -1,23 +1,33 @@
 # The one backend image: the same image runs on every hub and in the cloud.
 # Build from this directory:  docker build -t pos-backend .
+#
+# What it is built from is named by version and by checksum, so that the image a hub builds today is the one
+# that was tested, and the one another hub builds next month: the images below by their digests, the Python
+# packages by requirements.lock, the face models by their SHA-256. docs/hub-operations.md, "Moving the pins",
+# says how each is moved to a newer one. (One thing is not: the Debian packages added below, a font, the ssh
+# client, ffmpeg, are that Debian release's own on the day of the build, its security fixes among them.)
 
 # Cloudflare's tunnel program, which a hub's `tunnel` service runs (pos/online/tunnel.py; docs/online-orders.md,
-# "The way in"). Taken from Cloudflare's own image; `hubctl update` fetches the current one before it builds,
-# so a hub has a current program after every update. POS_TUNNEL_IMAGE in /opt/pos/.env names another (a
-# version to stay on).
-ARG CLOUDFLARED_IMAGE=cloudflare/cloudflared:latest
+# "The way in"). Taken from Cloudflare's own image. Cloudflare keeps a version working for a year, so this pin
+# is moved at least that often. POS_TUNNEL_IMAGE in /opt/pos/.env names another (a version to stay on, or a
+# newer one before the pin here has moved), which `hubctl update` builds with.
+ARG CLOUDFLARED_IMAGE=cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
 FROM ${CLOUDFLARED_IMAGE} AS cloudflared
 
-FROM python:3.12-slim AS build
+# The packages the backend runs on, each at the one version and with the checksums requirements.lock names
+# (backend/lock.sh writes it): pip installs nothing it has to choose itself, refuses a file that does not match,
+# and refuses to go on when a package needs one the file does not name. The backend's own code is copied in beside them as it is (pure Python, with its data files), so
+# nothing is built here and no build tool is fetched. A change to the code alone reuses the packages' layer.
+FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS build
 WORKDIR /src
-COPY pyproject.toml ./
-COPY src ./src
-RUN pip install --no-cache-dir --prefix=/install .
+COPY requirements.lock ./
+RUN pip install --no-cache-dir --require-hashes --prefix=/install -r requirements.lock
+COPY src/pos /install/lib/python3.12/site-packages/pos
 
 # The face sign-in models (pos/identity/faces.py), from the InsightFace model zoo: the SCRFD-500MF detector out
 # of buffalo_sc and the ArcFace ResNet-50 recognizer out of buffalo_l, pinned by checksum. Downloaded once per
 # machine (the layer is cached) and baked into the image, so a hub needs no internet to sign staff in.
-FROM python:3.12-slim AS models
+FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS models
 RUN apt-get update && apt-get install -y --no-install-recommends curl unzip ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /models
@@ -28,7 +38,7 @@ RUN curl -fsSL --retry 5 -o sc.zip https://github.com/deepinsight/insightface/re
   && echo "80ffe37d8a5940d59a7384c201a2a38d4741f2f3c51eef46ebb28218a7b0ca2f  l.zip" | sha256sum -c - \
   && unzip -q l.zip w600k_r50.onnx && rm l.zip
 
-FROM python:3.12-slim
+FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 # A font that covers Chinese, for kitchen tickets printed as images; zone data so TZ gives the restaurant's time;
 # the ssh client for the hub's tunnel to the PBX (the `pbx` service in infra/hub/docker-compose.yml); the

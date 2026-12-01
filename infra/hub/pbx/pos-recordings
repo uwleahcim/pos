@@ -7,16 +7,26 @@
 # This file only reads, and answers three requests:
 #
 #   about           this file's version, the tools found, and whether the stereo step is in place
-#   list <since>    the recordings changed after <since> (seconds since 1970), one a line: mtime size path
+#   list <since>    the recordings changed after <since> (seconds since 1970), one a line: mtime size path;
+#                   never further back than 100 days
 #   get <path>      one recording as an MP3 on standard output; <path> as `list` gave it
 #
 # Anything else is refused, and so is any path that is not a plain file under the recordings folder.
 # docs/call-recordings.md has the whole story. Installed as /usr/local/sbin/pos-recordings.
 set -u
 set -f # nothing that was asked for is ever expanded as a pattern
+umask 077 # what this writes on its way is its own alone
 
-VERSION=1
+VERSION=2
 DIR=${POS_RECORDINGS_DIR:-/var/spool/asterisk/monitor}
+# How far back a list ever goes, in days, whatever was asked: a little more than the hub's first look (90).
+DAYS=${POS_RECORDINGS_DAYS:-100}
+case $DAYS in
+  '' | *[!0-9]* | ???????*) DAYS=100 ;;
+esac
+# As the number it says: in a sum, sh reads one that starts with 0 as octal (0100 would be 64 days), and stops
+# at one that is no octal number (090).
+while [ "${DAYS#0}" != "$DAYS" ] && [ -n "${DAYS#0}" ]; do DAYS=${DAYS#0}; done
 STEREO=${POS_STEREO_SCRIPT:-/usr/local/sbin/pos-stereo}
 CUSTOM=${POS_DIALPLAN_CUSTOM:-/etc/asterisk/extensions_custom.conf}
 
@@ -40,14 +50,19 @@ have() {
 # as the recording has them. FreePBX's own files are GSM inside a WAV, which few players read.
 to_mp3() {
   if have sox && have lame; then
-    tmp=$(mktemp "${TMPDIR:-/tmp}/pos-recording.XXXXXX") || exit 5
-    trap 'rm -f "$tmp" "$tmp.wav"' EXIT INT TERM
+    # The call is unpacked for lame in a folder of this program's own, closed to everybody else (mktemp -d
+    # makes it 0700), and the folder goes when this ends, however it ends. Before, it was unpacked beside a
+    # private file, as /tmp/pos-recording.XXXXXX.wav: anybody's to read on the PBX while the MP3 was made.
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/pos-recording.XXXXXX") || exit 5
+    trap 'rm -rf "$tmp"' EXIT
+    trap 'exit 1' INT TERM HUP
+    wav=$tmp/recording.wav
     channels=$(soxi -c "$1" 2> /dev/null || echo 1)
-    if sox "$1" -r 16000 -e signed-integer -b 16 "$tmp.wav" 2> /dev/null; then
+    if sox "$1" -r 16000 -e signed-integer -b 16 "$wav" 2> /dev/null; then
       if [ "$channels" = 2 ]; then
-        lame --quiet -m s -b 64 "$tmp.wav" -
+        lame --quiet -m s -b 64 "$wav" -
       else
-        lame --quiet -m m -b 24 "$tmp.wav" -
+        lame --quiet -m m -b 24 "$wav" -
       fi
       return
     fi
@@ -77,11 +92,15 @@ case ${1:-about} in
   list)
     since=${2:-0}
     case $since in
-      '' | *[!0-9]*) refuse "list takes a time in whole seconds" ;;
+      '' | *[!0-9]* | ?????????????*) refuse "list takes a time in whole seconds" ;;
     esac
     [ -d "$DIR" ] || exit 0
     cd "$DIR" || exit 3
-    find . -type f -newermt "@$since" -printf '%T@ %s %P\n'
+    # Never further back than DAYS days, and no deeper than FreePBX puts a recording: a year, a month, a day,
+    # the file. Before, `list 0` walked the whole tree and named every call the PBX ever recorded.
+    floor=$(($(date +%s) - DAYS * 86400))
+    [ "$since" -ge "$floor" ] || since=$floor
+    find . -maxdepth 4 -type f -newermt "@$since" -printf '%T@ %s %P\n'
     ;;
   get)
     path=${2:-}

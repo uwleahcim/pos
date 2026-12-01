@@ -28,11 +28,11 @@
 	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>The POS reaches the restaurant's hub, its printers and its phones on this network.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>The POS takes a small photo of the operator when an order is created, fired, closed or voided, for the audit log, and the photos you take to send a customer in a text.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

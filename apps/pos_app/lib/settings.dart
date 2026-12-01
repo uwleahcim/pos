@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'local_network.dart';
 import 'phone.dart';
 
 /// What this device remembers: its name, where the backend is and, when it is a phone, its PBX extension.
@@ -301,8 +302,7 @@ class Settings extends ChangeNotifier {
   }
 
   static String _normalizeUrl(String raw) {
-    var url = raw;
-    if (!url.startsWith('http://') && !url.startsWith('https://')) url = 'http://$url';
+    var url = withScheme(raw);
     while (url.endsWith('/')) {
       url = url.substring(0, url.length - 1);
     }

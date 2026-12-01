@@ -9,6 +9,7 @@ import '../camera.dart';
 import '../faces.dart';
 import '../frames.dart';
 import '../kitchen_bell.dart';
+import '../local_network.dart';
 import '../phone.dart';
 import '../print_relay.dart';
 import '../printers.dart';
@@ -85,6 +86,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Map<String, bool> _readiness = const {};
   bool _saving = false;
   bool _waits = false; // what the Save bar was last built for: something differs from what the device keeps
+  late String _unused = _unusedNow; // the addresses in the box that the app will send nothing to, as it says them
 
   /// The fields that are typed: the Save bar follows them as they are.
   List<TextEditingController> get _typedFields => [_device, _endpoints, _pbx, _extension, _secret];
@@ -109,8 +111,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// A letter was typed: the bar comes up, or goes once the field reads as it is kept. (Not a rebuild a
   /// letter.)
   void _typed() {
-    if (mounted && _differs != _waits) setState(() {});
+    if (!mounted) return;
+    final unused = _unusedNow;
+    if (_differs != _waits || unused != _unused) setState(() => _unused = unused);
   }
+
+  /// The addresses typed that are plain http to somewhere off the local network (local_network.dart).
+  String get _unusedNow => notLocal(_endpoints.text.split('\n')).join(', ');
 
   /// Something on the screen is not what the device keeps.
   bool get _differs {
@@ -328,9 +335,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         controller: _endpoints,
                         minLines: 3,
                         maxLines: 6,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Backend addresses, one per line, in failover order',
                           helperText: 'Hub first, then the standby hub, then the cloud. e.g. http://172.19.1.179:8000',
+                          errorText: _unused.isEmpty
+                              ? null
+                              : "Not used: $_unused. Plain http is for the restaurant's own network; "
+                                    'an address outside it starts with https://',
+                          errorMaxLines: 4,
                           alignLabelWithHint: true,
                         ),
                       ),

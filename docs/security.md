@@ -287,3 +287,64 @@ start, so every restart of the hub signed every screen out. It is made from the 
 - whoever learns one of the three keys has not learned the other two, nor the secret.
 
 (`pos.keys`, `pos.identity.tokens`, `pos.identity.faces`; `tests/test_hub_secret.py`, `tests/test_keys.py`.)
+
+## Plain http
+
+The hub answers plain http, and every call a screen makes carries who is signed in. On the restaurant's own
+network that is the arrangement (the first paragraph of this guide). Sent in the clear to an address out on
+the internet, a sign-in and the orders behind it are anybody's on the way. So:
+
+**A screen sends plain http to the restaurant's own network and nowhere else.** An address out there is
+reached with `https://` or not at all. The app keeps to this itself, in the one client every call to a hub
+goes out through (`lib/local_network.dart`, `lib/api.dart`):
+
+| A hub address | Plain http |
+|---|---|
+| A private network's: `10.x`, `172.16` to `172.31`, `192.168.x`; `fc00::/7` | yes |
+| This device itself (`127.x`, `::1`, `localhost`), a cable between two devices (`169.254.x`, `fe80::/10`), a private overlay network (`100.64.0.0/10`) | yes |
+| A name of the network's own: one word that starts with a letter (`hub`, `pos-hub1`), or one ending in `.local`, `.lan`, `.home.arpa`, `.internal` (`1hub.local` too) | yes |
+| Anything else: `203.0.113.9`, `orders.example.com`, a name with a `%` in it (`hub%25.example.com`, `café.example.com`) | no: `https://` only |
+
+A `%` belongs in an IPv6 address alone, where it names the link (`fe80::1%eth0`). In a name, what stands
+before it is not the name the call would go to: `hub%25.example.com` once passed for `hub`. And an address
+is the same address however its `http://` is typed: a tablet's keyboard starts the line with a capital, and
+`Http://172.19.1.179:8000` is kept as `http://172.19.1.179:8000`.
+
+A call to an address that is refused never leaves the device, and the app goes on to the next address in
+Settings, as it does past a hub that is down. **Settings says so under the box of addresses, as they are
+typed**: "Not used: orders.example.com. Plain http is for the restaurant's own network; an address outside it
+starts with https://". A screen whose only address is such a one shows the hub as unreachable after the
+update that brings this, with that line in Settings to say why.
+
+**A call goes to the address it was sent to, and no further.** The hub sends no call on to another address.
+Whatever answers "go there instead" at the hub's address is not the hub: a guest network's sign-in page, a
+proxy. Followed, the call would leave for an address nobody typed and the rule above never looked at, in the
+clear as likely as not. The app follows no such answer (301, 302, 303, 307, 308): it takes it for a hub that
+is not there and asks the next address in Settings. A call that is sent once (a print, a text) goes on to
+the next address too, since the hub never had it.
+
+Why the app and not the systems' own switches. The audit asked for Android's cleartext to be scoped to the
+private networks in its network security settings. That file cannot say it: it names hosts, never a network,
+so "every `10.x` address" has no line there. And neither Android's settings nor Apple's App Transport Security
+apply to the app's calls at all: they are made by Dart's own network code, which Flutter starts with plain
+http allowed everywhere on every platform. A rule in those files alone would have looked right and held
+nothing.
+
+The systems' switches are closed all the same, for the network code that is theirs (a web view, a system
+library a package brings):
+
+- **Android:** plain http is off but for the device itself (`res/xml/network_security_config.xml`); the
+  manifest no longer says `usesCleartextTraffic`.
+- **iOS and macOS:** `NSAllowsArbitraryLoads` is gone and `NSAllowsLocalNetworking` stays. Both say why they
+  ask for the local network (`NSLocalNetworkUsageDescription`): "The POS reaches the restaurant's hub, its
+  printers and its phones on this network."
+
+Not under this rule, because they are not http: a ticket sent to a printer (a connection to the printer's own
+port, with nobody's sign-in in it) and the phone (a secure WebSocket to the PBX).
+
+**Nothing of the app is in a phone's backup.** Android no longer lets the system copy the app's data to the
+owner's Google account or to another device (`android:allowBackup="false"` and the rules beside it): the
+sign-in and the queue of orders not yet sent are in it.
+
+(`lib/local_network.dart`; `test/local_network_test.dart`, `test/platform_settings_test.dart`; CI reads the
+built APK's manifest back, the rules for what leaves the device among it.)

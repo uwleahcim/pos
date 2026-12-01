@@ -259,6 +259,11 @@ merges after any disconnect.
 - Recorded calls on a phone order (the PBX's own recordings of the calls with the order's number, listed on
   the order and played back behind a PIN; the steps for stereo recordings on FreePBX and for telling callers
   they are recorded): `docs/call-recordings.md`
+- Keeping a hub (a backup of the database every night, root's alone and whole or not there, with how a copy
+  leaves the hub encrypted; a backup put back after asking, and that undone; an update that backs up first,
+  waits for the API and goes back by itself when it does not come up, and `hubctl rollback`; which networks
+  reach the API, by a rule Docker heeds; the services kept apart on three networks and held in; how the
+  pinned versions are moved): `docs/hub-operations.md`
 - Setting up a Mac for development (Xcode, Flutter, Android Studio, the backend, SSH to the hub and the PBX;
   what to copy from the old Mac and what to install fresh): `docs/developer-mac.md`
 - Competitive review against Toast, Square, Clover, Lightspeed and TouchBistro (1 Nov 2026): `docs/competitive-review-2026-11-01.md`

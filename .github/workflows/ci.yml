@@ -10,6 +10,16 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# The token every job is handed reads the repository and does nothing else: no job here pushes, comments,
+# releases or publishes a package. (Caches and the kept APK go through the run's own service, not this token.)
+permissions:
+  contents: read
+
+# Every action is named by the commit it is, with its release beside it: a release's name can be moved to
+# other code by whoever holds the action's repository, a commit cannot. To move to a newer release, take
+# the commit GitHub shows for that release's tag, and change both. backend/tests/hub/test_workflows.py
+# keeps it so.
+
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -36,14 +46,22 @@ jobs:
     env:
       POS_TEST_DATABASE_URL: postgresql://pos:pos@localhost:5432/pos
     steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: "3.12"
           enable-cache: true
-          cache-dependency-glob: backend/pyproject.toml
-      - name: Install
-        run: uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e '.[dev]'
+          cache-dependency-glob: backend/requirements-dev.lock
+      # From the lock, every package by its hash: the tests run on the versions the hub's image is built from
+      # (backend/requirements.lock, which this one holds whole) and not on whatever is newest today.
+      # backend/lock.sh writes both; tests/hub/test_lock.py keeps them in step with pyproject.toml.
+      - name: Install (from the lock)
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python --require-hashes -r requirements-dev.lock
+          uv pip install --python .venv/bin/python --no-deps --no-build-isolation -e .
       - name: System packages (Chinese font for ticket rendering; sox & lame for tests/phones/test_recordings.py; ffmpeg & poppler for tests/test_text_media.py)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-wqy-zenhei sox lame ffmpeg poppler-utils
       - name: Lint
@@ -81,14 +99,18 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.hub == 'true') }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - name: Lint the hub scripts
-        run: shellcheck infra/hub/bootstrap.sh infra/hub/hubctl infra/hub/pbx/pos-recordings infra/hub/pbx/pos-stereo
+        run: >-
+          shellcheck infra/hub/bootstrap.sh infra/hub/hubctl infra/hub/pbx/pos-recordings infra/hub/pbx/pos-stereo
+          infra/hub/ci/hub-check.sh infra/hub/ci/firewall-check.sh backend/lock.sh
       - name: Validate the compose file
         run: POSTGRES_PASSWORD=x docker compose -f infra/hub/docker-compose.yml config -q
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - name: Build the backend image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: backend
           load: true
@@ -157,6 +179,13 @@ jobs:
           compose ps
           compose logs --tail 30 door tunnel
           compose down -v
+      - name: A hub for real on this machine (held in, kept apart, backups, the firewall, the PBX's tunnel)
+        # infra/hub/ci/hub-check.sh says what it asks. The runner is thrown away after the job, so the hub is
+        # laid out in /opt/pos as on a mini PC, with systemd, iptables and this machine's sshd as the PBX.
+        run: |
+          [[ -x /usr/sbin/sshd ]] || { sudo apt-get update > /dev/null && sudo apt-get install -y --no-install-recommends openssh-server > /dev/null; }
+          sudo systemctl start ssh
+          sudo infra/hub/ci/hub-check.sh
 
   app:
     runs-on: ubuntu-latest
@@ -170,8 +199,10 @@ jobs:
       run:
         working-directory: apps/pos_app
     steps:
-      - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
           # 3.50 deprecates package:flutter/material.dart, and Analyze fails on the notice in every file:
@@ -222,7 +253,8 @@ jobs:
       app: ${{ steps.diff.outputs.app }}
       android: ${{ steps.diff.outputs.android }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        # (this job fetches the base branch below, with the token the checkout leaves in the clone)
       - name: What does this PR touch?
         id: diff
         env:
@@ -237,7 +269,7 @@ jobs:
               echo "$1=false" >> "$GITHUB_OUTPUT"
             fi
           }
-          check backend '^(backend/|\.github/workflows/ci\.yml$)'
+          check backend '^(backend/|infra/hub/|\.github/workflows/)'
           check hub '^(backend/|infra/|\.github/workflows/ci\.yml$)'
           check app '^(apps/pos_app/|\.github/workflows/ci\.yml$)'
           check android '^(apps/pos_app/(android/|pubspec\.(yaml|lock)$)|\.github/workflows/ci\.yml$)'
@@ -253,14 +285,16 @@ jobs:
       run:
         working-directory: apps/pos_app
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: "17"
       # Gradle itself, dependencies, and the local build cache (org.gradle.caching=true): written on main, read on PRs.
-      - uses: gradle/actions/setup-gradle@v6
-      - uses: subosito/flutter-action@v2
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
           # 3.50 deprecates package:flutter/material.dart, and Analyze fails on the notice in every file:
@@ -268,10 +302,116 @@ jobs:
           flutter-version: 3.47.x
           cache: true
       - run: flutter pub get
-      - name: Build Android (debug-signed APK, 64-bit ARM)
+      - name: The release key, when this repository has one
+        # apps/pos_app/README.md, "The release key": the keystore as base64 in the secret
+        # POS_ANDROID_KEYSTORE_BASE64, with POS_ANDROID_KEYSTORE_PASSWORD and POS_ANDROID_KEY_ALIAS beside it.
+        # With none of them the APK is signed with the debug key, as it always was; with some and not all, the
+        # build below stops and says which it takes.
+        # Never for a pull request: what a pull request brings is run by this job (its Gradle scripts, its
+        # packages), and would have the key and its passwords in hand. A pull request's APK is signed with the
+        # debug key; the release key signs what is on main, and a run on demand.
+        id: key
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.POS_ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [[ -n "$KEYSTORE_BASE64" ]]; then
+            # However it was pasted into the secret: in one line or in many, with Windows' line ends, with a
+            # space after it. (`base64 -d` alone stops at some of these with "invalid input".)
+            (umask 077 && tr -d '[:space:]' <<< "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/pos-release.jks")
+            chmod 0600 "$RUNNER_TEMP/pos-release.jks"
+            # Its path goes to the build alone (below), not into the environment of every step after this one.
+            echo "keystore=$RUNNER_TEMP/pos-release.jks" >> "$GITHUB_OUTPUT"
+            echo "The APK will be signed with the release key."
+          else
+            echo "No release key in this repository's secrets: the APK will be signed with the debug key."
+          fi
+      - name: Build Android (64-bit ARM)
         # Every Galaxy tablet and phone the restaurant would install it on is arm64; the 32-bit ARM and x86_64
         # builds of a fat APK would triple the native compile for nothing.
+        env:
+          POS_ANDROID_KEYSTORE: ${{ steps.key.outputs.keystore }}
+          POS_ANDROID_KEYSTORE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.POS_ANDROID_KEYSTORE_PASSWORD || '' }}
+          POS_ANDROID_KEY_ALIAS: ${{ github.event_name != 'pull_request' && secrets.POS_ANDROID_KEY_ALIAS || '' }}
+          POS_ANDROID_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.POS_ANDROID_KEY_PASSWORD || '' }}
         run: flutter build apk --release --target-platform android-arm64
+      - name: The release key is gone from the runner
+        # Whatever came of the build. The steps after this one need no key, and one of them is other people's
+        # code (the upload).
+        if: always()
+        run: rm -f "$RUNNER_TEMP/pos-release.jks"
+      - name: "The APK as built: who signed it, R8's map, no backups, no plain http from the system's own code"
+        # What android/app/src/main/AndroidManifest.xml and build.gradle.kts say, read back from the APK itself:
+        # a manifest of a package merged over ours, or a build type that lost its shrinking, shows here.
+        env:
+          RELEASE_KEY: ${{ steps.key.outputs.keystore }} # where the key was, when the build was handed one
+        run: |
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          certs=$("$tools/apksigner" verify --print-certs "$apk")
+          signer=$(grep -m 1 'certificate DN' <<< "$certs")
+          echo "$signer"
+          if [[ -n "${RELEASE_KEY:-}" && "$signer" == *"Android Debug"* ]]; then
+            echo "::error::the build was handed the release key, and the APK is signed with the debug key"
+            exit 1
+          fi
+          map=build/app/outputs/mapping/release/mapping.txt
+          [[ -s "$map" ]] || { echo "::error::no $map: R8 did not run on the release build"; exit 1; }
+          echo "R8 ran: $(wc -l < "$map") lines in its map"
+          manifest=$("$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk")
+          grep -E 'android:(allowBackup|dataExtractionRules|networkSecurityConfig|usesCleartextTraffic)\(' <<< "$manifest" || true
+          grep -Eq 'android:allowBackup\(0x[0-9a-f]+\)=(false|\(type 0x12\)0x0)' <<< "$manifest" \
+            || { echo "::error::the APK lets Android back the app's data up"; exit 1; }
+          # (from Android 12 on these rules, not allowBackup, say what a cloud backup and a move to another
+          # device take along: nothing)
+          grep -q 'android:dataExtractionRules(' <<< "$manifest" \
+            || { echo "::error::the APK names no rules for what may leave the device (dataExtractionRules)"; exit 1; }
+          grep -q 'android:networkSecurityConfig(' <<< "$manifest" \
+            || { echo "::error::the APK names no network security config"; exit 1; }
+          if grep -Eq 'android:usesCleartextTraffic\(0x[0-9a-f]+\)=(true|\(type 0x12\)0xffffffff)' <<< "$manifest"; then
+            echo "::error::the APK lets the system's own network code use plain http anywhere"
+            exit 1
+          fi
+      - name: The release key's path, asked of Gradle with a key made here and thrown away
+        # The build above took the debug key, or the repository's own. That build.gradle.kts takes a key it is
+        # handed, and stops on one handed over in part, is asked here without a second build: only who would
+        # sign the release (Gradle's signingReport).
+        working-directory: apps/pos_app/android
+        run: |
+          key="$RUNNER_TEMP/thrown-away.jks"
+          keytool -genkeypair -keystore "$key" -storetype PKCS12 -storepass thrown-away -alias thrown-away \
+            -keyalg RSA -keysize 2048 -validity 2 -dname "CN=thrown away with the run"
+          print=$(keytool -list -v -keystore "$key" -storepass thrown-away -alias thrown-away \
+            | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ': ' | tr 'A-F' 'a-f')
+          [[ -n "$print" ]]
+          report=$(./gradlew --console=plain :app:signingReport -Ppos.android.keystore="$key" \
+            -Ppos.android.keystorePassword=thrown-away -Ppos.android.keyAlias=thrown-away)
+          release=$(awk '/^Variant: release$/ {on = 1} on {print} on && /^-+$/ {exit}' <<< "$report")
+          [[ -n "$release" ]] || { echo "$report"; echo "::error::Gradle's report names no release"; exit 1; }
+          echo "$release"
+          grep -q '^Config: release$' <<< "$release" \
+            || { echo "::error::a release key was handed over and the release is not signed with it"; exit 1; }
+          [[ "$(sed -n 's/^SHA-256: //p' <<< "$release" | tr -d ': ' | tr 'A-F' 'a-f')" == "$print" ]] \
+            || { echo "::error::the release would be signed with another key than the one handed over"; exit 1; }
+          if said=$(./gradlew --console=plain :app:signingReport -Ppos.android.keystore="$key" 2>&1); then
+            echo "::error::a release key handed over in part did not stop the build"
+            exit 1
+          fi
+          grep -q 'The release key is given in part' <<< "$said" || { echo "$said"; exit 1; }
+          echo "A key handed over in part stops the build."
+          # A keystore that is named and is not there stops a release, and nothing else. (It stopped every
+          # build, a debug one too, as soon as Gradle read build.gradle.kts.) Asked without building: what
+          # Gradle would run (--dry-run).
+          gone=(-Ppos.android.keystore="$RUNNER_TEMP/not-there.jks" -Ppos.android.keystorePassword=thrown-away
+            -Ppos.android.keyAlias=thrown-away)
+          ./gradlew --console=plain :app:assembleDebug --dry-run "${gone[@]}" > /dev/null \
+            || { echo "::error::a keystore that is not there stopped a build that signs nothing with it"; exit 1; }
+          if said=$(./gradlew --console=plain :app:assembleRelease --dry-run "${gone[@]}" 2>&1); then
+            echo "::error::a keystore that is not there did not stop the release"
+            exit 1
+          fi
+          grep -q "The release key's keystore is not there" <<< "$said" || { echo "$said"; exit 1; }
+          echo "A keystore that is not there stops a release, and only a release."
       # The APK stays with the run: Actions, the run, Artifacts, pos-app-apk. Install it on a tablet or phone from
       # there (apps/pos_app/README.md, "Android tablets and phones"). A week for main and a run on demand, a day
       # for a pull request: at 59 MB each, a month of them used up the account's artifact storage, and GitHub
@@ -279,7 +419,7 @@ jobs:
       - name: Keep the APK
         id: keep
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: pos-app-apk
           path: apps/pos_app/build/app/outputs/flutter-apk/app-release.apk

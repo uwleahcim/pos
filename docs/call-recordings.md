@@ -48,7 +48,9 @@ caller ──▶ PBX (FreePBX) records the call ──▶ /var/spool/asterisk/mo
 - **The list.** The hub keeps a list of the calls (number, direction, when, how long), never the sound.
   It looks at the PBX every ten minutes, a few seconds after every call the desk-phone watcher sees end,
   and when an order's calls are read. The first look goes back 90 days. Calls between extensions and
-  numbers shorter than seven digits are left out.
+  numbers shorter than seven digits are left out. The program on the PBX lists no further back than 100
+  days whatever it is asked, and looks no deeper than FreePBX puts a recording (a year, a month, a day):
+  a key that was taken does not get the name of every call the PBX ever recorded.
 - **Which calls go with an order.** The ones with the order's phone number, from the business day the
   order was opened to the business day it is wanted for (at most 40). The call during which the order was
   opened is marked.
@@ -57,7 +59,9 @@ caller ──▶ PBX (FreePBX) records the call ──▶ /var/spool/asterisk/mo
   the way (about a quarter of a second). The hub keeps what was played for 30 days, up to 1 GB, so a
   second listen does not go back to the PBX. Nothing of it stays on the phone or tablet after the sheet
   closes. Two people who play the same call fetch it once; a recording that is slow to come holds up
-  nobody who listens to another. A recording goes onto the hub's shelf whole or not at all.
+  nobody who listens to another. A recording goes onto the hub's shelf whole or not at all. On the PBX
+  the unpacked sound is in a folder of the program's own for as long as the MP3 takes, closed to the
+  PBX's other users and gone when the MP3 is out or the program is stopped.
 - **The PBX stays the place the recordings live.** The hub deletes nothing there. A recording removed on
   the PBX drops off its order the next time someone tries to play it.
 
@@ -157,8 +161,11 @@ step, then ring group 600).
 
 If step 3 shows no `pos-….mp3`: `asterisk -rx "dialplan show customdests"` should show a line with
 `Gosub(pos-stereo,s,1())` followed by a `Goto` to `ext-callrecording`. If the `-in.wav` and `-out.wav`
-files are there but no MP3, run `/usr/local/sbin/pos-stereo 2026/11/26/pos-<id>` by hand (the path without
-the ending) and see what it says; the PBX needs `sox` and `lame`, or `ffmpeg` (it has all three today).
+files are there but no MP3, `journalctl -t pos-stereo` on the PBX says why: the step writes one line there
+whenever a call gets no stereo file (the tool's own words, a side that is missing, a PBX with neither `sox`
+and `lame` nor `ffmpeg`; it has all three today), keeps the two sides, and leaves no half-made file behind,
+also when Asterisk stops in the middle of it. `/usr/local/sbin/pos-stereo 2026/11/26/pos-<id>` (the path
+without the ending) runs the step again by hand.
 
 ### What stereo does not cover
 
@@ -217,7 +224,7 @@ Two more things the notice does not cover:
 | "The phone server no longer has that recording." | The file was deleted on the PBX |
 | "Only managers can listen to recorded calls." | The PIN typed is not one that may listen: Who may do what |
 | "This device could not play the recording." | The device's player refused the MP3; say which device |
-| `status` says the program on the PBX is an older version | `sudo hubctl pbx recordings link` again after a hub update |
+| `status` says the program on the PBX is an older version | `sudo hubctl pbx recordings link` again after a hub update. The older one goes on working meanwhile; the hub update of 2026-12 brings version 2 (the bounds on the list, the closed folder, the stereo step's log) |
 | `status` says the PBX has neither sox with lame nor ffmpeg | On the PBX: `apt install sox lame` |
 
 `sudo hubctl pbx recordings unlink` makes the hub stop reading the recordings and says what to remove on
@@ -232,6 +239,9 @@ Debian 12; recordings mono GSM `.WAV`, named `generic-<line>-<caller>-<date>-<ti
 - The stereo step was proven on a test Asterisk 20.6 with FreePBX 17's own recording lines, not on
   Asterisk 22.11 and not through FreePBX's pages. That a Custom Destination with Return set to Yes runs
   the step and then goes on to the recording is read from FreePBX's source, not seen on a call.
+- Version 2 of the two programs (2026-12) was run against stand-ins for `sox`, `lame`, `ffmpeg` and `logger`
+  (`backend/tests/hub/test_pbx_programs.py`) and, in CI, with the real `sox` and `lame`. Not on the PBX:
+  it has version 1 until `hubctl pbx recordings link` is run again.
 - `hubctl pbx recordings link`, the key limited to one program, listing, fetching and turning a GSM
   recording into an MP3 were tried end to end against a local SSH server with made-up recordings, not
   against the PBX.
@@ -257,7 +267,9 @@ Debian 12; recordings mono GSM `.WAV`, named `generic-<line>-<caller>-<date>-<ti
 - App: `lib/calls.dart`, `lib/call_player.dart` (the speaker behind an interface, so tests stand in for
   it), `lib/screens/calls_sheet.dart`, and the line on `lib/screens/order_screen.dart`.
 - Tests: `backend/tests/phones/test_recordings.py` (it runs the real `pos-recordings` and `pos-stereo`
-  where `sox` and `lame` are installed, as in CI) and `apps/pos_app/test/calls_test.dart`.
+  where `sox` and `lame` are installed, as in CI), `backend/tests/hub/test_pbx_programs.py` (the two
+  programs alone, with tools of the test's own: what they leave behind, how far the list goes, what the
+  stereo step logs) and `apps/pos_app/test/calls_test.dart`.
 - A transcript later: the stereo MP3 is what a speech service wants (one speaker a channel). It would be
   a step after a look finds a new stereo file, with the text kept beside the call's row and shown in the
   sheet.

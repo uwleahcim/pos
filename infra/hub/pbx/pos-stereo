@@ -10,25 +10,52 @@
 #
 # <legs> is a path under the recordings folder without an ending, such as 2026/11/26/pos-1795713495.19788.
 # Nothing is ever removed unless the stereo file was written whole; whatever goes wrong, this exits quietly:
-# a call recording must never fail because of it. Installed as /usr/local/sbin/pos-stereo, run by Asterisk.
+# a call recording must never fail because of it. What went wrong is in the PBX's log, and only there:
+#   journalctl -t pos-stereo
+# Installed as /usr/local/sbin/pos-stereo, run by Asterisk.
 set -u
 
 DIR=${POS_RECORDINGS_DIR:-/var/spool/asterisk/monitor}
 legs=${1:-}
+
+have() {
+  command -v "$1" > /dev/null 2>&1
+}
+
+# One line to the PBX's log. What it quotes (a path, a tool's last words) is cut to plain characters first.
+say() {
+  if have logger; then
+    logger -t pos-stereo -p user.warning -- "$(printf '%s' "$*" | tr -c "A-Za-z0-9_.,:;/ '-" '?' | cut -c1-300)" \
+      2> /dev/null || true
+  fi
+}
+
+# The last line a tool wrote: why it gave up.
+last() {
+  printf '%s' "$1" | tail -n 1
+}
+
 case $legs in
-  '' | /* | -* | *..* | *//*) exit 0 ;;
-  *[!A-Za-z0-9_./-]*) exit 0 ;;
+  '') exit 0 ;;
+  /* | -* | *..* | *//* | *[!A-Za-z0-9_./-]*)
+    say "not a call's recording, nothing was touched: $legs"
+    exit 0
+    ;;
 esac
 
 in=$DIR/$legs-in.wav
 out=$DIR/$legs-out.wav
 mp3=$DIR/$legs.mp3
 part=$mp3.part
-[ -s "$in" ] && [ -s "$out" ] || exit 0
+if [ ! -s "$in" ] || [ ! -s "$out" ]; then
+  say "no stereo file for $legs: a side of the call is missing or empty"
+  exit 0
+fi
 
-have() {
-  command -v "$1" > /dev/null 2>&1
-}
+# Stopped in the middle (Asterisk going down, or the PBX), the half-made files go and the two sides stay.
+# Before, the unpacked sound and the half-written MP3 stayed in the recordings folder for good.
+trap 'rm -f "$part" "$part.wav"' EXIT
+trap 'exit 0' INT TERM HUP
 
 # How long the longer side runs, in whole seconds, by its size: Asterisk writes a side as 8 kHz, 16 bits.
 longest() {
@@ -39,20 +66,25 @@ longest() {
 }
 
 merged=no
+why=""
 if have sox && have lame; then
   # sox pads the shorter side with silence, so neither side is ever cut short
-  if sox -M "$in" "$out" -r 16000 -e signed-integer -b 16 "$part.wav" 2> /dev/null \
-    && lame --quiet -m s -b 64 "$part.wav" "$part" 2> /dev/null; then
+  if said=$(sox -M "$in" "$out" -r 16000 -e signed-integer -b 16 "$part.wav" 2>&1) \
+    && said=$(lame --quiet -m s -b 64 "$part.wav" "$part" 2>&1); then
     merged=yes
+  else
+    why="sox with lame: $(last "$said")"
   fi
   rm -f "$part.wav"
 fi
 if [ "$merged" = no ] && have ffmpeg; then
-  if ffmpeg -nostdin -v error -y -i "$in" -i "$out" \
+  if said=$(ffmpeg -nostdin -v error -y -i "$in" -i "$out" \
     -filter_complex '[0:a]apad[l];[1:a]apad[r];[l][r]amerge=inputs=2[a]' -map '[a]' \
     -t "$(longest)" \
-    -ar 16000 -c:a libmp3lame -b:a 64k -joint_stereo 0 -f mp3 "$part" 2> /dev/null; then
+    -ar 16000 -c:a libmp3lame -b:a 64k -joint_stereo 0 -f mp3 "$part" 2>&1); then
     merged=yes
+  else
+    why="${why:+$why; }ffmpeg: $(last "$said")"
   fi
 fi
 
@@ -60,5 +92,11 @@ if [ "$merged" = yes ] && [ -s "$part" ]; then
   mv -f "$part" "$mp3" && rm -f "$in" "$out"
 else
   rm -f "$part"
+  if [ "$merged" = yes ]; then
+    why="the file came out empty"
+  elif [ -z "$why" ]; then
+    why="this PBX has neither sox with lame nor ffmpeg"
+  fi
+  say "no stereo file for $legs, its two sides are kept: $why"
 fi
 exit 0

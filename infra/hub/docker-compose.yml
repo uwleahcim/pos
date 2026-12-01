@@ -1,12 +1,45 @@
 # The POS services on a hub. Run through hubctl, or directly:
 #   docker compose --project-directory /opt/pos -f /opt/pos/src/infra/hub/docker-compose.yml up -d
 # /opt/pos/.env holds POSTGRES_PASSWORD and POS_NODE; bootstrap.sh writes it.
+# How the services are kept apart and held in (the three networks, what each may do, how big its log grows):
+# docs/hub-operations.md, "The hub's containers".
 name: pos
+
+# Every service's log is cut off at 100 MB (five files of 20 MB, the oldest thrown away). Before, a log grew for
+# as long as the hub ran, on the disk the database is on. `hubctl logs` reads them as before.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: "5"
+
+# What holds every service in: it runs with no capability of root's and can gain none, and can write nowhere
+# but its own volumes and a /tmp that is gone when it stops. A service says so itself with `<<: *held`.
+x-held: &held
+  restart: unless-stopped
+  logging: *logging
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  read_only: true
 
 services:
   db:
-    image: postgres:16-alpine
-    restart: unless-stopped
+    <<: *held
+    # One version of PostgreSQL 16, by its digest (`postgres:16-alpine` is whatever that name points at on the
+    # day a hub pulls it). Moved to a newer 16.x by hand: docs/hub-operations.md, "Moving the pins".
+    image: postgres:16.16-alpine3.24@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    # As the database's own user from the first moment. The image otherwise starts as root, hands the files
+    # to `postgres` and becomes it, which takes capabilities this service no longer has. The files are that
+    # user's already: on a new hub (the volume takes the image's folder as it is) and on one that ran before.
+    user: postgres
+    tmpfs:
+      - /tmp
+      - /run/postgresql
+    mem_limit: ${POS_DB_MEMORY:-2g}
+    pids_limit: 256
+    networks: [internal]
     environment:
       POSTGRES_DB: pos
       POSTGRES_USER: pos
@@ -23,8 +56,18 @@ services:
       retries: 5
 
   api:
+    <<: *held
     image: pos-backend:local # built by bootstrap.sh and hubctl update from backend/Dockerfile
-    restart: unless-stopped
+    tmpfs:
+      - /tmp
+    # The most the API may take of the hub's memory, and how many threads it may have: far more than it uses
+    # (a few hundred MB, some dozens of threads), so that only a runaway meets them. POS_API_MEMORY and
+    # POS_DB_MEMORY in /opt/pos/.env set another most (4g).
+    mem_limit: ${POS_API_MEMORY:-2g}
+    pids_limit: 1024
+    # With the database and the PBX's tunnel on one network, with the door on another: the door reaches the
+    # API and nothing else of the hub.
+    networks: [internal, door-api]
     environment:
       POS_NODE: ${POS_NODE:-hub}
       DATABASE_URL: postgresql://pos:${POSTGRES_PASSWORD}@db:5432/pos
@@ -128,8 +171,13 @@ services:
       # (pos.online.wayin). Each of the two is shared with that one service and nothing else.
       - pos-door:/door
       - pos-tunnel:/tunnel
+    # The screens' way in, on every IPv4 address of the hub: Docker publishes a port past the hub's firewall
+    # (ufw never sees it), so which networks reach it is said by rules of its own that Docker does heed
+    # (infra/hub/pos-firewall; `hubctl firewall`; docs/hub-operations.md, "Who reaches the hub"). Those are
+    # IPv4 rules, so the port is opened on IPv4 and said so: `8000:8000` alone is opened on IPv6 as well
+    # ([::]:8000), where they close nothing.
     ports:
-      - "8000:8000"
+      - "0.0.0.0:8000:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -138,23 +186,31 @@ services:
     # The hub's way to the PBX: an SSH tunnel to the PBX host that brings Asterisk's manager interface
     # (127.0.0.1:5038 there) to pbx:5038 on this network, and nothing else; no port on the hub itself. Runs
     # only with COMPOSE_PROFILES=pbx and POS_PBX_SSH (user@host) in /opt/pos/.env, both written by
-    # `hubctl pbx link`, which also puts the hub's key (/opt/pos/pbx) on the PBX.
+    # `hubctl pbx link`, which also puts the hub's key (/opt/pos/pbx) on the PBX and the PBX's host key beside
+    # it (known_hosts). The tunnel only reads the two: it cannot change its own key, and it opens no tunnel to a
+    # machine that shows another host key than the one on file (before, it took whatever key it was shown
+    # when it had none: accept-new).
+    <<: *held
     image: pos-backend:local
     profiles: ["pbx"]
-    restart: unless-stopped
+    tmpfs:
+      - /tmp
+    mem_limit: 128m
+    pids_limit: 64
+    networks: [internal]
     healthcheck:
       disable: true # the image's check asks the API, which this container does not run
     environment:
       POS_PBX_SSH: ${POS_PBX_SSH:-}
     volumes:
-      - ./pbx:/pbx
+      - ./pbx:/pbx:ro
     command:
       - sh
       - -c
       - |
         if [ -z "$$POS_PBX_SSH" ]; then echo "POS_PBX_SSH is not set: run hubctl pbx link user@host" >&2; sleep 60; exit 1; fi
         exec ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
-          -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/pbx/known_hosts -i /pbx/id_ed25519 \
+          -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/pbx/known_hosts -i /pbx/id_ed25519 \
           -L 0.0.0.0:5038:127.0.0.1:5038 "$$POS_PBX_SSH"
 
   door:
@@ -165,8 +221,14 @@ services:
     # the app opens it with no restart. On the hub it listens on 127.0.0.1:8090 (`hubctl online push test`,
     # or a tunnel program installed on the hub itself); POS_DOOR_BIND=0.0.0.0 in /opt/pos/.env opens it to
     # the restaurant's network, for when the restaurant's own router or proxy is the way in.
+    # It shares a network with the API (door-api) and one with the tunnel (door), and none with the database
+    # or the PBX's tunnel: whoever got into the door would find the API's push address there and no more.
+    <<: *held
     image: pos-backend:local
-    restart: unless-stopped
+    tmpfs:
+      - /tmp
+    mem_limit: 256m
+    pids_limit: 128
     healthcheck:
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8090), 2).close()"]
       interval: 30s
@@ -190,7 +252,7 @@ services:
       - "32"
       - --timeout-keep-alive
       - "15"
-    networks: [default, door]
+    networks: [door-api, door]
     ports:
       - "${POS_DOOR_BIND:-127.0.0.1}:8090:8090"
     depends_on:
@@ -204,8 +266,12 @@ services:
     # (pos.online.tunnel): it runs all the time, waits for the token the API leaves it in /tunnel (typed in
     # the app, or written by `hubctl online tunnel token`), runs Cloudflare's program with it, and says how
     # the tunnel stands. Cloudflare's program is in the backend image (backend/Dockerfile).
+    <<: *held
     image: pos-backend:local
-    restart: unless-stopped
+    tmpfs:
+      - /tmp
+    mem_limit: 512m
+    pids_limit: 256
     healthcheck:
       disable: true # the image's check asks the API, which this container does not run
     volumes:
@@ -217,6 +283,11 @@ services:
       - door
 
 networks:
+  # The hub's own: the database, the PBX's tunnel and the API, which talks to both. Nothing that can be reached
+  # from outside the building is on it.
+  internal: {}
+  # The door and the API: the one line between what the internet reaches and the rest of the hub.
+  door-api: {}
   # The door's own: the tunnel is on it and on no other, so the API and the database are not its neighbours.
   door: {}
 
