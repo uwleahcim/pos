@@ -140,6 +140,9 @@ the kitchen.
 
 - **A customer who gave an address before has it filled in** with their name when their number is typed or
   their call is answered: the address of their latest order that has one. An address somebody typed stays.
+- **An order from the website comes with the address the customer gave there** (the owner, 30 November
+  2026: "Online orders should have email so fill out the email field"), kept the same way, and the next
+  order taken for their number starts with it ([online-orders.md](online-orders.md)).
 - It is on the order and in the check's history ("Email"). **Nothing is emailed**: no receipt, no message.
   It prints on no ticket and no bill.
 - The box shows only where the hub keeps the address: an app on a hub that was not updated has no Email

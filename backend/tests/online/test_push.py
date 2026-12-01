@@ -69,6 +69,7 @@ def test_a_pushed_order_is_the_same_order_as_one_the_hub_asked_for():
     asked.accept(lunch(payment="ONLINE"))
     told.push(lunch(payment="ONLINE"))
     assert asked.order(301)["fields"] == told.order(301)["fields"]
+    assert told.order(301)["fields"]["email"] == "pat@example.com"  # the customer's, by either way in
     assert asked.check(301) == told.check(301)
     assert asked.papers() == told.papers()
 

@@ -395,6 +395,31 @@ def test_a_dish_with_a_number_left_is_counted_down_and_an_order_is_never_refused
     assert hub.inbox.get("gloriafood", "302").said == "" and len(hub.order(302)["lines"]) == 1
 
 
+def test_the_customer_s_email_address_is_on_the_order_and_on_no_paper():
+    # the owner, 30 November 2026: "Online orders should have email so fill out the email field"
+    hub = Hub()
+    hub.accept(lunch(payment="ONLINE"), order(302, [row(*CHICKEN)], kind="delivery"))
+    assert hub.order(301)["fields"]["email"] == "pat@example.com"
+    assert hub.order(302)["fields"]["email"] == "pat@example.com"
+    # as an address typed in an order's details: nothing is sent to it, and it prints nowhere
+    papers = hub.papers()
+    assert papers and not [job_id for job_id, lines in papers.items() if "example.com" in "\n".join(lines).lower()]
+    assert "example.com" not in json.dumps(hub.status())
+
+
+def test_the_next_order_taken_for_that_number_starts_with_the_email_address_the_website_gave():
+    hub = Hub()
+    hub.accept(lunch())
+    card = hub.client.get("/customers/lookup", params={"phone": "+1 781 555 0142"}).json()
+    assert (card["known"], card["name"], card["email"]) == (True, "Pat Example", "pat@example.com")
+
+
+def test_an_order_that_came_with_no_email_address_is_on_the_pos_with_none():
+    hub = Hub()
+    assert hub.accept(lunch(client_email=None)) == {**NONE, "came": 1, "placed": 1}
+    assert "email" not in hub.order(301)["fields"]
+
+
 # What a person is shown ------------------------------------------------------------------------------------
 
 

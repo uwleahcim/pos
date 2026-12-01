@@ -98,6 +98,7 @@ def test_a_pickup_order_becomes_a_to_go_order_with_its_dishes_sent():
         "stage": "new",
         "customer_name": "Pat Example",
         "phone": "+1 781 555 0142",
+        "email": "pat@example.com",  # the one they gave the website
         "promised_at": NOW + 24 * MINUTE,  # GloriaFood promised 18:25
         "quoted_minutes": 25,  # ...when it was accepted at 18:00: the kitchen gets it now
         "locale": "en",
@@ -516,8 +517,38 @@ def test_what_the_customer_wrote_is_the_order_s_note_and_nothing_else_of_them_is
     placed = place(told)
     assert state_of(placed).fields["note"] == "Peanut allergy! Please ring the bell · Curbside pickup"
     everything = json.dumps([op.data for op in placed.ops])
-    for private in ("pat@example.com", "client_email", "marketing", "42.45", "not-a-real-key", "client_id"):
+    for private in ("client_email", "marketing", "42.45", "not-a-real-key", "client_id"):
         assert private not in everything
+
+
+def test_the_email_address_the_customer_gave_the_website_is_the_order_s_email():
+    # the owner, 30 November 2026: "Online orders should have email so fill out the email field"
+    placed = place(order(503, [row(*LUNCH)]))
+    assert state_of(placed).fields["email"] == "pat@example.com"
+    assert placed.ops[0].kind == "create" and placed.ops[0].data["email"] == "pat@example.com"  # from the start
+    brought = place(order(504, [row(*LUNCH)], kind="delivery"))
+    assert state_of(brought).fields["email"] == "pat@example.com"
+
+
+def test_the_email_address_is_kept_as_the_order_s_details_keep_one_typed_there():
+    # without its spaces (docs/order-details.md), and one that does not look like an address all the same
+    spaced = place(order(505, [row(*LUNCH)], client_email="  Pat.Example @example.com\n"))
+    assert state_of(spaced).fields["email"] == "Pat.Example@example.com"
+    odd = place(order(506, [row(*LUNCH)], client_email="pat at example"))
+    assert state_of(odd).fields["email"] == "patatexample"
+
+
+@pytest.mark.parametrize("given", [None, "", "   ", 7, True, ["pat@example.com"], {"email": "pat@example.com"}])
+def test_an_order_that_came_with_no_email_address_has_none(given):
+    placed = place(order(507, [row(*LUNCH)], client_email=given))
+    assert "email" not in state_of(placed).fields
+    assert "email" not in placed.ops[0].data
+
+
+def test_an_email_address_longer_than_any_real_one_is_cut_and_never_stops_the_order():
+    placed = place(order(508, [row(*LUNCH)], client_email="p" * 400 + "@example.com"))
+    assert state_of(placed).fields["email"] == "p" * 254
+    assert state_of(placed).fields["customer_name"] == "Pat Example"
 
 
 def test_an_order_looked_at_for_its_shape_shows_nothing_of_the_customer():

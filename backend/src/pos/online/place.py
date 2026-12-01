@@ -57,8 +57,11 @@ wrong day's sales. It is reported, never dropped quietly, and it is in GloriaFoo
 ever had it (`ready`: the hub was off, and the restaurant worked from GloriaFood's app) goes on the POS for
 the check, as ready, and is not sent to the kitchen either (`MADE`).
 
-Nothing of the customer but the name, the number, the address of a delivery and what they wrote is put on
-the order: no e-mail, no card, no consent to marketing.
+Nothing of the customer but the name, the number, the email address, the address of a delivery and what
+they wrote is put on the order: no card, no consent to marketing. The email address is the one they gave the
+website, kept in the order's `email` as one typed in an order's details is (docs/order-details.md: without
+its spaces, sent nothing, printed nowhere), so the next order taken for that number starts with it
+(`pos.customers`).
 """
 
 from __future__ import annotations
@@ -126,6 +129,8 @@ ADDRESS_PARTS = (("apartment", "Apt"), ("floor", "Floor"), ("bloc", "Building"),
 QUOTED_MAX = 24 * 60
 NOTE_MAX = 300
 NAME_MAX = 80
+EMAIL_MAX = 254
+"""The longest an email address can be (RFC 5321's path, less its brackets): what is cut from one that is longer."""
 ZERO = Decimal(0)
 CENT = Decimal("0.01")
 ROUNDING = Decimal("0.05")
@@ -299,6 +304,7 @@ def ops_for(
         "stage": "ready" if made_already else "new",
         "customer_name": _name_of(order),
         "phone": _line(order.get("client_phone"), 40),
+        "email": _email_of(order),
         **_times(order, minutes or {}, delivery=delivery, now_ms=now_ms),
         **(_delivery(order, fee) if delivery else {}),
         "note": _note(order, delivery=delivery),
@@ -455,6 +461,14 @@ def _ways_paid(order: Mapping[str, Any]) -> set[str]:
 def _name_of(order: Mapping[str, Any]) -> str:
     first, last = _line(order.get("client_first_name"), 40), _line(order.get("client_last_name"), 40)
     return f"{first} {last}".strip() or "Online order"
+
+
+def _email_of(order: Mapping[str, Any]) -> str:
+    """The email address the customer gave the website, as an order keeps one: without its spaces, and no
+    longer than an address can be. Nothing for an order that came with none, or with something that is not
+    text. One that does not look like an address is kept all the same, as one typed in the app is."""
+    given = order.get("client_email")
+    return "".join(given.split())[:EMAIL_MAX] if isinstance(given, str) else ""
 
 
 def _about(order: Mapping[str, Any], ext_id: str, kind: str, total: Decimal | None) -> dict[str, Any]:
