@@ -21,8 +21,9 @@ A call ringing, an order changing on another screen and a ticket printing are no
 ## What a locked screen looks like
 
 The sign-in pad, headed **Locked**, with one line above it: "Locked after 5 minutes untouched. Amy was signed
-in. Nothing was closed." It unlocks the way the sign-in screen signs in: a PIN, a face where the location
-signs in by face, a tag held to the reader. The call banner still shows over it, as it does over the
+in. Nothing was closed." It unlocks the way the sign-in screen signs in: a PIN, tapped or typed on a
+keyboard (`staff.md`, "A keyboard at the sign-in pad"), a face where the location signs in by face, a tag
+held to the reader. The call banner still shows over it, as it does over the
 sign-in screen.
 
 On a device that is a kitchen screen, the pickup board or a guest display (`guest-display.md`), the

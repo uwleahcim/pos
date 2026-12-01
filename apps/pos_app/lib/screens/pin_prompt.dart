@@ -103,6 +103,9 @@ class _PinPromptState extends State<PinPrompt> {
   void _entered() {
     // The Enter that ends a tag is the reader's, not somebody's.
     if (_pace.feed(enter: true, at: PinPrompt.now()) != null) return _pin.clear();
+    // Sent on its last digit, a PIN that is not whole yet is not sent by Enter either: on a keyboard Enter
+    // comes easily after two digits, and half a PIN would count as a wrong one.
+    if (widget.api.pinAuto.value && _pin.text.length != pinLength) return;
     unawaited(_submit());
   }
 

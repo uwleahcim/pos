@@ -151,6 +151,52 @@ hub's terminal").
   in force.
 - Wrong PINs lock the pad: see "Wrong PINs" below.
 
+## A keyboard at the sign-in pad
+
+The owner, 2026-12-01: "allow using keyboard and/or other input device to enter pin on the login screen".
+Before, the pad took taps and clicks only.
+
+A PIN is typed as it is tapped, on anything that types like a keyboard: a Mac's own, one plugged into or
+paired with an iPad or the Galaxy tablet, a number pad on a cable. Keys and taps make one PIN between them.
+
+| Key | What it does |
+|---|---|
+| **0** to **9**, on the row over the letters or on the number pad | the digit, as the pad's own key |
+| **Backspace**, **Delete** | one digit back |
+| **Escape**, and **Clear** on an Apple number pad | all of them back |
+| **Enter**, on either side | **OK**, where the pad has one and four digits wait for it |
+
+- **Nothing is clicked first.** The pad hears the keys wherever the keyboard's focus is, the moment it is
+  on the screen: the sign-in screen, the pad over a locked screen (`idle-lock.md`), and the pad taking a PIN
+  for the time clock.
+- **The fourth digit signs in**, or waits for OK where the location has **Auto-confirm PINs** off
+  (`location-settings.md`). There, Enter is OK. With auto-confirm on Enter is nothing of the pad's: it is
+  left to whatever has the keyboard's focus, as before, and so is Enter while fewer than four digits stand.
+- **Enter that sends the PIN presses nothing else.** A button clicked last keeps the keyboard's focus
+  (`TapTakesFocus`), and would be pressed again by Enter; the key the pad used is kept from it.
+- **A key held down counts once.** A digit with Command, Control or Alt is a shortcut and no digit. Shift is
+  left alone: some keyboards want it for their digits, and then what the key types is what counts.
+- **Not the pad's:** keys typed while another screen or a dialog lies over the pad (the device's Settings,
+  "That PIN is from the guide"), while the time clock's card is in the pad's place, while a text box has
+  the keyboard, and once somebody is signed in.
+- **A badge reader types too**, far faster than fingers (`face-signin.md`, Tags). Four keys in a row at
+  its pace are a tag: the digits it has typed into the pad by then are taken out again, the rest never get
+  in, and the tag signs its owner in as ever. A badge is never a wrong PIN. (Somebody who has typed part of
+  a PIN and then holds a badge to the reader may have the two sent as one wrong PIN before the reader is
+  told apart: the badge signs them in all the same.)
+- **A device that types digits slowly** (a reader set to more than 60 ms between its keys) cannot be told
+  from a person, here or anywhere: its first four digits are sent as a PIN. Such a reader does not sign
+  anybody in by tag either; set it to type at its full speed.
+
+The boxes that ask for a PIN elsewhere (a manager's approval, the back office, the time clock from inside
+the POS) are text boxes that have the keyboard from the moment they open, so they took a keyboard already.
+One thing changed in them: with auto-confirm on, Enter on fewer than four digits sends nothing. It used to
+send them, and half a PIN counted as a wrong one.
+
+In the app: `padKeyOf` (`lib/screens/pad_keys.dart`) says what a key is to the pad; `SignInScreen` hears
+every key through a `HardwareKeyboard` handler and tells a reader by its own `BurstDetector`.
+`apps/pos_app/test/pin_keyboard_test.dart`.
+
 ## Wrong PINs
 
 A PIN is four digits, so what keeps it is how few guesses anybody gets. The hub counts a wrong PIN three

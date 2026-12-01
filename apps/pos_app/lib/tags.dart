@@ -65,6 +65,29 @@ class BurstDetector {
   }
 }
 
+final _typeNothing = <LogicalKeyboardKey>{
+  LogicalKeyboardKey.shift,
+  LogicalKeyboardKey.shiftLeft,
+  LogicalKeyboardKey.shiftRight,
+  LogicalKeyboardKey.capsLock,
+  LogicalKeyboardKey.control,
+  LogicalKeyboardKey.controlLeft,
+  LogicalKeyboardKey.controlRight,
+  LogicalKeyboardKey.alt,
+  LogicalKeyboardKey.altLeft,
+  LogicalKeyboardKey.altRight,
+  LogicalKeyboardKey.meta,
+  LogicalKeyboardKey.metaLeft,
+  LogicalKeyboardKey.metaRight,
+  LogicalKeyboardKey.fn,
+};
+
+/// Whether [key] is Shift, Caps Lock or another key that types nothing by itself. A reader that types a
+/// tag's letters as capitals presses Shift for each of them, in the middle of the id: those presses are no
+/// part of the burst and do not end it, so whoever feeds a keyboard's keys to a [BurstDetector] leaves them
+/// out.
+bool typesNothing(LogicalKeyboardKey key) => _typeNothing.contains(key);
+
 /// Where tags come from: the reads go to the sign-in, except the one an enrollment is waiting for.
 abstract class TagReader {
   /// The next tag read, for an enrollment; null when none came within [timeout] or [cancel] was called.
@@ -103,7 +126,7 @@ class WedgeTagReader implements TagReader {
 
   /// One key event; never swallowed, so typing is unaffected.
   bool handle(KeyEvent event) {
-    if (event is! KeyDownEvent) return false;
+    if (event is! KeyDownEvent || typesNothing(event.logicalKey)) return false;
     final enter = event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.numpadEnter;
     final uid = bursts.feed(character: enter ? null : event.character, enter: enter, at: clock());
     // The Enter that ends a tag, and a space the reader types inside one: keys that would press a button.
