@@ -32,6 +32,15 @@ The figures add up:
   many they are and what they sold for, a part of `sales.gross`; `left` = costed_amount - cost; and
   `cost_percent`. A dish with no cost is in none of them (`cost_of`): it is not known, not free. It changes
   no other figure, and no sale.
+- `servers` (docs/sales-report.md, "By server") is the span by whose check it was: a row for each person a
+  check of the span names as its server (`server_id`; whoever opened it, or whoever it was given to), with
+  the checks, their guests, the dishes on them (`gross`), what came off them (`discounts`), `net`, and the
+  average check and guest reckoned as the span's own are; the sent dishes voided on their checks during
+  the span (`voids`) and their checks voided whole (`voided_checks`). The rows' `gross`, `discounts`, `net`,
+  `checks` and `guests` add up to the span's, a check that names no server being a row of its own (no
+  name). `rang` is the other way to count a person: the dishes they rang in themselves, on anybody's check,
+  as the day's report counts its staff; the rows' `rang` adds up to `sales.gross` too, and somebody who
+  rang dishes in and had no check is a row with no checks.
 
 `day_sheet` is the same days laid out for a spreadsheet, a line a day and a line of totals under them: the
 figures a bookkeeper enters (docs/sales-report.md, "For the accountant"). Every figure in it is one the
@@ -187,6 +196,10 @@ class Sale:
     spent: int = 0
     spender: str = ""
     spent_ms: int | None = None
+    # Whose check it is (docs/table-servers.md): whoever opened it, or whoever it was given to, as the check
+    # says it now. Both empty for a check nobody of the staff opened (an order from the website).
+    server_id: str = ""
+    server: str = ""
 
 
 def sale_of(
@@ -208,8 +221,9 @@ def sale_of(
     )
     voids = tuple((row["at_ms"], Decimal(row["amount"])) for row in void_rows(state))
     check = check_for(state, taxes, rules)
+    whose = {name: intern(" ".join(str(state.fields.get(name) or "").split())) for name in ("server_id", "server")}
     if state.status == "void":
-        return Sale(its_day, True, payments, voids=voids, voided=Decimal(check["subtotal"]))
+        return Sale(its_day, True, payments, voids=voids, voided=Decimal(check["subtotal"]), **whose)
     kind = kind_of(state, check)
     charges = gratuity = ZERO
     for charge in check["charges"]:
@@ -282,6 +296,7 @@ def sale_of(
         spent=spent,
         spender=spender,
         spent_ms=spent_ms,
+        **whose,
     )
 
 
@@ -480,6 +495,27 @@ class _Span:
         self.taken_total = ZERO
         self.turns: list[int] = []
         self.exempt = {"count": 0, "sales": ZERO, "tax": ZERO}  # the checks marked tax exempt
+        self.servers: dict[str, dict[str, Any]] = {}  # whose check, or who rang a dish in -> what that came to
+
+    def _person(self, staff_id: str, name: str) -> dict[str, Any]:
+        """The row of one person among `servers`: by their staff id, or by their name where a check or a
+        dish kept no id. A check that names nobody is the row with neither."""
+        row = self.servers.get(staff_id or name)
+        if row is None:
+            row = self.servers[staff_id or name] = {
+                "staff_id": staff_id or None,
+                "name": name,
+                "checks": 0,
+                "guests": 0,
+                "discount_count": 0,
+                "rang_count": 0,
+                "void_count": 0,
+                "voided_count": 0,
+                **dict.fromkeys(("gross", "discounts", "guest_net", "rang", "voids", "voided"), ZERO),
+            }
+        elif name and not row["name"]:
+            row["name"] = name
+        return row
 
     def paid(self, sale: Sale) -> None:
         """The money taken on this order during the span, whatever day the order counts on, and the sent
@@ -495,12 +531,18 @@ class _Span:
                 voids = self.days[localtime.service_day_of(at_ms)]["voids"]
                 voids["count"] += 1
                 voids["amount"] += amount
+                whose = self._person(sale.server_id, sale.server)
+                whose["void_count"] += 1
+                whose["voids"] += amount
 
     def voided(self, sale: Sale) -> None:
         """One check of the span voided whole: no sale, and said as what it is."""
         voided = self.days[sale.day]["voided_checks"]
         voided["count"] += 1
         voided["amount"] += sale.voided
+        whose = self._person(sale.server_id, sale.server)
+        whose["voided_count"] += 1
+        whose["voided"] += sale.voided
 
     def sold(self, sale: Sale) -> None:
         """One check of the span, not voided whole."""
@@ -508,6 +550,14 @@ class _Span:
         self.guests += sale.guests
         if sale.guests:
             self.guest_net += sale.gross - sale.off
+        whose = self._person(sale.server_id, sale.server)
+        whose["checks"] += 1
+        whose["guests"] += sale.guests
+        whose["gross"] += sale.gross
+        whose["discounts"] += sale.off
+        whose["discount_count"] += len(sale.discounts)
+        if sale.guests:
+            whose["guest_net"] += sale.gross - sale.off
         sums = self.sums
         sums["gross"] += sale.gross
         sums["discounts"] += sale.off
@@ -547,12 +597,41 @@ class _Span:
             sold[1] += line.qty
             dish = (line.item, line.entry)
             sold_that_day[dish] = sold_that_day.get(dish, ZERO) + line.amount
+            rang = self._person(line.by_id, line.by)
+            rang["rang"] += line.amount
+            rang["rang_count"] += line.qty
             cost, units, amount = cost_of(line, self.defs)
             if units:
                 for sums_up in (self.cost, day["cost"]):
                     sums_up[0] += cost
                     sums_up[1] += units
                     sums_up[2] += amount
+
+    def _servers(self) -> list[dict[str, Any]]:
+        """The span by whose check it was (see the module's own words on `servers`): whoever's checks came
+        to most first, then whoever rang most in, and the checks that name no server last."""
+        rows = []
+        for row in self.servers.values():
+            net = row["gross"] - row["discounts"]
+            rows.append(
+                {
+                    "staff_id": row["staff_id"],
+                    "name": row["name"],
+                    "checks": row["checks"],
+                    "guests": row["guests"],
+                    "gross": str(row["gross"]),
+                    "discounts": str(row["discounts"]),
+                    "discount_count": row["discount_count"],
+                    "net": str(net),
+                    "per_check": _each(net, row["checks"]),
+                    "per_guest": _each(row["guest_net"], row["guests"]),
+                    "voids": {"count": row["void_count"], "amount": str(row["voids"])},
+                    "voided_checks": {"count": row["voided_count"], "amount": str(row["voided"])},
+                    "rang": {"count": row["rang_count"], "amount": str(row["rang"])},
+                }
+            )
+        rows.sort(key=lambda row: (not row["name"], -Decimal(row["net"]), -Decimal(row["rang"]["amount"]), row["name"]))
+        return rows
 
     def report(self, menu: _Menu, now_ms: int) -> dict[str, Any]:
         menus, categories, hours = _Tally(), _Tally(), _Tally()
@@ -622,6 +701,7 @@ class _Span:
             "categories": categories.listed(lambda row: (row["menu"], -row["amount"], row["name"])),
             "kinds": self.kinds.listed(lambda row: (-row["amount"], row["kind"])),
             "discounts": self.discounts.listed(_most_first),
+            "servers": self._servers(),
             "money": {
                 "taken": self.taken.listed(lambda row: (methods.get(row["method"], len(methods)), row["method"])),
                 "taken_total": str(self.taken_total),
