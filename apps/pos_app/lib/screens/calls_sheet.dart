@@ -183,7 +183,10 @@ class _CallsSheetState extends State<CallsSheet> {
         if (err.status == 403) widget.access.token = null;
         if (err.status == 404) unawaited(_read());
         break;
-      } on Object {
+      } on Object catch (err) {
+        // Not the hub's answer: the device's own trouble with the file or the player. It is said to the log
+        // too, since the line on the sheet cannot say which.
+        debugPrint('calls: a recording could not be played: $err');
         if (!mounted) return;
         message = 'This device could not play the recording.';
         break;

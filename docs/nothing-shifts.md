@@ -52,6 +52,10 @@ getting the address boxes) may make room for it: that is the person's own doing,
     first to be its icon alone, so it never costs the others their words). A phone's bar has no room for
     the button: there the words stand under the manager's name, in the room the bar always has under it
     (`HomeNotice`), and More carries its dot.
+  On a check, **a dish on hold** (`hold.md`) is marked on its quantity box, which every dish has: the box
+  turns amber and carries a pause mark over its corner. Where the dish said "not sent yet" it says "on
+  hold" in the same place. Another screen's fire ends a hold, so a line of its own under the dish would
+  have moved the dishes below by itself.
 - **A bar holds the same buttons all night.** A button that came with the first party waiting and went
   with the last (the waitlist's, on a phone) moved the switch beside it each time: it is there all the
   time now, with its count on it. And the bar is the same from the moment somebody signs in: the home

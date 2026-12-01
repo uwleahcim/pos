@@ -32,9 +32,12 @@ Each step is a dict:
   `other_tab`, the name on the bar tab it came from), `sent` when the kitchen already had it, and
   `rung_by`, who rang it in on the check it came from (the step's own `by` is who brought it over);
 - `moved_out`: `dish`, `qty`, `other`, `other_table`;
-- `changed`: `dish` and `changes`, each `{field: qty | seat | course | note | checks, was, now}`;
+- `changed`: `dish` and `changes`, each `{field: qty | seat | course | note | checks | on_hold, was, now}`
+  (`on_hold`: the dish was put on hold, true, or the hold was taken off by hand, false: docs/hold.md);
 - `taken_off` (before the kitchen saw it) and `voided` (after): `dish`, `qty`, and for a void `reason`;
-- `sent`: `course` (by its name; None for the whole check) and `dishes`, each `{dish, qty}`;
+- `sent`: `course` (by its name; None for the whole check) and `dishes`, each `{dish, qty}`; and
+  `held_back`, the same for the dishes it would have sent and left on the check because they were on hold
+  (none on most). Their hold, and every other on the check, was over with it;
 - `closed`, `reopened`, `voided_check` (`reason`);
 - `discount`: `name`, `kind`, `value`, `dish` (None for the whole check), `note`, and `carried` when it
   came over with its dish from another check; `discount_removed`: `name`, `dish`;
@@ -215,6 +218,7 @@ def history(
         was_active = line is not None and line.active
         was_sent = line is not None and line.fired_at is not None
         unsent = {each.line_id for each in state.lines.values() if each.active and each.fired_at is None}
+        on_hold = {each.line_id for each in state.lines.values() if each.active and each.on_hold}
         discount = state.discounts.get(str(data.get("discount_id"))) if kind == "remove_discount" else None
         discount_stood = discount is not None and discount.active
         charge = state.charges.get(str(data.get("charge_id"))) if kind == "remove_charge" else None
@@ -375,10 +379,17 @@ def history(
             went = [each for each in state.ordered_lines() if each.line_id in unsent and each.fired_at is not None]
             if went:
                 course = data.get("course", "*")
+                # the dishes on hold that this fire was for and left on the check (docs/hold.md)
+                stayed = [
+                    each
+                    for each in state.ordered_lines()
+                    if each.line_id in on_hold and each.fired_at is None and course in ("*", each.course)
+                ]
                 step(
                     "sent",
                     course=None if course == "*" else course_name(course),
                     dishes=[{"dish": dish_name(each), "qty": each.qty} for each in went],
+                    held_back=[{"dish": dish_name(each), "qty": each.qty} for each in stayed],
                 )
 
         elif kind == "close":

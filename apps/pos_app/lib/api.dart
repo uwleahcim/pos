@@ -89,6 +89,7 @@ class Line {
     this.rank = 0,
     this.modifiedAfterFire = false,
     this.fired = false,
+    this.onHold = false,
     this.sentMs,
     this.request,
     this.itemId,
@@ -116,6 +117,7 @@ class Line {
     rank: (json['rank'] as num?)?.toDouble() ?? 0,
     modifiedAfterFire: json['modified_after_fire'] as bool? ?? false,
     fired: json['fired'] as bool? ?? false,
+    onHold: json['on_hold'] == true,
     sentMs: (json['sent_ms'] as num?)?.toInt(),
     request: json['request'] == null ? null : LineRequest.fromJson(json['request'] as Map<String, dynamic>),
     itemId: (json['priced'] as Map?)?['item'] as String?,
@@ -149,6 +151,11 @@ class Line {
 
   /// Sent to the kitchen. Until then a line can simply come off; after, taking it off is a void.
   final bool fired;
+
+  /// Kept back by hand (docs/hold.md): a fire leaves it, even the fire of its own course, and once a fire
+  /// sent other dishes the hold is over and the dish goes with the fire after. The hub says so, and only of
+  /// a dish the kitchen was not sent; false from a hub that keeps no holds.
+  final bool onHold;
 
   /// When the kitchen got it, on the clock of the screen that sent it; null until it is sent, and from a
   /// hub that does not say yet. A dish that came over from another table keeps the time it was sent there.
@@ -210,6 +217,7 @@ class Line {
   Line copyWith({
     String? status,
     bool? fired,
+    bool? onHold,
     int? sentMs,
     bool? pending,
     int? qty,
@@ -233,6 +241,7 @@ class Line {
     rank: rank ?? this.rank,
     modifiedAfterFire: modifiedAfterFire,
     fired: fired ?? this.fired,
+    onHold: onHold ?? this.onHold,
     sentMs: sentMs ?? this.sentMs,
     request: request,
     itemId: itemId,

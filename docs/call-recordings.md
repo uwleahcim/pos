@@ -231,7 +231,7 @@ Two more things the notice does not cover:
 | "The phone server did not answer. Try again in a moment." on Play | The PBX could not be reached for that recording. A call played before still plays (the hub kept it) |
 | "The phone server no longer has that recording." | The file was deleted on the PBX |
 | "Only managers can listen to recorded calls." | The PIN typed is not one that may listen: Who may do what |
-| "This device could not play the recording." | The device's player refused the MP3; say which device |
+| "This device could not play the recording." | The hub handed the recording over, and the device could not put it in a file or its player refused it; say which device. On a Mac whose app was built before the fix of 2026-12-01 this is every recording: the app wrote into a folder of its own that the Mac names and does not make. Rebuild the app on that Mac |
 | `status` says the program on the PBX is an older version | `sudo hubctl pbx recordings link` again after a hub update. The older one goes on working meanwhile; the hub update of 2026-12 brings version 2 (the bounds on the list, the closed folder, the stereo step's log) |
 | `status` says the PBX has neither sox with lame nor ffmpeg | On the PBX: `apt install sox lame` |
 

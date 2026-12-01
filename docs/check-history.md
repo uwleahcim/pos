@@ -52,6 +52,9 @@ check it came from.
 - An operation that changed nothing is no step: the same dish arriving twice after a bad connection, or a
   field set to what it already was.
 - A dish dragged up or down the check is not listed. A dish moved to another course is.
+- A dish put on hold is a step ("Put on hold"), and so is a hold taken off by hand ("Hold taken off"). A
+  hold that a fire ended is not a step of its own: the send says under its dishes which ones it left
+  behind ("On hold, not sent: 2 × Egg roll"). See `hold.md`.
 - A step taken while the hub was not answering says so. Its time is the time on the screen that took it.
 - Printing a bill and printing a kitchen ticket are not steps of the check and are not listed (see "Not
   built").

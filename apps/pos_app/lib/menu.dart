@@ -1223,6 +1223,7 @@ class Check {
     this.parts = const [],
     this.splits = false,
     this.moves = false,
+    this.holds = false,
     this.exempt,
     this.exempts = false,
     this.bags = false,
@@ -1256,6 +1257,7 @@ class Check {
     ],
     splits: json.containsKey('checks'),
     moves: json['moves'] == true,
+    holds: json['on_hold'] == true,
     exempt: TaxExempt.of(json['tax_exempt']),
     exempts: json['exempts'] == true,
     bags: json['bags'] == true,
@@ -1292,6 +1294,10 @@ class Check {
   /// Whether the hub can pass a dish from this check to another: one older than moving cannot, and the
   /// screen then offers no Move.
   final bool moves;
+
+  /// Whether the hub keeps a dish back from a fire when asked to (docs/hold.md): one older than that would
+  /// send it all the same, and the screen then offers no Hold.
+  final bool holds;
 
   /// Set on a check a manager marked exempt from sales tax: [tax] is then nothing, and this says for whom.
   final TaxExempt? exempt;
