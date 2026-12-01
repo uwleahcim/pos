@@ -166,7 +166,9 @@ make a delivery a pickup again.
 
 A delivery also says where it goes on a line under the bar:
 **Delivery · 12 Elm St, Winchester · Ring twice, side door**. A tap on that line changes it too. (On an
-order for later the same line starts with its day and time.)
+order for later the same line starts with its day and time.) The line has the room of two lines of words
+whatever it says: a driver who takes the order ("out with Tom since 18:40") and what Shipday says of it
+are added by themselves, and the check under the line does not move when they are (`nothing-shifts.md`).
 
 **Changing it moves the quote**, as long as the kitchen does not have the ticket yet:
 

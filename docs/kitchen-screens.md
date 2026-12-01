@@ -115,21 +115,31 @@ when the wok taps it. A dish cooked at two stations is not ready while one of th
 - "sent 18:42, 23 min ago" stops counting once the dish is ready and says "sent 18:42": how long the table
   has waited matters while it waits.
 
-**Over the check**, a green strip while dishes wait to be carried: "Ready: Peking duck, 2 × Fried rice".
-It is over the check and the menu alike, so on a phone it shows on both tabs.
+**In the check's top bar**, while dishes wait to be carried: the bar turns green and says under the check's
+name what waits, "Ready: Peking duck, 2 × Fried rice". The bar is over the check and the menu alike, so on a
+phone it shows on both tabs. Where the bar has no room for the names (a phone, with its buttons) it says
+how many: "2 dishes ready", or "2 ready".
 
-- **Went out**, on the strip, says the dishes listed were carried to the table. They then say "went out",
-  the strip goes, and the bar at the bottom offers **Undo** for a tap that was a slip.
+It was a green strip under the bar until December 2026. A strip that comes when a cook ticks a dish pushes
+the check and the menu down under a finger, and the bar is always there: nothing under it moves now
+(`nothing-shifts.md`).
+
+- **Went out**, in the bar just before its own buttons, says the dishes named were carried to the table.
+  They then say "went out", the bar is its own colour again, and the bar at the bottom offers **Undo** for
+  a tap that was a slip. On a phone the button is a double tick alone, and the check's name gives up words
+  for it while it is there: "Table A7 · open" is "Table A7", or "A7".
 - It is the same word the pass says at its own screen, so a dish a server marks leaves the pass's screen
-  too, and one the pass sends out leaves the server's strip. A kitchen with no screen at the pass has the
+  too, and one the pass sends out turns the server's bar back. A kitchen with no screen at the pass has the
   servers say it here.
 - Anyone on the check can tap it. No PIN is asked.
+- While no hub answers the bar says that instead (red, "Nothing prints, cash only..."): it matters more,
+  and a Went out could reach no kitchen screen then anyway.
 
 **On the floor map**, a green badge on the table's lower edge: **2 ready**. The countdown's badge is on the
 upper edge, so a table can wear both. With **Mine** on, the list beside the map says "2 dishes ready" on the
 table's row, and another server's badge fades with their table.
 
-**How long it shows.** The badge and the strip go when the dishes went out. If nobody says so, they go by
+**How long it shows.** The badge goes, and the bar turns back, when the dishes went out. If nobody says so, they go by
 themselves a quarter of an hour after the last dish was made: the food was carried long ago, or nobody is
 coming for it. The dish keeps its words on the check either way.
 
@@ -289,8 +299,9 @@ The device is still a POS screen.
 - App, for the floor: `lib/kitchen_word.dart` (`KitchenWord`, `readyShownMs`, `passStation`), `Line.kitchen`,
   `withLocalOps` (a Went out still in the outbox shows at once), `TableCheck.ready`, `readyMs`, `readyAt`
   and `FloorPlan.readyAt` in `lib/floor.dart`, `_ReadyBadge` and the Mine row in
-  `lib/screens/floor_view.dart`, `_ReadyStrip`, `_readyLines` and `_wentOut` in
-  `lib/screens/order_screen.dart`, `lib/screens/ready_mark.dart` (the icon, the colours, the words).
+  `lib/screens/floor_view.dart`, `_readyLines`, `_wentOut`, `_WentOut` (the button) and `_FitTitle`
+  (the name that gives up words) in `lib/screens/order_screen.dart`, whose bar says it through `BarTitle`
+  (`lib/screens/bar_note.dart`), `lib/screens/ready_mark.dart` (the icon, the colours, the words).
 - **A screen's list** is worked out on the hub by `pos.printing.screen.kitchen_screen`, with the paper's
   own routing (`Takes`, `_ticket_lines`, the ticket skips, the takeout station) and
   `PrintService.not_yet()` for the orders sent ahead whose tickets still wait.

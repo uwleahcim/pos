@@ -56,13 +56,38 @@ getting the address boxes) may make room for it: that is the person's own doing,
   and their like) while it asks the hub again, so no button pops in beside the one a finger is on its
   way to. Only the first sign-in after the app was started has nothing to start from.
 
+- **A check says food is ready in its top bar** (since December 2026; it was a green strip under the
+  bar, which came when a cook ticked a dish and went when it was carried). The bar turns the green of a
+  dish that is ready and names what waits under the check's name, through the same `BarTitle`: the
+  names where they fit, "2 dishes ready" or "2 ready" where they do not. **Went out** stands at the end of
+  the title's own room, just before the bar's buttons (`_WentOut`): it takes its width from the title,
+  which gives up words for it (`_FitTitle`: "Table A7 · open", "Table A7", "A7"), so none of the bar's
+  buttons moves; its words where there is room, a double tick alone on a phone. Trouble with the hub wins
+  the bar while there is any.
+- **A to-go order's texts and recorded calls share one line, and each has its place from the start**
+  (`ContactStrip`, `lib/screens/contact_strip.dart`; they were two lines, and the calls' came a little
+  after the call ended, often while the order was still being rung in). The calls' end of the line is as
+  wide with no call as with many, and empty until there is one; where nobody may text, the line says "No
+  recorded calls yet". A text that arrives changes the words of its half.
+- **What a check reads as it opens comes up with the check, in one step**: the customer's note, tags and
+  points, the calls and the texts with their number, and who the host seated at the table. They are asked
+  for once the check is read and before it is drawn (`_linesWait` in `_fetch`: four tenths of a second at
+  most, a hub slower than that is not waited for and its lines come when they do). What this screen sent
+  meanwhile stays laid over the check: the outbox is told what the read shows only when it is drawn.
+- **Words that may grow to a second line have two lines' room from the start**: a delivery's line under
+  the bar, which a driver taking the order and Shipday's word make longer (`linesTall` beside `wordsWide`
+  in `bar_note.dart`). Room is kept by measuring, not by drawing words nobody sees: a hidden copy would be
+  found by the tests and read out by a screen reader.
+
 ## What is tested
 
 `apps/pos_app/test/nothing_shifts_test.dart` holds the rule as positions that must not change: the sign-in
 pad through digits, a wrong PIN and the camera's words; a PIN box before, with and after "Wrong PIN"; the
 home screen, the floor map, a check, a list and the kitchen screen as the hub goes and comes back; the
 home screen as the kitchen gets busy and online orders want a look, and in the first frame after the next
-person signs in; and the bar's own line at every size of type. `today_test.dart`, `catering_test.dart` and `texts_test.dart` hold it
+person signs in; a check as food gets ready and goes out, as a call is recorded and a text arrives, in the
+first frame that shows it (on a hub that takes a moment, and on one too slow to wait for), and as a driver
+takes its delivery; and the bar's own line at every size of type. `today_test.dart`, `catering_test.dart` and `texts_test.dart` hold it
 for their screens. A new screen that can fall behind the hub says so with `BarTitle` and adds its case.
 
 ## Not done yet
@@ -74,9 +99,19 @@ obvious enough to pick without the owner, so they are listed instead of guessed 
   little after ("To go · 781 555 0142"), and grows to the left for it; on a phone the **Tab** button beside
   it gives up its word then. Over the floor map, the count of tables that need a look stands at the end of
   the rooms' row only while there is one (the rooms' names scroll under it; none of them moves).
-- **The lines over a check**: allergies, food ready to carry, the guest's note and tags, calls and texts
-  from this customer, the website's order, and when a to-go order is for. Most are there from the moment
-  the check opens, but "food ready", a call and a text arrive while it is open.
+- **On a check**, what is left after December 2026:
+  - **The kitchen's word under a dish** ("ready 18:50", "went out 18:52") is a line of its own under that
+    dish, and the dishes below it move down by it when a cook ticks. It wants a place on the dish's own
+    row; which one is the owner's to pick.
+  - **A line that somebody else's work adds while the check is open**: an allergy another terminal noted,
+    a party the host seats on the table, a guest's number, a first call recorded with a table's check or
+    a tab. Each is there from the first frame when it was already so as the check opened.
+  - **An order that is only being opened** (To go, before anything is rung in) asks about its customer as
+    the number is typed: their note, their card and the Text line come then, as a side effect of typing.
+  - **A hub slower than four tenths of a second** to say what it knows of the customer: the check is
+    drawn without those lines, and they come when it answers.
+  - **The check's first frame itself**: the menu is drawn while the check is still being read, and the
+    lines that stand over both come with the check a moment later, once.
 - **Deliveries**: the line that says Shipday is in trouble. **Texts**: the lines that say Twilio is.
 - **The to-go details**: the customer's card and the booked-tables card that appear once a number is typed.
 - **Dialogs**: the line that says a save failed, in some thirty of them. It answers the person's own tap on

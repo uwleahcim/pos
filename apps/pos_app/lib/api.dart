@@ -2925,12 +2925,19 @@ class PosApi {
 
   // An order's recorded calls (docs/call-recordings.md). -----------------------------------------------------
 
+  /// Whether the hub reads a phone server's recordings, as it last said with an order's calls; false until
+  /// it has said. An order's screen keeps a place for its calls from its first frame by it, so that the
+  /// first recording moves nothing when it comes (docs/nothing-shifts.md).
+  bool recordsCalls = false;
+
   /// The recorded calls that go with an order, oldest first. None from a hub older than call recordings.
   /// Null while it cannot be said: no hub answers, or none has heard of the order yet (it was only just
   /// rung in), so whoever asks may ask again.
   Future<OrderCalls?> orderCalls(String orderId) async {
     try {
-      return OrderCalls.fromJson(await _get('/orders/$orderId/calls'));
+      final calls = OrderCalls.fromJson(await _get('/orders/$orderId/calls'));
+      recordsCalls = calls.linked;
+      return calls;
     } on ApiException catch (err) {
       if (err.status == 404 && err.detail?['error'] != 'unknown_id') return OrderCalls.none;
       return null;

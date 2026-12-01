@@ -43,12 +43,16 @@ Map<String, dynamic> dish(String item, {int qty = 1, int? sent, Map<String, dyna
   'kitchen': ?kitchen,
 };
 
-final strip = find.byKey(const ValueKey('ready-strip'));
+/// What the check's top bar says under its title while food waits (docs/nothing-shifts.md: it was a strip
+/// under the bar, which pushed the check and the menu down as it came), and the button that says it went.
+final strip = find.byKey(const ValueKey('ready-note'));
 final wentOut = find.byKey(const ValueKey('went-out'));
 
-String? stripSays(WidgetTester tester) => strip.evaluate().isEmpty
-    ? null
-    : tester.widget<Text>(find.descendant(of: strip, matching: find.textContaining('Ready:'))).data;
+String? stripSays(WidgetTester tester) => strip.evaluate().isEmpty ? null : tester.widget<Text>(strip).data;
+
+/// A screen wide enough for the bar to name the dishes in the test's type, which is far wider than a
+/// device's.
+const wide = Size(1600, 900);
 
 /// The kitchen's word under a dish on the check, and whether it is the green of food that waits.
 Finder saidOf(String lineId) =>
@@ -213,21 +217,30 @@ void main() {
     testWidgets('a dish the kitchen made says ready, in green, and a strip names what waits to be carried', (
       tester,
     ) async {
-      final t = await pumpOrder(tester, {
-        'L1': dish(
-          'Peking duck',
-          sent: at(18, 42),
-          kitchen: word(ready: at(18, 50)),
-        ),
-        'L2': dish(
-          'Fried rice',
-          qty: 2,
-          sent: at(18, 42),
-          kitchen: word(ready: at(18, 51)),
-        ),
-        'L3': dish('Wonton soup', sent: at(18, 42)),
-      }, now: () => at(18, 53));
+      final t = await pumpOrder(
+        tester,
+        {
+          'L1': dish(
+            'Peking duck',
+            sent: at(18, 42),
+            kitchen: word(ready: at(18, 50)),
+          ),
+          'L2': dish(
+            'Fried rice',
+            qty: 2,
+            sent: at(18, 42),
+            kitchen: word(ready: at(18, 51)),
+          ),
+          'L3': dish('Wonton soup', sent: at(18, 42)),
+        },
+        now: () => at(18, 53),
+        size: wide,
+      );
       expect(stripSays(tester), 'Ready: Peking duck, 2 × Fried rice');
+      // the bar is the green of food that waits, and the button stands in it
+      expect(tester.widget<AppBar>(find.byType(AppBar)).backgroundColor, PosColors.light.fired);
+      expect(find.descendant(of: find.byType(AppBar), matching: wentOut), findsOneWidget);
+      expect(find.descendant(of: wentOut, matching: find.text('Went out')), findsOneWidget);
       expect(says(tester, 'L1'), 'ready 18:50');
       expect(green(tester, 'L1'), isTrue);
       expect(says(tester, 'L2'), 'ready 18:51');
@@ -238,26 +251,31 @@ void main() {
     });
 
     testWidgets('how long ago a dish was sent stops counting once it is ready', (tester) async {
-      await pumpOrder(tester, {
-        // (dishes that went later than the first of their course say their own time)
-        'L0': dish('Tea', sent: at(18, 40)),
-        'L1': dish(
-          'Peking duck',
-          sent: at(18, 42),
-          kitchen: word(ready: at(18, 50)),
-        ),
-        'L2': dish('Wonton soup', sent: at(18, 44)),
-        'L3': dish(
-          'Egg roll',
-          sent: at(18, 46),
-          kitchen: word(cooks: ['Fryer', 'Wok?']),
-        ),
-        'L4': dish(
-          'Fried rice',
-          sent: at(18, 47),
-          kitchen: word(ready: at(18, 49), out: at(18, 51)),
-        ),
-      }, now: () => at(18, 53));
+      await pumpOrder(
+        tester,
+        {
+          // (dishes that went later than the first of their course say their own time)
+          'L0': dish('Tea', sent: at(18, 40)),
+          'L1': dish(
+            'Peking duck',
+            sent: at(18, 42),
+            kitchen: word(ready: at(18, 50)),
+          ),
+          'L2': dish('Wonton soup', sent: at(18, 44)),
+          'L3': dish(
+            'Egg roll',
+            sent: at(18, 46),
+            kitchen: word(cooks: ['Fryer', 'Wok?']),
+          ),
+          'L4': dish(
+            'Fried rice',
+            sent: at(18, 47),
+            kitchen: word(ready: at(18, 49), out: at(18, 51)),
+          ),
+        },
+        now: () => at(18, 53),
+        size: wide,
+      );
       expect(saysLine(tester, 'L1'), 'sent 18:42');
       expect(saysLine(tester, 'L2'), 'sent 18:44, 9 min ago'); // the table still waits for it
       expect(saysLine(tester, 'L3'), 'sent 18:46, 7 min ago'); // and for this one: half of it is not made
@@ -273,6 +291,7 @@ void main() {
     testWidgets('Went out says so with the pass\'s word, at once, and Undo takes it back', (tester) async {
       // (a terminal somebody is signed in at: the word says who carried the dishes)
       final t = await terminal(tester);
+      tester.view.physicalSize = wide;
       t.hub.orders.add(
         table('o1', {
           'L1': dish(
@@ -308,6 +327,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(strip, findsNothing);
+      expect(wentOut, findsNothing);
+      expect(tester.widget<AppBar>(find.byType(AppBar)).backgroundColor, isNull); // the bar is its own colour again
       expect(marksSent(t.hub), ['*pass L1+L2']);
       final sent = t.hub.opsFor('o1').single;
       expect(((sent['data'] as Map)['by'], (sent['data'] as Map)['by_id']), ('Mike', 's3')); // who carried it
@@ -329,18 +350,23 @@ void main() {
       tester,
     ) async {
       var now = at(18, 53);
-      await pumpOrder(tester, {
-        'L1': dish(
-          'Peking duck',
-          sent: at(18, 42),
-          kitchen: word(ready: at(18, 50)),
-        ),
-        'L2': dish(
-          'Fried rice',
-          sent: at(18, 42),
-          kitchen: word(ready: at(18, 58)),
-        ),
-      }, now: () => now);
+      await pumpOrder(
+        tester,
+        {
+          'L1': dish(
+            'Peking duck',
+            sent: at(18, 42),
+            kitchen: word(ready: at(18, 50)),
+          ),
+          'L2': dish(
+            'Fried rice',
+            sent: at(18, 42),
+            kitchen: word(ready: at(18, 58)),
+          ),
+        },
+        now: () => now,
+        size: wide,
+      );
       expect(stripSays(tester), 'Ready: Peking duck, Fried rice');
       now = at(19, 5);
       await tester.pump(const Duration(seconds: 2));
@@ -356,7 +382,12 @@ void main() {
     });
 
     testWidgets('the kitchen\'s word arrives on an open check without a tap', (tester) async {
-      final t = await pumpOrder(tester, {'L1': dish('Peking duck', sent: at(18, 42))}, now: () => at(18, 53));
+      final t = await pumpOrder(
+        tester,
+        {'L1': dish('Peking duck', sent: at(18, 42))},
+        now: () => at(18, 53),
+        size: wide,
+      );
       expect(strip, findsNothing);
       ((t.hub.orders.single['lines'] as Map)['L1'] as Map)['kitchen'] = word(ready: at(18, 52));
       await tester.pump(const Duration(seconds: 2));
@@ -367,7 +398,7 @@ void main() {
       await stop(tester);
     });
 
-    testWidgets('a closed check, a voided dish and a kitchen that says nothing show no strip', (tester) async {
+    testWidgets('a closed check, a voided dish and a kitchen that says nothing leave the bar as it is', (tester) async {
       await pumpOrder(
         tester,
         {
@@ -381,12 +412,14 @@ void main() {
         status: 'closed',
       );
       expect(strip, findsNothing);
+      expect(wentOut, findsNothing);
+      expect(tester.widget<AppBar>(find.byType(AppBar)).backgroundColor, isNull);
       expect(says(tester, 'L1'), 'ready 18:50'); // what the kitchen said stays on the record of the evening
       expect(green(tester, 'L1'), isFalse); // and calls nobody: the table has left
       await stop(tester);
     });
 
-    testWidgets('on a small phone with large text the strip keeps its button and wraps its dishes', (tester) async {
+    testWidgets('on a small phone with large text the bar says how many wait and keeps its button', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 1.3;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await pumpOrder(
@@ -413,10 +446,18 @@ void main() {
         size: const Size(320, 568),
       );
       expect(tester.takeException(), isNull);
-      expect(stripSays(tester), startsWith("Ready: General Tso's chicken"));
+      // no room for the names beside a phone's buttons: the count, in the fewest words
+      expect(stripSays(tester), isIn(['4 dishes ready', '4 ready']));
+      // the tick alone, whole and on the screen, inside the bar
       final button = tester.getRect(wentOut);
-      expect(button.right, lessThanOrEqualTo(320));
-      expect(tester.getSize(strip).height, lessThan(80)); // two lines of dishes at most: the check keeps the screen
+      final bar = tester.getRect(find.byType(AppBar));
+      expect(find.descendant(of: wentOut, matching: find.text('Went out')), findsNothing);
+      expect(find.byTooltip('Went out'), findsOneWidget);
+      expect(
+        (button.left >= 0, button.right <= 320, button.top >= bar.top, button.bottom <= bar.bottom),
+        (true, true, true, true),
+      );
+      expect(button.width, greaterThanOrEqualTo(40)); // a finger's worth
       await stop(tester);
     });
   });
