@@ -63,7 +63,7 @@ from ..guest_display import Showing
 from ..guest_tags import GuestTags, default_guest_tags
 from ..identity.faces import FaceEngine, FaceSignIn, default_face_store
 from ..identity.photos import MAX_BYTES as PHOTO_BYTES
-from ..identity.photos import EventPhoto, PhotoStore
+from ..identity.photos import EventPhoto, PhotoStore, default_photos
 from ..identity.powers import ALWAYS, May, clean_powers, holds, standard, table
 from ..identity.preferences import PreferenceStore
 from ..identity.staff import Directory, Locked, roster, staff_from_env
@@ -104,7 +104,7 @@ from ..orders.counts import count_ops
 from ..orders.delivery_fee import band_for, fee_ops
 from ..orders.exempt import exempt_ops
 from ..orders.moves import carried, carry_ops, moving
-from ..orders.numbers import OrderNumbers
+from ..orders.numbers import OrderNumbers, default_numbers
 from ..orders.points import Points
 from ..orders.rewards import MOVED as REWARD_STAYS
 from ..orders.rewards import WORDS as REWARD_WORDS
@@ -1443,7 +1443,8 @@ def create_app(
         log.warning("staff: the list could not be read at the start (%s)", type(err).__name__)
         # no mark at all: a list that holds nobody has the mark "", and that one is to be put in force too
         app.state.staff_mark = None
-    app.state.photos = photos if photos is not None else PhotoStore()
+    # Event photos: on a hub their rows are in the database and the pictures in its photos folder.
+    app.state.photos = photos if photos is not None else default_photos()
     app.state.preferences = preferences if preferences is not None else default_preferences()
     app.state.tokens = tokens if tokens is not None else Tokens()
 
@@ -1547,7 +1548,8 @@ def create_app(
         app.state.texts.location = app.state.location if app.state.location != NO_NAME else ""
     # The location's day (POS_TIMEZONE): order numbers count through it, and a caller's orders are looked up in it.
     app.state.today = today if today is not None else localtime.today
-    app.state.numbers = numbers if numbers is not None else OrderNumbers(app.state.store)
+    # Counted in the database on a hub (`order_number`): a restart and the hub that takes over count on.
+    app.state.numbers = numbers if numbers is not None else default_numbers(app.state.store)
     # The one line kept about a customer, by phone number; the rest of a customer is read from the order log.
     app.state.customers = customers if customers is not None else default_notes()
     # The tags a manager puts on a guest, by phone number too (docs/guest-list.md).
@@ -1794,9 +1796,10 @@ def create_app(
                 fresh, refused_payments = pay_ops(fresh)
                 # a check closes with the automatic charges of this day, written down: the hub's word
                 fresh = settle_ops(app.state.pricing, store, fresh)
-                fresh = number_orders(app.state.numbers, fresh)
                 refused += refused_voids + refused_counts + refused_points + refused_adjustments + refused_payments
                 try:
+                    # (the number is taken in the database, so a standby refuses that already)
+                    fresh = number_orders(app.state.numbers, fresh)
                     accepted = store.append(fresh)
                 except ClockDriftError as err:
                     raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
@@ -3245,6 +3248,13 @@ def create_app(
             app.state.photos.put(photo)
         except ValueError as err:
             raise HTTPException(413, {"error": "too_large"}) from err
+        except ReadOnlyError as err:
+            # a standby hub keeps no photo: the screen sends it to the hub in charge, as it does an order
+            raise HTTPException(503, {"error": "read_only"}) from err
+        except OSError as err:
+            # the hub's photos folder cannot be written: said in the hub's log when it started. The action
+            # the photo was taken with went through long ago; it goes without its picture
+            raise HTTPException(503, {"error": "photos_unavailable"}) from err
         return {"photo_id": photo.photo_id, "bytes": len(jpeg)}
 
     @app.get("/events/photos")
@@ -3262,7 +3272,7 @@ def create_app(
                     "op_id": p.op_id,
                     "staff_id": p.staff_id,
                     "taken_at": p.taken_at,
-                    "bytes": len(p.jpeg),
+                    "bytes": p.bytes,
                 }
                 for p in photos.recent(limit)
             ]

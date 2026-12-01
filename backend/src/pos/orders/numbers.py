@@ -14,17 +14,23 @@ cloud's clock), like the day's sales: an order taken at half past midnight gets 
 last, and the numbers start again at 4. Hubs share one database, so they share the count; the cloud counts on
 its own until the hub and cloud logs sync (phase 2), so a day could see a number twice across the two while a
 location runs on the cloud.
+
+On a hub with a database the count itself is in it (`PgOrderNumbers`, the table `order_number`): the last
+number of each day of service, taken one at a time by whoever asks, so two programs on one database, a hub
+that starts again and the hub that takes over all count on from the same number.
 """
 
 from __future__ import annotations
 
+import os
 import threading
 from collections.abc import Callable, Sequence
 from datetime import date
-from typing import Protocol
+from typing import Any, Protocol
 
-from .. import localtime
+from .. import db, localtime, migrations
 from ..sync.oplog import OrderEntry, OrderState
+from ..sync.pgstore import ReadOnlyError
 
 
 class _Store(Protocol):
@@ -71,3 +77,86 @@ class OrderNumbers:
             if start <= state.first.wall_ms < end:
                 last = max(last, number)
         return last
+
+
+class PgOrderNumbers(OrderNumbers):
+    """The same two calls, with the day's last number in PostgreSQL (`order_number`, one row for each day of
+    service), so the count is there after a restart and on the hub that takes over.
+
+    A number is taken in one statement: the day's row is made, or its number raised by one, and the new
+    number handed back. PostgreSQL lets one program at a time change a row, so two that ask in the same
+    moment (two workers, two hubs on one database) are given two numbers, never the same one. A number
+    that was taken is not given back when its order is refused afterwards: the day may skip a number, and
+    never gives one twice or steps back.
+
+    **Where the day starts.** The first number this program takes on a day is given after one look through
+    that day's orders, as the count in memory was: the row is raised to the highest number an order of the
+    day already carries. That is what a hub needs on the day it is updated to this (the morning's orders
+    were numbered from memory, and the table has no row), after a backup was put back, and after a
+    `hubctl rollback` and the update that follows it (the earlier build numbers from memory and leaves the
+    row behind). After that one look the row alone counts. `forget` asks for the look again.
+
+    **A standby** gives no number: taking one is a write, and its database takes none. `next` raises
+    `ReadOnlyError` there (the order would be refused a moment later all the same), the API answers 503
+    `read_only`, and the screen moves to the hub in charge. Promoted, it counts on from the row its primary
+    left, and from the orders that reached it."""
+
+    def __init__(self, dsn: str, store: _Store, *, now_ms: Callable[[], int] | None = None) -> None:
+        super().__init__(store, now_ms=now_ms)
+
+        self._pool = db.pool(dsn)
+        self._looked: date | None = None  # the day whose orders this program has looked through
+
+    def close(self) -> None:
+        self._pool.close()
+
+    def next(self) -> int:
+        with self._lock:
+            day = localtime.service_day_of(self._now_ms())
+            if day != self._looked and getattr(self._store, "role", "primary") != "primary":
+                # no look through the day's orders for a number that cannot be taken
+                raise ReadOnlyError("standby database")
+            floor = 0 if day == self._looked else self._highest(day)
+            last = self._take(day, floor)
+            self._looked = day  # after the number: a database that refused it is looked through again
+            return last
+
+    def forget(self) -> None:
+        with self._lock:
+            self._looked = None
+
+    def _take(self, day: date, floor: int) -> int:
+        """The day's next number, never under `floor` + 1: one statement, so nobody else is given it."""
+        from psycopg import errors
+
+        def take() -> int:
+            with self._pool.connection() as conn:
+                row: Any = conn.execute(
+                    """
+                    INSERT INTO order_number (service_day, last_no) VALUES (%(day)s, %(floor)s + 1)
+                    ON CONFLICT (service_day) DO UPDATE
+                        SET last_no = GREATEST(order_number.last_no, %(floor)s) + 1
+                    RETURNING last_no
+                    """,
+                    {"day": day, "floor": floor},
+                ).fetchone()
+            return int(row[0])
+
+        try:
+            try:
+                return take()
+            except errors.UndefinedTable:
+                # this database was a standby of an older hub when this one started. It says so itself if
+                # it still is one (nothing is raised for that): heard here, not tried again for nothing
+                if not migrations.migrate(self._pool).current:
+                    raise ReadOnlyError("standby database") from None
+                return take()
+        except errors.ReadOnlySqlTransaction as err:
+            raise ReadOnlyError("standby database") from err
+
+
+def default_numbers(store: _Store) -> OrderNumbers:
+    """Counted in PostgreSQL when DATABASE_URL is set (every hub and the cloud), in memory otherwise (tests,
+    a laptop). `store` is the order log the day's orders are looked through in."""
+    dsn = os.environ.get("DATABASE_URL")
+    return PgOrderNumbers(dsn, store) if dsn else OrderNumbers(store)

@@ -893,8 +893,8 @@ def photo_for(frame: FrameResult, jpeg: bytes, *, device: str, photo_store: Phot
     )
     try:
         photo_store.put(photo)
-    except ValueError:
-        pass
+    except Exception:  # noqa: BLE001 - too large, a standby that keeps none, a folder that cannot be written:
+        pass  # whoever the camera knew is signed in all the same, without the picture
 
 
 def is_jpeg(data: bytes) -> bool:
