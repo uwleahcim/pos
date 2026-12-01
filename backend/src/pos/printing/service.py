@@ -1673,7 +1673,8 @@ class PrintService:
     def status(self, entry: Print) -> str:
         """Where a print stands: `printed`; `waiting` while its job is still in the queue (not tried yet, or
         the printer does not answer and it is being tried again); `lost` when it never printed and its job is
-        gone, which is what a hub that stopped with it still waiting leaves behind."""
+        gone, which is what a hub that stopped with it still waiting left behind while the jobs were in
+        memory (a hub's are in the database since migration 2, and wait on through a restart)."""
         if entry.printed:
             return "printed"
         return "waiting" if self.store.get(entry.job_id) is not None else "lost"
@@ -1863,7 +1864,8 @@ class PrintService:
     def stop(self, timeout: float = 2.0) -> None:
         """Ends the loop `start_retrying` began, and waits `timeout` seconds at the most for the turn it is
         in. The hub is stopping: a paper that is being handed to a printer still is (its line's thread is
-        left alone), and one that waits prints after the next start if its order asks for it again."""
+        left alone), and one that waits prints after the next start (`PgJobStore` has it; with the jobs in
+        memory, only if its order asks for it again)."""
         with self._starting:
             self._stopping.set()
             retrying, self._retrying = self._retrying, None

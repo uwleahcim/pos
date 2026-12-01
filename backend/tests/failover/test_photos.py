@@ -319,30 +319,64 @@ def aged(path: Path, at: float) -> None:
     os.utime(path, (at, at))
 
 
-def test_a_file_no_row_names_is_taken_away_once_it_is_old_enough(scratch: Scratch, hub: Hub, folder: Path):
+def test_a_file_no_row_names_is_taken_away_once_it_has_had_its_time(scratch: Scratch, hub: Hub, folder: Path):
     """What a hub that lost its power between the picture and its row leaves, what the other hub pruned
-    while this one was the standby, what a backup put back no longer knows, and half a file beside a name."""
-    hub.store.put(photo(1))
-    hub.store.put(photo(2))
-    kept, orphan = folder / file_of("ph1"), folder / file_of("ph2")
-    scratch.run("DELETE FROM event_photo WHERE photo_id = 'ph2'")
+    while this one was the standby, what a backup put back no longer knows: a picture, kept its thirty
+    days like any other. And half a file beside a name, which is no picture and goes after an hour."""
+    for n in (1, 2, 3):
+        hub.store.put(photo(n))
+    kept, orphan, recent = folder / file_of("ph1"), folder / file_of("ph2"), folder / file_of("ph3")
+    scratch.run("DELETE FROM event_photo WHERE photo_id IN ('ph2', 'ph3')")
     cut_off = kept.parent / f".{kept.name}.x1y2z3.new"
     cut_off.write_bytes(b"\xff\xd8 half a pic")
-    young = folder / file_of("ph3")
-    young.parent.mkdir(mode=0o700, exist_ok=True)
-    young.write_bytes(b"\xff\xd8 its row is being written this moment")
-    for path in (kept, orphan, cut_off):
-        aged(path, T0 - 2 * 3600)
-    aged(young, T0 - 60)
+    being_written = recent.parent / f".{recent.name}.a9b8c7.new"
+    being_written.write_bytes(b"\xff\xd8 this mom")
+    aged(kept, T0 - 31 * DAY)  # (its row is there: its age is the row's to say, and `prune`'s to act on)
+    aged(orphan, T0 - 31 * DAY)
+    aged(recent, T0 - 29 * DAY)
+    aged(cut_off, T0 - 2 * 3600)
+    aged(being_written, T0 - 60)
     stranger = folder / "README.txt"  # not in one of the store's 256 folders: not the store's
     stranger.write_text("left by the owner")
-    aged(stranger, T0 - DAY)
+    aged(stranger, T0 - 400 * DAY)
 
     assert hub.store.sweep() == 2
-    assert files(folder) == sorted(["README.txt", file_of("ph1"), file_of("ph3")])
+    assert not orphan.exists() and not cut_off.exists()
+    assert files(folder) == sorted(
+        ["README.txt", file_of("ph1"), file_of("ph3"), f"{recent.parent.name}/{being_written.name}"]
+    )
     got = hub.store.get("ph1")
     assert got is not None and got.jpeg == photo(1).jpeg  # a picture that has its row is never touched
     assert hub.store.sweep() == 0
+    hub.now += 2 * DAY  # and the picture nobody names has had its thirty days too
+    assert hub.store.sweep() == 2 and files(folder) == sorted(["README.txt", file_of("ph1")])
+
+
+def test_a_backup_put_back_and_undone_finds_its_pictures(scratch: Scratch, hub: Hub, folder: Path):
+    """`hubctl restore` to yesterday's backup, a day of work on it, `hubctl restore undo`: the photos taken
+    since that backup had no rows for a day and the folder was gone through meanwhile. Their pictures are
+    still files, so the rows that come back name pictures that are there."""
+    hub.store.put(photo(1))
+    hub.store.put(photo(2))
+    aged(folder / file_of("ph1"), T0 - 3 * 3600)
+    aged(folder / file_of("ph2"), T0 - 2 * 3600)
+    since = scratch.run(
+        "SELECT photo_id, device, op_id, event, staff_id, taken_at, kept_at, size, file FROM event_photo ORDER BY seq"
+    )
+    scratch.run("DELETE FROM event_photo")  # the backup is from before both
+    hub.now += DAY
+    hub.ticked += module.SWEEP_EVERY
+    hub.store.put(photo(3))  # the day's work: the folder is gone through as it arrives
+    assert files(folder) == sorted(file_of(f"ph{n}") for n in (1, 2, 3))
+    for row in since:  # the undo: the database as it was
+        scratch.run(
+            "INSERT INTO event_photo (photo_id, device, op_id, event, staff_id, taken_at, kept_at, size, file) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            row,
+        )
+    for n in (1, 2):
+        got = hub.store.get(f"ph{n}")
+        assert got is not None and got.jpeg == photo(n).jpeg
 
 
 def test_the_folder_is_gone_through_once_a_day_as_photos_arrive(scratch: Scratch, hub: Hub, folder: Path):
@@ -350,7 +384,7 @@ def test_the_folder_is_gone_through_once_a_day_as_photos_arrive(scratch: Scratch
     orphan = folder / file_of("nobody")
     orphan.parent.mkdir(mode=0o700, exist_ok=True)
     orphan.write_bytes(b"\xff\xd8")
-    aged(orphan, T0 - DAY)
+    aged(orphan, T0 - 31 * DAY)
     hub.ticked += module.SWEEP_EVERY - 1
     hub.store.put(photo(2))
     assert orphan.exists()
@@ -461,6 +495,8 @@ def test_the_hub_that_takes_over_lists_every_photo_and_goes_on_keeping_them(
         other.close()
     assert files(folder) == [file_of("ph1")]
     aged(folder / file_of("ph1"), T0 - DAY)
+    assert hub.store.sweep() == 0  # (a picture is kept its days, with a row or without)
+    hub.now += 31 * DAY
     assert hub.store.sweep() == 1 and files(folder) == []
 
 

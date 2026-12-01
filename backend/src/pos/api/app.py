@@ -119,7 +119,7 @@ from ..point_changes import PointChanges, default_point_changes
 from ..printing import discover
 from ..printing.bill import SAMPLE, bill_for
 from ..printing.held import default_held
-from ..printing.jobs import PrintJob
+from ..printing.jobs import PrintJob, default_jobs
 from ..printing.log import default_log
 from ..printing.made import kitchen_words, ready_of, with_kitchen
 from ..printing.service import Printer, PrintService, printers_from_env, printers_from_setting
@@ -1405,6 +1405,14 @@ def create_app(
                 await run_in_threadpool(app.state.close_stores)
 
     app = FastAPI(title="POS backend", version="0.1.0 (phase 1)", lifespan=lifespan)
+
+    @app.exception_handler(ReadOnlyError)
+    async def read_only(request: Request, err: ReadOnlyError) -> JSONResponse:
+        """A write that reached a store on a standby hub from a call that does not say so itself (a paper
+        asked of the standby, a relay's report on a print job): the answer every other write gets there,
+        503 `read_only`, on which a screen moves to the hub in charge. It was a fault of the hub (500)."""
+        return JSONResponse({"detail": {"error": "read_only"}}, 503)
+
     app.state.menu = menu if menu is not None else default_menu()
     app.state.taxes = taxes if taxes is not None else load_profile()
     app.state.pricing = pricing if pricing is not None else load_rules()
@@ -1472,9 +1480,12 @@ def create_app(
         printing
         if printing is not None
         # what waits of the orders sent ahead of their time is kept in the database: a restart loses nothing;
-        # so is the log of what was printed (`pos.printing.log`)
+        # so is the log of what was printed (`pos.printing.log`), and so are the print jobs themselves
+        # (`pos.printing.jobs.PgJobStore`): a paper that waited for its printer when the hub stopped prints
+        # after the start, here or on the hub that took over
         else PrintService(
             printers_now,
+            store=default_jobs(),
             direct=os.environ.get("POS_PRINT_DIRECT", "1") != "0",
             held=default_held(),
             log=default_log(),

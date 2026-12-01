@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib
 import re
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ import pytest
 
 from pos import db, migrations
 from pos.migrations import MIGRATIONS
+from pos.sync.oplog import OpStore
 
 from ..conftest import T0, make_op
 from .conftest import BEFORE, STANDBY, Scratch, a_hub_on, has_followed, needs_database, the_build_before, until
@@ -47,8 +49,17 @@ STORES = {
     "PgHeldTickets": "pos.printing.held",
     "PgClockStore": "pos.timeclock",
     "PgPrintLog": "pos.printing.log",
+    "PgJobStore": "pos.printing.jobs",
+    "PgPhotoStore": "pos.identity.photos",
+    "PgOrderNumbers": "pos.orders.numbers",
 }
 """Every store the hub keeps in PostgreSQL, and the module it lives in."""
+
+MORE = {
+    # what a store is made with beside its database: the photos' folder, the order log the numbers look through
+    "PgPhotoStore": lambda: (tempfile.mkdtemp(prefix="pos-test-photos-"),),
+    "PgOrderNumbers": lambda: (OpStore(),),
+}
 
 SOURCE = Path(migrations.__file__).parent.parent
 
@@ -57,7 +68,7 @@ TABLES = set(re.findall(r"^CREATE TABLE (\w+) \(", BEFORE, re.MULTILINE))
 
 def made(name: str, url: str) -> Any:
     """The store of that name, by itself, on the database at `url`."""
-    return getattr(importlib.import_module(STORES[name]), name)(url)
+    return getattr(importlib.import_module(STORES[name]), name)(url, *MORE.get(name, tuple)())
 
 
 def test_these_are_all_the_stores_there_are():
@@ -68,7 +79,7 @@ def test_these_are_all_the_stores_there_are():
         if "db.pool(" in path.read_text() and path.name != "db.py"
     }
     assert holders == set(STORES.values())
-    assert len(STORES) == 24
+    assert len(STORES) == 27
 
 
 @pytest.mark.parametrize("name", sorted(STORES))

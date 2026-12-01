@@ -40,8 +40,9 @@ PRUNE_EVERY = 60.0
 """A hub looks for photos that have had their days once a minute at the most, as photos arrive."""
 SWEEP_EVERY = 24 * 3600.0
 SPARED_SECONDS = 3600.0
-"""Once a day the folder is gone through for files no row names (`sweep`); one younger than this is left: it
-may be a picture whose row is being written this moment."""
+"""Once a day the folder is gone through for files no row names (`sweep`). A picture among them is left
+until it has had its days, like one with a row; what is no picture (half a file that a writing which was cut
+off left beside a name) is left while it is younger than this: it may be being written this moment."""
 
 
 @dataclass(frozen=True)
@@ -325,7 +326,8 @@ class PgPhotoStore(PhotoStore):
         """Takes away the photos older than the days kept, and the oldest past the most kept: their rows in
         one statement, then the files those rows named. How many went. Nothing on a standby (its primary
         does it, and the rows go from here as they go there); the pictures a hub holds of rows that went
-        while it was the standby are files nobody names, and `sweep` takes those."""
+        while it was the standby are files nobody names, and `sweep` takes those once they have had their
+        days too."""
         from psycopg import errors
 
         before = self._clock() - self._days * 24 * 3600.0
@@ -347,25 +349,33 @@ class PgPhotoStore(PhotoStore):
         return len(gone)
 
     def sweep(self, spared: float = SPARED_SECONDS) -> int:
-        """Takes away the files in the folder that no row names: a picture whose row never came to be, one
-        whose row was pruned while the file could not be removed, or by the other hub while this one was the
-        standby, what a backup put back no longer knows, and what a writing that was cut off left beside a
-        name. A file younger than `spared` seconds is left (its row may be on its way). How many went."""
+        """Takes away the files in the folder that no row names and that have had their time. How many went.
+
+        A picture no row names (its row never came to be; it was pruned while the file could not be removed,
+        or by the other hub while this one was the standby; a backup that was put back no longer knows it)
+        is kept as long as one with a row is: the days kept, by the file's own time. So nothing outlives its
+        days here, and a backup put back and then undone (`hubctl restore undo`) finds the pictures of the
+        rows that come back with it. What is no picture, half a file that a writing which was cut off left
+        beside a name, goes once it is older than `spared` seconds."""
         from psycopg import errors
 
-        newest = self._clock() - spared
+        now = self._clock()
+        half, picture = now - spared, now - max(spared, self._days * 24 * 3600.0)
         old: list[tuple[str, Path]] = []
         try:
             for part in sorted(self._folder.iterdir()):
                 if not (part.is_dir() and not part.is_symlink() and re.fullmatch(r"[0-9a-f]{2}", part.name)):
                     continue
                 for path in sorted(part.iterdir()):
+                    name = f"{part.name}/{path.name}"
                     try:
-                        if path.is_symlink() or not path.is_file() or path.stat().st_mtime > newest:
+                        if path.is_symlink() or not path.is_file():
+                            continue
+                        if path.stat().st_mtime > (picture if _FILE.fullmatch(name) else half):
                             continue
                     except OSError:
                         continue
-                    old.append((f"{part.name}/{path.name}", path))
+                    old.append((name, path))
         except OSError:
             return 0
         taken = 0

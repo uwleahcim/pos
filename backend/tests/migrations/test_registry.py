@@ -43,6 +43,7 @@ MAKES = re.compile(
 
 RELEASED = {
     1: "f3433d524e11055e050d117bc8669ca56d1ceb51d74ff3320d69211f1ef42a12",
+    2: "a3bc442333dec14fa7de623dee7a153f262cc2fc9e1d032d34aaf96f97c4c1fd",
 }
 """Each migration that is out, by the SHA-256 of what it does. A new migration is added here with its own; a
 number that is here already keeps the one it has, for good."""

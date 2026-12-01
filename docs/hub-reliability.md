@@ -38,8 +38,10 @@ updated (`sudo hubctl update`) and that is all.
 - **The hub closes what it opened** as the last thing it does (`app.state.close_stores`). A store that
   was handed to `create_app` is its owner's to close.
 - **The image starts the hub from its factory** (`uvicorn --factory pos.api.app:create_app`), with one
-  worker: the print jobs, the change feed and the PIN lockouts live in the process. Loading `pos.api.app`
-  builds no hub and opens no database.
+  worker: the printers' lines, the change feed and the PIN lockouts live in the process. (The print jobs
+  themselves, the event photos and the day's order numbers did too until migration 2; they are in the
+  database now, `hub-operations.md`, "What a restart keeps".) Loading `pos.api.app` builds no hub and
+  opens no database.
 - **A setting is read from the database once in two seconds** at the most, each by itself; a save on
   this hub is known at once. A save on the location's other hub is known here within two seconds.
 - **Nothing reads the database on the server's loop.** A handler that is `async def` hands a read to a
@@ -48,8 +50,10 @@ updated (`sudo hubctl update`) and that is all.
   goes on this hub's board, and a standby answers 503 `read_only` to an 86 and to a save. A dish sold
   down to nothing by an order is written down first too. The board itself is never changed in place: a
   change puts a new board where the old one was, so whoever reads it reads one that holds still.
-- **Order numbers on a hub that was a standby**: it counts the day again from the orders when it is in
-  charge, and does not go on from a count it took while the other hub was numbering.
+- **Order numbers on a hub that was a standby**: the day's last number is a row of the database
+  (`order_number`, migration 2), which a standby has as its primary wrote it, and each number is taken
+  from that row in one statement. A hub that takes over goes on from it; no hub counts in its own memory
+  any more. (Before, it counted the day again from the orders when it was in charge.)
 - **An older day's orders are read by that day alone** (`index(opened_until=)`).
 - **A change to a shift on the time clock is written over the shift as it was read, or not at all**
   (a row lock): a punch made over a manager's correction is made again on the shift as it is now, and a
@@ -171,8 +175,9 @@ A second reading of the pull request, point by point. Each was shown with a test
   room to ask it does not have. It stops at nothing, in memory and in the database. The review's own
   SQL for it would have lost every giving back (it held the figure that is added at nothing, not the
   sum), and was not used.
-- **Order numbers after a standby takes over**: see "The database". Still open: a hub that was in
-  charge, became a standby and is in charge again without one refused write in between keeps its count.
+- **Order numbers after a standby takes over**: see "The database". What was still open here (a hub
+  that was in charge, became a standby and is in charge again without one refused write in between kept
+  its own count) is closed by migration 2: the count is the database's, and no hub's.
 - **An order's view in the store in memory** (tests and a laptop; PostgreSQL reads both in one query)
   could be kept under the stamp of a newer arrival than it held. Both are read under the lock.
 - **Stopping**: see above. Awaiting a cancelled watcher does not wait for a read it has on a thread;

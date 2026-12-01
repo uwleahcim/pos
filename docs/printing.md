@@ -355,8 +355,10 @@ it for 14 days (`KEEP_DAYS` in `pos.printing.log`):
   Table 5 (4 guests)"), the printer it was made for and how it ended: **Printed**; **Printed after 2 failed
   tries**; **Printed at Bar instead: Wok did not answer** (it went to a fallback); **Not printed yet: the
   printer did not answer (3 failed tries). Still trying**; **Never printed: the hub restarted before it came
-  out** (a print waits in the hub's memory, so one still waiting when the hub stops is gone; the log is how
-  that is seen, and Reprint how it is mended). The list can be read for one printer, and for **Problems**
+  out** (on a hub this is said only of a print from before December 2026, when a print waited in the hub's
+  memory and one still waiting when the hub stopped was gone. A print waits in the database now and comes
+  out after the restart, `hub-operations.md`, "What a restart keeps"; a hub with no database, a laptop,
+  still loses what waits, and Reprint mends it). The list can be read for one printer, and for **Problems**
   alone: everything that did not print first time at its own printer. It follows what the printers do
   without a tap (the change feed's `prints`). A print made while the top of the list is on the screen
   shows there as it comes; one made while an older print is being read comes in above the screen and moves

@@ -8,10 +8,11 @@ and why, the move to a fallback printer, that it printed and at which printer. A
 app (Location settings › Printers › Print log; docs/printing.md, "The print log"), looks at any paper on
 the screen as it came out, and prints it again, headed REPRINT.
 
-The log is kept in PostgreSQL on a hub (`PgPrintLog`), so it is there after a restart; the jobs themselves
-are in memory (`pos.printing.jobs`), so a print still waiting when the hub stopped is one that was never
-printed, and the log says so (`PrintService.status`). Prints older than `KEEP_DAYS` are dropped. In memory
-for tests and a laptop.
+The log is kept in PostgreSQL on a hub (`PgPrintLog`), so it is there after a restart, and so are the jobs
+themselves (`pos.printing.jobs.PgJobStore`): a print still waiting when the hub stopped waits on and comes
+out. Where the jobs are in memory (a laptop, and every hub before migration 2), such a print is one that was
+never printed, and the log says so (`PrintService.status`: its job is gone). Prints older than `KEEP_DAYS`
+are dropped. In memory for tests and a laptop.
 
 Writing the log never holds up a print and never stops one: whoever calls it catches what it raises.
 """
