@@ -65,6 +65,11 @@ services:
     # POS_DB_MEMORY in /opt/pos/.env set another most (4g).
     mem_limit: ${POS_API_MEMORY:-2g}
     pids_limit: 1024
+    # How long the API has to stop (an update, a restart) before Docker ends it. It answers the calls it has
+    # (3 s), ends its loops, and waits for a paper that a printer is taking in that moment (4 s), so that the
+    # paper is written down as printed and does not come out once more after the start; then it lets go of
+    # the database. Docker's own ten seconds are fewer than all of that can take.
+    stop_grace_period: 25s
     # With the database and the PBX's tunnel on one network, with the door on another: the door reaches the
     # API and nothing else of the hub.
     networks: [internal, door-api]

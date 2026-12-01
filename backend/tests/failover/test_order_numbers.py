@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from pos import localtime
+from pos import db, localtime
 from pos.orders.numbers import OrderNumbers, PgOrderNumbers, default_numbers
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore
@@ -199,6 +199,30 @@ def test_a_hub_that_may_not_write_gives_no_number_and_says_it_is_the_standby(scr
         assert primary.numbers.next() == 4  # the hub in charge counts on as if nobody had asked
     finally:
         primary.close()
+
+
+def test_a_hub_that_was_refused_a_number_looks_through_the_days_orders_again(scratch: Scratch):
+    """It had looked through the day's orders and counted from the row since. Then its database took no
+    writes for a while (the other hub was in charge), and the day's orders went on past the row meanwhile
+    (numbered by a build that counts in memory, or the row came back with a backup). In charge again it
+    went on from the row without another look, and gave a number an order of the day already had.
+    PR #261, review."""
+    orders = OpStore(physical=lambda: NOON)
+    hub = Hub(scratch, orders)
+    writes, reads = hub.numbers._pool, db.pool(scratch.read_only)
+    try:
+        assert [hub.numbers.next(), hub.numbers.next()] == [1, 2]
+        hub.numbers._pool = reads
+        with pytest.raises(ReadOnlyError, match="standby"):
+            hub.numbers.next()
+        orders.append([numbered(n) for n in range(1, 8)])  # what the day came to while it could not count
+        hub.numbers._pool = writes
+        assert [hub.numbers.next(), hub.numbers.next()] == [8, 9]
+    finally:
+        hub.numbers._pool = writes
+        reads.close()
+        hub.close()
+    assert kept(scratch) == {DAY: 9}
 
 
 def test_a_standby_of_a_hub_from_before_this_table_says_it_is_the_standby_too(scratch: Scratch):

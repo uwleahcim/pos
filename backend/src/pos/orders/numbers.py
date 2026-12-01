@@ -94,7 +94,8 @@ class PgOrderNumbers(OrderNumbers):
     day already carries. That is what a hub needs on the day it is updated to this (the morning's orders
     were numbered from memory, and the table has no row), after a backup was put back, and after a
     `hubctl rollback` and the update that follows it (the earlier build numbers from memory and leaves the
-    row behind). After that one look the row alone counts. `forget` asks for the look again.
+    row behind). After that one look the row alone counts. `forget` asks for the look again, and so does a
+    number this program was refused because its database took no writes: the day went on without it.
 
     **A standby** gives no number: taking one is a write, and its database takes none. `next` raises
     `ReadOnlyError` there (the order would be refused a moment later all the same), the API answers 503
@@ -117,7 +118,14 @@ class PgOrderNumbers(OrderNumbers):
                 # no look through the day's orders for a number that cannot be taken
                 raise ReadOnlyError("standby database")
             floor = 0 if day == self._looked else self._highest(day)
-            last = self._take(day, floor)
+            try:
+                last = self._take(day, floor)
+            except ReadOnlyError:
+                # While this database takes no writes, whoever is in charge numbers the day's orders, and
+                # not always into this row (a build that counts in memory; a backup put back). So the look
+                # this program once had counts no more: the next number it can give follows another one.
+                self._looked = None
+                raise
             self._looked = day  # after the number: a database that refused it is looked through again
             return last
 

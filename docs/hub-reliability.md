@@ -103,11 +103,18 @@ started again. As the hub stops (`lifespan` in `pos.api.app`):
 1. the screens' streams end; the watchers of keys and staff are cancelled and waited for, so none is
    still on its way to the PBX watcher; then the PBX watcher stops;
 2. the five loops and the screens' change feed are told together, and each is waited for (the feed's
-   look at the database is on a thread, and is over before the database is given up);
+   look at the database is on a thread, and is over before the database is given up). With the printers'
+   second chance the printers' lines are told too (`Lines.stop`): none is started any more, each ends after
+   the paper its printer is taking, and that paper is waited for, four seconds at the most, so that it is
+   written down as printed before the database is given up (it would come out again after the start);
 3. the push relay, the way in and the texts' line are closed; the texts' line waits two seconds at the
    most for a text that is on its way to Twilio;
 4. the connections the hub opened to GloriaFood, Shipday and the map services are closed;
-5. the hub's hold on the database is given up, whatever went wrong before.
+5. the hub's hold on the database is given up, whatever went wrong before. The photos' store first lets
+   a look for what is too old end, if one is under way (`PgPhotoStore.close`, three seconds at the most).
+
+All of it together can take longer than the ten seconds Docker gives a container to stop, so the API's
+service has `stop_grace_period: 25s` in `infra/hub/docker-compose.yml`.
 
 Every part is stopped by itself (`_end`, `_ended` in `pos.api.app`): one that raises is written to the
 log and keeps none of the others from being stopped. A loop that will not stop keeps none of the others
@@ -141,6 +148,17 @@ loses power in the middle has the old file or the new one, never half of one.
 - The difference of two wall-clock times is checked from both sides (`0 <= now - then < ...`): a clock
   that was set back makes it less than nothing, which is not "a moment ago".
 - A call to a service catches `(httpx.HTTPError, RuntimeError)`: a closed connection raises the second.
+- A lock that a call from a screen takes is never held while the database or a printer is asked anything
+  (`Lines._lock`, `PgPhotoStore._tidying`): ask with nothing held, and let whoever comes meanwhile leave word
+  (`Lines._woken`) that is looked at under the lock afterwards.
+- Work that a call sets off and that can take long (taking away the photos that are too old, going through
+  their folder) runs on a thread of its own, one at a time, never before the call is answered; `close()`
+  tells it to end and waits for it a moment.
+- What the hub cannot do as it stands, while the hub itself is fine (a photos folder it cannot write), is
+  answered with 409 and never with a 5xx. To the app a 5xx is a hub that failed: the screen leaves for the
+  next address, or says that nothing answers. Only `read_only` (503) is meant to send it on.
+- A hub that stops waits a moment for what would otherwise be done twice after the start (a paper a
+  printer is taking: `Lines.stop`), and the container is given the time for it (`stop_grace_period`).
 
 ## Where the audit's reading did not hold
 

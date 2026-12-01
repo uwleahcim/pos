@@ -235,6 +235,10 @@ update), and on a location's second hub when it takes over.
   A paper that was being handed to its printer in the very moment the hub died **prints once more**, about
   fifteen seconds after the hub last said it held it (so, as a rule, as soon as the hub is back): nobody
   knows whether it came out, and twice is better than not at all. Everything that only waited prints once.
+  A hub that is **stopped** (an update, a restart) is no hub that died: it starts no paper any more, waits
+  up to four seconds for the one a printer is taking, writes down that it printed, and only then stops. So
+  an update in the middle of service brings no second copy, unless a printer takes longer than that over
+  its paper.
   A paper a screen asks for a second time after a restart is still one paper, for the six hours (and the
   2,000 papers) the hub remembers what printed.
 - **The day's order numbers.** The last number given on each day of service is written down as it is given
@@ -276,9 +280,12 @@ whenever it stopped.
   is a fingerprint of the photo's id (`3f/3fa9...e1.jpg`), never anything a screen sent.
 - **Kept thirty days, and 100,000 photos at the most**, the oldest going first, the row and its picture
   together, as new photos arrive. `POS_PHOTOS_DAYS=60` in `/opt/pos/.env` keeps them longer (ninety days at
-  the most), `POS_PHOTOS_KEEP=20000` fewer of them; `sudo hubctl update` then starts the API with it. Once a
-  day the folder is gone through for pictures no row names (a hub that lost its power at the wrong moment, a
-  backup that was put back): those go when they have had their days too, so nothing outlives them.
+  the most), `POS_PHOTOS_KEEP=20000` fewer of them (ten million at the most, also for `inf`; a number that
+  makes no sense keeps the usual 100,000); `sudo hubctl update` then starts the API with it. Once a day the
+  folder is gone through for pictures no row names (a hub that lost its power at the wrong moment, a backup
+  that was put back): those go when they have had their days too, so nothing outlives them. Both are done
+  beside the photo that set them off, never before the screen has its answer, and a folder among the 256
+  that cannot be read is passed over and the rest gone through.
 - **`hubctl status` has a line for it:**
 
   ```
@@ -288,8 +295,10 @@ whenever it stopped.
   `photos: /opt/pos/photos is not the API's own, so no photo is kept` means the folder was made by somebody
   else (Docker makes it as root's when it is missing as the services start): `sudo hubctl update` puts that
   right. Until then every step goes through as always, the hub's log says once as it starts that no photo
-  is kept, and each screen holds on to its newest fifty pictures and offers them again every few seconds,
-  so they arrive once the folder is right.
+  is kept, and each screen holds on to its newest fifty pictures and offers them again (after five seconds,
+  then less and less often, once a minute in the end), so they arrive once the folder is right. The hub
+  answers such a photo with 409 `photos_unavailable`, which is no failure of the hub: the screens stay with
+  it, and none goes to the second hub, to the cloud or into taking orders offline over a photo.
 - **Not in `hubctl backup`**, which is the database: "What a backup does not hold" above says how to keep a
   copy, and "Putting a backup back" what a restore does with them.
 - **With two hubs, each has the pictures it took.** The rows are on both, so after a failover the history

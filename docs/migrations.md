@@ -69,12 +69,16 @@ every row does. `migrate` applies nothing there and says so (`Outcome.skipped ==
 and reads what is there. The same for a database that refuses writes without being a standby
 (`"read_only"`). When a standby is promoted while its hub runs, the stores that write first ask `migrate`
 again: the order log with the first order it writes, the online orders' inbox and the texts at their next
-round. Until then the hub reads the tables as its primary left them.
+round, and the three stores of step 3 with the first write that finds their table missing (`PgJobStore`
+with the first paper that is queued or that a relay asks for, `PgPhotoStore` with the first photo that
+arrives, `PgOrderNumbers` with the first order number that is taken). Until then the hub reads the tables
+as its primary left them.
 
 **A store that asks `migrate` again listens to the answer.** Nothing is raised for a database that takes no
 writes: the answer says so (`Outcome.current` is false). A write that found no table and asks for the
-database to be brought up to date (`PgCheckGuests`, `PgGuestTags`, `PgPointChanges`) answers "this hub is the
-standby" (`ReadOnlyError`, 503) when it was not, and does not try the write a second time. The inbox and
+database to be brought up to date (`PgCheckGuests`, `PgGuestTags`, `PgPointChanges`, and step 3's
+`PgJobStore`, `PgPhotoStore` and `PgOrderNumbers`) answers "this hub is the standby" (`ReadOnlyError`, 503)
+when it was not, and does not try the write a second time. The inbox and
 the texts remember that their tables are there only once `migrate` has said so, not because the database
 is no standby. The order log, on a database that has every step and still refuses writes, starts and
 leaves its index alone.
@@ -197,7 +201,9 @@ database; `default_jobs()`, `default_photos()` and `default_numbers(store)` pick
 - **On a standby** all three read what is there and refuse a write with `ReadOnlyError` (the API answers
   503 `read_only`, and the app goes to the hub in charge). `PgJobStore.pending()` is empty there, so a
   standby hub writes to no printer: the papers are its primary's until it is promoted, and then they are
-  its own, with nothing to hand over.
+  its own, with nothing to hand over. A relay that asks a standby for work (`claim`) is refused in the same
+  way whether or not a paper waits: "nothing for you" would keep it asking the standby. An order number
+  that was refused has `PgOrderNumbers` look through the day's orders again before the next one it gives.
 - **Every statement looks first** (`IF NOT EXISTS`), see the rule below.
 
 ## Writing a migration

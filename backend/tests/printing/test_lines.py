@@ -113,6 +113,117 @@ def test_printers_print_side_by_side_and_a_slow_one_keeps_only_its_own_waiting()
     assert [data.decode() for address, data in wires.got if address == WOK] == ["wok 1", "wok 2"]
 
 
+# A store that takes its time to answer (PR #261, review) -----------------------------------------------------
+
+
+class Asking(JobStore):
+    """A hub's store is its database, and a question to it can take a while. The answer "nothing waits" for
+    the printer at `slow` is held up on its way back until `go` is set; `asked` says one is being held."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.slow: str | None = None
+        self.asked = threading.Event()
+        self.go = threading.Event()
+
+    def pending(self, printers: list[str] | None = None) -> list[PrintJob]:
+        found = super().pending(printers)
+        if not found and self.slow is not None and printers == [self.slow]:
+            self.asked.set()
+            assert self.go.wait(10)
+        return found
+
+
+def test_a_line_that_asks_what_waits_holds_up_no_other_printers_line():
+    """The line of a printer that has taken all its papers asks the store whether more came meanwhile. It
+    asked with the lock held that `wake` takes, so for as long as the database took over the answer no other
+    printer's line could be woken, and every order that was being sent waited with it."""
+    wires, store = Wires(), Asking()
+    store.slow = WOK
+    lines = Lines(store, wires)
+    for job in queued(store, WOK, "wok 1"):
+        lines.wake(job.printer)
+    assert store.asked.wait(10)  # the wok's paper is out; whether there is more is being asked
+    try:
+        queued(store, BAR, "bar 1")
+        woke = threading.Thread(target=lines.wake, args=(BAR,), daemon=True)
+        woke.start()
+        woke.join(5)
+        assert not woke.is_alive()  # whoever sends an order to the bar is not kept waiting by the wok's line
+        wait_for(lambda: store.get("bar 1").status == "done")
+    finally:
+        store.go.set()
+    wait_for(lambda: lines.working() == [])
+
+
+def test_a_paper_queued_while_its_line_asks_what_waits_is_not_left_behind():
+    """Asked without the lock, "nothing waits" may be old by the time it arrives: a paper queued and woken
+    in between is the line's to print before it goes, not the hub's loop's a few seconds later."""
+    wires, store = Wires(), Asking()
+    store.slow = WOK
+    lines = Lines(store, wires)
+    for job in queued(store, WOK, "first"):
+        lines.wake(job.printer)
+    assert store.asked.wait(10)  # "nothing more", and the answer is on its way
+    for job in queued(store, WOK, "second"):
+        lines.wake(job.printer)
+    store.slow = None
+    store.go.set()
+    wait_for(lambda: store.get("second").status == "done")
+    assert [data.decode() for _, data in wires.got] == ["first", "second"]
+    assert wires.most_at_once == {WOK: 1}
+    wait_for(lambda: lines.working() == [])
+
+
+# A hub that stops (PR #261, review) --------------------------------------------------------------------------
+
+
+def test_a_hub_that_stops_waits_for_the_paper_its_printer_is_taking_and_ends_the_line_there():
+    """The hub let go of its database with a paper in the printer's hands: the paper came out, "printed"
+    could no longer be written, and it came out a second time after the start. A hub that stops now waits a
+    few seconds for the lines that are being worked, and each ends after the paper it is on."""
+    wires = Wires()
+    wires.hold.add(WOK)
+    service = PrintService([Printer("wok", WOK), Printer("bar", BAR)], send=wires)
+    service._start = lambda job: None  # queued, and nobody at the lines yet
+    service.queue(DEMO, service.printers[0], job_id="first")
+    service.queue(DEMO, service.printers[0], job_id="second")
+    service.wake_lines()
+    wait_for(lambda: wires.tried == [WOK])  # the first is in the printer's hands
+    stood: list[str] = []
+
+    def stops() -> None:
+        service.stop()
+        stood.append(service.store.get("first").status)  # how the paper stood when the hub had done waiting
+
+    stopping = threading.Thread(target=stops, daemon=True)
+    stopping.start()
+    wait_for(lambda: service.lines.ending)
+    service.queue(DEMO, service.printers[1], job_id="late")
+    service.lines.wake(BAR)  # nothing is started any more
+    assert service.lines.working() == [WOK]
+    wires.go.set()
+    stopping.join(10)
+    assert not stopping.is_alive() and stood == ["done"]
+    assert wires.tried == [WOK] and service.store.get("second").status == "queued"  # what waits, waits
+    assert service.lines.working() == [] and not service.lines.ending
+    service.wake_lines()  # and a hub that serves again works its lines again
+    wait_for(lambda: all(service.store.get(name).status == "done" for name in ("second", "late")))
+
+
+def test_a_hub_that_stops_does_not_wait_for_good_for_a_printer_that_keeps_its_paper():
+    wires, store = Wires(), JobStore()
+    wires.hold.add(WOK)
+    lines = Lines(store, wires)
+    for job in queued(store, WOK, "long"):
+        lines.wake(job.printer)
+    wait_for(lambda: wires.tried == [WOK])
+    assert lines.stop(0.05) is False  # not out yet: the hub goes on stopping, and the paper is left to it
+    assert Lines(store, wires).stop() is True  # (nothing is being worked: nothing to wait for)
+    wires.go.set()
+    wait_for(lambda: store.get("long").status == "done")
+
+
 # A printer that fails ---------------------------------------------------------------------------------------
 
 

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import importlib
 import re
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -56,9 +55,10 @@ STORES = {
 """Every store the hub keeps in PostgreSQL, and the module it lives in."""
 
 MORE = {
-    # what a store is made with beside its database: the photos' folder, the order log the numbers look through
-    "PgPhotoStore": lambda: (tempfile.mkdtemp(prefix="pos-test-photos-"),),
-    "PgOrderNumbers": lambda: (OpStore(),),
+    # what a store is made with beside its database: the photos' folder (in the test's own folder, which
+    # goes with the test), the order log the numbers look through
+    "PgPhotoStore": lambda tmp: (tmp / "photos",),
+    "PgOrderNumbers": lambda tmp: (OpStore(),),
 }
 
 SOURCE = Path(migrations.__file__).parent.parent
@@ -66,9 +66,11 @@ SOURCE = Path(migrations.__file__).parent.parent
 TABLES = set(re.findall(r"^CREATE TABLE (\w+) \(", BEFORE, re.MULTILINE))
 
 
-def made(name: str, url: str) -> Any:
-    """The store of that name, by itself, on the database at `url`."""
-    return getattr(importlib.import_module(STORES[name]), name)(url, *MORE.get(name, tuple)())
+def made(name: str, url: str, tmp: Path | None = None) -> Any:
+    """The store of that name, by itself, on the database at `url`. `tmp`: the test's own folder, for a
+    store that keeps files."""
+    more = MORE[name](tmp) if name in MORE else ()
+    return getattr(importlib.import_module(STORES[name]), name)(url, *more)
 
 
 def test_these_are_all_the_stores_there_are():
@@ -83,8 +85,10 @@ def test_these_are_all_the_stores_there_are():
 
 
 @pytest.mark.parametrize("name", sorted(STORES))
-def test_a_store_made_by_itself_on_an_empty_database_finds_every_table_there(scratch: Scratch, name: str):
-    store = made(name, scratch.url)
+def test_a_store_made_by_itself_on_an_empty_database_finds_every_table_there(
+    scratch: Scratch, tmp_path: Path, name: str
+):
+    store = made(name, scratch.url, tmp_path)
     try:
         assert scratch.written() == [(step.version, step.name) for step in MIGRATIONS]
         assert TABLES <= scratch.tables()
@@ -94,12 +98,14 @@ def test_a_store_made_by_itself_on_an_empty_database_finds_every_table_there(scr
 
 
 @pytest.mark.parametrize("name", sorted(STORES))
-def test_a_store_starts_on_a_database_that_takes_no_writes_and_makes_nothing_there(scratch: Scratch, name: str):
+def test_a_store_starts_on_a_database_that_takes_no_writes_and_makes_nothing_there(
+    scratch: Scratch, tmp_path: Path, name: str
+):
     """A hub of this build on a database from before the migrations that it may only read (a standby whose
     primary has not been updated yet): every store starts, nothing is made, nothing is written down."""
     scratch.run(BEFORE)
     shape = scratch.shape()
-    store = made(name, scratch.read_only)
+    store = made(name, scratch.read_only, tmp_path)
     try:
         assert migrations.version(scratch.url) == 0
     finally:

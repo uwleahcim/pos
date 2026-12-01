@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from pos import db
 from pos.printing import jobs as module
 from pos.printing.jobs import (
     DONE_KEPT_SECONDS,
@@ -252,14 +253,21 @@ def test_a_future_orders_ticket_is_nobodys_before_its_time(hub: Hub):
 
 
 def test_a_printer_that_fails_a_paper_has_failed_the_ones_behind_it(hub: Hub):
+    leased = hub.store.create(WOK, b"taken", job_id="j4")  # the oldest at the wok, and a relay has it
     behind = [hub.store.create(WOK, f"paper {n}".encode(), job_id=f"j{n}", fallbacks=[(BAR, b"x")]) for n in (1, 2)]
     elsewhere = hub.store.create(BAR, b"a drink", job_id="j3")
-    leased = hub.store.create(WOK, b"taken", job_id="j4")
-    assert hub.store.claim([BAR], "ipad1") is not None  # j3
+    taken = hub.store.claim([WOK], "ipad1")
+    assert taken is not None and taken.job_id == "j4"
     hub.store.missed([*behind, elsewhere, leased, PrintJob("gone", WOK, b"", T0)], WOK, "timed out")
     assert [(j.attempts, j.failures, j.last_error, j.printer) for j in behind] == [(1, 1, "timed out", WOK)] * 2
-    assert (leased.attempts, leased.last_error) == (1, "timed out")
-    assert hub.store.get("j3").attempts == 1 and hub.store.get("j3").last_error is None  # not this printer's
+    # what a relay is printing is passed over: the try is not its, and nothing is said of it
+    held = hub.store.get("j4")
+    assert held is not None
+    assert (held.status, held.leased_to, held.attempts, held.failures) == ("leased", "ipad1", 1, 0)
+    assert held.last_error is None
+    assert (leased.status, leased.attempts, leased.last_error) == ("queued", 0, None)  # nor is it brought up to date
+    assert hub.store.get("j3").attempts == 0 and hub.store.get("j3").last_error is None  # not this printer's
+    assert [told[:2] for told in hub.told] == [("j1", "failed"), ("j2", "failed")]
     hub.store.missed(behind, WOK, "timed out")
     assert [(j.attempts, j.printer, j.moved) for j in behind] == [(2, BAR, 1)] * 2  # brought up to date, in place
     assert [told[:3] for told in hub.told if told[1] == "moved"] == [("j1", "moved", WOK), ("j2", "moved", WOK)]
@@ -381,15 +389,19 @@ def test_a_paper_that_was_on_its_way_when_the_hub_died_is_printed_by_the_hub_tha
 
     on_its_way = died.store.create(WOK, b"on its way", job_id="j1")
     died.store.create(WOK, b"waited", job_id="j2")
-    died.store._writing = lambda work: (_ for _ in ()).throw(RuntimeError("no database: the hub is gone"))  # type: ignore[method-assign]
     real = PgJobStore._writing
+    refused: list[str] = []
 
     def until_it_dies(work):  # type: ignore[no-untyped-def]
-        return real(died.store, work) if not handed else died.store._writing(work)
+        if not handed:
+            return real(died.store, work)
+        refused.append(work.__name__)
+        raise RuntimeError("no database: the hub is gone")
 
     died.store._writing = until_it_dies  # type: ignore[method-assign]
     with pytest.raises(SystemExit):
         died.store.write(on_its_way, send=dies)
+    assert refused == ["back"]  # it was the dead hub's last word that found no database, and nothing else
     died.close()
 
     next_hub = Hub(scratch)
@@ -404,6 +416,128 @@ def test_a_paper_that_was_on_its_way_when_the_hub_died_is_printed_by_the_hub_tha
         assert next_hub.lines.sweep() == 2
         assert next_hub.got == [(WOK, b"on its way"), (WOK, b"waited")]
         assert next_hub.store.get("j1").attempts == 2
+    finally:
+        next_hub.close()
+
+
+# After the printer answered (PR #261, review) ----------------------------------------------------------------
+
+
+def test_a_paper_is_said_to_have_printed_where_it_came_out_whatever_became_of_its_job_meanwhile(hub: Hub):
+    """The hub could not say that it still held the job (its database was away for a moment), a relay took
+    it, could not reach the printer and moved it on to the bar. Then the paper came out at the wok after
+    all: the print log said "printed at the bar"."""
+    job = hub.store.create(WOK, PAPER, job_id="j1", fallbacks=[(BAR, OTHER)])
+
+    def meanwhile(printer: str, data: bytes) -> None:
+        hub.now += HUB_LEASE + 1
+        for _ in range(FALLBACK_AFTER):
+            assert hub.store.claim([WOK], "ipad1") is not None
+            hub.store.failed("j1", "ipad1", "no route")
+        moved = hub.store.get("j1")
+        assert moved is not None and (moved.printer, moved.status) == (BAR, "queued")
+        hub.send(printer, data)
+
+    assert hub.store.write(job, send=meanwhile) == "printed"
+    assert hub.got == [(WOK, PAPER)]
+    assert hub.told[-1] == ("j1", "printed", "hub", WOK)
+    assert waiting(hub.store) == [] and hub.lines.sweep() == 0  # and the bar is not handed it as well
+
+
+def test_a_paper_whose_job_was_forgotten_while_it_printed_has_printed(scratch: Scratch, hub: Hub):
+    """A relay the hub took the job from had printed it after all and said so during the hub's write, and
+    the job was forgotten before the write ended (a printed job is kept six hours, two thousand at the most).
+    As where the write begins and where it fails: a job that is gone has printed. It raised `KeyError`."""
+    job = hub.store.create(WOK, PAPER, job_id="j1")
+
+    def meanwhile(printer: str, data: bytes) -> None:
+        hub.send(printer, data)
+        hub.store.done("j1", "ipad1")
+        hub.now += DONE_KEPT_SECONDS + 1
+        hub.store.create(BAR, b"a drink", job_id="j2")  # whoever queues a job forgets the old ones
+        assert list(kept(scratch)) == ["j2"]
+
+    assert hub.store.write(job, send=meanwhile) == "printed"
+    assert [told[:3] for told in hub.told] == [("j1", "printed", "ipad1")]  # said once, by who said it first
+
+
+def test_a_hub_that_became_the_standby_while_the_printer_had_the_paper_raises_nothing(
+    scratch: Scratch, hub: Hub, caplog
+):
+    """The job was taken while this hub's database took writes; by the time the printer answered, it took
+    none (the other hub was put in charge). What became of the paper cannot be written down here, and that
+    is no fault: `ReadOnlyError` came out of `write`, and ended the line's thread with a warning."""
+    printed = hub.store.create(WOK, PAPER, job_id="j1")
+    refused = hub.store.create(BAR, OTHER, job_id="j2", fallbacks=[(PASS, PAPER)])
+    writes, reads = hub.store._pool, db.pool(scratch.read_only)
+
+    def then_the_standby(printer: str, data: bytes) -> None:
+        hub.store._pool = reads
+        hub.send(printer, data)
+
+    caplog.set_level("WARNING", logger="pos.printing.jobs")
+    try:
+        assert hub.store.write(printed, send=then_the_standby) == "printed"  # the paper is out
+        hub.store._pool, hub.down = writes, {BAR}
+        assert hub.store.write(refused, send=then_the_standby) == "taken"  # the hub in charge's from here on
+    finally:
+        hub.store._pool = writes
+        reads.close()
+    assert hub.got == [(WOK, PAPER)] and hub.told == []
+    rows = kept(scratch)
+    # both are still this hub's by the row, for the seconds its lease runs: then the hub in charge has them,
+    # and the one that came out comes out once more rather than being lost
+    assert [(rows[j]["status"], rows[j]["leased_to"], rows[j]["failures"]) for j in ("j1", "j2")] == [
+        ("leased", "hub", 0)
+    ] * 2
+    said = [record.getMessage() for record in caplog.records]
+    assert len(said) == 2 and "j1" in said[0] and "j2" in said[1] and all("takes no writes" in line for line in said)
+    hub.now += HUB_LEASE
+    assert waiting(hub.store) == ["j1", "j2"]
+
+
+def test_a_paper_its_printer_is_taking_when_the_hub_stops_is_written_down_before_the_database_is_let_go(
+    scratch: Scratch,
+):
+    """`hubctl update` with a ticket in the printer's hands: the hub closed its database under the write,
+    "printed" was never written, and the ticket came out again after the start. The hub now waits a few
+    seconds for it (`PrintService.stop`), and only then lets go."""
+    hub = Hub(scratch)
+    taking, go, closed = threading.Event(), threading.Event(), threading.Event()
+
+    def slow(printer: str, data: bytes) -> None:
+        taking.set()
+        assert go.wait(10)
+        hub.send(printer, data)
+
+    service = PrintService([Printer("wok", WOK)], store=hub.store, send=slow)
+    try:
+        hub.store.create(WOK, PAPER, job_id="j1")
+        service.wake_lines()
+        assert taking.wait(10)
+
+        def stops() -> None:
+            service.stop()
+            hub.close()
+            closed.set()
+
+        stopping = threading.Thread(target=stops, daemon=True)
+        stopping.start()
+        closed.wait(0.5)  # (a hub that does not wait is closed by now)
+        go.set()
+        stopping.join(10)
+        assert closed.is_set() and not stopping.is_alive()
+    finally:
+        go.set()
+        service.stop()
+        hub.close()
+    assert hub.got == [(WOK, PAPER)]
+    row = kept(scratch)["j1"]
+    assert (row["status"], row["done_by"]) == ("done", "hub")
+    next_hub = Hub(scratch)
+    try:
+        next_hub.now += 3600
+        assert next_hub.lines.sweep() == 0 and next_hub.got == []  # and it does not come out a second time
     finally:
         next_hub.close()
 
@@ -584,6 +718,31 @@ def test_a_standby_knows_the_jobs_and_prints_none_of_them(scratch: Scratch, hub:
     assert hub.lines.sweep() == 1 and hub.got == [(WOK, PAPER)]  # the hub in charge prints it, once
 
 
+@pytest.mark.parametrize("door", DOORS)
+def test_a_standby_with_nothing_waiting_still_sends_a_relay_to_the_hub_in_charge(scratch: Scratch, hub: Hub, door: str):
+    """A relay asks every second or two, and most of the time nothing waits for its printers. A standby
+    answered that with "no job" (it only refused when there was one to hand over), so the relay stayed with
+    it and never asked the hub in charge, whose papers are the ones that wait. PR #261, review."""
+    hub.store.create(BAR, b"a drink", job_id="j1")
+    hub.store.done("j1", "hub")  # the table is there, and nothing in it waits
+    if door == "a real standby":
+        assert STANDBY is not None
+        following = Scratch(scratch.name, STANDBY)
+        assert has_followed(following)
+        url = following.url
+    else:
+        url = scratch.read_only
+    standby = Hub(scratch, url=url)
+    try:
+        for printers in ([WOK], [WOK, BAR], []):
+            with pytest.raises(ReadOnlyError, match="standby"):
+                standby.store.claim(printers, "ipad2")
+    finally:
+        standby.close()
+    for printers in ([WOK], [WOK, BAR], []):
+        assert hub.store.claim(printers, "ipad1") is None  # the hub in charge says "nothing", as it did
+
+
 def test_a_standby_of_a_hub_from_before_this_table_has_no_jobs_and_says_it_is_the_standby(scratch: Scratch):
     scratch.run(BEFORE)
     shape = scratch.shape()
@@ -684,6 +843,9 @@ def test_a_standby_hub_answers_a_relay_and_a_test_print_as_it_answers_an_order(s
             printing.store = standby
             for asked in (
                 client.post("/print/jobs/claim", json={"relay": "ipad1", "printers": ["10.255.255.1"]}),
+                # (also for a printer nothing waits for, and for none: PR #261, review)
+                client.post("/print/jobs/claim", json={"relay": "ipad1", "printers": ["10.255.255.9"]}),
+                client.post("/print/jobs/claim", json={"relay": "ipad1", "printers": []}),
                 client.post(f"/print/jobs/{job_id}/done", json={"by": "ipad1"}),
                 client.post(f"/print/jobs/{job_id}/failed", json={"by": "ipad1", "error": "no route"}),
                 client.post("/print/test", json={"printer": "kitchen"}),

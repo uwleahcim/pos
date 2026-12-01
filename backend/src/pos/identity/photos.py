@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import math
 import os
 import re
 import threading
@@ -36,6 +37,9 @@ MOST_DAYS = 90
 KEEP_ON_DISK = 100_000
 """And no more photos than this, the oldest going first, whatever their age: a bound on the folder (some
 3 GB of 30 KB pictures; a busy day at twenty screens makes a few thousand). `POS_PHOTOS_KEEP` sets another."""
+MOST_KEPT = 10_000_000
+"""No hub is told to keep more than this many (`POS_PHOTOS_KEEP`): more than any disk a hub has holds of them
+(300 GB), and a number PostgreSQL counts with. "All of them" (`inf`) is this many."""
 PRUNE_EVERY = 60.0
 """A hub looks for photos that have had their days once a minute at the most, as photos arrive."""
 SWEEP_EVERY = 24 * 3600.0
@@ -43,6 +47,9 @@ SPARED_SECONDS = 3600.0
 """Once a day the folder is gone through for files no row names (`sweep`). A picture among them is left
 until it has had its days, like one with a row; what is no picture (half a file that a writing which was cut
 off left beside a name) is left while it is younger than this: it may be being written this moment."""
+TIDY_END = 3.0
+"""How long a hub that is stopping waits for a look for what is too old that is under way (`close`): the look
+ends at the next of the folder's 256 folders once it is told, so this is never used up where the disk answers."""
 
 
 @dataclass(frozen=True)
@@ -103,7 +110,16 @@ class PhotoStore:
 
 
 _FILE = re.compile(r"[0-9a-f]{2}/[0-9a-f]{32}\.jpg")
+_PART = re.compile(r"[0-9a-f]{2}")
 _COLUMNS = "photo_id, device, op_id, event, staff_id, taken_at, size, file"
+
+
+def _own_folder(entry: os.DirEntry[str]) -> bool:
+    """Whether what is listed is a folder itself, and no link to one."""
+    try:
+        return entry.is_dir(follow_symlinks=False)
+    except OSError:
+        return False
 
 
 def file_of(photo_id: str) -> str:
@@ -138,6 +154,12 @@ class PgPhotoStore(PhotoStore):
     **How long.** `days` (thirty unless said, ninety at the most) and `keep` photos at the most, the oldest
     first: `prune` takes the rows and then their files, once a minute at the most as photos arrive.
 
+    **Beside the arrival.** A photo that arrives is kept and answered. Looking for what is too old, and once
+    a day going through the whole folder, is begun by an arrival and done on a thread of its own
+    (`_tidy_soon`), one at a time: a screen waits two seconds for its answer, and a full folder takes
+    longer to go through. `close` tells a look that is under way to end and waits for it a moment, so it
+    does not run into a database the hub has let go of.
+
     **Two hubs.** The rows reach the standby with everything else in the database; the pictures are files
     on the disk of the hub that took them, and stay there. A hub that takes over lists every photo and has
     the pictures it took itself: `get` gives None for one whose picture is on the other hub's disk, as for
@@ -154,7 +176,7 @@ class PgPhotoStore(PhotoStore):
         clock: Callable[[], float] = time.time,
         ticks: Callable[[], float] = time.monotonic,
     ) -> None:
-        super().__init__(keep=max(1, keep))
+        super().__init__(keep=max(1, min(int(keep), MOST_KEPT)))
 
         self._folder = Path(folder)
         self._days = min(float(MOST_DAYS), max(0.0, days))
@@ -162,11 +184,21 @@ class PgPhotoStore(PhotoStore):
         self._ticks = ticks  # how long since this program last pruned
         self._pruned: float | None = None
         self._swept: float | None = None
+        # Who looks for what is too old, when it was last looked for, and the pictures that are being kept
+        # this moment: read and changed under `_tidying`, which is never held while the database is asked
+        # anything, nor over more of the disk than the removal of one file.
         self._tidying = threading.Lock()
+        self._tidier: threading.Thread | None = None
+        self._arriving: dict[str, int] = {}  # file -> how many arrivals are writing it right now
+        self._closing = threading.Event()
         self._pool = db.pool(dsn)
         self._prepare()
 
     def close(self) -> None:
+        """Lets go of the database, after the look for what is too old that is under way, if one is: it is
+        told to end, and waited for `TIDY_END` seconds at the most. No look is begun after this."""
+        self._closing.set()
+        self.tidied(TIDY_END)
         self._pool.close()
 
     @property
@@ -255,6 +287,10 @@ class PgPhotoStore(PhotoStore):
                 write_whole(path, photo.jpeg)
                 return True
 
+        # Until its transaction has ended nobody else sees the row, and the picture is a file no row names:
+        # said here, so that a look through the folder in this moment leaves it alone (`sweep`).
+        with self._tidying:
+            self._arriving[file] = self._arriving.get(file, 0) + 1
         try:
             try:
                 new = keep()
@@ -266,10 +302,16 @@ class PgPhotoStore(PhotoStore):
                 new = keep()
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("standby database") from err
+        finally:
+            with self._tidying:
+                if self._arriving[file] > 1:
+                    self._arriving[file] -= 1
+                else:
+                    del self._arriving[file]
         if not new:
             found = self._rows("WHERE photo_id = %s", (photo_id,))
             return self._photo(found[0]) if found else photo
-        self._tidy()
+        self._tidy_soon()
         return photo
 
     def get(self, photo_id: str) -> EventPhoto | None:
@@ -304,23 +346,54 @@ class PgPhotoStore(PhotoStore):
 
     # What has had its days -------------------------------------------------------------------------------
 
-    def _tidy(self) -> None:
+    def _tidy_soon(self) -> None:
         """As a photo arrives: what has had its days goes, once a minute at the most, and the folder is gone
-        through once a day. One at a time, and never the photo's loss: it is kept by now."""
-        if not self._tidying.acquire(blocking=False):
-            return
-        try:
-            now = self._ticks()
-            if self._pruned is None or now - self._pruned >= PRUNE_EVERY:
+        through once a day (and both with the first photo after a start). Decided here, by the clock, and
+        done on a thread of its own, which the arrival does not wait for. One look at a time: a photo that
+        arrives while one is under way begins none, and the next one after it asks again."""
+        now = self._ticks()
+        with self._tidying:
+            if self._closing.is_set() or (self._tidier is not None and self._tidier.is_alive()):
+                return
+            prune = self._pruned is None or now - self._pruned >= PRUNE_EVERY
+            sweep = self._swept is None or now - self._swept >= SWEEP_EVERY
+            if not (prune or sweep):
+                return
+            if prune:
                 self._pruned = now
-                self.prune()
-            if self._swept is None or now - self._swept >= SWEEP_EVERY:
+            if sweep:
                 self._swept = now
+            tidier = threading.Thread(target=self._tidy, args=(prune, sweep), name="photo-tidy", daemon=True)
+            try:
+                tidier.start()
+            except RuntimeError as err:  # no thread to be had: the photo is kept all the same
+                log.warning("event photos: what is too old could not be looked for (%s)", err)
+                return
+            self._tidier = tidier
+
+    def _tidy(self, prune: bool, sweep: bool) -> None:
+        """What `_tidy_soon` decided, on its thread. Never the photo's loss (it is kept by now), and never
+        raises: what could not be taken away is looked for again when its time has come round."""
+        try:
+            if prune and not self._closing.is_set():
+                self.prune()
+            if sweep and not self._closing.is_set():
                 self.sweep()
+        except db.Closed:
+            pass  # the hub stopped under it
         except Exception as err:  # noqa: BLE001 - see above
             log.warning("event photos: what is too old could not be taken away (%s)", type(err).__name__)
-        finally:
-            self._tidying.release()
+
+    def tidied(self, timeout: float | None = 30.0) -> bool:
+        """Waits until no look for what is too old is under way, `timeout` seconds at the most (for good
+        with None), and says whether none is. For `close`, and for a test that wants to see what a photo's
+        arrival took away."""
+        with self._tidying:
+            tidier = self._tidier
+        if tidier is None or tidier is threading.current_thread():
+            return True
+        tidier.join(timeout)
+        return not tidier.is_alive()
 
     def prune(self) -> int:
         """Takes away the photos older than the days kept, and the oldest past the most kept: their rows in
@@ -356,42 +429,63 @@ class PgPhotoStore(PhotoStore):
         is kept as long as one with a row is: the days kept, by the file's own time. So nothing outlives its
         days here, and a backup put back and then undone (`hubctl restore undo`) finds the pictures of the
         rows that come back with it. What is no picture, half a file that a writing which was cut off left
-        beside a name, goes once it is older than `spared` seconds."""
+        beside a name, goes once it is older than `spared` seconds.
+
+        A picture that is being kept this moment is left alone whatever its age (`put` says which they are):
+        its row is not to be seen until its arrival has ended. One of the 256 folders that cannot be listed
+        is passed over, and the others are gone through all the same. A hub that is stopping ends the look
+        at the next folder."""
         from psycopg import errors
 
         now = self._clock()
         half, picture = now - spared, now - max(spared, self._days * 24 * 3600.0)
-        old: list[tuple[str, Path]] = []
         try:
-            for part in sorted(self._folder.iterdir()):
-                if not (part.is_dir() and not part.is_symlink() and re.fullmatch(r"[0-9a-f]{2}", part.name)):
-                    continue
-                for path in sorted(part.iterdir()):
-                    name = f"{part.name}/{path.name}"
-                    try:
-                        if path.is_symlink() or not path.is_file():
-                            continue
-                        if path.stat().st_mtime > (picture if _FILE.fullmatch(name) else half):
-                            continue
-                    except OSError:
-                        continue
-                    old.append((name, path))
+            with os.scandir(self._folder) as listed:
+                parts = sorted(entry.name for entry in listed if _PART.fullmatch(entry.name) and _own_folder(entry))
         except OSError:
-            return 0
+            return 0  # no folder, or not this program's to read: said when the hub started (`_prepare`)
         taken = 0
-        for at in range(0, len(old), 500):
-            some = old[at : at + 500]
-            names = [name for name, _ in some if _FILE.fullmatch(name)]
+        for part in parts:
+            if self._closing.is_set():
+                break  # the hub is stopping: the rest is gone through another day
+            old: list[tuple[str, str]] = []  # (the name a row would have for it, where it lies)
             try:
-                with self._pool.connection() as conn:
-                    named = {
-                        row[0] for row in conn.execute("SELECT file FROM event_photo WHERE file = ANY(%s)", (names,))
-                    }
-            except errors.UndefinedTable:
-                return taken  # a standby whose primary has not been updated yet: nothing is known here
-            for name, path in some:
-                if name not in named:
-                    taken += self._unlink(path)
+                # One listing for each of the 256 folders and one look at each file in it, never through a
+                # link: what a link in the folder points at lies somewhere else, and is not the store's.
+                with os.scandir(self._folder / part) as listed:
+                    for entry in listed:
+                        name = f"{part}/{entry.name}"
+                        try:
+                            if not entry.is_file(follow_symlinks=False):
+                                continue
+                            if entry.stat(follow_symlinks=False).st_mtime > (
+                                picture if _FILE.fullmatch(name) else half
+                            ):
+                                continue
+                        except OSError:
+                            continue
+                        old.append((name, entry.path))
+            except OSError:
+                continue  # this one cannot be listed (not the API's own, a disk error): on to the next
+            old.sort()
+            for at in range(0, len(old), 500):
+                some = old[at : at + 500]
+                names = [name for name, _ in some if _FILE.fullmatch(name)]
+                with self._tidying:
+                    # looked at before the rows are: a picture whose arrival ended in between has its row
+                    arriving = set(self._arriving)
+                try:
+                    with self._pool.connection() as conn:
+                        asked = conn.execute("SELECT file FROM event_photo WHERE file = ANY(%s)", (names,))
+                        named = {row[0] for row in asked}
+                except errors.UndefinedTable:
+                    return taken  # a standby whose primary has not been updated yet: nothing is known here
+                for name, path in some:
+                    if name in named or name in arriving:
+                        continue
+                    with self._tidying:
+                        if name not in self._arriving:  # (nor did it begin to arrive since)
+                            taken += self._unlink(Path(path))
         return taken
 
     @staticmethod
@@ -420,10 +514,11 @@ def default_photos() -> PhotoStore:
     if not dsn or not folder:
         return PhotoStore()
     keep, days = _number("POS_PHOTOS_KEEP", KEEP_ON_DISK), _number("POS_PHOTOS_DAYS", KEEP_DAYS)
-    # a number that makes no sense (0, -1, nan) is no word to keep nothing: the usual is kept
-    return PgPhotoStore(
-        dsn, folder, keep=int(keep) if keep >= 1 else KEEP_ON_DISK, days=days if days > 0 else KEEP_DAYS
-    )
+    # A number that makes no sense (0, -1, nan) is no word to keep nothing: the usual is kept. And one that
+    # is no number a hub can count to (inf, 1e30) is the most it can be told (`MOST_KEPT`): as a whole
+    # number the one would not start the hub, and the other would fail every look for what is too old.
+    kept = int(min(keep, MOST_KEPT)) if not math.isnan(keep) and keep >= 1 else KEEP_ON_DISK
+    return PgPhotoStore(dsn, folder, keep=kept, days=days if days > 0 else KEEP_DAYS)
 
 
 def now() -> float:

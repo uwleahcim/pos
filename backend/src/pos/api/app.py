@@ -3263,10 +3263,13 @@ def create_app(
             # a standby hub keeps no photo: the screen sends it to the hub in charge, as it does an order
             raise HTTPException(503, {"error": "read_only"}) from err
         except OSError as err:
-            # the hub's photos folder cannot be written: said in the hub's log when it started. The action
-            # the photo was taken with went through long ago; the screen keeps the picture and offers it
-            # again (as after any 5xx), so it arrives once the folder is put right (`hubctl status`)
-            raise HTTPException(503, {"error": "photos_unavailable"}) from err
+            # The hub's photos folder cannot be written (full, or not the API's own: said in the hub's log
+            # when it started, and by `hubctl status`). The hub itself is there and takes everything else,
+            # so this is not a 5xx: to a screen that is a hub that failed, and it would leave for the next
+            # one (or say that nothing answers) with every photo. 409, as for anything the hub cannot do as
+            # it stands: the screen stays, keeps the picture and offers it again, less and less often, so
+            # it arrives once the folder is put right.
+            raise HTTPException(409, {"error": "photos_unavailable"}) from err
         return {"photo_id": photo.photo_id, "bytes": len(jpeg)}
 
     @app.get("/events/photos")

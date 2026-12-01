@@ -177,6 +177,12 @@ class JobStore:
         has a use for."""
         return replace(job, data=b"", fallbacks=[(address, b"") for address, _ in job.fallbacks], size=job.bytes)
 
+    @classmethod
+    def _seen_at(cls, job: PrintJob, at: str | None) -> PrintJob:
+        """`_seen_unlocked`, of a job that printed at the printer `at` (where the job stands, unless said)."""
+        seen = cls._seen_unlocked(job)
+        return seen if at is None or at == seen.printer else replace(seen, printer=at)
+
     def _tell(self, seen: PrintJob, happened: list[tuple[str, str]]) -> None:
         """`seen` is the job as it stood when it happened (`_seen_unlocked`)."""
         for what, detail in happened if self.watch is not None else ():
@@ -267,8 +273,10 @@ class JobStore:
         ]
         return sorted(jobs, key=lambda j: j.created)
 
-    def done(self, job_id: str, by: str) -> PrintJob:
-        """Idempotent: the first report wins, later ones are acknowledged and ignored."""
+    def done(self, job_id: str, by: str, *, at: str | None = None) -> PrintJob:
+        """Idempotent: the first report wins, later ones are acknowledged and ignored. `at`: the printer the
+        paper came out of, when whoever reports knows it (the hub's own write does): whoever watches is
+        told it printed there, also when the job has moved on to another printer since it was handed over."""
         with self._lock:
             job = self._jobs[job_id]
             first = job.status != "done"
@@ -281,7 +289,7 @@ class JobStore:
                 job.size, job.data = len(job.data), b""
                 job.fallbacks = [(address, b"") for address, _ in job.fallbacks]
                 self._done[job_id] = None
-                seen = self._seen_unlocked(job)
+                seen = self._seen_at(job, at)
                 self._forget_unlocked()
         if first:
             self._tell(seen, [("printed", by)])
@@ -366,7 +374,10 @@ class JobStore:
             with self._lock:
                 self._back_unlocked(job, by)  # the hub is stopping: a job left leased would never print
             raise
-        self.done(job.job_id, by)
+        try:
+            self.done(job.job_id, by, at=printer)
+        except KeyError:
+            pass  # printed and reported by a relay meanwhile, and forgotten since: it printed
         return "printed"
 
     def deliver_direct(self, job: PrintJob, *, send: Callable[[str, bytes], None] = send_raw, by: str = "hub") -> bool:
@@ -407,6 +418,10 @@ write goes on the hub says so every third of this (`PgJobStore._hold_on`), so a 
 hand over is the hub's for that minute; a hub that died in the middle of one stops saying so, and the job is
 whoever comes next's this many seconds later."""
 
+LINES_END = 4.0
+"""How long a hub that is stopping waits for the papers its printers are taking in that moment (`Lines.stop`):
+a ticket is handed over in a second or two, and the printer is then listened to for two more (`send_raw`)."""
+
 FORGETTING = 7_033
 """The advisory lock one program holds while it forgets the jobs that printed long ago (`PgJobStore._forget`):
 for the length of that one transaction. (7030 is the migrations', 7031 the order log's appender, 7032 the
@@ -428,6 +443,11 @@ _WAITS = (
     "status IN ('queued', 'leased') AND (status = 'queued' OR lease_until <= %(now)s OR lease_until > %(far)s) "
     "AND not_before <= %(now)s"
 )
+
+
+# whether the database asked takes no writes: a standby, or one that was told to refuse them
+_READS = "pg_is_in_recovery() OR current_setting('transaction_read_only') = 'on'"
+_READS_ONLY = f"SELECT {_READS}"
 
 
 class PgJobStore(JobStore):
@@ -458,7 +478,11 @@ class PgJobStore(JobStore):
     lines hand no paper to a printer: the hub in charge prints, and this one from the moment it is
     promoted (every few seconds its loop asks again). What changes a job raises `ReadOnlyError` (`create`,
     `claim`, `done`, `failed`; the API answers 503 `read_only` and the screen or relay asks the hub in
-    charge), but for `write`, which says `taken`, and `missed`, which does nothing.
+    charge), but for `write`, which says `taken`, and `missed`, which does nothing. `claim` raises it
+    whether or not a job waits: a relay is sent to the hub in charge, not told "nothing" by the standby.
+    A hub whose database stops taking writes while a printer has one of its papers (it was made the
+    standby in that moment) raises nothing either: `write` says `printed` of the paper that came out and
+    `taken` of the one that did not, and the job is the hub in charge's when the lease has run out.
 
     What `pending` and `all` give are the jobs without their bytes (`PrintJob.bytes` says how big): a line
     of papers for a printer that is off is asked for every few seconds. `get` and `claim` give the bytes.
@@ -681,8 +705,7 @@ class PgJobStore(JobStore):
             for row in self._read(
                 f"""
                 SELECT {_LIGHT} FROM print_job
-                 WHERE {_WAITS} {mine}
-                   AND NOT pg_is_in_recovery() AND current_setting('transaction_read_only') = 'off'
+                 WHERE {_WAITS} {mine} AND NOT ({_READS})
                  ORDER BY seq
                 """,
                 {**self._when(), "printers": list(printers or ())},
@@ -692,11 +715,18 @@ class PgJobStore(JobStore):
     def claim(self, printers: list[str], relay: str) -> PrintJob | None:
         """The oldest job for one of `printers`, handed to `relay` for a few seconds, with its bytes. Each
         that waits is tried in turn with a statement that takes it only if it still waits in that moment,
-        so of two relays asking at once each gets a job of its own, or one of them none."""
+        so of two relays asking at once each gets a job of its own, or one of them none.
+
+        On a database that takes no writes this is `ReadOnlyError` whether or not a job waits, and for no
+        printers at all: "nothing for you" from a standby would keep a relay asking the standby, and the
+        papers that wait are the hub in charge's to hand out."""
         asked = {**self._when(), "printers": list(printers), "relay": relay}
         asked["until"] = asked["now"] + self._lease
 
         def work(conn: Any) -> tuple[Any, ...] | None:
+            reads: Any = conn.execute(_READS_ONLY).fetchone()
+            if reads[0]:
+                raise ReadOnlyError("standby database")
             while True:
                 waiting = conn.execute(
                     f"""
@@ -725,9 +755,9 @@ class PgJobStore(JobStore):
         row = self._writing(work)
         return self._job(row) if row is not None else None
 
-    def done(self, job_id: str, by: str) -> PrintJob:
+    def done(self, job_id: str, by: str, *, at: str | None = None) -> PrintJob:
         """Idempotent: the first report wins, later ones are acknowledged and ignored. `KeyError` for a job
-        that was never made, or printed so long ago that it is forgotten."""
+        that was never made, or printed so long ago that it is forgotten. `at` as in memory."""
 
         def work(conn: Any) -> tuple[PrintJob | None, bool]:
             job, _ = self._mine(conn, job_id)
@@ -750,7 +780,7 @@ class PgJobStore(JobStore):
             raise KeyError(job_id)
         if first:
             self._forget()
-            self._tell(self._seen_unlocked(job), [("printed", by)])
+            self._tell(self._seen_at(job, at), [("printed", by)])
         return job
 
     def failed(self, job_id: str, by: str, error: str) -> PrintJob:
@@ -822,7 +852,20 @@ class PgJobStore(JobStore):
                 self._save(conn, now, paper=len(happened) > 1)
                 return now, "failed", happened
 
-            now, said, happened = self._writing(lost)
+            try:
+                now, said, happened = self._writing(lost)
+            except ReadOnlyError:
+                # the database stopped taking writes while the printer had the job (this hub was made the
+                # standby): the try cannot be written down here, and that is no fault of this hub's. The
+                # job is the hub in charge's once this write's lease has run out.
+                log.warning(
+                    "print job %s: the printer at %s failed it (%s), and this hub's database takes no writes "
+                    "now: the hub in charge has the job from here on",
+                    job.job_id,
+                    mine.printer,
+                    error,
+                )
+                return "taken"
             if now is not None:
                 self._into(job, now)
                 self._tell(self._seen_unlocked(now), happened)
@@ -842,7 +885,21 @@ class PgJobStore(JobStore):
                 log.debug("print job %s was not put back as the hub stopped (%s)", job.job_id, type(err).__name__)
             raise
         held.set()
-        self._into(job, self.done(job.job_id, by))
+        # The paper is out, at `mine.printer`: that is what is said of it, whatever became of the job while
+        # the printer took it (a relay that took it over may have moved it on to a fallback meanwhile).
+        try:
+            self._into(job, self.done(job.job_id, by, at=mine.printer))
+        except KeyError:
+            pass  # printed and reported by a relay meanwhile, and forgotten since: as where `take` finds none
+        except ReadOnlyError:
+            # as above. It is still this write's by its row, so when the lease has run out the hub in
+            # charge prints it once more: twice, rather than said to have printed by nobody who can write it.
+            log.warning(
+                "print job %s came out at %s, and this hub's database takes no writes now: that it printed "
+                "could not be written down, and the hub in charge prints it once more",
+                job.job_id,
+                mine.printer,
+            )
         return "printed"
 
     def _hold_on(self, job_id: str, mark: str) -> threading.Event:
@@ -928,7 +985,15 @@ class Lines:
     seconds (`wake_all`); that is the pace a printer that is down is tried at.
 
     `sweep` is the same hand-over without the threads, each printer's line in turn on the caller's own: one
-    go at everything that waits, for a test, or a hub that wants it done before it goes on."""
+    go at everything that waits, for a test, or a hub that wants it done before it goes on.
+
+    The lock here (`_lock`) is held for a look at who works which line and no longer: never while the store
+    is asked anything (on a hub that is a question to its database) and never while a printer is written
+    to. `wake` is called with every order that is sent, and must not wait for either.
+
+    A hub that stops tells the lines so (`stop`): none is started, each that is being worked ends after the
+    paper its printer is taking, and that paper is waited for a few seconds, so that it is written down as
+    printed while the hub still has its database."""
 
     def __init__(self, store: JobStore, send: Callable[[str, bytes], None] = send_raw, *, by: str = "hub") -> None:
         self.store = store
@@ -936,12 +1001,18 @@ class Lines:
         self._by = by
         self._lock = threading.Lock()
         self._working: dict[str, threading.Thread] = {}
+        self._woken: set[str] = set()  # the lines woken again while somebody worked them
+        self._ending = False
 
     def wake(self, printer: str) -> None:
         """Somebody works the line of the printer at this address from now until it is empty or the printer
-        fails a paper. Nothing to do when somebody already does: they look again before they leave."""
+        fails a paper. When somebody already does, they are left word (`_woken`) and look once more before
+        they leave. Nothing on a hub that is stopping: what waits prints after the next start."""
         with self._lock:
+            if self._ending:
+                return
             if printer in self._working:
+                self._woken.add(printer)
                 return
             worker = threading.Thread(target=self._work, args=(printer,), name=f"print-line {printer}", daemon=True)
             self._working[printer] = worker
@@ -958,16 +1029,46 @@ class Lines:
         with self._lock:
             return list(self._working)
 
+    @property
+    def ending(self) -> bool:
+        """Whether the hub is stopping and waits for its lines right now (`stop`)."""
+        return self._ending
+
+    def stop(self, timeout: float = LINES_END) -> bool:
+        """The hub is stopping. No line is started from here on, and each that is being worked ends after
+        the paper its printer is taking now. Those papers are waited for, `timeout` seconds for them all at
+        the most, so that each is written down as printed while the hub still has its database: a paper
+        that comes out after that could not be, and would come out once more after the start. Gives whether
+        every line ended in time; one that did not is left to it (its printer takes longer over the paper).
+        When this returns the lines can be woken again: a hub that serves again works them as before."""
+        with self._lock:
+            self._ending = True
+            working = [worker for worker in self._working.values() if worker is not threading.current_thread()]
+        try:
+            until = time.monotonic() + timeout
+            for worker in working:
+                worker.join(max(0.0, until - time.monotonic()))
+        finally:
+            with self._lock:
+                self._ending = False
+        return not any(worker.is_alive() for worker in working)
+
     def _work(self, printer: str) -> None:
         me = threading.current_thread()
         try:
             while True:
-                _, took_all = self.hand_over(printer, wake=True)
                 with self._lock:
-                    # looked at under the lock `wake` takes: a job queued a moment ago is either seen here,
-                    # or finds the line unworked and starts it again
-                    if not took_all or not self.store.pending([printer]):
+                    self._woken.discard(printer)  # whatever was queued before this is seen by the look below
+                _, took_all = self.hand_over(printer, wake=True)
+                # Asked with nothing held: on a hub this is a question to its database, and `wake` (every
+                # order that is sent, for every printer) is not to wait for the answer.
+                more = took_all and not self._ending and bool(self.store.pending([printer]))
+                with self._lock:
+                    # A paper queued since that answer left word (`wake` found the line worked): either it is
+                    # seen here, or its `wake` comes after this and finds the line unworked and starts it.
+                    if self._ending or not took_all or not (more or printer in self._woken):
                         del self._working[printer]
+                        self._woken.discard(printer)
                         return
         except Exception as err:  # noqa: BLE001 - a hub's jobs are in its database, which can be away
             # for a moment, or let go of by a hub that is stopping: the line ends here without a word on
@@ -978,6 +1079,7 @@ class Lines:
             with self._lock:
                 if self._working.get(printer) is me:  # stopped by something else than the end of the line
                     del self._working[printer]
+                    self._woken.discard(printer)
 
     def hand_over(
         self, printer: str, jobs: Sequence[PrintJob] | None = None, *, wake: bool = False
@@ -989,6 +1091,8 @@ class Lines:
         waiting = list(self.store.pending([printer]) if jobs is None else jobs)
         printed = 0
         for nth, job in enumerate(waiting):
+            if self._ending:
+                return printed, False  # the hub is stopping: the rest waits for the next start, untried
             if job.printer != printer:
                 continue  # it moved on meanwhile (a relay reported a failure): it is another line's
             went = self.store.write(job, send=self._send, by=self._by, at=printer)

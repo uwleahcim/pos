@@ -60,7 +60,7 @@ from .bill import Bill, render_bill
 from .day import DayPaper, render_day
 from .escpos import find_font
 from .held import Held, HeldTickets, Part
-from .jobs import JobStore, Lines, PrintJob, send_raw
+from .jobs import LINES_END, JobStore, Lines, PrintJob, send_raw
 from .labels import BagLabels, render_labels
 from .log import DAY_MS, KEEP_DAYS, Event, Print, PrintLog
 from .pack import PackSheet, render_pack
@@ -1861,16 +1861,20 @@ class PrintService:
             self._complained[how] = now
         log.warning("printing: %s failed (%s: %s)", what, type(err).__name__, err)
 
-    def stop(self, timeout: float = 2.0) -> None:
+    def stop(self, timeout: float = 2.0, *, lines: float = LINES_END) -> None:
         """Ends the loop `start_retrying` began, and waits `timeout` seconds at the most for the turn it is
-        in. The hub is stopping: a paper that is being handed to a printer still is (its line's thread is
-        left alone), and one that waits prints after the next start (`PgJobStore` has it; with the jobs in
-        memory, only if its order asks for it again)."""
+        in. The hub is stopping: no line is started any more, and a paper that is being handed to a printer
+        is waited for, `lines` seconds at the most for them all (`Lines.stop`), so that it is written down
+        as printed before the hub lets go of its database. One that takes longer still comes out, and once
+        more after the next start. A paper that waits prints after the next start (`PgJobStore` has it;
+        with the jobs in memory, only if its order asks for it again)."""
         with self._starting:
             self._stopping.set()
             retrying, self._retrying = self._retrying, None
         if retrying is not None and retrying is not threading.current_thread():
             retrying.join(timeout)  # with nothing held: the loop may be started again meanwhile
+        if not self.lines.stop(lines):
+            log.warning("printing: a printer was still taking its paper when the hub stopped")
 
     def _sweep_written_unlocked(self, now: int) -> None:
         """Lets go of what was last written of the jobs that no longer wait (printed, or forgotten by the

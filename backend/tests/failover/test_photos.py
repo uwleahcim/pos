@@ -20,6 +20,7 @@ from pos.identity.photos import (
     KEEP_DAYS,
     KEEP_ON_DISK,
     MAX_BYTES,
+    MOST_KEPT,
     PRUNE_EVERY,
     EventPhoto,
     PgPhotoStore,
@@ -30,7 +31,16 @@ from pos.identity.photos import (
 from pos.sync.pgstore import ReadOnlyError
 
 from ..conftest import office
-from ..migrations.conftest import BEFORE, STANDBY, Scratch, a_hub_on, has_followed, needs_database, the_build_before
+from ..migrations.conftest import (
+    BEFORE,
+    STANDBY,
+    Scratch,
+    a_hub_on,
+    has_followed,
+    needs_database,
+    the_build_before,
+    until,
+)
 
 pytestmark = needs_database
 
@@ -59,6 +69,15 @@ class Hub:
         url, folder, keep, days = self._made
         self.store = PgPhotoStore(url, folder, keep=keep, days=days, clock=lambda: self.now, ticks=lambda: self.ticked)
         return self.store
+
+    def put(self, photo: EventPhoto) -> EventPhoto:
+        """The photo kept, and the look for what is too old that its arrival began, if it began one, over.
+        That look runs beside the arrival (`PgPhotoStore._tidy_soon`) and reads this hub's clocks, which
+        the tests move: every test waits for it here before it goes on, so that none meets a look that is
+        still on its way from an earlier line."""
+        kept = self.store.put(photo)
+        assert self.store.tidied()
+        return kept
 
     def close(self) -> None:
         self.store.close()
@@ -95,7 +114,7 @@ def mode(path: Path) -> int:
 
 
 def test_a_photo_is_a_row_in_the_database_and_a_file_in_the_folder(scratch: Scratch, hub: Hub, folder: Path):
-    kept = hub.store.put(photo(1, op="op9"))
+    kept = hub.put(photo(1, op="op9"))
     assert kept.jpeg == photo(1).jpeg
     assert files(folder) == [file_of("ph1")]
     assert (folder / file_of("ph1")).read_bytes() == photo(1).jpeg
@@ -119,7 +138,7 @@ def test_the_folder_and_what_is_in_it_are_the_hubs_own_users_alone(hub: Hub, fol
     """Pictures of the staff: nobody else on the hub looks into the folder, whatever the umask."""
     was = os.umask(0)
     try:
-        hub.store.put(photo(1))
+        hub.put(photo(1))
     finally:
         os.umask(was)
     picture = folder / file_of("ph1")
@@ -139,7 +158,7 @@ def test_a_folder_that_was_open_to_others_is_closed_when_the_hub_starts(scratch:
 
 def test_a_hub_that_starts_again_has_every_photo_and_its_picture(hub: Hub):
     for n in (1, 2, 3):
-        hub.store.put(photo(n, op=f"op{n}"))
+        hub.put(photo(n, op=f"op{n}"))
     store = hub.again()
     assert len(store) == 3
     got = store.get("ph2")
@@ -158,8 +177,8 @@ def test_a_hub_that_starts_again_has_every_photo_and_its_picture(hub: Hub):
 
 
 def test_the_same_photo_sent_twice_is_one_photo_and_the_first_stays(scratch: Scratch, hub: Hub, folder: Path):
-    hub.store.put(photo(1, op="op1"))
-    again = hub.store.put(photo(1, op="op1", jpeg=b"\xff\xd8 another picture under the same id"))
+    hub.put(photo(1, op="op1"))
+    again = hub.put(photo(1, op="op1", jpeg=b"\xff\xd8 another picture under the same id"))
     assert again.photo_id == "ph1" and again.bytes == len(photo(1).jpeg)
     assert rows(scratch) == ["ph1"] and files(folder) == [file_of("ph1")]
     got = hub.store.get("ph1")
@@ -167,15 +186,15 @@ def test_the_same_photo_sent_twice_is_one_photo_and_the_first_stays(scratch: Scr
 
 
 def test_an_operation_shows_the_first_photo_taken_with_it(hub: Hub):
-    hub.store.put(photo(1, op="op1"))
-    hub.store.put(photo(2, op="op1"))
+    hub.put(photo(1, op="op1"))
+    hub.put(photo(2, op="op1"))
     found = hub.store.for_op("op1")
     assert found is not None and found.photo_id == "ph1"
 
 
 def test_a_photo_that_is_too_big_is_refused_and_leaves_nothing(scratch: Scratch, hub: Hub, folder: Path):
     with pytest.raises(ValueError, match="too large"):
-        hub.store.put(photo(1, jpeg=b"\xff\xd8" + b"x" * MAX_BYTES))
+        hub.put(photo(1, jpeg=b"\xff\xd8" + b"x" * MAX_BYTES))
     assert rows(scratch) == [] and files(folder) == []
 
 
@@ -189,7 +208,7 @@ def test_photos_sent_at_the_same_moment_are_each_kept_once(scratch: Scratch, hub
         try:
             go.wait(timeout=30)
             for n in range(6):
-                hub.store.put(photo(n))
+                hub.put(photo(n))
         except BaseException as err:  # noqa: BLE001 - told below, on the test's own thread
             wrong.append(err)
 
@@ -227,7 +246,7 @@ def test_no_id_a_screen_sends_names_a_file_outside_the_folder(hub: Hub, folder: 
     """The file's name is made from the id's digest and nothing else of it."""
     outside_before = sorted(path.name for path in tmp_path.iterdir())
     sent = EventPhoto(photo_id, "mac1", None, "fire", "s1", T0, JPEG)
-    hub.store.put(sent)
+    hub.put(sent)
     (kept,) = files(folder)
     assert module._FILE.fullmatch(kept)
     assert (folder / kept).resolve().is_relative_to(folder.resolve())
@@ -243,7 +262,7 @@ def test_a_file_name_in_the_database_that_is_not_one_of_the_stores_is_never_foll
     reads nothing there, and takes nothing away there when the row has had its days."""
     secret = tmp_path / "secret.jpg"
     secret.write_bytes(b"\xff\xd8 not the store's to read or to remove")
-    hub.store.put(photo(1))
+    hub.put(photo(1))
     scratch.run("UPDATE event_photo SET file = '../secret.jpg'")
     assert hub.store.get("ph1") is None
     hub.now += 40 * DAY
@@ -258,7 +277,7 @@ def test_the_oldest_photos_past_the_most_kept_go_with_their_pictures(scratch: Sc
     hub = Hub(scratch, folder, keep=3)
     try:
         for n in range(1, 6):
-            hub.store.put(photo(n, op=f"op{n}"))
+            hub.put(photo(n, op=f"op{n}"))
             hub.ticked += PRUNE_EVERY  # a minute between each: every arrival looks for what is too old
         assert rows(scratch) == ["ph3", "ph4", "ph5"]
         assert files(folder) == sorted(file_of(f"ph{n}") for n in (3, 4, 5))
@@ -269,9 +288,9 @@ def test_the_oldest_photos_past_the_most_kept_go_with_their_pictures(scratch: Sc
 
 
 def test_a_photo_older_than_the_days_kept_goes_with_its_picture(scratch: Scratch, hub: Hub, folder: Path):
-    hub.store.put(photo(1))
+    hub.put(photo(1))
     hub.now += 20 * DAY
-    hub.store.put(photo(2))
+    hub.put(photo(2))
     hub.now += 10 * DAY - 60  # the first is a minute short of thirty days
     assert hub.store.prune() == 0 and rows(scratch) == ["ph1", "ph2"]
     hub.now += 120
@@ -285,7 +304,7 @@ def test_a_photo_older_than_the_days_kept_goes_with_its_picture(scratch: Scratch
 def test_no_hub_keeps_a_photo_longer_than_ninety_days_whatever_it_is_told(scratch: Scratch, folder: Path):
     hub = Hub(scratch, folder, days=3650)
     try:
-        hub.store.put(photo(1))
+        hub.put(photo(1))
         hub.now += 89 * DAY
         assert hub.store.prune() == 0
         hub.now += 2 * DAY
@@ -297,19 +316,19 @@ def test_no_hub_keeps_a_photo_longer_than_ninety_days_whatever_it_is_told(scratc
 def test_what_is_too_old_is_looked_for_as_photos_arrive_once_a_minute_at_the_most(
     scratch: Scratch, hub: Hub, folder: Path
 ):
-    hub.store.put(photo(1))  # (the first arrival looks, and finds nothing)
+    hub.put(photo(1))  # (the first arrival looks, and finds nothing)
     hub.now += 31 * DAY
     hub.ticked += PRUNE_EVERY - 1
-    hub.store.put(photo(2))
+    hub.put(photo(2))
     assert rows(scratch) == ["ph1", "ph2"]  # within the minute: nobody looked
     hub.ticked += 1
-    hub.store.put(photo(3))
+    hub.put(photo(3))
     assert rows(scratch) == ["ph2", "ph3"] and files(folder) == sorted(file_of(f"ph{n}") for n in (2, 3))
 
 
 def test_a_picture_that_is_gone_already_does_not_stop_the_rest_from_going(scratch: Scratch, hub: Hub, folder: Path):
     for n in (1, 2):
-        hub.store.put(photo(n))
+        hub.put(photo(n))
     (folder / file_of("ph1")).unlink()  # on the other hub's disk, or removed by hand
     hub.now += 31 * DAY
     assert hub.store.prune() == 2 and rows(scratch) == [] and files(folder) == []
@@ -324,7 +343,7 @@ def test_a_file_no_row_names_is_taken_away_once_it_has_had_its_time(scratch: Scr
     while this one was the standby, what a backup put back no longer knows: a picture, kept its thirty
     days like any other. And half a file beside a name, which is no picture and goes after an hour."""
     for n in (1, 2, 3):
-        hub.store.put(photo(n))
+        hub.put(photo(n))
     kept, orphan, recent = folder / file_of("ph1"), folder / file_of("ph2"), folder / file_of("ph3")
     scratch.run("DELETE FROM event_photo WHERE photo_id IN ('ph2', 'ph3')")
     cut_off = kept.parent / f".{kept.name}.x1y2z3.new"
@@ -356,8 +375,8 @@ def test_a_backup_put_back_and_undone_finds_its_pictures(scratch: Scratch, hub: 
     """`hubctl restore` to yesterday's backup, a day of work on it, `hubctl restore undo`: the photos taken
     since that backup had no rows for a day and the folder was gone through meanwhile. Their pictures are
     still files, so the rows that come back name pictures that are there."""
-    hub.store.put(photo(1))
-    hub.store.put(photo(2))
+    hub.put(photo(1))
+    hub.put(photo(2))
     aged(folder / file_of("ph1"), T0 - 3 * 3600)
     aged(folder / file_of("ph2"), T0 - 2 * 3600)
     since = scratch.run(
@@ -366,7 +385,7 @@ def test_a_backup_put_back_and_undone_finds_its_pictures(scratch: Scratch, hub: 
     scratch.run("DELETE FROM event_photo")  # the backup is from before both
     hub.now += DAY
     hub.ticked += module.SWEEP_EVERY
-    hub.store.put(photo(3))  # the day's work: the folder is gone through as it arrives
+    hub.put(photo(3))  # the day's work: the folder is gone through as it arrives
     assert files(folder) == sorted(file_of(f"ph{n}") for n in (1, 2, 3))
     for row in since:  # the undo: the database as it was
         scratch.run(
@@ -380,17 +399,147 @@ def test_a_backup_put_back_and_undone_finds_its_pictures(scratch: Scratch, hub: 
 
 
 def test_the_folder_is_gone_through_once_a_day_as_photos_arrive(scratch: Scratch, hub: Hub, folder: Path):
-    hub.store.put(photo(1))  # (the first arrival goes through it, and finds nothing)
+    hub.put(photo(1))  # (the first arrival goes through it, and finds nothing)
     orphan = folder / file_of("nobody")
     orphan.parent.mkdir(mode=0o700, exist_ok=True)
     orphan.write_bytes(b"\xff\xd8")
     aged(orphan, T0 - 31 * DAY)
     hub.ticked += module.SWEEP_EVERY - 1
-    hub.store.put(photo(2))
+    hub.put(photo(2))
     assert orphan.exists()
     hub.ticked += 1
-    hub.store.put(photo(3))
+    hub.put(photo(3))
     assert not orphan.exists() and len(files(folder)) == 3
+
+
+# Beside the arrival, not in its way (PR #261, review) -------------------------------------------------------
+
+
+def test_a_photo_is_kept_without_waiting_for_the_old_ones_to_be_taken_away(
+    scratch: Scratch, hub: Hub, folder: Path, monkeypatch
+):
+    """The first photo after a start, and one every day after, went through the whole folder (256 folders,
+    a hundred thousand pictures on a hub that is full) before the screen had its answer. A screen waits two
+    seconds for it, so it sent the photo again, and the staff's sign-in by face stood behind it. The look
+    runs beside the arrival now."""
+    looking, go = threading.Event(), threading.Event()
+    real = hub.store.sweep
+
+    def slow(*args, **kwargs):  # type: ignore[no-untyped-def]
+        looking.set()
+        assert go.wait(10)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(hub.store, "sweep", slow)
+    arrived = threading.Thread(target=hub.store.put, args=(photo(1),), daemon=True)
+    arrived.start()
+    arrived.join(5)
+    try:
+        assert not arrived.is_alive()  # the screen has its answer
+        assert looking.wait(10) and rows(scratch) == ["ph1"]  # while the folder is being gone through
+        hub.store.put(photo(2))  # and the next photo neither waits for that look nor starts a second
+        assert rows(scratch) == ["ph1", "ph2"] and not hub.store.tidied(0)
+    finally:
+        go.set()
+    assert hub.store.tidied()
+    assert [thread.name for thread in threading.enumerate()].count("photo-tidy") == 0
+
+
+def test_a_hub_that_stops_lets_the_look_end_before_it_lets_go_of_the_database(scratch: Scratch, folder: Path, caplog):
+    hub = Hub(scratch, folder)
+    looking, go = threading.Event(), threading.Event()
+    real, went = hub.store.prune, []
+
+    def slow() -> int:
+        looking.set()
+        assert go.wait(10)
+        went.append(real())  # asks the database: refused by a store that was closed under it
+        return went[-1]
+
+    hub.store.prune = slow  # type: ignore[method-assign]
+    hub.store.put(photo(1))
+    assert looking.wait(10)
+    closing = threading.Thread(target=hub.close, daemon=True)
+    closing.start()
+    assert until(lambda: hub.store._closing.is_set())  # the hub is stopping, and the look is still under way
+    go.set()
+    closing.join(10)
+    assert not closing.is_alive() and went == [0]
+    assert hub.store.tidied(0) and "could not be taken away" not in caplog.text
+    assert [thread.name for thread in threading.enumerate()].count("photo-tidy") == 0
+
+
+def test_a_picture_that_is_being_kept_this_moment_is_not_taken_for_one_nobody_names(
+    scratch: Scratch, hub: Hub, folder: Path, monkeypatch
+):
+    """Its row is written in one transaction with the file, and nobody else sees the row before that has
+    ended. A look through the folder in that moment, which is another thread's now, finds a picture no row
+    names; it is old only by a clock that jumped, which here is done by hand."""
+    real, looked = module.write_whole, []
+
+    def written_and_looked_for(path: Path, data: bytes) -> None:
+        real(path, data)
+        aged(path, T0 - 31 * DAY)
+        looked.append(hub.store.sweep())  # in the middle of the arrival
+
+    monkeypatch.setattr(module, "write_whole", written_and_looked_for)
+    hub.put(photo(1))
+    assert looked == [0]
+    got = hub.store.get("ph1")
+    assert got is not None and got.jpeg == photo(1).jpeg and rows(scratch) == ["ph1"]
+    assert hub.store._arriving == {}
+    scratch.run("DELETE FROM event_photo")
+    assert hub.store.sweep() == 1 and files(folder) == []  # and once nobody is keeping it, it is one nobody names
+
+
+def test_one_folder_that_cannot_be_read_does_not_keep_the_rest_from_being_gone_through(
+    scratch: Scratch, hub: Hub, folder: Path, monkeypatch
+):
+    """One of the 256 folders that the API cannot list (made by somebody else, a disk that gave an error
+    there) ended the whole look, and nothing anywhere was taken away."""
+    orphans = [folder / file_of(f"nobody {n}") for n in range(12)]
+    for orphan in orphans:
+        orphan.parent.mkdir(mode=0o700, exist_ok=True)
+        orphan.write_bytes(b"\xff\xd8")
+        aged(orphan, T0 - 31 * DAY)
+    parts = sorted({orphan.parent for orphan in orphans})
+    assert len(parts) > 2
+    closed = parts[0]  # the first that is come to
+    behind = sorted(str(orphan.relative_to(folder)) for orphan in orphans if orphan.parent == closed)
+    listing = {name: getattr(os, name) for name in ("scandir", "listdir")}
+
+    def refusing(name: str):  # type: ignore[no-untyped-def]
+        def listed(path=".", *args, **kwargs):  # type: ignore[no-untyped-def]
+            if isinstance(path, (str, os.PathLike)) and Path(path) == closed:
+                raise PermissionError(13, "Permission denied", str(path))
+            return listing[name](path, *args, **kwargs)
+
+        return listed
+
+    with monkeypatch.context() as patch:
+        for name in listing:
+            patch.setattr(os, name, refusing(name))
+        assert hub.store.sweep() == len(orphans) - len(behind)
+    assert files(folder) == behind
+    assert hub.store.sweep() == len(behind) and files(folder) == []  # and once it can be read, it is gone through
+
+
+def test_the_look_through_the_folder_follows_no_link_out_of_it(
+    scratch: Scratch, hub: Hub, folder: Path, tmp_path: Path
+):
+    hub.put(photo(1))
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    name = file_of("nobody").split("/")[1]
+    theirs = elsewhere / name  # named like a picture, old, and not in the photos folder
+    theirs.write_bytes(b"\xff\xd8 somebody else's")
+    aged(theirs, T0 - 400 * DAY)
+    linked_part = next(folder / f"{n:02x}" for n in range(256) if not (folder / f"{n:02x}").exists())
+    linked_part.symlink_to(elsewhere, target_is_directory=True)
+    linked_file = (folder / file_of("ph1")).parent / name
+    linked_file.symlink_to(theirs)
+    assert hub.store.sweep() == 0
+    assert theirs.exists() and linked_file.is_symlink() and linked_part.is_symlink()
 
 
 def test_a_picture_that_cannot_be_written_leaves_no_row_and_the_next_one_is_kept(
@@ -405,9 +554,9 @@ def test_a_picture_that_cannot_be_written_leaves_no_row_and_the_next_one_is_kept
     with monkeypatch.context() as patch:
         patch.setattr(module, "write_whole", full)
         with pytest.raises(OSError, match="No space"):
-            hub.store.put(photo(1))
+            hub.put(photo(1))
     assert rows(scratch) == [] and files(folder) == []
-    hub.store.put(photo(1))
+    hub.put(photo(1))
     assert rows(scratch) == ["ph1"] and files(folder) == [file_of("ph1")]
 
 
@@ -453,7 +602,7 @@ def test_a_standby_lists_the_photos_keeps_none_and_takes_none_away(
     scratch: Scratch, hub: Hub, folder: Path, tmp_path: Path, door: str
 ):
     for n in (1, 2):
-        hub.store.put(photo(n, op=f"op{n}"))
+        hub.put(photo(n, op=f"op{n}"))
     its_disk = tmp_path / "the-standbys-own-photos"
     standby = Hub(scratch, its_disk, url=the_standby_of(scratch, door))
     try:
@@ -479,11 +628,11 @@ def test_the_hub_that_takes_over_lists_every_photo_and_goes_on_keeping_them(
 ):
     """The other hub, on the same database after the first is gone: the rows are all there, the pictures
     the first hub took are on that hub's disk, and what this one takes from now on is on its own."""
-    hub.store.put(photo(1, op="op1"))
+    hub.put(photo(1, op="op1"))
     its_disk = tmp_path / "the-other-hubs-photos"
     other = Hub(scratch, its_disk)
     try:
-        other.store.put(photo(2, op="op2"))
+        other.put(photo(2, op="op2"))
         assert [p.photo_id for p in other.store.recent()] == ["ph2", "ph1"]
         assert other.store.get("ph1") is None
         got = other.store.get("ph2")
@@ -582,13 +731,18 @@ def test_a_standby_hub_answers_a_photo_as_it_answers_an_order(scratch: Scratch, 
 def test_a_hub_whose_folder_cannot_be_written_says_so_to_the_screen_and_is_no_fault(
     scratch: Scratch, tmp_path: Path, monkeypatch
 ):
+    """And no 5xx either: on one of those a screen leaves the hub for the next address, or says that nothing
+    answers, and it would with every photo (PR #261, review). 409 is the hub's answer for what it cannot do
+    as it stands; the screen stays and offers the photo again (`photo_queue_test.dart` in the app)."""
     in_the_way = tmp_path / "a-file"
     in_the_way.write_text("not a folder")
     monkeypatch.setenv("POS_PHOTOS_DIR", str(in_the_way / "photos"))
     with a_hub_on(scratch, monkeypatch) as client:
-        refused = client.post("/events/photos", json=sent(1))
-        assert (refused.status_code, refused.json()["detail"]) == (503, {"error": "photos_unavailable"})
+        for _ in range(2):
+            refused = client.post("/events/photos", json=sent(1))
+            assert (refused.status_code, refused.json()["detail"]) == (409, {"error": "photos_unavailable"})
         assert client.get("/health").status_code == 200  # and the hub is up
+        assert client.get("/events/photos", headers=office(client)).json()["photos"] == []
 
 
 def test_where_the_photos_are_kept_is_said_by_the_hubs_settings(scratch: Scratch, folder: Path, monkeypatch):
@@ -613,3 +767,39 @@ def test_where_the_photos_are_kept_is_said_by_the_hubs_settings(scratch: Scratch
             assert (store._days, store._keep) == (kept, 500 if said == "7" else 365 if said == "365" else KEEP_ON_DISK)
         finally:
             store.close()
+
+
+@pytest.mark.parametrize(
+    ("said", "kept"),
+    [
+        ("inf", MOST_KEPT),  # "all of them": as many as a hub can be told to keep
+        ("1e30", MOST_KEPT),
+        ("12000000", MOST_KEPT),
+        ("10000000", MOST_KEPT),
+        ("250000.9", 250_000),
+        ("-inf", KEEP_ON_DISK),
+        ("nan", KEEP_ON_DISK),
+        ("0.5", KEEP_ON_DISK),
+    ],
+)
+def test_no_number_of_photos_to_keep_stops_the_hub_from_starting(
+    scratch: Scratch, folder: Path, monkeypatch, said: str, kept: int
+):
+    """`POS_PHOTOS_KEEP=inf` in `/opt/pos/.env` was an `OverflowError` as the hub was built (it did not
+    start), and a number beyond what PostgreSQL counts with was an error at every look for what is too old.
+    PR #261, review."""
+    monkeypatch.setenv("DATABASE_URL", scratch.url)
+    monkeypatch.setenv("POS_PHOTOS_DIR", str(folder))
+    monkeypatch.setenv("POS_PHOTOS_KEEP", said)
+    store = default_photos()
+    try:
+        assert isinstance(store, PgPhotoStore) and store._keep == kept
+        store.put(photo(1))
+        assert store.prune() == 0 and rows(scratch) == ["ph1"]
+    finally:
+        store.close()
+    made = PgPhotoStore(scratch.url, folder, keep=10**30)  # and whoever makes the store itself is held to it too
+    try:
+        assert made._keep == MOST_KEPT and made.prune() == 0
+    finally:
+        made.close()
