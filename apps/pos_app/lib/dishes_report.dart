@@ -1,3 +1,4 @@
+import 'day_report.dart' show dollars;
 import 'sales_report.dart' show FoodCost, calendarDays;
 
 /// Dishes sold over a span of days as the hub reckons them (`GET /reports/dishes`, docs/dishes-sold.md):
@@ -13,6 +14,34 @@ List<Map<String, dynamic>> _rows(Object? value) => [
       if (row is Map) row.cast<String, dynamic>(),
 ];
 
+/// What the hub says of a dish the menu shows, or of one of its sizes, whose food cost in the span is over
+/// the one the location aims for (docs/food-cost-aim.md): the price each would have to sell for to meet it,
+/// beside what one sold for, the options it went out with counted in both.
+class OverAim {
+  const OverAim({required this.each, this.soldEach = ''});
+
+  /// What a row of the report says of it, or null where it says nothing: no aim is set, it is not over, or
+  /// the hub is from before there was one.
+  static OverAim? of(Map<String, dynamic> json) {
+    final each = json['aim_each'];
+    return json['over_aim'] == true && each is String ? OverAim(each: each, soldEach: _s(json['sold_each'])) : null;
+  }
+
+  /// The price that would meet the aim, for one ("9.17").
+  final String each;
+
+  /// What one sold for in the span ("3.25"); nothing where the hub did not say.
+  final String soldEach;
+}
+
+/// What is said of a dish or a size that is [over] the [aim], whole percent: the price that would meet it
+/// and what one sold for. With [percent] ("food cost 84.6%") where the line does not say its food cost yet.
+String overAimWords(OverAim over, int aim, {String percent = ''}) => [
+  if (percent.isNotEmpty) '$percent, ',
+  'over your $aim%: ${dollars(over.each)} each would meet it',
+  if (over.soldEach.isNotEmpty) ' (sold at ${dollars(over.soldEach)})',
+].join();
+
 /// How many and for how much, in the span and in the days before: a dish, one of its sizes, one of its
 /// options, a name typed for an off-menu dish, or a category.
 class SoldRow {
@@ -25,6 +54,7 @@ class SoldRow {
     this.beforeAmount = '0.00',
     this.cost,
     this.beforeCost,
+    this.over,
   });
 
   factory SoldRow.fromJson(Map<String, dynamic> json) => SoldRow(
@@ -36,6 +66,7 @@ class SoldRow {
     beforeAmount: _s(json['before_amount'], '0.00'),
     cost: FoodCost.of(json),
     beforeCost: FoodCost.of(json, 'before_'),
+    over: OverAim.of(json),
   );
 
   final String name;
@@ -55,6 +86,10 @@ class SoldRow {
   /// for an option: what the options a dish went out with cost is in the dish's own.
   final FoodCost? cost;
   final FoodCost? beforeCost;
+
+  /// Set where its food cost in the span is over the one the location aims for: a dish the menu shows, or
+  /// a size of one. Null everywhere else, and wherever no aim is set.
+  final OverAim? over;
 
   num get money => double.tryParse(amount) ?? 0;
   num get beforeMoney => double.tryParse(beforeAmount) ?? 0;
@@ -108,6 +143,7 @@ class DishSold extends SoldRow {
     super.beforeAmount,
     super.cost,
     super.beforeCost,
+    super.over,
     this.sizes = const [],
     this.typed = const [],
     this.options = const [],
@@ -132,6 +168,7 @@ class DishSold extends SoldRow {
     beforeAmount: _s(json['before_amount'], '0.00'),
     cost: FoodCost.of(json),
     beforeCost: FoodCost.of(json, 'before_'),
+    over: OverAim.of(json),
     sizes: [for (final row in _rows(json['sizes'])) SoldRow.fromJson(row)],
     typed: [for (final row in _rows(json['typed'])) SoldRow.fromJson(row)],
     options: [for (final row in _rows(json['options'])) SoldRow.fromJson(row)],
@@ -178,6 +215,9 @@ class DishSold extends SoldRow {
   String get id => item ?? 'gone:$name';
 
   bool get hasMore => sizes.isNotEmpty || typed.isNotEmpty || options.isNotEmpty;
+
+  /// Whether it, or a size of it, is over the food cost the location aims for.
+  bool get anyOver => over != null || sizes.any((size) => size.over != null);
 }
 
 /// A category of a menu with what its dishes came to.
@@ -271,6 +311,7 @@ class DishesReport {
     this.categories = const [],
     this.maxDays = 92,
     this.nowMs = 0,
+    this.aimPercent,
   });
 
   factory DishesReport.fromJson(Map<String, dynamic> json) => DishesReport(
@@ -280,6 +321,7 @@ class DishesReport {
     categories: [for (final row in _rows(json['categories'])) DishCategory.fromJson(row)],
     maxDays: json['max_days'] is num ? (json['max_days'] as num).toInt() : 92,
     nowMs: _i(json['now_ms']),
+    aimPercent: json['aim_percent'] is num ? (json['aim_percent'] as num).toInt() : null,
   );
 
   final DishesSpan span;
@@ -294,6 +336,10 @@ class DishesReport {
   final List<DishCategory> categories;
   final int maxDays;
   final int nowMs;
+
+  /// The food cost the location aims for, whole percent of the price (docs/food-cost-aim.md); null while
+  /// none is set and from a hub older than it. The hub held each dish against it ([SoldRow.over]).
+  final int? aimPercent;
 
   /// Dishes the menu shows that nobody ordered in the span.
   int get unsold => dishes.where((dish) => dish.onMenu && dish.count == 0).length;

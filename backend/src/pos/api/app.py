@@ -139,6 +139,7 @@ from ..settings import (
     clean_delivery_fee,
     clean_desk_phones,
     clean_drive_lookups,
+    clean_food_cost,
     clean_kitchen_notes,
     clean_live_drive,
     clean_pin_entry,
@@ -180,7 +181,17 @@ from ..twilio import TwilioMessenger
 from ..waitlist import Waitlist, default_wait_store
 from ..waste import WasteLog, default_waste_store
 from .addresses import add_address_list
-from .auth import Caller, acting, acting_name, address_of, holder_from, manager_from, powers_of, sign_in_token
+from .auth import (
+    Caller,
+    acting,
+    acting_name,
+    address_of,
+    holder_from,
+    holder_of_any,
+    manager_from,
+    powers_of,
+    sign_in_token,
+)
 from .calls import add_calls
 from .conditional import ConditionalGet
 from .contests import add_contests
@@ -570,6 +581,12 @@ class PinEntryIn(BaseModel):
     """Whether a screen sends a PIN the moment its last digit is typed."""
 
     auto_confirm: bool
+
+
+class FoodCostIn(BaseModel):
+    """The food cost the location aims for, in whole hundredths of the price; null or left out for none."""
+
+    aim_percent: int | None = None
 
 
 class TextPreviewsIn(BaseModel):
@@ -2249,6 +2266,23 @@ def create_app(
         waits for OK. Every terminal follows at once. Nothing changes in how the hub checks a PIN."""
         manager_from(app.state.tokens, authorization)
         return write_setting("pin_entry", body.model_dump(), clean_pin_entry)
+
+    @app.get("/settings/food_cost")
+    def read_food_cost(authorization: str | None = Header(None)) -> dict[str, Any]:
+        """The food cost the location aims for (docs/food-cost-aim.md): `aim_percent`, the hundredths of its
+        price a dish may cost to make, or null where nobody set one. For whoever may change the menu or read
+        the reports: the menu editor holds each size against it. No ordering screen asks, and none is told."""
+        holder_of_any(app.state, authorization, ("menu", "reports"))
+        settings: SettingStore = app.state.settings
+        return settings.get("food_cost")
+
+    @app.put("/settings/food_cost")
+    def write_food_cost(body: FoodCostIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+        """A manager says what food cost the location aims for (`aim_percent`, 1 to 99), or takes the aim away
+        (null). The menu editor's page of every cost and Dishes sold then mark what is over it and say the
+        price that would meet it. No price, no sale and no other figure changes."""
+        manager_from(app.state.tokens, authorization)
+        return write_setting("food_cost", body.model_dump(), clean_food_cost)
 
     @app.get("/settings/text_previews")
     def read_text_previews() -> dict[str, Any]:

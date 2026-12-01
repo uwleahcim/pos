@@ -126,6 +126,11 @@
   `contests`, each with its name, what it counts (sales, a dish or a category), its first and last day, the
   roles that take part and who sees the numbers. None to start. Only what a contest is lives here: who is
   ahead is added up from the sales each time it is asked.
+- `food_cost`: the food cost the location aims for (docs/food-cost-aim.md): `aim_percent`, the hundredths
+  of its price a dish may cost to make, a whole number from 1 to 99, or null, to start: no aim, and nothing
+  is held against one. With one, the menu editor's page of every cost and Dishes sold mark what is over it
+  and say the price that would meet it (`pos.orders.sales.over_aim`, `aim_price`). It changes no price, no
+  sale and no other figure.
 
 Stored like staff preferences: in memory on a laptop, in PostgreSQL on every hub and in the cloud.
 """
@@ -287,6 +292,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "powers": {"roles": STANDARD_POWERS},
     # None until a manager sets one up.
     "contests": {"contests": []},
+    # None until a manager types one: what a dish may cost is the owner's to say, and nothing is marked before.
+    "food_cost": {"aim_percent": None},
 }
 WEEK_STARTS = ("mon", "sun")
 ORIGIN_MAX = 200
@@ -1024,6 +1031,37 @@ def clean_kitchen_screens(data: Mapping[str, Any]) -> dict[str, Any]:
     if 0 < times["late"] <= times["warn"]:
         raise ValueError("red must come after amber")
     return times
+
+
+AIM_LEAST, AIM_MOST = 1, 99
+"""The food cost to aim for, in whole hundredths of the price: a dish that may cost nothing, or all it sells
+for, is no aim."""
+
+
+def clean_food_cost(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The food cost to aim for, as the app may set it, checked: `aim_percent`, a whole number from
+    `AIM_LEAST` to `AIM_MOST`, or null (or left out) for no aim. Raises ValueError on a bad value."""
+    aim = data.get("aim_percent")
+    if aim is None:
+        return {"aim_percent": None}
+    if isinstance(aim, bool) or not isinstance(aim, int | float):
+        raise ValueError("the food cost to aim for is a whole number of percent")
+    if not AIM_LEAST <= aim <= AIM_MOST:  # (first: what is no number at all, or without end, is not in it)
+        raise ValueError(f"the food cost to aim for is {AIM_LEAST} to {AIM_MOST} percent")
+    if aim != int(aim):
+        raise ValueError("the food cost to aim for is a whole number of percent")
+    return {"aim_percent": int(aim)}
+
+
+def food_cost_aim(settings: Any) -> int | None:
+    """The food cost the location aims for as its settings have it, or None: none set, or (a test's app, a
+    laptop) no settings at all. What was stored is not trusted further than `clean_food_cost` would take it."""
+    if settings is None:
+        return None
+    try:
+        return clean_food_cost(settings.get("food_cost"))["aim_percent"]
+    except ValueError:
+        return None
 
 
 TIP_BASES = ("before_tax", "after_tax")

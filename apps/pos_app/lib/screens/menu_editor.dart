@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../food_cost_aim.dart';
 import '../menu_admin.dart';
 import '../money.dart' as m;
 import '../printers.dart';
@@ -8,6 +9,7 @@ import '../settings.dart';
 import 'compact.dart';
 import 'menu_costs.dart';
 import 'pin_prompt.dart';
+import 'theme.dart' show markedInk;
 import 'under_a_box.dart';
 
 /// The menu editor, for managers: dishes by category on the left, the chosen dish, category or option
@@ -38,6 +40,7 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
   String? _token;
   MenuCatalog? _catalog;
   StationList? _stations; // which stations have a printer, for the dish's Prints at line; null on an older hub
+  int? _aim; // the food cost the location aims for, whole percent (docs/food-cost-aim.md); null while none is set
   String? _error;
   bool _busy = false;
   _Pane _pane = _Pane.dishes;
@@ -78,9 +81,13 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
     setState(() => _busy = true);
     try {
       final json = await widget.api.adminMenu(_token!);
+      // Read before the menu is shown, and shown with it: a costs page that learned of the aim a moment
+      // after it was drawn would make room for its marks under the hand (docs/nothing-shifts.md).
+      final aim = await _readAim();
       if (!mounted) return;
       setState(() {
         _catalog = MenuCatalog.fromJson(json);
+        _aim = aim;
         _error = null;
         final picked = _selected;
         if (picked != null && picked.kind != 'words' && _catalog!.get(picked.kind, picked.key) == null) {
@@ -98,6 +105,16 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
       if (mounted) setState(() => _stations = stations);
     } on ApiException {
       // an older hub: the dish says its station, not whether a printer serves it
+    }
+  }
+
+  /// The food cost the location aims for, or null: none is set, the hub is from before there was one, or it
+  /// did not answer. The editor then holds no cost against anything, which is how it was before.
+  Future<int?> _readAim() async {
+    try {
+      return (await widget.api.foodCostAim(_token!))?.percent;
+    } on ApiException {
+      return null;
     }
   }
 
@@ -392,6 +409,7 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
                     child: costs
                         ? CostsPage(
                             catalog: catalog,
+                            aim: _aim,
                             onChanged: _changed,
                             onClose: () => setState(() => _costs = false),
                           )
@@ -592,6 +610,7 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
           onChanged: _changed,
           onDeleted: () => setState(() => _selected = null),
           stations: _stations,
+          aim: _aim,
         ),
         'category' => CategoryEditor(catalog: catalog, categoryKey: s.key, onChanged: _changed),
         _ => GroupEditor(catalog: catalog, groupKey: s.key, onChanged: _changed, stations: _stations),
@@ -622,6 +641,7 @@ class ItemEditor extends StatelessWidget {
     required this.onChanged,
     required this.onDeleted,
     this.stations,
+    this.aim,
   });
 
   final MenuCatalog catalog;
@@ -631,6 +651,10 @@ class ItemEditor extends StatelessWidget {
 
   /// The stations as the hub lists them, with the printer serving each; null when the hub did not say.
   final StationList? stations;
+
+  /// The food cost the location aims for, whole percent; null while none is set. A size over it says the
+  /// price that would meet it.
+  final int? aim;
 
   @override
   Widget build(BuildContext context) {
@@ -783,8 +807,10 @@ class ItemEditor extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(
+                    child: leavesLine(
+                      context,
                       leavesWords(v, asks: asksPrice(item)),
+                      meetsAimWords(v, aim, asks: asksPrice(item)),
                       key: ValueKey('${v['id']}/leaves'),
                       style: theme.textTheme.bodySmall,
                     ),
@@ -1976,11 +2002,58 @@ String leavesWords(Map<String, dynamic> variant, {bool asks = false}) {
   if (asks) return leavesOfAPriceTyped;
   // (amounts in whole cents through lib/money.dart, never a double)
   final cost = m.cents('$said'), price = m.cents('${variant['base_price'] ?? ''}');
-  final tenths = price > 0 ? (cost * 2000 + price) ~/ (2 * price) : null;
+  final tenths = m.foodCostTenths(cost, price);
   final percent = tenths == null ? '' : ' · food cost ${tenths ~/ 10}.${tenths % 10}%';
   final dollars = '\$${m.money((price - cost).abs())}';
   return price < cost ? 'Costs $dollars more than its price$percent' : 'Leaves $dollars$percent';
 }
+
+/// What is said more of a size whose food cost is over the one the location aims for ([aim], whole percent;
+/// docs/food-cost-aim.md): the price that would meet it, "$15.00 would meet your 30%". Nothing where no aim
+/// is set, no cost is typed, the size is within the aim, or its price is typed when it is rung ([asks]):
+/// there is no price here to hold the cost against. Held to the food cost as [leavesWords] says it, so that
+/// nothing reading "food cost 30.0%" is said to be over 30.
+String meetsAimWords(Map<String, dynamic> variant, int? aim, {bool asks = false}) {
+  final said = variant['cost'];
+  if (aim == null || asks || said == null || m.Dec.tryParse('$said') == null) return '';
+  final cost = m.cents('$said'), price = m.cents('${variant['base_price'] ?? ''}');
+  return m.overAim(cost, price, aim) ? meetsWords(m.aimPrice(cost, aim), aim) : '';
+}
+
+/// The longest the line beside a size's cost can come to say while the location aims for a food cost and a
+/// cost up to the size's price is typed: what it leaves, its food cost and the price that would meet the
+/// aim, every digit as wide as the widest. The costs page keeps the room this takes from the start.
+String longestLeavesWords(Map<String, dynamic> variant, int aim) {
+  final price = m.cents('${variant['base_price'] ?? ''}');
+  final leaves = 'Leaves \$${m.money(price)} · food cost 100.0% · '.replaceAll(RegExp(r'\d'), '0');
+  return '$leaves${longestMeetsWords(price, aim)}';
+}
+
+/// The line beside a cost box: what the size leaves ([leaves]) and, after it in amber, what would meet the
+/// food cost aimed for ([meets]; nothing where the size is within it, and the line is then as it always was).
+Text leavesLine(
+  BuildContext context,
+  String leaves,
+  String meets, {
+  Key? key,
+  TextStyle? style,
+  TextOverflow? overflow,
+}) => meets.isEmpty
+    ? Text(leaves, key: key, style: style, overflow: overflow)
+    : Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: '$leaves · '),
+            TextSpan(
+              text: meets,
+              style: TextStyle(color: markedInk(context), fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+        key: key,
+        style: style,
+        overflow: overflow,
+      );
 
 /// "8.5" -> "8.50", "12" -> "12.00".
 String normalizePrice(String text) {

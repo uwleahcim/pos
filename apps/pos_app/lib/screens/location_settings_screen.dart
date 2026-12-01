@@ -15,6 +15,7 @@ import '../delivery_fee.dart';
 import '../desk_phone.dart';
 import '../drive_lookups.dart';
 import '../faces.dart';
+import '../food_cost_aim.dart';
 import '../guest_display.dart';
 import '../kitchen_notes.dart';
 import '../menu.dart';
@@ -45,6 +46,7 @@ import 'dishes_screen.dart';
 import 'eighty_six_board.dart';
 import 'face_enroll_dialog.dart';
 import 'floor_editor.dart';
+import 'food_cost_aim_dialog.dart';
 import 'guest_display_dialog.dart';
 import 'guests_screen.dart';
 import 'kitchen_minutes_dialog.dart';
@@ -216,6 +218,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
   DriveLookups? _lookups; // which map service is asked first for a delivery's drive; null from an older hub
   AddressListSetting? _addressList; // the list of addresses while typing; null until the hub answers
   PointsRules? _points; // the rules of the points (docs/points.md); null until the hub answers (an older hub)
+  FoodCostAim? _aim; // the food cost aimed for (docs/food-cost-aim.md); null until the hub answers (an older hub)
   KitchenNotes? _kitchenNotes; // the one-tap notes as the hub has them; null until it answers (an older hub)
   WasteReasons? _wasteReasons; // the waste log's reasons; null until the hub answers (an older hub)
   ContestList? _contests; // the contests the location keeps (docs/contests.md); null from an older hub
@@ -477,6 +480,12 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
       if (mounted) setState(() => _points = points);
     } on ApiException {
       // nothing answered about points: the row says so
+    }
+    try {
+      final aim = await widget.api.foodCostAim(widget.token);
+      if (mounted) setState(() => _aim = aim);
+    } on ApiException {
+      // nothing answered about the food cost to aim for: the row says so
     }
     try {
       final notes = await widget.api.kitchenNotes();
@@ -1322,6 +1331,26 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Table timers saved')));
   }
 
+  /// The food cost to aim for: the percent of its price a dish may cost to make, or none.
+  Future<void> _foodCostAim() async {
+    final lit = _lit;
+    final saved = await showDialog<FoodCostAim>(
+      context: context,
+      builder: (_) => lit(FoodCostAimDialog(api: widget.api, token: widget.token, aim: _aim!)),
+    );
+    if (saved == null || !mounted) return;
+    setState(() => _aim = saved);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            saved.percent == null ? 'No food cost to aim for now' : 'Food cost to aim for: ${saved.percent}%',
+          ),
+        ),
+      );
+  }
+
   Future<void> _kitchenScreens() async {
     final lit = _lit;
     final saved = await showDialog<KitchenMinutes>(
@@ -1936,6 +1965,20 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
                 subtitle: Text(PointsDialog.summary(_points)),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: _points == null ? null : _pointsRules,
+              ),
+            ),
+            const SizedBox(height: 12),
+            // what a dish may cost to make, as a percent of its price: none until somebody types one
+            Card(
+              child: ListTile(
+                key: const ValueKey('food-cost-aim'),
+                leading: const Icon(Icons.percent),
+                title: const Text('Food cost to aim for'),
+                subtitle: Text(
+                  _aim?.summary ?? 'The hub has not answered about a food cost to aim for (an older hub: update it)',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _aim == null ? null : _foodCostAim,
               ),
             ),
             const SizedBox(height: 12),

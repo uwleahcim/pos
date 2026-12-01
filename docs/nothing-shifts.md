@@ -91,6 +91,13 @@ getting the address boxes) may make room for it: that is the person's own doing,
   of the line with every size and every option costed (`longestCostsLine`, three lines at the most), from
   the start. There the longest words are drawn unseen under the line, kept from a screen reader
   (`_Room` in `lib/screens/menu_costs.dart`), as the lines that say what a size leaves are.
+- **A mark that may come has its place before it comes**: with a food cost to aim for (`food-cost-aim.md`)
+  a cost typed on the page of every cost can take a size over the aim. The line beside the box then gains
+  "· $6.67 would meet your 30%", and its category's heading a flag with a count. The line has the room of
+  that longest sentence from the start (`longestLeavesWords`, measured in the heavier letters it is said
+  in), and the flag's place is laid out in every category's heading whether there is a flag in it or not
+  (`_HeadRow`: the flag is drawn with no ink while it counts none), so the first size to go over moves
+  nothing. The aim itself is read with the menu, before the page is drawn, never after.
 
 ## Under a box
 

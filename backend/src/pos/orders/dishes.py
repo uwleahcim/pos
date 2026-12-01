@@ -32,6 +32,13 @@ How it adds up:
   cannot be held against anything says why (`advice_why`). None of it where no dish can be: a menu with no
   cost typed reads what it always read.
 
+- The food cost the location aims for (`aim`, docs/food-cost-aim.md), where it set one: the report says it
+  (`aim_percent`), and a dish the menu shows, and each of its sizes, whose food cost in the span is over it
+  says so (`over_aim`), with what one of them would have to sell for to meet it (`aim_each`) beside what one
+  did sell for (`sold_each`): both with the options the dishes went out with, as the food cost itself is.
+  Held to what is shown (`pos.orders.sales.over_aim`). None of it with no aim, and nothing on a dish that
+  is within it: a hub with no aim answers what it always did.
+
 A dish is one line however many menus it is on, under the first menu it stands on today. Every dish on the
 menu is listed, sold or not, so that worst first begins with what nobody ordered. Dishes, sizes, options and
 categories are called what the menu calls them today; one the menu no longer has keeps the name it was sold
@@ -48,7 +55,7 @@ from typing import Any
 from ..menu.defs import Definitions, Item
 from ..menu.engine import PREFIXES
 from .day import ZERO, _Menu
-from .sales import CENT, Picked, Sale, after_cost, cost_of, span_ms
+from .sales import CENT, Picked, Sale, after_cost, aim_price, cost_of, over_aim, span_ms
 
 NOW, BEFORE = 0, 1
 LAST = 1_000_000  # sorts after everything the menu still has
@@ -103,6 +110,22 @@ class _Sold:
         now = after_cost(self.cost[NOW], self.costed[NOW], self.of[NOW])
         before = after_cost(self.cost[BEFORE], self.costed[BEFORE], self.of[BEFORE])
         return {**now, **{f"before_{key}": value for key, value in before.items()}}
+
+    def aimed(self, aim: int | None) -> dict[str, Any]:
+        """Where the food cost of these in the span is over the one the location aims for (`over_aim`, of
+        the same cost and sales `after_cost` says): `over_aim`, what one of them would have to sell for to
+        meet it (`aim_each`: `aim_price` of what one cost) and what one did sell for (`sold_each`), each
+        with the options they went out with. Nothing with no aim, with no cost known, or within the aim."""
+        units = self.costed[NOW]
+        if aim is None or not units:
+            return {}
+        cost, sales = self.cost[NOW].quantize(CENT, ROUND_HALF_UP), self.of[NOW].quantize(CENT, ROUND_HALF_UP)
+        if not over_aim(cost, sales, aim):
+            return {}
+        sold = (sales / units).quantize(CENT, ROUND_HALF_UP)
+        # (never the cent they sold at: two figures a fraction of a cent apart would round to the same one)
+        meets = max(aim_price(cost / units, aim), sold + CENT)
+        return {"over_aim": True, "aim_each": str(meets), "sold_each": str(sold)}
 
     def most_first(self) -> tuple[Any, ...]:
         return (-self.count[NOW], -self.amount[NOW], -self.count[BEFORE])
@@ -217,9 +240,11 @@ def dishes_report(
     *,
     defs: Definitions,
     now_ms: int,
+    aim: int | None = None,
 ) -> dict[str, Any]:
     """The dishes sold in `span` (first day, last day) and in the days `before`, from the sales of the
-    orders given: at least every order that counts on a day of either."""
+    orders given: at least every order that counts on a day of either. `aim` is the food cost the location
+    aims for, in hundredths of the price, where it set one."""
     spans = (span, before)
     dishes: dict[Any, _Dish] = {}
     totals = _Sold()
@@ -270,6 +295,9 @@ def dishes_report(
             or str(key[1] if item is None else key)
         )
 
+        on_menu = item is not None and item.active and item.code in shown
+        held = aim if on_menu else None  # a dish the menu no longer shows has no price to change
+
         sizes: list[tuple[Any, dict[str, Any]]] = []
         known_sizes = len(defs.variants_of(item.code)) if item is not None else 0
         if len(dish.sizes) > 1 or (dish.sizes and known_sizes > 1):
@@ -277,7 +305,7 @@ def dishes_report(
                 variant = defs.variants.get(variant_id)
                 size_name = (loc.text(variant.names, "en") if variant is not None else "") or said or variant_id
                 place = (variant.sort, variant.code) if variant is not None else (LAST, size_name)
-                sizes.append((place, sold.row(name=size_name)))
+                sizes.append((place, sold.row(name=size_name, **sold.aimed(held))))
 
         # the groups in the order the dish asks them, then any it no longer has
         asked = {group.code: i for i, (group, _) in enumerate(defs.attachments_for(item.code))} if item else {}
@@ -298,7 +326,6 @@ def dishes_report(
                     place.append(names[depth])
             options.append(((tuple(place), *sold.most_first(), names[-1]), sold.row(group=heading, name=names[-1])))
 
-        on_menu = item is not None and item.active and item.code in shown
         row = dish.sold.row(
             item=item.code if item is not None else None,
             name=name,
@@ -307,6 +334,7 @@ def dishes_report(
             category=category_code,
             category_name=category_name,
             on_menu=on_menu,
+            **dish.sold.aimed(held),
         )
         row["sizes"] = [size for _, size in sorted(sizes, key=lambda pair: pair[0])]
         row["typed"] = [
@@ -356,6 +384,7 @@ def dishes_report(
 
     lines = _advise(on_the_menu, defs)
     return {
+        **({"aim_percent": aim} if aim is not None else {}),
         "span": about(NOW),
         "before": about(BEFORE),
         "dishes": [row for _, row in sorted(rows, key=lambda pair: pair[0])],

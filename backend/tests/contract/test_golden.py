@@ -29,6 +29,7 @@ from pos.money import cents, money, read
 from pos.orders.adjustments import PricingRules, default_rules
 from pos.orders.check import check_for
 from pos.orders.points import money_of
+from pos.orders.sales import aim_price, over_aim, percent
 from pos.orders.split import parts, placed, split_of
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, replay
@@ -580,6 +581,36 @@ def estimate_cases() -> list[dict[str, Any]]:
     return out
 
 
+# --- a food cost to aim for ---------------------------------------------------------------------------------
+
+AIM = [(450, 1295, 30), (389, 1295, 30), (390, 1295, 30), (509, 1695, 30), (510, 1695, 30), (600, 2000, 30)]
+AIM += [(601, 2000, 30), (275, 325, 30), (275, 325, 25), (250, 895, 25), (250, 895, 28), (451, 1500, 30)]
+AIM += [(0, 500, 30), (100, 0, 30), (0, 0, 30), (2500, 1000, 30), (1, 3, 33), (333, 999, 33), (334, 999, 33)]
+AIM += [(1, 1, 99), (99, 100, 99), (100, 100, 99), (5, 1, 1), (1, 100, 1), (2, 100, 1), (602, 2000, 30)]
+AIM += [(899, 2995, 30), (900, 2995, 30), (120, 400, 30), (121, 400, 30), (123456, 400000, 31)]
+"""What a size costs to make and what it sells for, in cents, and the food cost the location aims for, in
+whole percent (docs/food-cost-aim.md). The menu editor holds a cost against the aim as it is typed, before
+any hub has seen it."""
+
+
+def aim_cases() -> list[dict[str, Any]]:
+    cases = []
+    for cost, price, aim in AIM:
+        costs, sells = Decimal(cost) / HUNDRED, Decimal(price) / HUNDRED
+        shown = percent(costs, sells)
+        cases.append(
+            {
+                "cost": cost,
+                "price": price,
+                "aim": aim,
+                "tenths": None if shown is None else int(Decimal(shown) * 10),
+                "over": over_aim(costs, sells, aim),
+                "meets": in_cents(aim_price(costs, aim)),
+            }
+        )
+    return cases
+
+
 def build() -> dict[str, Any]:
     return {
         "about": "Worked out by the hub's own code (backend/tests/contract/test_golden.py). Never edited by hand.",
@@ -588,6 +619,7 @@ def build() -> dict[str, Any]:
         "split": split_cases(),
         "pricing": pricing_cases(),
         "estimate": estimate_cases(),
+        "aim": aim_cases(),
     }
 
 
@@ -631,5 +663,11 @@ def test_the_examples_cover_what_they_are_for():
     assert ([c["charge_id"] for c in picked["charges"]], picked["tax"]) == (["fee:delivery"], "2.24")
     plain = cases["a delivery with a fee picked for it, not taxed"]["expected"]
     assert ([c["charge_id"] for c in plain["charges"]], plain["tax"]) == (["fee:delivery"], "1.83")
+    aims = build()["aim"]
+    assert any(c["over"] for c in aims) and any(c["tenths"] is not None and not c["over"] for c in aims)
+    # a food cost that reads as the aim though it is a shade more, and is not over it for that
+    assert any(not c["over"] and c["cost"] * 100 > c["aim"] * c["price"] > 0 for c in aims)
+    assert any(c["tenths"] is None for c in aims), "nothing charged: no food cost"
+    assert any(c["meets"] * c["aim"] != c["cost"] * 100 for c in aims), "no price that had to be rounded up"
     drift = [c for c in build()["choice"] if c["word"] in ("extra", "light") and c["cents"] % 5]
     assert drift, "no choice whose price with its word is a half cent rounded"
