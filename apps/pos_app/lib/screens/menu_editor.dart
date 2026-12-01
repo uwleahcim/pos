@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../menu_admin.dart';
+import '../money.dart' as m;
 import '../printers.dart';
 import '../settings.dart';
+import 'compact.dart';
+import 'menu_costs.dart';
 import 'pin_prompt.dart';
 
 /// The menu editor, for managers: dishes by category on the left, the chosen dish, category or option
@@ -39,6 +42,7 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
   _Pane _pane = _Pane.dishes;
   _Selection? _selected;
   String _query = '';
+  bool _costs = false; // the page of every cost takes the place of the lists and the editors
 
   @override
   void initState() {
@@ -287,10 +291,18 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
   Widget build(BuildContext context) {
     final catalog = _catalog;
     final count = catalog?.changes().length ?? 0;
+    final costs = _costs && (catalog?.keepsCosts ?? false);
+    final small = compact(context);
+    final width = MediaQuery.sizeOf(context).width;
+    final scheme = Theme.of(context).colorScheme;
     return PopScope(
-      canPop: count == 0,
+      canPop: count == 0 && !costs,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
+        if (costs) {
+          setState(() => _costs = false); // back from the page of every cost is back to the dishes
+          return;
+        }
         final navigator = Navigator.of(context);
         if (await _confirmLeave()) {
           _catalog = null;
@@ -299,7 +311,13 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(catalog == null ? 'Menu editor' : 'Menu editor · revision ${catalog.revision}'),
+          title: Text(
+            catalog == null
+                ? 'Menu editor'
+                : costs
+                ? 'All the costs · revision ${catalog.revision}'
+                : 'Menu editor · revision ${catalog.revision}',
+          ),
           actions: [
             IconButton(
               tooltip: 'History',
@@ -307,19 +325,44 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
               onPressed: catalog == null ? null : _history,
             ),
             IconButton(tooltip: 'Reload', icon: const Icon(Icons.refresh), onPressed: _busy ? null : _load),
-            TextButton.icon(
-              onPressed: catalog == null || _busy ? null : () => _save(dryRun: true),
-              icon: const Icon(Icons.fact_check_outlined),
-              label: const Text('Check'),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: FilledButton.icon(
-                onPressed: count == 0 || _busy ? null : _save,
-                icon: const Icon(Icons.save),
-                label: Text(count == 0 ? 'Saved' : 'Save $count'),
+            // On a phone the bar keeps only icons, and how many changes wait is a mark on Save.
+            if (small) ...[
+              IconButton(
+                tooltip: 'Check',
+                icon: const Icon(Icons.fact_check_outlined),
+                onPressed: catalog == null || _busy ? null : () => _save(dryRun: true),
               ),
-            ),
+              Padding(
+                padding: const EdgeInsets.only(left: 4, right: 8),
+                child: IconButton.filled(
+                  key: const ValueKey('menu-save'),
+                  tooltip: count == 0 ? 'Saved' : 'Save $count',
+                  // (said here: the bar colours its buttons' icons its own way, which is not this button's)
+                  style: IconButton.styleFrom(foregroundColor: scheme.onPrimary, backgroundColor: scheme.primary),
+                  onPressed: count == 0 || _busy ? null : _save,
+                  icon: Badge(
+                    key: const ValueKey('menu-save-count'),
+                    isLabelVisible: count > 0,
+                    label: Text('$count'),
+                    child: const Icon(Icons.save),
+                  ),
+                ),
+              ),
+            ] else ...[
+              TextButton.icon(
+                onPressed: catalog == null || _busy ? null : () => _save(dryRun: true),
+                icon: const Icon(Icons.fact_check_outlined),
+                label: const Text('Check'),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: FilledButton.icon(
+                  onPressed: count == 0 || _busy ? null : _save,
+                  icon: const Icon(Icons.save),
+                  label: Text(count == 0 ? 'Saved' : 'Save $count'),
+                ),
+              ),
+            ],
           ],
         ),
         body: catalog == null
@@ -345,18 +388,25 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
                       ],
                     ),
                   Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SizedBox(width: 340, child: _list(catalog)),
-                        const VerticalDivider(width: 1),
-                        Expanded(child: _detail(catalog)),
-                      ],
-                    ),
+                    child: costs
+                        ? CostsPage(
+                            catalog: catalog,
+                            onChanged: _changed,
+                            onClose: () => setState(() => _costs = false),
+                          )
+                        : Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // (on a screen narrower than the list, the list is the screen)
+                              SizedBox(width: width < 341 ? width - 1 : 340, child: _list(catalog)),
+                              const VerticalDivider(width: 1),
+                              Expanded(child: _detail(catalog)),
+                            ],
+                          ),
                   ),
                 ],
               ),
-        floatingActionButton: catalog == null
+        floatingActionButton: catalog == null || costs
             ? null
             : FloatingActionButton.extended(
                 onPressed: _pane == _Pane.dishes ? _newDish : _newGroup,
@@ -377,6 +427,29 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
         ((row['names'] as Map?)?.values.any((n) => '$n'.toLowerCase().contains(q)) ?? false);
     final tiles = <Widget>[];
     if (_pane == _Pane.dishes) {
+      if (catalog.keepsCosts && q.isEmpty) {
+        // every dish's cost on one page, ahead of the dishes (docs/cost-per-dish.md)
+        tiles.add(
+          ListTile(
+            key: const ValueKey('costs-tile'),
+            dense: true,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            leading: const Icon(Icons.request_quote_outlined, size: 20),
+            title: Text(
+              'All the costs on one page',
+              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              costsLine(costCategories(catalog)),
+              key: const ValueKey('costs-tile-count'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: const Icon(Icons.chevron_right, size: 18),
+            onTap: () => setState(() => _costs = true),
+          ),
+        );
+      }
       for (final category in catalog.categories()) {
         final items = catalog.itemsIn(category['code'] as String).where(matches).toList();
         if (items.isEmpty && q.isNotEmpty) continue;
@@ -1792,22 +1865,18 @@ Widget _cost(String key, String? value, ValueChanged<String?> onChanged) => Text
 /// 16.4%", or that it costs more than its price; nothing while no cost is typed. A dish whose price is typed
 /// when it is rung ([asks]) has no price to take it from here. Reckoned in whole cents, the percentage to a
 /// tenth with a half going up, as the hub's reports say it.
-String leavesWords(Map<String, dynamic> variant, {bool asks = false}) {
-  int? cents(Object? amount) {
-    final value = double.tryParse('${amount ?? ''}');
-    return value == null ? null : (value * 100).round();
-  }
+const leavesOfAPriceTyped = 'What it leaves is reckoned from the price typed when it is rung.';
 
-  String money(int cents) => '\$${(cents / 100).toStringAsFixed(2)}';
-  final cost = cents(variant['cost']);
-  if (cost == null) return '';
-  if (asks) return 'What it leaves is reckoned from the price typed when it is rung.';
-  final price = cents(variant['base_price']) ?? 0;
+String leavesWords(Map<String, dynamic> variant, {bool asks = false}) {
+  final said = variant['cost'];
+  if (said == null || m.Dec.tryParse('$said') == null) return '';
+  if (asks) return leavesOfAPriceTyped;
+  // (amounts in whole cents through lib/money.dart, never a double)
+  final cost = m.cents('$said'), price = m.cents('${variant['base_price'] ?? ''}');
   final tenths = price > 0 ? (cost * 2000 + price) ~/ (2 * price) : null;
   final percent = tenths == null ? '' : ' · food cost ${tenths ~/ 10}.${tenths % 10}%';
-  return price < cost
-      ? 'Costs ${money(cost - price)} more than its price$percent'
-      : 'Leaves ${money(price - cost)}$percent';
+  final dollars = '\$${m.money((price - cost).abs())}';
+  return price < cost ? 'Costs $dollars more than its price$percent' : 'Leaves $dollars$percent';
 }
 
 /// "8.5" -> "8.50", "12" -> "12.00".

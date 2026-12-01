@@ -364,7 +364,11 @@ def test_google_is_sent_the_letters_typed_and_nothing_else(caplog):
         suggester.placed()
     # the restaurant's own first, then Google's, with its name to show under the list and what it has left
     assert (told["credit"], told["service"], told["title"]) == ("Google Maps", "google", "Google Maps")
-    assert told["left"] == MONTHLY_MOST["google"] - 3  # this list, and where the restaurant stands: two requests
+    # What it has left: this list, and where the restaurant stands (two requests). That is asked behind the
+    # list, so that nobody typing waits for it: on a busy machine the list is out before it is counted. The
+    # list says one or the other, never anything between, and once it is asked the hub's own count says all.
+    assert told["left"] in (MONTHLY_MOST["google"] - 3, MONTHLY_MOST["google"] - 1)
+    assert suggester.left("google") == MONTHLY_MOST["google"] - 3
     assert told["monthly_most"] == 9500  # of so many: a screen draws what is left as a ring
     assert told["suggestions"] == [
         {"address": ELM, "main": ELM, "rest": "", "from": "customer"},
