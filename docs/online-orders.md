@@ -553,6 +553,11 @@ screen. Four things say that it came from the website.
   GloriaFood's app) and what the website charged. The strip is to read: nothing on it can be changed.
 - **The payment on the check** reads **Paid online**, where it read "Paid elsewhere". The check's history
   says the same.
+- **In the order's details**, the **Email** box holds the address the customer gave the website, with the
+  name and the number, whether the order came by the push or by the asking. An order that came with none
+  has an empty box. The next order taken for that number, by phone or at the counter, starts with it
+  ([order-details.md](order-details.md)). Orders that were on the POS before the hub was updated are not
+  gone back over: their box stays empty.
 - **In the day's report and in Sales**, the money the website took is a row of its own, **Paid online**,
   under Money taken, and a column of the accountant's sheet: the figure to hold against the statement of
   the payment company the website uses. It was under Paid elsewhere before; no total changed
@@ -687,8 +692,12 @@ If the same order comes twice, by either way or both, it is one order on the POS
 - **Nothing of the POS is reachable through the way in but the door**, and the door answers one call.
 - **Each order as it came** (name, number, address, e-mail, what the customer wrote) is kept on the hub
   for 30 days, in case an order has to be looked at again, and then dropped. What became of it stays.
-- **On the POS order** go the name, the number, the address and the customer's notes: what a to-go order
-  holds. The e-mail address and the customer's marketing consent are not copied.
+- **On the POS order** go the name, the number, the email address, the address and the customer's notes:
+  what a to-go order holds. The email address is the one the customer gave the website (the owner, 30
+  November 2026: "Online orders should have email so fill out the email field"); it is kept as one typed in
+  an order's details is, sent nothing and printed nowhere ([order-details.md](order-details.md)). Whether
+  the customer agreed to marketing is **not** copied: that stays in GloriaFood, and an address on the POS
+  says nothing about it.
 - **Into the reservation book**, for a table that was booked, go the name, how many, the time, the number
   and the note, and they are kept as the book keeps any reservation: 30 days after its day
   (`reservations.md`). Nothing of it is sent anywhere, and nothing is sent to the guest.
