@@ -24,6 +24,13 @@ How it adds up:
   as `before_...`. The sizes add up to the dish and the dishes to the span. An option has none: a typed
   cost is the dish as it comes.
 
+- Which dishes to push and which to fix (`_advise`, docs/dishes-sold.md): a dish the menu shows stands
+  beside the others of its category by how often it sold and by what one of it leaves, and is one of four:
+  `advice` = "keep", "raise_price", "promote" or "rethink", with `often`, `much` and `left_each` on the dish
+  and the two lines it was held against on its category (`often_from`, `left_each_from`). A dish that
+  cannot be held against anything says why (`advice_why`). None of it where no dish can be: a menu with no
+  cost typed reads what it always read.
+
 A dish is one line however many menus it is on, under the first menu it stands on today. Every dish on the
 menu is listed, sold or not, so that worst first begins with what nobody ordered. Dishes, sizes, options and
 categories are called what the menu calls them today; one the menu no longer has keeps the name it was sold
@@ -34,16 +41,25 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 from typing import Any
 
-from ..menu.defs import Definitions
+from ..menu.defs import Definitions, Item
 from ..menu.engine import PREFIXES
 from .day import ZERO, _Menu
-from .sales import Picked, Sale, after_cost, cost_of, span_ms
+from .sales import CENT, Picked, Sale, after_cost, cost_of, span_ms
 
 NOW, BEFORE = 0, 1
 LAST = 1_000_000  # sorts after everything the menu still has
+
+OFTEN = Decimal("0.7")
+"""A dish sells often from seven tenths of an even share of its category: where ten dishes sold 200 between
+them an even share is 20, and a dish sells often from 14. (The line menu engineering has always drawn: a
+dish need not reach the average to be one people order.)"""
+
+KEEP, RAISE_PRICE, PROMOTE, RETHINK = "keep", "raise_price", "promote", "rethink"
+ADVICE = {(True, True): KEEP, (True, False): RAISE_PRICE, (False, True): PROMOTE, (False, False): RETHINK}
+"""What to do with a dish, by whether it sells often and whether one of it leaves much."""
 
 
 class _Sold:
@@ -124,6 +140,75 @@ class _Dish:
             above.append((path, labels, picked.qty * each))
 
 
+def _left_each(dish: _Dish, item: Item, defs: Definitions) -> Decimal | None:
+    """What one of this dish leaves after what it costs to make, to the cent. Of the ones sold in the span,
+    where a cost is known for any of them: what those left, as the report says it, by how many they were.
+    Of a dish that sold none: its menu price less the cost typed for it, a size with a cost at a time and
+    evenly between them (nobody ordered one, so no size counts for more). None where neither says: no cost
+    typed, or a price that is typed when the dish is rung and none rung."""
+    sold = dish.sold
+    if sold.costed[NOW]:
+        left = sold.of[NOW].quantize(CENT, ROUND_HALF_UP) - sold.cost[NOW].quantize(CENT, ROUND_HALF_UP)
+        return (left / sold.costed[NOW]).quantize(CENT, ROUND_HALF_UP)
+    if sold.count[NOW] or item.asks_price:
+        return None
+    sizes = [v.base_price - v.cost for v in defs.variants_of(item.code) if v.active and v.cost is not None]
+    return (sum(sizes, ZERO) / len(sizes)).quantize(CENT, ROUND_HALF_UP) if sizes else None
+
+
+def _advise(
+    shown: dict[tuple[str, str], list[tuple[_Dish, Item, dict[str, Any]]]], defs: Definitions
+) -> dict[tuple[str, str], dict[str, Any]]:
+    """Says on each dish the menu shows which of the four it is (`ADVICE`), and gives for each category the
+    two lines its dishes were held against. `shown` is those dishes by category, each with its row.
+
+    A dish stands beside the others of its own category, never beside the whole menu: a soda and a lobster
+    are not rivals. It **sells often** from `OFTEN` of an even share of what the category's dishes sold in
+    the span, and from one at the least. One of it **leaves much** from what one dish of the category left
+    on average, each dish sold counting once (what the category's dishes left together, by how many they
+    were). Both are held to what is shown: whole dishes, and cents.
+
+    A category is only sorted where it sold something a cost is known for and has two dishes to hold
+    against each other. Elsewhere, and for a dish with nothing to go by, the row says why not. Where no
+    dish of any category can be sorted nothing is said at all."""
+    lines: dict[tuple[str, str], dict[str, Any]] = {}
+    said: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    for place, dishes in shown.items():
+        asked = [(dish, item, row) for dish, item, row in dishes if not item.asks_name]
+        each = {id(row): _left_each(dish, item, defs) for dish, item, row in asked}
+        known = [one for one in each.values() if one is not None]
+        left, units = ZERO, 0
+        for dish, _, _ in asked:
+            if dish.sold.costed[NOW]:
+                sold = dish.sold
+                left += sold.of[NOW].quantize(CENT, ROUND_HALF_UP) - sold.cost[NOW].quantize(CENT, ROUND_HALF_UP)
+                units += sold.costed[NOW]
+        sorted_here = units > 0 and len(known) >= 2
+        if sorted_here:
+            count = sum(dish.sold.count[NOW] for dish, _, _ in asked)
+            often_from = max(1, int((OFTEN * count / len(asked)).to_integral_value(ROUND_CEILING)))
+            much_from = (left / units).quantize(CENT, ROUND_HALF_UP)
+            lines[place] = {"often_from": often_from, "left_each_from": str(much_from)}
+        for dish, item, row in dishes:
+            one = each.get(id(row))
+            if item.asks_name:
+                said.append((row, {"advice_why": "typed"}))
+            elif one is None:
+                typed = any(v.cost is not None for v in defs.variants_of(item.code))
+                said.append((row, {"advice_why": "no_price" if item.asks_price and typed else "no_cost"}))
+            elif not sorted_here:
+                said.append((row, {"advice_why": "nothing_beside"}))
+            else:
+                often, much = dish.sold.count[NOW] >= often_from, one >= much_from
+                about = {"advice": ADVICE[often, much], "often": often, "much": much, "left_each": str(one)}
+                said.append((row, about))
+    if not lines:
+        return {}
+    for row, about in said:
+        row.update(about)
+    return lines
+
+
 def dishes_report(
     sales: Iterable[Sale],
     span: tuple[date, date],
@@ -174,6 +259,7 @@ def dishes_report(
     menu_place = {code: i for i, code in enumerate(defs.menus)}
     categories: dict[tuple[str, str], dict[str, Any]] = {}
     rows: list[tuple[Any, dict[str, Any]]] = []
+    on_the_menu: dict[tuple[str, str], list[tuple[_Dish, Item, dict[str, Any]]]] = {}
     for key, dish in dishes.items():
         item = defs.items.get(key) if isinstance(key, str) else None
         menu_code, menu_name, category_code, category_name = menu.of({"item": key if item is not None else None})
@@ -228,6 +314,8 @@ def dishes_report(
         ]
         row["options"] = [option for _, option in sorted(options, key=lambda pair: pair[0])]
         rows.append(((*dish.sold.most_first(), name, str(key)), row))
+        if on_menu and item is not None:
+            on_the_menu.setdefault((menu_code, category_code), []).append((dish, item, row))
 
         category = defs.categories.get(category_code)
         its = categories.get((menu_code, category_code))
@@ -265,12 +353,13 @@ def dishes_report(
             **(after_cost(totals.cost[which], totals.costed[which], totals.of[which]) if totals.costed[which] else {}),
         }
 
+    lines = _advise(on_the_menu, defs)
     return {
         "span": about(NOW),
         "before": about(BEFORE),
         "dishes": [row for _, row in sorted(rows, key=lambda pair: pair[0])],
         "categories": [
-            its["sold"].row(**its["about"], dishes=its["dishes"])
-            for its in sorted(categories.values(), key=lambda its: its["place"])
+            its["sold"].row(**its["about"], dishes=its["dishes"], **lines.get(place, {}))
+            for place, its in sorted(categories.items(), key=lambda pair: pair[1]["place"])
         ],
     }

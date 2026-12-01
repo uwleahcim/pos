@@ -147,7 +147,9 @@ merges after any disconnect.
   tax, comps, voids and the money taken): `docs/sales-report.md`
 - Dishes sold, best to worst (every dish over the same days, how many and for how much beside the days
   before, best or worst first, with the sizes it went out in and every choice made on it; a dish on the menu
-  that sold none is listed too): `docs/dishes-sold.md`
+  that sold none is listed too; and, where costs are typed, "Push or fix": each dish under Keep, Raise the
+  price, Promote or Rethink, by how often it sells and what one leaves beside the dishes of its category):
+  `docs/dishes-sold.md`
 - What a dish costs to make (a manager types a cost for each size of a dish in the menu editor, or for
   every dish down one page, "All the costs on one page"; Sales and Dishes sold then say what the dishes and
   each day cost and leave, with the food cost; no ordering screen is told, and a dish with no cost is left
