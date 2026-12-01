@@ -36,14 +36,19 @@ What changed for the person at the screen:
 - `cents(text)` reads what the hub wrote (0 for no number, as the hub's `read`); `typedCents(text)` reads
   what a person typed and is null for what the hub's `money()` refuses (no number, finer than cents, below
   nothing, over a million dollars); `money(cents)` writes it back; `percentOf(cents, rate)` is a rate of an
-  amount, a half going up; `divided(a, b)` shares cents out in proportion; `Dec.cents` and `Dec.centsDown`
-  round to the cent, a half going up or what is past the cent dropped (points).
+  amount, a half going up; `divided(a, b, times: n)` shares cents out in proportion (`a × n / b`, the
+  product worked out past what an `int` holds); `Dec.cents` and `Dec.centsDown` round to the cent, a half
+  going up or what is past the cent dropped (what points take off), and `Dec.floor` drops what is past the
+  point (points earned).
 - `lib/local_order.dart` exports it. The four older ways of reading money (`cents` there, `choiceCents` and
   `typedPrice` in `lib/menu.dart`, `_cents` and `pointsCents` in `lib/points.dart`, `DiscountRule.problem`
   in `lib/pricing.dart`) all go through it now, and so do the pay dialog and the item sheet's total.
+- The sample sentences of the points settings ("A guest who spends $100.00 earns 115 points ... 0.35%
+  back", "a $20.00 check earns 34 points") are worked out the same way: `pointsEarned` and `backPercent` in
+  `lib/points.dart`, on the rates as written. Through a `double`, 1.15 points a dollar said 114.
 - Left as they were, because they only compare or show a figure and charge nothing: the reports
   (`day_report`, `sales_report`, `dishes_report`, `guests_report`, `today`), the sample sentences of the
-  points and guest-display settings, and the delivery-fee settings form, whose amounts the hub checks.
+  guest-display settings, and the delivery-fee settings form, whose amounts the hub checks.
 
 ### The check a screen estimates: `estimateCheck` in `lib/local_order.dart`
 
@@ -51,7 +56,11 @@ It follows `check_for` (`backend/src/pos/orders/check.py`) step by step:
 
 1. Each line is `unit price × quantity` to the cent. A line the hub has not priced takes the price and the
    **tax class** the screen knew when it was rung in (`LocalLine.taxClass`, from the menu's `tax_class`),
-   and `prepared_food` where it knew none.
+   and `prepared_food` where it knew none. A dish with choices says its class in its detail
+   (`/menu/items/<code>`); a dish rung in with one tap never reads its detail, so every tile of `/menu`
+   says `tax_class` too (`MenuEntry.taxClass`: the dish's own, else its category's, else food). More of a
+   dish the kitchen already has is a new line priced like the old one: by the hub's word where it has
+   priced that line, else by what the screen knew (`knownOf`).
 2. Discounts, sorted as the hub sorts them: on a line, on the check, points last. Percent, amount and comp
    as `_discount_amount` does them, never more than what is left. A reward is at most one of the dish. One
    on the check is shared out over the lines in proportion, the odd cents on the largest
@@ -61,15 +70,22 @@ It follows `check_for` (`backend/src/pos/orders/check.py`) step by step:
    summed then rounded, or rounded line by line where the location rounds that way. An exempt check keeps
    its lines at 0.00 and says what was not charged.
 
-So that a screen can do step 4, the hub's check gained three things (all additions; an older app ignores
-them):
+So that a screen can do step 4, the hub's check gained three things and its menu one (all additions; an
+older app ignores them):
 
 - `tax_table: {rounding, rates: [{component, name, jurisdiction, rate_pct}], classes: {class: [codes]}}`,
   the rates in force for this check's kind of order on its day, and which fall on each class (`default`
-  for a class not listed). `TaxProfile.table` in `backend/src/pos/tax/model.py`. The app keeps the last one
-  with the saved taxes, so a check opened with no hub is taxed by class too.
+  for a class not listed). `TaxProfile.table` in `backend/src/pos/tax/model.py`. The app keeps it with the
+  saved taxes, so a check opened with no hub is taxed by class too: the last one read, and the last one of
+  each kind of order (`by_type` in the saved `taxes`; `PosApi.savedTaxesFor(order.orderType)`), because
+  the table of a takeout check need not be the table of a dine-in one.
 - `tax_class` on each charge that is taxed (null on one that is not).
 - `not_on` on a discount that leaves classes out.
+- `tax_class` on every entry of `/menu` (`MenuService._section`).
+
+The discount sheet, the comp menus and the split view are all given this estimate, not the hub's last
+check as it came: a dish the screen just took off is not offered, and a discount that was on it holds
+nothing back.
 
 An app on a hub from before this has no table and falls back to what it did: every rate on everything,
 points as the hub last said. The rate is still read whole.
@@ -111,11 +127,16 @@ That room is halved every time and a number runs out of halves after some fifty 
 screens that each add a dish after the same last one also leave two lines at one rank. From there a line
 used to land wherever its id sorted.
 
-- `noRoom(before, after)`: the two are less than `1e-9` apart.
-- `ranksBetween` then gives the lines in hand `before + 1`, `before + 2` and so on, and `dropOf` lists in
-  `Drop.shifted` the lines that stay and move down to make that room: from the one below the gap on, in
-  the check's own order whatever course or bag each is under, one apart, until a line already stands that
-  far down. A voided line is left where it is (the hub changes nothing on a void).
+- `noRoom(before, after)`: `after` is less than `1e-9` past `before` (at it, or before it).
+- `dropOf` then gives the lines in hand `before + 1`, `before + 2` and so on, and lists in `Drop.shifted`
+  the lines that stay and move down to make that room: from the one below the gap on, in the check's own
+  order whatever course or bag each is under, one apart, until a line already stands that far down.
+- **A voided line never moves** (the hub changes nothing on a void), so it is a wall, and nothing is ranked
+  past it or it would jump up the check. Where one stands further down, the lines in hand and the lines
+  making room are spread evenly between the line above and the void. Where the void is right under the
+  room, the room is made the other way: the lines above move up (to lower ranks), as far as a void above
+  them allows. Only with voids too close on both sides to fit anything between does the old one-apart
+  rule apply.
 - `dropOps` (`lib/line_ops.dart`) is what the order screen sends for a drop: the lines in hand, then a
   `set_line` with the rank alone for each line that made room.
 
