@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Why a Save did not go through: what the hub or the page said, and on a page with several subjects the
 /// one it is about ("Courses").

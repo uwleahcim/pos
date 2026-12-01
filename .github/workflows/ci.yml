@@ -205,9 +205,12 @@ jobs:
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
-          # 3.50 deprecates package:flutter/material.dart, and Analyze fails on the notice in every file:
-          # held at 3.47 until the app moves to package:material_ui (docs/developer-mac.md).
-          flutter-version: 3.47.x
+          # The newest 3.50 there is. A line is named, and not "whatever is newest": the day 3.50 came out it
+          # turned Analyze red in every file with nobody having changed a thing. The same line is in
+          # .agents/setup.sh and apps/pos_app/pubspec.yaml (`flutter: ">=3.50.0"`), and
+          # apps/pos_app/test/flutter_version_test.dart keeps the three together. To move to the next one,
+          # change all three (apps/pos_app/README.md, "The Flutter the app is built with").
+          flutter-version: 3.50.x
           cache: true
       - name: Packages
         run: flutter pub get
@@ -271,8 +274,9 @@ jobs:
           }
           check backend '^(backend/|infra/hub/|\.github/workflows/)'
           check hub '^(backend/|infra/|\.github/workflows/ci\.yml$)'
-          # the app's tests read the hub's worked examples (backend/tests/contract): a change to them runs both
-          check app '^(apps/pos_app/|backend/tests/contract/|\.github/workflows/ci\.yml$)'
+          # the app's tests read the hub's worked examples (backend/tests/contract): a change to them runs both.
+          # One of them reads the Flutter version out of both workflows and the setup script, too.
+          check app '^(apps/pos_app/|backend/tests/contract/|\.github/workflows/(ci|apple-build)\.yml$|\.agents/setup\.sh$)'
           check android '^(apps/pos_app/(android/|pubspec\.(yaml|lock)$)|\.github/workflows/ci\.yml$)'
 
   android:
@@ -292,15 +296,22 @@ jobs:
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
-          java-version: "17"
+          # 21 and no older: the Android Gradle plugin 9.3 checks each package's release code with a lint that
+          # calls a method Java has from 21 on. With 17 the build stopped in
+          # `:camera_android_camerax:lintVitalAnalyzeRelease` ("NoSuchMethodError: java.util.List.removeLast()").
+          # What the app itself is compiled for stays Java 17 (android/app/build.gradle.kts).
+          java-version: "21"
       # Gradle itself, dependencies, and the local build cache (org.gradle.caching=true): written on main, read on PRs.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
-          # 3.50 deprecates package:flutter/material.dart, and Analyze fails on the notice in every file:
-          # held at 3.47 until the app moves to package:material_ui (docs/developer-mac.md).
-          flutter-version: 3.47.x
+          # The newest 3.50 there is. A line is named, and not "whatever is newest": the day 3.50 came out it
+          # turned Analyze red in every file with nobody having changed a thing. The same line is in
+          # .agents/setup.sh and apps/pos_app/pubspec.yaml (`flutter: ">=3.50.0"`), and
+          # apps/pos_app/test/flutter_version_test.dart keeps the three together. To move to the next one,
+          # change all three (apps/pos_app/README.md, "The Flutter the app is built with").
+          flutter-version: 3.50.x
           cache: true
       - run: flutter pub get
       - name: The release key, when this repository has one

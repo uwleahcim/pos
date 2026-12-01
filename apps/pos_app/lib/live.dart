@@ -343,9 +343,8 @@ class LiveFeed extends ChangeNotifier {
     _silence = null;
     _steady?.cancel();
     _steady = null;
-    final lines = _lines;
+    unawaited(_lines?.cancel());
     _lines = null;
-    if (lines != null) unawaited(lines.cancel());
   }
 
   void _become(LiveState next) {

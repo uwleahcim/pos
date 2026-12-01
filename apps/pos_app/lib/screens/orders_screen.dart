@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../camera.dart';
@@ -1143,7 +1143,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     unawaited(widget.photos.capture('create', opId: opId));
     if (!mounted) return;
     if (!given) return _open(orderId);
-    _floorKey.currentState?.refresh();
+    unawaited(_floorKey.currentState?.refresh());
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text('${label ?? fields['table'] ?? 'The table'} is ${for_.name}\'s')));
   }
@@ -1249,7 +1249,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       });
     }
     if (!mounted) return;
-    _floorKey.currentState?.refresh();
+    unawaited(_floorKey.currentState?.refresh());
     final tables = {for (final check in going) plan.tableOf[check.orderId]}.length;
     final what = held.all && current != null && tables > 1
         ? '${current.name}\'s $tables tables are ${picked.name}\'s now'
@@ -1316,7 +1316,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
     if (!mounted) return;
     setState(() => _moving = null);
-    _floorKey.currentState?.refresh();
+    unawaited(_floorKey.currentState?.refresh());
     final what = merged ? '${from.label} is on ${to.label}\'s check now' : '${from.label} moved to ${to.label}';
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(what)));
   }
@@ -1382,8 +1382,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
         _floor = true;
       });
     }
-    _refresh();
-    _floorKey.currentState?.refresh();
+    unawaited(_refresh());
+    unawaited(_floorKey.currentState?.refresh());
     if (!mounted) return;
     // The call was about a table and not about food: the reservation form, or the reservation they have.
     switch (left) {
@@ -1484,7 +1484,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       if (!mounted) return;
     }
     setState(() => _seatingParty = null);
-    _floorKey.currentState?.refresh();
+    unawaited(_floorKey.currentState?.refresh());
     await _partySeated(party, to, first.orderId, done: '${party.name} joined ${to.label}');
   }
 
@@ -1654,7 +1654,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
     if (!mounted) return;
     _endSeating();
-    _floorKey.currentState?.refresh();
+    unawaited(_floorKey.currentState?.refresh());
     unawaited(_refresh());
     final what = merged ? '${tab.tabLabel} is on ${to.label}\'s check now' : '${tab.tabLabel} sat down at ${to.label}';
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(key: const ValueKey('tab-seated'), content: Text(what)));

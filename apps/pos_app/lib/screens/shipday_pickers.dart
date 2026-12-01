@@ -3,7 +3,7 @@
 /// ([ShipdayStepPicker]). Nothing is sent from here: each answers what was tapped.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../shipday.dart';
 import 'theme.dart';

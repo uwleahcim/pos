@@ -33,10 +33,10 @@ fi
   fi
 )
 
-# 3. Flutter 3.47.9 on Linux x86_64 (pinned to match .github/workflows/ci.yml;
-#    Flutter 3.50+ deprecates package:flutter/material.dart and fails `flutter analyze`
-#    until the app migrates to package:material_ui).
-FLUTTER_VERSION="3.47.9"
+# 3. Flutter on Linux x86_64: the same line (3.50) as .github/workflows/ci.yml and apple-build.yml install, and as
+#    apps/pos_app/pubspec.yaml asks for (`flutter: ">=3.50.0"`). apps/pos_app/test/flutter_version_test.dart keeps
+#    the three together: to move to another Flutter, change all three.
+FLUTTER_VERSION="3.50.1"
 if [ "$(uname -s)" = "Linux" ] && [ "$(uname -m)" = "x86_64" ]; then
   FLUTTER_DIR="$HOME/.local/flutter-${FLUTTER_VERSION}"
   if [ ! -x "$FLUTTER_DIR/bin/flutter" ]; then
@@ -51,11 +51,13 @@ if [ "$(uname -s)" = "Linux" ] && [ "$(uname -m)" = "x86_64" ]; then
     trap - EXIT
   fi
 
-  # Strip non-interactive early-return guard from ~/.bashrc and prepend Flutter 3.47.9 to PATH.
+  # Strip non-interactive early-return guard from ~/.bashrc and prepend this Flutter to PATH. The line of an
+  # earlier Flutter (a machine set up before the version moved) goes, so that only one is ever on the PATH.
   touch "$HOME/.bashrc"
   sed -i '/case \$- in/,/esac/d' "$HOME/.bashrc" 2>/dev/null || true
   # shellcheck disable=SC2016
-  PATH_EXPORT='export PATH="$HOME/.local/flutter-3.47.9/bin:$PATH"'
+  sed -i '\|^export PATH="\$HOME/\.local/flutter-[0-9.]*/bin:\$PATH"$|d' "$HOME/.bashrc" 2>/dev/null || true
+  PATH_EXPORT="export PATH=\"\$HOME/.local/flutter-${FLUTTER_VERSION}/bin:\$PATH\""
   grep -qxF "$PATH_EXPORT" "$HOME/.bashrc" || echo "$PATH_EXPORT" >> "$HOME/.bashrc"
   export PATH="$FLUTTER_DIR/bin:$PATH"
 fi
