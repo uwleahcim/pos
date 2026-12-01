@@ -180,3 +180,21 @@ int divided(int a, int b, {int times = 1}) {
   final rounded = ((n.abs() * BigInt.two + by) ~/ (by * BigInt.two)).toInt();
   return n.isNegative ? -rounded : rounded;
 }
+
+/// The food cost of what costs [cost] cents to make and sells for [price]: the cost in tenths of a percent
+/// of the price, a half going up, as the hub says it (`pos.orders.sales.percent`): 347 is 34.7%. Null where
+/// it sells for nothing: there is no food cost to say.
+int? foodCostTenths(int cost, int price) => price > 0 ? divided(cost, price, times: 1000) : null;
+
+/// Whether that food cost is over the one the location aims for, [aim] whole percent of the price
+/// (docs/food-cost-aim.md; the hub's `over_aim`). Held to the tenth that is shown, so that nothing reading
+/// "food cost 30.0%" is said to be over 30. Never where nothing is charged.
+bool overAim(int cost, int price, int aim) {
+  final tenths = foodCostTenths(cost, price);
+  return tenths != null && tenths > aim * 10;
+}
+
+/// The price that would meet the aim, in cents: the lowest of which [cost] is [aim] percent or less (the
+/// hub's `aim_price`). Rounded up, so that the price it says does meet it.
+int aimPrice(int cost, int aim) =>
+    ((BigInt.from(cost) * BigInt.from(100) + BigInt.from(aim - 1)) ~/ BigInt.from(aim)).toInt();

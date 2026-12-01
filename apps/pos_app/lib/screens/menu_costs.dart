@@ -3,20 +3,30 @@ import 'package:flutter/services.dart';
 
 import '../menu_admin.dart';
 import '../money.dart';
-import 'menu_editor.dart' show asksPrice, leavesOfAPriceTyped, leavesWords, optionName;
+import 'menu_editor.dart'
+    show asksPrice, leavesLine, leavesOfAPriceTyped, leavesWords, longestLeavesWords, meetsAimWords, optionName;
+import 'theme.dart' show markedInk;
 
 /// Every cost on one page (docs/cost-per-dish.md, "All the costs on one page"): each dish and size of the
 /// menu with a box for what one of it costs to make, so the whole menu is costed in one sitting and not a
 /// dish at a time, and after the dishes each option group with a box for what a portion of each option
 /// costs ("What an option costs"). It is a part of the menu editor and edits the editor's own catalog: a
 /// cost typed here is the one the dish's or the group's own page shows, and the editor's Save, Check and
-/// History are this page's too.
+/// History are this page's too. Where the location has a food cost to aim for (docs/food-cost-aim.md), a
+/// size over it says the price that would meet it, and its category's heading counts the sizes that are.
 
 /// A dish as the page lists it: the dish and its sizes, in menu order.
 class CostDish {
   const CostDish(this.item, this.sizes);
   final Map<String, dynamic> item;
   final List<Map<String, dynamic>> sizes;
+
+  /// How many of its sizes are over the food cost the location aims for; none of a dish whose price is typed
+  /// when it is rung, which has no price here to hold a cost against.
+  int over(int aim) {
+    final asks = asksPrice(item);
+    return sizes.where((size) => meetsAimWords(size, aim, asks: asks).isNotEmpty).length;
+  }
 }
 
 /// A category as the page lists it: its own dishes, and how many of their sizes say a cost.
@@ -28,6 +38,9 @@ class CostCategory {
   String get code => category['code'] as String;
   int get sizes => dishes.fold(0, (n, dish) => n + dish.sizes.length);
   int get costed => dishes.fold(0, (n, dish) => n + dish.sizes.where(hasCost).length);
+
+  /// How many of its sizes are over the food cost the location aims for, [aim] whole percent of the price.
+  int over(int aim) => dishes.fold(0, (n, dish) => n + dish.over(aim));
 }
 
 /// Whether somebody said what a size (or an option) costs. Nothing typed is "not known", never free; 0.00
@@ -97,23 +110,26 @@ List<CostCategory> costCategories(MenuCatalog catalog) {
 
 /// "Cost typed for 12 of 564 sizes": how far along the menu is, for the editor's tile and the page's top.
 /// With a cost typed for some options it says how many, "and 3 options", and never of how many: an option
-/// with no cost adds nothing, which is right for most of them.
-String costsLine(Iterable<CostCategory> categories, [Iterable<CostGroup> groups = const []]) {
+/// with no cost adds nothing, which is right for most of them. Where the location aims for a food cost
+/// ([aim], whole percent), the page's line ends with how many sizes are over it: "· 5 over your 30%".
+String costsLine(Iterable<CostCategory> categories, [Iterable<CostGroup> groups = const [], int? aim]) {
   final all = categories.fold(0, (n, category) => n + category.sizes);
   final costed = categories.fold(0, (n, category) => n + category.costed);
   final options = groups.fold(0, (n, group) => n + group.costed);
   final more = options == 0 ? '' : ' and $options ${options == 1 ? 'option' : 'options'}';
-  return 'Cost typed for $costed of $all ${all == 1 ? 'size' : 'sizes'}$more';
+  final over = aim == null ? '' : ' · ${categories.fold(0, (n, category) => n + category.over(aim))} over your $aim%';
+  return 'Cost typed for $costed of $all ${all == 1 ? 'size' : 'sizes'}$more$over';
 }
 
 /// The longest [costsLine] can become for this menu, with a cost typed for every size and every option, and
 /// every figure written in the digit that is widest in most type. The page keeps the room this takes from
 /// the start, so the line can grow as costs are typed and nothing under it moves.
-String longestCostsLine(Iterable<CostCategory> categories, [Iterable<CostGroup> groups = const []]) {
+String longestCostsLine(Iterable<CostCategory> categories, [Iterable<CostGroup> groups = const [], int? aim]) {
   final all = categories.fold(0, (n, category) => n + category.sizes);
   final options = groups.fold(0, (n, group) => n + group.options.length);
   final more = options == 0 ? '' : ' and $options ${options == 1 ? 'option' : 'options'}';
-  return 'Cost typed for $all of $all ${all == 1 ? 'size' : 'sizes'}$more'.replaceAll(RegExp(r'\d'), '0');
+  final over = aim == null ? '' : ' · $all over your $aim%'; // (every size over it)
+  return 'Cost typed for $all of $all ${all == 1 ? 'size' : 'sizes'}$more$over'.replaceAll(RegExp(r'\d'), '0');
 }
 
 /// What was typed in a cost box, as the menu keeps it: null for an empty box (nobody said), dollars and
@@ -128,14 +144,24 @@ Object? costTyped(String typed) {
 /// What [costTyped] says of text that is no amount.
 const notAnAmount = Object();
 
+/// What the page's note says more where the location aims for a food cost; `{aim}` is the percent.
+const aimNote =
+    'You aim for a food cost of {aim}% (Location settings, Food cost to aim for): a size over it says the '
+    'price that would meet it, and the flag on a category counts its sizes that are over. No price changes '
+    'by itself.';
+
 /// What the line beside a box says while the box holds no amount.
 const notAnAmountWords = 'Not an amount, so it is not kept';
 
 class CostsPage extends StatefulWidget {
-  const CostsPage({super.key, required this.catalog, required this.onChanged, required this.onClose});
+  const CostsPage({super.key, required this.catalog, this.aim, required this.onChanged, required this.onClose});
 
   /// The editor's own catalog: a cost typed here is changed there, and saved with the editor's Save.
   final MenuCatalog catalog;
+
+  /// The food cost the location aims for, whole percent of the price; null while none is set, and then the
+  /// page holds no cost against anything.
+  final int? aim;
 
   /// Called after a cost changed, so the editor counts what there is to save.
   final VoidCallback onChanged;
@@ -281,6 +307,7 @@ class _CostsPageState extends State<CostsPage> {
     final lines = _lines(categories, groups);
     final index = {for (final (n, line) in lines.indexed) line.key: n};
     final searching = _query.trim().isNotEmpty;
+    final aim = widget.aim;
     return LayoutBuilder(
       builder: (context, box) {
         final wide = box.maxWidth >= 700; // a line for each size; under that, what it leaves goes under its name
@@ -336,12 +363,12 @@ class _CostsPageState extends State<CostsPage> {
                     child: _Room(
                       style: count,
                       lines: 1,
-                      longest: longestCostsLine(categories, groups),
+                      longest: longestCostsLine(categories, groups, aim),
                       longestLines: 3,
                       alignment: Alignment.centerRight,
                       textAlign: TextAlign.end,
                       child: Text(
-                        costsLine(categories, groups),
+                        costsLine(categories, groups, aim),
                         key: const ValueKey('costs-count'),
                         textAlign: TextAlign.end,
                         maxLines: 3,
@@ -403,7 +430,8 @@ class _CostsPageState extends State<CostsPage> {
                             child: Text(
                               'Type what one of each size costs you to make, then press Save. Leave a box empty '
                               'where you do not know: empty means not known, never free. Only this editor and a '
-                              'manager\'s reports show a cost.',
+                              'manager\'s reports show a cost.'
+                              '${aim == null ? '' : ' $aimNote'.replaceAll('{aim}', '$aim')}',
                               key: const ValueKey('costs-page-note'),
                               style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                             ),
@@ -417,6 +445,9 @@ class _CostsPageState extends State<CostsPage> {
                             name: nameOf(category.category),
                             count: 'cost for ${category.costed} of ${category.sizes}',
                             countKey: ValueKey('costs-category-count:${category.code}'),
+                            over: aim == null ? null : category.over(aim),
+                            overKey: ValueKey('costs-category-over:${category.code}'),
+                            aim: aim,
                             open: line.open,
                             countWidth: box.maxWidth * 0.55,
                             // while a search shows what it found, a heading has nothing to open or close
@@ -488,7 +519,13 @@ class _CostsPageState extends State<CostsPage> {
                           what: nameOf(size) + (size['active'] == false ? ' (off sale)' : ''),
                           price: asks ? 'price typed when rung' : '\$${size['base_price']}',
                           leaves: (size) => leavesWords(size, asks: asks),
-                          longest: asks ? leavesOfAPriceTyped : notAnAmountWords,
+                          // over the food cost aimed for: the price that would meet it, after what it leaves
+                          meets: aim == null || asks ? null : (size) => meetsAimWords(size, aim),
+                          longest: asks
+                              ? leavesOfAPriceTyped
+                              : aim == null
+                              ? notAnAmountWords
+                              : longestLeavesWords(size, aim),
                           wide: wide,
                           onChanged: widget.onChanged,
                         );
@@ -510,6 +547,9 @@ class _HeadRow extends StatelessWidget {
     required this.name,
     required this.count,
     required this.countKey,
+    this.over,
+    this.overKey,
+    this.aim,
     required this.open,
     required this.countWidth,
     required this.onTap,
@@ -518,6 +558,13 @@ class _HeadRow extends StatelessWidget {
   final String name;
   final String count;
   final Key countKey;
+
+  /// How many of its sizes are over the food cost the location aims for ([aim], whole percent). Null where
+  /// there is no aim, and for an option group: the heading then keeps no place for the flag. With an aim the
+  /// place is there from the start, flag or none, so the first size to go over it moves nothing.
+  final int? over;
+  final Key? overKey;
+  final int? aim;
   final bool open;
 
   /// The most of the line the count may take; the name has the rest.
@@ -528,6 +575,11 @@ class _HeadRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final over = this.over;
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final ink = markedInk(context);
+    // (the place of the flag comes out of the count's share of the line, not out of the name's)
+    final flagWidth = over == null ? 0.0 : 24 + 22 * scale;
     return InkWell(
       onTap: onTap,
       child: ConstrainedBox(
@@ -548,7 +600,7 @@ class _HeadRow extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: countWidth),
+                constraints: BoxConstraints(maxWidth: countWidth - flagWidth),
                 child: Text(
                   count,
                   key: countKey,
@@ -558,6 +610,37 @@ class _HeadRow extends StatelessWidget {
                   style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                 ),
               ),
+              // The place of the flag, as wide as a flag and three figures at the size of type the device is
+              // set to. While the category has no size over the aim the flag is laid out all the same and
+              // drawn with no ink, so the place is the same whether there is a flag in it or not.
+              if (over != null)
+                SizedBox(
+                  key: overKey,
+                  width: flagWidth,
+                  child: Opacity(
+                    opacity: over == 0 ? 0 : 1,
+                    child: Semantics(
+                      label: over == 0 ? null : '$over over your $aim%',
+                      child: ExcludeSemantics(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.flag, size: 16, color: ink),
+                              const SizedBox(width: 2),
+                              Text(
+                                '$over',
+                                style: theme.textTheme.bodySmall?.copyWith(color: ink, fontWeight: FontWeight.w700),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -579,6 +662,7 @@ class _CostRow extends StatefulWidget {
     required this.what,
     required this.price,
     required this.leaves,
+    this.meets,
     required this.longest,
     required this.wide,
     required this.onChanged,
@@ -603,6 +687,11 @@ class _CostRow extends StatefulWidget {
 
   /// What the line beside the box says of the cost the row has now.
   final String Function(Map<String, dynamic> row) leaves;
+
+  /// What the line says after that, in amber, of a size over the food cost the location aims for: the price
+  /// that would meet it; nothing of a size within it. Null where nothing is held against an aim: no aim is
+  /// set, the price is typed when the dish is rung, or the row is an option.
+  final String Function(Map<String, dynamic> row)? meets;
 
   /// The longest sentence that line can come to say, which it keeps room for from the start.
   final String longest;
@@ -690,8 +779,12 @@ class _CostRowState extends State<_CostRow> {
       style: small,
       lines: scale > 1.3 ? 3 : 2,
       longest: widget.longest.length > notAnAmountWords.length ? widget.longest : notAnAmountWords,
-      child: Text(
+      // (where a part of the line can stand in heavier letters, the room is that of the whole in them)
+      heavy: widget.meets != null,
+      child: leavesLine(
+        context,
         _bad ? notAnAmountWords : widget.leaves(widget.row),
+        _bad ? '' : widget.meets?.call(widget.row) ?? '',
         key: widget.saidKey,
         overflow: TextOverflow.fade,
         style: small.copyWith(color: _bad ? scheme.error : scheme.onSurfaceVariant),
@@ -766,6 +859,7 @@ class _Room extends StatelessWidget {
     this.alignment = Alignment.centerLeft,
     this.textAlign = TextAlign.start,
     this.longestLines,
+    this.heavy = false,
   });
 
   final TextStyle style;
@@ -777,6 +871,9 @@ class _Room extends StatelessWidget {
 
   /// The most lines kept for [longest]; null keeps as many as it takes.
   final int? longestLines;
+
+  /// [longest] is measured in the heavier letters a part of [child] can stand in.
+  final bool heavy;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -791,7 +888,7 @@ class _Room extends StatelessWidget {
             longest,
             textAlign: textAlign,
             maxLines: longestLines,
-            style: style.copyWith(color: Colors.transparent),
+            style: style.copyWith(color: Colors.transparent, fontWeight: heavy ? FontWeight.w600 : null),
           ),
         ),
         Positioned.fill(

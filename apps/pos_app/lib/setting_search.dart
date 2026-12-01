@@ -492,6 +492,15 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
     also: 'print receipt phone number no guest would earn join sign up invite',
   ),
 
+  const SettingEntry(
+    'food-cost-aim',
+    'Food cost to aim for',
+    about:
+        'The percent of its price a dish may cost you to make; the costs page and Dishes sold mark each dish '
+        'over it and say the price that would meet it',
+    also: 'target goal margin percentage percent markup what to charge too expensive',
+  ),
+
   // the floor
   const SettingEntry(
     'floor-plan',

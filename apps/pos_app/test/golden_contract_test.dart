@@ -216,6 +216,22 @@ void main() {
     });
   });
 
+  test('a cost is held against the food cost to aim for as the hub holds it', () {
+    final wrong = [
+      for (final c in rows(cases['aim']))
+        if (foodCostTenths(c['cost'] as int, c['price'] as int) != c['tenths'] ||
+            overAim(c['cost'] as int, c['price'] as int, c['aim'] as int) != c['over'] ||
+            aimPrice(c['cost'] as int, c['aim'] as int) != c['meets'])
+          '${c['cost']} of ${c['price']} against ${c['aim']}% is '
+              '${foodCostTenths(c['cost'] as int, c['price'] as int)} tenths, '
+              '${overAim(c['cost'] as int, c['price'] as int, c['aim'] as int) ? 'over' : 'not over'} and met at '
+              '${aimPrice(c['cost'] as int, c['aim'] as int)} here; the hub says ${c['tenths']}, '
+              '${c['over'] == true ? 'over' : 'not over'} and ${c['meets']}',
+    ];
+    expect(rows(cases['aim']), isNotEmpty);
+    expect(wrong, isEmpty);
+  });
+
   group('what a check comes to while no hub answers', () {
     for (final c in rows(cases['estimate'])) {
       test(c['name'] as String, () {

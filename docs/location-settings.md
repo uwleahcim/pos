@@ -93,6 +93,10 @@ the menu, and behind their own PIN only the rows they may open. The screen holds
   sending shows no such row.
 - **Kitchen notes**, on the same card: the one-tap notes a dish's sheet offers over its note ("Rush",
   "Split for 2"), twelve at most (see `kitchen-notes.md`).
+- **Food cost to aim for**: the percent of its price a dish may cost you to make, one whole number from 1
+  to 99 for the whole location, none to start. The menu editor's page of every cost and Dishes sold then
+  mark what is over it and say the price that would meet it (see `food-cost-aim.md`). A tap opens a small
+  box that saves by itself. A hub from before it shows the row saying so, and it opens nothing.
 - **Floor plan**: the floor the map shows, drawn in the app: tables moved, sized and turned, new ones
   ready-made, rooms added, named and taken off (see `floor-editor.md`).
 - **Table timers**: the countdown ring on each table of the floor map, on or off, and the minutes each thing
