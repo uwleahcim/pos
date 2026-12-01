@@ -307,7 +307,7 @@ device with `flutter run --release`.
 | `flutter doctor`: `CocoaPods not installed` | Expected: the projects use Swift packages | Nothing; see step 3 |
 | `flutter doctor`: `Android sdkmanager not found` or `Some Android licenses not accepted` | The command-line tools are missing, or the licenses | SDK Manager, SDK Tools, Android SDK Command-line Tools; then `flutter doctor --android-licenses` |
 | `flutter doctor`: `Unable to find bundled Java version` or a Gradle error about the Java version | Flutter found no Java, or one older than 17 | Install Android Studio (step 4); or `flutter config --jdk-dir "/Applications/Android Studio.app/Contents/jbr/Contents/Home"` |
-| `flutter --version` prints a Dart older than 3.13.7 and `pub get` refuses the SDK constraint | An old Flutter | `flutter channel stable && flutter upgrade` |
+| `flutter --version` prints a Dart older than 3.14 and `pub get` refuses the SDK constraint | A Flutter older than 3.50 | `flutter channel stable && flutter upgrade` |
 | `git clone` asks for a password, or `Permission denied (publickey)` | No GitHub login on this Mac | Step 5: `gh auth login`, or the key from step 0 or 9 added to GitHub |
 | `git pull` refused: local changes would be overwritten | Flutter rewrote a generated file that an old commit tracked | `git checkout -- <the paths it lists>` from the repository root, then pull |
 | Xcode: "No signing certificate" or "No profiles for org.chinasky.posApp" | The team's Apple ID is not signed in to Xcode | Step 1, point 4; then open `apps/pos_app/ios/Runner.xcworkspace`, Runner, Signing & Capabilities, and let it fix the problem |
