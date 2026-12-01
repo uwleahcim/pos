@@ -141,7 +141,9 @@ home screen as the kitchen gets busy and online orders want a look, and in the f
 person signs in; a check as food gets ready and goes out, as a call is recorded and a text arrives, in the
 first frame that shows it (on a hub that takes a moment, and on one too slow to wait for), and as a driver
 takes its delivery; and the bar's own line at every size of type. `today_test.dart`, `catering_test.dart` and `texts_test.dart` hold it
-for their screens. A new screen that can fall behind the hub says so with `BarTitle` and adds its case.
+for their screens, and `kitchen_stations_test.dart` for the window under a kitchen screen's name (the
+tickets as it opens, its buttons as a station is ticked, and an answer of the hub's that comes while it is
+open). A new screen that can fall behind the hub says so with `BarTitle` and adds its case.
 
 `under_a_box_test.dart` types a walk-in's number digit by digit against a hub that answers when the test
 says so, and measures the title, both boxes and the buttons before, with and after every line; it opens the

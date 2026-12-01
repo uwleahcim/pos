@@ -29,7 +29,8 @@ sign-in screen.
 On a device that is a kitchen screen, the pickup board or a guest display (`guest-display.md`), the
 tickets, the board or the display stand over the lock in the pad's place, and the camera unlocks nothing
 while they show: **Staff** brings the pad, and there a face unlocks as a PIN does (`face-signin.md`, A
-kitchen screen or the pickup board).
+kitchen screen or the pickup board). A kitchen screen's name still opens the window that changes its stations
+(`kitchen-screens.md`, "Changing the stations at the screen"); that unlocks nothing.
 
 ## What happens to what was open
 

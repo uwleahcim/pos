@@ -24,7 +24,8 @@ hour, day and dish, over any days (`kitchen-times.md`).
 ## What a cook sees
 
 The station's name at the top with how many tickets are waiting, and under it the tickets, **the longest in
-the kitchen first**, read across and then down. A phone shows them one under the other; a tablet shows as
+the kitchen first**, read across and then down. **The name is a button**: a tap on it changes which stations
+the screen shows (see "Changing the stations at the screen"). A phone shows them one under the other; a tablet shows as
 many side by side as fit.
 
 Each ticket has:
@@ -95,7 +96,8 @@ station's.
 
 **Turning it on.** On the device at the pass: **Settings › Kitchen screen**, turn on **This screen is the
 pass**, then **Save**. With no station picked it watches every station. Pick stations to watch those alone:
-a kitchen's pass with the bar left out shows no ticket for a round of drinks. A screen is a station's or
+a kitchen's pass with the bar left out shows no ticket for a round of drinks. Once it is the pass, a tap on
+its name at the top changes the stations it watches, there at the screen. A screen is a station's or
 the pass, not both; to make it a station's screen again turn the switch off.
 
 ## What the servers see
@@ -190,6 +192,36 @@ Each device keeps its own.
   (or the pass) turns the board off, and turning the board on takes the stations and the pass away. The
   same goes for a guest display (`guest-display.md`): a device is one of the three.
 - To make the device a plain screen again: **Staff**, the gear, tap the station off, **Save**.
+
+## Changing the stations at the screen
+
+Since 1 December 2026. **Tap the name at the top left of the kitchen screen** ("Wok", or "Fryer · Wok" on a
+screen for two): a window opens under it with every station of the location as a button, the screen's own
+ticked. Tap stations on and off, then **Save**. The screen shows the tickets of what is ticked from then
+on, and the device keeps it, exactly as if it had been picked in Settings.
+
+- A small arrow after the name marks it as a button. It is there all the time.
+- **Nobody signs in for it**, like for marking a dish: a cook who moves from the wok to the fryer taps the
+  name and moves the screen with them. (Settings, behind Staff and the gear, asks for no PIN either.)
+- **Cancel**, a tap beside the window, **Escape**, or the name tapped again close it with nothing changed.
+  So does **a minute with nobody touching it**: a window left open covers tickets.
+- **A station's screen keeps at least one station**: with none ticked, Save waits and the window says "Pick
+  at least one station". To make the device a plain screen again, use Settings (see "Turning it on").
+- **At the pass** the window is the stations the pass watches, and none ticked is every station. The pass
+  stays the pass: that switch is in Settings.
+- One screen stands for eight stations at most (a pass watches up to 32): with that many ticked the others
+  wait until one is tapped off.
+- **The tickets of the stations taken off leave at once**, before the hub has answered about the new ones:
+  no ticket of the wok is left standing under the sushi bar's name for the wrong cook to make. With the
+  hub away the screen is empty and says so until it answers.
+- **Nothing moves by itself** (`nothing-shifts.md`): the window lies over the tickets, which stay where they
+  are; ticking a station moves no other button, and what the window says under the buttons has its room
+  from the start. It offers the stations the screen knew when the name was tapped: if the hub had not
+  said them yet, it offers the screen's own and says so, and the rest are there at the next tap.
+- It chimes for nothing that already stood at the new stations; the next ticket there chimes as always.
+- The window opens over a screen that locked itself too (`idle-lock.md`), and unlocks nothing.
+- Recall and All day have a heading, not a button: go **Back** to the tickets first.
+- The sound, and whether the screen is the pass, are not in the window: Settings › Kitchen screen has them.
 
 Set the device itself never to sleep and keep it on its charger: the app does not hold the screen awake.
 (iPad: Settings › Display & Brightness › Auto-Lock › Never. Mac: System Settings › Lock Screen. Android:
@@ -325,7 +357,13 @@ The device is still a POS screen.
   `KitchenBoard.counts` is All day, worked out on the device from the tickets it shows, and
   `KitchenTicket.allMade` the pass's "All made"),
   `lib/screens/kitchen_screen.dart` (`KitchenScreen`: reads on the hub's change feed and every few seconds
-  without it; opens nothing over itself, since it also stands over a locked screen),
+  without it; opens nothing of the app's over itself, no dialog, sheet or tooltip, since it also stands
+  over a locked screen, above the navigator; `onStations` makes its name a button, and an answer the hub
+  gave for the stations it had before is dropped),
+  `lib/screens/kitchen_stations.dart` (`KitchenStationChips`, the one picker of stations, in Settings and
+  in `KitchenStationsWindow`, the window under the name: a layer of the screen itself, which is why it
+  opens over the lock; it takes the stations as the screen knew them when it opened, read ahead from
+  `GET /print/stations`),
   `lib/screens/standing_gate.dart` (`StandingGate`, which stands where the sign-in pad stands and shows the
   kitchen screen, the guest display, the pickup board or the pad), `Settings.kitchenStations` and
   `Settings.kitchenPass` (the preferences `kitchen_stations` and `kitchen_pass`),
@@ -347,5 +385,7 @@ The device is still a POS screen.
   kept only when it is off.
 - Tests: `backend/tests/printing/test_screen.py`, `backend/tests/printing/test_made.py`,
   `apps/pos_app/test/kitchen_screen_test.dart`, `apps/pos_app/test/kitchen_pass_test.dart`,
-  `apps/pos_app/test/kitchen_word_test.dart`, `apps/pos_app/test/kitchen_bell_test.dart`. The sync simulations (`pos.sync.simulate`) mark dishes made,
+  `apps/pos_app/test/kitchen_word_test.dart`, `apps/pos_app/test/kitchen_bell_test.dart`,
+  `apps/pos_app/test/kitchen_stations_test.dart` (the name as a button and its window, over the lock
+  too). The sync simulations (`pos.sync.simulate`) mark dishes made,
   and sent out, among their random operations.
