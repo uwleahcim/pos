@@ -22,7 +22,12 @@ Pickup / Delivery so that a phone shows them without scrolling the bar.
 
 1. Tap **Bags**. The order has **Bag 1** and **Bag 2**, each a chip on the bar. What was rung in so far is
    in Bag 1, and Bag 2 is picked; on an order with nothing rung in yet, Bag 1 is picked.
-2. Ring the dishes. Each goes in the bag that is picked. Tap another bag's chip to ring into that one.
+2. Ring the dishes. Each goes in the bag that is picked. Tap another bag's chip to ring into that one, or
+   tap that bag's **heading on the check** (Mike, 2026-11-30: "Clicking on the banner for the bag or course
+   or seat selects the respective seat"): the two do the same, and both say which bag is picked. The
+   heading of the picked bag is filled in the colour of its chip, with a bar down its left edge. A tap on
+   the heading that is picked already changes nothing. **Any bag** is no bag to ring into, so its heading
+   picks nothing.
 3. **+** adds a bag (20 at most). **−** takes the last bag away once nothing is in it.
 
 - **The check lists the dishes under a heading for each bag**, in place of the courses. A bag with nothing
@@ -42,8 +47,9 @@ Pickup / Delivery so that a phone shows them without scrolling the bar.
 
 Optional. A bag without a name is its number.
 
-- Tap a bag's **heading on the check** (the pencil beside "Bag 2"), or tap the bag's **chip a second time**
-  once it is picked. Type the name, **Save**. **No name** takes it off again.
+- Tap the **pencil** at the end of a bag's heading on the check, or tap the bag's **chip a second time**
+  once it is picked. Type the name, **Save**. **No name** takes it off again. (The rest of the heading
+  picks the bag, so the pencil is a button of its own, as tall as the heading, clear of the bag's name.)
 - One line of at most 20 letters.
 - The chip then says `2 · Office`, the heading `Bag 2 · Office`, and the papers `BAG 2  OFFICE`.
 

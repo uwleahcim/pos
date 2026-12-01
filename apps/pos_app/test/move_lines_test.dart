@@ -476,4 +476,129 @@ void main() {
     expect(holdable(), findsWidgets);
     await stop(tester);
   });
+
+  // The owner, 2026-11-30: "don't allow dragging anything above the top banner (i.e. the top most banner
+  // should not shift down)".
+  group('nothing is carried above the top heading', () {
+    /// Where the top heading and the stack in hand are, as the screen shows them now.
+    (double, double) tops(WidgetTester tester) =>
+        (tester.getTopLeft(header('drinks')).dy, tester.getTopLeft(stack()).dy);
+
+    testWidgets('a dish carried over it stops under it, the heading stays put, and the dish lands under it', (
+      tester,
+    ) async {
+      final t = await pumpOrder(tester, {
+        'L1': line('Pot stickers', course: '1', rank: 1),
+        'L3': line('Jasmine tea', course: 'drinks', rank: 3, fired: true),
+      });
+      final headingTop = tester.getTopLeft(header('drinks')).dy;
+      final headingFoot = tester.getBottomLeft(header('drinks')).dy;
+      final pot = inCheck('Pot stickers');
+      final from = tester.getCenter(pot);
+      final hold = await holdRow(tester, pot);
+      // up over the heading, and on over the screen's own bar: a step at a time, and the heading never moves
+      for (final to in [Offset(from.dx, headingTop + 4), Offset(from.dx, headingTop - 60), Offset(from.dx, 2)]) {
+        await moveTo(tester, hold, from, to);
+        await settleRows(tester);
+        final (heading, inHand) = tops(tester);
+        expect(heading, headingTop, reason: 'the finger at ${to.dy}');
+        expect(inHand, moreOrLessEquals(headingFoot, epsilon: 0.5), reason: 'the finger at ${to.dy}');
+      }
+      // the room is under the heading, above the tea
+      expect(roomUnder(tester, 'drinks', 'L3'), moreOrLessEquals(tester.getSize(stack()).height, epsilon: 0.5));
+      await hold.up();
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(header('drinks')).dy, headingTop);
+      final op = t.hub.opsFor('o1').single;
+      expect(op['kind'], 'set_line');
+      expect(op['data'], {'line_id': 'L1', 'course': 'drinks', 'rank': 2.0}); // above the tea (3): one less
+      final ys = [
+        for (final f in [header('drinks'), inCheck('Pot stickers'), inCheck('Jasmine tea'), header('1')])
+          tester.getCenter(f).dy,
+      ];
+      expect(ys, orderedEquals([...ys]..sort()));
+      await stop(tester);
+    });
+
+    testWidgets('the first dish under it, carried up, stays where it is and nothing is sent', (tester) async {
+      final t = await pumpOrder(tester, {
+        'L1': line('Pot stickers', course: '1', rank: 1),
+        'L3': line('Jasmine tea', course: 'drinks', rank: 3, fired: true),
+      });
+      final headingTop = tester.getTopLeft(header('drinks')).dy;
+      final tea = inCheck('Jasmine tea');
+      final from = tester.getCenter(tea);
+      final teaTop = tester.getTopLeft(tileOf(tea)).dy;
+      final hold = await holdRow(tester, tea);
+      await moveTo(tester, hold, from, Offset(from.dx, 2));
+      await settleRows(tester);
+      expect(tops(tester), (headingTop, teaTop));
+      await hold.up();
+      await tester.pumpAndSettle();
+      expect(t.hub.opsFor('o1'), isEmpty);
+      expect(tester.getTopLeft(header('drinks')).dy, headingTop);
+      expect(tester.getTopLeft(tileOf(inCheck('Jasmine tea'))).dy, teaTop);
+      await stop(tester);
+    });
+
+    testWidgets('a stack of several stops there too, and comes back down with the finger', (tester) async {
+      final t = await pumpOrder(tester, {
+        'L1': line('Pot stickers', course: '1', rank: 1),
+        'L2': line('Walnut shrimp', course: '2', rank: 2),
+        'L3': line('Jasmine tea', course: 'drinks', rank: 3, fired: true),
+      });
+      final headingTop = tester.getTopLeft(header('drinks')).dy;
+      final headingFoot = tester.getBottomLeft(header('drinks')).dy;
+      final shrimp = inCheck('Walnut shrimp');
+      final from = tester.getCenter(shrimp);
+      final hold = await holdRow(tester, shrimp);
+      await tester.tap(inList('Pot stickers'));
+      await settleRows(tester);
+      final above = Offset(from.dx, 2);
+      await moveTo(tester, hold, from, above);
+      await settleRows(tester);
+      final (heading, inHand) = tops(tester);
+      expect(heading, headingTop);
+      expect(inHand, moreOrLessEquals(headingFoot, epsilon: 0.5));
+      // down again: the stack follows the finger as before, and lands under Dessert
+      final underDessert = tester.getCenter(header('3')) + const Offset(0, 40);
+      await carry(tester, hold, above, underDessert);
+      final ops = t.hub.opsFor('o1');
+      expect([for (final op in ops) (op['data'] as Map)['course']], ['3', '3']);
+      expect([for (final op in ops) (op['data'] as Map)['line_id']], ['L2', 'L1']);
+      expect(tester.getTopLeft(header('drinks')).dy, headingTop);
+      await stop(tester);
+    });
+
+    testWidgets('a bag is no different: a dish carried over Bag 1 lands in it', (tester) async {
+      final t = await terminal(tester);
+      t.hub.orders.add({
+        'order_id': 'o1',
+        'status': 'open',
+        'fields': {'order_type': 'takeout', 'order_no': 14},
+        'lines': {'L1': line('Egg roll', rank: 1)..['seat'] = 1, 'L2': line('Duck', rank: 2)..['seat'] = 2},
+        'fired': <String, dynamic>{},
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OrderScreen(api: t.api, outbox: t.outbox, photos: t.photos, orderId: 'o1'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final top = find.byKey(const ValueKey('bag-row:1'));
+      final headingTop = tester.getTopLeft(top).dy;
+      final duck = inCheck('Duck');
+      final from = tester.getCenter(duck);
+      final hold = await holdRow(tester, duck);
+      await moveTo(tester, hold, from, Offset(from.dx, 2));
+      await settleRows(tester);
+      expect(tester.getTopLeft(top).dy, headingTop);
+      expect(tester.getTopLeft(stack()).dy, moreOrLessEquals(tester.getBottomLeft(top).dy, epsilon: 0.5));
+      await hold.up();
+      await tester.pumpAndSettle();
+      expect(t.hub.opsFor('o1').single['data'], {'line_id': 'L2', 'seat': 1, 'rank': 0.0});
+      expect(tester.getTopLeft(top).dy, headingTop);
+      await stop(tester);
+    });
+  });
 }

@@ -202,6 +202,22 @@ chosen for a new dish; the check groups its lines by course in kitchen order wit
 (held, fired, N to fire); **Fire** lists each held course by name, then "everything"; the kitchen ticket
 says `Course: Appetizers` as the manager named it.
 
+**A course is picked by its heading on the check too** (Mike, 2026-11-30: "Clicking on the banner for the
+bag or course or seat selects the respective seat"). Tap **Entrees** on the check and the next dishes go
+to the entrees, the same as tapping the **Entrees** chip on the bar. The heading that is picked is filled
+in the colour of the picked chip, with a bar down its left edge, so the check says where the next dish
+lands; on a phone, where the chips are on the Menu tab, the Check tab says it by itself. A tap on the
+heading that is picked already changes nothing. Nothing is sent to the hub: a course picked is this
+screen's own, as with the chip.
+
+- On a table's check and a bar tab, for the courses the location serves now. A course taken off the list
+  and **No course** show their dishes but are not picked: they have no chip either.
+- Not on a to-go order (its bar offers no courses; its bags are picked the same way, see `bags.md`), not
+  on a closed check, and not while a dish is in hand, when a heading is where the dish is carried.
+- **Seats have no heading on the check**: a dish says its seat under its quantity, and a seat is picked
+  with its chip on the bar as before (asked, Mike picked "Bags and courses only").
+- With the keyboard, a heading takes the focus like any button, and Enter picks it.
+
 With coursing **off**, the bar shows the seats alone, a dish goes to the kitchen with no course, the check
 is one group ("Items"), and **Fire** sends everything (and stays on the check, or leaves it). The button
 counts the dishes still to send.
@@ -348,6 +364,12 @@ Every line has a place on the check: the order it was added, until someone moves
 name and drag it to another place, or under another course's header. Every course the location serves has
 a header on the check (dimmed while nothing is under it), so a dish can go into a course that is still
 empty. The kitchen ticket, the check on every terminal and the receipt list the lines in that order.
+
+**Nothing is carried above the top heading** (Mike, 2026-11-30: "don't allow dragging anything above the
+top banner (i.e. the top most banner should not shift down)"). Every dish is under a heading, so the dish
+in hand stops under the first one however far up the finger goes, and that heading never moves down to
+make room over itself. Let go there, the dish lands at the top of that first course (or bag). The same on
+a to-go order listed by bag.
 
 - Within its course, a line just moves, sent to the kitchen or not: the kitchen is not told.
 - Into another course, a line takes the new course with it. Before the kitchen has it, it goes when that
