@@ -271,7 +271,8 @@ jobs:
           }
           check backend '^(backend/|infra/hub/|\.github/workflows/)'
           check hub '^(backend/|infra/|\.github/workflows/ci\.yml$)'
-          check app '^(apps/pos_app/|\.github/workflows/ci\.yml$)'
+          # the app's tests read the hub's worked examples (backend/tests/contract): a change to them runs both
+          check app '^(apps/pos_app/|backend/tests/contract/|\.github/workflows/ci\.yml$)'
           check android '^(apps/pos_app/(android/|pubspec\.(yaml|lock)$)|\.github/workflows/ci\.yml$)'
 
   android:
