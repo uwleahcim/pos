@@ -60,6 +60,14 @@ STARTS_AS: dict[str, dict[str, Any]] = {
 }
 """What each of those columns holds in a row that was there before the column."""
 
+SINCE_COLUMNS = {"modifier_option": ("cost",)}
+"""The columns that the steps after the first added. The last build before the migrations had none of them,
+and today's stores write them: so they are there while today's hub fills a database "from before" (see
+`hub_before`), and are taken away again before a test sees that database."""
+
+SINCE_TABLES: tuple[str, ...] = ()
+"""The tables that the steps after the first added, for the same reason."""
+
 HOUR = 3_600_000
 
 BY_HAND = f"""
@@ -112,9 +120,14 @@ def digits(text: str) -> str:
 def hub_before(scratch: Scratch, monkeypatch) -> Scratch:
     """A hub's database from before the migrations, after some service: the tables as that build made them,
     its menu, two orders (one phoned in, promised for later), and a row in most other tables."""
+    import psycopg
+
     from pos.sync.pgstore import PgOpStore
 
     scratch.run(BEFORE)
+    with psycopg.connect(scratch.url) as conn:  # what today's stores write to (`SINCE_COLUMNS`)
+        for step in MIGRATIONS[1:]:
+            step.apply(conn)
     with the_build_before(monkeypatch):
         with a_hub_on(scratch, monkeypatch):  # the hub's own start: it loads its menu into an empty database
             pass
@@ -133,6 +146,11 @@ def hub_before(scratch: Scratch, monkeypatch) -> Scratch:
         finally:
             orders.close()
     scratch.run(BY_HAND)
+    for table, columns in SINCE_COLUMNS.items():
+        for column in columns:
+            scratch.run(f"ALTER TABLE {table} DROP COLUMN {column}")
+    for table in SINCE_TABLES:
+        scratch.run(f"DROP TABLE {table}")
     assert scratch.tables() == TABLES  # no `schema_migrations`: nothing here has heard of the migrations
     return scratch
 

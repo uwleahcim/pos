@@ -21,7 +21,8 @@ column, and ran two dozen times at every start. All of it is migration 1 now.
   schema: 1 (baseline)
   ```
 
-  the newest step the database has. `schema: not known` means the database is down, or the hub has not
+  the newest step the database has, by its number and its name: `schema: 2 (what an option costs)` once
+  the update that brings step 2 is in. `schema: not known` means the database is down, or the hub has not
   started on it since the update (`hubctl logs api` says why).
 - Should a step ever fail on a hub, nothing of it stays in the database, the hub does not start on the new
   version, and `hubctl update` goes back to the version before by itself, as it does for any version that
@@ -156,6 +157,12 @@ Fifty tables, twenty-four stores. `backend/tests/migrations/before/hub_2026_12_0
 the last build before the migrations made it, written out by PostgreSQL: the tests hold migration 1 to it,
 table by table, column by column, constraint by constraint and index by index.
 
+## The steps after it
+
+| Step | What it adds | For |
+| --- | --- | --- |
+| 2, what an option costs | `modifier_option.cost`, money that may be empty; no row is rewritten | `cost-per-dish.md`, "What an option costs" |
+
 ## Writing a migration
 
 A store that needs a new table or column gets a new migration. Never a `CREATE TABLE` or an `ALTER TABLE`
@@ -181,9 +188,13 @@ The rules it must keep:
   way back rely on, and what lets a standby hub of the older version follow a primary of the newer. Taking
   a column away or changing what one means is two releases: stop using it in one, drop it in a later one,
   once no hub can go back past the first.
-- **It does not need to look first** (`IF NOT EXISTS`). Migration 1 does because it meets databases whose
-  tables were made before there were migrations. A later step runs once on a database that is known to be at
-  the step before it.
+- **It looks first all the same** (`ADD COLUMN IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS`). On a hub a
+  later step runs once, on a database that is known to be at the step before it, and would not need to.
+  But the suite's own tests make room by dropping a store's tables with `schema_migrations` (below), and
+  then every step runs again on a database whose other tables are as they were: a step that does not look
+  first fails there, on a column it added the last time (`test_m002_what_an_option_costs.py` holds
+  migration 2 to it). Migration 1 looks first for another reason: it meets databases whose tables were
+  made before there were migrations.
 - **It is one transaction.** No `CREATE INDEX CONCURRENTLY`, no `COMMIT`. The hub's tables are small enough
   for an index to be made in the moment the hub starts; a step that would hold a busy table for long is a
   reason to think again.
@@ -211,5 +222,10 @@ The rules it must keep:
   has no standby.
 - A test of migration 1 hands `migrate` that one step (`ONE` in `test_baseline.py`), so that it is still
   about migration 1 when there is a migration 2.
+- The database "from before the migrations" that those tests work on (`hub_before`) is filled by today's
+  hub, started as the build before. Today's stores write the columns that later steps added, so those
+  are there while it is filled and taken away again before a test sees it: **a step that adds a column
+  to a table a store writes adds it to `SINCE_COLUMNS` in `test_baseline.py`** (a table: `SINCE_TABLES`).
+  The fixture fails with `UndefinedColumn` until it is there.
 - On every pull request that touches the hub, CI's own hub (`infra/hub/ci/hub-check.sh`) starts the image on
   a database from before and checks that it came under the migrations.

@@ -456,6 +456,7 @@ def _rows(defs: Definitions, ids: _Ids) -> dict[str, list[dict[str, Any]]]:
                 "routes_to_id": ids.id("station", o.routes_to),
                 "sort": o.sort,
                 "active": o.active,
+                "cost": o.cost,
             }
         )
     for a in defs.attachments:
@@ -749,6 +750,7 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
                 ids.code("station", r.get("routes_to_id")),
                 r["sort"],
                 r["active"],
+                r.get("cost"),
             )
         )
     for r in by_sort(rows["modifier_attachment"]):

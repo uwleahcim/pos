@@ -58,6 +58,7 @@ the hub as it starts and written down in `schema_migrations`. What to keep in mi
 - A store gets its tables by taking its hold on the database (`pos.db.pool`), whether the whole hub starts or
   a test makes that one store.
 - A test that drops a table drops `schema_migrations` with it, so that the store it makes next brings the
-  table back.
+  table back. Every step then runs again on a database whose other tables are as they were, so a step says
+  `IF NOT EXISTS` (migration 2, `m002_what_an_option_costs.py`, is the pattern for a new column).
 - `python -m pos.migrations` (with `DATABASE_URL` set) lists the steps and which a database has; `up`
   applies what is missing.

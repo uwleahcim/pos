@@ -21,8 +21,9 @@ How it adds up:
 - What a dish cost to make (docs/cost-per-dish.md) is on the dish, each of its sizes, its category and the
   span, only where it is known for any of them: `cost`, `costed_count` and `costed_amount` (how many it is
   known for and what those sold for), `left` = costed_amount - cost, and `cost_percent`; the days before
-  as `before_...`. The sizes add up to the dish and the dishes to the span. An option has none: a typed
-  cost is the dish as it comes.
+  as `before_...`. The sizes add up to the dish and the dishes to the span. What the options a dish went
+  out with cost (`pos.orders.sales.options_cost`, where a cost is typed for an option) is in the dish's
+  own `cost`; an option's row says none of its own.
 
 - Which dishes to push and which to fix (`_advise`, docs/dishes-sold.md): a dish the menu shows stands
   beside the others of its category by how often it sold and by what one of it leaves, and is one of four:

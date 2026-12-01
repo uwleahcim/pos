@@ -81,6 +81,12 @@ getting the address boxes) may make room for it: that is the person's own doing,
   the bar, which a driver taking the order and Shipday's word make longer (`linesTall` beside `wordsWide`
   in `bar_note.dart`). Room is kept by measuring, not by drawing words nobody sees: a hidden copy would be
   found by the tests and read out by a screen reader.
+- **A line that grows while somebody types has the room of the longest thing it can say**: the line at the
+  top of the page of every cost ("Cost typed for 12 of 564 sizes and 3 options", `cost-per-dish.md`) gains
+  words and digits as costs are typed, and on a phone that takes it on to another line. Its room is that
+  of the line with every size and every option costed (`longestCostsLine`, three lines at the most), from
+  the start. There the longest words are drawn unseen under the line, kept from a screen reader
+  (`_Room` in `lib/screens/menu_costs.dart`), as the lines that say what a size leaves are.
 
 ## Under a box
 

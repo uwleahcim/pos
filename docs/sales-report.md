@@ -60,7 +60,8 @@ tax says on how many and how much tax was not charged (`tax-exempt.md`).
 **After cost**, only where the menu editor says what a dish costs to make (`cost-per-dish.md`): what the
 dishes with a cost were sold for, what they cost to make with the food cost, what that leaves beside the
 days before, what each day leaves, and the way to each dish ranked by what it leaves. Dishes with no cost
-are left out of it and the screen says how much they sold for. No figure of the sales moves.
+are left out of it and the screen says how much they sold for. What a dish cost has in it the options it
+went out with, where a cost is typed for an option. No figure of the sales moves.
 
 **By day** (for more than one day): the net sales of each day as a bar, with the same day of the weeks
 before as a thin bar and a small figure under it.
