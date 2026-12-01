@@ -7,9 +7,9 @@ import 'dart:typed_data';
 
 import 'package:camera/camera.dart' as cam;
 import 'package:camera_macos/camera_macos.dart' as mac;
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/camera.dart';
 
 /// The Mac's camera plugin: counts the times a view started the camera, and can hold a start back. Like the
@@ -198,6 +198,31 @@ void main() {
       }
       await tester.pumpAndSettle();
       expect(viewIn(const ValueKey('orders')), findsOneWidget);
+      expect(camera.ready, isTrue);
+    });
+
+    testWidgets('while the camera comes up the preview shows a spinner in the app\'s own colours', (tester) async {
+      // The plugin draws with the Material library that was part of Flutter, whose spinner knows nothing of
+      // this app's theme (package:material_ui): the app hands the plugin its own.
+      const ours = Color(0xFF0B6E4F);
+      plugin.gate = Completer<void>();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(seedColor: ours).copyWith(primary: ours),
+          ),
+          home: Center(child: SizedBox(width: 280, height: 210, child: camera.preview())),
+        ),
+      );
+      await tester.pump();
+      expect(plugin.started, 1);
+      final spinner = find.byType(CircularProgressIndicator);
+      expect(spinner, findsOneWidget, reason: 'the spinner is the app\'s Material, not the plugin\'s');
+      expect(Theme.of(tester.element(spinner)).colorScheme.primary, ours);
+      plugin.gate!.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(spinner, findsNothing);
       expect(camera.ready, isTrue);
     });
 

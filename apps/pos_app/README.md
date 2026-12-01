@@ -94,6 +94,93 @@ changed; the backend checks the whole menu and either saves it or says what is w
 menu are told by the hub when it was saved (or a dish 86'd) and reload then; against a hub without the
 change feed they ask every five seconds whether it changed.
 
+## The Flutter the app is built with
+
+Flutter 3.50 from the stable channel, with Dart 3.14. `pubspec.yaml` asks for it (`flutter: ">=3.50.0"`), so
+an older Flutter is told so by `flutter pub get` and does not quietly write another `pubspec.lock`, which
+would then stand in the way of the next `git pull`. `flutter --version` says which one a Mac has, and
+`flutter upgrade` moves it to the newest stable.
+
+Material Design's widgets (buttons, dialogs, the theme) come from the package `material_ui`:
+
+```dart
+import 'package:material_ui/material_ui.dart';
+```
+
+Until Flutter 3.50 they were part of Flutter itself (`package:flutter/material.dart`). 3.50 moved them into
+that package and marks the old import as deprecated, and `flutter analyze` (which CI runs) fails on a file
+that still has it. `dart fix --apply --code=migrate_design_widgets` rewrites the import in a file that
+came from somewhere else.
+
+The old library is still inside Flutter, and some packages still draw with it (in December 2026: `camera`,
+`camera_macos`, `video_player`, `flutter_webrtc`). The two libraries do not see each other's theme: a widget
+of the old one, shown in this app, is drawn in that library's own purple and not in the app's colours. The
+app shows two such widgets and neither depends on it:
+
+- the Mac camera's spinner while the camera comes up: the app hands the package its own (`lib/camera.dart`,
+  `onCameraLoading`);
+- the bar under a text's video: every colour it has is given to it (`lib/screens/text_video.dart`).
+
+A widget of a package that turns up purple one day is another of these. Give it its colours, hand the
+package a widget of the app's where it takes one, or wrap it in `MaterialUiCompatibilityBridge` (in
+`material_ui`, and meant to go again once the packages have moved).
+
+The same Flutter is named in three places, and `test/flutter_version_test.dart` fails when they part:
+
+| Where | What it says |
+| --- | --- |
+| `pubspec.yaml` | `flutter: ">=3.50.0"` (and `pubspec.lock`, written by `flutter pub get`) |
+| `.github/workflows/ci.yml` (twice) and `apple-build.yml` | `flutter-version: 3.50.x`, the newest 3.50 |
+| `.agents/setup.sh` | `FLUTTER_VERSION="3.50.1"`, what a cloud session installs |
+
+CI names a line of Flutter and not "whatever is newest" on purpose: the day 3.50 came out, a CI that took the
+newest turned red in every file with nobody having changed a thing. To move to the next Flutter, change the
+three, then `flutter pub get`, `dart format -l 120 lib test`, `flutter analyze` and `flutter test`, and run
+the Apple build once by hand (Actions, apple-build, **Run workflow**): it is the only place the macOS and
+iOS builds are tried without a Mac.
+
+The Android build has three numbers of its own that go with the Flutter: Gradle
+(`android/gradle/wrapper/gradle-wrapper.properties`), and the Android Gradle plugin and the Kotlin plugin
+(both in `android/settings.gradle.kts`). Each Flutter refuses to build an Android app with older ones than it
+supports, and says so only in the Android build, which neither a cloud session nor a Mac without the Android
+SDK runs. Flutter 3.50 wants Gradle 9.3.1, the plugin 9.1.1 and Kotlin 2.4.10 or later, and refused the
+plugin 9.1.0 and the Kotlin 2.4.0 the project had under 3.47. The project has the three a new project of
+Flutter 3.50 starts with (Gradle 9.5.0, plugin 9.3.1, Kotlin 2.4.20). The same test reads the least of each
+out of the Flutter it runs with and fails when the project is older, so the next move says so on every
+machine and not first in CI's Android job. What a new project of a Flutter starts with is in that Flutter's
+`packages/flutter_tools/lib/src/android/gradle_utils.dart` (`templateDefaultGradleVersion` and the two below
+it).
+
+## The app's version
+
+One line in `pubspec.yaml`, and nowhere else:
+
+```yaml
+version: 1.0.0+1
+```
+
+Every build reads it: the APK that CI builds, the weekly macOS and iOS builds, and a build on a Mac. No
+workflow passes `--build-name` or `--build-number`, so a build can only be what the line says
+(`test/flutter_version_test.dart` holds that too).
+
+| Part | Android | iOS and macOS | Goes up when |
+| --- | --- | --- | --- |
+| `1` (major) | `versionName` | `CFBundleShortVersionString` | An app of the number before can no longer work with the hub, or the hub with it: every device is rebuilt together with the hub's update |
+| `0` (minor) | the same | the same | The staff can see or do something new |
+| `0` (patch) | the same | the same | A fix, or work that shows nowhere |
+| `+1` (build) | `versionCode` | `CFBundleVersion` | Every time the line changes, by one. It never goes down and is never used twice |
+
+The build number is the one the devices themselves look at. Android puts an APK over an installed app with
+the same or a lower build number and refuses one over a higher number, and Apple takes an upload only with
+a higher one than the last. So it only ever counts up, also when the three numbers start over (`1.4.2+17` is
+followed by `2.0.0+18`).
+
+The line is not changed with every pull request: several are open at a time, and each would change the same
+line. It is changed in a pull request of its own when a build is handed out that has to be told from the one
+before it: an APK signed with the release key that goes to devices outside the restaurant, an upload to
+Apple, a new major. Until then every build of main is `1.0.0 (1)`, which Android and a Mac install over each
+other as they always did.
+
 ## Staying smooth
 
 The app has to hold sixty frames a second on an old tablet as well as on a Mac. What keeps it there, and

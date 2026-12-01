@@ -4,9 +4,9 @@ import 'dart:io' show File, FileSystemException, Platform;
 import 'package:camera/camera.dart' as cam;
 import 'package:camera_macos/camera_macos.dart' as mac;
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show DeviceOrientation;
 import 'package:image/image.dart' as img;
+import 'package:material_ui/material_ui.dart';
 
 /// The front camera as the app uses it: a live preview widget, and one small frame on demand.
 ///
@@ -216,6 +216,12 @@ class _MacPreviewState extends State<_MacPreview> {
       resolution: mac.PictureResolution.low,
       pictureFormat: mac.PictureFormat.jpg,
       onCameraInizialized: (controller) => camera._up(this, controller),
+      // While the camera comes up, and when it will not: the plugin's own two pictures, drawn here. Its own
+      // spinner is one of the Material library that was part of Flutter until 3.50
+      // (`package:flutter/material.dart`), which finds none of this app's colours: the app draws with
+      // `package:material_ui`, and the two do not see each other's theme.
+      onCameraLoading: (error) =>
+          error != null ? const ColoredBox(color: Colors.black) : const Center(child: CircularProgressIndicator()),
       onCameraDestroyed: () {
         camera._down(this);
         return const SizedBox.shrink();

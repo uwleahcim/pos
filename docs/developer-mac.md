@@ -10,8 +10,8 @@ Every version here comes from the repository, so the new Mac builds what CI buil
 | What | Version | Where it is pinned |
 | --- | --- | --- |
 | Xcode | The current one (27 at the time of writing) | The app builds for iOS 15 and macOS 12 or later (`apps/pos_app/ios`, `apps/pos_app/macos`) |
-| Flutter | The stable channel (3.47 at the time of writing), with Dart 3.13.7 or later | `apps/pos_app/pubspec.yaml` (`sdk: ^3.13.7`), `pubspec.lock` (`flutter: ">=3.44.0"`); CI installs stable 3.47.x: Flutter 3.50 (2026-11-11) deprecates `package:flutter/material.dart` for `package:material_ui`, which builds and runs but fails CI's `flutter analyze` until the app's imports move |
-| Android Studio | The current one, for the Android SDK and its own Java (17 or later) | `android/settings.gradle.kts` (Android Gradle plugin 9.1.0, Kotlin 2.4.0), `gradle-wrapper.properties` (Gradle 9.3.1), `app/build.gradle.kts` (Java 17); CI builds with Temurin 17 |
+| Flutter | 3.50 or later from the stable channel, with Dart 3.14 | `apps/pos_app/pubspec.yaml` (`flutter: ">=3.50.0"`, `sdk: ^3.14.0`) and `pubspec.lock`; CI installs the newest 3.50 (`flutter-version: 3.50.x`), and a test keeps the two and `.agents/setup.sh` together (`apps/pos_app/README.md`, "The Flutter the app is built with"). Since 3.50 the Material widgets come from the package `material_ui`, not from Flutter itself |
+| Android Studio | The current one, for the Android SDK and its own Java (17 or later) | `android/settings.gradle.kts` (Android Gradle plugin 9.3.1, Kotlin 2.4.20) and `gradle-wrapper.properties` (Gradle 9.5.0), the three a new project of Flutter 3.50 starts with; `app/build.gradle.kts` (Java 17); CI builds with Temurin 17 |
 | Python | 3.12, with uv for the environment | `backend/pyproject.toml` (`requires-python >= 3.12`); CI and the hub image run 3.12 |
 | ruff, pytest, Hypothesis | Current, from the `dev` extra | `backend/pyproject.toml`; CI runs `ruff check .` and `pytest` |
 | Docker Desktop, shellcheck | Optional | Only to build the hub's image or lint the hub scripts the way CI's `hub` job does |
@@ -100,9 +100,10 @@ current from then on. The zip from https://docs.flutter.dev/get-started/install/
 into `~/development/flutter` (and `export PATH=$HOME/development/flutter/bin:$PATH` in `~/.zshenv`) does the
 same.
 
-`flutter --version` must say Flutter 3.47 or newer on channel stable and Dart 3.13.7 or newer, which is what
-`pubspec.yaml` asks for. Until step 4 the doctor's Android lines are still red; the two lines it keeps are
-fine:
+`flutter --version` must say Flutter 3.50 or newer on channel stable and Dart 3.14 or newer, which is what
+`pubspec.yaml` asks for. With an older one `flutter pub get` stops ("pos_app requires SDK version ^3.14.0
+... Try using the Flutter SDK version: 3.50.1"): `flutter upgrade` brings the newest stable. Until step 4
+the doctor's Android lines are still red; the two lines it keeps are fine:
 
 - `CocoaPods not installed` under Xcode: not used. Flutter has used Swift packages by default since 3.44 and
   the two Xcode projects were migrated (no `Podfile`, a `FlutterGeneratedPluginSwiftPackage` dependency in
@@ -131,7 +132,7 @@ flutter doctor
 ```
 
 No Java of your own: Flutter builds with the Java inside Android Studio (`flutter doctor -v` names it), and
-anything from 17 up suits Gradle 9.3.1 and the Android Gradle plugin 9.1.0; CI uses Temurin 17. Android
+anything from 17 up suits Gradle 9.5.0 and the Android Gradle plugin 9.3.1; CI uses Temurin 17. Android
 Studio's Flutter and Dart plugins are optional (Settings, Plugins); the command line is enough.
 
 The tablet itself: Developer options (tap Build number seven times), USB debugging, and Samsung's Auto

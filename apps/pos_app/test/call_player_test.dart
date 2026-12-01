@@ -68,8 +68,12 @@ class FakeAudio extends Fake implements AudioPlayer {
     return played.isEmpty ? Completer<void>().future : Future.value();
   }
 
+  /// Lets go of its four streams too, as the plugin's own player does.
   @override
-  Future<void> dispose() async => disposed = true;
+  Future<void> dispose() async {
+    disposed = true;
+    await Future.wait([position.close(), duration.close(), states.close(), complete.close()]);
+  }
 }
 
 void main() {

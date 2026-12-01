@@ -2,7 +2,7 @@
 /// its colours and its words, the same on the floor map and over a check.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
 

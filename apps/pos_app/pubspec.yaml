@@ -16,10 +16,17 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.0.1+1
+#
+# This line is the one place the app's version is written. Every build takes it from here: the APK that CI
+# builds, the weekly macOS and iOS builds, and a build on a Mac. What the three numbers and the one after
+# the plus mean, and when each goes up: README.md, "The app's version".
+version: 1.0.0+1
 
+# One Flutter for everybody: CI (.github/workflows), a cloud session (.agents/setup.sh) and the Macs. An older
+# one is told so by `flutter pub get`, and does not quietly write another pubspec.lock.
 environment:
-  sdk: ^3.13.7
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -31,9 +38,9 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
+  # Material Design's widgets. They were part of Flutter itself (`package:flutter/material.dart`) until
+  # Flutter 3.50 moved them into this package.
+  material_ui: ^1.12.0
   http: ^1.2.0
   path_provider: ^2.1.0
   shared_preferences: ^2.3.0
