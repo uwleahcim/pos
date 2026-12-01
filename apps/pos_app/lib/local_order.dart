@@ -63,7 +63,15 @@ LocalLine knownOf(Line line, {LocalLine? mine, CheckLine? priced}) {
   );
 }
 
-Order withLocalOps(Order order, List<Map<String, dynamic>> ops) {
+/// [order] with [ops] laid over it: this device's own operations that a read may not show yet.
+///
+/// A line or a payment is `pending` while an operation that made or changed it waits to be sent: the check
+/// marks it. The first [accepted] of [ops] are the ones a hub has already taken (`Outbox.accepted`). They
+/// are laid over the read like the rest, since a read that began before the hub's answer may not show them,
+/// but they mark nothing: the hub has them. (A read that began before the answer is not counted as showing
+/// them, so they stay laid over until a later read, which can be half a minute away. Marked, a line whose
+/// count or place had changed kept its mark all that time: Mike, 2026-12-01.)
+Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 0}) {
   if (ops.isEmpty) return order;
   var status = order.status;
   final fields = {...order.fields};
@@ -71,7 +79,9 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops) {
   final payments = [...order.payments];
   final allergies = [...order.allergies];
   var due = order.due;
-  for (final op in ops) {
+  for (final (place, op) in ops.indexed) {
+    final waits = place >= accepted; // still to reach a hub
+    final marked = waits ? true : null; // what a hub took changes the line and leaves its mark as it is
     final data = (op['data'] as Map?)?.cast<String, dynamic>() ?? const {};
     switch (op['kind']) {
       case 'create' || 'set_field':
@@ -100,7 +110,7 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops) {
           checks: checkNumbers(data['checks']) ?? lines[data['replaces']]?.checks,
           // a dish that came from another check already sent: the kitchen has it
           fired: data['from'] is Map && data['sent'] != null,
-          pending: true,
+          pending: waits,
         );
       case 'set_line':
         final line = lines[data['line_id']];
@@ -115,19 +125,19 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops) {
             rank: (data['rank'] as num?)?.toDouble(),
             checks: checkNumbers(data['checks']),
             clearChecks: data.containsKey('checks') && checkNumbers(data['checks']) == null,
-            pending: true,
+            pending: marked,
           );
         }
       case 'void_line':
         final line = lines[data['line_id']];
         if (line != null && line.isActive) {
-          lines[line.lineId] = line.copyWith(status: line.fired ? 'void' : 'removed', pending: true);
+          lines[line.lineId] = line.copyWith(status: line.fired ? 'void' : 'removed', pending: marked);
         }
       case 'move_line':
         // gone to another check: off this one, sent or not, and no void
         final line = lines[data['line_id']];
         if (line != null && line.isActive && data['to'] is Map) {
-          lines[line.lineId] = line.copyWith(status: 'removed', pending: true);
+          lines[line.lineId] = line.copyWith(status: 'removed', pending: marked);
         }
       case 'allergy':
         // the latest word on a seat stands; one with nothing in it takes the seat's allergy off
@@ -140,7 +150,7 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops) {
         final at = int.tryParse((op['hlc'] as String? ?? '').split('-').first);
         for (final line in lines.values.toList()) {
           if (line.isActive && !line.fired && (course == '*' || line.course == course)) {
-            lines[line.lineId] = line.copyWith(fired: true, sentMs: at, pending: true);
+            lines[line.lineId] = line.copyWith(fired: true, sentMs: at, pending: marked);
           }
         }
       case 'done':
@@ -169,7 +179,7 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops) {
               tendered: data['tendered']?.toString(),
               note: data['note'] as String? ?? '',
               by: data['by'] as String? ?? '',
-              pending: true,
+              pending: waits,
             ),
           );
           // money taken here that the hub has not counted yet comes off what its list says is still due

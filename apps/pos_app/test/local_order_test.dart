@@ -552,4 +552,81 @@ void main() {
     expect(outbox.localOps('o2'), isEmpty);
     outbox.dispose();
   });
+
+  test('what a hub has taken is laid over a read without the mark; what still waits is marked', () {
+    // the hub's lines as a read that began before its answer may have them: the old count, the old place
+    final read = Order(
+      orderId: 'o1',
+      status: 'open',
+      fields: const {},
+      lines: [hubLine('L1', rank: 1), hubLine('L2', rank: 2), hubLine('L3', rank: 3)],
+      fired: const {},
+    );
+    final ops = [
+      op('set_line', {'line_id': 'L1', 'qty': 11}), // one fewer of twelve: the hub has it
+      op('set_line', {'line_id': 'L2', 'rank': 4.0}), // dragged to the bottom: the hub has it
+      op('add_line', {'line_id': 'L4', 'item': 'Duck', 'qty': 1}), // rung in: the hub has it
+      op('set_line', {'line_id': 'L3', 'qty': 3}), // one more: still on its way
+    ];
+    Map<String, (int, double, bool)> shown(Order order) => {
+      for (final l in order.lines) l.lineId: (l.qty, l.rank, l.pending),
+    };
+    // all of them change the check at once, taken or not
+    final laid = withLocalOps(read, ops, accepted: 3);
+    expect(shown(laid), {
+      'L1': (11, 1.0, false),
+      'L2': (1, 4.0, false),
+      'L3': (3, 3.0, true), // the only one a hub does not have
+      'L4': (1, 5.0, false),
+    });
+    // the hub's answer to the last one: nothing is on its way, and nothing is marked
+    expect(shown(withLocalOps(read, ops, accepted: 4)).values.map((line) => line.$3), everyElement(isFalse));
+    // a line a hub has, changed again before that reached it, is marked again
+    final again = withLocalOps(read, [
+      ...ops.take(3),
+      op('set_line', {'line_id': 'L1', 'qty': 10}),
+    ], accepted: 3);
+    expect(shown(again)['L1'], (10, 1.0, true));
+    // unless told, every operation is taken to be waiting: an order no hub has heard of at all
+    expect(shown(withLocalOps(read, ops)).values.map((line) => line.$3), everyElement(isTrue));
+  });
+
+  test('a payment says it is being sent only until a hub has it', () {
+    final read = Order(orderId: 'o1', status: 'open', fields: const {}, lines: const [], fired: const {});
+    final pay = op('pay', {'payment_id': 'P1', 'method': 'cash', 'amount': '10.00'});
+    expect(withLocalOps(read, [pay]).payments.single.pending, isTrue);
+    expect(withLocalOps(read, [pay], accepted: 1).payments.single.pending, isFalse);
+  });
+
+  test('the outbox says how many of what it lays over an order a hub has taken', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final settings = Settings(device: 't1', endpoints: ['http://hub:8000'], prefs: prefs);
+    var up = true;
+    final api = PosApi(
+      settings,
+      timeout: const Duration(milliseconds: 100),
+      client: MockClient((request) async {
+        if (!up) throw http.ClientException('down', request.url);
+        final ops = (jsonDecode(request.body) as List).cast<Map<String, dynamic>>();
+        return http.Response(jsonEncode({'accepted': ops.map((o) => o['op_id']).toList(), 'cursor': 1}), 202);
+      }),
+    );
+    final outbox = Outbox(api, settings, store: MemoryStore());
+    final stale = outbox.readMark; // a read that began before anything was sent
+    await outbox.add('o1', 'set_line', {'line_id': 'L1', 'qty': 11});
+    await outbox.add('o2', 'set_line', {'line_id': 'L9', 'qty': 2});
+    await outbox.flush();
+    up = false;
+    await outbox.add('o1', 'set_line', {'line_id': 'L1', 'qty': 10});
+    await outbox.flush();
+    // taken first, then what waits: the order the screen lays them over in
+    expect([for (final op in outbox.localOps('o1')) (op['data'] as Map)['qty']], [11, 10]);
+    expect((outbox.accepted('o1'), outbox.accepted('o2'), outbox.accepted('o3')), (1, 1, 0));
+    outbox.seen('o1', stale);
+    expect(outbox.accepted('o1'), 1, reason: 'a read that began before the answer may not show it');
+    outbox.seen('o1', outbox.readMark);
+    expect((outbox.accepted('o1'), outbox.localOps('o1').length), (0, 1)); // a later read shows it
+    outbox.dispose();
+  });
 }
