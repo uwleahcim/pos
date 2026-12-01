@@ -7,7 +7,11 @@ import '../kitchen_bell.dart';
 import '../kitchen_screen.dart';
 import '../live.dart';
 import '../outbox.dart';
+import 'bar_note.dart';
 import 'theme.dart';
+
+/// What a kitchen screen says in its bar while the hub is not answering: a ticket may be missing from it.
+const kitchenAwayWords = 'May be behind: the hub is not answering';
 
 /// A station's screen (docs/kitchen-screens.md): the tickets the station still has to make, the longest in
 /// the kitchen first, each in the words its paper ticket uses and coloured by how long it has waited. A
@@ -220,109 +224,130 @@ class _KitchenScreenState extends State<KitchenScreen> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                _recall
-                                    ? (widget.pass ? 'Sent out from ${_lower(names)}' : 'Finished at $names')
-                                    : _counts
-                                    ? 'All day · $names'
-                                    : names,
-                                key: const ValueKey('kitchen-title'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-                              ),
-                            ),
-                            if (!aside) ...[
-                              const SizedBox(width: 10),
-                              if (narrow)
-                                // (no room for the words beside large text: the number, in a pill)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-                                  decoration: BoxDecoration(
-                                    color: scheme.surfaceContainerHighest,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Text(
-                                    '$count',
-                                    key: const ValueKey('kitchen-count'),
-                                    semanticsLabel: count == 1 ? '1 ticket' : '$count tickets',
-                                    style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
-                                  ),
-                                )
-                              else
-                                Text(
-                                  count == 1 ? '1 ticket' : '$count tickets',
-                                  key: const ValueKey('kitchen-count'),
+                // While the hub is not answering the bar at the top says so, in its colour and beside the
+                // station's name, where the count of tickets stands otherwise: the tickets under it stay
+                // where they are, for a cook who is reading one (bar_note.dart).
+                ColoredBox(
+                  color: awayBarColor(context, away: _away) ?? Colors.transparent,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  _recall
+                                      ? (widget.pass ? 'Sent out from ${_lower(names)}' : 'Finished at $names')
+                                      : _counts
+                                      ? 'All day · $names'
+                                      : names,
+                                  key: const ValueKey('kitchen-title'),
                                   maxLines: 1,
-                                  style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
                                 ),
+                              ),
+                              if (_away) ...[
+                                const SizedBox(width: 10),
+                                if (narrow)
+                                  // (no room for the words beside large text: the cloud, and what it means
+                                  // for whoever has it read to them)
+                                  Icon(
+                                    Icons.cloud_off_outlined,
+                                    key: const ValueKey('kitchen-away'),
+                                    size: 20,
+                                    color: awayInk(context),
+                                    semanticLabel: kitchenAwayWords,
+                                  )
+                                else
+                                  Flexible(
+                                    child: Text(
+                                      kitchenAwayWords,
+                                      key: const ValueKey('kitchen-away'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodyMedium?.copyWith(
+                                        color: awayInk(context),
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                              ] else if (!aside) ...[
+                                const SizedBox(width: 10),
+                                if (narrow)
+                                  // (no room for the words beside large text: the number, in a pill)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+                                    decoration: BoxDecoration(
+                                      color: scheme.surfaceContainerHighest,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Text(
+                                      '$count',
+                                      key: const ValueKey('kitchen-count'),
+                                      semanticsLabel: count == 1 ? '1 ticket' : '$count tickets',
+                                      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+                                    ),
+                                  )
+                                else
+                                  Text(
+                                    count == 1 ? '1 ticket' : '$count tickets',
+                                    key: const ValueKey('kitchen-count'),
+                                    maxLines: 1,
+                                    style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                                  ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
-                      ),
-                      if (aside)
-                        TextButton.icon(
-                          key: const ValueKey('kitchen-back'),
-                          icon: const Icon(Icons.arrow_back),
-                          label: const Text('Back'),
-                          onPressed: () => setState(() => _recall = _counts = false),
-                        )
-                      else if (board.tickets.isNotEmpty && narrow)
-                        IconButton(
-                          key: const ValueKey('kitchen-all-day'),
-                          icon: const Icon(Icons.functions, semanticLabel: 'All day'),
-                          onPressed: () => setState(() => _counts = true),
-                        )
-                      else if (board.tickets.isNotEmpty)
-                        TextButton.icon(
-                          key: const ValueKey('kitchen-all-day'),
-                          icon: const Icon(Icons.functions),
-                          label: const Text('All day'),
-                          onPressed: () => setState(() => _counts = true),
-                        ),
-                      if (aside)
-                        const SizedBox.shrink()
-                      else if (board.recent.isNotEmpty && narrow)
-                        IconButton(
-                          key: const ValueKey('kitchen-recall'),
-                          icon: const Icon(Icons.history, semanticLabel: 'Recall'),
-                          onPressed: () => setState(() => _recall = true),
-                        )
-                      else if (board.recent.isNotEmpty)
-                        TextButton.icon(
-                          key: const ValueKey('kitchen-recall'),
-                          icon: const Icon(Icons.history),
-                          label: const Text('Recall'),
-                          onPressed: () => setState(() => _recall = true),
-                        ),
-                      if (widget.onStaff != null)
-                        TextButton(
-                          key: const ValueKey('kitchen-staff'),
-                          style: TextButton.styleFrom(foregroundColor: scheme.onSurfaceVariant),
-                          onPressed: widget.onStaff,
-                          child: const Text('Staff'),
-                        ),
-                    ],
-                  ),
-                ),
-                if (_away)
-                  Container(
-                    key: const ValueKey('kitchen-away'),
-                    color: scheme.errorContainer,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                    child: Text(
-                      'This screen may be behind: the hub is not answering.',
-                      style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onErrorContainer),
+                        if (aside)
+                          TextButton.icon(
+                            key: const ValueKey('kitchen-back'),
+                            icon: const Icon(Icons.arrow_back),
+                            label: const Text('Back'),
+                            onPressed: () => setState(() => _recall = _counts = false),
+                          )
+                        else if (board.tickets.isNotEmpty && narrow)
+                          IconButton(
+                            key: const ValueKey('kitchen-all-day'),
+                            icon: const Icon(Icons.functions, semanticLabel: 'All day'),
+                            onPressed: () => setState(() => _counts = true),
+                          )
+                        else if (board.tickets.isNotEmpty)
+                          TextButton.icon(
+                            key: const ValueKey('kitchen-all-day'),
+                            icon: const Icon(Icons.functions),
+                            label: const Text('All day'),
+                            onPressed: () => setState(() => _counts = true),
+                          ),
+                        if (aside)
+                          const SizedBox.shrink()
+                        else if (board.recent.isNotEmpty && narrow)
+                          IconButton(
+                            key: const ValueKey('kitchen-recall'),
+                            icon: const Icon(Icons.history, semanticLabel: 'Recall'),
+                            onPressed: () => setState(() => _recall = true),
+                          )
+                        else if (board.recent.isNotEmpty)
+                          TextButton.icon(
+                            key: const ValueKey('kitchen-recall'),
+                            icon: const Icon(Icons.history),
+                            label: const Text('Recall'),
+                            onPressed: () => setState(() => _recall = true),
+                          ),
+                        if (widget.onStaff != null)
+                          TextButton(
+                            key: const ValueKey('kitchen-staff'),
+                            style: TextButton.styleFrom(foregroundColor: scheme.onSurfaceVariant),
+                            onPressed: widget.onStaff,
+                            child: const Text('Staff'),
+                          ),
+                      ],
                     ),
                   ),
+                ),
                 Divider(height: 1, color: scheme.outlineVariant),
                 Expanded(
                   child: _counts

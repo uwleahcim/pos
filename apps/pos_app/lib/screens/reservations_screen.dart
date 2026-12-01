@@ -7,6 +7,7 @@ import '../live.dart';
 import '../reservations.dart';
 import '../table_timers.dart' show TimerLevel;
 import '../takeout.dart' show clockTime, dayName;
+import 'bar_note.dart';
 import 'bonus_due.dart';
 import 'booking_dialog.dart';
 import 'guest_tag_mark.dart';
@@ -357,13 +358,25 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
     final shown = book?.day ?? '';
     final words = book == null ? '' : bookDayWords(shown, today);
     final over = book?.isOver ?? false;
+    final behind = _away && !_older;
     return Scaffold(
+      // While the hub cannot be reached the bar says so, in its colour and in the line under its title: the
+      // days and the book under it stay where they are (bar_note.dart).
       appBar: AppBar(
+        backgroundColor: awayBarColor(context, away: behind),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('Reservations'),
-            if (book != null && !_older)
+            if (behind)
+              Text(
+                book == null ? 'The hub is not answering: the book is kept there' : awayWords,
+                key: const ValueKey('book-away'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(color: awayInk(context), fontWeight: FontWeight.w700),
+              )
+            else if (book != null && !_older)
               Text(
                 [
                   if (words == 'Today' || words == 'Tomorrow' || words == 'Yesterday')
@@ -410,28 +423,6 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
             ),
       body: Column(
         children: [
-          if (_away && !_older)
-            Material(
-              key: const ValueKey('book-away'),
-              color: scheme.errorContainer,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Row(
-                  children: [
-                    Icon(Icons.cloud_off_outlined, size: 20, color: scheme.onErrorContainer),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        book == null
-                            ? 'The hub cannot be reached, and the book is kept there.'
-                            : 'The hub cannot be reached. This is the book as it was last read.',
-                        style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onErrorContainer),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
           if (book != null && !_older) _DayStrip(book: book, side: side, onDay: _show, onPick: _pickDay),
           Expanded(
             child: _older

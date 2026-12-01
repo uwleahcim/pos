@@ -9,6 +9,7 @@ import '../menu.dart';
 import '../takeout.dart';
 import '../today.dart';
 import 'adjustments_screen.dart';
+import 'bar_note.dart';
 import 'check_history_screen.dart';
 import 'day_report_screen.dart';
 import 'dish_finder.dart';
@@ -279,9 +280,10 @@ class _TodayScreenState extends State<TodayScreen> {
             key: const ValueKey('today-list'),
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
             children: [
-              // always the first of the list, also when the strip above says it instead: a list that loses
-              // its first row while it is scrolled loses its place
-              if (_stopped == null && !_away) _asOf(context, report) else const SizedBox.shrink(),
+              // always the first of the list, and always one line: while the hub is not answering, or the
+              // PIN's hour is over, it says when the figures are from, the bar says the rest, and no card
+              // under it moves.
+              _asOf(context, report),
               if (wide)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -300,31 +302,47 @@ class _TodayScreenState extends State<TodayScreen> {
           );
         },
       );
-      // What stands in the way of newer figures stays in sight however far the list is scrolled. The list
-      // is the same one with and without it, so it stays where it was scrolled to.
-      body = Column(
-        children: [
-          if (_stopped != null || _away) _standing(context, report),
-          Expanded(key: const ValueKey('today-body'), child: list),
-        ],
-      );
+      body = KeyedSubtree(key: const ValueKey('today-body'), child: list);
     }
+    final behind = _away && _stopped == null && report != null && !_older;
+    // The figures stay up while the session reads no more (the PIN's hour is over, or the power was taken
+    // back): why, and the way to read on, are in the bar, which is in sight however far the list is scrolled.
+    final stopped = report != null && !_older ? _stopped : null;
     return Scaffold(
+      // While the hub is not answering, or the PIN's hour is over, the bar says so: in its colour and under
+      // its title. Nothing drops in over the cards, which stay where they are (bar_note.dart).
       appBar: AppBar(
-        title: const Text('Today'),
+        backgroundColor: awayBarColor(context, away: behind || stopped != null),
+        title: BarTitle(
+          title: const Text('Today'),
+          note: stopped ?? (behind ? 'The hub is not answering: figures of ${_time(report.nowMs)}' : null),
+          briefer: stopped != null ? const [] : awayBriefer,
+          noteKey: ValueKey(stopped != null ? 'today-stopped' : 'today-away'),
+        ),
         actions: [
-          IconButton(
-            key: const ValueKey('today-refresh'),
-            tooltip: 'Read again',
-            icon: const Icon(Icons.refresh),
-            onPressed: _stopped != null || _older
-                ? null
-                : () {
-                    unawaited(_reader.now());
-                    unawaited(_readBoard());
-                    unawaited(_readQuotes());
-                  },
-          ),
+          if (stopped != null)
+            // where the button to read again stands, which has nothing to read with until a PIN is typed
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: FilledButton(
+                key: const ValueKey('today-pin'),
+                onPressed: _pinAgain,
+                child: const Text('Type a PIN'),
+              ),
+            )
+          else
+            IconButton(
+              key: const ValueKey('today-refresh'),
+              tooltip: 'Read again',
+              icon: const Icon(Icons.refresh),
+              onPressed: _stopped != null || _older
+                  ? null
+                  : () {
+                      unawaited(_reader.now());
+                      unawaited(_readBoard());
+                      unawaited(_readQuotes());
+                    },
+            ),
         ],
       ),
       body: body,
@@ -341,55 +359,23 @@ class _TodayScreenState extends State<TodayScreen> {
     ],
   );
 
-  /// The first line of the list: when the figures are from.
+  /// The first line of the list: when the figures are from. One line whatever it says, cut short on the
+  /// narrowest phones, so that the cards under it never move for it.
   Widget _asOf(BuildContext context, TodayReport report) {
     final theme = Theme.of(context);
+    final at = _time(report.nowMs);
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
       child: Text(
-        'As of ${_time(report.nowMs)}. It reads again by itself.',
+        _stopped != null
+            ? 'As of $at. Type a PIN to read on.'
+            : _away
+            ? 'As of $at. The hub is not answering.'
+            : 'As of $at. It reads again by itself.',
         key: const ValueKey('today-asof'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-      ),
-    );
-  }
-
-  /// A strip over the list that does not scroll away: the figures are old, and why. With the way to read on
-  /// when it is the PIN that stands in the way, beside the words where there is room and under them on a
-  /// phone.
-  Widget _standing(BuildContext context, TodayReport report) {
-    final scheme = Theme.of(context).colorScheme;
-    final style = TextStyle(color: scheme.onErrorContainer);
-    final at = _time(report.nowMs);
-    return Material(
-      key: const ValueKey('today-standing'),
-      color: scheme.errorContainer,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
-        child: _stopped == null
-            ? Text(
-                'The hub is not answering. These are the figures of $at.',
-                key: const ValueKey('today-asof'),
-                style: style,
-              )
-            : Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12,
-                runSpacing: 4,
-                children: [
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(_stopped!, key: const ValueKey('today-stopped'), style: style),
-                      Text('These are the figures of $at.', style: style),
-                    ],
-                  ),
-                  FilledButton(key: const ValueKey('today-pin'), onPressed: _pinAgain, child: const Text('Type a PIN')),
-                ],
-              ),
       ),
     );
   }

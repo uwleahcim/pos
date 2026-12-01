@@ -13,6 +13,7 @@ import '../session.dart';
 import '../shipday.dart';
 import '../takeout.dart';
 import '../to_go_stages.dart';
+import 'bar_note.dart';
 import 'driver_picker.dart';
 import 'hand_over.dart';
 import 'runs_screen.dart';
@@ -819,8 +820,16 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
       ],
     ];
     return Scaffold(
+      // While the hub is not answering the bar says so, in its colour and under its title: the lists under
+      // it stay where they are (bar_note.dart).
       appBar: AppBar(
-        title: const Text('Deliveries'),
+        backgroundColor: awayBarColor(context, away: _away),
+        title: BarTitle(
+          title: const Text('Deliveries'),
+          note: _away ? awayWords : null,
+          briefer: awayBriefer,
+          noteKey: const ValueKey('deliveries-away'),
+        ),
         actions: [
           if (hub != null && hub.on)
             _asking
@@ -851,13 +860,6 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
-                if (_away)
-                  _Banner(
-                    key: const ValueKey('deliveries-away'),
-                    words: 'This list may be behind: the hub is not answering.',
-                    color: scheme.errorContainer,
-                    on: scheme.onErrorContainer,
-                  ),
                 if (hub != null && hub.on && hub.trouble != null)
                   _Banner(
                     key: const ValueKey('shipday-trouble'),

@@ -34,6 +34,7 @@ import '../texts.dart';
 import '../to_go_stages.dart';
 import '../reservations.dart';
 import '../waitlist.dart';
+import 'bar_note.dart';
 import 'booked_mark.dart';
 import 'booked_table_dialog.dart';
 import 'booking_dialog.dart';
@@ -1941,69 +1942,74 @@ class _OrdersScreenState extends State<OrdersScreen> {
       ),
     ];
     return Scaffold(
-      appBar: HomeBar(
-        name: widget.session.staff?.name ?? '',
-        role: role == null || role.isEmpty ? '' : roleName(role),
-        device: widget.settings.device,
-        camera: widget.camera.preview(),
-        floor: _floor,
-        onFloor: (floor) {
-          setState(() {
-            _floor = floor;
-            _moving = null; // a table is moved on the map: leaving it leaves the move
-          });
-          _endSeating(); // and so is a tab seated there
-        },
-        status: StatusIcon(api: widget.api, outbox: widget.outbox, phone: widget.phone),
-        entries: entries,
-        onSignOut: widget.session.signOut,
-        waitlist: !waitInBar
-            ? null
-            : HomeWaitlist(
-                tooltip: [
-                  waiting == 0 ? 'Waitlist' : 'Waitlist: $waiting waiting',
-                  if (toCome > 0) bookedToComeWords(toCome),
-                ].join(' · '),
-                onTap: _waitlist,
-                icon: ({required worded}) => Badge(
-                  key: ValueKey('waitlist-badge:${waitLevel.name}'),
-                  isLabelVisible: waiting > 0,
-                  label: Text('$waiting'),
-                  backgroundColor: switch (waitLevel) {
-                    TimerLevel.ok => scheme.primary,
-                    TimerLevel.warn => posColors.timerWarn,
-                    TimerLevel.late => posColors.timerLate,
-                  },
-                  textColor: switch (waitLevel) {
-                    TimerLevel.ok => scheme.onPrimary,
-                    TimerLevel.warn => posColors.timerWarnText,
-                    TimerLevel.late => posColors.timerLateText,
-                  },
-                  child: toCome == 0
-                      ? const Icon(Icons.groups_2_outlined)
-                      : Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            const Icon(Icons.groups_2_outlined),
-                            // across the icon from the round badge, so the two numbers never meet, large
-                            // type or not; beside the button's word it keeps inside the outline
-                            Positioned(
-                              left: worded ? -8 : -10,
-                              bottom: worded ? -6 : -10,
-                              child: BookedMark(
-                                key: ValueKey('waitlist-booked:${bookLevel.name}'),
-                                count: toCome,
-                                level: bookLevel,
+      // (the bar is built again by itself when the hub drops out or comes back: nothing else on the screen
+      // changes for it)
+      appBar: WhileCapturing(
+        api: widget.api,
+        bar: (context, capturing) => HomeBar(
+          capturing: capturing,
+          name: widget.session.staff?.name ?? '',
+          role: role == null || role.isEmpty ? '' : roleName(role),
+          device: widget.settings.device,
+          camera: widget.camera.preview(),
+          floor: _floor,
+          onFloor: (floor) {
+            setState(() {
+              _floor = floor;
+              _moving = null; // a table is moved on the map: leaving it leaves the move
+            });
+            _endSeating(); // and so is a tab seated there
+          },
+          status: StatusIcon(api: widget.api, outbox: widget.outbox, phone: widget.phone),
+          entries: entries,
+          onSignOut: widget.session.signOut,
+          waitlist: !waitInBar
+              ? null
+              : HomeWaitlist(
+                  tooltip: [
+                    waiting == 0 ? 'Waitlist' : 'Waitlist: $waiting waiting',
+                    if (toCome > 0) bookedToComeWords(toCome),
+                  ].join(' · '),
+                  onTap: _waitlist,
+                  icon: ({required worded}) => Badge(
+                    key: ValueKey('waitlist-badge:${waitLevel.name}'),
+                    isLabelVisible: waiting > 0,
+                    label: Text('$waiting'),
+                    backgroundColor: switch (waitLevel) {
+                      TimerLevel.ok => scheme.primary,
+                      TimerLevel.warn => posColors.timerWarn,
+                      TimerLevel.late => posColors.timerLate,
+                    },
+                    textColor: switch (waitLevel) {
+                      TimerLevel.ok => scheme.onPrimary,
+                      TimerLevel.warn => posColors.timerWarnText,
+                      TimerLevel.late => posColors.timerLateText,
+                    },
+                    child: toCome == 0
+                        ? const Icon(Icons.groups_2_outlined)
+                        : Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              const Icon(Icons.groups_2_outlined),
+                              // across the icon from the round badge, so the two numbers never meet, large
+                              // type or not; beside the button's word it keeps inside the outline
+                              Positioned(
+                                left: worded ? -8 : -10,
+                                bottom: worded ? -6 : -10,
+                                child: BookedMark(
+                                  key: ValueKey('waitlist-booked:${bookLevel.name}'),
+                                  count: toCome,
+                                  level: bookLevel,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
+                            ],
+                          ),
+                  ),
                 ),
-              ),
+        ),
       ),
       body: Column(
         children: [
-          CaptureBanner(api: widget.api, outbox: widget.outbox),
           if (manages && OnlineAlertStrip.shows(_online))
             OnlineAlertStrip(key: const ValueKey('online-alert'), status: _online!, onTap: _onlineOrders),
           if (rush != null && rush.runsAt(now)) RushStrip(key: const ValueKey('rush-strip'), rush: rush, onTap: _rush),

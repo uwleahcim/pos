@@ -42,6 +42,7 @@ import '../voids.dart';
 import 'allergy_dialog.dart';
 import 'bag_labels_dialog.dart';
 import 'bag_sheet.dart';
+import 'bar_note.dart';
 import 'bonus_due.dart';
 import 'calls_sheet.dart';
 import 'check_history_screen.dart';
@@ -2464,50 +2465,61 @@ class _OrderScreenState extends State<OrderScreen> {
     return PopScope(
       onPopInvokedWithResult: (didPop, result) => _left(didPop, result),
       child: Scaffold(
-        appBar: AppBar(
-          // The title held opens the check's history: a phone's bar has no room for one more button, and
-          // would cut the check's name short to fit one.
-          // A bar tab's title tapped puts the cursor in the name under it.
-          title: GestureDetector(
-            key: const ValueKey('order-title'),
-            onTap: order != null && open && order.isTab ? () => _details.currentState?.editName() : null,
-            onLongPress: order == null ? null : _history,
-            child: Text(
-              order == null
-                  ? 'Order'
-                  : order.isTakeout
-                  ? _takeoutTitle(order, _readyAt(order))
-                  : order.isTab
-                  // an open tab is its name alone: a phone's bar cuts a long title short, and the name is
-                  // what the tab is known by
-                  ? (open ? order.tabLabel : '${order.tabLabel} · ${order.status}')
-                  : 'Table ${order.table} · ${order.status}',
-            ),
-          ),
-          actions: [
-            StatusIcon(api: widget.api, outbox: widget.outbox, phone: widget.phone),
-            if (order != null && open && !order.isTakeout)
-              _FireMenu(
-                order: order,
-                coursing: widget.coursing,
-                onFire: _fire,
-                signsOut: widget.api.settings.signOutAfterSend && (widget.session?.signedIn ?? false),
+        // (the bar is built again by itself when the hub drops out or comes back)
+        appBar: WhileCapturing(
+          api: widget.api,
+          bar: (context, capturing) => AppBar(
+            // The title held opens the check's history: a phone's bar has no room for one more button, and
+            // would cut the check's name short to fit one.
+            // A bar tab's title tapped puts the cursor in the name under it.
+            // While no backend answers the bar is the colour of trouble and says what that means under the
+            // title: nothing under the bar moves when the hub drops out or comes back.
+            backgroundColor: awayBarColor(context, away: capturing),
+            title: BarTitle(
+              note: capturing ? captureWords : null,
+              briefer: captureBriefer,
+              noteKey: const ValueKey('capture-note'),
+              title: GestureDetector(
+                key: const ValueKey('order-title'),
+                onTap: order != null && open && order.isTab ? () => _details.currentState?.editName() : null,
+                onLongPress: order == null ? null : _history,
+                child: Text(
+                  order == null
+                      ? 'Order'
+                      : order.isTakeout
+                      ? _takeoutTitle(order, _readyAt(order))
+                      : order.isTab
+                      // an open tab is its name alone: a phone's bar cuts a long title short, and the name is
+                      // what the tab is known by
+                      ? (open ? order.tabLabel : '${order.tabLabel} · ${order.status}')
+                      : 'Table ${order.table} · ${order.status}',
+                ),
               ),
-            // Counter mode: pay first, then everything goes to the kitchen at once and the screen comes back.
-            if (order != null && open && order.isTakeout && order.heldCourses.isNotEmpty)
-              check != null && cents(check.due) > 0
-                  ? _Action('Pay & send', Icons.point_of_sale, () => _payAndSend(order, check))
-                  : _Action('Send', Icons.send, () => _sendToGo(order)),
-            if (order != null && open) _Action('Discount', Icons.percent, _discount),
-            if (order != null && open) _Action('Close', Icons.check, () => _append('close')),
-            if (order != null && order.status == 'closed') _Action('Reopen', Icons.undo, _reopen),
-            // Where the bar has room for it: a phone holds the title instead.
-            if (order != null && !compact(context)) _Action('History', Icons.history, _history),
-          ],
+            ),
+            actions: [
+              StatusIcon(api: widget.api, outbox: widget.outbox, phone: widget.phone),
+              if (order != null && open && !order.isTakeout)
+                _FireMenu(
+                  order: order,
+                  coursing: widget.coursing,
+                  onFire: _fire,
+                  signsOut: widget.api.settings.signOutAfterSend && (widget.session?.signedIn ?? false),
+                ),
+              // Counter mode: pay first, then everything goes to the kitchen at once and the screen comes back.
+              if (order != null && open && order.isTakeout && order.heldCourses.isNotEmpty)
+                check != null && cents(check.due) > 0
+                    ? _Action('Pay & send', Icons.point_of_sale, () => _payAndSend(order, check))
+                    : _Action('Send', Icons.send, () => _sendToGo(order)),
+              if (order != null && open) _Action('Discount', Icons.percent, _discount),
+              if (order != null && open) _Action('Close', Icons.check, () => _append('close')),
+              if (order != null && order.status == 'closed') _Action('Reopen', Icons.undo, _reopen),
+              // Where the bar has room for it: a phone holds the title instead.
+              if (order != null && !compact(context)) _Action('History', Icons.history, _history),
+            ],
+          ),
         ),
         body: Column(
           children: [
-            CaptureBanner(api: widget.api, outbox: widget.outbox),
             // what the guests cannot have, over the check and the menu alike: on a phone they are two tabs
             if (order != null && told.isNotEmpty)
               _AllergyStrip(

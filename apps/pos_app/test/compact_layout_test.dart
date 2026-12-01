@@ -581,7 +581,9 @@ void main() {
     );
     await gesture.up();
     await tester.pumpAndSettle();
-    expect(find.text('●'), findsOneWidget);
+    // the words stay over the dots, one of which is filled
+    expect(find.text('Enter your PIN'), findsOneWidget);
+    expect(tester.widget<Semantics>(find.byKey(const ValueKey('pin-dots'))).properties.label, '1 of 4 digits');
 
     // Clear and enter 4 digits of a wrong PIN -> error message & shake animation
     await tester.tap(find.text('C'));

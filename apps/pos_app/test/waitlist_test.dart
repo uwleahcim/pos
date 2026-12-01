@@ -455,14 +455,16 @@ void main() {
       t.hub.waitDown = true;
       await tester.pump(const Duration(seconds: 3)); // the screen asks again, and nothing answers
       await tester.pumpAndSettle();
-      expect(key('waitlist-away'), findsOneWidget);
+      // the bar says it, under its title, and the list is where it was
+      expect(tester.widget<Text>(key('waitlist-away')).data, 'The hub is not answering: this may be behind');
+      expect(key('waitlist-count'), findsNothing, reason: 'the words stand where the count stood');
       expect(waiting(tester), ['Garcia', 'Chen', 'Okafor']);
       await tester.tap(find.text('Garcia'));
       await tester.pumpAndSettle();
       await tapKey(tester, 'party-do:left');
-      expect(find.textContaining('The hub cannot be reached'), findsNWidgets(2)); // the strip and the line
+      expect(find.textContaining('The hub cannot be reached'), findsOneWidget); // the line in the box
       expect(waiting(tester), ['Garcia', 'Chen', 'Okafor']);
-      // the hub is back: the next reading takes the strip away
+      // the hub is back: the next reading takes the words away
       t.hub.waitDown = false;
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();

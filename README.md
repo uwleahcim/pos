@@ -259,6 +259,10 @@ merges after any disconnect.
 - Recorded calls on a phone order (the PBX's own recordings of the calls with the order's number, listed on
   the order and played back behind a PIN; the steps for stereo recordings on FreePBX and for telling callers
   they are recorded): `docs/call-recordings.md`
+- Nothing shifts by itself (the owner's rule for every screen: nothing drops in or goes away in a way that
+  moves the rest of the screen; trouble with the hub is said in the top bar, which turns red, and a line
+  that may appear under a box has its room from the start; what is done and what is left):
+  `docs/nothing-shifts.md`
 - Keeping a hub (a backup of the database every night, root's alone and whole or not there, with how a copy
   leaves the hub encrypted; a backup put back after asking, and that undone; an update that backs up first,
   waits for the API and goes back by itself when it does not come up, and `hubctl rollback`; which networks

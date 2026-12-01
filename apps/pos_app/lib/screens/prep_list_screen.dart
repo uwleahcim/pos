@@ -6,6 +6,7 @@ import '../api.dart';
 import '../live.dart';
 import '../prep_list.dart';
 import '../takeout.dart';
+import 'bar_note.dart';
 import 'theme.dart';
 
 /// The prep list of one day (docs/catering.md): what the day's orders ahead need made, added up dish by
@@ -149,10 +150,19 @@ class _PrepListScreenState extends State<PrepListScreen> {
         ],
       );
     }
+    final behind = _away && list != null;
     return Scaffold(
+      // While the hub is not answering the bar says so, in its colour and under its title: the list under
+      // it stays where it is (bar_note.dart).
       appBar: AppBar(
+        backgroundColor: awayBarColor(context, away: behind),
         // the day first: it is what a narrow bar must not cut off
-        title: Text('${widget.heading} · Prep list'),
+        title: BarTitle(
+          title: Text('${widget.heading} · Prep list'),
+          note: behind ? awayWords : null,
+          briefer: awayBriefer,
+          noteKey: const ValueKey('prep-away'),
+        ),
         actions: [
           if (list != null && list.dishes > 0)
             IconButton(
@@ -163,29 +173,7 @@ class _PrepListScreenState extends State<PrepListScreen> {
             ),
         ],
       ),
-      body: Column(
-        children: [
-          if (_away && list != null)
-            Material(
-              color: scheme.errorContainer,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'The hub is not answering: this list may be behind.',
-                        key: const ValueKey('prep-away'),
-                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onErrorContainer),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          Expanded(child: body),
-        ],
-      ),
+      body: body,
     );
   }
 }

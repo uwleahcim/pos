@@ -764,14 +764,15 @@ void main() {
       t.hub.bookDown = true;
       await tester.pump(const Duration(seconds: 3)); // the screen asks again, and nothing answers
       await tester.pumpAndSettle();
-      expect(key('book-away'), findsOneWidget);
+      // the bar says it, under its title, and the book is where it was
+      expect(tester.widget<Text>(key('book-away')).data, 'The hub is not answering: this may be behind');
       expect(standing(tester), ['Okafor', 'Chen', 'Garcia']);
       await tester.tap(find.text('Garcia'));
       await tester.pumpAndSettle();
       await tapKey(tester, 'booking-do:cancel');
-      expect(find.textContaining('The hub cannot be reached'), findsNWidgets(2)); // the strip and the line
+      expect(find.textContaining('The hub cannot be reached'), findsOneWidget); // the line in the box
       expect(standing(tester), ['Okafor', 'Chen', 'Garcia']);
-      // the hub is back: the next reading takes the strip away
+      // the hub is back: the next reading takes the words away
       t.hub.bookDown = false;
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();

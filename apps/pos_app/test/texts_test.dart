@@ -215,9 +215,11 @@ void main() {
       final (t, _) = await pumpTexts(tester);
       await tapKey(tester, 'text-new');
       expect(tester.widget<FilledButton>(key('text-new-open')).onPressed, isNull);
+      final name = tester.getRect(key('text-new-name'));
       await tester.enterText(key('text-new-number'), '781 555');
       await tester.pumpAndSettle();
       expect(find.text('Ten digits, like 781 555 0142'), findsOneWidget);
+      expect(tester.getRect(key('text-new-name')), name, reason: 'the line under the number was there');
       await tester.enterText(key('text-new-number'), '781 555 0199');
       await tester.enterText(key('text-new-name'), 'Sam');
       await tester.pumpAndSettle();
