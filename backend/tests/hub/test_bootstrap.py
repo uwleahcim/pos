@@ -288,9 +288,10 @@ def test_a_file_of_dockers_that_cannot_be_read_is_left_alone(hub):
 
 
 def test_the_folders_the_services_read_keys_from_are_the_apis_own_before_docker_can_make_them(hub):
+    """And the folder the event photos' pictures are kept in (audit, workstream 7): the API writes there."""
     assert ask(hub, "hub_folders").returncode == 0
     made = hub.asked("install", "-d")
-    for folder in ("apns", "pbx", "pbx-recordings"):
+    for folder in ("apns", "pbx", "pbx-recordings", "photos"):
         assert f"install -d -m 0700 -o 10001 -g 10001 {hub.home}/{folder}" in made
 
 
@@ -380,7 +381,7 @@ def test_a_new_hub_is_set_up_from_the_first_line_to_the_last(hub):
     asked = hub.asked()
     folders = [n for n, line in enumerate(asked) if line.startswith("install -d -m 0700 -o 10001 -g 10001")]
     up = next(n for n, line in enumerate(asked) if line.startswith("docker compose") and " up -d" in line)
-    assert len(folders) == 3 and max(folders) < up
+    assert len(folders) == 4 and max(folders) < up  # apns, pbx, pbx-recordings, photos
     assert "the PIN" in done.stdout  # made here, shown this once
 
 

@@ -83,9 +83,10 @@ on a delivery taken at the POS; "Found in Shipday's list" where the hub did not 
 ## The pictures
 
 The screens take a picture at the moments that matter (a send, a void, a comp, a payment, a close, a
-reopening). The hub keeps the newest 2,000 of them in its memory, so a picture is there for recent steps
-and gone for old ones, and all of them are gone when the hub restarts. A step whose picture is gone shows a
-small crossed-out camera. The step itself, with its name and time, is never lost.
+reopening). The hub keeps them thirty days, on its own disk, through a restart and an update
+(`hub-operations.md`, "Event photos"): a picture is there for the last month's steps and gone for older
+ones. A step whose picture is gone shows a small crossed-out camera, and so does one whose picture is on
+the location's other hub. The step itself, with its name and time, is never lost.
 
 ## Good to know
 
@@ -96,7 +97,7 @@ small crossed-out camera. The step itself, with its name and time, is never lost
 ## Not built
 
 - Bill prints and kitchen ticket prints in the history.
-- Pictures kept for good (on disk, across a hub restart).
+- Pictures kept for good: they go after thirty days (ninety at the most, `POS_PHOTOS_DAYS`).
 - Printing a history, or sending one by e-mail.
 - A search across all checks for one kind of step ("every reopening this week"). The Voids and comps report
   does this for voids, dishes taken off and comps.
@@ -108,4 +109,5 @@ small crossed-out camera. The step itself, with its name and time, is never lost
   first lines list what each kind of step carries; nothing is stored.
 - The app stamps `by` and `by_id` on every operation that names nobody (`Outbox.who`). A dish brought over
   from another check keeps its ringer as `by` and names the mover as `moved_by`, `moved_by_id`.
-- `PhotoStore.for_op` finds the audit photo of an operation.
+- `PhotoStore.for_op` finds the audit photo of an operation (`PgPhotoStore` on a hub: the row in
+  `event_photo`, the picture a file in the hub's photos folder).

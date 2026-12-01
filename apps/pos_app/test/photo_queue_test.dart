@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -174,6 +175,77 @@ void main() {
       expect(dir.listSync(), isEmpty);
       photos.dispose();
     }
+  });
+
+  // PR #261, review. A hub whose photos folder cannot be written (full, or not the API's own after an
+  // update) answered a photo with 503. To the app a 5xx is a backend that failed: it left the hub for the
+  // next address, came back, and left again with the next photo, or said that nothing answered and went
+  // into taking orders offline, every five seconds. The hub now answers 409 `photos_unavailable`: it is
+  // there and says so, and only the photo waits.
+  test('a hub that cannot keep photos just now is still the hub: no backup, no "offline", the photo waits', () {
+    fakeAsync((async) {
+      const hub1 = 'http://hub1:8000', cloud = 'https://cloud.example.com';
+      final settings = Settings(device: 'mac1', endpoints: const [hub1, cloud]);
+      final offered = <String>[]; // which backend each photo was offered to, in order
+      final taken = <String>[];
+      var keeps = false;
+      final client = MockClient((request) async {
+        final host = request.url.host;
+        if (request.url.path != '/events/photos') return http.Response('{"status":"ok","role":"primary"}', 200);
+        offered.add(host);
+        if (host == 'hub1' && !keeps) {
+          return http.Response(
+            jsonEncode({
+              'detail': {'error': 'photos_unavailable'},
+            }),
+            409,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        taken.add('$host ${(jsonDecode(request.body) as Map)['op_id']}');
+        return http.Response('{}', 202);
+      });
+      final api = PosApi(settings, client: client, timeout: const Duration(seconds: 2));
+      final photos = PhotoQueue(api, settings, SnapCamera(), Session(api), store: MemoryStore());
+      final states = <String>[];
+      api.connection.addListener(() {
+        final now = api.connection.value;
+        states.add('${now.endpoint} ${now.levelWith(settings.endpoints).name}');
+      });
+      unawaited(api.health());
+      async.flushMicrotasks();
+      expect(states, ['$hub1 usual']);
+
+      unawaited(photos.capture('void', opId: 'op1'));
+      async.flushMicrotasks();
+      expect(offered, ['hub1'], reason: 'the hub said no, and that was an answer: nobody else is asked');
+      expect(photos.pending, 1);
+
+      // Offered again to the same hub, less and less often: 5, 10, 20, 40 seconds, then once a minute.
+      async.elapse(const Duration(seconds: 5));
+      expect(offered, ['hub1', 'hub1']);
+      async.elapse(const Duration(seconds: 9));
+      expect(offered, hasLength(2), reason: 'not every five seconds for as long as the folder is wrong');
+      async.elapse(const Duration(seconds: 1));
+      expect(offered, hasLength(3));
+      async.elapse(const Duration(minutes: 10));
+      expect(offered.length, inInclusiveRange(12, 15));
+      unawaited(photos.capture('fire', opId: 'op2')); // and the work goes on meanwhile
+      async.flushMicrotasks();
+
+      expect(offered.toSet(), {'hub1'}, reason: 'never the cloud');
+      expect(states, ['$hub1 usual'], reason: 'the screen never left its hub, and never said that nothing answers');
+      expect(api.connection.value.error, isNull);
+      expect(api.connection.value.capturing, isFalse);
+      expect(photos.pending, 2);
+
+      keeps = true; // the folder was put right (`sudo hubctl update`)
+      async.elapse(const Duration(minutes: 1));
+      expect(taken, ['hub1 op1', 'hub1 op2']);
+      expect(photos.pending, 0);
+      photos.dispose();
+      api.dispose();
+    });
   });
 
   test('a disk that takes no write stops neither the action nor the photo', () async {

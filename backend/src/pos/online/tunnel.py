@@ -84,9 +84,9 @@ def mark_of(token: str | None) -> str:
     return digest_of(token)[:12] if token else ""
 
 
-def write_whole(path: Path, text: str) -> None:
+def write_whole(path: Path, text: str | bytes) -> None:
     """Writes a small file so that whoever reads it finds the old one or the new one, never a part: beside
-    it first, the hub's own user's alone, then in its place.
+    it first, the hub's own user's alone, then in its place. Text, or bytes as they are (a picture).
 
     Beside it under a name nobody else has: two who wrote the same file at one time shared the one name,
     and one of them moved the other's half away. And on the disk before it takes the file's place: a hub
@@ -94,8 +94,8 @@ def write_whole(path: Path, text: str) -> None:
     writing that fails leaves nothing beside the file."""
     fd, beside = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".new")  # 0600
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text)
+        with os.fdopen(fd, "wb") as f:
+            f.write(text.encode("utf-8") if isinstance(text, str) else text)
             f.flush()
             os.fsync(f.fileno())
         os.replace(beside, path)

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # A hub on a throwaway machine (CI's runner), from the image just built, asked what a hub in a restaurant is
 # asked (docs/hub-operations.md): its services held in and kept apart, a database from before this layout
-# still read, the face models and a text's files run for real, a backup taken, put back and undone, the nightly timer, who
-# reaches the API, and the tunnel to a PBX that this machine's own sshd plays.
+# still read, the face models and a text's files run for real, an event photo kept through a restart, a backup
+# taken, put back and undone, the nightly timer, who reaches the API, and the tunnel to a PBX that this
+# machine's own sshd plays.
 #
 #   docker build -t pos-backend:local backend && sudo infra/hub/ci/hub-check.sh
 #
@@ -166,6 +167,35 @@ else
   skip "this image has no ffmpeg or poppler"
 fi
 
+step "What a restart keeps: migration 3's tables, and an event photo (its row in the database, its picture a file)"
+# (docs/migrations.md, "Migration 3"; docs/hub-operations.md, "Event photos": the pictures are files in the
+# hub's photos folder, which is the API's own user's and is mounted into the API as it is held in)
+grep -q '^003 failover stores: applied ' <<< "$listed" || fail "migration 3 is not listed as applied"
+for table in print_job event_photo order_number; do
+  [[ "$(sql "SELECT to_regclass('public.$table') IS NOT NULL")" == t ]] || fail "the database has no table $table"
+done
+is "$hub/photos" "700 10001"
+# /9j/2Q== is the least a JPEG can be (its first and its last two bytes): the hub looks at how a picture starts
+curl -fsS -X POST http://127.0.0.1:8000/events/photos -H 'content-type: application/json' \
+  -d '{"photo_id": "hub-check-1", "device": "hub-check", "event": "void", "jpeg_b64": "/9j/2Q=="}' > /dev/null \
+  || fail "the API did not keep an event photo"
+picture=$(sql "SELECT file FROM event_photo WHERE photo_id = 'hub-check-1'")
+[[ -n "$picture" && -s "$hub/photos/$picture" ]] || fail "the photo's picture is no file in $hub/photos (its row names '$picture')"
+is "$hub/photos/$picture" "600 10001"
+compose restart api
+up || fail "the API did not come up again"
+[[ "$(sql "SELECT count(*) FROM event_photo WHERE photo_id = 'hub-check-1'")" == 1 && -s "$hub/photos/$picture" ]] \
+  || fail "a restart lost the event photo"
+compose exec -T api python -c '
+import sys
+from pos.identity.photos import default_photos
+photos = default_photos()
+photo = photos.get("hub-check-1")
+photos.close()
+sys.exit(0 if photo is not None and photo.jpeg == b"\xff\xd8\xff\xd9" else 1)' \
+  || fail "the API that started again does not read the picture back"
+echo "kept: $hub/photos/$picture"
+
 step "hubctl: a backup, the database put back from it, and that undone"
 hubctl backup
 file=$(find "$backups" -name 'pos-*.sql.gz' | sort | tail -n 1)
@@ -182,6 +212,7 @@ hubctl backup list
 said=$(hubctl status) || fail "hubctl status failed"
 echo "$said"
 grep -Eq '^schema: [0-9]+ \(' <<< "$said" || fail "hubctl status does not say which migration the database has"
+grep -Eq '^photos: 1 kept in ' <<< "$said" || fail "hubctl status does not say how many event photos the hub keeps"
 
 step "A backup every night: the timer, and the unit it starts"
 if [[ -z "$root" && -d /run/systemd/system ]]; then
