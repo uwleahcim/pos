@@ -1,7 +1,8 @@
 # Keeping a hub
 
-How a hub's database is backed up and put back, how a hub is updated and how it goes back from an update, who
-reaches it, what holds its services in, and how the versions it is built from are moved. Installing one is
+How a hub's database is backed up and put back, how a hub is updated and how it goes back from an update, what
+it keeps through a restart, where the event photos are, who reaches it, what holds its services in, and how
+the versions it is built from are moved. Installing one is
 `infra/hub/README.md`; what the hub does when something beside it fails is `docs/hub-reliability.md`.
 
 Every command here is typed on the hub (or over SSH to it). `hubctl` asks for sudo itself.
@@ -115,8 +116,9 @@ and are kept the same way (locked with the same public key, away from the hub):
 | The secret that opens the keys typed in the app and the staff's face templates, where `POS_SECRET` is not set | `/var/lib/docker/volumes/pos_pos-keys/_data/vault.key` | Those keys are typed again and the faces enrolled again: the database holds them sealed |
 | Apple's push key | `/opt/pos/apns/*.p8` | Downloaded once from Apple and never again: a new key is made there |
 | The hub's keys for the PBX | `/opt/pos/pbx/`, `/opt/pos/pbx-recordings/` | `hubctl pbx link` and `hubctl pbx recordings link` make and place new ones |
+| The event photos' pictures ("Event photos" below). What is known of each photo is in the database, so in the backup | `/opt/pos/photos/` | Every step of a check keeps its name and its time; where its picture would be, the history shows a crossed-out camera |
 
-One locked file of all four, to copy away after any of them changes:
+One locked file of the first four, to copy away after any of them changes:
 
 ```
 sudo tar -cz -C / opt/pos/.env opt/pos/apns opt/pos/pbx opt/pos/pbx-recordings \
@@ -124,6 +126,16 @@ sudo tar -cz -C / opt/pos/.env opt/pos/apns opt/pos/pbx opt/pos/pbx-recordings \
 ```
 
 (A hub with `POS_SECRET` in its file may have no `vault.key`: leave that path out there.)
+
+The pictures are no key and are not small (up to some 3 GB), and they are pictures of the staff: a copy of
+them leaves the hub locked like a backup does, as often as the pictures are worth to you.
+
+```
+sudo tar -c -C /opt/pos photos | age -r age1... -o pos-photos-$(date +%Y%m%d).tar.age
+```
+
+Put back on a hub with `age -d -i ~/pos-backup-key.txt pos-photos-20261201.tar.age | sudo tar -x -C /opt/pos`,
+then `sudo chown -R 10001:10001 /opt/pos/photos`, so that every picture is the API's own to read.
 
 ## Putting a backup back
 
@@ -151,6 +163,20 @@ Before the two databases change names, whoever else is connected to them is told
 to be gone.
 
 `sudo hubctl restore undo` puts back what the hub had before the last restore.
+
+Three things that are in the database since December 2026 ("What a restart keeps" below) come back as they
+stood at the backup, like everything else:
+
+- **The papers that waited for a printer when the backup was made wait again**, and print as soon as their
+  printer answers, also the ones that have printed since: the database no longer knows that they did. A
+  backup made at night, when nothing waits, brings none. Papers asked for after the backup are gone with
+  it; what is on paper is on paper.
+- **The day's order numbers go on from the orders the backup holds.** An order taken after the backup is gone
+  from the POS, and its number is given again: a bag in the kitchen may carry the number of an order the
+  POS no longer has.
+- **The photos the backup knows keep their pictures**, which are files and were not touched. The pictures
+  taken after the backup stay on the disk too, with no step to show them at: `hubctl restore undo` finds
+  them where they were, and without an undo they go when they have had their thirty days, like every other.
 
 ## Updating
 
@@ -196,6 +222,89 @@ version it left, and `hubctl update` fetches and builds the newest.
 
 Should the earlier version not work with what the newer one wrote to the database, the backup made before the
 update is in `hubctl backup list`, and `hubctl restore` puts it back: with it goes everything since the update.
+
+## What a restart keeps
+
+Three things the hub kept only in its memory until December 2026 are in its database now (migration 3,
+`migrations.md`). They are there when the hub starts again (an update, a power cut, a restart for a security
+update), and on a location's second hub when it takes over.
+
+- **The papers that wait for a printer.** A ticket, a bill or a label that had not printed when the hub
+  stopped prints when the hub is up again: it goes through what waits every few seconds. Before, such a
+  paper was gone, and the print log said "Never printed: the hub restarted before it came out".
+  A paper that was being handed to its printer in the very moment the hub died **prints once more**, about
+  fifteen seconds after the hub last said it held it (so, as a rule, as soon as the hub is back): nobody
+  knows whether it came out, and twice is better than not at all. Everything that only waited prints once.
+  A hub that is **stopped** (an update, a restart) is no hub that died: it starts no paper any more, waits
+  up to four seconds for the one a printer is taking, writes down that it printed, and only then stops. So
+  an update in the middle of service brings no second copy, unless a printer takes longer than that over
+  its paper.
+  A paper a screen asks for a second time after a restart is still one paper, for the six hours (and the
+  2,000 papers) the hub remembers what printed.
+- **The day's order numbers.** The last number given on each day of service is written down as it is given
+  (the table `order_number`), and the first number a hub gives on a day is also held against that day's
+  orders. An update, a restart, a backup put back and a hub that takes over all count on from there, and
+  two orders taken in the same moment are given two numbers. A number may be left out (the order it was
+  meant for was refused); none is given twice.
+- **The event photos**: the next section.
+
+A paper waits for its printer for as long as that takes, and now through a restart too: an update no longer
+empties the line of a printer that is off, and its papers come out when it is on again, whenever that is.
+The papers of a printer that was taken away for good are tried every few seconds for good. The print log's
+**Problems** shows what waits and for which printer; taking them away is one line in `sudo hubctl psql`, with
+the printer's address in it:
+
+```
+DELETE FROM print_job WHERE status <> 'done' AND printer = '192.168.1.87';
+```
+
+**A location's second hub**, while it follows the first, has all three as the first wrote them. It hands no
+paper to a printer and gives no order number itself: a screen that asks it for either is told to ask the hub
+in charge (503 `read_only`), as it is for an order. From the moment it takes over, the papers that wait and
+the day's count are its own. Until then a test print or a bill asked of the standby is not printed by it
+(before, it printed from a line of its own that the other hub knew nothing of).
+
+## Event photos
+
+A screen takes a small picture of whoever stands at it with a step that matters (a send, a void, a comp, a
+discount, a payment, a sign-in by face), and a manager sees it beside that step in a check's history
+(`check-history.md`). Until December 2026 the hub kept the newest 2,000 in its memory, and lost them all
+whenever it stopped.
+
+- **What is known of a photo** (which step, who, when, from which screen) is a row in the database (the
+  table `event_photo`): it is in every backup, and on the second hub.
+- **The picture is a file on the hub's own disk**, in `/opt/pos/photos`, some 30 KB each, a few thousand on a
+  busy day. The folder is the API's own user's and nobody else's (`0700`, user 10001), like the folders that
+  hold keys; `bootstrap.sh` makes it on a new hub and `hubctl update` on a hub in use, before the services
+  start. A picture is written beside its name first and takes the name only once it is whole, and the name
+  is a fingerprint of the photo's id (`3f/3fa9...e1.jpg`), never anything a screen sent.
+- **Kept thirty days, and 100,000 photos at the most**, the oldest going first, the row and its picture
+  together, as new photos arrive. `POS_PHOTOS_DAYS=60` in `/opt/pos/.env` keeps them longer (ninety days at
+  the most), `POS_PHOTOS_KEEP=20000` fewer of them (ten million at the most, also for `inf`; a number that
+  makes no sense keeps the usual 100,000); `sudo hubctl update` then starts the API with it. Once a day the
+  folder is gone through for pictures no row names (a hub that lost its power at the wrong moment, a backup
+  that was put back): those go when they have had their days too, so nothing outlives them. Both are done
+  beside the photo that set them off, never before the screen has its answer, and a folder among the 256
+  that cannot be read is passed over and the rest gone through.
+- **`hubctl status` has a line for it:**
+
+  ```
+  photos: 1842 kept in /opt/pos/photos (61M)
+  ```
+
+  `photos: /opt/pos/photos is not the API's own, so no photo is kept` means the folder was made by somebody
+  else (Docker makes it as root's when it is missing as the services start): `sudo hubctl update` puts that
+  right. Until then every step goes through as always, the hub's log says once as it starts that no photo
+  is kept, and each screen holds on to its newest fifty pictures and offers them again (after five seconds,
+  then less and less often, once a minute in the end), so they arrive once the folder is right. The hub
+  answers such a photo with 409 `photos_unavailable`, which is no failure of the hub: the screens stay with
+  it, and none goes to the second hub, to the cloud or into taking orders offline over a photo.
+- **Not in `hubctl backup`**, which is the database: "What a backup does not hold" above says how to keep a
+  copy, and "Putting a backup back" what a restore does with them.
+- **With two hubs, each has the pictures it took.** The rows are on both, so after a failover the history
+  lists every step with its time and its name, and shows a crossed-out camera where the picture is on the
+  other hub's disk. Copying one hub's `/opt/pos/photos` into the other's (`rsync -a`, then
+  `sudo chown -R 10001:10001 /opt/pos/photos` there) brings them together: the names never clash.
 
 ## Who reaches the hub
 
@@ -287,8 +396,8 @@ change neither, and opens no tunnel to a machine that shows another host key tha
 that was installed anew shows a new key: `hubctl pbx status` says the tunnel is down, and
 `sudo hubctl pbx link root@<pbx>` meets it again.
 
-**The folders that hold keys** (`/opt/pos/apns`, `pbx`, `pbx-recordings`) are the API's own user's and nobody
-else's (`0700`, user 10001). An update sees to it.
+**The folders that hold keys** (`/opt/pos/apns`, `pbx`, `pbx-recordings`) **and the event photos' pictures**
+(`/opt/pos/photos`) are the API's own user's and nobody else's (`0700`, user 10001). An update sees to it.
 
 ## What hubctl takes from you
 
@@ -329,7 +438,9 @@ package and the version that mends it. `backend/lock.sh --upgrade`, the tests, a
 On every pull request that touches the hub, CI lays a hub out on a machine of its own from the image it just
 built (`infra/hub/ci/hub-check.sh`): a database from before this layout is still read, and the hub that
 starts on it brings it under the migrations; every service is held in and the networks keep them apart; the face models are run on pictures made there, and a text's sound and
-PDF are made playable inside the API as it is held in; the API's port is open on IPv4 and on nothing else; a
+PDF are made playable inside the API as it is held in; the API's port is open on IPv4 and on nothing else; an
+event photo is kept by the API as it is held in (its row in the database, its picture a file of the API's own
+in the hub's photos folder) and is read back after the API started again; a
 backup is taken, put back and that undone; the nightly timer starts its unit, and a backup started before the
 database is up waits for it; the firewall is tried between three machines beside the hub (one on a network
 that was named, one on none, one on a bridge of the owner's own called `br-…`); and the tunnel to the PBX

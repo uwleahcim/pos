@@ -298,8 +298,42 @@ def test_a_hub_whose_folders_docker_made_gets_them_as_the_apis_own(hub):
     an_update_waits(hub)
     assert hub.hubctl("update").returncode == 0
     made = hub.asked("install", "-d")
-    for folder in ("apns", "pbx", "pbx-recordings"):
+    for folder in ("apns", "pbx", "pbx-recordings", "photos"):
         assert f"install -d -m 0700 -o 10001 -g 10001 {hub.home}/{folder}" in made
+
+
+def test_the_photos_folder_is_the_apis_own_before_the_services_start_on_the_update_that_brings_it(hub):
+    """The update that brings the event photos' folder (audit of 2026-11-29, workstream 7) mounts
+    /opt/pos/photos into the API. Made by Docker it would be root's, and no picture could be written: it is
+    made as the API's own first, by the hubctl that came with the source, in this same update."""
+    an_update_waits(hub)
+    assert hub.hubctl("update").returncode == 0
+    asked = hub.asked()
+    made = asked.index(f"install -d -m 0700 -o 10001 -g 10001 {hub.home}/photos")
+    started = next(n for n, call in enumerate(asked) if call.startswith("docker compose") and " up -d" in call)
+    assert made < started
+
+
+def test_status_says_how_the_event_photos_folder_stands(hub):
+    said = hub.hubctl("status").stdout
+    assert "photos: no folder yet (hubctl update makes it)" in said.splitlines()
+    folder = hub.home / "photos"
+    (folder / "ab").mkdir(parents=True)
+    (folder / "ab" / f"ab{'0' * 30}.jpg").write_bytes(b"\xff\xd8" * 2000)
+    (folder / "cd").mkdir()
+    (folder / "cd" / f"cd{'1' * 30}.jpg").write_bytes(b"\xff\xd8" * 2000)
+    (folder / "cd" / f".cd{'1' * 30}.jpg.x1y2.new").write_bytes(b"half a picture")
+    hub.rule("stat", has=["-c", "%u"], out="0\n")  # as Docker makes a folder that nobody made: root's
+    said = hub.hubctl("status").stdout
+    assert (
+        f"photos: {folder} is not the API's own, so no photo is kept (hubctl update puts that right)"
+        in said.splitlines()
+    )
+    hub.rule("stat", has=["-c", "%u"], out="10001\n")
+    done = hub.hubctl("status")
+    assert done.returncode == 0, done.stderr
+    assert re.search(rf"^photos: 2 kept in {re.escape(str(folder))} \(\S+\)$", done.stdout, re.MULTILINE)
+    assert "disk:" in done.stdout and "backup:" in done.stdout  # and the status goes on to its end
 
 
 def test_an_update_never_starts_with_a_hubctl_that_does_not_read(hub, tmp_path):

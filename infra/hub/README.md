@@ -121,6 +121,8 @@ names; the address works everywhere. Run the backend's own test suite against th
 | The Cloudflare Tunnel's token, the way in for those pushes (`POS_TUNNEL_TOKEN`), written by `hubctl online tunnel token`; `POS_TUNNEL_IMAGE` names another image to take Cloudflare's program from than the version `backend/Dockerfile` names (`docs/hub-operations.md`, "Moving the pins") | `/opt/pos/.env`, optional |
 | Which networks reach the API's port (`POS_API_FROM`), written by `hubctl firewall on`; how many backups are kept (`POS_BACKUPS_KEEP`, 14 unless set); the most memory the API and the database may take (`POS_API_MEMORY`, `POS_DB_MEMORY`, 2 GB each unless set) | `/opt/pos/.env`, optional |
 | What the hub's program hands the push door (a fingerprint of the key for pushes) and the tunnel (its token), and how the tunnel says it stands | Docker volumes `pos_pos-door` and `pos_pos-tunnel`; written anew at every start, part of no backup |
+| The event photos (the picture a screen takes of whoever is at it with a void, a discount, a payment; `docs/hub-operations.md`, "Event photos"): kept 30 days and 100,000 at the most, unless `POS_PHOTOS_DAYS` (90 at the most) or `POS_PHOTOS_KEEP` in `/opt/pos/.env` say otherwise | What is known of each in the database (table `event_photo`); the pictures in `/opt/pos/photos/`, the API's own user's alone, part of no backup |
+| The papers that wait for a printer, and the day's order numbers | The database (tables `print_job`, `order_number`), so a restart keeps them (`docs/hub-operations.md`, "What a restart keeps") |
 | The code the hub runs | `/opt/pos/src`, a link to the clone |
 | PostgreSQL data | Docker volume `pos_pos-db` |
 | Backups from `hubctl backup` | `/var/backups/pos/`, root's alone; on this hub only until copies are sent away (`docs/hub-operations.md`, "A copy somewhere else") |
@@ -131,7 +133,7 @@ names; the address works everywhere. Run the backend's own test suite against th
 
 | Command | Does |
 | --- | --- |
-| `hubctl status` | Services, API health, which migration the database has (`docs/migrations.md`), time, disk, temperature |
+| `hubctl status` | Services, API health, which migration the database has (`docs/migrations.md`), how many event photos the hub keeps, time, disk, temperature |
 | `hubctl logs api` | Follow the API log (`db` for PostgreSQL) |
 | `hubctl update` | Back the database up, pull the clone, rebuild the image, restart what changed and wait for the API; when it does not come up, go back to the version before (`docs/hub-operations.md`, "Updating"). The first build with face sign-in downloads its two models, about 290 MB, once (`docs/face-signin.md`) |
 | `hubctl rollback` | Back to the version from before the last update; the database stays as it is |

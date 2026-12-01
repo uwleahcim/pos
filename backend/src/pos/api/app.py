@@ -63,7 +63,7 @@ from ..guest_display import Showing
 from ..guest_tags import GuestTags, default_guest_tags
 from ..identity.faces import FaceEngine, FaceSignIn, default_face_store
 from ..identity.photos import MAX_BYTES as PHOTO_BYTES
-from ..identity.photos import EventPhoto, PhotoStore
+from ..identity.photos import EventPhoto, PhotoStore, default_photos
 from ..identity.powers import ALWAYS, May, clean_powers, holds, standard, table
 from ..identity.preferences import PreferenceStore
 from ..identity.staff import Directory, Locked, roster, staff_from_env
@@ -104,7 +104,7 @@ from ..orders.counts import count_ops
 from ..orders.delivery_fee import band_for, fee_ops
 from ..orders.exempt import exempt_ops
 from ..orders.moves import carried, carry_ops, moving
-from ..orders.numbers import OrderNumbers
+from ..orders.numbers import OrderNumbers, default_numbers
 from ..orders.on_hold import hold_ops, holding
 from ..orders.points import Points
 from ..orders.rewards import MOVED as REWARD_STAYS
@@ -120,7 +120,7 @@ from ..point_changes import PointChanges, default_point_changes
 from ..printing import discover
 from ..printing.bill import SAMPLE, bill_for
 from ..printing.held import default_held
-from ..printing.jobs import PrintJob
+from ..printing.jobs import PrintJob, default_jobs
 from ..printing.log import default_log
 from ..printing.made import kitchen_words, ready_of, with_kitchen
 from ..printing.service import Printer, PrintService, printers_from_env, printers_from_setting
@@ -1406,6 +1406,14 @@ def create_app(
                 await run_in_threadpool(app.state.close_stores)
 
     app = FastAPI(title="POS backend", version="0.1.0 (phase 1)", lifespan=lifespan)
+
+    @app.exception_handler(ReadOnlyError)
+    async def read_only(request: Request, err: ReadOnlyError) -> JSONResponse:
+        """A write that reached a store on a standby hub from a call that does not say so itself (a paper
+        asked of the standby, a relay's report on a print job): the answer every other write gets there,
+        503 `read_only`, on which a screen moves to the hub in charge. It was a fault of the hub (500)."""
+        return JSONResponse({"detail": {"error": "read_only"}}, 503)
+
     app.state.menu = menu if menu is not None else default_menu()
     app.state.taxes = taxes if taxes is not None else load_profile()
     app.state.pricing = pricing if pricing is not None else load_rules()
@@ -1446,7 +1454,8 @@ def create_app(
         log.warning("staff: the list could not be read at the start (%s)", type(err).__name__)
         # no mark at all: a list that holds nobody has the mark "", and that one is to be put in force too
         app.state.staff_mark = None
-    app.state.photos = photos if photos is not None else PhotoStore()
+    # Event photos: on a hub their rows are in the database and the pictures in its photos folder.
+    app.state.photos = photos if photos is not None else default_photos()
     app.state.preferences = preferences if preferences is not None else default_preferences()
     app.state.tokens = tokens if tokens is not None else Tokens()
 
@@ -1474,9 +1483,12 @@ def create_app(
         printing
         if printing is not None
         # what waits of the orders sent ahead of their time is kept in the database: a restart loses nothing;
-        # so is the log of what was printed (`pos.printing.log`)
+        # so is the log of what was printed (`pos.printing.log`), and so are the print jobs themselves
+        # (`pos.printing.jobs.PgJobStore`): a paper that waited for its printer when the hub stopped prints
+        # after the start, here or on the hub that took over
         else PrintService(
             printers_now,
+            store=default_jobs(),
             direct=os.environ.get("POS_PRINT_DIRECT", "1") != "0",
             held=default_held(),
             log=default_log(),
@@ -1550,7 +1562,8 @@ def create_app(
         app.state.texts.location = app.state.location if app.state.location != NO_NAME else ""
     # The location's day (POS_TIMEZONE): order numbers count through it, and a caller's orders are looked up in it.
     app.state.today = today if today is not None else localtime.today
-    app.state.numbers = numbers if numbers is not None else OrderNumbers(app.state.store)
+    # Counted in the database on a hub (`order_number`): a restart and the hub that takes over count on.
+    app.state.numbers = numbers if numbers is not None else default_numbers(app.state.store)
     # The one line kept about a customer, by phone number; the rest of a customer is read from the order log.
     app.state.customers = customers if customers is not None else default_notes()
     # The tags a manager puts on a guest, by phone number too (docs/guest-list.md).
@@ -1799,9 +1812,10 @@ def create_app(
                 fresh, refused_payments = pay_ops(fresh)
                 # a check closes with the automatic charges of this day, written down: the hub's word
                 fresh = settle_ops(app.state.pricing, store, fresh)
-                fresh = number_orders(app.state.numbers, fresh)
                 refused += refused_voids + refused_counts + refused_points + refused_adjustments + refused_payments
                 try:
+                    # (the number is taken in the database, so a standby refuses that already)
+                    fresh = number_orders(app.state.numbers, fresh)
                     accepted = store.append(fresh)
                 except ClockDriftError as err:
                     raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
@@ -3251,6 +3265,17 @@ def create_app(
             app.state.photos.put(photo)
         except ValueError as err:
             raise HTTPException(413, {"error": "too_large"}) from err
+        except ReadOnlyError as err:
+            # a standby hub keeps no photo: the screen sends it to the hub in charge, as it does an order
+            raise HTTPException(503, {"error": "read_only"}) from err
+        except OSError as err:
+            # The hub's photos folder cannot be written (full, or not the API's own: said in the hub's log
+            # when it started, and by `hubctl status`). The hub itself is there and takes everything else,
+            # so this is not a 5xx: to a screen that is a hub that failed, and it would leave for the next
+            # one (or say that nothing answers) with every photo. 409, as for anything the hub cannot do as
+            # it stands: the screen stays, keeps the picture and offers it again, less and less often, so
+            # it arrives once the folder is put right.
+            raise HTTPException(409, {"error": "photos_unavailable"}) from err
         return {"photo_id": photo.photo_id, "bytes": len(jpeg)}
 
     @app.get("/events/photos")
@@ -3268,7 +3293,7 @@ def create_app(
                     "op_id": p.op_id,
                     "staff_id": p.staff_id,
                     "taken_at": p.taken_at,
-                    "bytes": len(p.jpeg),
+                    "bytes": p.bytes,
                 }
                 for p in photos.recent(limit)
             ]

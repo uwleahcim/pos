@@ -212,11 +212,12 @@ docker_logs_capped() {
   fi
 }
 
-# The folders the services read their keys from, the API's own (uid 10001) and nobody else's, before Docker
-# can make them: a folder Docker makes for a mount is root's, and the API could not write its own keys there.
+# The folders the services read their keys from and the one the API keeps the event photos' pictures in, the
+# API's own (uid 10001) and nobody else's, before Docker can make them: a folder Docker makes for a mount is
+# root's, and the API could not write its own keys there, nor a picture.
 hub_folders() {
   local name
-  for name in apns pbx pbx-recordings; do
+  for name in apns pbx pbx-recordings photos; do
     install -d -m 0700 -o 10001 -g 10001 "$POS_HOME/$name"
   done
 }

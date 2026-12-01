@@ -188,11 +188,12 @@ roll_back() {
   firewall_again
 }
 
-# The folders of /opt/pos that the services read keys from. One that nobody made is made by Docker as it mounts
-# it: root's, and open to every user of the hub to look into. They are the API's own user's, and nobody else's.
+# The folders of /opt/pos that the services read keys from, and the one the API keeps the event photos' pictures
+# in (photos). One that nobody made is made by Docker as it mounts it: root's, open to every user of the hub to
+# look into, and not the API's to write a picture into. They are the API's own user's, and nobody else's.
 hub_folders() {
   local name
-  for name in apns pbx pbx-recordings; do
+  for name in apns pbx pbx-recordings photos; do
     install -d -m 0700 -o "$POS_UID" -g "$POS_UID" "$POS_HOME/$name"
   done
 }
@@ -371,6 +372,17 @@ case "${1:-status}" in
     # be read when the API is what is down. The hub applies what is missing as it starts.
     schema=$(compose exec -T db psql -U pos -d pos -Atq -c "SELECT version || ' (' || name || ')' FROM schema_migrations ORDER BY version DESC LIMIT 1" 2> /dev/null || true)
     echo "schema: ${schema:-not known (the database is down, or the hub has not brought it up to date yet: hubctl logs api)}"
+    # The event photos' pictures (docs/hub-operations.md, "Event photos"): files in /opt/pos/photos, which is
+    # the API's own or no picture can be written there. What is known of each photo is in the database.
+    photos_dir="$POS_HOME/photos"
+    if [[ ! -d "$photos_dir" ]]; then
+      echo "photos: no folder yet (hubctl update makes it)"
+    elif [[ "$(stat -c %u "$photos_dir" 2> /dev/null || true)" != "$POS_UID" ]]; then
+      echo "photos: $photos_dir is not the API's own, so no photo is kept (hubctl update puts that right)"
+    else
+      pictures=$(find "$photos_dir" -type f -name '*.jpg' 2> /dev/null | wc -l || true)
+      echo "photos: $((pictures)) kept in $photos_dir ($(du -sh "$photos_dir" 2> /dev/null | cut -f 1 || true))"
+    fi
     printf 'pbx:  '
     curl -fsS http://127.0.0.1:8000/phones/status 2> /dev/null | jq -r 'if .configured then "\(.host) \(if .connected then "connected" else "NOT connected: \(.last_error // "")" end); \(.answers) answers, \(.pops) opened on a screen, \(.links) phones linked" else "not linked (hubctl pbx link)" end' || echo "unknown"
     printf 'push: '
