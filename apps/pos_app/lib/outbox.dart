@@ -454,14 +454,19 @@ class Outbox extends ChangeNotifier {
     if (_accepted.length > acceptedMost) _accepted.removeRange(0, _accepted.length - acceptedMost);
   }
 
-  /// This device's operations on one order that a read from the backend may not show yet: everything still
-  /// queued, and what was accepted after the last read began. A screen lays them over what it read.
+  /// This device's operations on one order that a read from the backend may not show yet: what was accepted
+  /// after the last read began, then everything still queued. A screen lays them over what it read.
   List<Map<String, dynamic>> localOps(String orderId) => [
     for (final (_, _, op) in _accepted)
       if (op['order_id'] == orderId) op,
     for (final op in _pending)
       if (op['order_id'] == orderId) op,
   ];
+
+  /// How many of an order's [localOps] a backend has accepted: they come first in it. They are laid over a
+  /// read like the rest, since a read that began before the answer may not show them. But nothing of them
+  /// is still on its way, so a screen that marks what waits to be sent does not mark them.
+  int accepted(String orderId) => _accepted.where((entry) => entry.$3['order_id'] == orderId).length;
 
   /// Call before reading an order; pass the result to [seen] once the read is back.
   int get readMark => _acceptances;

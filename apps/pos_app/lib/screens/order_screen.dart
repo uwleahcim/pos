@@ -654,7 +654,8 @@ class _OrderScreenState extends State<OrderScreen> {
     }
     final local = widget.outbox.localOps(widget.orderId);
     final base = _read ?? (local.isEmpty ? null : Order.empty(widget.orderId));
-    return base == null ? null : withLocalOps(base, local);
+    // a line is marked while what changed it waits to be sent: what a hub has taken is laid over, unmarked
+    return base == null ? null : withLocalOps(base, local, accepted: widget.outbox.accepted(widget.orderId));
   }
 
   /// What a to-go order with these fields is quoted when it is quoted afresh, at this minute: the channel's
