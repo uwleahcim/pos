@@ -119,6 +119,20 @@ double wordsWide(BuildContext context, String words, TextStyle? style) {
   return wide;
 }
 
+/// How tall [lines] lines of words are in [style], at the size of type the device is set to: the room kept
+/// for words that may come to take that many, so that nothing under them moves when they do.
+double linesTall(BuildContext context, int lines, TextStyle? style) {
+  final painter = TextPainter(
+    text: TextSpan(text: List.filled(lines, '').join('\n'), style: style),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: lines,
+  )..layout();
+  final tall = painter.height;
+  painter.dispose();
+  return tall;
+}
+
 /// A screen's top bar as it is while no backend answers and as it is otherwise, for the screens that take
 /// orders through an outage: the home screen and a check's.
 ///

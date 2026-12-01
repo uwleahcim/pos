@@ -11,15 +11,22 @@ want later, so nothing here has to be done twice.
 
 ## What it looks like
 
-- An order whose phone number has recorded calls shows one line under its header: **2 recorded calls ·
-  Listen**. An order with no number, or a number with no calls, shows nothing.
+- A to-go order with a phone number has a place for its calls under its header from the moment it opens:
+  **2 recorded calls · Listen**, or **No recorded calls yet** while there is none. Where the customer can
+  also be texted (`text-inbox.md`) the two share one line: the text on the left, the calls on the right
+  (on a phone the number alone, "2 · Listen"), and the calls' side is empty until there is one. The place
+  is kept so that the call the order is being taken on, which is recorded a little after it ends, moves
+  nothing on the screen when it shows up (`nothing-shifts.md`).
+- An order with no number has no such line, and neither has any order where the hub does not read the
+  phone server's recordings. A table's check or a tab whose number has calls shows them; it keeps no place
+  for calls to come.
 - The line opens **Recorded calls**: every call with that number from the day the order was opened to the
   day it is wanted for, oldest first. Each says the time, who called whom (They called / We called them),
   how long it runs, and which call the order was opened during ("the order was opened on this call").
 - Play asks for a PIN once: the PIN of someone who may listen. Then the call plays in the sheet, with
   pause and a bar to drag. One PIN plays every call of that order while the order stays open.
 - A call that ends while the order is open shows up on it within a few seconds, without anyone looking
-  again.
+  again, in the place kept for it.
 
 ## Who may listen
 
@@ -218,7 +225,8 @@ Two more things the notice does not cover:
 
 | What you see | What it is |
 |---|---|
-| No "recorded calls" line on a phone order | The order has no phone number, the number has no recorded call that day, or the hub does not read the recordings: `sudo hubctl pbx recordings status` |
+| No line for calls on a phone order | The order has no phone number, or the hub does not read the recordings: `sudo hubctl pbx recordings status` |
+| "No recorded calls yet" long after the call ended | The number has no recorded call that day, or the hub's last look at the phone server failed: the same command says which |
 | "The phone server did not answer the hub just now" in the sheet | The hub's last look at the PBX failed; the list may miss a call of the last minutes. It looks again by itself |
 | "The phone server did not answer. Try again in a moment." on Play | The PBX could not be reached for that recording. A call played before still plays (the hub kept it) |
 | "The phone server no longer has that recording." | The file was deleted on the PBX |
@@ -265,7 +273,9 @@ Debian 12; recordings mono GSM `.WAV`, named `generic-<line>-<caller>-<date>-<ti
   `POS_PBX_RECORDINGS` (user@host, written by `hubctl`), the key in `/opt/pos/pbx-recordings/`, the cache
   in the volume `pos-recordings`.
 - App: `lib/calls.dart`, `lib/call_player.dart` (the speaker behind an interface, so tests stand in for
-  it), `lib/screens/calls_sheet.dart`, and the line on `lib/screens/order_screen.dart`.
+  it), `lib/screens/calls_sheet.dart`, and the line on `lib/screens/order_screen.dart`, which is
+  `ContactStrip` (`lib/screens/contact_strip.dart`): the calls' place is kept where `OrderCalls.linked`
+  says the hub reads recordings (`PosApi.recordsCalls` remembers it for an order that is only being opened).
 - Tests: `backend/tests/phones/test_recordings.py` (it runs the real `pos-recordings` and `pos-stereo`
   where `sox` and `lame` are installed, as in CI), `backend/tests/hub/test_pbx_programs.py` (the two
   programs alone, with tools of the test's own: what they leave behind, how far the list goes, what the

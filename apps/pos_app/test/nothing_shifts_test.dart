@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/camera.dart';
 import 'package:pos_app/face_signin.dart';
@@ -9,23 +12,29 @@ import 'package:pos_app/online_orders.dart';
 import 'package:pos_app/outbox.dart';
 import 'package:pos_app/photos.dart';
 import 'package:pos_app/queue_store.dart';
+import 'package:pos_app/screens/order_details.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/orders_ahead_screen.dart';
 import 'package:pos_app/screens/orders_screen.dart';
 import 'package:pos_app/screens/signin_screen.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/screens/time_clock_card.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
 import 'package:pos_app/takeout.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'calls_test.dart' show first, today;
 import 'catering_test.dart' show week;
+import 'counter_test.dart' show takeout;
 import 'hub.dart';
 import 'kitchen_screen_test.dart' as kitchen;
+import 'kitchen_word_test.dart' show dish, word;
 import 'online_status_test.dart' show ago, lost, silent;
 import 'pin_auto_test.dart' show Pad, pumpBox, pumpPad, tapKeys, terminalFor, type;
 import 'quote_times_test.dart' show quotesNow;
 import 'time_clock_test.dart' show clockOn;
+import 'time_sent_test.dart' show at, pumpOrder;
 
 /// Nothing comes onto a screen by itself, or goes from it, in a way that moves the rest of the screen. The
 /// owner, 2026-11-30: "Don't have elements in the UI that pop out of no where or disappear that causes whole
@@ -46,6 +55,11 @@ import 'time_clock_test.dart' show clockOn;
 ///   in the bar (under the manager's name on a phone, which has no room for the button). Nothing on the
 ///   screen moves as either comes or goes, and the bar's buttons are where they will stay from the first
 ///   frame after somebody signs in.
+/// - A check: food the kitchen has made is said in its top bar, which turns green for it, with the button
+///   that says it went out at the end of the title's own room; the one line for a to-go customer's texts
+///   and recorded calls has a place for each from the start; what a check reads as it opens comes up with
+///   it in one step; and a delivery's line is as tall whatever it comes to say. The check and the menu
+///   under them stay where they are.
 
 Rect where(WidgetTester tester, Finder what) => tester.getRect(what);
 
@@ -147,6 +161,86 @@ Future<void> capture(WidgetTester tester, PosApi api, {required bool on}) async 
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 300));
 }
+
+/// A check's top bar: its buttons (the connection, Fire, Discount, Close and their like) in their order.
+/// None of them may move for what the bar comes to say.
+List<Rect> checkButtons(WidgetTester tester) => [
+  for (final button
+      in find
+          .descendant(
+            of: find.byType(AppBar),
+            matching: find.byWidgetPredicate(
+              (widget) => const {'StatusIcon', '_FireMenu', '_Action'}.contains('${widget.runtimeType}'),
+            ),
+          )
+          .evaluate())
+    where(tester, find.byWidget(button.widget)),
+];
+
+/// Where the check and the menu stand, under whatever lines the check has over them: the last thing in
+/// the screen under the bar.
+Rect underLines(WidgetTester tester) {
+  final body = tester.renderObject<RenderFlex>(
+    find.descendant(of: find.byType(Scaffold), matching: find.byType(Column)).first,
+  );
+  final last = body.lastChild!;
+  return MatrixUtils.transformRect(last.getTransformTo(null), Offset.zero & last.size);
+}
+
+/// Pat's to-go order, taken on the phone: a number the restaurant can text and has calls with.
+const pat = '+17815550142';
+Map<String, dynamic> patsOrder({Map<String, dynamic> more = const {}}) {
+  final order = takeout('o1', name: 'Pat', channel: 'phone');
+  return {
+    ...order,
+    'fields': {...order['fields'] as Map<String, dynamic>, 'phone': '(781) 555-0142', ...more},
+    'lines': <String, dynamic>{...order['lines'] as Map}, // (the pretend hub adds what a screen rings in)
+  };
+}
+
+/// Mike at Pat's order on a screen of [size], on a hub set up by [hub]. [client] is how the terminal
+/// reaches that hub: the hub's change feed, or a hub that takes its time.
+Future<Terminal> pumpPats(
+  WidgetTester tester, {
+  required Size size,
+  required void Function(Hub hub) hub,
+  required http.Client Function(Hub hub) client,
+  Map<String, dynamic>? order,
+  Future<void> Function(Terminal t)? before,
+  bool settle = true,
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  final settings = Settings(device: 't1', endpoints: ['http://hub:8000'], prefs: await SharedPreferences.getInstance());
+  final pretend = Hub()..orders.add(order ?? patsOrder());
+  hub(pretend);
+  final api = PosApi(settings, client: client(pretend));
+  final session = Session(api)..staff = const Staff(staffId: 's3', name: 'Mike', role: 'manager', method: 'pin');
+  final outbox = Outbox(api, settings, store: MemoryStore());
+  final photos = PhotoQueue(api, settings, NoCamera(), session, store: MemoryStore());
+  tester.view
+    ..physicalSize = size
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await api.readPowers();
+  final t = Terminal(pretend, api, outbox, photos, session, settings);
+  await before?.call(t);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: OrderScreen(api: api, outbox: outbox, photos: photos, orderId: 'o1', session: session),
+    ),
+  );
+  if (settle) await tester.pumpAndSettle();
+  return t;
+}
+
+/// A hub that takes [each] to say what it knows of a check's customer, their calls and their texts.
+http.Client slowWith(Hub hub, Duration each) => MockClient((request) async {
+  final path = request.url.path;
+  if (path.endsWith('/calls') || path.startsWith('/customers') || path.startsWith('/texts')) {
+    await Future<void>.delayed(each);
+  }
+  return hub.handle(request);
+});
 
 void main() {
   group('the sign-in pad', () {
@@ -516,6 +610,248 @@ void main() {
       expect(places(), before);
       expect(tester.takeException(), isNull);
       await finish(tester, t, live);
+    });
+  });
+
+  group('a check says what comes by itself without moving', () {
+    for (final (name, size) in [('a tablet', const Size(1100, 800)), ('a phone', const Size(390, 844))]) {
+      testWidgets('on $name food the kitchen has made is said in the bar, and nothing under the bar moves', (
+        tester,
+      ) async {
+        final t = await pumpOrder(
+          tester,
+          {'L1': dish('Peking duck', sent: at(18, 42)), 'L2': dish('Wonton soup', sent: at(18, 42))},
+          now: () => at(18, 53),
+          size: size,
+        );
+        final wentOut = byKey('went-out');
+        Map<String, Object> places() => {
+          'the title': tester.getTopLeft(byKey('order-title')),
+          'the buttons': checkButtons(tester),
+          'the check and the menu': underLines(tester),
+          if (size.width < 600) 'the tabs': where(tester, find.byType(TabBar)),
+        };
+        final before = places();
+        expect((before['the buttons']! as List).length, greaterThanOrEqualTo(3));
+        expect(barColor(tester), isNull);
+        expect(wentOut, findsNothing);
+
+        // a cook ticks the duck: the check hears of it at its next asking
+        ((t.hub.orders.single['lines'] as Map)['L1'] as Map)['kitchen'] = word(ready: at(18, 52));
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pump();
+        await tester.pump();
+        expect(barColor(tester), PosColors.light.fired);
+        expect(places(), before);
+        expect(tester.takeException(), isNull);
+        // the words and the button are in the bar: under the title, and before the bar's own buttons
+        final bar = where(tester, find.byType(AppBar));
+        final note = where(tester, byKey('ready-note'));
+        final button = where(tester, wentOut);
+        final buttons = before['the buttons']! as List<Rect>;
+        expect(
+          bar.contains(note.topLeft) && bar.contains(note.bottomRight - const Offset(1, 1)),
+          isTrue,
+          reason: '$note',
+        );
+        expect(bar.contains(button.topLeft) && bar.contains(button.bottomRight - const Offset(1, 1)), isTrue);
+        expect(button.right <= buttons.first.left, isTrue, reason: '$button before ${buttons.first}');
+        expect(button.left >= note.left, isTrue);
+        expect(button.width, greaterThanOrEqualTo(40)); // a finger's worth
+
+        // somebody carries it: the bar is as it was, and so is everything else
+        await tester.tap(wentOut);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(barColor(tester), isNull);
+        expect(wentOut, findsNothing);
+        expect(byKey('ready-note'), findsNothing);
+        expect(places(), before);
+        await stop(tester);
+      });
+
+      testWidgets('on $name a to-go order has one line for texts and calls, and each fills its own place', (
+        tester,
+      ) async {
+        late LiveHub live;
+        final t = await pumpPats(
+          tester,
+          size: size,
+          hub: (hub) => hub.textThreads = [], // a Twilio account, and nothing written yet
+          client: (hub) => (live = LiveHub(hub)).client,
+          settle: false,
+        );
+        t.api.live.start();
+        live.hello();
+        live.beats();
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+        Map<String, Rect> places() => {
+          'Text': where(tester, byKey('text-strip')),
+          'the calls': where(tester, byKey('calls-strip')),
+          'the order under them': underLines(tester),
+        };
+        final before = places();
+        // one line: the two stand side by side, the texts first
+        expect(before['Text']!.top, before['the calls']!.top);
+        expect(before['Text']!.bottom, before['the calls']!.bottom);
+        expect(before['Text']!.right <= before['the calls']!.left, isTrue);
+        expect(before['the calls']!.right, size.width);
+        expect(find.text('Text Pat'), findsOneWidget);
+        expect(byKey('calls-listen'), findsNothing); // its place is kept, with nothing in it yet
+
+        // the call the order was taken on ends, and the phone server has its recording
+        t.hub.calls!['o1'] = [Hub.recorded(first, today(18, 30), opened: true)];
+        live.changed(topics: ['calls']);
+        await tester.pumpAndSettle();
+        expect(byKey('calls-listen'), findsOneWidget);
+        expect(
+          find.descendant(of: byKey('calls-listen'), matching: find.text(size.width < 600 ? '1' : '1 recorded call')),
+          findsOneWidget,
+        );
+        expect(places(), before);
+
+        // and Pat writes back
+        t.hub.conversation(pat, name: 'Pat', unread: 1, [
+          Hub.aText('t1', pat, 'Running 10 minutes late', atMs: at(18, 40)),
+        ]);
+        live.changed(topics: ['texts']);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('New text: Running'), findsOneWidget);
+        expect(places(), before);
+        expect(tester.takeException(), isNull);
+
+        // a tap on the calls' half opens the calls
+        await tester.tap(byKey('calls-strip'));
+        await tester.pumpAndSettle();
+        expect(find.text('Recorded calls'), findsOneWidget);
+        await stop(tester);
+        live.close();
+        t.api.dispose();
+        await tester.pump();
+      });
+    }
+
+    testWidgets('what a check reads as it opens comes up with it, in one step', (tester) async {
+      // (the customer's note, their calls and their texts each used to drop in a moment after the check,
+      // one after the other, and push the menu down each time)
+      final t = await pumpPats(
+        tester,
+        size: const Size(390, 844),
+        hub: (hub) => hub
+          ..customers['7815550142'] = {
+            'phone': '7815550142',
+            'known': true,
+            'name': 'Pat',
+            'note': 'no MSG',
+            'tags': ['Regular'],
+            'orders': 3,
+            'recent': <dynamic>[],
+          }
+          ..conversation(pat, name: 'Pat', [Hub.aText('t1', pat, 'On my way', atMs: at(18, 40))])
+          ..calls!['o1'] = [Hub.recorded(first, today(18, 30), opened: true)],
+        client: (hub) => slowWith(hub, const Duration(milliseconds: 120)),
+        settle: false,
+      );
+      // frame by frame: the first one that has the order has its lines too
+      Rect? drawn;
+      for (var frame = 0; frame < 40 && drawn == null; frame++) {
+        await tester.pump(const Duration(milliseconds: 20));
+        if (find.byType(OrderDetails).evaluate().isNotEmpty) drawn = underLines(tester);
+      }
+      expect(drawn, isNotNull);
+      expect(byKey('customer-note-strip'), findsOneWidget);
+      expect(find.text('Customer note: no MSG'), findsOneWidget);
+      expect(byKey('text-strip'), findsOneWidget);
+      expect(byKey('calls-listen'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(underLines(tester), drawn); // and nothing came after it
+      // each was asked for once
+      for (final asked in ['GET /orders/o1/calls', 'GET /customers/lookup?phone=7815550142']) {
+        expect(t.hub.requests.where((request) => request == asked).length, 1, reason: asked);
+      }
+      await stop(tester);
+    });
+
+    testWidgets('a hub that is slow to say what it knows of the customer is not waited for', (tester) async {
+      final t = await pumpPats(
+        tester,
+        size: const Size(390, 844),
+        hub: (hub) => hub.calls!['o1'] = [Hub.recorded(first, today(18, 30), opened: true)],
+        client: (hub) => slowWith(hub, const Duration(milliseconds: 900)),
+        settle: false,
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(OrderDetails), findsNothing); // the check waits a moment for its lines
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump();
+      expect(find.byType(OrderDetails), findsOneWidget); // and no longer than that
+      expect(byKey('calls-strip'), findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('1 recorded call'), findsOneWidget); // its line comes when the hub says
+      expect(t.hub.requests.where((request) => request == 'GET /orders/o1/calls').length, 1); // asked once
+      await stop(tester);
+    });
+
+    testWidgets('what this screen sent stays on the check while its first read waits for its lines', (tester) async {
+      // (a dish rung in a moment before the check is read is laid over the check by the outbox until a read
+      // shows it: the wait for the lines may leave no gap between the two)
+      await pumpPats(
+        tester,
+        size: const Size(1100, 800),
+        hub: (hub) => hub.calls!['o1'] = [Hub.recorded(first, today(18, 30), opened: true)],
+        client: (hub) => slowWith(hub, const Duration(milliseconds: 300)),
+        before: (t) => t.outbox.add('o1', 'add_line', {'line_id': 'L9', 'item': 'Off-menu special', 'qty': 1}),
+        settle: false,
+      );
+      for (var frame = 0; frame < 30; frame++) {
+        expect(find.text('Off-menu special'), findsOneWidget, reason: 'frame $frame');
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Off-menu special'), findsOneWidget);
+      expect(find.text('1 recorded call'), findsOneWidget);
+      await stop(tester);
+    });
+
+    testWidgets('a delivery\'s line is as tall with one line to say as with two', (tester) async {
+      late LiveHub live;
+      final t = await pumpPats(
+        tester,
+        size: const Size(390, 844),
+        order: patsOrder(more: {'handover': 'delivery', 'address': '12 Elm St'}),
+        hub: (_) {},
+        client: (hub) => (live = LiveHub(hub)).client,
+        settle: false,
+      );
+      t.api.live.start();
+      live.hello();
+      live.beats();
+      await tester.pumpAndSettle();
+      Map<String, Rect> places() => {
+        'the line': where(tester, byKey('when-strip')),
+        'the order under it': underLines(tester),
+      };
+      final before = places();
+      expect(find.textContaining('12 Elm St'), findsOneWidget);
+      // a driver takes it: the line says who and since when, which takes a second line on a phone
+      (t.hub.orders.single['fields'] as Map<String, dynamic>).addAll({
+        'stage': 'out',
+        'driver': 'Wei',
+        'driver_id': 's7',
+        'out_at': at(18, 40),
+      });
+      live.changed(orders: ['o1']);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('out with Wei since 18:40'), findsOneWidget);
+      expect(places(), before);
+      expect(tester.takeException(), isNull);
+      await stop(tester);
+      live.close();
+      t.api.dispose();
+      await tester.pump();
     });
   });
 

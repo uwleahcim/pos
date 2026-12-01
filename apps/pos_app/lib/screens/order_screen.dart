@@ -49,6 +49,7 @@ import 'check_history_screen.dart';
 import 'check_list.dart';
 import 'comp_menu.dart';
 import 'compact.dart';
+import 'contact_strip.dart';
 import 'discount_sheet.dart';
 import 'guest_number_dialog.dart';
 import 'guest_tag_mark.dart';
@@ -148,6 +149,9 @@ class OrderScreen extends StatefulWidget {
 }
 
 class _OrderScreenState extends State<OrderScreen> {
+  /// How long a check that was just read waits for what its lines say before it is drawn without them.
+  static const _linesWait = Duration(milliseconds: 400);
+
   Order? _read; // what the backend last returned
   Check? _readCheck;
   final _local = <String, LocalLine>{}; // line id -> what this screen knew when it added the line
@@ -204,7 +208,7 @@ class _OrderScreenState extends State<OrderScreen> {
   bool _sentHere = false; // dishes were sent to the kitchen from this screen since it opened
   final _changes = _Changes(); // tells the split screen, which stands over this one, of a new read
   int? _extraSaid; // the big-order minutes this screen last told the operator of; null until it knows them
-  int _readyShown = 0; // how many dishes the Ready strip names as drawn: the clock takes them off in time
+  int _readyShown = 0; // how many dishes the bar names as ready, as drawn: the clock takes them off in time
   late String? _course = widget.coursing.enabled ? widget.coursing.defaultCourse : null; // null: not coursed
 
   @override
@@ -214,7 +218,7 @@ class _OrderScreenState extends State<OrderScreen> {
       if (_poll.due()) _refresh();
       // a party sat down on this check, or a guest's tags changed, where the hub cannot tell: asked now and then
       if (++_ticks % 15 == 0) unawaited(_readTable());
-      // a dish that has waited too long to still be at the pass leaves the Ready strip by itself
+      // a dish that has waited too long to still be at the pass leaves the bar's "Ready" by itself
       if (_readyShown != _readyLines(_order).length) setState(() {});
       // an order nothing is written of yet is quoted from this minute: the time in its title moves with it
       if (_opening != null && DateTime.now().minute != _quotedAt) setState(() => _quotedAt = DateTime.now().minute);
@@ -389,8 +393,24 @@ class _OrderScreenState extends State<OrderScreen> {
     try {
       final order = await widget.api.order(widget.orderId);
       final check = await widget.api.check(widget.orderId);
-      final settled = widget.outbox.seen(widget.orderId, mark);
       final first = _read == null;
+      if (mounted && first) {
+        // What the lines over the check say is asked for once the check is known (the customer's note and
+        // tags, the calls and the texts with their number, who sits at the table). The first time, it is
+        // asked before the check is drawn, so that the check and its lines come up in one step and none of
+        // them drops in a moment later and pushes the menu down (docs/nothing-shifts.md). A hub slow to
+        // answer is not waited for: its line then comes when it does.
+        // (What this screen sent stays laid over the check meanwhile: the outbox is told what the read
+        // shows only once the read is about to be drawn.)
+        Future<void> quietly(Future<void> read) => read.then((_) {}, onError: (_) {});
+        await Future.wait([
+          quietly(_readCustomer(order)),
+          quietly(_readCalls(order)),
+          quietly(_readTexts(order)),
+          quietly(_readTable(of: order)),
+        ]).timeout(_linesWait, onTimeout: () => const []);
+      }
+      final settled = widget.outbox.seen(widget.orderId, mark);
       // A backend with nothing new hands back the order and the check it gave last time: nothing to redraw
       // then, unless this read is the one that shows what this screen sent.
       final same = identical(order, _read) && identical(check, _readCheck) && !settled;
@@ -413,9 +433,12 @@ class _OrderScreenState extends State<OrderScreen> {
           _pointsSpent = spent;
           if (!first) _noteFor = null;
         }
-        unawaited(_readCustomer(order));
-        unawaited(_readCalls(order));
-        unawaited(_readTexts(order));
+        if (!first) {
+          // (the first time they were asked for above: one that was not waited for answers when it does)
+          unawaited(_readCustomer(order));
+          unawaited(_readCalls(order));
+          unawaited(_readTexts(order));
+        }
         if (!_tableAsked) unawaited(_readTable());
         unawaited(_readQuotes(order));
         unawaited(_readFees(order));
@@ -515,6 +538,13 @@ class _OrderScreenState extends State<OrderScreen> {
     if (mounted) unawaited(_readTexts(order, again: true));
   }
 
+  /// Whether a call with this order's number may be recorded while it is open: a to-go order with a number,
+  /// on a hub that reads a phone server's recordings. Its line keeps a place for the calls from the start.
+  bool _listens(Order order) =>
+      (_calls.linked || widget.api.recordsCalls) &&
+      order.isTakeout &&
+      phoneDigits(order.fields['phone']?.toString()).length >= customerDigits;
+
   Future<void> _showCalls() => showCalls(
     context,
     api: widget.api,
@@ -563,8 +593,8 @@ class _OrderScreenState extends State<OrderScreen> {
   /// "At the table"). Asked when the check is opened or first read, when the hub says the book or the
   /// waitlist changed (a party sat down or joined the table, a tag was put on or taken off), and now and
   /// then. A to-go order and a bar tab have nobody seated: they do not ask.
-  Future<void> _readTable() async {
-    if (!(_order?.hasTable ?? false)) return;
+  Future<void> _readTable({Order? of}) async {
+    if (!((of ?? _order)?.hasTable ?? false)) return;
     _tableAsked = true;
     final table = await widget.api.tableGuests(widget.orderId);
     if (!mounted || table == null || table == _table) return;
@@ -795,7 +825,7 @@ class _OrderScreenState extends State<OrderScreen> {
   Future<void> _append(String kind, [Map<String, dynamic> data = const {}]) => _appendAll([(kind, data)]);
 
   /// The dishes of the check that the kitchen marked made and nobody said went out, while they are still
-  /// pointed at ([readyShownMs]): what the Ready strip names.
+  /// pointed at ([readyShownMs]): what the top bar names as ready.
   List<Line> _readyLines(Order? order) {
     if (order == null || !order.isOpen) return const [];
     final now = (widget.now ?? _deviceNow)();
@@ -2313,6 +2343,16 @@ class _OrderScreenState extends State<OrderScreen> {
     final ready = _readyLines(order);
     _readyShown = ready.length;
     final chinese = DishLanguage.chineseOf(context);
+    // what the bar says of them under the check's name, longest first: the first that fits is said
+    String readyName(Line line) {
+      final name = (chinese ? line.zhName ?? _local[line.lineId]?.zhName : null) ?? line.item;
+      return line.qty == 1 ? name : '${line.qty} × $name';
+    }
+
+    final readyCount = ready.fold(0, (n, line) => n + line.qty);
+    final readyWords = ready.isEmpty
+        ? const <String>[]
+        : ['Ready: ${ready.map(readyName).join(', ')}', readyInWords(readyCount), '$readyCount ready'];
     // offered once the hub has said what the menu names (a hub older than allergies never does)
     final allergyChip = order == null || _allergens == null
         ? null
@@ -2481,26 +2521,54 @@ class _OrderScreenState extends State<OrderScreen> {
             // A bar tab's title tapped puts the cursor in the name under it.
             // While no backend answers the bar is the colour of trouble and says what that means under the
             // title: nothing under the bar moves when the hub drops out or comes back.
-            backgroundColor: awayBarColor(context, away: capturing),
-            title: BarTitle(
-              note: capturing ? captureWords : null,
-              briefer: captureBriefer,
-              noteKey: const ValueKey('capture-note'),
-              title: GestureDetector(
-                key: const ValueKey('order-title'),
-                onTap: order != null && open && order.isTab ? () => _details.currentState?.editName() : null,
-                onLongPress: order == null ? null : _history,
-                child: Text(
-                  order == null
-                      ? 'Order'
-                      : order.isTakeout
-                      ? _takeoutTitle(order, _readyAt(order))
-                      : order.isTab
-                      // an open tab is its name alone: a phone's bar cuts a long title short, and the name is
-                      // what the tab is known by
-                      ? (open ? order.tabLabel : '${order.tabLabel} · ${order.status}')
-                      : 'Table ${order.table} · ${order.status}',
-                ),
+            // Food the kitchen has made for this check is said the same way, in the green of a dish that
+            // is ready: it comes when a cook ticks it and goes when it is carried or has waited too long,
+            // and neither may move the check or the menu (docs/nothing-shifts.md).
+            backgroundColor: capturing
+                ? awayBarColor(context, away: true)
+                : (ready.isEmpty ? null : PosColors.of(context).fired),
+            // The word that the food went out stands at the end of the title's own room, just before the
+            // bar's buttons: it takes its width from the title, which gives up words for it, and none of the
+            // buttons moves when it comes or goes. Its words where that room has them to spare, the tick
+            // alone on a phone.
+            title: LayoutBuilder(
+              builder: (context, box) => Row(
+                children: [
+                  Expanded(
+                    child: BarTitle(
+                      note: capturing ? captureWords : readyWords.firstOrNull,
+                      briefer: capturing ? captureBriefer : readyWords.skip(1).toList(),
+                      noteColor: capturing ? null : PosColors.of(context).firedText,
+                      noteKey: ValueKey(capturing || ready.isEmpty ? 'capture-note' : 'ready-note'),
+                      title: GestureDetector(
+                        key: const ValueKey('order-title'),
+                        onTap: order != null && open && order.isTab ? () => _details.currentState?.editName() : null,
+                        onLongPress: order == null ? null : _history,
+                        // (a table's check gives up "· open", then "Table", before its name is cut short: a
+                        // phone's bar has four buttons and, while food waits, the one that says it went out)
+                        child: _FitTitle([
+                          if (order == null)
+                            'Order'
+                          else if (order.isTakeout)
+                            _takeoutTitle(order, _readyAt(order))
+                          else if (order.isTab)
+                            // an open tab is its name alone: a phone's bar cuts a long title short, and the
+                            // name is what the tab is known by
+                            (open ? order.tabLabel : '${order.tabLabel} · ${order.status}')
+                          else ...[
+                            'Table ${order.table} · ${order.status}',
+                            if (open) ...['Table ${order.table}', order.table],
+                          ],
+                        ]),
+                      ),
+                    ),
+                  ),
+                  if (ready.isNotEmpty && !capturing)
+                    _WentOut(
+                      labeled: box.maxWidth - _WentOut.labeledWidth(context) >= 140,
+                      onOut: () => unawaited(_wentOut(ready)),
+                    ),
+                ],
               ),
             ),
             actions: [
@@ -2533,15 +2601,6 @@ class _OrderScreenState extends State<OrderScreen> {
                 words: allergySummary(told, _allergenNames, seated: order.hasTable),
                 onTap: open && _allergens != null ? () => _noteAllergy(order) : null,
               ),
-            // food the kitchen has made for this check that waits to be carried, and the word that it went
-            if (ready.isNotEmpty)
-              _ReadyStrip(
-                dishes: [
-                  for (final line in ready)
-                    (qty: line.qty, name: (chinese ? line.zhName ?? _local[line.lineId]?.zhName : null) ?? line.item),
-                ],
-                onOut: () => unawaited(_wentOut(ready)),
-              ),
             if (order != null &&
                 (_customerNote.isNotEmpty ||
                     _guestTags.isNotEmpty ||
@@ -2565,12 +2624,19 @@ class _OrderScreenState extends State<OrderScreen> {
             // an order from the website says so, with how it is paid and what the customer wrote for the
             // whole of it (docs/online-orders.md, "On the screens")
             if (order != null && OnlineStrip.shows(order)) OnlineStrip(order: order),
-            // the phone calls recorded with this order's number, to listen to (docs/call-recordings.md):
-            // only where there are any
-            if (order != null && !_calls.isEmpty) CallsStrip(calls: _calls, onTap: () => unawaited(_showCalls())),
-            // a to-go order's customer can be texted, and what they wrote is one tap away (docs/text-inbox.md)
-            if (order != null && _texting != null)
-              TextStrip(name: order.customerName, thread: _texting!, onTap: () => unawaited(_showTexts(order))),
+            // the customer of a to-go order can be texted, and what they wrote is one tap away
+            // (docs/text-inbox.md); the phone calls recorded with the order's number can be listened to
+            // (docs/call-recordings.md). One line for both, there with the check: a call recorded or a text
+            // sent while the order is open fills its half of it (docs/nothing-shifts.md)
+            if (order != null && ContactStrip.shows(thread: _texting, calls: _calls, listens: _listens(order)))
+              ContactStrip(
+                name: order.customerName,
+                thread: _texting,
+                calls: _calls,
+                listens: _listens(order),
+                onText: () => unawaited(_showTexts(order)),
+                onCalls: () => unawaited(_showCalls()),
+              ),
             // an order for later says its day and time, a catering order what its event needs, and a
             // delivery where it goes; a tap changes them
             if (order != null && order.isTakeout && ((order.forLater && order.promisedAt != null) || order.isDelivery))
@@ -4069,40 +4135,46 @@ class _AllergyStrip extends StatelessWidget {
   }
 }
 
-/// The dishes the kitchen has made for this check that wait to be carried, in a green strip under the app
-/// bar: "Ready: 2 × Fried Rice, Beef Chow Fun", with the button that says they went out. It is over the
-/// check and the menu alike, since on a phone they are two tabs.
-class _ReadyStrip extends StatelessWidget {
-  const _ReadyStrip({required this.dishes, required this.onOut});
+/// A bar's title in the longest of its forms that fits the room the bar has for it; the last of them, cut
+/// short, where none does.
+class _FitTitle extends StatelessWidget {
+  const _FitTitle(this.forms);
 
-  final List<({int qty, String name})> dishes;
+  final List<String> forms;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final style = DefaultTextStyle.of(context).style;
+      return Text(
+        forms.firstWhere((words) => wordsWide(context, words, style) <= box.maxWidth, orElse: () => forms.last),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
+    },
+  );
+}
+
+/// The word that the dishes the kitchen has made for this check went out, as a button in the top bar while
+/// any wait: the bar itself is green then and names them under the check's name. Its words where the bar
+/// has room for them ([labeled]), the tick alone on a phone.
+class _WentOut extends StatelessWidget {
+  const _WentOut({required this.labeled, required this.onOut});
+
+  final bool labeled;
   final VoidCallback onOut;
+
+  /// How wide the button is with its words, at the size of type the device is set to.
+  static double labeledWidth(BuildContext context) =>
+      wordsWide(context, 'Went out', Theme.of(context).textTheme.labelLarge) + 18 + 8 + 24 + 8;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = PosColors.of(context);
     final (fill, ink) = readyColors(context);
-    final names = [for (final dish in dishes) dish.qty == 1 ? dish.name : '${dish.qty} × ${dish.name}'];
-    return Material(
-      key: const ValueKey('ready-strip'),
-      color: colors.fired,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
-        child: Row(
-          children: [
-            Icon(readyIcon, size: 18, color: colors.firedText),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Ready: ${names.join(', ')}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(color: colors.firedText, fontWeight: FontWeight.w700),
-              ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton(
+    return Padding(
+      padding: EdgeInsets.only(left: labeled ? 8 : 0),
+      child: labeled
+          ? FilledButton.icon(
               key: const ValueKey('went-out'),
               onPressed: onOut,
               style: FilledButton.styleFrom(
@@ -4111,11 +4183,16 @@ class _ReadyStrip extends StatelessWidget {
                 visualDensity: VisualDensity.compact,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
               ),
-              child: const Text('Went out'),
+              icon: const Icon(Icons.done_all_rounded, size: 18),
+              label: const Text('Went out', maxLines: 1, softWrap: false),
+            )
+          : IconButton.filled(
+              key: const ValueKey('went-out'),
+              tooltip: 'Went out',
+              onPressed: onOut,
+              style: IconButton.styleFrom(backgroundColor: fill, foregroundColor: ink),
+              icon: const Icon(Icons.done_all_rounded),
             ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -4465,6 +4542,7 @@ class _WhenStrip extends StatelessWidget {
           if (order.outAt != null) 'since ${clockTime(order.outAt!)}',
         ].join(' '),
     ].join(' · ');
+    final style = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurface, fontWeight: FontWeight.w600);
     return Material(
       key: const ValueKey('when-strip'),
       color: scheme.surfaceContainerHighest, // plain, like the customer's note: red is the allergy strip's
@@ -4484,13 +4562,14 @@ class _WhenStrip extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
-                        words,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurface,
-                          fontWeight: FontWeight.w600,
+                      // A delivery's line has the room of its two lines whatever it says: a driver who
+                      // takes it and what Shipday says of it come by themselves, and may not make the line
+                      // taller under a finger (docs/nothing-shifts.md).
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: delivery ? linesTall(context, 2, style) : 0),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(words, maxLines: 2, overflow: TextOverflow.ellipsis, style: style),
                         ),
                       ),
                     ),

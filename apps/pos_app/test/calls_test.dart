@@ -202,10 +202,15 @@ void main() {
       await stop(tester);
     });
 
-    testWidgets('an order with no recorded calls gives no room to them', (tester) async {
+    testWidgets('a phone order with no recorded call yet keeps the place for one', (tester) async {
+      // (the call the order is taken on is recorded a little after it ends, often while the order is still
+      // being rung in: its line is there from the start, so that it moves nothing when it comes)
       final (t, _) = await pumpOrder(tester, phoneOrder('o1'));
-      expect(find.byKey(const ValueKey('calls-strip')), findsNothing);
+      expect(find.byKey(const ValueKey('calls-strip')), findsOneWidget);
+      expect(find.text('No recorded calls yet'), findsOneWidget);
+      expect(find.text('Listen'), findsNothing);
       expect(t.hub.callsAsks, ['o1']);
+      expect(t.api.recordsCalls, isTrue);
       await stop(tester);
     });
 
@@ -239,13 +244,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
-      expect(find.byKey(const ValueKey('calls-strip')), findsNothing);
+      final line = find.byKey(const ValueKey('calls-strip'));
+      expect(find.text('No recorded calls yet'), findsOneWidget);
+      final before = tester.getRect(line);
       final asked = t.hub.callsAsks.length;
       // the call ends, the hub finds its recording and tells the screens
       t.hub.calls!['o1'] = [Hub.recorded(first, today(18, 30), opened: true)];
       live.changed(topics: ['calls']);
       await tester.pumpAndSettle();
       expect(find.text('1 recorded call'), findsOneWidget);
+      expect(tester.getRect(line), before); // in the room it had: nothing under it moved
       expect(t.hub.callsAsks.length, asked + 1);
       // something else changed: the calls are not asked for again
       live.changed(topics: ['menu']);

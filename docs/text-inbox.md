@@ -35,7 +35,10 @@ a hub that has the account has the conversations.
   (`order-details.md`), or the reservation form, comes up with that customer's number and name filled in. This is how an order or a table is taken
   by text: read what they want, tap, ring it in.
 - **On a to-go order**: a line under the title, "Text Pat". It opens the conversation with that order's
-  customer, and says "New text: ..." in colour while they wrote something nobody has read.
+  customer, and says "New text: ..." in colour while they wrote something nobody has read. The line is
+  there with the order, so a text that arrives changes its words and moves nothing. Where the hub also
+  reads the phone server's recordings, the same line carries the order's recorded calls at its right end
+  (`call-recordings.md`).
 - The POS's own texts to an order (ready, on its way, a new time: `texts.md`) are in the same
   conversation, marked "The POS: order ready". So a customer who answers "5 minutes away" to the ready text
   is answering in a place somebody reads.
