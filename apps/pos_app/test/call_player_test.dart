@@ -80,6 +80,21 @@ void main() {
     expect(audio.disposed, isTrue);
   });
 
+  // A Mac's folder for passing things is a folder of the app's own inside its caches
+  // (`…/Library/Caches/org.chinasky.posApp`), and nothing makes it: until the softphone's ring or the kitchen's
+  // chime had sounded on that Mac (their sounds are kept there), a recorded call had nowhere to be put, and
+  // the sheet said "This device could not play the recording."
+  test('a folder the device names and has not made yet is made: the call plays all the same', () async {
+    final named = Directory('${dir.path}/Caches/org.chinasky.posApp');
+    final player = DeviceCallPlayer(player: () => audio, folder: () async => named);
+    await player.play(call);
+    expect(audio.played, hasLength(1), reason: 'the call never reached the player');
+    expect(File(audio.played.single).readAsBytesSync(), call);
+    expect(File(audio.played.single).parent.path, named.path);
+    await player.close();
+    expect(named.listSync(), isEmpty, reason: 'a customer\'s call left in the temp folder');
+  });
+
   test('a sheet closed while a recording is being put on the device leaves nothing of it there', () async {
     final gate = Completer<void>();
     final player = DeviceCallPlayer(
