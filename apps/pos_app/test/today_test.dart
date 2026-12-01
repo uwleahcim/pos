@@ -668,7 +668,8 @@ void main() {
     });
 
     testWidgets('says so when no hub answers, before the first figures and after', (tester) async {
-      final t = await pumpToday(tester, before: (hub) => hub.down = true);
+      // (on a wide screen: the bar has room there for the whole line in the font of the tests too)
+      final t = await pumpToday(tester, size: const Size(1100, 1600), before: (hub) => hub.down = true);
       expect(said(tester, 'today-error'), 'The hub is not answering');
       t.hub.down = false;
       await tester.tap(find.text('Try again'));
@@ -701,7 +702,10 @@ void main() {
       t.hub.down = true;
       await tester.tap(find.byKey(const ValueKey('today-refresh')));
       await tester.pumpAndSettle();
-      expect(said(tester, 'today-away'), 'The hub is not answering: figures of 9:00 PM');
+      // (a phone's bar says it in fewer words where the whole line does not fit, as in the wide font of the
+      // tests: the hour is in the first line of the list either way)
+      expect(said(tester, 'today-away'), 'The hub is not answering');
+      expect(said(tester, 'today-asof'), 'As of 9:00 PM. The hub is not answering.');
       expect((card(tester, 'sales'), tester.getRect(find.byKey(const ValueKey('today-asof')))), top);
       t.hub.down = false;
       await tester.tap(find.byKey(const ValueKey('today-refresh')));
