@@ -60,8 +60,8 @@ there. A pool that is handed to `db.pool` instead of a URL is its owner's to pre
 every row does. `migrate` applies nothing there and says so (`Outcome.skipped == "standby"`), the hub starts
 and reads what is there. The same for a database that refuses writes without being a standby
 (`"read_only"`). When a standby is promoted while its hub runs, the stores that write first ask `migrate`
-again (the order log at the next look at the orders, the online orders' inbox and the texts at their next
-round).
+again: the order log with the first order it writes, the online orders' inbox and the texts at their next
+round. Until then the hub reads the tables as its primary left them.
 
 **A database from a newer build** (after `hubctl rollback`) has steps this build does not know. They are left
 as they are, and the build runs: this is why a migration only ever adds (below).
