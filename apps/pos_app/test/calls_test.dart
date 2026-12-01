@@ -32,8 +32,12 @@ class FakePlayer implements CallPlayer {
   @override
   ValueListenable<CallPlayback> get playback => _playback;
 
+  /// The device will not play what it is handed (no folder to put it in, a player that refuses the file).
+  bool refuses = false;
+
   @override
   Future<void> play(Uint8List mp3) async {
+    if (refuses) throw Exception('the device could not play it');
     played.add(mp3);
     _playback.value = const CallPlayback(length: Duration(seconds: 95), playing: true);
   }
