@@ -10,6 +10,16 @@ import 'theme.dart';
 /// screen says while the hub adds up, or when it cannot, and the row every figure is written in. Each
 /// widget's keys begin with the screen's own [prefix] ("sales", "dishes").
 
+/// What some dishes left after their cost in the days before ([was]) and how far that is from what they leave
+/// now ([now]), for the quieter line under a figure (docs/cost-per-dish.md). Nothing where either is not
+/// known, and no "$0.00 before" where the days before left nothing: "nothing before" says it.
+({String before, Change? change}) leftBeside(FoodCost? now, FoodCost? was) {
+  if (now == null || was == null) return (before: '', change: null);
+  final change = changeWords(now.leftMoney, was.leftMoney);
+  final said = change.words.isEmpty || change.words == 'nothing before' ? '' : '${dollars(was.left)} before';
+  return (before: said, change: change);
+}
+
 /// Asks which days to add up; null when the calendar was closed without any.
 typedef PickSpan = Future<DateTimeRange?> Function(BuildContext context, DateTimeRange? from);
 

@@ -144,6 +144,10 @@ class Variant:
     plu: str | None = None
     sort: int = 0
     active: bool = True
+    # What one of the dish at this size costs to make, as the owner typed it (docs/cost-per-dish.md): the
+    # stand-in for a recipe until the dish has one. None: nobody typed one. Never on the menu the screens
+    # read; the editor and the reports alone say it.
+    cost: Decimal | None = None
 
 
 @dataclass(frozen=True)

@@ -1,4 +1,4 @@
-import 'sales_report.dart' show calendarDays;
+import 'sales_report.dart' show FoodCost, calendarDays;
 
 /// Dishes sold over a span of days as the hub reckons them (`GET /reports/dishes`, docs/dishes-sold.md):
 /// every dish with how many and for how much, the same for as many days whole weeks earlier, the sizes it
@@ -23,6 +23,8 @@ class SoldRow {
     this.amount = '0.00',
     this.beforeCount = 0,
     this.beforeAmount = '0.00',
+    this.cost,
+    this.beforeCost,
   });
 
   factory SoldRow.fromJson(Map<String, dynamic> json) => SoldRow(
@@ -32,6 +34,8 @@ class SoldRow {
     amount: _s(json['amount'], '0.00'),
     beforeCount: _i(json['before_count']),
     beforeAmount: _s(json['before_amount'], '0.00'),
+    cost: FoodCost.of(json),
+    beforeCost: FoodCost.of(json, 'before_'),
   );
 
   final String name;
@@ -45,6 +49,12 @@ class SoldRow {
   final String amount;
   final int beforeCount;
   final String beforeAmount;
+
+  /// What they cost to make and what they leave after it (docs/cost-per-dish.md), in the span and in the
+  /// days before: of a dish, a size or a category. Null where no cost is known for any of them, and always
+  /// for an option: a cost is the dish as it comes.
+  final FoodCost? cost;
+  final FoodCost? beforeCost;
 
   num get money => double.tryParse(amount) ?? 0;
   num get beforeMoney => double.tryParse(beforeAmount) ?? 0;
@@ -64,6 +74,8 @@ class DishSold extends SoldRow {
     super.amount,
     super.beforeCount,
     super.beforeAmount,
+    super.cost,
+    super.beforeCost,
     this.sizes = const [],
     this.typed = const [],
     this.options = const [],
@@ -81,6 +93,8 @@ class DishSold extends SoldRow {
     amount: _s(json['amount'], '0.00'),
     beforeCount: _i(json['before_count']),
     beforeAmount: _s(json['before_amount'], '0.00'),
+    cost: FoodCost.of(json),
+    beforeCost: FoodCost.of(json, 'before_'),
     sizes: [for (final row in _rows(json['sizes'])) SoldRow.fromJson(row)],
     typed: [for (final row in _rows(json['typed'])) SoldRow.fromJson(row)],
     options: [for (final row in _rows(json['options'])) SoldRow.fromJson(row)],
@@ -123,6 +137,8 @@ class DishCategory extends SoldRow {
     super.amount,
     super.beforeCount,
     super.beforeAmount,
+    super.cost,
+    super.beforeCost,
   });
 
   factory DishCategory.fromJson(Map<String, dynamic> json) => DishCategory(
@@ -135,6 +151,8 @@ class DishCategory extends SoldRow {
     amount: _s(json['amount'], '0.00'),
     beforeCount: _i(json['before_count']),
     beforeAmount: _s(json['before_amount'], '0.00'),
+    cost: FoodCost.of(json),
+    beforeCost: FoodCost.of(json, 'before_'),
   );
 
   final String menu;
@@ -155,6 +173,7 @@ class DishesSpan {
     this.running = false,
     this.count = 0,
     this.amount = '0.00',
+    this.cost,
   });
 
   factory DishesSpan.fromJson(Map<String, dynamic> json) => DishesSpan(
@@ -163,6 +182,7 @@ class DishesSpan {
     running: json['running'] == true,
     count: _i(json['count']),
     amount: _s(json['amount'], '0.00'),
+    cost: FoodCost.of(json),
   );
 
   final DateTime first;
@@ -172,6 +192,9 @@ class DishesSpan {
   /// How many dishes were sold, and for how much before comps and discounts: Sales' "Dishes sold".
   final int count;
   final String amount;
+
+  /// What those dishes cost to make, as far as it is known; null where it is known for none.
+  final FoodCost? cost;
 
   int get dayCount => calendarDays(first, last);
 }
@@ -217,23 +240,41 @@ enum DishSort {
   most('Most sold', byMoney: false, worstFirst: false),
   least('Least sold', byMoney: false, worstFirst: true),
   mostMoney('Most money', byMoney: true, worstFirst: false),
-  leastMoney('Least money', byMoney: true, worstFirst: true);
+  leastMoney('Least money', byMoney: true, worstFirst: true),
+  mostLeft('Leaves most', byMoney: true, worstFirst: false, afterCost: true),
+  leastLeft('Leaves least', byMoney: true, worstFirst: true, afterCost: true);
 
-  const DishSort(this.words, {required this.byMoney, required this.worstFirst});
+  const DishSort(this.words, {required this.byMoney, required this.worstFirst, this.afterCost = false});
 
   final String words;
 
   /// Ranked by what they were sold for, not by how many.
   final bool byMoney;
   final bool worstFirst;
+
+  /// Ranked by what they leave after their cost (docs/cost-per-dish.md): the dishes a cost is known for,
+  /// and after them, either way round, the ones it is not known for.
+  final bool afterCost;
 }
 
-/// [dishes] in the order [sort] asks: by how many or by the money, best or worst first, the other figure
-/// telling equals apart and then the name. Worst first lists what the menu still shows before what it no
-/// longer has: a dish taken off the menu sold none because it could not.
+/// What the list is measured by.
+enum DishMeasure { count, money, left }
+
+/// [dishes] in the order [sort] asks: by how many, by the money or by what they leave after their cost, best
+/// or worst first, the other figures telling equals apart and then the name. Worst first lists what the menu
+/// still shows before what it no longer has: a dish taken off the menu sold none because it could not.
 List<DishSold> sortedDishes(Iterable<DishSold> dishes, DishSort sort) {
   int byName(DishSold a, DishSold b) => a.name.toLowerCase().compareTo(b.name.toLowerCase());
   int compare(DishSold a, DishSold b) {
+    if (sort.afterCost) {
+      // what is not known is not the worst: it comes after everything that is, best first or worst first
+      final known = a.cost, other = b.cost;
+      if ((known == null) != (other == null)) return known == null ? 1 : -1;
+      if (known != null && other != null) {
+        final left = known.leftMoney.compareTo(other.leftMoney);
+        if (left != 0) return sort.worstFirst ? left : -left;
+      }
+    }
     final count = a.count.compareTo(b.count), money = a.money.compareTo(b.money);
     final first = sort.byMoney ? money : count, second = sort.byMoney ? count : money;
     final order = first != 0 ? first : second;

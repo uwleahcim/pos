@@ -18,6 +18,11 @@ How it adds up:
   options of a group say how the dish went out.
 - A dish chosen inside another (the soup of a lunch special, a roll of a combination) is an option of that
   dish, not a dish sold: its own line in the list counts only the ones rung by themselves.
+- What a dish cost to make (docs/cost-per-dish.md) is on the dish, each of its sizes, its category and the
+  span, only where it is known for any of them: `cost`, `costed_count` and `costed_amount` (how many it is
+  known for and what those sold for), `left` = costed_amount - cost, and `cost_percent`; the days before
+  as `before_...`. The sizes add up to the dish and the dishes to the span. An option has none: a typed
+  cost is the dish as it comes.
 
 A dish is one line however many menus it is on, under the first menu it stands on today. Every dish on the
 menu is listed, sold or not, so that worst first begins with what nobody ordered. Dishes, sizes, options and
@@ -35,24 +40,32 @@ from typing import Any
 from ..menu.defs import Definitions
 from ..menu.engine import PREFIXES
 from .day import ZERO, _Menu
-from .sales import Picked, Sale, span_ms
+from .sales import Picked, Sale, after_cost, cost_of, span_ms
 
 NOW, BEFORE = 0, 1
 LAST = 1_000_000  # sorts after everything the menu still has
 
 
 class _Sold:
-    """How many and for how much, in the span and in the days before."""
+    """How many and for how much, in the span and in the days before; and, of a dish or a size, what they
+    cost to make as far as that is known (`pos.orders.sales.cost_of`)."""
 
-    __slots__ = ("amount", "count")
+    __slots__ = ("amount", "cost", "costed", "count", "of")
 
     def __init__(self) -> None:
         self.count = [0, 0]
         self.amount = [ZERO, ZERO]
+        self.cost = [ZERO, ZERO]  # what they cost to make,
+        self.costed = [0, 0]  # how many of them that is known for,
+        self.of = [ZERO, ZERO]  # and what those sold for
 
-    def add(self, which: int, count: int, amount: Decimal) -> None:
+    def add(self, which: int, count: int, amount: Decimal, cost: tuple[Decimal, int, Decimal] | None = None) -> None:
         self.count[which] += count
         self.amount[which] += amount
+        if cost is not None and cost[1]:
+            self.cost[which] += cost[0]
+            self.costed[which] += cost[1]
+            self.of[which] += cost[2]
 
     def row(self, **about: Any) -> dict[str, Any]:
         return {
@@ -61,7 +74,18 @@ class _Sold:
             "amount": str(self.amount[NOW]),
             "before_count": self.count[BEFORE],
             "before_amount": str(self.amount[BEFORE]),
+            **self.costs(),
         }
+
+    def costs(self) -> dict[str, Any]:
+        """What these cost to make and what they leave after it (`after_cost`), in the span and, as
+        `before_...`, in the days before; nothing where a cost is known for none of them in either, so a
+        menu with no cost typed reads what it always read."""
+        if not self.costed[NOW] and not self.costed[BEFORE]:
+            return {}
+        now = after_cost(self.cost[NOW], self.costed[NOW], self.of[NOW])
+        before = after_cost(self.cost[BEFORE], self.costed[BEFORE], self.of[BEFORE])
+        return {**now, **{f"before_{key}": value for key, value in before.items()}}
 
     def most_first(self) -> tuple[Any, ...]:
         return (-self.count[NOW], -self.amount[NOW], -self.count[BEFORE])
@@ -75,13 +99,13 @@ class _Dish:
         self.typed: dict[str, _Sold] = {}
         self.options: dict[tuple[tuple[str, str, str], ...], tuple[tuple[str, ...], _Sold]] = {}
 
-    def add(self, which: int, line: Any) -> None:
-        self.sold.add(which, line.qty, line.amount)
+    def add(self, which: int, line: Any, cost: tuple[Decimal, int, Decimal] | None = None) -> None:
+        self.sold.add(which, line.qty, line.amount, cost)
         self.name = line.name or self.name
         size = self.sizes.get(line.variant)
         if size is None:
             size = self.sizes[line.variant] = (line.size, _Sold())
-        size[1].add(which, line.qty, line.amount)
+        size[1].add(which, line.qty, line.amount, cost)
         if line.typed and which == NOW:
             self.typed.setdefault(line.typed, _Sold()).add(which, line.qty, line.amount)
         # A choice of a choice follows the choice it belongs to, one level deeper: it is kept under that
@@ -125,8 +149,9 @@ def dishes_report(
             dish = dishes.get(key)
             if dish is None:
                 dish = dishes[key] = _Dish()
-            dish.add(which, line)
-            totals.add(which, line.qty, line.amount)
+            cost = cost_of(line, defs)
+            dish.add(which, line, cost)
+            totals.add(which, line.qty, line.amount, cost)
 
     menu = _Menu(defs)
     loc = defs.localizer
@@ -219,7 +244,12 @@ def dishes_report(
             }
         its["dishes"] += 1
         for which in (NOW, BEFORE):
-            its["sold"].add(which, dish.sold.count[which], dish.sold.amount[which])
+            its["sold"].add(
+                which,
+                dish.sold.count[which],
+                dish.sold.amount[which],
+                (dish.sold.cost[which], dish.sold.costed[which], dish.sold.of[which]),
+            )
 
     def about(which: int) -> dict[str, Any]:
         first, last = spans[which]
@@ -232,6 +262,7 @@ def dishes_report(
             "running": since <= now_ms < until,
             "count": totals.count[which],
             "amount": str(totals.amount[which]),
+            **(after_cost(totals.cost[which], totals.costed[which], totals.of[which]) if totals.costed[which] else {}),
         }
 
     return {

@@ -11,7 +11,9 @@ import 'theme.dart';
 /// were sold and for how much, beside the same days whole weeks earlier, by how many or by the money, best
 /// or worst first, for all the menu or one category of it, or the dishes whose name is typed. A dish opens
 /// to the sizes it went out in and every choice made on it. Every dish the menu shows is in the list, so
-/// worst first begins with what nobody ordered. The hub does every sum; this only puts them in order.
+/// worst first begins with what nobody ordered. Where the menu says what a dish costs to make
+/// (docs/cost-per-dish.md), the head says what the dishes cost and leave, and the list can stand by what
+/// each leaves after its cost. The hub does every sum; this only puts them in order.
 class DishesScreen extends StatefulWidget {
   const DishesScreen({
     super.key,
@@ -21,6 +23,7 @@ class DishesScreen extends StatefulWidget {
     this.pickSpan = deviceSpan,
     this.choice = SalesChoice.week,
     this.other,
+    this.measure = DishMeasure.count,
   });
 
   final PosApi api;
@@ -35,6 +38,9 @@ class DishesScreen extends StatefulWidget {
   /// The days it opens on: the ones Sales was reading, when it is opened from there.
   final SalesChoice choice;
   final DateTimeRange? other;
+
+  /// What the list opens measured by: what each dish leaves after its cost, when it is opened from there.
+  final DishMeasure measure;
 
   @override
   State<DishesScreen> createState() => _DishesScreenState();
@@ -51,7 +57,7 @@ class _DishesScreenState extends State<DishesScreen> {
   /// How many times the list was put in another order or read for other days: each time it is a new list,
   /// laid out from its top.
   int _laid = 0;
-  bool _byMoney = false;
+  late DishMeasure _wanted = widget.measure;
   bool _worstFirst = false;
 
   /// The category shown ([DishCategory.id]); null for all the menu.
@@ -73,9 +79,22 @@ class _DishesScreenState extends State<DishesScreen> {
     super.dispose();
   }
 
-  DishSort get _sort => _byMoney
-      ? (_worstFirst ? DishSort.leastMoney : DishSort.mostMoney)
-      : (_worstFirst ? DishSort.least : DishSort.most);
+  /// Whether these days say what any dish costs to make: only then can the list stand by what a dish leaves.
+  static bool _costs(DishesReport? report) =>
+      report != null && (report.span.cost != null || report.dishes.any((dish) => dish.cost != null));
+
+  /// What the list is measured by: what was asked for, or how many where what a dish leaves was asked for
+  /// and these days know no cost.
+  DishMeasure get _measure => _wanted == DishMeasure.left && !_costs(_report) ? DishMeasure.count : _wanted;
+
+  bool get _byMoney => _measure != DishMeasure.count;
+  bool get _byLeft => _measure == DishMeasure.left;
+
+  DishSort get _sort => switch (_measure) {
+    DishMeasure.count => _worstFirst ? DishSort.least : DishSort.most,
+    DishMeasure.money => _worstFirst ? DishSort.leastMoney : DishSort.mostMoney,
+    DishMeasure.left => _worstFirst ? DishSort.leastLeft : DishSort.mostLeft,
+  };
 
   Future<void> _load() async {
     final ask = ++_asked;
@@ -131,6 +150,11 @@ class _DishesScreenState extends State<DishesScreen> {
     return grouped.toString();
   }
 
+  static const _costNote =
+      ' What a dish leaves is what it was sold for minus what it costs you to make, as the menu editor has it '
+      'for its size: an option\'s own cost is not in it, and comps and discounts are not taken off. A dish '
+      'with no cost typed is left out of those figures, not counted as free.';
+
   static String _count(int n, String one, String more) => '${_many(n)} ${n == 1 ? one : more}';
 
   /// The figure before and how far the two are apart, by how many or by the money.
@@ -138,6 +162,24 @@ class _DishesScreenState extends State<DishesScreen> {
     final change = byMoney ? changeWords(row.money, row.beforeMoney) : changeWords(row.count, row.beforeCount);
     final said = byMoney ? dollars(row.beforeAmount) : _many(row.beforeCount);
     return (before: change.words == 'nothing before' || change.words.isEmpty ? '' : '$said before', change: change);
+  }
+
+  /// What a dish or a size left in the days before and how far the two are apart; nothing where either is
+  /// not known.
+  static ({String before, Change? change}) _besideLeft(SoldRow row) => leftBeside(row.cost, row.beforeCost);
+
+  /// What stands under a dish or a size where the list says what each leaves: what it was sold for, what
+  /// it cost and its food cost; that a cost is known for a part of it only; that none is typed; or that
+  /// none was sold in these days.
+  static String _costWords(SoldRow row) {
+    final cost = row.cost;
+    if (cost == null) return row.count == 0 ? 'none sold' : 'no cost typed';
+    return [
+      'sold for ${dollars(cost.sales)}',
+      'cost ${dollars(cost.cost)}',
+      cost.percentWords,
+      if (cost.count < row.count) 'a cost for ${_many(cost.count)} of ${_many(row.count)}',
+    ].where((words) => words.isNotEmpty).join(' · ');
   }
 
   Future<void> _pickCategory(DishesReport report) async {
@@ -250,21 +292,55 @@ class _DishesScreenState extends State<DishesScreen> {
           change: byMoney.change,
           strong: true,
         ),
+        if (span.cost case final cost?) ...[
+          ReportLine(
+            key: const ValueKey('dishes-cost'),
+            'They cost to make',
+            dollars(cost.cost),
+            // a cost for some of them only: the figures below are of those, and say so
+            under: cost.count < span.count
+                ? '${_many(cost.count)} of them have a cost: those sold for ${dollars(cost.sales)}'
+                : '',
+          ),
+          ReportLine(
+            key: const ValueKey('dishes-left'),
+            'That leaves',
+            dollars(cost.left),
+            under: [
+              cost.percentWords,
+              leftBeside(cost, before.cost).before,
+            ].where((words) => words.isNotEmpty).join(' · '),
+            change: leftBeside(cost, before.cost).change,
+            strong: true,
+          ),
+        ],
         const SizedBox(height: 10),
         Wrap(
           spacing: 8,
           runSpacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            SegmentedButton<bool>(
+            SegmentedButton<DishMeasure>(
               showSelectedIcon: false,
               style: const ButtonStyle(visualDensity: VisualDensity.compact),
-              segments: const [
-                ButtonSegment(value: false, label: Text('How many', key: ValueKey('dishes-by:count'))),
-                ButtonSegment(value: true, label: Text('Money', key: ValueKey('dishes-by:money'))),
+              segments: [
+                const ButtonSegment(
+                  value: DishMeasure.count,
+                  label: Text('How many', key: ValueKey('dishes-by:count')),
+                ),
+                const ButtonSegment(
+                  value: DishMeasure.money,
+                  label: Text('Money', key: ValueKey('dishes-by:money')),
+                ),
+                // only where these days say what a dish costs: there is nothing to stand by otherwise
+                if (_costs(report))
+                  const ButtonSegment(
+                    value: DishMeasure.left,
+                    label: Text('After cost', key: ValueKey('dishes-by:left')),
+                  ),
               ],
-              selected: {_byMoney},
-              onSelectionChanged: (picked) => _relay(() => _byMoney = picked.first),
+              selected: {_measure},
+              onSelectionChanged: (picked) => _relay(() => _wanted = picked.first),
             ),
             FilterChip(
               key: const ValueKey('dishes-worst'),
@@ -347,17 +423,34 @@ class _DishesScreenState extends State<DishesScreen> {
     final scheme = theme.colorScheme;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     final open = _open.contains(dish.id);
-    final beside = _beside(dish, byMoney: _byMoney);
-    final measure = _byMoney ? dish.money : dish.count;
+    final cost = dish.cost;
+    final beside = _byLeft ? _besideLeft(dish) : _beside(dish, byMoney: _byMoney);
+    final measure = _byLeft ? (cost?.leftMoney ?? 0) : (_byMoney ? dish.money : dish.count);
     final where = _category == null ? dish.categoryName : (dish.onMenu ? '' : 'Off the menu now');
-    final sold = dish.count == 0 && dish.beforeCount == 0 ? 'none sold' : beside.before;
+    final sold = dish.count == 0 && dish.beforeCount == 0
+        ? 'none sold'
+        : _byLeft
+        ? [_costWords(dish), beside.before].where((words) => words.isNotEmpty).join(' · ')
+        : beside.before;
     final groups = <String>[];
     for (final option in dish.options) {
       if (!groups.contains(option.group)) groups.add(option.group);
     }
     // A size is the dish sold, so more of it is green. A choice is how the dish went out (more "Mild" is
     // not better than more "Medium"), so its change is said in plain letters.
-    Widget part(String key, SoldRow row, {bool before = true, bool judged = true}) {
+    Widget part(String key, SoldRow row, {bool before = true, bool judged = true, bool costed = false}) {
+      // a size by what it leaves, where the list stands by that; a choice has no cost of its own
+      if (costed && _byLeft) {
+        final beside = _besideLeft(row);
+        return ReportLine(
+          key: ValueKey(key),
+          row.name,
+          row.cost == null ? '–' : dollars(row.cost!.left),
+          count: '${_many(row.count)}×',
+          under: [_costWords(row), beside.before].where((words) => words.isNotEmpty).join(' · '),
+          change: beside.change,
+        );
+      }
       final beside = _beside(row, byMoney: false);
       return ReportLine(
         key: ValueKey(key),
@@ -400,7 +493,7 @@ class _DishesScreenState extends State<DishesScreen> {
                     children: [
                       ReportLine(
                         dish.name,
-                        dollars(dish.amount),
+                        _byLeft ? (cost == null ? '–' : dollars(cost.left)) : dollars(dish.amount),
                         count: '${_many(dish.count)}×',
                         under: [if (where.isNotEmpty) where, if (sold.isNotEmpty) sold].join(' · '),
                         change: beside.change,
@@ -447,7 +540,7 @@ class _DishesScreenState extends State<DishesScreen> {
               children: [
                 if (dish.sizes.isNotEmpty) ...[
                   label('Sizes'),
-                  for (final size in dish.sizes) part('dish-size:${dish.id}:${size.name}', size),
+                  for (final size in dish.sizes) part('dish-size:${dish.id}:${size.name}', size, costed: true),
                 ],
                 if (dish.typed.isNotEmpty) ...[
                   label('As it was typed'),
@@ -487,7 +580,7 @@ class _DishesScreenState extends State<DishesScreen> {
       );
       var most = 0.0;
       for (final dish in shown) {
-        final measure = _byMoney ? dish.money : dish.count;
+        final measure = _byLeft ? (dish.cost?.leftMoney ?? 0) : (_byMoney ? dish.money : dish.count);
         if (measure > most) most = measure.toDouble();
       }
       final small = Theme.of(context).textTheme.bodySmall
@@ -509,7 +602,8 @@ class _DishesScreenState extends State<DishesScreen> {
                 'dishes are the "Dishes sold" of Sales. Under a dish, an option counts what the dish comes with '
                 'as well as what was picked, and its money is part of the dish\'s, not on top. A dish chosen '
                 'inside another (the soup of a lunch special) is counted under that dish. A dish voided or taken '
-                'off is not counted. A day runs from 4 AM to 4 AM.',
+                'off is not counted. A day runs from 4 AM to 4 AM.'
+                '${_costs(report) ? _costNote : ''}',
                 key: const ValueKey('dishes-note'),
                 style: small,
               ),
