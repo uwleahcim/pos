@@ -105,7 +105,7 @@ void main() {
     expect(done(), isTrue, reason: what);
   }
 
-  Future<void> show(WidgetTester tester, {Size size = const Size(900, 700)}) async {
+  Future<void> show(WidgetTester tester, {Size size = const Size(900, 700), Directory? named}) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
@@ -117,7 +117,7 @@ void main() {
             body: TextButton(
               onPressed: () => showDialog<void>(
                 context: context,
-                builder: (_) => TextVideoDialog(mp4: mp4, folder: () async => dir),
+                builder: (_) => TextVideoDialog(mp4: mp4, folder: () async => named ?? dir),
               ),
               child: const Text('show the video'),
             ),
@@ -157,6 +157,24 @@ void main() {
     expect(key('text-video-large'), findsNothing);
     await until(tester, () => files().isEmpty, "a customer's video was left on the device");
     expect(videos.did, contains('dispose'));
+  });
+
+  // A Mac names a folder of the app's own inside its caches and does not make it (test/call_player_test.dart
+  // has the story): a video had nowhere to be put there, and the box said the device could not play it.
+  testWidgets('a folder the device names and has not made yet is made: the video plays all the same', (tester) async {
+    final named = Directory('${dir.path}/Caches/org.chinasky.posApp');
+    await show(tester, named: named);
+    await until(
+      tester,
+      () => videos.did.contains('play') || key('text-video-unplayed').evaluate().isNotEmpty,
+      'the video neither started nor said why not',
+    );
+    expect(find.text('This device could not play the video.'), findsNothing);
+    final (path, held) = videos.opened.single;
+    expect(held, mp4);
+    expect(File(path).parent.path, named.path);
+    await close(tester);
+    await until(tester, () => named.listSync().isEmpty, "a customer's video was left on the device");
   });
 
   testWidgets('closed while the video is still being put on the device, nothing of it is left there', (tester) async {

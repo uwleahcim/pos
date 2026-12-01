@@ -3,7 +3,8 @@ import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
+
+import 'passing_folder.dart';
 
 /// Where the playing of a recorded call stands.
 @immutable
@@ -57,16 +58,14 @@ abstract class CallPlayer {
 }
 
 /// The speaker of a device, every platform alike. The recording is put in a file of the device's own folder
-/// for passing things, since not every platform's player takes sound from memory, played from there, and
-/// removed when the sheet closes.
+/// for passing things ([passingFolder], which makes the folder where the device has not), since not every
+/// platform's player takes sound from memory, played from there, and removed when the sheet closes.
 class DeviceCallPlayer implements CallPlayer {
   /// [player] and [folder] stand in for the audio plugin and the device's temp folder in tests.
-  DeviceCallPlayer({AudioPlayer Function()? player, Future<Directory> Function()? folder})
-    : _make = player ?? AudioPlayer.new,
-      _folder = folder ?? getTemporaryDirectory;
+  DeviceCallPlayer({AudioPlayer Function()? player, this._folder}) : _make = player ?? AudioPlayer.new;
 
   final AudioPlayer Function() _make;
-  final Future<Directory> Function() _folder;
+  final Future<Directory> Function()? _folder;
   final _playback = ValueNotifier<CallPlayback>(CallPlayback.idle);
   final _hears = <StreamSubscription<Object?>>[];
   AudioPlayer? _player;
@@ -112,7 +111,7 @@ class DeviceCallPlayer implements CallPlayer {
     await player.stop();
     if (turn != _turn || _closed) return;
     _say(CallPlayback.idle);
-    final folder = await _folder();
+    final folder = await passingFolder(named: _folder);
     if (turn != _turn || _closed) return;
     final file = File('${folder.path}/pos-call-${DateTime.now().microsecondsSinceEpoch}-$turn.mp3');
     await file.writeAsBytes(mp3, flush: true);

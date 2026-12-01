@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
+import '../passing_folder.dart';
 import '../text_files.dart';
 import 'theme.dart';
 
@@ -20,8 +20,8 @@ Future<void> showTextVideo(BuildContext context, Uint8List mp4) => showDialog<vo
 /// and can be dragged, and a way out.
 ///
 /// The device's player takes a video from a file, not from memory, so the video is put in a file of the
-/// device's own folder for passing things, played from there, and removed when this closes: nothing of a
-/// customer's video stays on the device.
+/// device's own folder for passing things ([passingFolder]), played from there, and removed when this closes:
+/// nothing of a customer's video stays on the device.
 class TextVideoDialog extends StatefulWidget {
   const TextVideoDialog({super.key, required this.mp4, this.folder});
 
@@ -50,7 +50,7 @@ class _TextVideoDialogState extends State<TextVideoDialog> {
     VideoPlayerController? player;
     File? file;
     try {
-      final folder = await (widget.folder ?? getTemporaryDirectory)();
+      final folder = await passingFolder(named: widget.folder);
       file = File('${folder.path}/pos-text-${DateTime.now().microsecondsSinceEpoch}.mp4');
       await file.writeAsBytes(widget.mp4, flush: true);
       if (_gone) return _drop(null, file);
