@@ -10,7 +10,7 @@ the screen as it came out, and prints it again, headed REPRINT.
 
 The log is kept in PostgreSQL on a hub (`PgPrintLog`), so it is there after a restart, and so are the jobs
 themselves (`pos.printing.jobs.PgJobStore`): a print still waiting when the hub stopped waits on and comes
-out. Where the jobs are in memory (a laptop, and every hub before migration 2), such a print is one that was
+out. Where the jobs are in memory (a laptop, and every hub before migration 3), such a print is one that was
 never printed, and the log says so (`PrintService.status`: its job is gone). Prints older than `KEEP_DAYS`
 are dropped. In memory for tests and a laptop.
 

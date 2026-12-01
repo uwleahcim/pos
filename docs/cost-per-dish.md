@@ -24,12 +24,45 @@ A manager: the **menu editor** › the dish › **Sizes and prices**. Under each
 You do not have to cost the whole menu. Start with the dishes that sell most; the reports say how much of
 the sales a cost is known for.
 
+## What an option costs
+
+The extra shrimp, the brown rice in place of white, the side that comes with a dinner. Since 1 December
+2026.
+
+A manager: the **menu editor** › **Option groups** › the group. Beside what each option **Adds** to the
+price there is a box, **Costs you**. (Or every option at once, on "All the costs on one page", below.)
+
+- Type what **one portion** of the option costs you to put on a dish: the shrimp of an "Add shrimp".
+- It is counted **each time the option goes out on a dish**, whether the guest picked it or the dish comes
+  with it. So leave the box **empty** for whatever is already in the dish's own cost. A dinner that comes
+  with rice can be costed either way: with its white rice in the dinner's cost, White rice left empty and
+  Brown rice saying only what it costs you more; or the dinner costed without rice, and each rice with a
+  cost of its own.
+- **Extra** counts the portion twice, **No** not at all, **Light** and **On the side** once. Several of one
+  option (3 x Chicken fingers on a platter) count each.
+- **Empty adds nothing**, which is right for most options (No MSG, Well done). $0.00 is a cost you typed,
+  and adds nothing either.
+- A cost cannot be below zero: an option cannot take cost off a dish. For "No rice", cost the dish
+  without rice and put the rice on each rice option.
+- An option has **one cost**, whatever the size of the dish it goes on and whichever dish. (A dish can
+  charge its own price for an option; what the option costs you is the same.)
+- An option that is itself a dish (the egg roll of a dinner) has its own box. What that dish costs on the
+  menu is not used for it: the portion that goes on a dinner is seldom the dish.
+- What is not an amount ("0.1.2") is said in the box's own label, "Not an amount", in red, and is **not
+  kept**. Nothing on the page moves while you type.
+- **Save**, as for any change to the menu.
+
+What a dish costs, in Sales, in Dishes sold and in Push or fix, is then the dish **and the options it went
+out with**. Options count only on a dish that has a cost of its own: a dish with no cost typed is still
+left out of the figures whole.
+
 ## All the costs on one page
 
 To cost the whole menu in one sitting, and not a dish at a time. Since 1 December 2026.
 
 A manager: the **menu editor** › **All the costs on one page**, the first line of the list of dishes. The
-line says how far along you are: "Cost typed for 12 of 564 sizes".
+line says how far along you are: "Cost typed for 12 of 564 sizes", and "and 3 options" once an option has
+a cost.
 
 - The page begins with your **categories**, each saying how many of its sizes have a cost: "cost for 3 of
   12". Tap a category and it opens in place; tap it again and it closes.
@@ -39,19 +72,28 @@ line says how far along you are: "Cost typed for 12 of 564 sizes".
 - A box takes digits and a point. ".35" is $0.35. What is not an amount ("4.123") is said beside the box in
   red and is **not kept**; the cost the size had before is still its cost.
 - **Empty means not known**, here as on the dish's own page, and $0.00 is a cost.
-- **Search dishes** finds a dish by its name or its code and shows it with its category open.
+- **After the dishes come the option groups**, under "What the options cost" (since 1 December 2026; "What
+  an option costs", above). Each group says how many of its options have a cost: "2 with a cost", and never
+  of how many, because most options need none. Tap a group and it opens in place.
+- Under a group, **every option** has a line: its name, what it adds to the price ("adds $3.00", "no
+  charge", "takes $1.00 off"), a box for what one portion costs you, and what that leaves: "Leaves $1.80 of
+  the $3.00 it adds", "Costs $0.30 more than the $0.50 it adds", or, for an option nobody is charged for,
+  "No charge for it: its dish leaves this much less". An option off sale is struck through.
+- **Search** finds a dish by its name or its code and shows it with its category open. It finds an option
+  by its name too, and a group by its own, which shows all its options.
 - **No cost yet** lists only the sizes that have none, and leaves out a category that is done. A size
   **stays on the list after you type its cost**, so nothing moves under your hands; turn the filter off and
-  on and it reads anew.
+  on and it reads anew. It lists no option: an option with no cost is not missing one.
 - **Nothing is kept until you press Save**, the same Save as the rest of the menu editor: it says how many
-  sizes you changed ("Save 14") and sends them in one go, with anything else you changed in the editor.
-  After it, the page is still open where you were.
+  sizes and options you changed ("Save 14") and sends them in one go, with anything else you changed in the
+  editor. After it, the page is still open where you were.
 - **Dishes**, top left, or Back goes back to the list of dishes. A cost typed on this page is the cost on
   the dish's own page, and the other way round: it is one menu.
 
-Nothing on the page moves by itself while you type: the line that says what a size leaves has its room
-before there is anything to say, and enough of it for its longest sentence, so that a small phone cuts
-none short.
+Nothing on the page moves by itself while you type: the line that says what a size or an option leaves has
+its room before there is anything to say, and enough of it for its longest sentence, so that a small phone
+cuts none short. The line at the top has the room of the longest thing it can come to say for your menu,
+so it can grow by "and 1 option" on a phone and push nothing down.
 
 It fits a phone: there the bar at the top keeps only icons, and how many changes wait is a red number on
 Save. The rest of the menu editor is still made for a desk or a tablet.
@@ -93,6 +135,8 @@ third way to rank the list beside How many and Money: **After cost**.
   costs **today**, so the weeks before you began read too. Correct that figure and those earlier sales
   follow it; empty the box and they are not known again.
 - A dish with no cost then and none now is left out.
+- **An option goes by the same rule**: each one that went out keeps the cost it had when it was rung in,
+  and one rung in before its option had a cost is counted at what the option costs today.
 
 ## Good to know
 
@@ -101,10 +145,11 @@ third way to rank the list beside How many and Money: **After cost**.
 - What a dish was sold for is **before comps and discounts**, like every dish's money in these reports. A
   dish that was comped is counted as sold, with its cost. Comps and discounts are their own line in Sales.
 - A dish voided or taken off is not counted at all, nor a check voided whole.
-- The cost is **the dish as it comes**. What a choice adds (extra shrimp) is in what the dish sold for but
-  not in what it cost, so a dish that often goes out with paid extras leaves a little less than the report
-  says. A dish chosen inside another (the soup of a lunch special) adds no cost of its own: the cost of the
-  special is the special's.
+- The cost is **the dish, and each option it went out with that has a cost typed** ("What an option
+  costs"). Until an option has one, what it adds (extra shrimp) is in what the dish sold for but not in
+  what it cost, so a dish that often goes out with paid extras leaves a little less than the report says.
+  A dish chosen inside another (the soup of a lunch special) adds what is typed for that choice, and
+  nothing where nothing is: what the soup costs as a dish of its own is not used.
 - **"Leaves" is not profit.** Wages, rent and every other cost are not in it. It is what the food left.
 - **No ordering screen is told a cost.** It is not on the menu the screens read, not on a check, a bill, a
   kitchen ticket or the guest's display. The menu editor and the reports show it, each behind a PIN.
@@ -112,11 +157,19 @@ third way to rank the list beside How many and Money: **After cost**.
 - The accountant's table and the printed report of the day say nothing of costs: they are the sales.
 - With a menu that has recipes (ingredients with their costs, which the restaurant's menu does not have
   today), a dish with nothing typed is counted at what its recipe comes to. A typed cost counts over it.
+  A dish counted at its recipe takes no cost typed for an option: its recipe says what its options are
+  made of.
 
 ## Not built
 
-- The cost of an option (what the extra shrimp costs you).
-- Costs from a spreadsheet: the menu's spreadsheet has no column for them (and keeps every cost).
+- What each option cost you, as a row of its own in Dishes sold: an option's cost is in the cost of the
+  dish it went out on.
+- A cost below zero, for an option that saves you food (No rice).
+- A cost for each size of an option: the shrimp on a pint and on a quart are one figure.
+- In Push or fix, a dish that sold none is placed by its menu price less its own cost: the options it comes
+  with are not counted there, because none went out.
+- Costs from a spreadsheet: the menu's spreadsheet has no column for them (and keeps every cost, of a dish
+  and of an option).
 - On the page of every cost: the dishes that sell most first, a cost filled in for many sizes at once, or a
   second figure to aim for (a food cost you want).
 - Recipes typed in the app: a dish made of ingredients, each with what you pay for it.
@@ -158,6 +211,29 @@ third way to rank the list beside How many and Money: **After cost**.
   reads a box. The list is built a line at a time (`ListView.builder`): a line no longer on the screen says
   what the catalog keeps when it is built again. **The hub is as it was**: the costs go in the one
   `POST /admin/menu/changes` the editor always sent.
+- An option's cost: `Option.cost` (`pos/menu/defs.py`), optional, a column of `modifier_option`
+  (`cost numeric(10,2)`, added by migration 2, `pos/migrations/m002_what_an_option_costs.py`;
+  `migrations.md`), `"Option.cost"` in `PRICES`. `MenuService.priced`
+  keeps `option_costs` on the snapshot (`OPTION_COSTS` in `pos/sync/oplog.py`), a list in step with
+  `modifiers`: what each choice added to what one dish costs (`MenuService._option_cost`: the option's cost
+  for `portions(qty, word)` of it, in `pos/menu/defs.py`), None where its option had none. It is there only
+  where a choice has one, so an order on a menu with no option cost is byte for byte what it was. A dish
+  counted at its recipe keeps `"0.00"` for each choice. `without_cost` takes `option_costs` off with `cost`
+  (`COSTS`): **no screen is told either**. `Picked.cost` and `options_cost(picked, defs)`
+  (`pos/orders/sales.py`) add them up, a choice that kept none going by today's `Option.cost`, a choice of
+  a choice counted once for each of the choice it stands under; `cost_of` adds that to the dish's own cost
+  where the dish has one. The reports gain no key. A line counted at its recipe that was rung before
+  1 December 2026 kept no `option_costs`, so a cost typed for one of its options later is counted on it.
+- App: `MenuCatalog.keepsOptionCosts` (the hub's options carry `cost`) and `optionsByGroup`
+  (`lib/menu_admin.dart`); the box `_OptionCost` in `GroupEditor` (`lib/screens/menu_editor.dart`), whose
+  option rows are a `Wrap` and run on under themselves where the page is narrow; on the page of every cost
+  `costGroups`, `CostGroup`, `optionAddsWords`, `optionLeavesWords`, `longestCostsLine` and the lines
+  `_Line.options`, `.group`, `.option` (`lib/screens/menu_costs.dart`); an open group is kept as
+  `group:<code>`, so a group and a category of one code open one at a time. On a hub from before it the
+  editor shows no box, lists no group and sends no `cost` with an option.
+- Keys: `<option id>/cost`, `<option id>/row`, `option-costs-note`; on the page of every cost
+  `costs-options`, `costs-options-note`, `costs-group:<code>`, `costs-group-count:<code>`,
+  `costs-option-row/<option id>`, `costs-option/<option id>` (the box), `costs-option-leaves/<option id>`.
 - Keys: `costs-tile`, `costs-tile-count`; on the page `costs-count`, `costs-back`, `costs-search`,
   `costs-missing`, `costs-list`, `costs-page-note`, `costs-none`, `costs-category:<code>`,
   `costs-category-count:<code>`, `costs-row/<size id>`, `costs/<size id>` (the box),
@@ -165,8 +241,10 @@ third way to rank the list beside How many and Money: **After cost**.
 - Keys: `<size id>/cost`, `<size id>/leaves`, `costs-note`; `sales-cost`, `sales-costed`,
   `sales-cost-made`, `sales-left`, `sales-left-day:<day>`, `sales-cost-dishes`, `sales-cost-note`;
   `dishes-cost`, `dishes-left`, `dishes-by:left`.
-- Tests: `backend/tests/orders/test_cost_per_dish.py`, `apps/pos_app/test/cost_per_dish_test.dart`, and for
-  the page of every cost `apps/pos_app/test/costs_page_test.dart`.
+- Tests: `backend/tests/orders/test_cost_per_dish.py`, `apps/pos_app/test/cost_per_dish_test.dart`, for
+  the page of every cost `apps/pos_app/test/costs_page_test.dart`, and for what an option costs
+  `backend/tests/orders/test_option_cost.py`, `backend/tests/migrations/test_m002_what_an_option_costs.py`
+  and `apps/pos_app/test/option_cost_test.dart`.
 
 ## To install
 
@@ -175,3 +253,8 @@ third way to rank the list beside How many and Money: **After cost**.
 3. Nothing to turn on. Type a cost for a dish in the menu editor and read Sales or Dishes sold.
 
 The page of every cost (1 December 2026) needs only the app rebuilt, on a hub that already keeps costs.
+
+What an option costs (1 December 2026) needs both, the hub first: `sudo hubctl update`, then the app rebuilt
+on every device. The hub that starts adds the column to its database by itself (migration 2), and
+`hubctl status` then says `schema: 2 (what an option costs)`. An app rebuilt before the hub is updated
+shows no box for an option, and nothing breaks.

@@ -162,6 +162,16 @@ class MenuCatalog {
 
   List<Map<String, dynamic>> optionsOf(String group) => _sorted(all('option').where((o) => o['group'] == group));
 
+  /// Every group's options by the group's code, each group's in its own order: [optionsOf] for the whole
+  /// menu in one pass, for a page that lists them all.
+  Map<String, List<Map<String, dynamic>>> optionsByGroup() {
+    final by = <String, List<Map<String, dynamic>>>{};
+    for (final o in _sorted(all('option'))) {
+      (by['${o['group']}'] ??= []).add(o);
+    }
+    return by;
+  }
+
   /// The groups an item asks for: its own attachments, then its category's (shown but edited on the category).
   List<Map<String, dynamic>> attachmentsOf(String ownerKind, String owner) => _sorted(
     all('attachment').where((a) => a['owner_kind'] == ownerKind && a['owner'] == owner && a['excluded'] != true),
@@ -189,6 +199,11 @@ class MenuCatalog {
   /// Whether the hub keeps what a dish costs to make (docs/cost-per-dish.md): every size it sent then
   /// carries `cost`. An older hub refuses the field, so the editor offers no box for it there.
   bool get keepsCosts => all('variant').any((v) => v.containsKey('cost'));
+
+  /// Whether the hub keeps what an option costs to make (docs/cost-per-dish.md, "What an option costs"):
+  /// every option it sent then carries `cost`. An older hub refuses the field, so the editor offers no box
+  /// for it there.
+  bool get keepsOptionCosts => all('option').any((o) => o.containsKey('cost'));
 
   // --- what the one-tap words charge ---------------------------------------------------------------------
 

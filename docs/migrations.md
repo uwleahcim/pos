@@ -18,19 +18,19 @@ column, and ran two dozen times at every start. All of it is migration 1 now.
 - `hubctl status` has a line for it:
 
   ```
-  schema: 2 (failover stores)
+  schema: 3 (failover stores)
   ```
 
-  the newest step the database has. `schema: not known` means the database is down, or the hub has not
-  started on it since the update (`hubctl logs api` says why).
+  the newest step the database has, by its number and its name (`schema: 2 (what an option costs)` on a
+  hub that has the update before that one). `schema: not known` means the database is down, or the hub has
+  not started on it since the update (`hubctl logs api` says why).
 - Should a step ever fail on a hub, nothing of it stays in the database, the hub does not start on the new
   version, and `hubctl update` goes back to the version before by itself, as it does for any version that
   does not come up. The hub runs on as it was.
 
 ## How it works
 
-`backend/src/pos/migrations/` holds the steps (`m001_baseline.py`, `m002_failover_stores.py`, and each later
-one in a file of its own)
+`backend/src/pos/migrations/` holds the steps (`m001_baseline.py`, and each later one in a file of its own)
 and the list of them (`MIGRATIONS` in `__init__.py`). The table that says which are applied:
 
 ```sql
@@ -85,20 +85,21 @@ as they are, and the build runs: this is why a migration only ever adds (below).
 ## Where a database stands
 
 - `hubctl status`: the line `schema:` (asked of the database itself, so it is there when the API is down).
-- `GET /health` on a hub with a database: `"schema": 2`.
+- `GET /health` on a hub with a database: `"schema": 3`.
 - In the API's container, every step with when it was applied (on the restaurant's clock):
 
   ```
   $ sudo docker compose --project-directory /opt/pos -f /opt/pos/src/infra/hub/docker-compose.yml \
       exec api python -m pos.migrations
   001 baseline: applied 2026-12-02 09:14 EST
-  002 failover stores: applied 2026-12-03 09:02 EST
-  schema version 2; this build knows up to 2
+  002 what an option costs: applied 2026-12-03 09:02 EST
+  003 failover stores: applied 2026-12-03 09:02 EST
+  schema version 3; this build knows up to 3
   ```
 
   `python -m pos.migrations up` applies what is missing first, as a hub does when it starts.
 - `hubctl psql`, then `SELECT * FROM schema_migrations;`.
-- The hub's log (`hubctl logs api`) says `database schema: applied migration 002 failover stores in 0.03 s` when
+- The hub's log (`hubctl logs api`) says `database schema: applied migration 003 failover stores in 0.03 s` when
   the hub applied one, and when one failed, which and why.
 
 ## Updates, going back, backups
@@ -111,7 +112,7 @@ as they are, and the build runs: this is why a migration only ever adds (below).
 - **`hubctl restore`** of a backup from before the migrations: the hub that starts on it applies
   migration 1 to it, as on the first update. A backup made since holds `schema_migrations` like any table,
   and one from before a later step gets that step when the hub starts on it (a backup from before
-  migration 2 comes back without print jobs, photos or the day's numbers in it, and the hub makes the three
+  migration 3 comes back without print jobs, photos or the day's numbers in it, and the hub makes the three
   tables empty; the day's order numbers go on from the orders themselves).
 
 ## Migration 1, the baseline
@@ -161,9 +162,16 @@ Fifty tables, twenty-four stores. `backend/tests/migrations/before/hub_2026_12_0
 the last build before the migrations made it, written out by PostgreSQL: the tests hold migration 1 to it,
 table by table, column by column, constraint by constraint and index by index.
 
-## Migration 2, the failover stores
+## The steps after it
 
-`m002_failover_stores.py` (December 2026; audit of 2026-11-29, workstream 7, item 1) is three tables for
+| Step | What it adds | For |
+| --- | --- | --- |
+| 2, what an option costs | `modifier_option.cost`, money that may be empty; no row is rewritten | `cost-per-dish.md`, "What an option costs" |
+| 3, failover stores | The tables `print_job`, `event_photo` and `order_number`, empty; no table that was there is touched | `hub-operations.md`, "What a restart keeps" and "Event photos"; below |
+
+### Step 3, the failover stores
+
+`m003_failover_stores.py` (December 2026; audit of 2026-11-29, workstream 7, item 1) is three tables for
 what the hub kept only in its own memory, lost with every restart, and what the hub that takes over never
 had:
 
@@ -198,15 +206,16 @@ A store that needs a new table or column gets a new migration. Never a `CREATE T
 of its own: `backend/tests/migrations/test_registry.py` fails the build for one anywhere outside
 `pos/migrations/`.
 
-1. **A new file**, `backend/src/pos/migrations/m003_what_it_does.py`, with the next number. It says what it
+1. **A new file**, `backend/src/pos/migrations/m004_what_it_does.py`, with the next number. It says what it
    does as `SQL = """..."""`, or as `def change(conn): ...` when SQL alone cannot (the function is handed
    the connection inside the step's transaction and must not commit).
-2. **A new line** at the end of `MIGRATIONS`: `Migration(3, "what it does", m003_what_it_does.SQL)`. The
+2. **A new line** at the end of `MIGRATIONS`: `Migration(4, "what it does", m004_what_it_does.SQL)`. The
    name is the file's, with spaces.
 3. **Its line in `RELEASED`** (`test_registry.py`): run the tests once, and the failure prints it.
-4. **A test** of it in `backend/tests/migrations/` (`test_m002_failover_stores.py` is one to copy): on a
-   database at the step before, with rows in the tables it touches (the `scratch` fixture gives an empty
-   database of the test's own; `hub_before` one with a restaurant's rows at migration 1).
+4. **A test** of it in `backend/tests/migrations/` (to copy: `test_m002_what_an_option_costs.py` for a
+   column, `test_m003_failover_stores.py` for tables): on a database at the step before, with rows in the
+   tables it touches (the `scratch` fixture gives an empty database of the test's own; `hub_before` one
+   with a restaurant's rows, from before the migrations).
 5. **A new store** takes its hold with `db.pool(dsn)` and gets its line in `STORES` of `test_stores.py`,
    which makes each store by itself on an empty database and on one it may only read.
 
@@ -220,12 +229,14 @@ The rules it must keep:
   way back rely on, and what lets a standby hub of the older version follow a primary of the newer. Taking
   a column away or changing what one means is two releases: stop using it in one, drop it in a later one,
   once no hub can go back past the first.
-- **It looks first** (`CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT
-  EXISTS`). On a hub a step runs once, on a database that is known to be at the step before it, and would
-  not need to. But a test that makes room for its store drops `schema_migrations` with its own tables (see
-  "Tests"), and every step then runs again on a database that still has the other steps' tables; so does
-  the hub of someone who mends a database by hand and takes a line out of `schema_migrations`. A step that
-  cannot stand its own work fails there. (`test_m002_failover_stores.py` holds migration 2 to it.)
+- **It looks first all the same** (`ADD COLUMN IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX
+  IF NOT EXISTS`). On a hub a later step runs once, on a database that is known to be at the step before
+  it, and would not need to. But the suite's own tests make room by dropping a store's tables with
+  `schema_migrations` (below), and then every step runs again on a database whose other tables are as
+  they were: a step that does not look first fails there, on a column or a table it added the last time
+  (`test_m002_what_an_option_costs.py` holds migration 2 to it, `test_m003_failover_stores.py`
+  migration 3). Migration 1 looks first for another reason: it meets databases whose tables were made
+  before there were migrations.
 - **It is one transaction.** No `CREATE INDEX CONCURRENTLY`, no `COMMIT`. The hub's tables are small enough
   for an index to be made in the moment the hub starts; a step that would hold a busy table for long is a
   reason to think again.
@@ -245,17 +256,23 @@ The rules it must keep:
   run, two programs at once, a program stopped at the lock, a standby, a database that refuses writes, a step
   that fails, one that fails only at its `COMMIT`); migration 1 on an
   empty database, on a hub's from before the migrations and on one from an older build, with rows in nearly
-  every table (`test_baseline.py`); migration 2 on a hub's at migration 1, on one from before the
-  migrations, a second time over its own work, and under the build before (`test_m002_failover_stores.py`);
+  every table (`test_baseline.py`); each later step on a hub's at the step before, on one from before the
+  migrations, a second time over its own work, and under the build before
+  (`test_m002_what_an_option_costs.py`, `test_m003_failover_stores.py`);
   every store made by itself, on a database it may only read, and a write to a table that database lacks
   (`test_stores.py`); the rules above (`test_registry.py`).
-- `backend/tests/failover/`: the three stores of migration 2 themselves (a restart, a second hub on the same
+- `backend/tests/failover/`: the three stores of migration 3 themselves (a restart, a second hub on the same
   database, many writers at once, what is kept and for how long, a standby).
 - They need `POS_TEST_DATABASE_URL`, like every PostgreSQL test, and work in schemas of their own, so they
   leave the suite's tables alone. With `POS_TEST_STANDBY_URL` set to a streaming standby of that database,
   ten more tests run on the standby for real (a hub that starts on it, the writes it must refuse, and each
-  of migration 2's three stores on it). CI has no standby.
+  of migration 3's three stores on it). CI has no standby.
 - A test of migration 1 hands `migrate` that one step (`ONE` in `test_baseline.py`), so that it is still
   about migration 1 when there is a migration 2.
+- The database "from before the migrations" that those tests work on (`hub_before`) is filled by today's
+  hub, started as the build before. Today's stores write the columns that later steps added, so those
+  are there while it is filled and taken away again before a test sees it: **a step that adds a column
+  to a table a store writes adds it to `SINCE_COLUMNS` in `test_baseline.py`** (a table: `SINCE_TABLES`).
+  The fixture fails with `UndefinedColumn` until it is there.
 - On every pull request that touches the hub, CI's own hub (`infra/hub/ci/hub-check.sh`) starts the image on
   a database from before and checks that it came under the migrations.

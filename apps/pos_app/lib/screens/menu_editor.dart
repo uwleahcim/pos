@@ -441,7 +441,7 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
               style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
             ),
             subtitle: Text(
-              costsLine(costCategories(catalog)),
+              costsLine(costCategories(catalog), costGroups(catalog)),
               key: const ValueKey('costs-tile-count'),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -1258,8 +1258,14 @@ class GroupEditor extends StatelessWidget {
         _heading(context, 'Options'),
         for (final o in options)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
+            padding: const EdgeInsets.only(bottom: 14),
+            // One line where the page is wide enough for it. Where it is not (a tablet), what does not fit
+            // goes on a line under it, close to its own option: nothing runs off the edge of the page.
+            child: Wrap(
+              key: ValueKey('${o['id']}/row'),
+              spacing: 12,
+              runSpacing: 10,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (o['linked_variant'] != null)
                   // a choice that is a dish is called what the dish is called; a rename follows
@@ -1279,17 +1285,23 @@ class GroupEditor extends StatelessWidget {
                       ),
                     ),
                   )
-                else ...[
-                  SizedBox(width: 200, child: _text('${o['id']}/en', 'Option', nameOf(o), (t) => _setName(o, 'en', t))),
-                  const SizedBox(width: 12),
-                  SizedBox(
-                    width: 140,
-                    child: _text('${o['id']}/zh', '中文', (o['names'] as Map?)?['zh'] as String? ?? '', (t) {
-                      _setName(o, 'zh', t);
-                    }),
+                else
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 200,
+                        child: _text('${o['id']}/en', 'Option', nameOf(o), (t) => _setName(o, 'en', t)),
+                      ),
+                      const SizedBox(width: 12),
+                      SizedBox(
+                        width: 140,
+                        child: _text('${o['id']}/zh', '中文', (o['names'] as Map?)?['zh'] as String? ?? '', (t) {
+                          _setName(o, 'zh', t);
+                        }),
+                      ),
+                    ],
                   ),
-                ],
-                const SizedBox(width: 12),
                 SizedBox(
                   width: 110,
                   child: _price('${o['id']}/price', o['price'] as String? ?? '0.00', (p) {
@@ -1297,86 +1309,117 @@ class GroupEditor extends StatelessWidget {
                     onChanged();
                   }, label: 'Adds'),
                 ),
-                const SizedBox(width: 8),
-                const Text('Default'),
-                Checkbox(
-                  value: o['is_default'] == true,
-                  onChanged: (v) {
-                    o['is_default'] = v == true;
-                    onChanged();
-                  },
-                ),
-                const Text('On sale'),
-                Switch(
-                  value: o['active'] != false,
-                  onChanged: (v) {
-                    o['active'] = v;
-                    onChanged();
-                  },
-                ),
-                IconButton(
-                  key: ValueKey('${o['id']}/routes'),
-                  tooltip: o['routes_to'] == null
-                      ? 'Also print the dish at another station (take out, say)'
-                      : 'Also prints the dish at ${_stationName(catalog, o['routes_to'] as String?)}',
-                  icon: Icon(
-                    o['routes_to'] == null ? Icons.print_outlined : Icons.print,
-                    color: o['routes_to'] == null ? null : Theme.of(context).colorScheme.primary,
+                // what one portion of it costs to make, beside what it adds to the price (docs/cost-per-dish.md,
+                // "What an option costs"); a hub from before it kept one refuses the field, and gets no box
+                if (catalog.keepsOptionCosts)
+                  SizedBox(
+                    width: 124,
+                    child: _optionCost('${o['id']}', o['cost']?.toString(), (cost) {
+                      o['cost'] = cost;
+                      onChanged();
+                    }),
                   ),
-                  onPressed: () async {
-                    final picked = await showDialog<String>(
-                      context: context,
-                      builder: (_) => _RouteDialog(
-                        option: optionName(catalog, o),
-                        current: o['routes_to'] as String?,
-                        stations: catalog.stations(),
-                        served: stations,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Default'),
+                    Checkbox(
+                      value: o['is_default'] == true,
+                      onChanged: (v) {
+                        o['is_default'] = v == true;
+                        onChanged();
+                      },
+                    ),
+                    const Text('On sale'),
+                    Switch(
+                      value: o['active'] != false,
+                      onChanged: (v) {
+                        o['active'] = v;
+                        onChanged();
+                      },
+                    ),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      key: ValueKey('${o['id']}/routes'),
+                      tooltip: o['routes_to'] == null
+                          ? 'Also print the dish at another station (take out, say)'
+                          : 'Also prints the dish at ${_stationName(catalog, o['routes_to'] as String?)}',
+                      icon: Icon(
+                        o['routes_to'] == null ? Icons.print_outlined : Icons.print,
+                        color: o['routes_to'] == null ? null : Theme.of(context).colorScheme.primary,
                       ),
-                    );
-                    if (picked == null) return;
-                    o['routes_to'] = picked == _nowhere ? null : picked;
-                    onChanged();
-                  },
+                      onPressed: () async {
+                        final picked = await showDialog<String>(
+                          context: context,
+                          builder: (_) => _RouteDialog(
+                            option: optionName(catalog, o),
+                            current: o['routes_to'] as String?,
+                            stations: catalog.stations(),
+                            served: stations,
+                          ),
+                        );
+                        if (picked == null) return;
+                        o['routes_to'] = picked == _nowhere ? null : picked;
+                        onChanged();
+                      },
+                    ),
+                    if (o['linked_variant'] == null)
+                      IconButton(
+                        key: ValueKey('${o['id']}/link'),
+                        tooltip: 'Make this option a dish from the menu',
+                        icon: const Icon(Icons.link),
+                        onPressed: () async {
+                          final variant = await showDialog<String>(
+                            context: context,
+                            builder: (_) => _SearchPickDialog(title: 'Which dish?', options: dishChoices(catalog)),
+                          );
+                          if (variant == null) return;
+                          o['linked_variant'] = variant;
+                          o['names'] = <String, dynamic>{}; // called what the dish is called
+                          o['kitchen_label'] = null;
+                          onChanged();
+                        },
+                      )
+                    else if (sourceCategory == null || o['linked_variant'] == null)
+                      IconButton(
+                        key: ValueKey('${o['id']}/unlink'),
+                        tooltip: 'Make this option a word again',
+                        icon: const Icon(Icons.link_off),
+                        onPressed: () {
+                          o['names'] = {'en': optionName(catalog, o)};
+                          o['linked_variant'] = null;
+                          onChanged();
+                        },
+                      ),
+                    // a dish the category put here comes back on save: only its own options can go
+                    if (sourceCategory == null || o['linked_variant'] == null)
+                      IconButton(
+                        tooltip: 'Remove this option',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () {
+                          catalog.delete('option', o['id'] as String);
+                          onChanged();
+                        },
+                      ),
+                  ],
                 ),
-                if (o['linked_variant'] == null)
-                  IconButton(
-                    key: ValueKey('${o['id']}/link'),
-                    tooltip: 'Make this option a dish from the menu',
-                    icon: const Icon(Icons.link),
-                    onPressed: () async {
-                      final variant = await showDialog<String>(
-                        context: context,
-                        builder: (_) => _SearchPickDialog(title: 'Which dish?', options: dishChoices(catalog)),
-                      );
-                      if (variant == null) return;
-                      o['linked_variant'] = variant;
-                      o['names'] = <String, dynamic>{}; // called what the dish is called
-                      o['kitchen_label'] = null;
-                      onChanged();
-                    },
-                  )
-                else if (sourceCategory == null || o['linked_variant'] == null)
-                  IconButton(
-                    key: ValueKey('${o['id']}/unlink'),
-                    tooltip: 'Make this option a word again',
-                    icon: const Icon(Icons.link_off),
-                    onPressed: () {
-                      o['names'] = {'en': optionName(catalog, o)};
-                      o['linked_variant'] = null;
-                      onChanged();
-                    },
-                  ),
-                // a dish the category put here comes back on save: only its own options can go
-                if (sourceCategory == null || o['linked_variant'] == null)
-                  IconButton(
-                    tooltip: 'Remove this option',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () {
-                      catalog.delete('option', o['id'] as String);
-                      onChanged();
-                    },
-                  ),
               ],
+            ),
+          ),
+        if (catalog.keepsOptionCosts)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              'Costs you is what one portion of the option adds to what a dish costs you to make: the extra '
+              'shrimp. It is counted each time the option goes out on a dish, also where the dish comes with '
+              'it, twice for Extra and not for No. Leave it empty where the option is already in the dish\'s own '
+              'cost, or where you do not know. Only this editor and a manager\'s reports show it.',
+              key: const ValueKey('option-costs-note'),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
         TextButton.icon(
@@ -1401,6 +1444,7 @@ class GroupEditor extends StatelessWidget {
               'routes_to': null,
               'sort': options.length,
               'active': true,
+              if (catalog.keepsOptionCosts) 'cost': null,
             });
             onChanged();
           },
@@ -1848,6 +1892,19 @@ Widget _cost(String key, String? value, ValueChanged<String?> onChanged) => _Mon
   onFine: (text) => onChanged(text.isEmpty ? null : normalizePrice(text)),
 );
 
+/// A box for what one portion of an option costs to make, in the row of its option: empty is "nobody
+/// said", and a change is kept only while the text is empty or an amount (`costTyped`, as on the page of
+/// every cost: ".35" is 0.35).
+Widget _optionCost(String id, String? value, ValueChanged<String?> onChanged) => _MoneyBox(
+  key: ValueKey('money/$id/cost'),
+  name: '$id/cost',
+  label: 'Costs you',
+  value: value ?? '',
+  wrong: 'Not an amount',
+  fine: (text) => !identical(costTyped(text), notAnAmount),
+  onFine: (text) => onChanged(costTyped(text) as String?),
+);
+
 /// A box for dollars and cents in a row of the editor. Once somebody typed in it what is no amount, the box
 /// says so on its own edge, in place of its label, and in the colour of a mistake ([SaysInLabel]): a line
 /// under the box would push every row under this one down, and pull them up again with the next digit
@@ -2162,6 +2219,7 @@ List<String> syncSourcedOptions(MenuCatalog catalog, String groupKey) {
         'routes_to': null,
         'sort': ((item['sort'] as int?) ?? 0) * 10 + n,
         'active': true,
+        if (catalog.keepsOptionCosts) 'cost': null,
       };
     }
   }

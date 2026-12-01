@@ -1674,7 +1674,7 @@ class PrintService:
         """Where a print stands: `printed`; `waiting` while its job is still in the queue (not tried yet, or
         the printer does not answer and it is being tried again); `lost` when it never printed and its job is
         gone, which is what a hub that stopped with it still waiting left behind while the jobs were in
-        memory (a hub's are in the database since migration 2, and wait on through a restart)."""
+        memory (a hub's are in the database since migration 3, and wait on through a restart)."""
         if entry.printed:
             return "printed"
         return "waiting" if self.store.get(entry.job_id) is not None else "lost"

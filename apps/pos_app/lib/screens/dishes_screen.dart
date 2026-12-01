@@ -177,8 +177,9 @@ class _DishesScreenState extends State<DishesScreen> {
 
   static const _costNote =
       ' What a dish leaves is what it was sold for minus what it costs you to make, as the menu editor has it '
-      'for its size: an option\'s own cost is not in it, and comps and discounts are not taken off. A dish '
-      'with no cost typed is left out of those figures, not counted as free.';
+      'for its size, and for each option it went out with where a cost is typed for the option. Comps and '
+      'discounts are not taken off. A dish with no cost typed is left out of those figures, not counted as '
+      'free.';
 
   static String _count(int n, String one, String more) => '${_many(n)} ${n == 1 ? one : more}';
 

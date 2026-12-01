@@ -1,4 +1,4 @@
-"""Migration 2: what the hub kept in its own memory and lost with every restart, and what the hub that
+"""Migration 3: what the hub kept in its own memory and lost with every restart, and what the hub that
 takes over never had (audit of 2026-11-29, workstream 7, item 1).
 
 Three stores get a table each:

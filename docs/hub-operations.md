@@ -225,7 +225,7 @@ update is in `hubctl backup list`, and `hubctl restore` puts it back: with it go
 
 ## What a restart keeps
 
-Three things the hub kept only in its memory until December 2026 are in its database now (migration 2,
+Three things the hub kept only in its memory until December 2026 are in its database now (migration 3,
 `migrations.md`). They are there when the hub starts again (an update, a power cut, a restart for a security
 update), and on a location's second hub when it takes over.
 

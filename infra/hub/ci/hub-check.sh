@@ -167,10 +167,10 @@ else
   skip "this image has no ffmpeg or poppler"
 fi
 
-step "What a restart keeps: migration 2's tables, and an event photo (its row in the database, its picture a file)"
-# (docs/migrations.md, "Migration 2"; docs/hub-operations.md, "Event photos": the pictures are files in the
+step "What a restart keeps: migration 3's tables, and an event photo (its row in the database, its picture a file)"
+# (docs/migrations.md, "Migration 3"; docs/hub-operations.md, "Event photos": the pictures are files in the
 # hub's photos folder, which is the API's own user's and is mounted into the API as it is held in)
-grep -q '^002 failover stores: applied ' <<< "$listed" || fail "migration 2 is not listed as applied"
+grep -q '^003 failover stores: applied ' <<< "$listed" || fail "migration 3 is not listed as applied"
 for table in print_job event_photo order_number; do
   [[ "$(sql "SELECT to_regclass('public.$table') IS NOT NULL")" == t ]] || fail "the database has no table $table"
 done

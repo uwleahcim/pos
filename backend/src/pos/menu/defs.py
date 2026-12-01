@@ -178,11 +178,25 @@ class Option:
     routes_to: str | None = None  # a station the whole dish prints at as well when this is chosen ("take out")
     sort: int = 0
     active: bool = True
+    # What one portion of it adds to what a dish costs to make, as the owner typed it (docs/cost-per-dish.md,
+    # "What an option costs"). None: nobody typed one, and a dish it goes on costs what the dish costs as it
+    # comes. Never on the menu the screens read; the editor and the reports alone say it.
+    cost: Decimal | None = None
 
 
 WORDS: tuple[str, ...] = ("extra", "side", "light")
 """The one-tap words on a choice whose price can be set (`Selection.prefix`). "no" is not one of them: a choice
 left off always costs nothing."""
+
+
+def portions(qty: int, word: str | None) -> int:
+    """How many portions of an option a choice puts on one dish, for what the dish costs to make
+    (`Option.cost`): none where it is left off ("no"), twice as many where it carries Extra (the option
+    again, as its standing price has it), else as many as were chosen. What Extra charges can be set
+    (`Word`, `Group.word_factors`); what it costs to make does not follow that: the kitchen puts the same
+    on the plate whatever the guest is charged."""
+    return 0 if word == "no" else qty * 2 if word == "extra" else qty
+
 
 STANDING_FACTORS: Mapping[str, Decimal] = {"extra": Decimal(2), "side": Decimal(1), "light": Decimal(1)}
 """What a word charges while the menu says nothing (no `Word` row, nothing on the group): Extra charges the

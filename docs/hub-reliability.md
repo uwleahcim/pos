@@ -39,7 +39,7 @@ updated (`sudo hubctl update`) and that is all.
   was handed to `create_app` is its owner's to close.
 - **The image starts the hub from its factory** (`uvicorn --factory pos.api.app:create_app`), with one
   worker: the printers' lines, the change feed and the PIN lockouts live in the process. (The print jobs
-  themselves, the event photos and the day's order numbers did too until migration 2; they are in the
+  themselves, the event photos and the day's order numbers did too until migration 3; they are in the
   database now, `hub-operations.md`, "What a restart keeps".) Loading `pos.api.app` builds no hub and
   opens no database.
 - **A setting is read from the database once in two seconds** at the most, each by itself; a save on
@@ -51,7 +51,7 @@ updated (`sudo hubctl update`) and that is all.
   down to nothing by an order is written down first too. The board itself is never changed in place: a
   change puts a new board where the old one was, so whoever reads it reads one that holds still.
 - **Order numbers on a hub that was a standby**: the day's last number is a row of the database
-  (`order_number`, migration 2), which a standby has as its primary wrote it, and each number is taken
+  (`order_number`, migration 3), which a standby has as its primary wrote it, and each number is taken
   from that row in one statement. A hub that takes over goes on from it; no hub counts in its own memory
   any more. (Before, it counted the day again from the orders when it was in charge.)
 - **An older day's orders are read by that day alone** (`index(opened_until=)`).
@@ -177,7 +177,7 @@ A second reading of the pull request, point by point. Each was shown with a test
   sum), and was not used.
 - **Order numbers after a standby takes over**: see "The database". What was still open here (a hub
   that was in charge, became a standby and is in charge again without one refused write in between kept
-  its own count) is closed by migration 2: the count is the database's, and no hub's.
+  its own count) is closed by migration 3: the count is the database's, and no hub's.
 - **An order's view in the store in memory** (tests and a laptop; PostgreSQL reads both in one query)
   could be kept under the stamp of a newer arrival than it held. Both are read under the lock.
 - **Stopping**: see above. Awaiting a cancelled watcher does not wait for a read it has on a thread;

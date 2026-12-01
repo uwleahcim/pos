@@ -21,8 +21,8 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from .. import localtime
-from ..sync.oplog import COST
-from .defs import Availability, Definitions, StaleMenu, Variant, money
+from ..sync.oplog import COST, OPTION_COSTS
+from .defs import Availability, Definitions, StaleMenu, Variant, money, portions
 from .engine import PREFIXES, MenuEngine, ResolvedEntry, ResolvedSection, all_problems, flatten_modifiers
 from .request import ComponentRequest, LineRequest, Selection
 from .resolved import ResolvedLine, ResolvedModifier
@@ -526,11 +526,17 @@ class MenuService:
         name = f"{PREFIXES[m.prefix]} {name}" if m.prefix else name
         return f"{m.qty}x {name}" if m.qty > 1 else name  # two of the same choice: "2x Chicken fingers"
 
-    def _check_rows(self, line: ResolvedLine, depth: int = 0) -> list[dict[str, Any]]:
+    def _check_rows(
+        self, line: ResolvedLine, depth: int = 0, costs: list[str | None] | None = None
+    ) -> list[dict[str, Any]]:
         """The choices on a line as the check lists them, each with what it adds for one of the dish. A choice
         that is a dish (a slot: the soup with a lunch special, each roll of a maki combination) is a row at
         this depth with the slot's price, and that dish's own choices follow one level deeper, so the check
-        reads dish, choice, the choice's choices, each on its own line."""
+        reads dish, choice, the choice's choices, each on its own line.
+
+        `costs`, where a list is given, is filled in step with the rows: what each choice adds to what the
+        dish costs to make (`_option_cost`), None for a choice whose option has no cost typed and for a
+        note. It is kept beside the rows, never in them: the rows go to the screens."""
         rows: list[dict[str, Any]] = []
         slots = {c.option_id: c for c in line.children if c.origin == "slot" and c.option_id}
         for m in flatten_modifiers(line.modifiers):
@@ -549,9 +555,13 @@ class MenuService:
                     "depth": depth,
                 }
             )
+            if costs is not None:
+                costs.append(self._option_cost(m.option_id, m.qty, m.prefix))
             if child is not None:
-                rows.extend(self._check_rows(child, depth + 1))
+                rows.extend(self._check_rows(child, depth + 1, costs))
                 if child.notes:
+                    if costs is not None:
+                        costs.append(None)
                     # the kitchen note on that dish, read under it like one of its choices
                     rows.append(
                         {
@@ -586,20 +596,31 @@ class MenuService:
             out["name"] = line.names.get("en", "")
         return out
 
-    def _cost(self, line: ResolvedLine, variant: Variant | None) -> Decimal | None:
-        """What one of this dish costs to make, or None where the menu cannot say. The figure typed for its
-        size (`Variant.cost`) where there is one: the owner's own word, which stands in for a recipe and
-        counts over one. It is the dish as it comes: what a choice adds to the cost is not in it, and a
-        dish chosen inside it adds none of its own. With nothing typed, what its recipe comes to where it
-        has one that comes to anything, its choices in it (the menu engine's figure, from the ingredients).
-        A dish with no recipe and nothing typed has no cost, whatever a choice on it is made of: the
-        shrimp added is not what the dish costs."""
+    def _cost(self, line: ResolvedLine, variant: Variant | None) -> tuple[Decimal | None, bool]:
+        """What one of this dish costs to make, or None where the menu cannot say; and whether that is its
+        recipe's figure. The figure typed for its size (`Variant.cost`) where there is one: the owner's own
+        word, which stands in for a recipe and counts over one. It is the dish as it comes: what a choice
+        adds to the cost is kept beside it (`_option_cost`), and a dish chosen inside it adds none of its
+        own. With nothing typed, what its recipe comes to where it has one that comes to anything, its
+        choices in it (the menu engine's figure, from the ingredients). A dish with no recipe and nothing
+        typed has no cost, whatever a choice on it is made of: the shrimp added is not what the dish costs."""
         typed = variant.cost if variant is not None else None
         if typed is not None:
-            return money(typed)
+            return money(typed), False
         if line.snapshot.recipe_version is None:
+            return None, False
+        return (money(line.cost), True) if line.cost > 0 else (None, False)
+
+    def _option_cost(self, option_id: str | None, qty: int, word: str | None) -> str | None:
+        """What a choice adds to what one of its dish costs to make: the cost typed for its option
+        (`Option.cost`, one portion) for as many portions as the choice puts on the dish (`portions`: none
+        where it is left off, twice where Extra). None where nothing is typed for the option: the dish then
+        costs what it costs as it comes. A choice that is a dish goes by what is typed on the option, not
+        by what the dish costs when it is rung by itself."""
+        option = self.defs.options.get(option_id) if option_id else None
+        if option is None or option.cost is None or option.cost < 0:
             return None
-        return money(line.cost) if line.cost > 0 else None
+        return str(money(option.cost * portions(qty, word)))
 
     @_of_one_menu
     def priced(self, request: Mapping[str, Any], at: datetime | None = None) -> dict[str, Any]:
@@ -612,6 +633,12 @@ class MenuService:
         variant = self.defs.variants.get(line.variant_id)
         if variant is not None and len(self.defs.variants_of(variant.item)) > 1:
             name = f"{name} ({loc.text(line.variant_names, 'en')})"
+        option_costs: list[str | None] = []
+        rows = self._check_rows(line, costs=option_costs)
+        cost, of_recipe = self._cost(line, variant)
+        if of_recipe:
+            # a recipe's figure has what the choices are made of in it: none of them adds any more
+            option_costs = [None if row.get("note") else "0.00" for row in rows]
         return {
             "item": variant.item if variant is not None else None,
             "variant_id": line.variant_id,
@@ -621,7 +648,7 @@ class MenuService:
             "name": name,
             "unit_price": str(line.line_total),
             "tax_class": line.tax_class,
-            "modifiers": self._check_rows(line),
+            "modifiers": rows,
             "kitchen": [
                 {
                     "station": k.station,
@@ -647,7 +674,11 @@ class MenuService:
             # typed or changed later moves no sale that is made. Only on a dish that has one. For the reports
             # alone: the hub leaves it out of every order and every price it answers a screen with
             # (`pos.sync.oplog.without_cost`).
-            **({COST: str(cost)} if (cost := self._cost(line, variant)) is not None else {}),
+            **({COST: str(cost)} if cost is not None else {}),
+            # What each choice on it adds to that cost, in step with `modifiers` (docs/cost-per-dish.md, "What
+            # an option costs"): kept like the dish's own, and like it never sent to a screen. Only where a
+            # choice has one.
+            **({OPTION_COSTS: option_costs} if any(one is not None for one in option_costs) else {}),
             "problems": problems,
             "snapshot": {
                 "recipe_version": line.snapshot.recipe_version,
