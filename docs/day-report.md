@@ -100,7 +100,8 @@ the tax that was not charged, and each check with the organisation, its certific
 
 - Categories and menus are named as the menu stands today, so a category renamed last week reads by its
   new name for older days too.
-- "Rung in by" goes by who rang each dish, not by whose table it was.
+- "Rung in by" goes by who rang each dish, not by whose table it was. Sales (`sales-report.md`, "By
+  server") counts each server by whose check it was, over any days, with this figure beside it.
 - Money is counted as it was recorded on the check. Card payments are typed in, not charged by the POS, so
   the card total is what staff recorded.
 - The report needs the hub.

@@ -115,6 +115,100 @@ class SalesClock {
   final String? netPerHour;
 }
 
+/// One person's part of a span (docs/sales-report.md, "By server"): the checks that name them as their
+/// server, whoever opened each or was given it, and what those came to. The rows of a span add up to its
+/// checks, guests, dishes sold, comps and discounts and net sales.
+class ServerSales {
+  const ServerSales({
+    this.staffId,
+    this.name = '',
+    this.checks = 0,
+    this.guests = 0,
+    this.gross = '0.00',
+    this.discounts = '0.00',
+    this.discountCount = 0,
+    this.net = '0.00',
+    this.perCheck,
+    this.perGuest,
+    this.voidCount = 0,
+    this.voids = '0.00',
+    this.voidedCount = 0,
+    this.voided = '0.00',
+    this.rangCount = 0,
+    this.rang = '0.00',
+  });
+
+  factory ServerSales.fromJson(Map<String, dynamic> json) {
+    Map<String, dynamic> part(String key) => json[key] is Map ? (json[key] as Map).cast<String, dynamic>() : const {};
+    final voids = part('voids'), voided = part('voided_checks'), rang = part('rang');
+    return ServerSales(
+      staffId: _maybe(json['staff_id']),
+      name: _s(json['name']),
+      checks: _i(json['checks']),
+      guests: _i(json['guests']),
+      gross: _s(json['gross'], '0.00'),
+      discounts: _s(json['discounts'], '0.00'),
+      discountCount: _i(json['discount_count']),
+      net: _s(json['net'], '0.00'),
+      perCheck: _maybe(json['per_check']),
+      perGuest: _maybe(json['per_guest']),
+      voidCount: _i(voids['count']),
+      voids: _s(voids['amount'], '0.00'),
+      voidedCount: _i(voided['count']),
+      voided: _s(voided['amount'], '0.00'),
+      rangCount: _i(rang['count']),
+      rang: _s(rang['amount'], '0.00'),
+    );
+  }
+
+  /// Who it is as the hub knows them; null for a check that kept only a name, or names nobody.
+  final String? staffId;
+
+  /// Their name; empty for the checks that name no server (an order from the website).
+  final String name;
+
+  /// The checks that are theirs, not counting one voided whole, and the guests those say.
+  final int checks;
+  final int guests;
+
+  /// Every dish on their checks at the price it was sold at, whoever rang it in.
+  final String gross;
+
+  /// The comps and discounts on their checks, and how many they were.
+  final String discounts;
+  final int discountCount;
+
+  /// [gross] less [discounts]: what the servers of a span are held beside each other by.
+  final String net;
+
+  /// [net] over their checks; null with no check.
+  final String? perCheck;
+
+  /// The net of their checks that say how many guests they were, over those guests; null with none.
+  final String? perGuest;
+
+  /// The sent dishes voided on their checks during the span, whoever voided them.
+  final int voidCount;
+  final String voids;
+
+  /// Their checks voided whole: no sale, and in no figure above.
+  final int voidedCount;
+  final String voided;
+
+  /// The other way to count a person: the dishes they rang in themselves, on anybody's check.
+  final int rangCount;
+  final String rang;
+
+  /// What tells one person of a span from another, and finds them among the days before.
+  String get id => staffId ?? name;
+
+  /// Nobody: the checks of the span that name no server.
+  bool get nobody => staffId == null && name.isEmpty;
+
+  /// What to call them on a screen.
+  String get called => name.isNotEmpty ? name : staffId ?? 'No server';
+}
+
 /// The sales of one span of days.
 class SalesSpan {
   const SalesSpan({
@@ -141,6 +235,7 @@ class SalesSpan {
     this.categories = const [],
     this.kinds = const [],
     this.discounts = const [],
+    this.servers = const [],
     this.taken = const [],
     this.takenTotal = '0.00',
     this.clock,
@@ -176,6 +271,7 @@ class SalesSpan {
       categories: [for (final row in _rows(json['categories'])) DayRow.fromJson(row)],
       kinds: [for (final row in _rows(json['kinds'])) DayRow.fromJson(row, name: 'kind')],
       discounts: [for (final row in _rows(json['discounts'])) DayRow.fromJson(row)],
+      servers: [for (final row in _rows(json['servers'])) ServerSales.fromJson(row)],
       taken: [for (final row in _rows(money['taken'])) DayRow.fromJson(row, name: 'method')],
       takenTotal: of(money, 'taken_total'),
       clock: json['clock'] is Map ? SalesClock.fromJson((json['clock'] as Map).cast<String, dynamic>()) : null,
@@ -223,6 +319,10 @@ class SalesSpan {
   final List<DayRow> kinds;
   final List<DayRow> discounts;
 
+  /// The span by whose check it was, in the hub's order: whoever's checks came to most first, the checks
+  /// that name no server last. Empty from a hub older than this list.
+  final List<ServerSales> servers;
+
   /// Every payment recorded in the span, by how it was paid, whatever check it was for.
   final List<DayRow> taken;
   final String takenTotal;
@@ -240,6 +340,9 @@ class SalesSpan {
     for (final row in categories)
       if (row.group == menu) row,
   ];
+
+  /// The same person as [other] in this span, or null where they are not in it.
+  ServerSales? serverLike(ServerSales other) => servers.where((mine) => mine.id == other.id).firstOrNull;
 }
 
 class SalesReport {

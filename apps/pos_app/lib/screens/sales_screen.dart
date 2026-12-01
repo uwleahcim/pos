@@ -58,6 +58,9 @@ class _SalesScreenState extends State<SalesScreen> {
   String? _copied;
   String? _copyError;
 
+  /// The people of "By server" whose row stands open, each by [ServerSales.id], until other days are read.
+  final _openServers = <String>{};
+
   @override
   void initState() {
     super.initState();
@@ -127,6 +130,7 @@ class _SalesScreenState extends State<SalesScreen> {
       _choice = choice;
       _report = null;
       _picked++;
+      _openServers.clear();
     });
     _load();
   }
@@ -412,6 +416,7 @@ class _SalesScreenState extends State<SalesScreen> {
             about: [count(row.count, 'check', 'checks'), if (row.guests > 0) count(row.guests, 'guest', 'guests')],
           ),
       ],
+      if (span.servers.isNotEmpty) ..._servers(context, report),
       const Divider(height: 28),
       _Heading('Money taken', dollars(span.takenTotal), key: const ValueKey('sales-taken')),
       Text('Every payment recorded in ${many ? 'these days' : 'the day'}, whatever check it was for.', style: small),
@@ -531,6 +536,187 @@ class _SalesScreenState extends State<SalesScreen> {
         style: small,
       ),
     ];
+  }
+
+  /// The span by whose check it was (docs/sales-report.md, "By server"): a row for each person a check of
+  /// these days names as its server, in the hub's order, with what their checks came to beside the days
+  /// before. Each row opens to the rest of what the hub says of them.
+  List<Widget> _servers(BuildContext context, SalesReport report) {
+    final theme = Theme.of(context);
+    final small = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    return [
+      const Divider(height: 28),
+      _Heading('By server', dollars(report.span.net), key: const ValueKey('sales-servers')),
+      Text(
+        'Net sales by whose check it is: the person who opened it, or the one it was given to. '
+        'A row opens to the rest of their figures.',
+        key: const ValueKey('sales-servers-note'),
+        style: small,
+      ),
+      const SizedBox(height: 4),
+      for (final row in report.span.servers)
+        _server(context, row, report.before.serverLike(row), last: identical(row, report.span.servers.last)),
+    ];
+  }
+
+  /// One person of "By server": their net sales, with how many checks and guests, the average guest and
+  /// the days before under them, then what was voided or taken off their checks where anything was. [was]
+  /// is the same person in the days before, or null where they had nothing then. A thin line parts each from
+  /// the next; the [last] has the section's own under it.
+  Widget _server(BuildContext context, ServerSales row, ServerSales? was, {bool last = false}) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    final id = row.id, open = _openServers.contains(id);
+    String count(int n, String one, String more) => '$n ${n == 1 ? one : more}';
+    ({String before, Change change}) beside(String? now, String? before, {bool minus = false}) {
+      final change = changeWords(_n(now), _n(before));
+      // nothing to hold it beside: they were not there before, or it was nothing then
+      final alone = was == null || before == null || change.words.isEmpty || change.words == _nothing;
+      return (before: alone ? '' : '${dollars(minus ? '-$before' : before)} before', change: change);
+    }
+
+    final net = beside(row.net, was?.net);
+    final about = [
+      row.checks > 0 ? count(row.checks, 'check', 'checks') : 'No check in these days',
+      if (row.guests > 0) count(row.guests, 'guest', 'guests'),
+      if (row.perGuest != null) '${dollars(row.perGuest!)} a guest',
+      if (row.nobody) 'no server on them, as on an order from the website',
+      if (row.checks == 0 && row.rangCount > 0) 'rang in ${dollars(row.rang)} on other checks',
+      if (net.before.isNotEmpty) net.before,
+    ];
+    final off = [
+      if (row.voidCount > 0) '${dollars(row.voids)} voided after sending (${row.voidCount}×)',
+      if (isMoney(row.discounts)) '${dollars(row.discounts)} comps and discounts (${row.discountCount}×)',
+      if (row.voidedCount > 0) '${count(row.voidedCount, 'check', 'checks')} voided whole',
+    ];
+
+    Widget line(
+      String key,
+      String words,
+      String now,
+      String? before, {
+      int? times,
+      String note = '',
+      bool minus = false,
+      bool judged = true,
+    }) {
+      final held = beside(now, before, minus: minus);
+      return ReportLine(
+        key: ValueKey('sales-server-$key:$id'),
+        words,
+        dollars(minus && isMoney(now) ? '-$now' : now),
+        count: times == null ? '' : '$times×',
+        under: [if (note.isNotEmpty) note, if (held.before.isNotEmpty) held.before].join(' · '),
+        change: held.change,
+        judged: judged,
+        underWide: note.isNotEmpty, // a line that explains itself is long: it runs under the figures too
+      );
+    }
+
+    Widget average(String key, String words, String? now, String? before) {
+      final held = beside(now, before);
+      return ReportLine(
+        key: ValueKey('sales-server-$key:$id'),
+        words,
+        now == null ? '–' : dollars(now),
+        under: held.before,
+        change: held.change,
+      );
+    }
+
+    return Column(
+      key: ValueKey('sales-server:$id'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          key: ValueKey('sales-server-row:$id'),
+          onTap: () => setState(() => open ? _openServers.remove(id) : _openServers.add(id)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ReportLine(
+                        row.called,
+                        dollars(row.net),
+                        under: about.join(' · '),
+                        change: net.change,
+                        underWide: true,
+                        strong: true,
+                      ),
+                      if (off.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 3),
+                          child: Text(off.join(' · '), key: ValueKey('sales-server-off:$id'), style: small),
+                        ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  width: 28,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 3, left: 4),
+                    child: Icon(
+                      open ? Icons.expand_less : Icons.expand_more,
+                      size: 22,
+                      color: scheme.onSurfaceVariant,
+                      semanticLabel: open ? 'Close' : 'The rest of their figures',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (open)
+          Padding(
+            key: ValueKey('sales-server-more:$id'),
+            padding: const EdgeInsets.only(left: 16, right: 28, bottom: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                line('gross', row.nobody ? 'Dishes on these checks' : 'Dishes on their checks', row.gross, was?.gross),
+                line(
+                  'discounts',
+                  'Comps and discounts',
+                  row.discounts,
+                  was?.discounts,
+                  times: row.discountCount,
+                  minus: true,
+                  judged: false,
+                ),
+                average('per-check', 'Average check', row.perCheck, was?.perCheck),
+                average('per-guest', 'Average per guest', row.perGuest, was?.perGuest),
+                line('voids', 'Voided after sending', row.voids, was?.voids, times: row.voidCount, judged: false),
+                line(
+                  'voided',
+                  'Checks voided whole',
+                  row.voided,
+                  was?.voided,
+                  times: row.voidedCount,
+                  note: 'no sale: in no figure above',
+                  judged: false,
+                ),
+                line(
+                  'rang',
+                  row.nobody ? 'Rung in with no name' : 'Rang in themselves',
+                  row.rang,
+                  was?.rang,
+                  times: row.rangCount,
+                  note: row.nobody ? 'dishes nobody of the staff rang in' : 'dishes they rang in, on any check',
+                  judged: false,
+                ),
+              ],
+            ),
+          ),
+        if (!last) const Divider(height: 9),
+      ],
+    );
   }
 
   /// Where an hour falls in a night: from 4 AM round to 3 AM, and dishes with no time kept last.

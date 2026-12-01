@@ -2,7 +2,7 @@
 
 How a week went, a month, or any days you pick, with every figure beside the same days whole weeks earlier:
 net sales, checks, guests, the average check and guest, how long a table stood, and the sales by day, by
-hour, by category and by kind of order. It is for a manager, and it only reads.
+hour, by category, by kind of order and by server. It is for a manager, and it only reads.
 
 Since 16 November 2026 (the Toast comparison, row 9, first step). The day's report (`day-report.md`) is one
 day read closely, with what is still open and what came off; this is the longer look.
@@ -72,11 +72,61 @@ the order a night runs (4 AM round to 3 AM), again with the days before as the t
 delivery; `bar-tabs.md`), each with the days before. Under the categories, **Each dish of these days, best to worst** opens the list of dishes sold for
 the same days (`dishes-sold.md`).
 
+**By server:** a row for each person with what their checks came to, beside the days before. It has a
+part of its own below.
+
 **Money taken:** every payment recorded in those days, by how it was paid, whatever check it was for. What
 the restaurant's website took for its orders is a row of its own, **Paid online**, as in The day
 ([day-report.md](day-report.md)).
 
 **Comps and discounts:** each kind, how many times and how much.
+
+## By server
+
+Since 1 December 2026 (the Toast comparison; the owner's pick). Under the kinds of order is **By server**:
+a row for each person, for whatever days the screen shows. The day's report has had "Rung in by" for one
+day; this is every server over a week, a month or any days, each beside the same days before.
+
+**Whose sale is it?** The check's. Every check names its server: whoever opened it, or whoever it was
+given to since (`table-servers.md`). Everything on that check counts for that person, whoever rang each
+dish in. A check handed over to somebody else is theirs whole.
+
+Each row says, without a tap:
+
+| On the row | What it is |
+| --- | --- |
+| The amount | their net sales: the dishes on their checks, less the comps and discounts on them. The rows stand by it, the most first |
+| Checks, guests | their checks, not counting one voided whole, and the guests those checks say |
+| "a guest" | their average per guest: the net sales of their checks that say their guests, over those guests. A to-go order says none and is left out, as in the headline figure |
+| "before", up or down | their net sales in the days before, and how far apart the two are. "nothing before" for somebody who had no check then |
+| Voided after sending | the dishes voided on their checks after the kitchen had them, during those days, and how many |
+| Comps and discounts | what came off their checks, and how many times |
+| Checks voided whole | how many of their checks were voided whole |
+
+The last three are on the row only where there was anything. **Tap a row** and it opens to the rest, each
+beside the days before: the dishes on their checks, the comps and discounts, the average check, the average
+per guest, what was voided after sending, the checks voided whole, and **Rang in themselves**. Tap again to
+close it.
+
+- **The rows add up.** Their net sales come to the Net sales at the top of the screen, and their checks
+  and guests to the Checks and Guests there. Nothing is counted twice and nothing is left out.
+- **No server** is the checks that name nobody: an order from the website is one. It is a row of its own,
+  last, so that the rows still add up.
+- **Rang in themselves** is the other way to count a person: the dishes they rang in with their own hands,
+  on anybody's check. A bartender who rings drinks on to the servers' tables, or a manager who helps on a
+  busy night, has little or nothing on checks of their own and a good deal here. For one day it is the same
+  figure as "Rung in by" in The day.
+- Somebody who rang dishes in and had no check of their own has a row that says so, with $0.00.
+- A void counts for the server whose check it was on, on the day it was voided, whoever did the voiding. A
+  high figure is a reason to look, not a verdict: a dish sent back is a void too. The **Voids and comps report** of
+  a day (`voids.md`) lists each one, who did it and why.
+- A check voided whole is no sale. It is in none of that person's other figures.
+- Only the people with something in the days shown are listed. Somebody who worked only in the days before
+  is not.
+- A person is found among the days before by who they are, not by how their name is spelled.
+- It is behind the same manager PIN as the rest of the report (`roles.md`). No server's screen and no paper
+  shows it.
+- There are no tips in it (the POS does not take payments yet), and no hours or pay.
 
 ## For the accountant
 
@@ -143,7 +193,10 @@ finished.
 
 - Labour cost against sales. The POS knows the hours worked but not what anyone is paid, so it shows net
   sales for each hour worked instead.
-- Sales by who rang them in over many days (The day has it for one day).
+- By server: tips (the POS takes no payments yet); each server's hours, or sales for each hour they
+  worked; what each server sold dish by dish or by category; a server reading their own figures on their own
+  screen; a printed copy, or columns for it in the accountant's table; listing somebody who worked only in
+  the days before.
 - Printing it, or sending it by e-mail. E-mail needs a mail service outside the restaurant, which is the
   owner's choice to set up.
 - Saving the accountant's table as a file (a .csv to attach), or handing it to Mail or AirDrop from the
@@ -187,4 +240,20 @@ finished.
   rows (`ReportLine`) are in `lib/screens/span_report.dart`, shared with Dishes sold.
 - `food_cost` on a span and on each of its days (`cost`, `costed_count`, `costed_amount`, `left`,
   `cost_percent`), only where a cost is known for a dish sold: `cost-per-dish.md`.
-- Tests: `backend/tests/orders/test_sales.py`, `apps/pos_app/test/sales_report_test.dart`.
+- By server: `servers` on a span (and on `before`), a list of `{staff_id, name, checks, guests, gross,
+  discounts, discount_count, net, per_check, per_guest, voids: {count, amount}, voided_checks: {count,
+  amount}, rang: {count, amount}}`, sorted by net (then by `rang`), the row with no name last. A `Sale`
+  keeps whose check it is (`server_id`, `server`, from the order's fields of those names as they stand
+  now); `_Span._person` finds a row by staff id, or by name where no id was kept, and `sold`, `voided` and
+  `paid` add to it as they add to the span, so the rows' `gross`, `discounts`, `net`, `checks` and `guests`
+  come to the span's and their `voids` to the days' own. `rang` goes by each line's `by_id`, as the day's
+  `staff` does, and comes to `sales.gross` too. Nothing is stored and there is no new route: the same
+  `reports` power reads it, and no ordering route says any of it. The sheet and the day's report are as
+  they were. App: `ServerSales`, `SalesSpan.servers` and `serverLike` in `lib/sales_report.dart`;
+  `_servers` and `_server` in `SalesScreen`, which keeps the open rows by `ServerSales.id` until other days
+  are picked. Keys: `sales-servers`, and for each person `sales-server:<id>`, `sales-server-row:<id>` (the
+  tap), `sales-server-off:<id>`, `sales-server-more:<id>` and `sales-server-<gross|discounts|per-check|
+  per-guest|voids|voided|rang>:<id>`, the id empty for the checks of nobody. A hub from before it says no
+  `servers` and the screen shows no such part.
+- Tests: `backend/tests/orders/test_sales.py`, `backend/tests/orders/test_sales_by_server.py`,
+  `apps/pos_app/test/sales_report_test.dart`, `apps/pos_app/test/sales_by_server_test.dart`.
