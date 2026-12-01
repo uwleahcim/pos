@@ -74,6 +74,10 @@ class DeviceCallPlayer implements CallPlayer {
   bool _ended = false;
   bool _closed = false;
 
+  /// The player holds the recording picked last. False from the moment another is picked until the player
+  /// has taken it, and for good when it never does: there is nothing in the player to move within then.
+  bool _loaded = false;
+
   @override
   ValueListenable<CallPlayback> get playback => _playback;
 
@@ -107,6 +111,7 @@ class DeviceCallPlayer implements CallPlayer {
   Future<void> play(Uint8List mp3) async {
     if (_closed) return;
     final turn = ++_turn;
+    _loaded = false;
     final player = _ready();
     await player.stop();
     if (turn != _turn || _closed) return;
@@ -130,6 +135,7 @@ class DeviceCallPlayer implements CallPlayer {
     // it, and a start now would play over the call picked last, or on a player that was let go of.
     if (turn != _turn || _closed) return;
     await player.play(DeviceFileSource(file.path, mimeType: 'audio/mpeg'));
+    if (turn == _turn && !_closed) _loaded = true;
   }
 
   @override
@@ -149,10 +155,13 @@ class DeviceCallPlayer implements CallPlayer {
     }
   }
 
+  /// Does nothing while the player holds no recording (the one picked could not be put on the device, or the
+  /// player would not take it). The plugin waits for the player to say it has moved, a player with nothing
+  /// in it never says so, and the drag would end 30 seconds later in a timeout nobody catches.
   @override
   Future<void> seek(Duration to) async {
     final player = _player;
-    if (player == null) return;
+    if (player == null || !_loaded) return;
     _ended = false;
     await player.seek(to);
     _say(_playback.value.copyWith(position: to));

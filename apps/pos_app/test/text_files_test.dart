@@ -292,6 +292,31 @@ void main() {
       await stop(tester);
     });
 
+    // Seen on Mike's Mac (2026-12-01): the clip had nowhere to be put, the button went on turning for good,
+    // nothing was said, and the bar could be dragged on a sound that was never loaded.
+    testWidgets('one this device cannot play says so, gives its button back, and a tap tries again', (tester) async {
+      final player = FakePlayer()..refuses = true;
+      final (t, _) = await pumpTexts(tester, hub: clips, player: () => player);
+      await tapKey(tester, 'text-thread:$pat');
+      await tapKey(tester, 'text-sound-play:t1/0');
+      expect(tester.takeException(), isNull, reason: 'the device\'s failure got away from the row');
+      expect(key('text-sound-failed:t1/0'), findsOneWidget);
+      expect(find.text('This device could not play it. Tap to try again.'), findsOneWidget);
+      expect(find.text('The hub could not make this playable. Tap to try again.'), findsNothing);
+      final button = tester.widget<IconButton>(key('text-sound-play:t1/0'));
+      expect((button.tooltip, button.onPressed != null), ('Play', true), reason: 'the button is turning for good');
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(tester.widget<Slider>(key('text-sound-seek:t1/0')).onChanged, isNull, reason: 'nothing to drag');
+
+      player.refuses = false;
+      await tapKey(tester, 'text-sound-play:t1/0');
+      expect(key('text-sound-failed:t1/0'), findsNothing);
+      expect(player.played, hasLength(1));
+      expect(playTip(tester, 't1/0'), 'Pause');
+      expect(t.hub.textFileAsks.where((ask) => ask == 'sound t1/0').length, 1, reason: 'the hub made it once');
+      await stop(tester);
+    });
+
     testWidgets('one the hub cannot make playable says so, and a tap tries again', (tester) async {
       final player = FakePlayer();
       final (t, _) = await pumpTexts(tester, hub: clips, player: () => player);

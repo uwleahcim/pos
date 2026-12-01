@@ -95,13 +95,21 @@ class TextFiles {
   /// The player the screen's sounds go through.
   CallPlayer get player => _player ??= _makePlayer();
 
-  /// Plays a text's sound from its start, in place of whatever played. False when it cannot be had.
-  Future<bool> play(String textId, int n) async {
+  /// Plays a text's sound from its start, in place of whatever played, and says how that went. A sound the
+  /// device could not play is nobody's to drag or pause: nothing is left as the one that plays.
+  Future<SoundStart> play(String textId, int n) async {
     final mp3 = await made(textId, n, 'sound');
-    if (mp3 == null || _disposed) return false;
-    playing.value = '$textId/$n';
-    await player.play(mp3);
-    return true;
+    if (mp3 == null || _disposed) return SoundStart.notMade;
+    final id = '$textId/$n';
+    playing.value = id;
+    try {
+      await player.play(mp3);
+    } on Object catch (err) {
+      debugPrint('texts: a sound could not be played: $err');
+      if (!_disposed && playing.value == id) playing.value = null;
+      return SoundStart.notPlayed;
+    }
+    return SoundStart.playing;
   }
 
   /// Whatever plays stops: the conversation it was in is no longer on the screen.
@@ -294,6 +302,18 @@ class _CardBox extends StatelessWidget {
   }
 }
 
+/// How a press on a sound's play button came out.
+enum SoundStart {
+  /// It plays.
+  playing,
+
+  /// The hub could not make it playable, or did not answer.
+  notMade,
+
+  /// The hub made it, and this device could not put it in a file or its player would not take it.
+  notPlayed,
+}
+
 /// A sound: a button that plays and pauses it, a bar that says how far in it is and can be dragged, and its
 /// length. The hub makes it an MP3 the first time it is played, which takes a moment.
 class _SoundRow extends StatefulWidget {
@@ -309,7 +329,7 @@ class _SoundRow extends StatefulWidget {
 
 class _SoundRowState extends State<_SoundRow> {
   bool _busy = false; // the hub is making it playable
-  bool _failed = false;
+  String? _failed; // why the last press played nothing, in the screen's words
   double? _drag; // where the thumb is held, in milliseconds, while a finger is on it
 
   Future<void> _tap(bool mine, CallPlayback playback) async {
@@ -326,14 +346,18 @@ class _SoundRowState extends State<_SoundRow> {
     if (_busy) return;
     setState(() {
       _busy = true;
-      _failed = false;
+      _failed = null;
     });
     final (textId, n) = _parts(widget.id);
-    final played = await widget.files.play(textId, n);
+    final went = await widget.files.play(textId, n);
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _failed = !played;
+      _failed = switch (went) {
+        SoundStart.playing => null,
+        SoundStart.notMade => 'The hub could not make this playable. Tap to try again.',
+        SoundStart.notPlayed => 'This device could not play it. Tap to try again.',
+      };
     });
   }
 
@@ -367,11 +391,11 @@ class _SoundRowState extends State<_SoundRow> {
                 );
               },
             ),
-            if (_failed)
+            if (_failed != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(10, 0, 0, 8),
                 child: Text(
-                  'The hub could not make this playable. Tap to try again.',
+                  _failed!,
                   key: ValueKey('text-sound-failed:${widget.id}'),
                   style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
                 ),

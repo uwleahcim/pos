@@ -51,7 +51,21 @@ class FakeAudio extends Fake implements AudioPlayer {
     Duration? position,
     PlayerMode? mode,
   }) async {
+    if (refuses) throw Exception('Failed to set playerItem');
     played.add((source as DeviceFileSource).path);
+  }
+
+  /// The device's player will not take the file.
+  bool refuses = false;
+
+  /// What it was asked to move to. A player that holds no sound never answers (a Mac's does not, and the
+  /// plugin waits 30 seconds for it before it gives up), so here that one never comes back either.
+  final seeks = <Duration>[];
+
+  @override
+  Future<void> seek(Duration position) {
+    seeks.add(position);
+    return played.isEmpty ? Completer<void>().future : Future.value();
   }
 
   @override
@@ -169,6 +183,45 @@ void main() {
     // (the first call's file is removed aside from the play, which waits for the disk no more than a tap does)
     await until(() => files().length == 1);
     expect(files(), [audio.played.single]);
+    await player.close();
+    expect(files(), isEmpty);
+  });
+
+  // Seen in the log of Mike's Mac (2026-12-01): a voice clip that never loaded, its bar dragged, and 30
+  // seconds later "TimeoutException: Future not completed" out of the plugin's seek.
+  test('the bar dragged on a recording that never loaded asks nothing of the player', () async {
+    audio.refuses = true;
+    final player = DeviceCallPlayer(player: () => audio, folder: () async => dir);
+    await expectLater(player.play(call), throwsException);
+    var back = false;
+    unawaited(player.seek(const Duration(seconds: 30)).then((_) => back = true));
+    await pumpEventQueue();
+    expect(audio.seeks, isEmpty, reason: 'a player with nothing in it never answers a seek');
+    expect(back, isTrue, reason: 'the drag is still waiting for the player');
+    expect(player.playback.value.position, Duration.zero);
+    await player.close();
+    expect(files(), isEmpty);
+  });
+
+  test('the bar dragged on a recording that plays moves it, as before', () async {
+    final player = DeviceCallPlayer(player: () => audio, folder: () async => dir);
+    await player.play(call);
+    await player.seek(const Duration(seconds: 30));
+    expect(audio.seeks, [const Duration(seconds: 30)]);
+    expect(player.playback.value.position, const Duration(seconds: 30));
+    await player.close();
+  });
+
+  test('a second recording that will not load leaves nothing to drag, though the first played', () async {
+    final player = DeviceCallPlayer(player: () => audio, folder: () async => dir);
+    await player.play(call);
+    audio.refuses = true;
+    await expectLater(player.play(Uint8List.fromList([0x49, 0x44, 0x33, 9])), throwsException);
+    var back = false;
+    unawaited(player.seek(const Duration(seconds: 5)).then((_) => back = true));
+    await pumpEventQueue();
+    expect(audio.seeks, isEmpty);
+    expect(back, isTrue);
     await player.close();
     expect(files(), isEmpty);
   });

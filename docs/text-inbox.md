@@ -408,6 +408,9 @@ hub itself.
   picture a text carries, or a hub Twilio cannot fetch it from yet.
 - **A voice clip or a video that does not play**: "The hub could not make this playable. Tap to try
   again." The hub was busy with two others, or the file is damaged. A tap asks again.
+- **"This device could not play it. Tap to try again."** under a voice clip ("This device could not play
+  the video." for a video): the hub made it, and the device could not put it in a file or its player would
+  not take it. Say which device; the reason is in the app's log.
 - **"The hub did not answer. Tap to try again."** under a file: the hub could not be reached as the
   conversation opened. **"The hub is busy with other files just now. Tap to try again."**: it was at work
   on two others. A tap asks again.
