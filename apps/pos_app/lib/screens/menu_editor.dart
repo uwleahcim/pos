@@ -634,8 +634,6 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
   }
 }
 
-// --- the editors ----------------------------------------------------------------------------------------
-
 /// One dish: its names, where it prints, its sizes and prices, where it sits on the menus, its option groups.
 class ItemEditor extends StatelessWidget {
   const ItemEditor({
@@ -1497,8 +1495,6 @@ class GroupEditor extends StatelessWidget {
   }
 }
 
-// --- what the one-tap words charge ----------------------------------------------------------------------
-
 const _wordsSmallPrint =
     'A free option stays free, "No" always costs nothing, and a choice that is a dish is charged once whatever '
     'the word.';
@@ -1625,8 +1621,6 @@ String _charges(double factor, bool several) {
   if (factor == 2) return '$verb the option twice';
   return '$verb ${factorText(factor)} times the option';
 }
-
-// --- stations -------------------------------------------------------------------------------------------
 
 /// The value of "A new station…" in a station list; no station code can be it.
 const _newStation = '\u0000new';
@@ -1764,8 +1758,6 @@ class _RouteDialog extends StatelessWidget {
     );
   }
 }
-
-// --- building blocks ------------------------------------------------------------------------------------
 
 /// English, Chinese and (for dishes) kitchen-ticket names. [renamed] hears each change: the language, the
 /// name it had and the name it has now.
@@ -2088,8 +2080,6 @@ Widget _dropdown<T>({
   ),
 );
 
-// --- what a change takes with it ------------------------------------------------------------------------
-
 /// A new size of a dish. [costs] where the hub keeps what a dish costs to make: only then does the size
 /// carry the field, with nobody having said yet (a hub from before it refuses a field it does not know).
 Map<String, dynamic> newVariant(String item, String code, String name, String price, int sort, {bool costs = false}) =>
@@ -2356,8 +2346,6 @@ String _uniqueCode(MenuCatalog catalog, String kind, String base, {String prefix
 }
 
 String _slug(String name) => name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_').replaceAll(RegExp(r'^_|_$'), '');
-
-// --- dialogs --------------------------------------------------------------------------------------------
 
 /// A PIN for a session token (`/admin/session`): the menu editor, the quote times, Location. A manager's
 /// or an owner's always; anyone else's when the location handed their role the [power] the session is for

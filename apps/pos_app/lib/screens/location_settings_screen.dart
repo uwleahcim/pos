@@ -171,6 +171,26 @@ class _PhoneRow {
   }
 }
 
+// What this screen sets itself, by the names the Save bar calls it. Each waits once it stands differently
+// on the screen than the hub has it, and stops waiting when it is put back as it was.
+
+const _pinAutoPart = 'Auto-confirm';
+const _previewsPart = 'Links in texts';
+const _coursesPart = 'Courses';
+const _seatsPart = 'Guests';
+const _shipdayPart = 'Shipday';
+const _clockPart = 'Time clock';
+const _ticketsPart = 'Tickets';
+const _phonesPart = 'Desk phones';
+const _facePart = 'Face sign-in';
+const _handsFreePart = 'Hands-free switching';
+
+/// "Courses, desk phones and face sign-in": parts by name in a sentence, the first as it is written.
+String _named(List<String> parts) => inSentence([...parts.take(1), for (final part in parts.skip(1)) _small(part)]);
+
+/// A part's name inside a sentence: in small letters, but for a name that is somebody's own.
+String _small(String words) => words.toLowerCase().replaceAll('shipday', 'Shipday');
+
 class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
   Coursing? _coursing;
   Quotes? _quotes;
@@ -817,20 +837,6 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
 
   void _reorder(int from, int to) => setState(() => _rows.insert(to, _rows.removeAt(from)));
 
-  // What this screen sets itself, by the names the Save bar calls it. Each waits once it stands differently
-  // on the screen than the hub has it, and stops waiting when it is put back as it was.
-
-  static const _pinAutoPart = 'Auto-confirm';
-  static const _previewsPart = 'Links in texts';
-  static const _coursesPart = 'Courses';
-  static const _seatsPart = 'Guests';
-  static const _shipdayPart = 'Shipday';
-  static const _clockPart = 'Time clock';
-  static const _ticketsPart = 'Tickets';
-  static const _phonesPart = 'Desk phones';
-  static const _facePart = 'Face sign-in';
-  static const _handsFreePart = 'Hands-free switching';
-
   bool get _coursesWait {
     final kept = _coursing;
     if (kept == null) return false;
@@ -877,13 +883,6 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     if (_faceWaits) _facePart,
     if (_handsFreeWaits) _handsFreePart,
   ];
-
-  /// "Courses, desk phones and face sign-in": parts by name in a sentence, the first as it is written.
-  static String _named(List<String> parts) =>
-      inSentence([...parts.take(1), for (final part in parts.skip(1)) _small(part)]);
-
-  /// A part's name inside a sentence: in small letters, but for a name that is somebody's own.
-  static String _small(String words) => words.toLowerCase().replaceAll('shipday', 'Shipday');
 
   /// A letter was typed in a course's name or a desk phone's row: the Save bar follows when that makes a
   /// part wait, or stop waiting. (Not a rebuild a letter.)

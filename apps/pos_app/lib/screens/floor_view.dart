@@ -101,7 +101,7 @@ class FloorViewState extends State<FloorView> with SingleTickerProviderStateMixi
   Rect? _layoutUnder;
   // Going from the whole floor to a room and back, the tables glide from where they were to where they now
   // stand: [_from] is where they were, until they have arrived.
-  late final _glide = AnimationController(vsync: this, duration: glideTime, value: 1);
+  late final _glide = AnimationController(vsync: this, duration: FloorViewState.glideTime, value: 1);
   late final Animation<double> _glided = CurvedAnimation(parent: _glide, curve: Curves.easeInOutCubic);
   FloorLayout? _from;
   final _zoom = TransformationController();
