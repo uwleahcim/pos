@@ -8,7 +8,8 @@ one of its own. A manager types them, and they change no price and no sale: they
 Since 1 December 2026 (the Toast comparison). It builds on the costs typed in the menu editor
 (`cost-per-dish.md`) and on Dishes sold (`dishes-sold.md`). A number of a category's own followed
 it (see "A category's own"), and on 2 December a category held as a whole (see "A category as a whole"),
-with what it was in the days before (see "Beside the days before").
+with what it was in the days before (see "Beside the days before") and the dishes that put it over (see
+"The dishes that put a category over").
 
 ## Setting it
 
@@ -199,6 +200,39 @@ names them.
   button.
 - The words stay together: "up from 37.5%" is written whole on the line, or whole on the next.
 
+## The dishes that put a category over
+
+"Appetizers are over by $142.55" tells you where to look. The next question is which dishes did it. So
+in the list by food cost a category that is over its number says so on one more line, under its own:
+
+| Line | The line under it |
+| --- | --- |
+| Appetizers 40.2% · over your 30% by $142.55 … | Its dishes over 30%: Spring roll by $71.80 · Chicken wings by $52.40 · Pu Pu Platter by $31.15 · and 1 more |
+| Beer 19.2% · over your 15% by $26.40 … | Its dish over 15%: Tsingtao by $26.40 |
+
+- **Which dishes.** Those of the category that are over that same number themselves in these days: the
+  category's own number, else the one above it, else the restaurant's. A dish you switched off counts for
+  the days it sold, as it does in the category.
+- **"By $71.80"** is reckoned for the dish as "over by $142.55" is for the category: how much more the
+  spring rolls cost than 30% of what they sold for. The most money first.
+- **Three at the most**, and "and 1 more" says how many more of its dishes are over. Tap the category and
+  the list shows all its dishes; **Over 30%** there (your number) holds it to the ones the menu shows that
+  are over.
+- **The dishes can come to more than the category.** The dishes within the number give some of it back:
+  where the egg rolls cost $13.10 less than 30% of what they sold for, that is in the category's $142.55
+  already. So "Beer over by $0.80 · Its dish over 30%: House draft by $3.60" is right: the bottles made up
+  the rest.
+- **A dish that sold for nothing** (rung at $0.00) has no food cost to read, and what it cost is in its
+  category's all the same: it is named with all it cost.
+- **Over is held to what is shown**, as everywhere: a dish that reads 30.0% is not over 30.
+- A dish with no cost typed is not named: it is not known, and it is not in the category's food cost.
+- A category within its number names none, even where one of its dishes is over: Dishes sold marks that
+  dish in its own row as before.
+- The list in the order of the menu names none, and neither do All dishes, the count on the button, or
+  the order of the list.
+- The money stays with its "by": "by $71.80" is written whole on the line, or whole on the next, and no
+  line begins with a dot.
+
 ## Good to know
 
 - **Nothing changes by itself.** No price moves, no dish is taken off, nothing is hidden. It is a mark and
@@ -228,6 +262,9 @@ names them.
 - The aim in Sales or on Today: the days there are not held against it.
 - The list of categories put in order by how far each rose, and whether a category was over its number in
   the days before: the line says what it was, and the number is beside it.
+- More than three dishes named under a category, the dishes within the number with what they give back,
+  and the dishes named in the list in the order of the menu, in Sales, on Today or on paper. Which dishes
+  rose since the days before is not said either: the dishes named are the ones over in the days you read.
 - More spans than the one before: week after week in a row, or a chart.
 - A price rounded to one you would print ($6.95 for $6.67).
 - Options held against it by themselves.
@@ -294,6 +331,24 @@ A category's own:
 - On a hub that keeps the one number alone, the row says "an older hub: update it" and opens nothing; the
   one number works as before.
 - Tests: the same hub file, and `apps/pos_app/test/food_cost_categories_test.dart`.
+
+The dishes that put a category over:
+
+- Hub: `_Sold.over(aim)` (the one reckoning of "over by": `_Sold.whole` says the category's with it) and
+  `_over_from` in `pos/orders/dishes.py`. Where a category's `whole` has `over_by` it also has
+  `over_from: [{"item": "SPRINGROLL", "name": "Spring roll", "over_by": "71.80"}, …]`: the dishes of that
+  category (every one the menu has, shown or not) that are over the category's number themselves, held to
+  what is shown; one that sold for nothing is over by all it cost. The most money first, equals by name
+  and then by code, `OVER_FROM` (3) at the most, and `over_more` (a whole number above 0) only where more
+  are over. No `over_from` where no dish is over by itself. **The hub picks and sorts; the app only lays
+  out.** No route, no setting and no model changed, and with no category over the answer has no new key.
+- App: `CategoryWhole.from` and `more`, `OverDish`, `overFromWords` and `DishesReport.namesOver`
+  (`lib/dishes_report.dart`); `ReportLine.below` (`lib/screens/span_report.dart`), one more quiet line
+  under the quieter one, empty unless given; in `lib/screens/dishes_screen.dart` the rows of the sheet by
+  food cost pass it, and the note at the foot says a sentence more where a category names any.
+- An answer without `over_from` (a hub from before it) reads as it did.
+- Tests: the part "the dishes that put a category over" of the hub file, and the group of that name in
+  `apps/pos_app/test/category_food_cost_test.dart`.
 
 Beside the days before:
 

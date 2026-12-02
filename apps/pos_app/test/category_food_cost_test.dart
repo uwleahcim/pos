@@ -19,7 +19,8 @@ import 'hub.dart';
 /// by how much money it is over, and gives each category held its place, the furthest over first. These tests
 /// are about Dishes sold saying it: the count on the button of the categories, the list of categories in the
 /// order of the menu and by food cost, that the buttons between the two never move, and that an answer with
-/// none of it reads as it always did.
+/// none of it reads as it always did. And, since the hub names them, the dishes that put a category over its
+/// number ("The dishes that put a category over"): on a line of their own in the list by food cost.
 
 Finder key(String name) => find.byKey(ValueKey(name));
 
@@ -70,6 +71,49 @@ Map<String, dynamic> besideWeek({int? rest = 30, bool bar = true}) {
   };
   return report;
 }
+
+/// [besideWeek] on a hub that names the dishes that put a category over its number: of the appetizers, over
+/// their 30% by 142.55, the spring rolls (by 71.80), the wings (52.40) and the platter (31.15), and one more
+/// dish is over; of the beers, over their 15% by 26.40, the Tsingtao alone.
+Map<String, dynamic> namedWeek({int? rest = 30, bool bar = true}) {
+  final report = besideWeek(rest: rest, bar: bar);
+  final categories = (report['categories'] as List).cast<Map<String, dynamic>>();
+  void names(String code, Map<String, dynamic> more) {
+    final row = categories.firstWhere((row) => row['code'] == code);
+    row['whole'] = <String, dynamic>{...row['whole'] as Map, ...more};
+  }
+
+  if (rest != null) {
+    names('sides', {
+      'over_from': [
+        {'item': 'SPRINGROLL', 'name': 'Spring roll', 'over_by': '71.80'},
+        {'item': 'WINGS', 'name': 'Chicken wings', 'over_by': '52.40'},
+        {'item': 'PUPU', 'name': 'Pu Pu Platter', 'over_by': '31.15'},
+      ],
+      'over_more': 1,
+    });
+  }
+  if (bar) {
+    names('beer', {
+      'over_from': [
+        {'item': 'TSINGTAO', 'name': 'Tsingtao', 'over_by': '26.40'},
+      ],
+    });
+  }
+  return report;
+}
+
+/// What the appetizers and the beers of [namedWeek] say of their dishes, as the line under each reads.
+final appsFrom =
+    'Its dishes over 30%: Spring roll ${together(r'by $71.80 ·')} Chicken wings ${together(r'by $52.40 ·')} '
+    'Pu Pu Platter ${together(r'by $31.15 ·')} ${together('and 1 more')}';
+final beerFrom = 'Its dish over 15%: Tsingtao ${together(r'by $26.40')}';
+
+/// The line under a category of the sheet that names its dishes; null where it has none.
+Text? fromLine(WidgetTester tester, String id) => tester
+    .widgetList<Text>(find.descendant(of: key('dishes-category:$id'), matching: find.byType(Text)))
+    .where((text) => (text.data ?? '').startsWith('Its dish'))
+    .firstOrNull;
 
 /// The last part of the quieter line under a category of the sheet: its words, their colour and their weight.
 ({String words, Color? color, FontWeight? weight}) last(WidgetTester tester, String id) {
@@ -894,6 +938,361 @@ void main() {
         );
         expect(words.left >= 0 && words.right <= 320, isTrue, reason: '$words');
         for (var i = 0; i < 4; i++) {
+          await tester.drag(key('dishes-categories'), const Offset(0, -400));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: 'dark: $dark, $i');
+        }
+      }
+    });
+  });
+
+  group('the dishes that put a category over', () {
+    test('what the hub says of them, and the line they make', () {
+      final report = DishesReport.fromJson(namedWeek());
+      CategoryWhole of(String id) => report.categories.firstWhere((category) => category.id == id).whole!;
+      final apps = of('dinner:sides'), beer = of('drinks:beer'), chefs = of('dinner:chefs');
+      expect(apps.from, [
+        (name: 'Spring roll', overBy: '71.80'),
+        (name: 'Chicken wings', overBy: '52.40'),
+        (name: 'Pu Pu Platter', overBy: '31.15'),
+      ]);
+      expect((apps.more, apps.overBy), (1, '142.55'));
+      expect(beer.from, [(name: 'Tsingtao', overBy: '26.40')]);
+      expect(beer.more, 0);
+      expect(chefs.from, isEmpty);
+      expect((chefs.more, chefs.over), (0, false));
+      expect(report.namesOver, isTrue);
+      expect(overFromWords(apps), appsFrom);
+      expect(overFromWords(beer), beerFrom);
+      expect(overFromWords(chefs), '');
+      // the order is the hub's: nothing is put in order here
+      final turned = CategoryWhole.of({
+        'aim_percent': 30,
+        'place': 1,
+        'over_by': '9.00',
+        'over_from': [
+          {'name': 'Small', 'over_by': '1.00'},
+          {'name': 'Big', 'over_by': '8.00'},
+        ],
+      })!;
+      expect(
+        overFromWords(turned),
+        'Its dishes over 30%: Small ${together(r'by $1.00 ·')} Big ${together(r'by $8.00')}',
+      );
+      // one named and more over: they are several
+      final more = CategoryWhole.of({
+        'aim_percent': 22,
+        'place': 1,
+        'over_by': '9.00',
+        'over_from': [
+          {'name': 'Big', 'over_by': '1234.50'},
+        ],
+        'over_more': 2,
+      })!;
+      expect(overFromWords(more), 'Its dishes over 22%: Big ${together(r'by $1,234.50 ·')} ${together('and 2 more')}');
+    });
+
+    test('an answer that names none, or names them in no way this app knows, names none', () {
+      // a hub from before it named any
+      final older = DishesReport.fromJson(besideWeek());
+      expect(older.namesOver, isFalse);
+      for (final category in older.categories) {
+        expect(category.whole?.from ?? const [], isEmpty, reason: category.id);
+        expect(category.whole?.more ?? 0, 0, reason: category.id);
+        if (category.whole case final whole?) expect(overFromWords(whole), '');
+      }
+      CategoryWhole of(Object? from, [Object? more]) =>
+          CategoryWhole.of({'aim_percent': 30, 'place': 1, 'over_by': '9.00', 'over_from': ?from, 'over_more': ?more})!;
+      for (final from in <Object?>[
+        'Spring roll',
+        3,
+        true,
+        <String, Object?>{'name': 'Spring roll', 'over_by': '1.00'},
+      ]) {
+        expect(of(from).from, isEmpty, reason: '$from');
+      }
+      // one of a list that cannot be read is left out, and the others stand
+      final part = of([
+        'Spring roll',
+        {'name': 'No money'},
+        {'name': '', 'over_by': '1.00'},
+        {'name': 7, 'over_by': '1.00'},
+        {'name': 'Money as a number', 'over_by': 1.5},
+        {'name': 'Egg roll', 'over_by': '2.00'},
+      ]);
+      expect(part.from, [(name: 'Egg roll', overBy: '2.00')]);
+      // how many more: a whole number above nothing, else none
+      expect(
+        [
+          for (final more in <Object?>[2, 2.0, 0, -1, '2', null, true]) of(const <Object?>[], more).more,
+        ],
+        [2, 2, 0, 0, 0, 0, 0],
+      );
+      // only a category over its number names any, whatever is said beside it
+      final within = CategoryWhole.of({
+        'aim_percent': 30,
+        'place': 2,
+        'over_from': [
+          {'name': 'Spring roll', 'over_by': '1.00'},
+        ],
+        'over_more': 4,
+      })!;
+      expect(within.from, isEmpty);
+      expect((within.over, within.more), (false, 0));
+      expect(overFromWords(within), '');
+    });
+
+    testWidgets('by food cost a category over its number says on a line of its own which dishes put it there', (
+      tester,
+    ) async {
+      await pumpHeld(tester, week: namedWeek());
+      await sold.tapKey(tester, 'dishes-category');
+      await sold.tapKey(tester, 'dishes-categories-by:cost');
+      expect(sold.row(tester, 'dishes-category:dinner:sides'), [
+        'Appetizers',
+        '40.2%',
+        r'Dinner · over your 30% by $142.55 · sold for $1,391.50 · cost $560.00 · a cost for 200 of 240 · ' +
+            together('up from 37.5%'),
+        appsFrom,
+      ]);
+      expect(sold.row(tester, 'dishes-category:drinks:beer'), [
+        'Beer',
+        '19.2%',
+        r'Drinks · over your 15% by $26.40 · sold for $624.00 · cost $120.00 · ' + together('the same as before'),
+        beerFrom,
+      ]);
+      // a category within its number names none, and neither do all the dishes together
+      expect(sold.row(tester, 'dishes-category:dinner:chefs'), [
+        "Chef's Specials",
+        '29.4%',
+        r'Dinner · you aim for 30% · sold for $725.40 · cost $213.20 · a cost for 52 of 102 · ' +
+            together('down from 31.0%'),
+      ]);
+      expect(sold.row(tester, 'dishes-category:all').length, 3);
+      for (final id in ['all', 'dinner:chefs', 'dinner:rolls', 'drinks:cocktails', ':']) {
+        expect(fromLine(tester, id), isNull, reason: id);
+      }
+      // it is a quiet line: the small grey of the line above it, with nothing marked and nothing in a colour
+      final context = tester.element(key('dishes-categories'));
+      final theme = Theme.of(context);
+      final line = fromLine(tester, 'dinner:sides')!;
+      expect(line.style?.color, theme.colorScheme.onSurfaceVariant);
+      expect(
+        (line.style?.fontSize, line.style?.fontWeight),
+        (theme.textTheme.bodySmall?.fontSize, theme.textTheme.bodySmall?.fontWeight),
+      );
+      // it stands under the line of the category, as wide as that one, and inside the row that is tapped
+      final above = tester.getRect(
+        find.descendant(of: key('dishes-category:dinner:sides'), matching: find.byType(Text)).at(2),
+      );
+      final words = tester.getRect(find.text(appsFrom));
+      expect(words.top >= above.bottom - 0.01, isTrue, reason: '$words under $above');
+      expect(words.left, above.left);
+      final tapped = tester.getRect(key('dishes-category:dinner:sides'));
+      expect(tapped.contains(words.topLeft) && tapped.contains(words.bottomRight - const Offset(1, 1)), isTrue);
+      // what the category is over by is still the one thing marked, the days before still stand last on
+      // their line, and the order is still the hub's
+      expect(one.markedIn(tester, 'dishes-category:dinner:sides'), r'over your 30% by $142.55');
+      expect(last(tester, 'dinner:sides').words, together('up from 37.5%'));
+      expect(sheet(tester), [
+        'all',
+        'dinner:sides',
+        'drinks:beer',
+        'dinner:chefs',
+        'dinner:rolls',
+        'drinks:cocktails',
+        ':',
+      ]);
+      expect(mark(tester), '2');
+    });
+
+    testWidgets('a tap on the line of its dishes picks the category, as a tap on the row does', (tester) async {
+      await pumpHeld(tester, week: namedWeek());
+      await sold.tapKey(tester, 'dishes-category');
+      await sold.tapKey(tester, 'dishes-categories-by:cost');
+      await tester.tap(find.text(appsFrom));
+      await tester.pumpAndSettle();
+      expect(key('dishes-categories'), findsNothing);
+      expect(find.descendant(of: key('dishes-category'), matching: find.text('Appetizers')), findsOneWidget);
+    });
+
+    testWidgets('in the order of the menu no dish is named', (tester) async {
+      await pumpHeld(tester, week: namedWeek());
+      await sold.tapKey(tester, 'dishes-category');
+      expect(sold.row(tester, 'dishes-category:dinner:sides'), [
+        'Appetizers',
+        '240×',
+        r'$1,669.50',
+        r'5 dishes · food cost 40.2%, over your 30% by $142.55',
+      ]);
+      expect(
+        sold.row(tester, 'dishes-category:drinks:beer').last,
+        r'2 dishes · food cost 19.2%, over your 15% by $26.40',
+      );
+      expect(find.textContaining('Its dish'), findsNothing);
+      expect(sold.row(tester, 'dishes-categories').join(' '), isNot(contains('Spring roll')));
+    });
+
+    testWidgets('with a hub that names none the list by food cost reads as it did', (tester) async {
+      await pumpHeld(tester, week: besideWeek());
+      await sold.tapKey(tester, 'dishes-category');
+      await sold.tapKey(tester, 'dishes-categories-by:cost');
+      for (final id in sheet(tester)) {
+        expect(sold.row(tester, 'dishes-category:$id').length, 3, reason: id);
+        expect(fromLine(tester, id), isNull, reason: id);
+      }
+      expect(find.textContaining('Its dish'), findsNothing);
+    });
+
+    testWidgets('the note at the foot of Dishes sold says a category names its dishes, where one does', (tester) async {
+      const says =
+          ' One over its percent names the dishes that put it there, each with the money that dish is over by.';
+      await pumpHeld(tester, week: namedWeek());
+      expect(advice.note(tester), endsWith('each beside what it was in the days before.$says'));
+      // not a word of it where no category names any: a hub from before, or a week with none over
+      await pumpHeld(tester, week: besideWeek());
+      expect(advice.note(tester), endsWith('each beside what it was in the days before.'));
+      await pumpHeld(tester, week: own.barWeek());
+      expect(advice.note(tester), isNot(contains('names the dishes')));
+    });
+
+    for (final (name, size, scale) in [
+      ('a desk', const Size(1100, 3600), 1.0),
+      ('a tablet', const Size(1024, 768), 1.0),
+      ('a tablet upright', const Size(768, 1024), 1.0),
+      ('a phone', const Size(390, 844), 1.0),
+      ('a phone at large type', const Size(390, 844), 1.6),
+      ('a small phone', const Size(320, 568), 1.0),
+      ('a small phone at large type', const Size(320, 568), 1.6),
+    ]) {
+      testWidgets('the money of a dish is never parted from its "by" where a line ends, on $name', (tester) async {
+        final t = await terminal(tester);
+        t.hub.dishes = {sold.theWeek: namedWeek()};
+        tester.view.physicalSize = size;
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            home: DishesScreen(api: t.api, token: 'tok-admin', now: () => sold.at(21)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await sold.tapKey(tester, 'dishes-category');
+        await sold.tapKey(tester, 'dishes-categories-by:cost');
+        for (final (id, words, parts) in [
+          ('dinner:sides', appsFrom, [r'by $71.80 ·', r'by $52.40 ·', r'by $31.15 ·', 'and 1 more']),
+          ('drinks:beer', beerFrom, [r'by $26.40']),
+        ]) {
+          await tester.ensureVisible(find.text(words));
+          await tester.pumpAndSettle();
+          final line = tester.renderObject<RenderParagraph>(
+            find.descendant(of: find.text(words), matching: find.byType(RichText)),
+          );
+          for (final part in parts) {
+            final from = words.indexOf(together(part));
+            expect(from, isNonNegative, reason: part);
+            final boxes = line.getBoxesForSelection(TextSelection(baseOffset: from, extentOffset: from + part.length));
+            expect({for (final box in boxes) box.top}.length, 1, reason: '$id: "$part" in $boxes');
+            expect(
+              // (a line as wide as its words is laid out to a part of a pixel less than they measure)
+              boxes.every((box) => box.left >= 0 && box.right <= line.size.width + 1),
+              isTrue,
+              reason: '$part: $boxes in ${line.size}',
+            );
+          }
+          // the whole line is within the row
+          final row = tester.getRect(key('dishes-category:$id')), rect = tester.getRect(find.text(words));
+          expect(rect.left >= row.left && rect.right <= row.right + 0.01, isTrue, reason: '$id: $rect in $row');
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('a line of the reports says one more quiet line under it only where it is given one', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                ReportLine('a', '1', key: ValueKey('wide'), under: 'under a', underWide: true, below: 'below a'),
+                ReportLine('b', '1', key: ValueKey('narrow'), under: 'under b', below: 'below b'),
+                ReportLine('c', '1', key: ValueKey('alone'), underWide: true, below: 'below c'),
+                ReportLine('d', '1', key: ValueKey('none'), under: 'under d', underWide: true),
+                ReportLine('e', '1', key: ValueKey('bare')),
+              ],
+            ),
+          ),
+        ),
+      );
+      List<String> texts(String name) => sold.row(tester, name);
+      expect(texts('wide'), ['a', '1', 'under a', 'below a']);
+      expect(texts('narrow'), ['b', 'under b', 'below b', '1']);
+      expect(texts('alone'), ['c', '1', 'below c']);
+      expect(texts('none'), ['d', '1', 'under d']);
+      expect(texts('bare'), ['e', '1']);
+      // under the quieter line, and written as that one is
+      for (final (below, under) in [('below a', 'under a'), ('below b', 'under b')]) {
+        expect(tester.getRect(find.text(below)).top >= tester.getRect(find.text(under)).bottom - 0.01, isTrue);
+        expect(tester.getRect(find.text(below)).left, tester.getRect(find.text(under)).left);
+        final quiet = tester.widget<Text>(find.text(below)).style!;
+        final context = tester.element(find.text(below));
+        expect(quiet.color, Theme.of(context).colorScheme.onSurfaceVariant);
+        expect(quiet.fontSize, Theme.of(context).textTheme.bodySmall!.fontSize);
+      }
+      // a wide one runs under the figure too; one that is not stays beside it
+      expect(tester.getRect(find.text('below a')).top >= tester.getRect(find.text('1').first).bottom - 0.01, isTrue);
+    });
+
+    testWidgets('on a small phone at large type, in the dark too, long dishes with much money fit', (tester) async {
+      final big = namedWeek();
+      for (final row in (big['categories'] as List).cast<Map<String, dynamic>>()) {
+        row['name'] = 'Appetizers and small plates for the whole table to share ${row['code']}';
+        if (row['whole'] case final Map<String, dynamic> said when said.containsKey('over_by')) {
+          said
+            ..['aim_percent'] = 99
+            ..['over_by'] = '1234567.89'
+            ..['over_from'] = [
+              for (final n in [1, 2, 3])
+                {
+                  'item': 'D$n',
+                  'name': "General Tso's chicken with broccoli and extra sauce for the whole table number $n",
+                  'over_by': '1234567.89',
+                },
+            ]
+            ..['over_more'] = 123;
+        }
+      }
+      for (final dark in [false, true]) {
+        final t = await terminal(tester);
+        t.hub.dishes = {sold.theWeek: big};
+        tester.view.physicalSize = const Size(320, 568);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: dark ? ThemeData.dark() : null,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.6)),
+              child: child!,
+            ),
+            home: DishesScreen(api: t.api, token: 'tok-admin', now: () => sold.at(21)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await sold.tapKey(tester, 'dishes-category');
+        await sold.tapKey(tester, 'dishes-categories-by:cost');
+        expect(tester.takeException(), isNull, reason: 'dark: $dark');
+        final first = sheet(tester)[1];
+        final line = fromLine(tester, first)!;
+        expect(line.data, startsWith("Its dishes over 99%: General Tso's chicken"));
+        expect(line.data, endsWith(together('and 123 more')));
+        expect(line.style?.color, Theme.of(tester.element(key('dishes-categories'))).colorScheme.onSurfaceVariant);
+        // every word of it is within the width of the sheet
+        final words = tester.getRect(find.text(line.data!));
+        expect(words.left >= 0 && words.right <= 320, isTrue, reason: '$words');
+        for (var i = 0; i < 6; i++) {
           await tester.drag(key('dishes-categories'), const Offset(0, -400));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull, reason: 'dark: $dark, $i');

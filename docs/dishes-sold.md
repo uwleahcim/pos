@@ -40,7 +40,7 @@ What stands above the list changes it:
 | **Worst first** | turns the list over: what sold least is at the top |
 | **Push or fix** | puts the list under four headings: Keep, Raise the price, Promote, Rethink; only where the hub could sort a dish (see below) |
 | **Over 30%** | holds the list to the dishes whose food cost is over the one you aim for (it says your number, or **Over the aim** where a category has a number of its own); only where one is set (see "Over the food cost you aim for") |
-| **All dishes** | opens the categories, each with what its dishes came to; tap one to see only its dishes. A red count at its end says how many categories are over the food cost they aim for, and the list of categories can stand by food cost, the worst first, each beside what it was in the days before (see "Over the food cost you aim for") |
+| **All dishes** | opens the categories, each with what its dishes came to; tap one to see only its dishes. A red count at its end says how many categories are over the food cost they aim for, and the list of categories can stand by food cost, the worst first, each beside what it was in the days before, and one over its number with the dishes that put it there (see "Over the food cost you aim for") |
 | **Find a dish** | type any words of the name, in any order |
 
 **Every dish the menu shows is in the list, sold or not.** So Worst first begins with what nobody ordered
@@ -135,8 +135,10 @@ for**, `food-cost-aim.md`), the screen marks what is over it in the days you pic
   furthest over its number first: "Beer 19.2% · over your 15% by $26.40 · sold for $624.00 · cost
   $120.00", and "you aim for 30%" on one that is within it. In that order each also says what its food
   cost was in the days before: "up from 37.5%" in red where it rose, "down from 31.0%" in green where it
-  fell, "the same as before" where both read the same. More in `food-cost-aim.md`, "A category as a
-  whole" and "Beside the days before".
+  fell, "the same as before" where both read the same. And a category over its number names, on a line
+  under its own, the dishes that put it there: "Its dishes over 30%: Spring roll by $71.80 · Chicken wings
+  by $52.40 · and 1 more". More in `food-cost-aim.md`, "A category as a whole", "Beside the days before"
+  and "The dishes that put a category over".
 
 Nothing changes a price, and every dish and every sale stays in the figures: the button only chooses what
 the list shows.
@@ -229,6 +231,8 @@ the dish went out.
   button), `dishes-categories-by:menu` and `dishes-categories-by:cost` (the two orders of the sheet). The
   hub holds and gives the places; the app only lays out. Beside the days before: `foodCostBeside`,
   `together`, and `ReportLine.lessIsBetter` (up is the worse way), from the `before_...` the row already had.
+  The dishes that put a category over: `over_from` and `over_more` on its `whole` (`_over_from`,
+  `_Sold.over`); app: `CategoryWhole.from`, `more`, `overFromWords`, `ReportLine.below`.
 - Tests: `backend/tests/orders/test_dishes.py`, `backend/tests/orders/test_push_or_fix.py`,
   `backend/tests/orders/test_food_cost_aim.py`, `apps/pos_app/test/dishes_report_test.dart`,
   `apps/pos_app/test/dishes_advice_test.dart`, `apps/pos_app/test/food_cost_aim_test.dart`,

@@ -50,6 +50,12 @@ How it adds up:
   cost more than so many hundredths of what they sold for), and its `place` among the categories held, the
   furthest over its number first and the furthest within it last. None of it on a category with no number
   to go by or no cost known in the span, and none anywhere with no aim: the app only lays them out.
+- The dishes that put a category over its number (`over_from` on its `whole`, `_over_from`): where it is over,
+  those of its dishes that are over that same number themselves, each with its name and by how much money
+  (`over_by`, reckoned as the category's is: `_Sold.over`), the most money first and `OVER_FROM` of them at
+  the most; `over_more` says how many more are over where there are more. What the dishes within the number
+  give back is in the category's own `over_by`, so the dishes named can come to more than it. Nothing of
+  it on a category within its number.
 
 A dish is one line however many menus it is on, under the first menu it stands on today. Every dish on the
 menu is listed, sold or not, so that worst first begins with what nobody ordered. Dishes, sizes, options and
@@ -76,6 +82,9 @@ OFTEN = Decimal("0.7")
 """A dish sells often from seven tenths of an even share of its category: where ten dishes sold 200 between
 them an even share is 20, and a dish sells often from 14. (The line menu engineering has always drawn: a
 dish need not reach the average to be one people order.)"""
+
+OVER_FROM = 3
+"""How many of the dishes that put a category over its number the category names, the most money first."""
 
 KEEP, RAISE_PRICE, PROMOTE, RETHINK = "keep", "raise_price", "promote", "rethink"
 ADVICE = {(True, True): KEEP, (True, False): RAISE_PRICE, (False, True): PROMOTE, (False, False): RETHINK}
@@ -161,8 +170,23 @@ class _Sold:
         apart = Decimal(shown) - aim
         said: dict[str, Any] = {"aim_percent": aim}
         if apart > 0:
-            said["over_by"] = str(max((cost - sales * aim / 100).quantize(CENT, ROUND_HALF_UP), CENT))
+            said["over_by"] = str(self.over(aim))
         return apart, said
+
+    def over(self, aim: int) -> Decimal | None:
+        """By how much money these are over `aim` in the span: what they cost more than `aim` hundredths of
+        what they sold for, to the cent and never less than one. None where they are not over it, held to
+        what is shown as everything is (`over_aim`: nothing that reads "30.0%" is over 30), and with no
+        cost known for any of them. Those that sold for nothing have no food cost to read, and what they
+        cost is in their category's all the same: they are over by all of it."""
+        if not self.costed[NOW]:
+            return None
+        cost, sales = self.cost[NOW].quantize(CENT, ROUND_HALF_UP), self.of[NOW].quantize(CENT, ROUND_HALF_UP)
+        if sales > 0:
+            if not over_aim(cost, sales, aim):
+                return None
+            return max((cost - sales * aim / 100).quantize(CENT, ROUND_HALF_UP), CENT)
+        return cost if cost >= CENT else None
 
     def most_first(self) -> tuple[Any, ...]:
         return (-self.count[NOW], -self.amount[NOW], -self.count[BEFORE])
@@ -268,6 +292,20 @@ def _advise(
     for row, about in said:
         row.update(about)
     return lines
+
+
+def _over_from(dishes: Iterable[tuple[str, str, _Sold]], aim: int) -> dict[str, Any]:
+    """The dishes that put a category over the number its dishes together are held to (`aim`): those of
+    `dishes` (each its code, its name and what it sold) that are over that number themselves (`_Sold.over`),
+    the most money first and `OVER_FROM` of them at the most, equals by their names; and how many more are
+    over (`over_more`) where there are more. Nothing where no dish of it is over by itself."""
+    over = sorted(
+        ((-by, name, code) for code, name, sold in dishes if (by := sold.over(aim)) is not None),
+    )
+    if not over:
+        return {}
+    named = [{"item": code, "name": name, "over_by": str(-by)} for by, name, code in over[:OVER_FROM]]
+    return {"over_from": named, **({"over_more": len(over) - OVER_FROM} if len(over) > OVER_FROM else {})}
 
 
 def dishes_report(
@@ -402,6 +440,7 @@ def dishes_report(
                 ),
                 "sold": _Sold(),
                 "dishes": 0,
+                "of": [],  # its dishes, each with its code, its name and what it sold
                 # what its dishes together are held to: its own or the nearest above it, else the location's
                 # (what the menu no longer has stands under no category, and is held to nothing)
                 "held": (its_own if own else aim) if category is not None else None,
@@ -414,6 +453,8 @@ def dishes_report(
                 },
             }
         its["dishes"] += 1
+        if item is not None:
+            its["of"].append((item.code, name, dish.sold))
         for which in (NOW, BEFORE):
             its["sold"].add(
                 which,
@@ -445,7 +486,9 @@ def dishes_report(
             apart, said = whole
             wholes.append(((-apart, -Decimal(said.get("over_by", "0")), its["place"]), its, said))
     for at, (_, its, said) in enumerate(sorted(wholes, key=lambda one: one[0]), start=1):
-        its["about"]["whole"] = {**said, "place": at}
+        # and where it is over, the dishes of it that put it there
+        named = _over_from(its["of"], its["held"]) if "over_by" in said else {}
+        its["about"]["whole"] = {**said, "place": at, **named}
 
     lines = _advise(on_the_menu, defs)
     return {
