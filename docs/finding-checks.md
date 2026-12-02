@@ -89,6 +89,6 @@ day shows beside the box; its cross comes back to now. The words narrow that day
   names come from `Reservations.seated()` and `Waitlist.seated()`, which look at today's and yesterday's
   parties; the number, the note and the tags are not told. App: `Order.seated` and `Order.tableNames`
   (`lib/api/order.dart`), `checkMatches` (`lib/check_search.dart`), `_whose` in
-  `lib/screens/orders_screen.dart`; the list reads again when the change feed says `reservations` or
+  `lib/screens/orders/check_row.dart`; the list reads again when the change feed says `reservations` or
   `waitlist`. Tests: `backend/tests/orders/test_guest_tags.py` ("in the list of checks"),
   `apps/pos_app/test/check_by_guest_test.dart`.

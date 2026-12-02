@@ -133,7 +133,7 @@ says the hub is older.
   twice) and more than four (`too_many_goes_with`). `admin.apply` drops a deleted dish from every list
   (`_forget_gone_dishes`), so an app that knows nothing of the lists can delete a dish. `hubctl menu import`
   leaves a stored dish's list alone.
-- App: `MenuEntry.goesWith` in `lib/menu.dart`. In `lib/screens/menu_panel.dart` the tray is the slot of
+- App: `MenuEntry.goesWith` in `lib/menu.dart`. In `lib/screens/menu/goes_with.dart` (a part of `menu_panel.dart`) the tray is the slot of
   the required-choices tray (one tray, so the two never stack on a phone): `_rung` opens it once a dish is
   on the order, `_Offer` holds what it shows, `_GoesWithSection` draws it, the grid `offer` holds its
   tiles and their focus. The editor's part is in `lib/screens/menu_editor.dart`: `goesWith`,

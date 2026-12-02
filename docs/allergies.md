@@ -110,6 +110,7 @@ only what a dish contains.
 
 Code: `backend/src/pos/sync/oplog.py` (`allergy`, `allergy_conflicts`), `pos/printing/service.py`
 (`allergy_lines`, the notice in `on_ops`), `pos/printing/ticket.py`; `apps/pos_app/lib/allergies.dart`,
-`screens/allergy_dialog.dart`, the chip and the strip in `screens/order_screen.dart`. Tests:
+`screens/allergy_dialog.dart`, the chip in `screens/order/seat_course_bar.dart` and the strip in
+`screens/order/strips.dart` (parts of `screens/order_screen.dart`). Tests:
 `backend/tests/orders/test_allergies.py`, `backend/tests/printing/test_allergy_tickets.py`,
 `apps/pos_app/test/allergies_test.dart`.

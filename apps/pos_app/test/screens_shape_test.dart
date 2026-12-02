@@ -1,0 +1,169 @@
+// How the three biggest screens are put together (audit of 2026-11-29, workstream 7, item 3).
+//
+// The home screen (`orders_screen.dart`, 2,600 lines), the order screen (`order_screen.dart`, 5,200) and the
+// menu (`menu_panel.dart`, 3,400) were one file each, with one State that did everything. Each is now the
+// list of its files, its widget, and the start and the end of its State; the rest is in the folder beside
+// it (`orders/`, `order/`, `menu/`): a file for each thing the screen does, a mixin on the class in
+// `state.dart` that holds what more than one of them reads, and the widgets it is drawn with in files of
+// their own. These tests hold it that way: a method written back into the State, a file the screen does not
+// name, or a part grown into another big file fails here by name.
+//
+// What the screens do is held by the tests of what they do, untouched by the split; what reads the seven
+// things the home screen keeps is held by stale_read_test.dart.
+
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+/// One screen: its library file, the folder its parts are in, its State, and the only methods that State
+/// declares itself (its start and its end, and what those hand to somebody as a listener).
+typedef Screen = ({String file, String folder, String state, String core, List<String> own});
+
+const screens = <Screen>[
+  (
+    file: 'lib/screens/orders_screen.dart',
+    folder: 'lib/screens/orders',
+    state: '_OrdersScreenState',
+    core: '_OrdersCore',
+    own: ['initState', 'didChangeDependencies', 'dispose', '_onOutbox', '_onOpensOn'],
+  ),
+  (
+    file: 'lib/screens/order_screen.dart',
+    folder: 'lib/screens/order',
+    state: '_OrderScreenState',
+    core: '_OrderCore',
+    own: ['initState', 'dispose'],
+  ),
+  (
+    file: 'lib/screens/menu_panel.dart',
+    folder: 'lib/screens/menu',
+    state: '_MenuPanelState',
+    core: '_MenuPanelCore',
+    own: ['initState', 'didUpdateWidget', 'dispose'],
+  ),
+];
+
+/// The most lines a screen's own file has: its imports, its files, its widget, and its State's start and end.
+const mostOfAScreen = 400;
+
+/// The most lines one part has. Past it the part does more than one thing: it is cut in two.
+const mostOfAPart = 1000;
+
+List<String> lines(String file) => File(file).readAsStringSync().split('\n');
+
+/// The files a library names as its parts, as paths from the app's folder.
+List<String> partsOf(String file) {
+  final folder = file.substring(0, file.lastIndexOf('/'));
+  final part = RegExp(r"^part '([^']+)';$");
+  return [
+    for (final line in lines(file))
+      if (part.firstMatch(line) case final found?) '$folder/${found[1]}',
+  ];
+}
+
+/// The methods a class of [file] declares itself, by name: what stands at a member's indent and opens a
+/// parameter list. A field's initializer and a getter open none there.
+List<String> methodsOf(String file, String type) {
+  final all = lines(file);
+  final from = all.indexWhere((line) => line.startsWith('class $type '));
+  final to = all.indexWhere((line) => line == '}', from);
+  final method = RegExp(r'^  (?=\S)(?!//|@|final |late |static |const |var )[\w<>?,.() ]*?\b(\w+)\(');
+  return [
+    for (final line in all.sublist(from + 1, to))
+      if (method.firstMatch(line) case final found?) found[1]!,
+  ];
+}
+
+void main() {
+  for (final screen in screens) {
+    final name = screen.file.split('/').last;
+    final library = name.replaceAll('.dart', '');
+
+    group(name, () {
+      test('stays small: what it imports, the files it is made of, its widget, and its State\'s start and end', () {
+        expect(
+          lines(screen.file).length,
+          lessThan(mostOfAScreen),
+          reason: 'what the screen does goes into the file of its part under ${screen.folder}/',
+        );
+      });
+
+      test('is made of every file under ${screen.folder}/, and of nothing else', () {
+        final there = Directory(screen.folder).listSync(recursive: true).whereType<File>().map((f) => f.path).toSet();
+        final named = partsOf(screen.file);
+        expect(named, isNotEmpty);
+        expect(
+          named.toSet(),
+          there,
+          reason: 'a file under ${screen.folder}/ that $name does not name is no part of it',
+        );
+        for (final file in there) {
+          expect(lines(file).first, "part of '../$name';", reason: file);
+        }
+      });
+
+      test('its State declares its start and its end, and nothing else', () {
+        final head = lines(screen.file).firstWhere((line) => line.startsWith('class ${screen.state} '));
+        expect(head, startsWith('class ${screen.state} extends ${screen.core}'));
+        expect(
+          lines('${screen.folder}/state.dart'),
+          contains(startsWith('abstract class ${screen.core} extends State<')),
+          reason: 'what more than one part reads is in ${screen.folder}/state.dart',
+        );
+        expect(
+          methodsOf(screen.file, screen.state),
+          screen.own,
+          reason:
+              'a new method goes into the file of its part under ${screen.folder}/ '
+              '(or a new file there, a mixin on ${screen.core} that ${screen.state} mixes in)',
+        );
+      });
+
+      test('no part of it is a big file again', () {
+        for (final file in partsOf(screen.file)) {
+          expect(
+            lines(file).length,
+            lessThan(mostOfAPart),
+            reason: '$file has grown past one thing: cut it in two ($library names both)',
+          );
+        }
+      });
+    });
+  }
+
+  group('the home screen\'s readings', () {
+    // Seven things are read when the hub says they changed and now and then while it cannot say: each by
+    // a `Stale` or a `StaleRead` (lib/stale_read.dart), none by a flag and a time of its own again.
+    final all = [
+      for (final file in partsOf('lib/screens/orders_screen.dart')) ...lines(file),
+      ...lines('lib/screens/orders_screen.dart'),
+    ].where((line) => !line.trimLeft().startsWith('//')).toList();
+
+    test('none keeps a flag and a time of its own', () {
+      expect(all.where(RegExp(r'\bbool _\w*[Ss]tale\b').hasMatch), isEmpty, reason: 'it is a Stale: `mark()`, `due()`');
+      expect(all.where(RegExp(r'\bDateTime _\w+Read\b').hasMatch), isEmpty, reason: 'a Stale keeps when it was read');
+    });
+
+    test('each of the seven goes by lib/stale_read.dart', () {
+      final readers = RegExp(r'^\s+(?:late )?final (_\w+Stale) = (StaleRead<[^>]+>|Stale)\(');
+      final found = {
+        for (final line in all)
+          if (readers.firstMatch(line) case final found?) found[1]!: found[2]!,
+      };
+      expect(found.keys.toSet(), {
+        '_quotesStale',
+        '_notesStale',
+        '_waitStale',
+        '_bookStale',
+        '_onlineStale',
+        '_textsStale',
+        '_shipdayStale',
+      });
+      // the notes and the texts read by themselves (who is signed in, what is on the screen): the gate alone
+      expect(found.entries.where((entry) => entry.value == 'Stale').map((entry) => entry.key).toSet(), {
+        '_notesStale',
+        '_textsStale',
+      });
+    });
+  });
+}

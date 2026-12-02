@@ -209,8 +209,8 @@ still shows its pop-ups and its For later switch.
 - **A new field of an order that the hub must keep goes into `ORDER_FIELDS`** (`backend/src/pos/sync/
   oplog.py`), or the hub drops it. `email` is there; `/settings/quotes` says `"emails": true` so an app
   knows.
-- Seating: `_askSeating` in `lib/screens/orders_screen.dart` answers at once for whoever takes tables, and
-  shows `_GuestsDialog` for a host and for a held table (`give: true`).
+- Seating: `_askSeating` in `lib/screens/orders/seating.dart` answers at once for whoever takes tables, and
+  shows `_GuestsDialog` (`orders/guests_dialog.dart`) for a host and for a held table (`give: true`).
 - Tests: `test/details.dart` has what a test needs to drive the details (`newToGo`, `openDetails`,
   `closeDetails`, `pickWhen`, `whenLit`, `leaveOrder`, `ringDish`, `missing`, `written`);
   `test/order_details_test.dart` is the behaviour above.

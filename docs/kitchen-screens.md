@@ -335,8 +335,9 @@ The device is still a POS screen.
 - App, for the floor: `lib/kitchen_word.dart` (`KitchenWord`, `readyShownMs`, `passStation`), `Line.kitchen`,
   `withLocalOps` (a Went out still in the outbox shows at once), `TableCheck.ready`, `readyMs`, `readyAt`
   and `FloorPlan.readyAt` in `lib/floor.dart`, `_ReadyBadge` and the Mine row in
-  `lib/screens/floor_view.dart`, `_readyLines`, `_wentOut`, `_WentOut` (the button) and `_FitTitle`
-  (the name that gives up words) in `lib/screens/order_screen.dart`, whose bar says it through `BarTitle`
+  `lib/screens/floor_view.dart`, `_readyLines` and `_wentOut` in `lib/screens/order/kitchen.dart`,
+  `_WentOut` (the button) and `_FitTitle` (the name that gives up words) in `lib/screens/order/bar.dart`;
+  the order screen's bar says it through `BarTitle`
   (`lib/screens/bar_note.dart`), `lib/screens/ready_mark.dart` (the icon, the colours, the words).
 - **A screen's list** is worked out on the hub by `pos.printing.screen.kitchen_screen`, with the paper's
   own routing (`Takes`, `_ticket_lines`, the ticket skips, the takeout station) and

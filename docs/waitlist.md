@@ -250,7 +250,8 @@ it as any check opened by mistake.
   the reservation book),
   `lib/screens/party_dialog.dart` (`PartyDialog`), `PosApi.waitlist`, `addParty`, `changeParty`,
   `partyCalled`, `seatParty`, `partyLeft`, `partyBack`; `LiveChange.waitlist`; in
-  `lib/screens/orders_screen.dart` the button, `_seatingParty`, `_seatPartyAt` and `_partySeated`.
+  `lib/screens/orders_screen.dart` the button (`orders/view.dart`), `_seatingParty`, `_seatPartyAt` and
+  `_partySeated` (`orders/seating.dart`).
 - Tests: `backend/tests/test_waitlist.py`, `backend/tests/test_wait_suggest.py`,
   `apps/pos_app/test/waitlist_test.dart`, `apps/pos_app/test/wait_suggest_test.dart`; the tags in
   `backend/tests/orders/test_guest_tags.py` and `apps/pos_app/test/guest_tags_host_test.dart`.

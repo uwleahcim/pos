@@ -801,8 +801,8 @@ place, a number that **carries a tag** is listed even with no order in the 12 mo
   503 `read_only` or `not_kept`; it notes the party afresh (`note_guest`), says `pay`, tells the feed
   (`reservations` or `waitlist`, which the open check re-reads on) and answers as the `seated` call. App:
   `SeatedParty.key`, `listed`, `pays`; `TableGuests.takesPayer`, `payers`, `asksPayer` (two or more
-  could pay); `PosApi.sayPayer`; `_OrderScreenState._sayPayer`; `_CustomerStrip.onPays`, `asksWho` and
-  `_payer` (a `PopupMenuButton` of one ticked line) in `lib/screens/order_screen.dart`;
+  could pay); `PosApi.sayPayer`; `_sayPayer` in `lib/screens/order/customer.dart`; `_CustomerStrip.onPays`, `asksWho`
+  and `_payer` (a `PopupMenuButton` of one ticked line) in `lib/screens/order/customer_strip.dart`;
   `GuestVisit.paid`, `waits`, `unpaidWords`; `Guest.paid`, `paidWords`. Tests:
   `backend/tests/orders/test_who_pays.py`, `apps/pos_app/test/who_pays_test.dart`.
 - Who paid, said afterwards: three calls in `backend/src/pos/api/guests.py`, with the token of a session

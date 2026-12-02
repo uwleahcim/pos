@@ -68,7 +68,7 @@ themselves.
   `GET /settings/kitchen_notes` (no token) and `PUT /settings/kitchen_notes` (manager token; 422
   `bad_value` with the reason). Nothing else on the hub changed: a tapped note is the line's `note`.
 - App: `lib/kitchen_notes.dart` (`KitchenNotes`, `noteParts`, `hasNote`, `toggleNote`);
-  `KitchenNoteChips` in `lib/screens/menu_panel.dart`, used by `ItemSheet` and `DishChoicesSheet`;
+  `KitchenNoteChips` in `lib/screens/menu/choices_editor.dart`, used by `ItemSheet` and `DishChoicesSheet`;
   `PosApi.kitchenNotes`, `saveKitchenNotes` and `kitchenNotesKnown` (the last list read, so a sheet has its
   buttons before the hub answers again; the menu panel reads it ahead once, each sheet as it opens);
   `KitchenNotesDialog` (`lib/screens/kitchen_notes_dialog.dart`).

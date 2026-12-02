@@ -355,7 +355,7 @@ and what the guest wrote as the note.
   `lib/screens/guests_picker.dart` (`GuestsPicker`, shared with the waitlist's form), `PosApi.reservations`,
   `addBooking`, `changeBooking`, `bookingArrived`, `seatBooking`, `cancelBooking`, `bookingBack`;
   `LiveChange.reservations`; `ArrivingParty` in `lib/waitlist.dart` is what a `WaitParty` and a `Booking`
-  share, so `lib/screens/orders_screen.dart` seats either with `_seatingParty`, `_seatPartyAt` and
+  share, so `lib/screens/orders/seating.dart` seats either with `_seatingParty`, `_seatPartyAt` and
   `_partySeated`.
 - The floor map: `Reservations.holds()` (hub) is `holds` of `GET /floor`: under each table's id, today's
   standing reservations that hold it, the earliest first, each as `Booking.as_hold()` (`id`, `name`, `size`,
@@ -365,7 +365,7 @@ and what the guest wrote as the note.
   `FloorPlan.holds`, `holdsAt` and `keptAt` in `lib/floor.dart`; `_HoldMark` and `_holdLook` in
   `lib/screens/floor_view.dart`, which follows the clock through `_Ticking` and reads the floor again on
   `LiveChange.reservations`; `lib/screens/booked_table_dialog.dart` (`BookedTableDialog`, `holdWhenWords`,
-  `holdColors`); `_bookedOk` in `lib/screens/orders_screen.dart`, asked by `_onTable`, `_seatPartyAt`,
+  `holdColors`); `_bookedOk` in `lib/screens/orders/seating.dart`, asked by `_onTable`, `_seatPartyAt`,
   `_seatAt` and `_moveTo` for a free table; `Booking.ofHold` seats the party from the map.
 - A call: `Reservations.of_phone()` (hub) is `GET /reservations/caller?phone=`: the standing reservations
   of today and later made with that number (compared by `phone_digits`, `MOST_OF_A_CALLER` at most), with
@@ -380,7 +380,7 @@ and what the guest wrote as the note.
   the top.
 - The waitlist's button: app only. `Book.toCome` (today's standing reservations; none in another day's
   book), `bookedToComeWords` and `nextBookedWords` in `lib/reservations.dart`; `BookedMark` (the square) and
-  `BookedToCome` (the waitlist's row) in `lib/screens/booked_mark.dart`. `lib/screens/orders_screen.dart`
+  `BookedToCome` (the waitlist's row) in `lib/screens/booked_mark.dart`. `lib/screens/orders/reads.dart`
   keeps today's book (`_book`, `_readBook`: on `LiveChange.reservations`, on coming back from the book or
   the waitlist, and at most twice a minute otherwise) and rings its clock at `Book.nextChange`;
   `WaitlistScreen` takes that `book` to start with and reads it beside the list.
