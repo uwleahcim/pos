@@ -389,6 +389,21 @@ PosApi.wasteReport: Future<WasteReport> wasteReport(String token, {String? from,
 PosApi.wholeAddress: Future<AddressParts?> wholeAddress(AddressSuggestion picked)
 PosApi.writeLogEntry: Future<LogEntry> writeLogEntry(String token, {required String subject, required String text, String? device})
 PosApi.writeNote: Future<ShiftNote> writeNote(String token, {required String text, required String lasts})
+PosTransport: abstract class PosTransport
+PosTransport.cache: final ReadCache? cache
+PosTransport.connection: final ValueNotifier<Connection> connection
+PosTransport.failbackAfter: static const failbackAfter
+PosTransport.health: Future<Map<String, dynamic>> health()
+PosTransport.neverReached: static bool neverReached(Object err, {bool? apple})
+PosTransport.new: PosTransport(settings, {client, timeout, cache, clock, random})
+PosTransport.nowMs: int nowMs()
+PosTransport.onSignedOut: void Function(String? token)? onSignedOut
+PosTransport.openLive: Future<http.StreamedResponse> openLive(String base)
+PosTransport.probeEvery: static const probeEvery
+PosTransport.random: final Random? random
+PosTransport.settings: final Settings settings
+PosTransport.signedInToken: String? signedInToken
+PosTransport.timeout: final Duration timeout
 checkNumbers: List<int>? checkNumbers(Object? said)
 guidePinWords: String? guidePinWords(ApiException err)
 httpDateMs: int? httpDateMs(String? header)

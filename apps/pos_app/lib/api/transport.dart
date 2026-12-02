@@ -1,0 +1,627 @@
+part of '../api.dart';
+
+/// How a screen stands with its backends: green on the usual one, amber on a backup, red when nothing
+/// answers. Red splits in two: capturing only (ADR 6: a menu is saved here, so orders can still be taken and
+/// queued) and lost (no menu saved: nothing can be done until a backend answers).
+enum ConnectionLevel { usual, backup, capturing, lost }
+
+/// What the status icon shows: which address answers, whether it is the usual one, or none, and since when.
+class Connection {
+  const Connection({this.endpoint, this.error, this.capturing = false, this.since});
+  final String? endpoint;
+  final String? error;
+
+  /// No backend answers, but the menu saved on this device still lets it take orders (ADR 6).
+  final bool capturing;
+
+  /// When this state began.
+  final DateTime? since;
+
+  bool get isOnline => endpoint != null;
+
+  /// Which backend answers: `usual` is the first on the list, anything else is a backup.
+  ConnectionLevel levelWith(List<String> endpoints) {
+    if (endpoint == null) return capturing ? ConnectionLevel.capturing : ConnectionLevel.lost;
+    return endpoint == endpoints.firstOrNull ? ConnectionLevel.usual : ConnectionLevel.backup;
+  }
+
+  Connection _since(DateTime? at) => Connection(endpoint: endpoint, error: error, capturing: capturing, since: at);
+}
+
+class ApiException implements Exception {
+  ApiException(this.message, {this.status, this.detail, this.said, this.unsure = false});
+  final String message;
+  final int? status;
+
+  /// A call that is sent once (a print, a text) reached a backend and no answer came back: it may have been
+  /// done all the same, so the screen must not say that nothing happened ([tookTooLong]).
+  final bool unsure;
+
+  /// The backend's `detail` object, when it sent one: the menu editor lists its `errors`.
+  final Map<String, dynamic>? detail;
+
+  /// The `detail` of the answer whatever its shape (an object, the list of what the API could not read, a
+  /// line of text), or null when the answer had none: then it was not written by the backend's API (a
+  /// proxy's page, another server at the address), whatever its status.
+  final Object? said;
+  @override
+  String toString() => status == null ? message : '$message ($status)';
+}
+
+/// What a screen says of a call that is sent once and got no answer ([ApiException.unsure]): [may] is what
+/// may have happened all the same ("The bill may still have printed"), [again] what not to do blindly
+/// ("printing"). Null for any other failure, which has words of its own.
+String? tookTooLong(ApiException err, {required String may, required String again}) =>
+    err.unsure ? 'The hub took too long to answer. $may: look before $again again.' : null;
+
+/// Sends who is at the screen with every call (docs/security.md, "Who is acting"): the token the hub gave
+/// at sign-in, on each request that carries no token of its own (the back office's calls carry the
+/// manager's session). When the hub answers such a call that the sign-in holds no more (401 with
+/// `x-pos-signed-out`), [_refused] is told which token the call went out with, before the caller reads the
+/// answer: null when it went out with none, as from a screen that signed in while the hub was older than
+/// the token and stayed signed in through the hub's update.
+class _SignedIn extends http.BaseClient {
+  _SignedIn(this._inner, this._token, this._refused);
+
+  final http.Client _inner;
+  final String? Function() _token;
+  final void Function(String? token) _refused;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    // Nothing goes out in the clear to an address that is not on the restaurant's own network: not the call,
+    // and not who is signed in (local_network.dart).
+    if (!plainHttpAllowed(request.url)) throw NotLocalException(request.url);
+    // And it goes to the address it was sent to, no further. An answer that says "go there instead" is not
+    // the hub's (it sends nobody anywhere): a guest network's sign-in page or a proxy stands at the address,
+    // and followed, the call would leave for an address nobody typed and nothing above looked at.
+    request.followRedirects = false;
+    final token = _token();
+    // A call that brought a token of its own is not about who is at the screen, whatever the hub says of it.
+    final explicitAuth = request.headers.keys.any((name) => name.toLowerCase() == 'authorization');
+    if (!explicitAuth && token != null) request.headers['authorization'] = 'Bearer $token';
+    final response = await _inner.send(request);
+    final signedOut = response.statusCode == 401 && response.headers.containsKey('x-pos-signed-out');
+    if (!explicitAuth && signedOut) _refused(token);
+    return response;
+  }
+
+  @override
+  void close() => _inner.close();
+}
+
+/// How the app reaches its backends: what every call of [PosApi] goes out through, with failover between
+/// addresses.
+///
+/// Every call tries the address the terminal is on, then the others in the configured order. A call that
+/// reaches a backend but is refused (4xx) is not retried elsewhere: the answer would be the same. With a
+/// [ReadCache], the reads a screen needs to take an order (menu, dishes, floor, tax rates) are saved as they
+/// come and served from disk when nothing answers at all (ADR 6).
+///
+/// Which address the terminal is on ([connection]) changes for a reason, not with every answer:
+///
+/// - It leaves a backend when a call to it fails and that backend has answered nothing since the call was
+///   sent. One read it is slow with, while it answers the others, moves nothing (and with a single hub is
+///   not shown as an outage); an answer that comes late from a backend already left does not pull it back.
+/// - On a backup, the addresses ahead of it in the list are asked for their health aside from the calls,
+///   every [probeEvery] at most, and the terminal goes back to one that answered [failbackAfter] times in
+///   a row and takes orders (not a hub that came back as the standby).
+/// - What puts paper out, sends a text or dispatches a driver is sent once: when a backend takes such a
+///   call and does not answer in time, no other backend is asked, since the first may well have done it.
+///
+/// The reads a screen repeats (the open orders, the floor, the open check, the menu) say which answer they
+/// already have, and a backend with nothing new says so in a few bytes: the call then returns the very same
+/// object as last time, so a screen can tell with [identical] that there is nothing to redraw.
+///
+/// The calls themselves are written in the other files of `lib/api/`, as mixins on this class; none of them
+/// reaches the network any other way than through [_client] and the calls here that use it.
+abstract class PosTransport {
+  /// [clock] is the time the asking of the backends ahead is paced by ([probeEvery]); a test moves it.
+  /// [random] spreads the change feed's waits ([LiveFeed]); a test fixes it.
+  PosTransport(
+    this.settings, {
+    http.Client? client,
+    this.timeout = const Duration(seconds: 2),
+    this.cache,
+    DateTime Function()? clock,
+    this.random,
+  }) : _plain = client ?? http.Client(),
+       _clock = clock ?? DateTime.now;
+
+  final DateTime Function() _clock;
+
+  /// What spreads the change feed's waits; the device's own luck when not given.
+  final Random? random;
+
+  final Settings settings;
+  final http.Client _plain;
+
+  /// Every call goes out through this: the client the app was given, with who is at the screen added.
+  late final http.Client _client = _SignedIn(_plain, () => signedInToken, (token) => onSignedOut?.call(token));
+
+  /// The token the hub gave when the person at this screen signed in (PIN, tag, face, the time clock), sent
+  /// with every call that has no token of its own: the hub takes who is acting from it, not from the id a
+  /// call carries. Null while nobody is signed in, and on a hub older than the token. [Session] keeps it.
+  String? signedInToken;
+
+  /// The hub turned a call away because the sign-in sent with it holds no more: the token ran out, the hub
+  /// restarted with another key, the person was taken off the staff, or the call went out with no token at
+  /// all (null: the screen signed in before the hub was updated). Told which token it was, since by then
+  /// somebody else may have signed in. [Session] locks the screen on it.
+  void Function(String? token)? onSignedOut;
+  final Duration timeout;
+  final ReadCache? cache;
+  final ValueNotifier<Connection> connection = ValueNotifier(const Connection());
+
+  Future<Map<String, dynamic>> health() => _get('/health');
+
+  /// Opens the change feed of the backend at [base] (`GET /live`, server-sent events) and hands back the
+  /// answer with its body still arriving; [LiveFeed] reads it. Not a call with failover: the feed follows
+  /// the backend the other calls found. Asked for uncompressed, since a compressed stream holds a line back
+  /// until the next ones fill its block.
+  Future<http.StreamedResponse> openLive(String base) {
+    final request = http.Request('GET', Uri.parse('$base/live').replace(queryParameters: {'device': settings.device}))
+      ..headers['accept'] = 'text/event-stream'
+      ..headers['accept-encoding'] = 'identity'
+      ..headers['cache-control'] = 'no-store';
+    final sent = _client.send(request);
+    return sent.timeout(
+      timeout,
+      onTimeout: () {
+        // Whatever still answers later is closed, not left open with nobody reading it.
+        unawaited(
+          sent.then((late) => late.stream.listen(null, onError: (Object _) {}).cancel(), onError: (Object _) {}),
+        );
+        throw TimeoutException('no answer from $base');
+      },
+    );
+  }
+
+  /// The time now, in wall-clock ms, by the hub's clock as near as its answers tell it: what the countdowns
+  /// on the floor map are measured with, so two screens whose own clocks disagree draw the same ring. Every
+  /// answer says when the backend sent it, to the second; a device within two seconds of that is taken to be
+  /// right, and one further off is corrected by the difference.
+  int nowMs() => DateTime.now().millisecondsSinceEpoch + _hubAheadMs;
+  int _hubAheadMs = 0;
+
+  void _hearClock(String? date) {
+    final hub = httpDateMs(date);
+    if (hub == null) return;
+    // The header drops the fraction of the second: half a second on average.
+    final ahead = hub + 500 - DateTime.now().millisecondsSinceEpoch;
+    if (ahead.abs() < 2000) {
+      _hubAheadMs = 0;
+    } else if ((ahead - _hubAheadMs).abs() > 1500) {
+      _hubAheadMs = ahead; // not moved by the second the header rounds to, so a countdown does not jitter
+    }
+  }
+
+  /// The last answer of each read a screen repeats: the name the backend gave it (its `ETag`) and what it
+  /// was parsed into. The most recently used [_keep] are kept (each open check is two of them).
+  final _answers = <String, (String, Object)>{};
+  static const _keep = 64;
+
+  /// The answer to the repeated read of [path] as this device last had it, without asking anybody: null
+  /// until it was read since the app started, and from a backend that names no answers.
+  T? _held<T extends Object>(String path) => switch (_answers[path]) {
+    (_, final T value) => value,
+    _ => null,
+  };
+
+  // The `...Held` getters beside the reads (`staffHeld`, `quotesHeld`, `waitlistHeld`, `reservationsHeld`,
+  // `onlineStatusHeld`, `shipdayHeld`) hand these out. They are what the home screen starts from when
+  // somebody signs in: the answers the last person at this screen had, so that the buttons and marks that
+  // follow from them are there from its first frame and do not pop in, moving their neighbours, when the
+  // hub answers a moment later (docs/nothing-shifts.md). Each is read again at once as before; none of
+  // them is anything only the last person was allowed to see.
+
+  /// A read a screen repeats, parsed by [parse]. The request names the answer this device already has
+  /// (`If-None-Match`); a backend with nothing newer answers 304 with no body, and the object parsed last
+  /// time comes back as it is: nothing is downloaded, decoded, parsed or saved, and the caller can tell by
+  /// [identical] that nothing changed. A backend that names nothing (one older than 2026-11-12) is simply
+  /// read in full every time, as before.
+  ///
+  /// A new answer goes to [fresh] first. With [remember], it is also saved under that name in the
+  /// [ReadCache], as the text it came as, and read back from there when no backend answers (a backend that
+  /// answers and refuses is not papered over: the saved answer would be wrong).
+  Future<T> _repeated<T extends Object>(
+    String path,
+    T Function(Map<String, dynamic> json) parse, {
+    Map<String, String>? query,
+    String? remember,
+    Future<void> Function(Map<String, dynamic> json)? fresh,
+  }) async {
+    final key = query == null || query.isEmpty ? path : '$path?${Uri(queryParameters: query).query}';
+    final had = _answers[key];
+    final http.Response response;
+    try {
+      response = await _send(
+        (base) => _client.get(
+          Uri.parse('$base$path').replace(queryParameters: query),
+          headers: had == null ? null : {'if-none-match': had.$1},
+        ),
+      );
+    } on ApiException {
+      final saved = remember == null ? null : await cache?.get(remember);
+      if (saved == null) rethrow;
+      return parse(saved);
+    }
+    if (response.statusCode == 304 && had != null && had.$2 is T) {
+      _answers
+        ..remove(key)
+        ..[key] = had; // used last: the last to go
+      if (remember != null) await cache?.touch(remember); // still what a backend says: the saved copy is as new
+      return had.$2 as T;
+    }
+    if (response.statusCode >= 400) throw _refused(response);
+    final Map<String, dynamic> json;
+    try {
+      json = jsonDecode(response.body) as Map<String, dynamic>;
+    } on FormatException catch (err) {
+      throw ApiException('unreadable answer: $err');
+    }
+    await fresh?.call(json);
+    if (remember != null) await cache?.putText(remember, response.body);
+    final value = parse(json);
+    final etag = response.headers['etag'];
+    _answers.remove(key);
+    if (etag != null) {
+      _answers[key] = (etag, value);
+      if (_answers.length > _keep) _answers.remove(_answers.keys.first);
+    }
+    return value;
+  }
+
+  Future<Map<String, dynamic>> _get(
+    String path, {
+    Map<String, String>? query,
+    Map<String, String>? headers,
+    Duration? timeout,
+  }) => _withFailover(
+    (base) => _client.get(Uri.parse('$base$path').replace(queryParameters: query), headers: headers),
+    timeout: timeout,
+  );
+
+  /// A read whose body is handed over as it came, undecoded, for an answer too big to decode on the UI
+  /// thread (every dish's choices at once).
+  Future<String> _getText(String path, {Map<String, String>? query, Duration? timeout}) async {
+    final response = await _send(
+      (base) => _client.get(Uri.parse('$base$path').replace(queryParameters: query)),
+      timeout: timeout,
+    );
+    if (response.statusCode >= 400) throw _refused(response);
+    return response.body;
+  }
+
+  /// [once]: what the call does cannot be taken back or told apart from a second time (a print, a text):
+  /// see [_send].
+  Future<Map<String, dynamic>> _post(
+    String path,
+    Object body, {
+    Map<String, String>? headers,
+    Duration? timeout,
+    bool once = false,
+  }) => _withFailover(
+    (base) => _client.post(
+      Uri.parse('$base$path'),
+      headers: {'content-type': 'application/json', ...?headers},
+      body: jsonEncode(body),
+    ),
+    timeout: timeout,
+    once: once,
+  );
+
+  /// A request that is a help and no more (the list of addresses while typing): asked of the hub this
+  /// terminal talks to, waited for briefly, and never a reason to turn away from a hub or to say that none
+  /// answers. The status the hub answered with, and what it said when that was an answer; (null, null)
+  /// when nothing came.
+  Future<(int?, Map<String, dynamic>?)> _aside(
+    String path,
+    Object body, {
+    Duration timeout = const Duration(seconds: 4),
+  }) async {
+    final endpoints = settings.endpoints;
+    final base = connection.value.endpoint ?? (endpoints.isEmpty ? null : endpoints.first);
+    if (base == null) return (null, null);
+    try {
+      final response = await _client
+          .post(Uri.parse('$base$path'), headers: {'content-type': 'application/json'}, body: jsonEncode(body))
+          .timeout(timeout);
+      if (response.statusCode >= 400 || response.body.isEmpty) return (response.statusCode, null);
+      final decoded = jsonDecode(response.body);
+      return (response.statusCode, decoded is Map<String, dynamic> ? decoded : null);
+    } on Object {
+      return (null, null);
+    }
+  }
+
+  Future<Map<String, dynamic>> _put(String path, Object body) => _withFailover(
+    (base) =>
+        _client.put(Uri.parse('$base$path'), headers: {'content-type': 'application/json'}, body: jsonEncode(body)),
+  );
+
+  Future<Map<String, dynamic>> _delete(String path) => _withFailover((base) => _client.delete(Uri.parse('$base$path')));
+
+  List<String> _candidates() {
+    final configured = settings.endpoints;
+    final current = connection.value.endpoint;
+    if (current == null || !configured.contains(current)) return configured;
+    return [current, ...configured.where((e) => e != current)];
+  }
+
+  Future<Map<String, dynamic>> _withFailover(
+    Future<http.Response> Function(String base) send, {
+    Duration? timeout,
+    bool once = false,
+  }) async {
+    final response = await _send(send, timeout: timeout, once: once);
+    if (response.statusCode >= 400) throw _refused(response);
+    if (response.body.isEmpty) return <String, dynamic>{};
+    try {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } on FormatException catch (err) {
+      throw ApiException('unreadable answer: $err');
+    }
+  }
+
+  /// How often, on a backup, the backends ahead of it in the list are asked whether they are back.
+  static const probeEvery = Duration(seconds: 10);
+
+  /// How many times in a row a backend ahead must answer before the terminal goes back to it: a hub that
+  /// is starting, or comes and goes, does not pull every screen over and drop it again.
+  static const failbackAfter = 2;
+
+  final Map<String, int> _answered = {}; // address -> how many calls it has answered
+  final Map<String, int> _back = {}; // address ahead of the one in use -> answers in a row to being asked
+  DateTime? _askedAhead; // when the backends ahead were last asked, or the terminal last moved
+  bool _askingAhead = false;
+  bool _disposed = false;
+
+  /// The answer of the first backend that answers at all (a refusal is an answer): the one the terminal is
+  /// on first, then the others in the configured order.
+  ///
+  /// [once]: the call must not be done twice. A backend that took it and did not answer (in time, or because
+  /// the connection was cut, or by the word of the door in front of it: 502, 504) may have done it, so no
+  /// other is asked and the caller is told so ([ApiException.unsure]). A backend that could not be reached
+  /// at all, or that answered with a failure of its own (500, 503), did not: the next is asked. Nor did one
+  /// at whose address something sent the call on elsewhere (a redirect, which is never followed).
+  Future<http.Response> _send(
+    Future<http.Response> Function(String base) send, {
+    Duration? timeout,
+    bool once = false,
+  }) async {
+    Object? lastError;
+    final failed = <String, int>{}; // each backend that failed this call -> what it had answered when asked
+    final standby = <String>{}; // each backend that said it only reads now
+    for (final base in _candidates()) {
+      final had = _answered[base] ?? 0;
+      final http.Response response;
+      try {
+        response = await send(base).timeout(timeout ?? this.timeout);
+      } catch (err) {
+        if (once && !neverReached(err)) {
+          // It has the call (it ran out of time, or the connection was cut after it left): done or not,
+          // nobody here can tell, and another backend would do it a second time.
+          throw ApiException('no answer from $base: it may still have gone through', unsure: true);
+        }
+        lastError = err;
+        failed[base] = had;
+        _back.remove(base);
+        continue;
+      }
+      final status = response.statusCode;
+      if (_sentElsewhere.contains(status)) {
+        // Not the hub's word: it sends no call elsewhere, and none is followed ([_SignedIn]). Whatever
+        // stands at the address did not pass the call on either, so the hub never had it and the next is
+        // asked, even with a call that is sent once.
+        final there = response.headers['location'] ?? 'another address';
+        lastError = ApiException('$base is not the hub: it sent the call on to $there', status: status);
+        failed[base] = had;
+        _back.remove(base);
+        continue;
+      }
+      if (status >= 500) {
+        if (once && (status == 502 || status == 504)) {
+          // Not the hub's word but its door's: the door passed the call on and the hub behind it said
+          // nothing back, in time or at all. The hub may be doing it all the same.
+          throw ApiException('no answer from $base: it may still have gone through', status: status, unsure: true);
+        }
+        if (_readsOnly(response)) standby.add(base);
+        lastError = ApiException('server error at $base', status: status);
+        failed[base] = had;
+        _back.remove(base);
+        continue;
+      }
+      _answered[base] = (_answered[base] ?? 0) + 1;
+      _answeredBy(base, failed, standby);
+      _hearClock(response.headers['date']);
+      _askAhead();
+      return response;
+    }
+    final message = settings.endpoints.isEmpty ? 'no backend address configured' : 'no backend answers: $lastError';
+    // One call nothing answered is an outage unless the backend in use answered another call meanwhile.
+    final current = _on;
+    if (current == null || !_aliveSince(current, failed)) {
+      _become(Connection(error: message, capturing: cache?.hasMenu ?? false));
+    }
+    throw ApiException(message);
+  }
+
+  /// The answers that send a call to another address. (304 is not one: it is the hub's "nothing new".)
+  static const _sentElsewhere = {301, 302, 303, 307, 308};
+
+  /// Whether a backend's 503 is its own word that it takes nothing but reads just now (`read_only`): a hub
+  /// that was made the standby.
+  static bool _readsOnly(http.Response response) {
+    if (response.statusCode != 503) return false;
+    try {
+      final said = jsonDecode(response.body);
+      final detail = said is Map ? said['detail'] : null;
+      return detail is Map && detail['error'] == 'read_only';
+    } on FormatException {
+      return false; // a page that is not the hub's
+    }
+  }
+
+  /// The backend the terminal is on, as far as the calls go: none once its address is off the list in
+  /// Settings, since no call is sent there any more and nothing it once answered counts.
+  String? get _on {
+    final current = connection.value.endpoint;
+    return current != null && settings.endpoints.contains(current) ? current : null;
+  }
+
+  /// The system's numbers for "nothing was reached": the network is down, the network or the host cannot be
+  /// reached, the host is down (switched off: what a Mac or an iPad says of a hub on its own network that
+  /// does not answer), the connection was refused. Apple's systems and Linux (Android) number them apart.
+  static const _unreachedApple = {50, 51, 61, 64, 65};
+  static const _unreachedLinux = {100, 101, 111, 112, 113};
+
+  /// Whether a call failed before it could reach the backend at all: nothing listens at the address, or
+  /// there is no way to it. Anything else (no answer in time, a connection cut) may have come after the
+  /// backend read the call. Told by the error's words, and by the system's number for it where the error
+  /// carries one ([apple]: whose numbers, this device's when not said).
+  @visibleForTesting
+  static bool neverReached(Object err, {bool? apple}) {
+    final text = err.toString().toLowerCase();
+    const words = [
+      'refused',
+      'unreachable',
+      'no route to host',
+      'host is down',
+      'failed host lookup',
+      'network is down',
+    ];
+    if (words.any(text.contains)) return true;
+    final number = err is SocketException ? err.osError?.errorCode : null;
+    if (number == null) return false;
+    return (apple ?? (Platform.isMacOS || Platform.isIOS) ? _unreachedApple : _unreachedLinux).contains(number);
+  }
+
+  /// Whether [base], which failed a call, has answered another one since that call was sent to it (or was
+  /// not asked by it at all): it is there, and slow with that one.
+  bool _aliveSince(String base, Map<String, int> failed) {
+    final had = failed[base];
+    return had == null || (_answered[base] ?? 0) != had;
+  }
+
+  /// [base] answered a call that the backends in [failed] did not. The terminal moves to it when it is on
+  /// none, or when the one it is on failed this call and has answered nothing since, or said of this call
+  /// that it only reads now ([standby]): a hub made the standby goes on answering what the screens read,
+  /// and would be stayed on, with every step sent to it first and refused.
+  void _answeredBy(String base, Map<String, int> failed, Set<String> standby) {
+    final current = _on;
+    if (current == base) return;
+    if (current != null && !standby.contains(current)) {
+      if (!failed.containsKey(current) || _aliveSince(current, failed)) return;
+    }
+    _become(Connection(endpoint: base));
+  }
+
+  /// On a backup: asks the backends ahead of it for their health, aside from the call that just came back
+  /// (which waits for none of it), once in [probeEvery] at most and not before the terminal has been where
+  /// it is for that long.
+  void _askAhead() {
+    final endpoints = settings.endpoints;
+    final at = endpoints.indexOf(connection.value.endpoint ?? '');
+    if (at <= 0) {
+      _back.clear();
+      _askedAhead = null;
+      return;
+    }
+    final now = _clock();
+    final last = _askedAhead ??= now;
+    if (_askingAhead || now.difference(last).abs() < probeEvery) return;
+    _askedAhead = now;
+    _askingAhead = true;
+    unawaited(_goBack(endpoints.sublist(0, at)).whenComplete(() => _askingAhead = false));
+  }
+
+  Future<void> _goBack(List<String> ahead) async {
+    for (final base in ahead) {
+      var takesOrders = false;
+      try {
+        final response = await _client.get(Uri.parse('$base/health')).timeout(timeout);
+        // A hub that came back as the standby answers too, and refuses every step: not one to go back to.
+        // Nor is whatever stands at the address and sends the call on ([_sentElsewhere]): that is no hub.
+        if (response.statusCode < 400 && !_sentElsewhere.contains(response.statusCode)) {
+          final said = jsonDecode(response.body);
+          takesOrders = said is! Map || said['role'] != 'replica';
+        }
+      } on Object {
+        takesOrders = false;
+      }
+      if (_disposed) return;
+      if (!takesOrders) {
+        _back.remove(base);
+        continue;
+      }
+      final times = (_back[base] ?? 0) + 1;
+      _back[base] = times;
+      if (times < failbackAfter) continue;
+      final endpoints = settings.endpoints;
+      final now = endpoints.indexOf(connection.value.endpoint ?? '');
+      final then = endpoints.indexOf(base);
+      if (then < 0 || (now >= 0 && now <= then)) return; // the list changed, or the terminal is ahead already
+      _back.clear();
+      _askedAhead = null;
+      _become(Connection(endpoint: base));
+      return;
+    }
+  }
+
+  /// Moves to `next`, keeping `since` while the state is the same one (another failed poll, say).
+  void _become(Connection next) {
+    final was = connection.value;
+    final endpoints = settings.endpoints;
+    final same = was.endpoint == next.endpoint && was.levelWith(endpoints) == next.levelWith(endpoints);
+    connection.value = next._since(same ? was.since : DateTime.now());
+  }
+}
+
+/// What a call with a token of its own carries (the back office's session): [_SignedIn] then leaves who is
+/// at the screen out of it.
+Map<String, String> _bearer(String token) => {'authorization': 'Bearer $token'};
+
+/// What a backend that read a request and refused it (4xx) said.
+ApiException _refused(http.Response response) {
+  Object? decoded;
+  try {
+    decoded = response.body.isEmpty ? null : jsonDecode(response.body);
+  } on FormatException {
+    decoded = null;
+  }
+  final detail = decoded is Map ? decoded['detail'] : null;
+  return ApiException(
+    _detail(decoded),
+    status: response.statusCode,
+    detail: detail is Map ? detail.cast<String, dynamic>() : null,
+    said: detail,
+  );
+}
+
+/// The words of a refusal: the hub's `error` where it names one, else all it said.
+String _detail(Object? decoded) {
+  if (decoded is Map && decoded['detail'] != null) {
+    final detail = decoded['detail'];
+    if (detail is Map && detail['error'] != null) return detail['error'].toString();
+    return detail.toString();
+  }
+  return 'refused';
+}
+
+/// A day as the hub takes one: `2026-11-14`.
+String isoDay(DateTime day) =>
+    '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+final _httpDate = RegExp(r'^\w{3}, (\d{2}) (\w{3}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT$');
+
+/// An HTTP `Date` header ("Fri, 13 Nov 2026 11:32:36 GMT") as wall-clock ms, or null when it is not one.
+int? httpDateMs(String? header) {
+  final found = header == null ? null : _httpDate.firstMatch(header.trim());
+  if (found == null) return null;
+  final month = _months.indexOf(found[2]!) + 1;
+  if (month == 0) return null;
+  int part(int i) => int.parse(found[i]!);
+  return DateTime.utc(part(3), month, part(1), part(4), part(5), part(6)).millisecondsSinceEpoch;
+}

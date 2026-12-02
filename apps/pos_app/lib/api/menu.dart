@@ -1,0 +1,175 @@
+part of '../api.dart';
+
+/// Worker: the `/menu/items` answer split into one JSON text per dish, under the name [PosApi.item] reads
+/// it back by, with the menu revision the answer carries. Decoding ten megabytes and encoding each dish
+/// again takes long enough to be felt, so it runs off the UI thread (`compute`).
+(int, Map<String, String>) splitItems((String, String) bodyAndLocale) {
+  final (body, locale) = bodyAndLocale;
+  final json = jsonDecode(body) as Map<String, dynamic>;
+  final items = (json['items'] as List).cast<Map<String, dynamic>>();
+  return (
+    json['revision'] as int? ?? 0,
+    {for (final d in items) _itemName(d['item'] as String, d['entry_id'] as String?, locale): jsonEncode(d)},
+  );
+}
+
+/// The menu: what the screens read of it and keep on the device, the price of a line, the 86 board, the
+/// allergens, the food cost to aim for, and the menu editor.
+mixin _MenuApi on PosTransport {
+  /// The menus open now on this channel, in the given language, and the revision they were read at; the
+  /// last ones read when nothing answers.
+  Future<(int, List<Menu>)> menus({String channel = 'pos', String locale = 'en'}) => _repeated(
+    '/menu',
+    query: {'channel': channel, 'locale': locale},
+    remember: 'menu:$channel:$locale',
+    (json) => (
+      json['revision'] as int? ?? 0,
+      (json['menus'] as List).map((m) => Menu.fromJson(m as Map<String, dynamic>)).toList(),
+    ),
+  );
+
+  /// Moves whenever a manager saves the menu: a screen showing the menu reloads when it does.
+  Future<int> menuRevision() async => (await _get('/menu/revision'))['revision'] as int? ?? 0;
+
+  /// A dish's sizes and choices; the saved ones when nothing answers (any size of the dish, if this entry
+  /// was never read: the backend prices the line for real once it is back).
+  Future<ItemDetail> item(String itemId, {String? entryId, String locale = 'en'}) async {
+    final name = _itemName(itemId, entryId, locale);
+    try {
+      return await _repeated(
+        '/menu/items/$itemId',
+        ItemDetail.fromJson,
+        query: {'entry': ?entryId, 'locale': locale},
+        remember: name,
+      );
+    } on ApiException catch (err) {
+      if (err.status != null || cache == null) rethrow;
+      final any = cache!.names('item:$itemId|').firstOrNull;
+      final saved = any == null ? null : await cache!.get(any);
+      if (saved == null) rethrow;
+      return ItemDetail.fromJson(saved);
+    }
+  }
+
+  /// Saves every dish's sizes and choices, in one read, so a dish can still be configured when no backend
+  /// answers: once per menu [revision] per device, since the cache keeps the revision whose dishes it has,
+  /// however many screens ask (one read at a time; a second screen asking meanwhile gets the same read).
+  /// With this menu that is 559 dishes and over ten megabytes, so the answer is split and encoded off the
+  /// UI thread, and nothing is downloaded at all when the dishes of this revision are already here. Returns
+  /// how many were saved; nothing without a cache.
+  Future<int> prefetchItems({required int revision, String channel = 'pos', String locale = 'en'}) {
+    final cache = this.cache;
+    if (cache == null || cache.itemsRevision(channel: channel, locale: locale) == revision) return Future.value(0);
+    return _prefetching ??= _prefetchItems(cache, channel, locale).whenComplete(() => _prefetching = null);
+  }
+
+  Future<int>? _prefetching;
+
+  Future<int> _prefetchItems(ReadCache cache, String channel, String locale) async {
+    final body = await _getText(
+      '/menu/items',
+      query: {'channel': channel, 'locale': locale},
+      timeout: const Duration(seconds: 15),
+    );
+    final (int, Map<String, String>) split;
+    try {
+      split = await compute(splitItems, (body, locale));
+    } on FormatException catch (err) {
+      throw ApiException('unreadable answer: $err');
+    }
+    final (revision, items) = split;
+    // A disk that takes no write: none kept, and the next load asks again.
+    final kept = await cache.saveItems(items, revision: revision, channel: channel, locale: locale);
+    return kept ? items.length : 0;
+  }
+
+  /// The backend's price for a configured line, before it is added.
+  Future<Priced> price(LineRequest request) async => Priced.fromJson(await _post('/menu/price', request.toJson()));
+
+  /// 86 a size or option (`sold_out`), or bring it back (`available`). With [left], a size that is on sale
+  /// gets that number left instead: every one sold takes it down, one taken off a check gives it back, the
+  /// hub marks it sold out at zero and the number clears overnight. Without it a number already there is
+  /// taken off.
+  Future<void> set86(String targetId, {required bool soldOut, int? left, String? by}) => _post('/menu/86', {
+    'target_id': targetId,
+    'status': soldOut ? 'sold_out' : 'available',
+    'remaining': ?(soldOut ? null : left),
+    'by': ?by,
+  });
+
+  /// The 86 board: what is sold out, then every dish with a number left, the fewest first.
+  Future<List<BoardRow>> board() async => [
+    for (final row in (await _get('/menu/86'))['items'] as List? ?? const [])
+      BoardRow.fromJson(row as Map<String, dynamic>),
+  ];
+
+  /// The allergens the menu names, in its order: what a server picks from when a guest tells of an allergy.
+  /// The last list read when nothing answers, so an allergy can still be noted (ADR 6). Null from a hub
+  /// older than allergies on the order, which would refuse the operation: the screen then offers none.
+  Future<List<Allergen>?> allergens() async {
+    try {
+      return await _repeated('/menu/allergens', remember: 'allergens', (json) {
+        final listed = json['allergens'];
+        if (listed is! List) throw ApiException('no allergens in the answer', status: 404);
+        return [for (final a in listed) Allergen.fromJson(a as Map<String, dynamic>)];
+      });
+    } on ApiException catch (err) {
+      if (err.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  // The food cost to aim for (docs/food-cost-aim.md). ------------------------------------------------------
+
+  /// The percent of its price a dish may cost to make, read with the session of whoever may edit the menu
+  /// or read the reports ([token]): the hub answers nobody else, and no ordering screen asks. Null from a
+  /// hub older than it, where nothing is held against anything and no box is shown.
+  Future<FoodCostAim?> foodCostAim(String token) async {
+    try {
+      return FoodCostAim.fromJson(await _get('/settings/food_cost', headers: _bearer(token)));
+    } on ApiException catch (err) {
+      if (err.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// A manager (token from [adminSession]) types the percent, or empties the box for none.
+  Future<FoodCostAim> saveFoodCostAim(String token, FoodCostAim aim) async => FoodCostAim.fromJson(
+    await _withFailover(
+      (base) => _client.put(
+        Uri.parse('$base/settings/food_cost'),
+        headers: {'content-type': 'application/json', ..._bearer(token)},
+        body: jsonEncode(aim.toJson()),
+      ),
+    ),
+  );
+
+  // Menu editor: a manager's PIN buys a token for an hour; every other call carries it. -----------------
+
+  /// The whole menu by kind, its revision, and what the backend's checks find.
+  Future<Map<String, dynamic>> adminMenu(String token) =>
+      _get('/admin/menu', headers: _bearer(token), timeout: const Duration(seconds: 15));
+
+  /// Saves changes made from `revision`; 409 when someone saved since, 422 with `errors` when the menu
+  /// would break. `dryRun` only checks.
+  Future<Map<String, dynamic>> saveMenu(
+    String token,
+    List<Map<String, dynamic>> changes, {
+    required int revision,
+    bool dryRun = false,
+  }) => _post(
+    '/admin/menu/changes',
+    {'changes': changes, 'revision': revision, 'dry_run': dryRun},
+    headers: _bearer(token),
+    timeout: const Duration(seconds: 15),
+  );
+
+  /// Who changed what, newest first.
+  Future<List<Map<String, dynamic>>> menuAudit(String token, {int limit = 100}) async =>
+      ((await _get('/admin/menu/audit', query: {'limit': '$limit'}, headers: _bearer(token)))['changes'] as List)
+          .cast<Map<String, dynamic>>();
+}
+
+/// The name a dish is saved under on the device ([ReadCache]): its id, the menu entry it was opened from,
+/// and the language.
+String _itemName(String itemId, String? entryId, String locale) => 'item:$itemId|${entryId ?? ''}:$locale';
