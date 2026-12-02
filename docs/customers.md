@@ -132,7 +132,7 @@ time. The customer, the note and Same again need a hub, since the past orders ar
   each line, and the hub prices each one again as it does every dish.
 
 Code: `backend/src/pos/customers.py`, the phone column in `pos/sync/oplog.py` and `pos/sync/pgstore.py`, the
-three endpoints in `pos/api/app.py`; `apps/pos_app/lib/customers.dart`, the form in
+three endpoints in `pos/api/customers.py`; `apps/pos_app/lib/customers.dart`, the form in
 `screens/orders_screen.dart`, the strip in `screens/order_screen.dart`, a tag's label in
 `screens/guest_tag_mark.dart`. Tests: `backend/tests/orders/test_customers.py`,
 `backend/tests/orders/test_guest_tags.py` (the tags on the card), `backend/tests/test_orders_index.py`,

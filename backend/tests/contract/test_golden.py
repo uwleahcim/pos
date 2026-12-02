@@ -243,7 +243,7 @@ STACKING = [
     ("happy_hour", "L1", [("gone_from_the_list", "L1")]),  # a reason the list no longer names holds nothing back
     ("loyalty", "L1", [("gone_from_the_list", "L1")]),
 ]
-"""The hub leaves a guest's points out of what stands on the check (pos.api.app, `_adjustment_ops`): points
+"""The hub leaves a guest's points out of what stands on the check (`pos.api.ops.adjust_ops`): points
 neither stack nor are stacked on, so no row here spends any."""
 
 

@@ -110,5 +110,5 @@ hub, and the next save is tried as if nothing had happened.
   Tests: `test/sync_mark_test.dart`.
 - A closed outbox does nothing more when an answer comes (`_disposed` after every wait).
 - Tests: `test/outbox_keeps_test.dart` (a hub that answers as the real one does), `test/outbox_test.dart`.
-- The hub side is `POST /orders/{id}/ops` in `backend/src/pos/api/app.py`. It asks for no sign-in yet
+- The hub side is `POST /orders/{id}/ops` in `backend/src/pos/api/ops.py`. It asks for no sign-in yet
   (`docs/security.md`). The screen now keeps what a 401 leaves, so that can be decided on its own.

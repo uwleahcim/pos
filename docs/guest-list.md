@@ -733,7 +733,7 @@ place, a number that **carries a tag** is listed even with no order in the 12 mo
   for each party (`seated-party:<n>`, `seated-name:<n>`, `seated-tag:<n>:<tag>`, `seated-note:<n>`), in
   a scroll view no taller than a quarter of the screen.
 - On the floor map: `seated` of `GET /floor` (`seated_by_check` in `backend/src/pos/api/guests.py`,
-  called by `floor` in `api/app.py`): under the id of each open check that a party was seated on, its
+  called by `floor` in `api/floor.py`): under the id of each open check that a party was seated on, its
   parties, the first to sit first, each as `{name, tags}`; a check nobody was seated on is not in it, and
   neither a phone number nor a note is. It is made from `Reservations.seated()` and `Waitlist.seated()`
   (every party seated on a check among today's and yesterday's, which `seated_on` now filters) and one
