@@ -89,6 +89,7 @@ class OrderScreen extends StatefulWidget {
     required this.photos,
     required this.orderId,
     this.coursing = Coursing.defaults,
+    this.coursed,
     this.seats = true,
     this.staffName,
     this.session,
@@ -129,8 +130,15 @@ class OrderScreen extends StatefulWidget {
   /// The terminal's phone, when it is one, for the status icon.
   final PhoneClient? phone;
 
-  /// The location's coursing: whether dishes are coursed, the courses by name, where a new dish goes.
+  /// The location's coursing: whether dishes are coursed, the courses by name, where a new dish goes. It
+  /// is for a table's check alone: a to-go order and a bar tab are never coursed (`Order.isCoursed`).
   final Coursing coursing;
+
+  /// What whoever opens the check already knows of it: whether it is one that is coursed (`Order.isCoursed`).
+  /// It stands in until the check is read, so that the bar over the menu has the room it will keep from its
+  /// first moment: a line for the courses on a table's check, none on a to-go order or a bar tab
+  /// (docs/nothing-shifts.md). Null where nobody knows yet: it is then taken for a table's.
+  final bool? coursed;
 
   /// Whether a table's guests are counted and it has seats here (the location's **Guests and seats**,
   /// docs/location-settings.md). Off, the bar offers no seats and shows no count of the guests, and every
@@ -210,6 +218,20 @@ class _OrderScreenState extends State<OrderScreen> {
   int? _extraSaid; // the big-order minutes this screen last told the operator of; null until it knows them
   int _readyShown = 0; // how many dishes the bar names as ready, as drawn: the clock takes them off in time
   late String? _course = widget.coursing.enabled ? widget.coursing.defaultCourse : null; // null: not coursed
+
+  /// Whether the check on this screen is coursed: a table's alone (`Order.isCoursed`). Until it is known
+  /// what kind of check it is, what whoever opened it knew ([OrderScreen.coursed]). That is known once it
+  /// was read or opened here; a check this device holds only later operations of (it was left a moment
+  /// ago, and its read is on its way) does not say yet.
+  bool get _coursed {
+    final order = _order;
+    if (order == null || (_read == null && !order.fields.containsKey('order_type'))) return widget.coursed ?? true;
+    return order.isCoursed;
+  }
+
+  /// The location's coursing for this check, and none for a check that is not coursed: no chip, no heading
+  /// and no fire of theirs is by course.
+  Coursing get _coursing => _coursed ? widget.coursing : Coursing.none;
 
   @override
   void initState() {
@@ -941,11 +963,12 @@ class _OrderScreenState extends State<OrderScreen> {
     };
   }
 
-  /// A dish rung in: on the seat picked at a table, in the bag picked on a to-go order that leaves in bags.
+  /// A dish rung in: on the seat picked at a table, in the bag picked on a to-go order that leaves in bags;
+  /// to the course picked on a check that is coursed, and to none on any other.
   Future<void> _add(ChosenLine line) {
     final order = _order;
     final seat = order != null && order.isTakeout ? _bagNow(order) : _seat;
-    return _append('add_line', _lineData(line, seat: seat, course: _course));
+    return _append('add_line', _lineData(line, seat: seat, course: _coursed ? _course : null));
   }
 
   /// How many bags a to-go order has on this screen (docs/bags.md): the ones that hold a dish or were given
@@ -1661,6 +1684,7 @@ class _OrderScreenState extends State<OrderScreen> {
       final again = await widget.api.again(past);
       final order = _order;
       final bag = order != null && order.isTakeout ? _bagNow(order) : null;
+      final course = _coursed ? _course : null;
       for (final line in again.lines) {
         lines.add((
           'add_line',
@@ -1669,7 +1693,7 @@ class _OrderScreenState extends State<OrderScreen> {
             'item': line.item,
             'qty': line.qty,
             'seat': ?bag,
-            'course': ?_course,
+            'course': ?course,
             'by': ?_staffName,
             'by_id': ?_staffId,
             if (line.note.isNotEmpty) 'note': line.note,
@@ -1905,7 +1929,7 @@ class _OrderScreenState extends State<OrderScreen> {
   /// line it simply changes. After, more is a new line of the extra, held until fired like any new dish; fewer
   /// or none voids it (and sends the rest again), so a VOID ticket prints and the operator says why first.
   Future<void> _setQty(Line line, int qty) async {
-    var change = qtyChange(line, qty, newId: widget.outbox.newId);
+    var change = qtyChange(line, qty, newId: widget.outbox.newId, coursed: _coursed);
     if (change.isEmpty) return;
     if (change.voidsFired) {
       final word = await _voidWord(
@@ -2173,7 +2197,7 @@ class _OrderScreenState extends State<OrderScreen> {
   /// already has moves like any other and keeps its place on the ticket it went out on: nothing is voided.
   Future<void> _move(Drop drop) async {
     // on a to-go order in bags the check is listed by bag, and a dish let go under a bag's heading is in it
-    final ops = dropOps(drop, bagged: _bags(_order) > 0);
+    final ops = dropOps(drop, bagged: _bags(_order) > 0, coursed: _coursed);
     if (ops.isEmpty) return;
     await _appendAll(ops);
   }
@@ -2277,10 +2301,13 @@ class _OrderScreenState extends State<OrderScreen> {
       if (said == null) return;
       word = said;
     }
+    // (on a check that is not coursed the changed dish carries no course, whatever the old one still does,
+    // and goes with a fire of everything)
+    final course = _coursed ? line.course : null;
     await _appendAll([
       ('void_line', {'line_id': line.lineId, 'reason': 'changed', ...word}),
-      ('add_line', _lineData(chosen, seat: line.seat, course: line.course, replaces: line.lineId)),
-      if (line.fired) ('fire', {'course': line.course ?? '*'}),
+      ('add_line', _lineData(chosen, seat: line.seat, course: course, replaces: line.lineId)),
+      if (line.fired) ('fire', {'course': course ?? '*'}),
     ]);
   }
 
@@ -2416,11 +2443,11 @@ class _OrderScreenState extends State<OrderScreen> {
       onPickBag: order == null || !open ? null : (bag) => setState(() => _bag = bag),
       onNameBag: order == null || !open ? null : (bag) => _nameBag(order, bag),
       // and a course's heading picks the course, on the checks whose bar offers the courses: a table's
-      // and a bar tab's
-      course: order == null || !open || order.isTakeout ? null : _course,
-      onPickCourse: order == null || !open || order.isTakeout ? null : (course) => setState(() => _course = course),
+      course: order == null || !open || !_coursed ? null : _course,
+      onPickCourse: order == null || !open || !_coursed ? null : (course) => setState(() => _course = course),
       allergenNames: _allergenNames,
-      coursing: widget.coursing,
+      coursing: _coursing,
+      coursed: _coursed,
       seats: widget.seats,
       lastAdded: _lastAdded,
       now: widget.now ?? _deviceNow,
@@ -2457,7 +2484,7 @@ class _OrderScreenState extends State<OrderScreen> {
             children: [
               // a table's seats and courses (the courses alone where the location counts no guests and has
               // no seats); a to-go order has neither, and its bar is the Allergy chip and how it leaves
-              // (Pickup or Delivery); a bar tab has courses and no seats yet, and the way to a table instead
+              // (Pickup or Delivery); a bar tab has neither yet, and the way to a table instead
               if (order?.isTakeout != true || allergyChip != null || leavingChip != null || bagChips != null)
                 _SeatCourseBar(
                   seated: order?.isTakeout != true,
@@ -2471,7 +2498,7 @@ class _OrderScreenState extends State<OrderScreen> {
                   seats: seats,
                   seat: _seat,
                   course: _course,
-                  courses: widget.coursing.active,
+                  courses: _coursing.active,
                   onSeat: (seat) => setState(() => _seat = seat),
                   onAddSeat: () => _setSeats(order, seats + 1),
                   onRemoveSeat: () => _setSeats(order, seats - 1),
@@ -2600,7 +2627,7 @@ class _OrderScreenState extends State<OrderScreen> {
               if (order != null && open && !order.isTakeout)
                 _FireMenu(
                   order: order,
-                  coursing: widget.coursing,
+                  coursing: _coursing,
                   onFire: _fire,
                   signsOut: widget.api.settings.signOutAfterSend && (widget.session?.signedIn ?? false),
                 ),
@@ -2715,6 +2742,7 @@ class _TicketPanel extends StatefulWidget {
     required this.check,
     required this.open,
     required this.coursing,
+    required this.coursed,
     this.seats = true,
     this.bags = 0,
     this.bagNames = const {},
@@ -2749,6 +2777,10 @@ class _TicketPanel extends StatefulWidget {
   final bool open;
   final Coursing coursing;
 
+  /// Whether the check is coursed (`Order.isCoursed`, as the screen knows it): one that is not lists its
+  /// dishes under one heading, whatever course a dish of it still carries.
+  final bool coursed;
+
   /// Whether a table has seats here: each dish then says its seat, or "table". Off, only a dish that is on a
   /// seat all the same says so.
   final bool seats;
@@ -2769,8 +2801,8 @@ class _TicketPanel extends StatefulWidget {
   /// The pencil on a bag's heading tapped: asks what the bag is called. Null on a closed check.
   final ValueChanged<int>? onNameBag;
 
-  /// The course the next dish goes to, where the bar over the menu offers the courses (a table's check and
-  /// a bar tab, with coursing on): its heading is filled in. Null elsewhere, and on a closed check.
+  /// The course the next dish goes to, where the bar over the menu offers the courses (a table's check,
+  /// with coursing on): its heading is filled in. Null elsewhere, and on a closed check.
   final String? course;
 
   /// A course's heading tapped: the next dish goes to that course. Null where the bar offers no courses.
@@ -2971,7 +3003,7 @@ class _TicketPanelState extends State<_TicketPanel> {
         _rows ??
         (widget.bags > 0
             ? bagRows(order, bags: widget.bags, names: widget.bagNames)
-            : checkRows(order, widget.coursing));
+            : checkRows(order, widget.coursing, coursed: widget.coursed));
     _placed = placedOn(order);
     final checks = checksOf(order);
     return Material(
@@ -4698,7 +4730,8 @@ class _WhenStrip extends StatelessWidget {
 }
 
 /// Fire one held course, or everything at once: and stay on the check, or leave it. With coursing off
-/// (or dishes not coursed) only everything can go, and the button counts the dishes still to send.
+/// (or dishes not coursed) only everything can go, and the button counts the dishes still to send. So it
+/// is on a bar tab, which is never coursed: it is handed `Coursing.none`.
 ///
 /// A dish kept back on hold (docs/hold.md) is none of them: no fire sends it, so it is not counted, a
 /// course with nothing else to send is not offered, and the menu's first line says how many stay back.

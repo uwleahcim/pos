@@ -31,7 +31,9 @@ many side by side as fit.
 Each ticket has:
 
 - **Whose it is**: "Table 12", "Tab Priya", or a to-go order's number and name, "#14 Linda". Under it the
-  server, the guests and the course of a table, or "Phone · ready 18:20" of a to-go order.
+  server, the guests and the course of a table, or "Phone · ready 18:20" of a to-go order. Only a table
+  has a course: a to-go order's ticket and a bar tab's never say one (`location-settings.md`, "Only a
+  table's check is coursed").
 - **The minutes it has been in the kitchen**, and its colour: plain to start, **amber** after 10 minutes,
   **red** after 20. A manager sets the two numbers (see "The colours").
 - **An allergy told on the order**, in a red band before anything else, and again under the dish of the

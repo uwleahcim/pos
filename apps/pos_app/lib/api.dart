@@ -388,6 +388,15 @@ class Order {
   /// At a table: with seats to ring a dish in for, and on the floor map.
   bool get hasTable => table.isNotEmpty;
 
+  /// Whether the check is coursed at all: a table's, and no other (the owner, 2026-12-01: "no coursing for
+  /// to go orders and tab orders. Only for dinning in"). A to-go order leaves whole and a bar tab is a round
+  /// at a time: a dish of theirs goes to no course, nothing on their screen offers one, and a fire sends
+  /// everything. A tab that sat down is its table's check, and coursed from then on. It is the hub's rule
+  /// (`pos.orders.coursed`), which keeps no course on what such a check is sent; this is the same rule
+  /// for a screen, which has to know before the hub answers. Whether the location courses its tables is
+  /// another matter (`Coursing.enabled`).
+  bool get isCoursed => hasTable && orderType == 'dine_in';
+
   /// Whose table it is, for a list of checks: the name the check itself carries (a bar tab that sat down
   /// keeps the name it was opened with), then the parties the host seated on it ([seated]), each name once
   /// whatever its capitals. Nobody for a walk-in's check.

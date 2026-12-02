@@ -54,6 +54,9 @@ merges after any disconnect.
   `docs/customers.md`
 - Location settings (coursing on or off, the courses by name, guests and seats on or off, quote times; manager
   only) and arranging the check by dragging its lines: `docs/location-settings.md`
+- Courses for tables only (a to-go order and a bar tab offer no course, list their dishes under one heading
+  and fire everything; no ticket or kitchen screen of theirs says a course; the hub keeps the rule for
+  every screen): `docs/location-settings.md`, "Only a table's check is coursed"
 - The floor map at a glance (every table where the plan has it and as large as the aisles allow, words at
   a size that reads on a phone as on a Mac, a small table saying less and its room saying the rest, the
   marks no table loses): `docs/floor-map.md`

@@ -101,6 +101,7 @@ from ..orders.bags import names_ops
 from ..orders.callers import last_order, phone_digits
 from ..orders.check import POINTS, charge_snapshot, check_for, closing_charges
 from ..orders.counts import count_ops
+from ..orders.coursed import course_ops
 from ..orders.delivery_fee import band_for, fee_ops
 from ..orders.exempt import exempt_ops
 from ..orders.moves import carried, carry_ops, moving
@@ -1792,6 +1793,9 @@ def create_app(
         # screens cannot both take it (pos.orders.moves)
         with moving(app.state.moving, fresh), holding(app.state.holding, fresh):
             fresh, refused_moves = carry_ops(store, fresh)
+            # only a table's check is coursed: a to-go order's dish and a bar tab's carry no course, and a fire
+            # there is for everything (pos.orders.coursed)
+            fresh = course_ops(store, fresh)
             # a dish on hold: never one the kitchen already has, whatever the stamps say came first
             fresh = hold_ops(store, fresh)
             fresh, refused = price_lines(app.state.menu, store, fresh)

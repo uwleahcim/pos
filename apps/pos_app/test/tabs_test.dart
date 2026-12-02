@@ -201,11 +201,12 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('tab-name')), '  Linda   Wu ');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    // the name at the top, the courses, and the way to a table where a table has its seats
+    // the name at the top, and the way to a table where a table has its seats; no courses (the owner,
+    // 2026-12-01: "no coursing for to go orders and tab orders")
     expect(find.text("Linda Wu's tab"), findsOneWidget);
     expect(find.byKey(const ValueKey('seat-tab')), findsOneWidget);
     expect(find.text('Seat  '), findsNothing);
-    expect(find.text('Course  '), findsOneWidget);
+    expect(find.text('Course  '), findsNothing);
     expect(find.byTooltip('Fire'), findsOneWidget); // sent in rounds, and paid at the end
     expect(find.text('Pay & send'), findsNothing);
 
@@ -220,6 +221,7 @@ void main() {
       'server_id': 's2',
     });
     expect([for (final op in t.hub.opsFor(id)) op['kind']], ['create', 'add_line']);
+    expect((t.hub.opsFor(id).last['data'] as Map).containsKey('course'), isFalse); // and its dish goes to no course
     await stop(tester);
   });
 

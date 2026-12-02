@@ -81,6 +81,10 @@ getting the address boxes) may make room for it: that is the person's own doing,
   for once the check is read and before it is drawn (`_linesWait` in `_fetch`: four tenths of a second at
   most, a hub slower than that is not waited for and its lines come when they do). What this screen sent
   meanwhile stays laid over the check: the outbox is told what the read shows only when it is drawn.
+- **A check opened from the list is told what kind of check it is** (`OrderScreen.coursed`): a bar tab
+  and a to-go order have no courses (`location-settings.md`, "Only a table's check is coursed"), so the
+  bar over the menu offers none from its first frame. Without that word it would offer the courses until
+  the check was read and take them away a moment later (`coursed_test.dart`).
 - **Words that may grow to a second line have two lines' room from the start**: a delivery's line under
   the bar, which a driver taking the order and Shipday's word make longer (`linesTall` beside `wordsWide`
   in `bar_note.dart`). Room is kept by measuring, not by drawing words nobody sees: a hidden copy would be

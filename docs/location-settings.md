@@ -214,10 +214,11 @@ lands; on a phone, where the chips are on the Menu tab, the Check tab says it by
 heading that is picked already changes nothing. Nothing is sent to the hub: a course picked is this
 screen's own, as with the chip.
 
-- On a table's check and a bar tab, for the courses the location serves now. A course taken off the list
-  and **No course** show their dishes but are not picked: they have no chip either.
-- Not on a to-go order (its bar offers no courses; its bags are picked the same way, see `bags.md`), not
-  on a closed check, and not while a dish is in hand, when a heading is where the dish is carried.
+- On a table's check, for the courses the location serves now. A course taken off the list and **No
+  course** show their dishes but are not picked: they have no chip either.
+- Not on a to-go order or a bar tab, which have no courses (see "Only a table's check is coursed" below; a
+  to-go order's bags are picked the same way, see `bags.md`), not on a closed check, and not while a dish
+  is in hand, when a heading is where the dish is carried.
 - **Seats have no heading on the check**: a dish says its seat under its quantity, and a seat is picked
   with its chip on the bar as before (asked, Mike picked "Bags and courses only").
 - With the keyboard, a heading takes the focus like any button, and Enter picks it.
@@ -228,6 +229,46 @@ counts the dishes still to send.
 
 A course taken off the list keeps its id on the lines that already carry it: they show under that id on the
 check and on the ticket, and still fire. Turning coursing off keeps the courses for when it comes back.
+
+### Only a table's check is coursed
+
+Mike, 2026-12-01: "no coursing for to go orders and tab orders. Only for dinning in". A to-go order leaves
+whole, for its bag, and a bar tab is a round of drinks at a time: neither has a first course and a second.
+So, whatever the switch above says:
+
+- **A to-go order and a bar tab offer no course anywhere.** No course chips over the menu, one heading on
+  the check ("Items", as with coursing off; a to-go order that leaves in bags keeps its bags), and nothing
+  to drag a dish under. A dish rung in there carries no course.
+- **A fire there sends everything that was not sent.** A tab's **Fire** button counts the dishes still to
+  send and offers "Fire everything" (and "... and leave"), never a course by name. A to-go order is sent
+  whole as before (**Send**, **Pay & send**). Changing a dish the kitchen has, or how many of it, sends the
+  rest again with a fire of everything.
+- **A dish kept back on hold still stays back** (`hold.md`): holding one dish by hand is not coursing, and a
+  tab keeps it.
+- **No kitchen ticket and no kitchen screen says a course for them.** The `Course:` line prints for a
+  table alone.
+- **A tab that sits down is its table's check**, and coursed from then on: the chips and the headings come
+  with the table. What was rung in at the bar carries no course and stands under **No course**, from where
+  it can be dragged under one.
+
+**The hub decides** (`pos.orders.coursed`), in two places, and both are needed:
+
+- *What is written.* Before a batch is stored (`POST /orders/{id}/ops`), an `add_line` or a `set_line` for
+  a check that is not coursed loses its `course`, and a `fire` there is for everything (`*`), whatever the
+  screen said. So a screen that was not rebuilt yet, which still shows the courses on a tab, cannot put a
+  dish under one or fire one. The two go together: a screen changes how many of a sent dish with "void it,
+  add the rest, fire its course", and a dish that lost its course would never go with a fire that still
+  named one.
+- *What is read.* A to-go order or a tab that was open when this came has dishes that carry a course in
+  the log. Nothing is rewritten (the log only grows): the ticket and the kitchen screen leave the course
+  out for such a check, and the order screen lists it as one group. The check's history still says what was
+  rung in under which course at the time.
+
+A check is coursed when it is eaten in and is no bar tab (`is_coursed`: `order_type` is `dine_in`, and it
+has a table or was never a tab). The app's `Order.isCoursed` is the same rule for a screen, which has to
+know before the hub answers; the list of checks tells the order screen what kind of check it is opening
+(`OrderScreen.coursed`), so a tab never shows the course chips for the moment its read is on its way. No
+setting turns this on or off, and no migration came with it.
 
 ## Guests and seats
 

@@ -1356,6 +1356,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final (coursing, seats) = await (_coursingNow(), _seatsNow()).wait;
     final quoted = await quotes; // asked before the two above: it has been on its way meanwhile
     if (!mounted) return;
+    // what the list already knows of the check, so its screen keeps room for the courses, or keeps none,
+    // from its first moment: a to-go order and a bar tab are not coursed
+    final known = _orders.where((order) => order.orderId == orderId).firstOrNull;
     final left = await Navigator.of(context).push<Object?>(
       PosPageRoute(
         settings: const RouteSettings(name: SessionWatcher.orderRoute),
@@ -1365,6 +1368,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           photos: widget.photos,
           orderId: orderId,
           coursing: coursing,
+          coursed: known?.isCoursed,
           seats: seats,
           session: widget.session,
           phone: widget.phone,

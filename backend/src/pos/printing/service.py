@@ -54,6 +54,7 @@ from ..orders.bag import FIELD as BAG
 from ..orders.bag import bag_lines, bag_of
 from ..orders.bags import FIELD as BAG_NAMES
 from ..orders.bags import bag_names, bag_number, bag_words, bags_of, in_bags
+from ..orders.coursed import is_coursed
 from ..sync.hlc import wall_clock_ms
 from ..sync.oplog import Line, Op, OrderState, is_delivery, replay
 from .bill import Bill, render_bill
@@ -485,10 +486,14 @@ def ticket_for(
         return None
     voids = sum(line.void for line in lines)
     kind = kind or ("new" if not voids else "void" if voids == len(lines) else "modify")
-    if course is None:
+    fields = state.fields
+    if not is_coursed(fields):
+        # a to-go order and a bar tab are not coursed (pos.orders.coursed): no ticket of theirs says a course,
+        # whatever a dish rung in before that still carries
+        course = None
+    elif course is None:
         courses = {line.course for line in sent}
         course = courses.pop() if len(courses) == 1 else None
-    fields = state.fields
     return Ticket(
         station=station,
         kind=kind,
