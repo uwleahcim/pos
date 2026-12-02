@@ -1515,7 +1515,7 @@ Which service is asked first:
   and `lookups_from_env` build them from the keys the address list uses; `pos.api.keys.use_keys` hands a
   key typed in the app to the lookups at once.
 - `pos.maps.Lookups`: `use(maps, fallback, *others)`; `trip(..., among=)` and `drive_ahead(..., among=)`
-  ask the named services in that order (`pos.api.app.asking(purpose)`: the ones turned on that the hub has
+  ask the named services in that order (`asking(purpose)` in `pos.api.delivery`: the ones turned on that the hub has
   a key for). `trip` gives all of them `CHAIN_WAITS` (2) waits of `TIMEOUT_SECONDS` together and asks
   nobody past that; `drive_ahead` gives all of them one wait, and each but the last half of it at most.
   `start_of(origin)` is where the restaurant stands by Geocodio (`START_SECONDS` 25 days, asked behind the

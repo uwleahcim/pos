@@ -217,7 +217,7 @@ charge goes by it.
 - `GET /orders/ahead` (`backend/src/pos/orders/ahead.py`): `{today, days: [{day, orders, count, guests,
   unsent, total, paid, due}]}`. No token, like the list of orders. Nothing is stored for it: every figure
   is the check as the hub reckons it.
-- `GET /orders?brief=true` adds `due` to a to-go order that took money (`Dues` in `api/app.py`, a memo by
+- `GET /orders?brief=true` adds `due` to a to-go order that took money (`Dues` in `api/orders.py`, a memo by
   the state of the order's log).
 - Quote times: `minutes.catering`, 60 by default; a location that saved its quote times before keeps the
   default.

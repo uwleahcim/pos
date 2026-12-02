@@ -876,7 +876,7 @@ def _count(value: Any) -> int:
 
 def _priced(priced: Any) -> dict[str, Any] | None:
     """What a dish was sold as, as the log holds it: a price that cannot be read (words, infinity) is nothing,
-    so adding up a check never fails on it. The hub prices every dish itself (`pos.api.app.price_lines`); this
+    so adding up a check never fails on it. The hub prices every dish itself (`pos.api.ops.price_lines`); this
     is for a log from before it did."""
     if not isinstance(priced, Mapping):
         return None
