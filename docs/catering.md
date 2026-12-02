@@ -237,6 +237,6 @@ charge goes by it.
   `nothing_to_prep`, `no_printer`. Its orders are those of `is_ahead` whose time falls on the day of
   service.
 - App: `lib/prep_list.dart`, `lib/screens/prep_list_screen.dart`, `_WhenStrip` in
-  `lib/screens/order_screen.dart` (the pack sheet button), `PosApi.prepList`, `printPrep`, `printPackSheet`.
+  `lib/screens/order/strips.dart` (the pack sheet button), `PosApi.prepList`, `printPrep`, `printPackSheet`.
 - Tests: `backend/tests/orders/test_ahead.py`, `test_prep.py`, `backend/tests/printing/test_pack.py`,
   `apps/pos_app/test/catering_test.dart`, `prep_test.dart`.

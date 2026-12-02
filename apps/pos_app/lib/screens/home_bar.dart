@@ -24,8 +24,8 @@ enum HomeSection {
 /// them is a tile of the menu behind **More**, under its [section]. A [quick] one also stands in the bar of
 /// a tablet or a Mac while the bar has the room.
 ///
-/// A new feature adds one of these to the list in `orders_screen.dart` and nothing else: the bar and the
-/// menu lay themselves out.
+/// A new feature adds one of these to the list in `orders/view.dart` (the `build` of `orders_screen.dart`)
+/// and nothing else: the bar and the menu lay themselves out.
 @immutable
 class HomeEntry {
   const HomeEntry(

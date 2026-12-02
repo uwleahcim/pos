@@ -85,6 +85,6 @@ with both switches on and its station picked.
 - The four open dishes are rows of `menu/data/legacy_pos.json` with `"asks": "name"`; a running hub takes
   them with `hubctl menu import --apply`.
 - App: `MenuEntry.asksPrice` / `asksName`, `LineRequest.price` / `name`, `typedPrice()` in `lib/menu.dart`;
-  the boxes are in `ItemSheet` (`lib/screens/menu_panel.dart`); the switches in
+  the boxes are in `ItemSheet` (`lib/screens/menu/item_sheet.dart`); the switches in
   `lib/screens/menu_editor.dart` (`setAsks`); the report section in `lib/screens/adjustments_screen.dart`.
 - Tests: `backend/tests/orders/test_typed.py`, `apps/pos_app/test/typed_dish_test.dart`.

@@ -118,8 +118,9 @@ presses nothing here either (`reader_keys.dart`).
 - `apps/pos_app/lib/screens/home_bar.dart`: `HomeBar` (the row), `ViewSwitch`, `HomePill`, and
   `HomeEntry`, one way out of the screen.
 - `apps/pos_app/lib/screens/home_menu.dart`: `showHomeMenu`, `HomeMenu`, `HomeTile`.
-- `orders_screen.dart` builds the list of `HomeEntry` in `build`. **A new feature adds one line there** and
-  nothing else: its id, name, icon, what a tap does, and its group (`HomeSection`). `note`, `count` with
+- `orders/view.dart` (the `build` of `orders_screen.dart`, which is in parts under `orders/`) builds the
+  list of `HomeEntry`. **A new feature adds one line there** and nothing else but the method its tap calls,
+  in `orders/ways_out.dart`: its id, name, icon, what a tap does, and its group (`HomeSection`). `note`, `count` with
   `level`, `on` and `attention` are what its tile says; `quick: true` also puts it in a wide row, after
   the ones already there, so think twice: the row is for what a service needs in one tap.
 - Tests reach an entry with `openHome(tester, 'location')` (`test/hub.dart`), which taps its button in the

@@ -891,7 +891,7 @@ how an order is stored, numbered and printed). Tests: `backend/tests/online/`.
   `OnlineOrder.of(fields)` is the order's `online` field (`Order.online`; null for an order rung in on a
   screen), `Order.note` its `note`, `paysHow` and `moneyWords` (`to_go_stages.dart`) the words for its
   money, `paidOnline` the hub's own payment (`elsewhere`, noted "Paid online"). The strip and what a tap
-  shows are `lib/screens/online_strip.dart`; the list's globe is `_marked` in `orders_screen.dart`. A
+  shows are `lib/screens/online_strip.dart`; the list's globe is `_marked` in `orders/check_row.dart`. A
   kitchen ticket's `note` (`GET /kitchen/screen`, `GET /kitchen/pass`) is `KitchenTicket.note`. Tests:
   `apps/pos_app/test/online_orders_test.dart`.
 
@@ -909,7 +909,7 @@ how an order is stored, numbered and printed). Tests: `backend/tests/online/`.
   (`OnlineOrders.news`), slip or none, and when somebody looked. In the app: `OnlineStatus`, `OnlineLook`, `OnlineTrouble` (`lib/online_orders.dart`),
   `PosApi.onlineStatus` (null from an older hub) and `onlineSeen`, `LiveChange.online`,
   `lib/screens/online_orders_screen.dart` (the screen), `_readOnline` in
-  `orders_screen.dart` (managers and owners only: told by the feed, and every half minute by the screen's
+  `orders/reads.dart` (managers and owners only: told by the feed, and every half minute by the screen's
   own timer, since nothing announces that GloriaFood stopped answering). The mark is the home screen's
   entry `online` (`HomeEntry.count`, `attention`, `trouble`) and, on a phone, `HomeNotice` with
   `OnlineStatus.briefs`. Tests:

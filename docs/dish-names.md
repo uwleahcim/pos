@@ -70,8 +70,9 @@ order screen with Save. Before, the tile kept the name the category had when it 
   dialogs and the menu's kept tiles follow it; `namesShown`; `chineseLineName`, which reads a line's
   Chinese name from the `priced` the hub keeps with it). `MenuSection.secondName`; `Line.zhName`,
   `LocalLine.zhName` and `ChosenLine.zhName` (a dish just rung shows its Chinese name before the hub
-  answers; none of them is sent). `_SectionButton`, `_EntryButton` and `ItemSheet` in
-  `lib/screens/menu_panel.dart`; `_lineTile` in `order_screen.dart`; `split_screen.dart`;
+  answers; none of them is sent). `_SectionButton` and `_EntryButton` in
+  `lib/screens/menu/tiles.dart`, `ItemSheet` in `lib/screens/menu/item_sheet.dart`; `_lineTile` in
+  `order/ticket_panel.dart`; `split_screen.dart`;
   `DisplayDialog`.
 - The menu editor: `renameCategorySections` (`lib/screens/menu_editor.dart`). The order screen names a
   category's tile from its section (`<menu>/<category>`), which has names of its own; a change in the

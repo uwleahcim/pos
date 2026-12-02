@@ -1795,7 +1795,7 @@ sent nowhere.
   `GET /customers/lookup`: `points` likewise.
 - App: `lib/points.dart` (the rules and the words), `screens/points_dialog.dart`, the row in
   `screens/location_settings_screen.dart`, `guests_report.dart` and `screens/guests_screen.dart`,
-  `seated.dart` and the strip in `screens/order_screen.dart`, `customers.dart` and the card in
+  `seated.dart` and the strip in `screens/order/customer_strip.dart`, `customers.dart` and the card in
   `screens/orders_screen.dart`.
 - Tests: `backend/tests/orders/test_points.py`, `apps/pos_app/test/points_test.dart`.
 
@@ -1904,7 +1904,7 @@ The bonus on the order:
 - App: `CustomerCard.backDue`, `backAway` and `backSaid` (`lib/customers.dart`), `SeatedParty.backDue`
   (`lib/seated.dart`); the lines `customer-back-due` in `screens/order_details.dart` and
   `guest-number-back-due` in `screens/guest_number_dialog.dart`; `check-guest-back-due` and
-  `seated-back-due:N` in the `_CustomerStrip` of `screens/order_screen.dart` (`_due`, a child of the
+  `seated-back-due:N` in the `_CustomerStrip` of `screens/order/customer_strip.dart` (`_due`, a child of the
   strip's `Wrap` so that it takes a line of its own on a narrow screen). The order screen reads the
   guest again when the check's status changes (`_pointsSpent` holds it with the points spent).
   `Hub.guestBackDue` in `test/hub.dart` (null is a hub from before it).
@@ -1926,7 +1926,7 @@ The first-visit bonus on the order:
 - App: `CustomerCard.firstDue` and `firstSaid` (`lib/customers.dart`), `SeatedParty.firstDue`
   (`lib/seated.dart`); the lines `customer-first-due` in `screens/order_details.dart` and
   `guest-number-first-due` in `screens/guest_number_dialog.dart`; `check-guest-first-due` and
-  `seated-first-due:N` in the `_CustomerStrip` of `screens/order_screen.dart`, drawn by the `_due` that
+  `seated-first-due:N` in the `_CustomerStrip` of `screens/order/customer_strip.dart`, drawn by the `_due` that
   draws the bonus for coming back (it was `_backDue`), which says whichever is due and never both.
   `Hub.guestFirstDue` in `test/hub.dart` (null is a hub from before it).
 - Tests: `backend/tests/orders/test_first_visit_on_order.py`,
@@ -1959,7 +1959,7 @@ The bonus in the host's book:
   and `PosApi.waitlist(bonus:)`; every change of the book or the list asks (`_bonus`).
   `ReservationsScreen` and `WaitlistScreen` read with `bonus: true`; `orders_screen.dart` and the
   waitlist's own read of the book do not. `BonusDue` (`lib/screens/bonus_due.dart`) draws the small line
-  wherever a bonus is said, the check's strip among them (`_due` in `screens/order_screen.dart` builds
+  wherever a bonus is said, the check's strip among them (`_due` in `screens/order/customer_strip.dart` builds
   it), and `BonusDueLine` the full one on a sheet: `booking-back-due:<id>`, `booking-first-due:<id>`,
   `booking-sheet-due`, `party-back-due:<id>`, `party-first-due:<id>`, `party-sheet-due`.
   `Hub.hostBonus` and `Hub.bonusAsks` in `test/hub.dart` (false is a hub from before it).
@@ -2161,7 +2161,7 @@ Spending:
   visit. A history step `discount` or `discount_removed` carries `points`.
 - App: `lib/points.dart` (`PointsSpend`, `SpendOffer`), `screens/points_dialog.dart` (the section, for a
   hub that says `spend`), `screens/spend_points_dialog.dart`, the chip in `screens/discount_sheet.dart`,
-  `_spendPoints` in `screens/order_screen.dart`, `guests_report.dart`, `check_history.dart`.
+  `_spendPoints` in `screens/order/adjustments.dart`, `guests_report.dart`, `check_history.dart`.
 - Tests: `backend/tests/orders/test_spend_points.py`, `apps/pos_app/test/spend_points_test.dart`.
 
 A dish for points:
@@ -2197,7 +2197,7 @@ A dish for points:
   section in `screens/points_dialog.dart` (keys `points-rewards`, `points-reward:<id>`,
   `points-reward-cost:<id>`, `points-reward-remove:<id>`, `points-reward-add`), the dishes in
   `screens/spend_points_dialog.dart` (`spend-dish:<line>`, `spend-dish-go:<line>`; it pops a
-  `RewardLine` for a trade and a number for money), `_spendPoints` in `screens/order_screen.dart`,
+  `RewardLine` for a trade and a number for money), `_spendPoints` in `screens/order/adjustments.dart`,
   `Order.traded` in `api/order.dart`, `hasTrade` and `staysBehind` in `moves.dart`, `check_history.dart`, two
   lines in `setting_search.dart`.
 - Tests: `backend/tests/orders/test_rewards.py`, `apps/pos_app/test/dish_for_points_test.dart`.

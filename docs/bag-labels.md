@@ -102,7 +102,8 @@ When that printer does not answer, its fallback printer takes the labels like an
   422 when `bags` is not a whole number from 1 to 24. No token, like the pack sheet. It writes nothing.
 - App: `PosApi.printBagLabels` (`lib/api/orders.dart`) and `PosApi.bagsMost` (`lib/api.dart`); `BagLabelsDialog`
   (`lib/screens/bag_labels_dialog.dart`, keys `bag-labels-dialog`, `bags:<n>`, `bags-more`, `bags-cancel`);
-  `_printLabels`, `_LabelsButton` (key `bag-labels`) and `_TotalFoot` in `lib/screens/order_screen.dart`.
+  `_printLabels` in `lib/screens/order/papers.dart`, `_LabelsButton` (key `bag-labels`) and `_TotalFoot` in
+  `lib/screens/order/ticket_foot.dart`.
   The foot's buttons are a `Wrap` where they take the row above the total, so three buttons too wide for a
   narrow check in large type take two rows.
 - Tests: `backend/tests/printing/test_labels.py`, `apps/pos_app/test/bag_labels_test.dart`; the tests' hub
