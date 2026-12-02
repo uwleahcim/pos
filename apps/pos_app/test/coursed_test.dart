@@ -365,14 +365,17 @@ void main() {
     }
 
     /// Opens the check listed as [title] and watches the bar over the menu frame by frame, until the check
-    /// is read and for a while after: whether each frame offered the courses, and every height the bar had.
-    Future<(Set<bool>, Set<double>)> watch(WidgetTester tester, String title) async {
+    /// is read and for a while after: whether each frame offered the courses, every height the bar had, and
+    /// whether each frame offered the seats (only a table's check has them: seated_test.dart).
+    Future<(Set<bool>, Set<double>, Set<bool>)> watch(WidgetTester tester, String title) async {
       await tester.tap(find.text(title));
       final offered = <bool>{};
       final heights = <double>{};
+      final seats = <bool>{};
       void look() {
         offered.add(find.text('Course  ').evaluate().isNotEmpty);
         heights.add(barHeight(tester));
+        seats.add(find.text('Seat  ').evaluate().isNotEmpty || find.byTooltip('Add a seat').evaluate().isNotEmpty);
       }
 
       for (var frame = 0; frame < 60; frame++) {
@@ -381,18 +384,19 @@ void main() {
       }
       await tester.pumpAndSettle();
       look();
-      return (offered, heights);
+      return (offered, heights, seats);
     }
 
-    testWidgets('a tab opened from the list never offers the courses, not while its read is on its way', (
+    testWidgets('a tab opened from the list never offers the courses or a seat, not while its read is on its way', (
       tester,
     ) async {
       // (a tablet gives the courses a line of their own under the seats: a tab that offered them until its
       // read came would drop that line a moment after it opened)
       await pumpList(tester, lindasTab(), const Duration(milliseconds: 400));
-      final (offered, heights) = await watch(tester, 'Linda · tab');
+      final (offered, heights, seats) = await watch(tester, 'Linda · tab');
       expect(find.byKey(const ValueKey('seat-tab')), findsOneWidget); // it was read
       expect(offered, {false});
+      expect(seats, {false}); // nor the seats, which a tab has none of: the bar keeps their room, empty
       expect(heights, hasLength(1), reason: '$heights');
       await stop(tester);
     });
@@ -403,8 +407,9 @@ void main() {
         toGo({'L1': dish('Pot stickers', course: '1', rank: 1)}),
         const Duration(milliseconds: 400),
       );
-      final (offered, _) = await watch(tester, 'Lee · phone');
+      final (offered, _, seats) = await watch(tester, 'Lee · phone');
       expect(offered, {false});
+      expect(seats, {false});
       await stop(tester);
     });
 
@@ -412,8 +417,9 @@ void main() {
       tester,
     ) async {
       await pumpList(tester, table('o1', {'L1': line('Egg roll', course: '1')}), const Duration(milliseconds: 400));
-      final (offered, heights) = await watch(tester, 'Table A1');
+      final (offered, heights, seats) = await watch(tester, 'Table A1');
       expect(offered, {true});
+      expect(seats, {true});
       expect(heights, hasLength(1), reason: '$heights');
       await stop(tester);
     });

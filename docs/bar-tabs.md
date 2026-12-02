@@ -19,11 +19,14 @@ on the tab or to send and leave, discounts, the bill, a split, and **Close** whe
 in, so it is taxed as a table's check is.
 
 What a tab does not have is seats or courses. Where a table's check has its seats, a tab has **Seat at a
-table**. And a tab is a round at a time (Mike, 2026-12-01: "no coursing for to go orders and tab orders.
+table**, and no dish of a tab says a seat, on its check, where it is split, on its ticket or on a kitchen
+screen (Mike, 2026-12-01: "no seats for to go and bar tab"; `location-settings.md`, "Only a table's check
+has seats"). And a tab is a round at a time (Mike, 2026-12-01: "no coursing for to go orders and tab orders.
 Only for dinning in"): its check is one list under one heading, nothing on it offers a course, and **Fire**
 sends everything that was not sent. One dish can still be kept back by hand (`hold.md`). Once the party
-sits down the tab is their table's check, with the table's courses; what was rung in at the bar stands
-under **No course** there (`location-settings.md`, "Only a table's check is coursed").
+sits down the tab is their table's check, with the table's seats and courses; what was rung in at the bar
+is the table's and stands under **No course** there (`location-settings.md`, "Only a table's check is
+coursed").
 
 The name is changed in its box at any time; a tap on the name at the top of the tab puts the cursor there.
 The check's history keeps who changed it.

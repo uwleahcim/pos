@@ -397,6 +397,14 @@ class Order {
   /// another matter (`Coursing.enabled`).
   bool get isCoursed => hasTable && orderType == 'dine_in';
 
+  /// Whether the check has seats at all: the same checks, a table's and no other (the owner, the same
+  /// evening: "This also applies to seats (i.e. no seats for to go and bar tab)"). A dish of a bar tab is on
+  /// no seat and says none, and nothing on a tab's screen offers one; a to-go order has bags where a table
+  /// has seats (bags.dart: a to-go dish's `seat` is its bag). The hub keeps the rule for what a tab is sent
+  /// (`pos.orders.seated`). Whether the location's tables have seats is another matter (**Guests and
+  /// seats**, `OrderScreen.seats`).
+  bool get hasSeats => isCoursed;
+
   /// Whose table it is, for a list of checks: the name the check itself carries (a bar tab that sat down
   /// keeps the name it was opened with), then the parties the host seated on it ([seated]), each name once
   /// whatever its capitals. Nobody for a walk-in's check.

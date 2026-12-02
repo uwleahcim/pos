@@ -114,7 +114,8 @@ class _SplitScreenState extends State<SplitScreen> {
         _picked.removeWhere((id) => !live.contains(id)); // a dish another screen took off is in no hand
         // the checks to show: the split's, or the one check every dish is on
         final numbers = placed.isSplit ? placed.numbers : [placed.numbers.firstOrNull ?? 1];
-        final seated = !order.isTakeout && order.activeLines.any((l) => l.seat != null);
+        // (only a table's check has seats, `Order.hasSeats`: a to-go order has bags and a bar tab neither)
+        final seated = order.hasSeats && order.activeLines.any((l) => l.seat != null);
         // a to-go order whose dishes were rung into bags (docs/bags.md): a check for each bag, in one tap
         final bagged = bagsOn(order) > 0 && order.activeLines.any((l) => bagOf(l) != null);
         final count = checksOf(order);
@@ -134,7 +135,7 @@ class _SplitScreenState extends State<SplitScreen> {
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
                 child: Row(
                   children: [
-                    if (!order.isTakeout && (widget.bySeat || seated)) ...[
+                    if (order.hasSeats && (widget.bySeat || seated)) ...[
                       Expanded(
                         child: _Way(
                           key: const ValueKey('split-by-seat'),
@@ -233,7 +234,7 @@ class _SplitScreenState extends State<SplitScreen> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                    order.isTakeout || seated || !widget.bySeat
+                    !order.hasSeats || seated || !widget.bySeat
                         ? 'Tap dishes to pick them, then put them on a new check or share them.'
                         : 'Tap dishes to pick them, then put them on a new check or share them. '
                               'By seat needs dishes rung in on seats.',
@@ -354,7 +355,8 @@ class _SplitScreenState extends State<SplitScreen> {
     final picked = _picked.contains(line.lineId);
     final byBag = _byBag(view.order); // each check is a bag's, and says so over its dishes
     final words = [
-      if (line.seat != null && !byBag) view.order.isTakeout ? 'bag ${line.seat}' : 'seat ${line.seat}',
+      if (line.seat != null && !byBag && (view.order.isTakeout || view.order.hasSeats))
+        view.order.isTakeout ? 'bag ${line.seat}' : 'seat ${line.seat}',
       if (others.isNotEmpty)
         '1/${on.length}${priced == null ? '' : ' of ${priced.total}'}, shared with '
             '${byBag ? 'bag' : 'check'}${others.length == 1 ? '' : 's'} ${others.join(', ')}',
@@ -430,8 +432,12 @@ class _SplitScreenState extends State<SplitScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  // (a to-go order has no table)
-                  '${order.isTakeout ? 'The order' : 'The table'}${count > 1 ? ', on $count checks' : ''}',
+                  // (a to-go order has no table, and neither has a bar tab)
+                  '${order.isTakeout
+                      ? 'The order'
+                      : order.isTab
+                      ? 'The tab'
+                      : 'The table'}${count > 1 ? ', on $count checks' : ''}',
                   style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                 ),
                 Text(

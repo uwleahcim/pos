@@ -26,7 +26,7 @@ Two things keep the rule, and both are needed:
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -51,17 +51,14 @@ def _names_course(op: Op) -> bool:
     return op.kind == "fire" and op.data.get("course", EVERYTHING) != EVERYTHING
 
 
-def course_ops(store: OpStore | PgOpStore, ops: list[Op]) -> list[Op]:
-    """These operations as the log may keep them (see the head of this file): for a check that is not
-    coursed, a dish's `course` is left out and a `fire` is for everything. What kind of check it is, is read
-    from what the hub holds of it and from the operations earlier in the same batch (a new to-go order
-    comes as one batch: its `create`, then its dishes), so `ops` come in the order of their stamps
-    (`append_ops` sorts what a screen lists). A check the hub has never heard of, in a batch that does not
-    open it, is left as it is. Nothing is read for a batch that names no course."""
-    if not any(_names_course(op) for op in ops):
-        return ops
+def as_they_stand(store: OpStore | PgOpStore, ops: list[Op]) -> Iterator[tuple[Op, Mapping[str, Any]]]:
+    """Each of these operations with the fields of its check as they stand when it comes: what the hub
+    holds of the check, and what the operations earlier in the same batch said (a new to-go order comes as
+    one batch: its `create`, then its dishes). So `ops` come in the order of their stamps (`append_ops`
+    sorts what a screen lists). A check the hub has never heard of, in a batch that does not open it, has no
+    fields. For a rule that goes by the kind of check (this one, `pos.orders.seated`): the fields are to
+    read, never to change."""
     kinds: dict[str, OrderState] = {}
-    kept: list[Op] = []
     for op in ops:
         state = kinds.get(op.order_id)
         if state is None:
@@ -74,13 +71,26 @@ def course_ops(store: OpStore | PgOpStore, ops: list[Op]) -> list[Op]:
             )
         if op.kind in ("create", "set_field"):
             apply(state, op)
-        elif _names_course(op) and not is_coursed(state.fields):
-            if op.kind == "fire":
-                op = replace(op, data={**op.data, "course": EVERYTHING})
-            else:
-                op = replace(op, data={k: v for k, v in op.data.items() if k != "course"})
-        kept.append(op)
-    return kept
+        yield op, state.fields
 
 
-__all__ = ["course_ops", "is_coursed"]
+def _not_coursed(op: Op) -> Op:
+    if op.kind == "fire":
+        return replace(op, data={**op.data, "course": EVERYTHING})
+    return replace(op, data={k: v for k, v in op.data.items() if k != "course"})
+
+
+def course_ops(store: OpStore | PgOpStore, ops: list[Op]) -> list[Op]:
+    """These operations as the log may keep them (see the head of this file): for a check that is not
+    coursed, a dish's `course` is left out and a `fire` is for everything. What kind of check it is, is read
+    as the operation comes (`as_they_stand`). A check the hub has never heard of, in a batch that does not
+    open it, is left as it is. Nothing is read for a batch that names no course."""
+    if not any(_names_course(op) for op in ops):
+        return ops
+    return [
+        _not_coursed(op) if _names_course(op) and not is_coursed(fields) else op
+        for op, fields in as_they_stand(store, ops)
+    ]
+
+
+__all__ = ["as_they_stand", "course_ops", "is_coursed"]

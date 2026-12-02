@@ -104,11 +104,11 @@ def test_a_table_keeps_its_courses():
 def test_a_dish_there_carries_no_course(opened: dict):
     c = kitchen("wok", "bar")
     # as one batch, the way a new to-go order or tab comes: its create, then its first dish
-    post(c, op("o1", "create", 0, **opened), dish("o1", "L1", 1, course="1", seat=1, note="no onions"))
+    post(c, op("o1", "create", 0, **opened), dish("o1", "L1", 1, course="1", qty=2, note="no onions"))
     post(c, dish("o1", "L2", 2, course="2"))
     assert courses(c, "o1") == {"L1": None, "L2": None}
     kept = lines(c, "o1")["L1"]
-    assert (kept["seat"], kept["note"]) == (1, "no onions")  # nothing else of the dish is touched
+    assert (kept["qty"], kept["note"]) == (2, "no onions")  # nothing else of the dish is touched
     # dragged under another course on a screen that still lists them: its place is kept, the course is not
     post(c, op("o1", "set_line", 20, line_id="L2", course="3", rank=0.5))
     line = lines(c, "o1")["L2"]

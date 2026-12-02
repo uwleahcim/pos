@@ -16,8 +16,9 @@ Three ways stand at the top as buttons; the one in force is lit.
   check by itself. The button waits until at least one dish is on a seat.
   Where the location turned **Guests and seats** off (`location-settings.md`, "Guests and seats") the
   button is left out, unless dishes are on seats all the same.
-  A to-go order has no seats. One whose dishes were rung into bags (`bags.md`) has **By bag** in this
-  button's place: a check for each bag, a dish in no bag shared by every check. Each of those checks is
+  A to-go order and a bar tab have no seats (`location-settings.md`, "Only a table's check has seats"): a
+  tab's Split has no By seat, whatever its dishes carry. A to-go order whose dishes were rung into bags
+  (`bags.md`) has **By bag** in this button's place: a check for each bag, a dish in no bag shared by every check. Each of those checks is
   called by its bag in place of a number, with what the bag is called: `Bag 2 · Office` on its card and on
   the buttons that move a dish, `Order #42  Bag 2 (Office)` on its bill. A check made by hand beside them
   is "Check 3".

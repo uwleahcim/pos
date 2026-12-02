@@ -28,8 +28,9 @@ none of it has a Save button.
 A delivery with no address or no fee, and an order for later with no time, are asked for those when the
 order is sent, not before (`order-details.md`, "What is still asked, and when").
 
-The check has no seats or courses: its dishes are one list (or its bags, `bags.md`), and it goes to the
-kitchen whole (`location-settings.md`, "Only a table's check is coursed"). Add the dishes as on a table. The first dish is what makes it an order:
+The check has no seats or courses: its dishes are one list (or its bags, `bags.md`), no dish says a seat
+or "table", and it goes to the kitchen whole (`location-settings.md`, "Only a table's check is coursed"
+and "Only a table's check has seats"). Add the dishes as on a table. The first dish is what makes it an order:
 one that was opened and left with nothing on it and nothing typed leaves nothing behind. The app bar shows the number the
 hub gave the order and the time it is for (`#42 Linda · 18:05`). When the dishes make it a big order (see
 "Quote times" below), the screen says so once ("Big order: ready at 18:15, 10 minutes later.") and the app

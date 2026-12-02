@@ -267,8 +267,10 @@ So, whatever the switch above says:
 A check is coursed when it is eaten in and is no bar tab (`is_coursed`: `order_type` is `dine_in`, and it
 has a table or was never a tab). The app's `Order.isCoursed` is the same rule for a screen, which has to
 know before the hub answers; the list of checks tells the order screen what kind of check it is opening
-(`OrderScreen.coursed`), so a tab never shows the course chips for the moment its read is on its way. No
+(`OrderScreen.ofTable`), so a tab never shows the course chips for the moment its read is on its way. No
 setting turns this on or off, and no migration came with it.
+
+The same checks, and no other, have seats: see "Only a table's check has seats" below.
 
 ## Guests and seats
 
@@ -316,9 +318,45 @@ that has an order open while a manager flips the switch finishes that order the 
 table it opens follows. Turning the switch back on brings everything back as it was; a check opened while
 it was off counts no guests until a seat is added to it.
 
-Not touched by the switch: a to-go order and a bar tab that has not sat down (neither ever had seats or a
-count), the waitlist and the reservation book. Nothing changes on the hub: the setting is the one it kept
-as `seats`, so a hub that knew "Seat numbers" serves this as it is.
+Not touched by the switch: a to-go order and a bar tab that has not sat down (neither has seats or a
+count, whatever the switch says: see below), the waitlist and the reservation book. Nothing changes on the
+hub: the setting is the one it kept as `seats`, so a hub that knew "Seat numbers" serves this as it is.
+
+### Only a table's check has seats
+
+Mike, 2026-12-01, the evening he said it of the courses: "This also applies to seats (i.e. no seats for to
+go and bar tab)". A to-go order leaves in bags, and a bar tab is a name at the bar with no chair that is
+anybody's until the party sits down. So, whatever the switch above says:
+
+- **A to-go order and a bar tab offer no seat anywhere.** No seat chips over the menu (a tab's bar starts
+  with **Seat at a table**, a to-go order's is **Allergy**, its bags and how it leaves), and a dish rung in
+  there is on no seat.
+- **No dish of theirs says a seat.** How many stands alone in its box on the check: no "table" under it,
+  and no "seat 2" for a tab's dish that carries one from before. A to-go dish that is in a bag says its
+  bag, as it did (`bags.md`: where a table has seats a to-go order has bags, and they stay).
+- **Neither is split By seat.** A tab's **Split** offers Evenly and One check, says "The tab" where a
+  table's says "The table", and never tells anyone to ring dishes in on seats. A to-go order in bags keeps
+  **By bag** (`split.md`).
+- **An allergy is the whole order's or the whole tab's**, as it was: the box does not ask whose it is.
+- **No kitchen ticket and no kitchen screen says a seat for a tab.** The `[s2]` mark prints for a table
+  alone; a to-go dish says its bag.
+- **A tab that sits down has its table's seats** from then on. What was rung in at the bar is the table's
+  ("table" under how many) until somebody puts it on a seat.
+
+**The hub decides** (`pos.orders.seated`), as it does for the courses:
+
+- *What is written.* Before a batch is stored, an `add_line` or a `set_line` for a bar tab loses its
+  `seat`, whatever the screen said. A to-go order's is kept: it is the dish's bag.
+- *What is read.* A tab whose dish carries a seat all the same (from before this) is not rewritten: the
+  ticket and the kitchen screen leave the seat out for a tab (`says_seat`, `has_seats`), and the order
+  screen and the split screen say none. An allergy told for a seat is never left out, on any check.
+
+The app's `Order.hasSeats` is the same rule for a screen (it is `Order.isCoursed`: one question, the kind
+of check). On the order screen `_bySeat` is the location's switch **and** a table's check, and it is what
+everything that has to do with a seat asks. The list tells the order screen what kind of check it is
+opening (`OrderScreen.ofTable`), so a tab or a to-go order never shows the seat chips for the moment its
+read is on its way: the bar keeps the room of its line, empty, until the check is read
+(`nothing-shifts.md`). No setting turns this on or off, and no migration came with it.
 
 ## Auto-confirm PINs
 
