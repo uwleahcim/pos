@@ -127,15 +127,27 @@ class MenuPanel extends StatefulWidget {
   State<MenuPanel> createState() => _MenuPanelState();
 }
 
-class _MenuPanelState extends State<MenuPanel> with SingleTickerProviderStateMixin {
-  static const _gridPadding = 10.0;
-  static const _gridSpacing = 10.0;
-  static const _maxCrossAxisExtent = 185.0;
-  static const _childAspectRatio = 1.55;
-  static const _searchBarHeight = 56.0;
-  static const _itemsDividerHeight = 1.0;
-  static const _offerGrid = 'offer'; // the grid of the dishes that go with a dish: its tiles and their focus
+// The measures of the menu's grids, and of what stands between them: the panel lays its trays out by them,
+// and the trays and the tiles that are widgets of their own draw by the same ones.
+const _gridPadding = 10.0;
+const _gridSpacing = 10.0;
+const _maxCrossAxisExtent = 185.0;
+const _childAspectRatio = 1.55;
+const _searchBarHeight = 56.0;
+const _itemsDividerHeight = 1.0;
+const _offerGrid = 'offer'; // the grid of the dishes that go with a dish: its tiles and their focus
 
+// What a category's tile and a dish's tile are called: their keys, and the names their focus goes by.
+String _sectionKey(MenuSection s) => 's:${s.sectionId}';
+String _entryKey(MenuEntry e) => 'e:${e.entryId}:${e.item}';
+
+bool _sameEntry(MenuEntry a, MenuEntry b) => a.entryId == b.entryId && a.item == b.item;
+
+/// Whether the screen was touched last, not a key or the mouse: the focus shows no highlight then, and no
+/// grid scrolls to show where it went. A finger put it there; the screen stays as the finger left it.
+bool get _touched => FocusManager.instance.highlightMode == FocusHighlightMode.touch;
+
+class _MenuPanelState extends State<MenuPanel> with SingleTickerProviderStateMixin {
   List<Menu>? _menus;
   String? _menuCode; // the menu whose categories show (Food, Drinks, Lunch); the first one until a tab is tapped
   String? _error;
@@ -204,11 +216,6 @@ class _MenuPanelState extends State<MenuPanel> with SingleTickerProviderStateMix
 
   FocusNode _focusOf(String grid, String tile) =>
       _focus.putIfAbsent('$grid|$tile', () => FocusNode(debugLabel: '$grid|$tile'));
-
-  static String _sectionKey(MenuSection s) => 's:${s.sectionId}';
-  static String _entryKey(MenuEntry e) => 'e:${e.entryId}:${e.item}';
-
-  static bool _sameEntry(MenuEntry a, MenuEntry b) => a.entryId == b.entryId && a.item == b.item;
 
   @override
   void initState() {
@@ -325,10 +332,6 @@ class _MenuPanelState extends State<MenuPanel> with SingleTickerProviderStateMix
     }
     _nextFrame();
   }
-
-  /// Whether the screen was touched last, not a key or the mouse: the focus shows no highlight then, and no
-  /// grid scrolls to show where it went. A finger put it there; the screen stays as the finger left it.
-  static bool get _touched => FocusManager.instance.highlightMode == FocusHighlightMode.touch;
 
   /// Whether what a tile does right now was done with the keyboard: Enter on [from], which has the focus,
   /// while that key is being handled ([_onKey]). A touch or a click on a tile that happens to have the focus
@@ -2016,11 +2019,10 @@ class _GoesWithSection extends StatelessWidget {
 
   /// The room the tray takes beyond a plain grid of its tiles: the rule on top and the line that names the
   /// dish, less the padding it does without over its first row. The line grows with large type.
-  static double heightOver(BuildContext context) =>
-      _MenuPanelState._itemsDividerHeight + _line(context) + _topPadding - _MenuPanelState._gridPadding;
+  static double heightOver(BuildContext context) => _itemsDividerHeight + _line(context) + _topPadding - _gridPadding;
 
   /// The least height it can be laid out in: its rule, the line that names the dish, and a sliver of tiles.
-  static double least(BuildContext context) => _MenuPanelState._itemsDividerHeight + _line(context) + 1.0;
+  static double least(BuildContext context) => _itemsDividerHeight + _line(context) + 1.0;
 
   static double _line(BuildContext context) =>
       math.max(_lineHeight, MediaQuery.textScalerOf(context).scale(12) * 1.5 + 8);
@@ -2037,7 +2039,7 @@ class _GoesWithSection extends StatelessWidget {
         header: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Divider(height: _MenuPanelState._itemsDividerHeight, thickness: _MenuPanelState._itemsDividerHeight),
+            const Divider(height: _itemsDividerHeight, thickness: _itemsDividerHeight),
             SizedBox(
               height: _line(context),
               child: Padding(
@@ -2073,17 +2075,12 @@ class _GoesWithSection extends StatelessWidget {
         ),
         child: GridView(
           controller: scroll,
-          padding: const EdgeInsets.fromLTRB(
-            _MenuPanelState._gridPadding,
-            _topPadding,
-            _MenuPanelState._gridPadding,
-            _MenuPanelState._gridPadding,
-          ),
+          padding: const EdgeInsets.fromLTRB(_gridPadding, _topPadding, _gridPadding, _gridPadding),
           physics: DrillDown.physics,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
-            mainAxisSpacing: _MenuPanelState._gridSpacing,
-            crossAxisSpacing: _MenuPanelState._gridSpacing,
+            mainAxisSpacing: _gridSpacing,
+            crossAxisSpacing: _gridSpacing,
             mainAxisExtent: tileHeight,
           ),
           children: tiles,
@@ -2146,18 +2143,15 @@ class _RequiredSelectionsSection extends StatelessWidget {
       color: scheme.surfaceContainer,
       child: DrillDown(
         onClose: onClose,
-        header: const Divider(
-          height: _MenuPanelState._itemsDividerHeight,
-          thickness: _MenuPanelState._itemsDividerHeight,
-        ),
+        header: const Divider(height: _itemsDividerHeight, thickness: _itemsDividerHeight),
         child: GridView(
           controller: scroll,
-          padding: const EdgeInsets.all(_MenuPanelState._gridPadding),
+          padding: const EdgeInsets.all(_gridPadding),
           physics: DrillDown.physics,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
-            mainAxisSpacing: _MenuPanelState._gridSpacing,
-            crossAxisSpacing: _MenuPanelState._gridSpacing,
+            mainAxisSpacing: _gridSpacing,
+            crossAxisSpacing: _gridSpacing,
             mainAxisExtent: tileHeight,
           ),
           children: [
@@ -2221,9 +2215,9 @@ class ChoiceTile extends StatelessWidget {
 
   /// The menu's own tile grid for a width: how many tiles across, and how wide and how tall each is.
   static ({int columns, double width, double height}) grid(double width) {
-    final columns = (width / (_MenuPanelState._maxCrossAxisExtent + _MenuPanelState._gridSpacing)).ceil().clamp(1, 99);
-    final tileWidth = (width - _MenuPanelState._gridSpacing * (columns - 1)) / columns;
-    return (columns: columns, width: tileWidth, height: tileWidth / _MenuPanelState._childAspectRatio);
+    final columns = (width / (_maxCrossAxisExtent + _gridSpacing)).ceil().clamp(1, 99);
+    final tileWidth = (width - _gridSpacing * (columns - 1)) / columns;
+    return (columns: columns, width: tileWidth, height: tileWidth / _childAspectRatio);
   }
 
   final String groupLabel;
@@ -2373,8 +2367,8 @@ class ChoiceGrid extends StatelessWidget {
         physics: const NeverScrollableScrollPhysics(),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: grid.columns,
-          mainAxisSpacing: _MenuPanelState._gridSpacing,
-          crossAxisSpacing: _MenuPanelState._gridSpacing,
+          mainAxisSpacing: _gridSpacing,
+          crossAxisSpacing: _gridSpacing,
           mainAxisExtent: grid.height,
         ),
         children: children,
