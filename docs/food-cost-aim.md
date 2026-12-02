@@ -7,7 +7,8 @@ one of its own. A manager types them, and they change no price and no sale: they
 
 Since 1 December 2026 (the Toast comparison). It builds on the costs typed in the menu editor
 (`cost-per-dish.md`) and on Dishes sold (`dishes-sold.md`). A number of a category's own followed
-it (see "A category's own"), and on 2 December a category held as a whole (see "A category as a whole").
+it (see "A category's own"), and on 2 December a category held as a whole (see "A category as a whole"),
+with what it was in the days before (see "Beside the days before").
 
 ## Setting it
 
@@ -159,13 +160,44 @@ Good to know:
   a cost, and says so. A dish with no cost is left out, never counted as free.
 - **A dish you switched off counts** in its category for the days it sold. What the menu no longer has at
   all stands under "Off the menu now", which aims for nothing.
-- **Only the days you picked** are held. The days before play no part.
+- **Only the days you picked** are held. The days before play no part in what is over or in the order;
+  the list by food cost says them beside each category (see "Beside the days before").
 - **A category under another** goes by the number above it until it has its own, and is held for its own
   dishes: a category that stands over others is not held for everything under it together.
 - A category within its number and a dish of it over its number can both be true, and the other way
   round: the dishes are held one by one as before, the category for all of them together.
 - With no number typed anywhere there is no count, no second order and no mark: the list of categories
   is what it always was.
+
+## Beside the days before
+
+A category over its number tells you where to look. Whether it is getting better or worse tells you
+whether what you changed is working. So in the list by food cost each category says, at the end of its
+line, what its food cost was in the days this report is held beside: the same days whole weeks earlier (a
+week before for 7 days, four weeks before for 4 weeks). The line under the days at the top of Dishes sold
+names them.
+
+| Line | What it says at its end |
+| --- | --- |
+| Appetizers 40.2% | **up from 37.5%**, in red: it rose, which for a food cost is the worse way |
+| Chef's Specials 29.4% | **down from 31.0%**, in green: it fell |
+| Beer 19.2% | the same as before: both read 19.2% |
+
+- **All dishes**, the first line of that list, says it too.
+- **It is held as it is shown**, to a tenth: 30.1% against 30.0% is up, and 19.2% against 19.2% is the
+  same.
+- **Nothing is said where there is nothing to hold beside it**: a category with no food cost in these days
+  (no cost typed, none sold), or with none in the days before (nothing of it that has a cost sold then, or
+  it sold for nothing).
+- **A dish rung since its cost was typed keeps that cost**, whatever you type later. One rung before that
+  is reckoned at what the menu says it costs today (`cost-per-dish.md`). So over days from before you
+  typed your costs, a change is what sold and what it sold for, not what you paid for it then.
+- **The order does not change.** The furthest over its number is still first, whatever it was before.
+- **It marks nothing as over.** Red is "it rose", not "it is over": a category far within its number is
+  written in red too when it rose. What is over is still said in amber.
+- The list in the order of the menu says nothing of the days before, and neither does the count on the
+  button.
+- The words stay together: "up from 37.5%" is written whole on the line, or whole on the next.
 
 ## Good to know
 
@@ -194,6 +226,9 @@ Good to know:
 - All the dishes together held against the one number, with a place in that list: the top of Dishes sold
   says their food cost beside it.
 - The aim in Sales or on Today: the days there are not held against it.
+- The list of categories put in order by how far each rose, and whether a category was over its number in
+  the days before: the line says what it was, and the number is beside it.
+- More spans than the one before: week after week in a row, or a chart.
 - A price rounded to one you would print ($6.95 for $6.67).
 - Options held against it by themselves.
 - A dish that sold none, in Dishes sold: the page of every cost holds its menu price against the aim.
@@ -258,6 +293,19 @@ A category's own:
 - On a hub that keeps the one number alone, the row says "an older hub: update it" and opens nothing; the
   one number works as before.
 - Tests: the same hub file, and `apps/pos_app/test/food_cost_categories_test.dart`.
+
+Beside the days before:
+
+- **App only.** The hub already says a category's food cost in the days before on its row of
+  `GET /reports/dishes` (`before_cost_percent` with the rest of `before_...`, from `_Sold.costs`; the
+  span's own under `before`), and `backend/tests/orders/test_food_cost_aim.py` holds it to that. Nothing
+  of the hub changed.
+- `foodCostBeside(now, was)` and `together` (`lib/dishes_report.dart`): the words and whether it rose, each
+  held as it is shown, nothing reckoned; the words have no-break spaces. `ReportLine.lessIsBetter`
+  (`lib/screens/span_report.dart`) writes "up" in red and "down" in green; every other line is as it was.
+  In `lib/screens/dishes_screen.dart` the rows of the sheet by food cost pass `category.beforeCost` (and
+  `report.before.cost` for all the dishes).
+- Tests: `apps/pos_app/test/category_food_cost_test.dart`, the group "beside the days before".
 
 A category as a whole:
 

@@ -1,8 +1,11 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/dishes_report.dart';
+import 'package:pos_app/sales_report.dart' show FoodCost;
 import 'package:pos_app/screens/dishes_screen.dart';
 import 'package:pos_app/screens/span_report.dart';
+import 'package:pos_app/screens/theme.dart';
 
 import 'cost_per_dish_test.dart' show costs;
 import 'dishes_advice_test.dart' as advice;
@@ -47,6 +50,34 @@ Map<String, dynamic> heldWeek({int? rest = 30, bool bar = true}) {
     of('beer').addAll(whole(rest!, 3));
   }
   return report;
+}
+
+/// [heldWeek] on a hub that says the days before too (docs/food-cost-aim.md, "Beside the days before"): the
+/// appetizers' food cost was 37.5% then (it rose to 40.2), the chef's specials' 31.0% (it fell to 29.4), the
+/// beers' 19.2% (the same as shown). The cocktails, which sold none this week, had one then; the rolls have
+/// none in either. All the dishes together were at 31.9% (now 32.6).
+Map<String, dynamic> besideWeek({int? rest = 30, bool bar = true}) {
+  final report = heldWeek(rest: rest, bar: bar);
+  final categories = (report['categories'] as List).cast<Map<String, dynamic>>();
+  Map<String, dynamic> of(String code) => categories.firstWhere((row) => row['code'] == code);
+  of('sides').addAll(costs('510.00', 190, '1360.00', '850.00', '37.5', prefix: 'before_'));
+  of('chefs').addAll(costs('217.00', 50, '700.00', '483.00', '31.0', prefix: 'before_'));
+  of('beer').addAll(costs('115.20', 90, '600.00', '484.80', '19.2', prefix: 'before_'));
+  of('cocktails').addAll(costs('30.00', 12, '120.00', '90.00', '25.0', prefix: 'before_'));
+  report['before'] = {
+    ...report['before'] as Map<String, dynamic>,
+    ...costs('872.20', 342, '2734.00', '1861.80', '31.9'),
+  };
+  return report;
+}
+
+/// The last part of the quieter line under a category of the sheet: its words, their colour and their weight.
+({String words, Color? color, FontWeight? weight}) last(WidgetTester tester, String id) {
+  final line = tester
+      .widgetList<Text>(find.descendant(of: key('dishes-category:$id'), matching: find.byType(Text)))
+      .firstWhere((text) => text.textSpan != null);
+  final part = (line.textSpan! as TextSpan).children!.last as TextSpan;
+  return (words: part.text ?? '', color: part.style?.color, weight: part.style?.fontWeight);
 }
 
 Future<sold.Dishes> pumpHeld(WidgetTester tester, {Map<String, dynamic>? week, Size size = const Size(1100, 3600)}) =>
@@ -564,6 +595,308 @@ void main() {
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull, reason: '$order, $i');
           }
+        }
+      }
+    });
+  });
+
+  group('beside the days before', () {
+    test('how a food cost stands against the one before, in words', () {
+      FoodCost cost(String? percent) => FoodCost(cost: '1.00', sales: '4.00', left: '3.00', count: 1, percent: percent);
+      expect(foodCostBeside(cost('19.2'), cost('17.5')), (words: together('up from 17.5%'), up: true));
+      expect(foodCostBeside(cost('29.4'), cost('31.0')), (words: together('down from 31.0%'), up: false));
+      expect(foodCostBeside(cost('19.2'), cost('19.2')), (words: together('the same as before'), up: null));
+      // held as each is shown: a tenth apart is apart
+      expect(foodCostBeside(cost('30.1'), cost('30.0')), (words: together('up from 30.0%'), up: true));
+      expect(foodCostBeside(cost('29.9'), cost('30.0')), (words: together('down from 30.0%'), up: false));
+      // by what they come to, not letter by letter
+      expect(foodCostBeside(cost('9.9'), cost('10.0')), (words: together('down from 10.0%'), up: false));
+      expect(foodCostBeside(cost('120.5'), cost('95.0')), (words: together('up from 95.0%'), up: true));
+      expect(foodCostBeside(cost('0.0'), cost('0.0')), (words: together('the same as before'), up: null));
+      // nothing where either is not known: no cost for anything sold, sold for nothing, or words that are
+      // no number
+      for (final (now, was) in [
+        (null, cost('17.5')),
+        (cost('19.2'), null),
+        (cost(null), cost('17.5')),
+        (cost('19.2'), cost(null)),
+        (cost('much'), cost('17.5')),
+        (cost('19.2'), cost('')),
+        (null, null),
+      ]) {
+        expect(foodCostBeside(now, was), isNull, reason: '${now?.percent} against ${was?.percent}');
+      }
+      // the words give a line no place to break in
+      expect(together('up from 37.5%'), 'up\u00A0from\u00A037.5%');
+      for (final was in ['17.5', '19.2', '31.0']) {
+        expect(foodCostBeside(cost('19.2'), cost(was))!.words, isNot(contains(' ')), reason: was);
+      }
+    });
+
+    for (final (name, size, scale) in [
+      ('a desk', const Size(1440, 900), 1.0),
+      ('a tablet', const Size(1024, 768), 1.0),
+      ('a tablet upright', const Size(768, 1024), 1.0),
+      ('a phone', const Size(390, 844), 1.0),
+      ('a phone at large type', const Size(390, 844), 1.6),
+      ('a small phone', const Size(320, 568), 1.0),
+      ('a small phone at large type', const Size(320, 568), 1.6),
+    ]) {
+      testWidgets('what it was before is written on one line, not broken where a line ends, on $name', (tester) async {
+        final t = await terminal(tester);
+        t.hub.dishes = {sold.theWeek: besideWeek()};
+        tester.view.physicalSize = size;
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            home: DishesScreen(api: t.api, token: 'tok-admin', now: () => sold.at(21)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await sold.tapKey(tester, 'dishes-category');
+        await sold.tapKey(tester, 'dishes-categories-by:cost');
+        for (final id in ['all', 'dinner:sides', 'drinks:beer', 'dinner:chefs']) {
+          await tester.ensureVisible(key('dishes-category:$id'));
+          await tester.pumpAndSettle();
+          final words = last(tester, id).words;
+          final line = find
+              .descendant(of: key('dishes-category:$id'), matching: find.byType(RichText))
+              .evaluate()
+              .map((element) => element.renderObject! as RenderParagraph)
+              .firstWhere((paragraph) => paragraph.text.toPlainText().endsWith(words));
+          final from = line.text.toPlainText().length - words.length;
+          final boxes = line.getBoxesForSelection(TextSelection(baseOffset: from, extentOffset: from + words.length));
+          // (words wider than the whole row, as "the same as before" is in the wide letters of a test at the
+          // largest type, begin a line of their own and run on from there)
+          final lines = {for (final box in boxes) box.top};
+          expect(lines.length == 1 || boxes.first.left < 1, isTrue, reason: '$id: "$words" in $boxes');
+          // and whole within the row
+          expect(boxes.every((box) => box.left >= 0 && box.right <= line.size.width + 0.01), isTrue, reason: id);
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('by food cost a category says what it was: up in red, down in green, the same in neither', (
+      tester,
+    ) async {
+      await pumpHeld(tester, week: besideWeek());
+      await sold.tapKey(tester, 'dishes-category');
+      await sold.tapKey(tester, 'dishes-categories-by:cost');
+      expect(sold.row(tester, 'dishes-category:dinner:sides'), [
+        'Appetizers',
+        '40.2%',
+        r'Dinner · over your 30% by $142.55 · sold for $1,391.50 · cost $560.00 · a cost for 200 of 240 · ' +
+            together('up from 37.5%'),
+      ]);
+      expect(sold.row(tester, 'dishes-category:drinks:beer'), [
+        'Beer',
+        '19.2%',
+        r'Drinks · over your 15% by $26.40 · sold for $624.00 · cost $120.00 · ' + together('the same as before'),
+      ]);
+      expect(sold.row(tester, 'dishes-category:dinner:chefs'), [
+        "Chef's Specials",
+        '29.4%',
+        r'Dinner · you aim for 30% · sold for $725.40 · cost $213.20 · a cost for 52 of 102 · ' +
+            together('down from 31.0%'),
+      ]);
+      // all the dishes together say it as well
+      expect(sold.row(tester, 'dishes-category:all'), [
+        'All dishes',
+        '32.6%',
+        r'sold for $2,740.90 · cost $893.20 · a cost for 348 of 499 · ' + together('up from 31.9%'),
+      ]);
+      // nothing where there is no food cost in these days to hold beside it: none typed, or none sold (the
+      // cocktails had one in the days before)
+      expect(sold.row(tester, 'dishes-category:dinner:rolls'), ['Rolls', '–', 'Dinner · no cost typed']);
+      expect(sold.row(tester, 'dishes-category:drinks:cocktails'), ['Cocktails', '–', 'Drinks · none sold']);
+      expect(sold.row(tester, 'dishes-category::'), ['Off the menu now', '–', 'none sold']);
+      // a food cost that rose is the worse for it: red, and one that fell green; the same is neither
+      final context = tester.element(key('dishes-categories'));
+      final red = Theme.of(context).colorScheme.error, green = PosColors.of(context).firedText;
+      expect(red, isNot(green));
+      expect(last(tester, 'dinner:sides'), (words: together('up from 37.5%'), color: red, weight: FontWeight.w600));
+      expect(last(tester, 'all'), (words: together('up from 31.9%'), color: red, weight: FontWeight.w600));
+      expect(last(tester, 'dinner:chefs'), (words: together('down from 31.0%'), color: green, weight: FontWeight.w600));
+      expect(last(tester, 'drinks:beer'), (words: together('the same as before'), color: null, weight: null));
+      // what a category is over by is still the one thing marked, and the order is still the hub's
+      expect(one.markedIn(tester, 'dishes-category:dinner:sides'), r'over your 30% by $142.55');
+      expect(one.markedIn(tester, 'dishes-category:dinner:chefs'), '');
+      expect(sheet(tester), [
+        'all',
+        'dinner:sides',
+        'drinks:beer',
+        'dinner:chefs',
+        'dinner:rolls',
+        'drinks:cocktails',
+        ':',
+      ]);
+    });
+
+    testWidgets('in the order of the menu nothing is said of the days before', (tester) async {
+      await pumpHeld(tester, week: besideWeek());
+      await sold.tapKey(tester, 'dishes-category');
+      expect(sold.row(tester, 'dishes-category:all'), ['All dishes', '14 dishes', '499×', r'$4,759.15']);
+      expect(sold.row(tester, 'dishes-category:dinner:sides'), [
+        'Appetizers',
+        '240×',
+        r'$1,669.50',
+        r'5 dishes · food cost 40.2%, over your 30% by $142.55',
+      ]);
+      expect(sold.row(tester, 'dishes-category:dinner:chefs'), ["Chef's Specials", '4 dishes', '102×', r'$1,492.70']);
+      expect(sold.row(tester, 'dishes-categories').join(' '), isNot(contains('from')));
+    });
+
+    testWidgets('a category with no food cost in the days before says nothing of them', (tester) async {
+      final week = besideWeek();
+      final categories = (week['categories'] as List).cast<Map<String, dynamic>>();
+      // the beers sold nothing with a cost then; the chef's specials were given away
+      categories.firstWhere((row) => row['code'] == 'beer').removeWhere((name, _) => name.startsWith('before_cost'));
+      categories
+          .firstWhere((row) => row['code'] == 'chefs')
+          .addAll(costs('5.00', 3, '0.00', '-5.00', null, prefix: 'before_'));
+      week['before'] = (week['before'] as Map<String, dynamic>)..remove('cost');
+      await pumpHeld(tester, week: week);
+      await sold.tapKey(tester, 'dishes-category');
+      await sold.tapKey(tester, 'dishes-categories-by:cost');
+      expect(sold.row(tester, 'dishes-category:drinks:beer'), [
+        'Beer',
+        '19.2%',
+        r'Drinks · over your 15% by $26.40 · sold for $624.00 · cost $120.00',
+      ]);
+      expect(sold.row(tester, 'dishes-category:dinner:chefs'), [
+        "Chef's Specials",
+        '29.4%',
+        r'Dinner · you aim for 30% · sold for $725.40 · cost $213.20 · a cost for 52 of 102',
+      ]);
+      expect(sold.row(tester, 'dishes-category:all'), [
+        'All dishes',
+        '32.6%',
+        r'sold for $2,740.90 · cost $893.20 · a cost for 348 of 499',
+      ]);
+      // the others say theirs as they did
+      expect(last(tester, 'dinner:sides').words, together('up from 37.5%'));
+    });
+
+    testWidgets('the note at the foot of Dishes sold says the list holds each beside the days before', (tester) async {
+      await pumpHeld(tester, week: besideWeek());
+      expect(advice.note(tester), contains('the furthest over first, each beside what it was in the days before.'));
+      // and nothing of it where the hub held no category
+      await pumpHeld(tester, week: own.barWeek());
+      expect(advice.note(tester), isNot(contains('days before.')));
+    });
+
+    testWidgets('a line where less is better writes up in red and down in green; any other line as it did', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                ReportLine(
+                  'a',
+                  '1',
+                  key: ValueKey('rose'),
+                  change: (words: 'up from 1%', up: true),
+                  lessIsBetter: true,
+                ),
+                ReportLine(
+                  'b',
+                  '1',
+                  key: ValueKey('fell'),
+                  change: (words: 'down from 3%', up: false),
+                  lessIsBetter: true,
+                ),
+                ReportLine(
+                  'c',
+                  '1',
+                  key: ValueKey('same'),
+                  change: (words: 'the same as before', up: null),
+                  lessIsBetter: true,
+                ),
+                ReportLine(
+                  'd',
+                  '1',
+                  key: ValueKey('unjudged'),
+                  change: (words: 'up from 1%', up: true),
+                  judged: false,
+                  lessIsBetter: true,
+                ),
+                ReportLine('e', '1', key: ValueKey('more'), change: (words: 'up 2%', up: true)),
+                ReportLine('f', '1', key: ValueKey('less'), change: (words: 'down 2%', up: false)),
+              ],
+            ),
+          ),
+        ),
+      );
+      Color? ink(String name) {
+        final line = tester
+            .widgetList<Text>(find.descendant(of: key(name), matching: find.byType(Text)))
+            .firstWhere((text) => text.textSpan != null);
+        return ((line.textSpan! as TextSpan).children!.last as TextSpan).style!.color;
+      }
+
+      final context = tester.element(key('rose'));
+      final red = Theme.of(context).colorScheme.error, green = PosColors.of(context).firedText;
+      expect((ink('rose'), ink('fell'), ink('same'), ink('unjudged')), (red, green, null, null));
+      expect((ink('more'), ink('less')), (green, red));
+    });
+
+    testWidgets('on a small phone at large type, in the dark too, long names with the days before fit', (tester) async {
+      final big = besideWeek();
+      for (final row in (big['categories'] as List).cast<Map<String, dynamic>>()) {
+        row
+          ..['name'] = 'Appetizers and small plates for the whole table to share ${row['code']}'
+          ..['menu_name'] = 'The long dinner menu of the house'
+          ..['count'] = 1234567
+          ..['amount'] = '12345678.90';
+        if (row['whole'] case final Map<String, dynamic> said) {
+          row
+            ..addAll(costs('1234567.89', 123456, '12345678.90', '11111111.01', '100.0'))
+            ..addAll(costs('1234567.89', 123456, '1234567.89', '0.00', '1000.0', prefix: 'before_'));
+          said['aim_percent'] = 99;
+          if (said.containsKey('over_by')) said['over_by'] = '1234567.89';
+        }
+      }
+      for (final dark in [false, true]) {
+        final t = await terminal(tester);
+        t.hub.dishes = {sold.theWeek: big};
+        tester.view.physicalSize = const Size(320, 568);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: dark ? ThemeData.dark() : null,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.6)),
+              child: child!,
+            ),
+            home: DishesScreen(api: t.api, token: 'tok-admin', now: () => sold.at(21)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await sold.tapKey(tester, 'dishes-category');
+        await sold.tapKey(tester, 'dishes-categories-by:cost');
+        expect(tester.takeException(), isNull, reason: 'dark: $dark');
+        // the first category held: it fell from ten times its sales, written in the green of the theme
+        final context = tester.element(key('dishes-categories'));
+        final colors = PosColors.of(context);
+        final first = sheet(tester)[1];
+        expect(last(tester, first).words, together('down from 1000.0%'));
+        expect(last(tester, first).color, dark ? colors.firedBorder : colors.firedText);
+        // every word of it is on the screen, within the width of the sheet
+        final words = tester.getRect(
+          find.descendant(of: key('dishes-category:$first'), matching: find.byType(Text)).last,
+        );
+        expect(words.left >= 0 && words.right <= 320, isTrue, reason: '$words');
+        for (var i = 0; i < 4; i++) {
+          await tester.drag(key('dishes-categories'), const Offset(0, -400));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: 'dark: $dark, $i');
         }
       }
     });
