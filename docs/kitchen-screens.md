@@ -31,7 +31,9 @@ many side by side as fit.
 Each ticket has:
 
 - **Whose it is**: "Table 12", "Tab Priya", or a to-go order's number and name, "#14 Linda". Under it the
-  server, the guests and the course of a table, or "Phone · ready 18:20" of a to-go order.
+  server, the guests and the course of a table, or "Phone · ready 18:20" of a to-go order. Only a table
+  has a course: a to-go order's ticket and a bar tab's never say one (`location-settings.md`, "Only a
+  table's check is coursed").
 - **The minutes it has been in the kitchen**, and its colour: plain to start, **amber** after 10 minutes,
   **red** after 20. A manager sets the two numbers (see "The colours").
 - **An allergy told on the order**, in a red band before anything else, and again under the dish of the
@@ -42,7 +44,8 @@ Each ticket has:
 - **Also at**: the other stations cooking for the same send, as the paper says it.
 - **Its dishes**, as the station's paper ticket words them: how many, the kitchen's name of the dish, its
   choices (a choice on a choice stands further in), the note, the seat (for a to-go order rung into bags,
-  `bags.md`, the bag and its name: "Bag 2 · Office"). A part of a combination says "with
+  `bags.md`, the bag and its name: "Bag 2 · Office"; a bar tab's dish says neither, `location-settings.md`,
+  "Only a table's check has seats"). A part of a combination says "with
   Pu Pu Platter". The choices a station does not read (`station-choices.md`) are left off, as on its paper.
 - **VOID**, white on black as on paper, on a dish voided after it was sent, with its name struck out.
 - **CHANGED** on a dish changed after it was sent.
@@ -346,8 +349,9 @@ The device is still a POS screen.
   wrote for the whole order, on one line), `also_at`, `lines` and,
   when finished, `done_ms`. A line: `line_id`, `stations` (the ones of this screen that make it), `made`
   (the ones of them that said so), `qty`, `label`, `modifiers`, `depths`, `note`, `seat`, `header`,
-  `allergy`, `void`, `changed`, `done`, `done_ms`. A to-go order's line has no seat; rung into a bag
-  (`bags.md`) it says `bag`, and its ticket says what the bags are called, `bag_names`. Nothing in the
+  `allergy`, `void`, `changed`, `done`, `done_ms`. A to-go order's line and a bar tab's have no seat; a
+  to-go order's line rung into a bag (`bags.md`) says `bag`, and its ticket says what the bags are called,
+  `bag_names`. Nothing in the
   answer moves with the clock, so a screen
   that asks again is answered `304` until an order or a setting changes; the terminal counts the minutes.
 - `GET /settings/kitchen_screens`, `PUT /settings/kitchen_screens` (the manager Bearer token): `{"warn":

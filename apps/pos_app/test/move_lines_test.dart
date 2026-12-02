@@ -23,8 +23,9 @@ import 'hub.dart';
 Line l(String id, String item, {String? course, double rank = 0, bool fired = false}) =>
     Line(lineId: id, item: item, qty: 1, status: 'active', course: course, rank: rank, fired: fired);
 
+/// A table's check (only a table's is coursed: `Order.isCoursed`).
 Order orderOf(List<Line> lines) =>
-    Order(orderId: 'o1', status: 'open', fields: const {}, lines: lines, fired: const {});
+    Order(orderId: 'o1', status: 'open', fields: const {'table': '12'}, lines: lines, fired: const {});
 
 String rowOf(CheckRow row) => switch (row) {
   CourseRow r => '[${r.name}${r.state.isEmpty ? '' : ' ${r.state}'}]',

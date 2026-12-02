@@ -41,7 +41,7 @@ Pickup / Delivery so that a phone shows them without scrolling the bar.
   order, in no bag, and the names are gone.
 - An order that is in bags shows its bags on every screen that opens it, with Bag 1 picked.
 - The button is there on a hub that knows of bags (updated to this build or later). A table's check and a
-  bar tab have none: a dish there is on a seat.
+  bar tab have none: a table's dish is on a seat, and a tab's is in no bag and on no seat.
 
 ## Naming a bag
 

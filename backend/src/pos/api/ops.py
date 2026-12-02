@@ -35,6 +35,7 @@ from ..orders.bag import bag_ops
 from ..orders.bags import names_ops
 from ..orders.check import POINTS, charge_snapshot, closing_charges
 from ..orders.counts import count_ops
+from ..orders.coursed import course_ops
 from ..orders.delivery_fee import fee_ops
 from ..orders.exempt import exempt_ops
 from ..orders.moves import carried, carry_ops, moving
@@ -43,6 +44,7 @@ from ..orders.on_hold import hold_ops, holding
 from ..orders.points import Points
 from ..orders.rewards import MOVED as REWARD_STAYS
 from ..orders.rewards import WORDS as REWARD_WORDS
+from ..orders.seated import seat_ops
 from ..orders.spend import held as spending
 from ..orders.spend import is_spend, spend_ops
 from ..orders.voids import void_ops
@@ -449,6 +451,11 @@ def add_order_log(app: FastAPI) -> None:
         # screens cannot both take it (pos.orders.moves)
         with moving(app.state.moving, fresh), holding(app.state.holding, fresh):
             fresh, refused_moves = carry_ops(store, fresh)
+            # only a table's check is coursed: a to-go order's dish and a bar tab's carry no course, and a fire
+            # there is for everything (pos.orders.coursed)
+            fresh = course_ops(store, fresh)
+            # and only a table's check has seats: a bar tab's dish is on none (pos.orders.seated)
+            fresh = seat_ops(store, fresh)
             # a dish on hold: never one the kitchen already has, whatever the stamps say came first
             fresh = hold_ops(store, fresh)
             fresh, refused = price_lines(app.state.menu, store, fresh)

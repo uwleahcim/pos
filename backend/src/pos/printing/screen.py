@@ -33,6 +33,8 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from ..orders.bags import bag_names
+from ..orders.coursed import is_coursed
+from ..orders.seated import has_seats
 from ..sync.oplog import Line, OrderState
 from .service import (
     SOON_MS,
@@ -199,8 +201,9 @@ def kitchen_screen(
                             "modifiers": list(said.modifiers),
                             "depths": list(said.depths),
                             "note": said.note,
-                            # a to-go order has bags where a table has seats (pos.orders.bags)
-                            "seat": None if to_go else said.seat,
+                            # a to-go order has bags where a table has seats (pos.orders.bags), and a bar tab
+                            # neither (pos.orders.seated)
+                            "seat": said.seat if has_seats(state.fields) else None,
                             **({"bag": said.seat} if to_go and said.seat else {}),
                             "header": said.header or "",
                             "allergy": said.allergy,
@@ -213,7 +216,8 @@ def kitchen_screen(
             if not rows:
                 continue
             fields = state.fields
-            course_ids = {line.course for line in lines if line.active}
+            # (only a table's check is coursed, pos.orders.coursed: a to-go order's ticket and a tab's say none)
+            course_ids = {line.course for line in lines if line.active} if is_coursed(fields) else set()
             course = course_ids.pop() if len(course_ids) == 1 else None
             promised = fields.get("promised_at")
             ticket = {

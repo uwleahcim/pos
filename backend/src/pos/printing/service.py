@@ -54,6 +54,8 @@ from ..orders.bag import FIELD as BAG
 from ..orders.bag import bag_lines, bag_of
 from ..orders.bags import FIELD as BAG_NAMES
 from ..orders.bags import bag_names, bag_number, bag_words, bags_of, in_bags
+from ..orders.coursed import is_coursed
+from ..orders.seated import says_seat
 from ..sync.hlc import wall_clock_ms
 from ..sync.oplog import Line, Op, OrderState, is_delivery, replay
 from .bill import Bill, render_bill
@@ -477,18 +479,24 @@ def ticket_for(
     bag)."""
     names = allergens or {}
     by_seat = {told["seat"]: allergy_words(told, names) for told in state.allergy_list() if told.get("seat")}
+    # (a bar tab has no seats, pos.orders.seated: no dish of its ticket says one, whatever it still carries)
+    seats = says_seat(state.fields)
     lines = [
-        *_ticket_lines(voided or [], routes, void=True, allergies=by_seat),
-        *_ticket_lines(sent, routes, void=False, allergies=by_seat),
+        *_ticket_lines(voided or [], routes, void=True, allergies=by_seat, seats=seats),
+        *_ticket_lines(sent, routes, void=False, allergies=by_seat, seats=seats),
     ]
     if not lines and kind != "bag":
         return None
     voids = sum(line.void for line in lines)
     kind = kind or ("new" if not voids else "void" if voids == len(lines) else "modify")
-    if course is None:
+    fields = state.fields
+    if not is_coursed(fields):
+        # a to-go order and a bar tab are not coursed (pos.orders.coursed): no ticket of theirs says a course,
+        # whatever a dish rung in before that still carries
+        course = None
+    elif course is None:
         courses = {line.course for line in sent}
         course = courses.pop() if len(courses) == 1 else None
-    fields = state.fields
     return Ticket(
         station=station,
         kind=kind,
@@ -626,8 +634,11 @@ def _ticket_lines(
     *,
     void: bool,
     allergies: Mapping[int, str] | None = None,
+    seats: bool = True,
 ) -> list[TicketLine]:
-    """`allergies` is what was told for each seat, in words: it prints under that seat's dishes."""
+    """`allergies` is what was told for each seat, in words: it prints under that seat's dishes. `seats` off
+    (a bar tab, `says_seat`), no line says the seat its dish carries; an allergy told for it stands all the
+    same."""
     out = []
     for line in lines:
         kitchen = (line.priced or {}).get("kitchen")
@@ -660,7 +671,7 @@ def _ticket_lines(
                     depths=tuple(depth for i, depth in enumerate(depths) if i in read),
                     # the dish's own note (a slot dish's, from its choice) and the order line's, under every line
                     note=" · ".join(n for n in (k.get("note"), line.note) if n),
-                    seat=line.seat,
+                    seat=line.seat if seats else None,
                     void=void,
                     changed=not void and line.modified_after_fire,
                     header=k.get("header") or None,

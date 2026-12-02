@@ -284,7 +284,9 @@ void main() {
       expect(ops[1]['qty'], 2);
       expect(ops[1]['note'], 'extra crispy');
       expect(ops[1]['request'], gtc); // the dish and its choices as they were
-      expect((ops[1]['course'], ops[1]['by'], ops[1]['by_id']), ('1', 'Mike', 's3'));
+      expect((ops[1]['by'], ops[1]['by_id']), ('Mike', 's3'));
+      // a to-go order is not coursed (`Order.isCoursed`): its dishes are rung in with no course
+      expect(ops[1].containsKey('course') || ops[2].containsKey('course'), isFalse);
       expect((ops[2]['item'], ops[2]['qty']), ('California roll', 1));
       expect(ops[2]['request'], roll);
       expect(ops[2].containsKey('note'), isFalse);

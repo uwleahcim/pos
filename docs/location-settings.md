@@ -218,10 +218,11 @@ lands; on a phone, where the chips are on the Menu tab, the Check tab says it by
 heading that is picked already changes nothing. Nothing is sent to the hub: a course picked is this
 screen's own, as with the chip.
 
-- On a table's check and a bar tab, for the courses the location serves now. A course taken off the list
-  and **No course** show their dishes but are not picked: they have no chip either.
-- Not on a to-go order (its bar offers no courses; its bags are picked the same way, see `bags.md`), not
-  on a closed check, and not while a dish is in hand, when a heading is where the dish is carried.
+- On a table's check, for the courses the location serves now. A course taken off the list and **No
+  course** show their dishes but are not picked: they have no chip either.
+- Not on a to-go order or a bar tab, which have no courses (see "Only a table's check is coursed" below; a
+  to-go order's bags are picked the same way, see `bags.md`), not on a closed check, and not while a dish
+  is in hand, when a heading is where the dish is carried.
 - **Seats have no heading on the check**: a dish says its seat under its quantity, and a seat is picked
   with its chip on the bar as before (asked, Mike picked "Bags and courses only").
 - With the keyboard, a heading takes the focus like any button, and Enter picks it.
@@ -232,6 +233,48 @@ counts the dishes still to send.
 
 A course taken off the list keeps its id on the lines that already carry it: they show under that id on the
 check and on the ticket, and still fire. Turning coursing off keeps the courses for when it comes back.
+
+### Only a table's check is coursed
+
+Mike, 2026-12-01: "no coursing for to go orders and tab orders. Only for dinning in". A to-go order leaves
+whole, for its bag, and a bar tab is a round of drinks at a time: neither has a first course and a second.
+So, whatever the switch above says:
+
+- **A to-go order and a bar tab offer no course anywhere.** No course chips over the menu, one heading on
+  the check ("Items", as with coursing off; a to-go order that leaves in bags keeps its bags), and nothing
+  to drag a dish under. A dish rung in there carries no course.
+- **A fire there sends everything that was not sent.** A tab's **Fire** button counts the dishes still to
+  send and offers "Fire everything" (and "... and leave"), never a course by name. A to-go order is sent
+  whole as before (**Send**, **Pay & send**). Changing a dish the kitchen has, or how many of it, sends the
+  rest again with a fire of everything.
+- **A dish kept back on hold still stays back** (`hold.md`): holding one dish by hand is not coursing, and a
+  tab keeps it.
+- **No kitchen ticket and no kitchen screen says a course for them.** The `Course:` line prints for a
+  table alone.
+- **A tab that sits down is its table's check**, and coursed from then on: the chips and the headings come
+  with the table. What was rung in at the bar carries no course and stands under **No course**, from where
+  it can be dragged under one.
+
+**The hub decides** (`pos.orders.coursed`), in two places, and both are needed:
+
+- *What is written.* Before a batch is stored (`POST /orders/{id}/ops`), an `add_line` or a `set_line` for
+  a check that is not coursed loses its `course`, and a `fire` there is for everything (`*`), whatever the
+  screen said. So a screen that was not rebuilt yet, which still shows the courses on a tab, cannot put a
+  dish under one or fire one. The two go together: a screen changes how many of a sent dish with "void it,
+  add the rest, fire its course", and a dish that lost its course would never go with a fire that still
+  named one.
+- *What is read.* A to-go order or a tab that was open when this came has dishes that carry a course in
+  the log. Nothing is rewritten (the log only grows): the ticket and the kitchen screen leave the course
+  out for such a check, and the order screen lists it as one group. The check's history still says what was
+  rung in under which course at the time.
+
+A check is coursed when it is eaten in and is no bar tab (`is_coursed`: `order_type` is `dine_in`, and it
+has a table or was never a tab). The app's `Order.isCoursed` is the same rule for a screen, which has to
+know before the hub answers; the list of checks tells the order screen what kind of check it is opening
+(`OrderScreen.ofTable`), so a tab never shows the course chips for the moment its read is on its way. No
+setting turns this on or off, and no migration came with it.
+
+The same checks, and no other, have seats: see "Only a table's check has seats" below.
 
 ## Guests and seats
 
@@ -279,9 +322,45 @@ that has an order open while a manager flips the switch finishes that order the 
 table it opens follows. Turning the switch back on brings everything back as it was; a check opened while
 it was off counts no guests until a seat is added to it.
 
-Not touched by the switch: a to-go order and a bar tab that has not sat down (neither ever had seats or a
-count), the waitlist and the reservation book. Nothing changes on the hub: the setting is the one it kept
-as `seats`, so a hub that knew "Seat numbers" serves this as it is.
+Not touched by the switch: a to-go order and a bar tab that has not sat down (neither has seats or a
+count, whatever the switch says: see below), the waitlist and the reservation book. Nothing changes on the
+hub: the setting is the one it kept as `seats`, so a hub that knew "Seat numbers" serves this as it is.
+
+### Only a table's check has seats
+
+Mike, 2026-12-01, the evening he said it of the courses: "This also applies to seats (i.e. no seats for to
+go and bar tab)". A to-go order leaves in bags, and a bar tab is a name at the bar with no chair that is
+anybody's until the party sits down. So, whatever the switch above says:
+
+- **A to-go order and a bar tab offer no seat anywhere.** No seat chips over the menu (a tab's bar starts
+  with **Seat at a table**, a to-go order's is **Allergy**, its bags and how it leaves), and a dish rung in
+  there is on no seat.
+- **No dish of theirs says a seat.** How many stands alone in its box on the check: no "table" under it,
+  and no "seat 2" for a tab's dish that carries one from before. A to-go dish that is in a bag says its
+  bag, as it did (`bags.md`: where a table has seats a to-go order has bags, and they stay).
+- **Neither is split By seat.** A tab's **Split** offers Evenly and One check, says "The tab" where a
+  table's says "The table", and never tells anyone to ring dishes in on seats. A to-go order in bags keeps
+  **By bag** (`split.md`).
+- **An allergy is the whole order's or the whole tab's**, as it was: the box does not ask whose it is.
+- **No kitchen ticket and no kitchen screen says a seat for a tab.** The `[s2]` mark prints for a table
+  alone; a to-go dish says its bag.
+- **A tab that sits down has its table's seats** from then on. What was rung in at the bar is the table's
+  ("table" under how many) until somebody puts it on a seat.
+
+**The hub decides** (`pos.orders.seated`), as it does for the courses:
+
+- *What is written.* Before a batch is stored, an `add_line` or a `set_line` for a bar tab loses its
+  `seat`, whatever the screen said. A to-go order's is kept: it is the dish's bag.
+- *What is read.* A tab whose dish carries a seat all the same (from before this) is not rewritten: the
+  ticket and the kitchen screen leave the seat out for a tab (`says_seat`, `has_seats`), and the order
+  screen and the split screen say none. An allergy told for a seat is never left out, on any check.
+
+The app's `Order.hasSeats` is the same rule for a screen (it is `Order.isCoursed`: one question, the kind
+of check). On the order screen `_bySeat` is the location's switch **and** a table's check, and it is what
+everything that has to do with a seat asks. The list tells the order screen what kind of check it is
+opening (`OrderScreen.ofTable`), so a tab or a to-go order never shows the seat chips for the moment its
+read is on its way: the bar keeps the room of its line, empty, until the check is read
+(`nothing-shifts.md`). No setting turns this on or off, and no migration came with it.
 
 ## Auto-confirm PINs
 
