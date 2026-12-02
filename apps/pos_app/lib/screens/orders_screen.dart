@@ -25,6 +25,7 @@ import '../session.dart';
 import '../shift_notes.dart';
 import '../shipday.dart';
 import '../staff_list.dart' show roleName;
+import '../stale_read.dart';
 import '../switching.dart';
 import '../tags.dart';
 import '../settings.dart';
@@ -137,14 +138,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
   bool _inFront = true; // no check, screen or dialog is open over this one
   // The quote times as the hub last gave them: a rush shows on the To go button, for everyone taking orders.
   Quotes? _quotes;
-  bool _quotesStale = true; // the hub said a setting changed, or nothing was read yet
   // Whether the location uses the time clock: read with the quotes, for the Time clock entry of the menu.
   bool _clockOn = false;
   // Notes for the shift (docs/shift-notes.md): what the person at the screen has not seen yet comes up once,
   // over the floor or the list, never over an open check. They are read at each sign-in, when the hub says
-  // the notes changed, and now and then while it cannot say.
-  bool _notesStale = true;
-  DateTime _notesRead = DateTime.fromMillisecondsSinceEpoch(0);
+  // the notes changed, and now and then while it cannot say (every two minutes).
+  final _notesStale = Stale(every: const Duration(minutes: 2));
   String? _notesFor; // who is signed in, as the notes last heard; null while nobody is
   bool _notesBusy = false; // a reading is out, or the notes are on the screen
   int _notesUp = 0; // how many are up: the menu then offers them to read again
@@ -154,36 +153,27 @@ class _OrdersScreenState extends State<OrdersScreen> {
   int _contestsShown = 0;
   // What "Got it" was tapped on here, until the hub has kept it: shown once even when the hub was slow to hear.
   final _notesGot = <String>{};
-  DateTime _quotesRead = DateTime.fromMillisecondsSinceEpoch(0);
   // The waitlist (docs/waitlist.md) as the hub last gave it: how many parties wait shows on its button, red
   // when one is past the time it was told. Null until it was read, and from a hub older than the list. Read
   // when the hub says the list changed, and now and then while it cannot say.
   Waitlist? _wait;
-  bool _waitStale = true;
-  DateTime _waitRead = DateTime.fromMillisecondsSinceEpoch(0);
   // Today's reservation book (docs/reservations.md) as the hub last gave it: the booked tables still to sit
   // down are counted on the waitlist's button, amber when one is near its time and red when one is past
   // it. Null until it was read, and from a hub older than the book. Read like the waitlist.
   Book? _book;
-  bool _bookStale = true;
-  DateTime _bookRead = DateTime.fromMillisecondsSinceEpoch(0);
   // The conversations by text with customers (docs/text-inbox.md): how many hold something nobody has
   // opened shows on the Texts button. Null until it was read, for somebody who may not read them, and from
   // a hub older than them. Read when the hub says a text came or was read, and now and then.
   TextsUnread? _texts;
-  bool _textsStale = true;
-  DateTime _textsRead = DateTime.fromMillisecondsSinceEpoch(0);
+  final _textsStale = Stale();
   // How the online orders are doing (docs/online-orders.md), for a manager's alert: read only while a
   // manager or an owner is signed in, when the hub says there is something to look at, and now and then (that
   // the website stopped answering is nothing the hub announces). Null until it was read, and from an older hub.
   OnlineStatus? _online;
-  bool _onlineStale = true;
   // Shipday's deliveries and drivers as the hub last heard of them (docs/shipday.md), for the few words on
   // the button that opens the deliveries, and for that screen to start from. Null until it was read, and from
   // an older hub. Read when the hub says the picture changed, and now and then while it cannot say.
   ShipdayBoard? _shipday;
-  bool _shipdayStale = true;
-  DateTime _shipdayRead = DateTime.fromMillisecondsSinceEpoch(0);
   int _onlineTicks = 0; // of this screen's two-second timer since it was last due by itself
   // Rings once, at the next moment the clock alone changes what this screen shows: an order for later
   // nears its start, or the rush runs out. Nothing here redraws by the second.
@@ -233,19 +223,19 @@ class _OrdersScreenState extends State<OrdersScreen> {
       // the online orders are read again every half minute, told or not
       if (++_onlineTicks >= 15) {
         _onlineTicks = 0;
-        _onlineStale = true;
+        _onlineStale.mark();
         if (_inFront) unawaited(_readOnline());
       }
       if (_inFront && _poll.due()) unawaited(_reader.now(must: false));
     });
     _live = widget.api.live.changes.listen((change) {
-      if (change.settings || change.everything) _quotesStale = true;
-      if (change.notes || change.everything) _notesStale = true;
-      if (change.waitlist || change.everything) _waitStale = true;
-      if (change.reservations || change.everything) _bookStale = true;
-      if (change.online || change.everything) _onlineStale = true;
-      if (change.texts || change.everything) _textsStale = true;
-      if (change.shipday || change.everything) _shipdayStale = true;
+      if (change.settings || change.everything) _quotesStale.mark();
+      if (change.notes || change.everything) _notesStale.mark();
+      if (change.waitlist || change.everything) _waitStale.mark();
+      if (change.reservations || change.everything) _bookStale.mark();
+      if (change.online || change.everything) _onlineStale.mark();
+      if (change.texts || change.everything) _textsStale.mark();
+      if (change.shipday || change.everything) _shipdayStale.mark();
       // a party seated from the book or the waitlist, or put back: its check says whose it is
       if (_inFront && (change.anyOrder || change.reservations || change.waitlist)) _reader();
       if (_inFront && change.notes) unawaited(_readNotes());
@@ -409,25 +399,25 @@ class _OrdersScreenState extends State<OrdersScreen> {
   /// The quote times, for the rush's tag on To go: read when the hub says a setting changed, and now and
   /// then while it cannot say (twice a minute at most). The answer is the one already held unless something
   /// changed.
-  Future<void> _readQuotes() async {
-    final now = DateTime.now();
-    if (!_quotesStale && now.difference(_quotesRead) < const Duration(seconds: 30)) return;
-    _quotesStale = false;
-    _quotesRead = now;
-    unawaited(_readClockSetting());
-    unawaited(_readContests());
-    unawaited(_readPowers());
-    // The staff are a manager's to change in the app (docs/staff.md): somebody added takes tables at once.
-    unawaited(_readRoster());
-    try {
-      final quotes = await widget.api.quotes();
-      if (!mounted || identical(quotes, _quotes)) return;
+  late final _quotesStale = StaleRead<Quotes?>(
+    () => widget.api.quotes(),
+    first: () {
+      unawaited(_readClockSetting());
+      unawaited(_readContests());
+      unawaited(_readPowers());
+      // The staff are a manager's to change in the app (docs/staff.md): somebody added takes tables at once.
+      unawaited(_readRoster());
+    },
+    held: () => _quotes,
+    // (when nothing answers, or a hub has no quotes, the tag keeps what it showed)
+    keep: (quotes) {
       setState(() => _quotes = quotes);
       _armClock();
-    } on ApiException {
-      // nothing answers, or a hub with no quotes: the tag keeps what it showed
-    }
-  }
+    },
+    alive: () => mounted,
+  );
+
+  Future<void> _readQuotes() => _quotesStale.read();
 
   /// Who may do what (docs/roles.md), for the entries of the menu: read with the quote times, when the hub
   /// says a setting changed and now and then. When the table changed, so may have who takes tables and who
@@ -438,26 +428,24 @@ class _OrdersScreenState extends State<OrdersScreen> {
     if (!mounted || now == before) return;
     setState(() {});
     unawaited(_readRoster());
-    _textsStale = true; // who reads the texts may have changed with the table
+    _textsStale.mark(); // who reads the texts may have changed with the table
     unawaited(_readTexts());
   }
 
   /// The waitlist, for the count on its button: read when the hub says the list changed, and now and then
   /// while it cannot say (twice a minute at most). The answer is the one already held unless it changed.
-  Future<void> _readWait() async {
-    final now = DateTime.now();
-    if (!_waitStale && now.difference(_waitRead) < const Duration(seconds: 30)) return;
-    _waitStale = false;
-    _waitRead = now;
-    try {
-      final list = await widget.api.waitlist();
-      if (!mounted || identical(list, _wait)) return;
+  late final _waitStale = StaleRead<Waitlist?>(
+    () => widget.api.waitlist(),
+    held: () => _wait,
+    // (when nothing answers and nothing was read before, the button keeps what it showed)
+    keep: (list) {
       setState(() => _wait = list);
       _armClock();
-    } on ApiException {
-      // nothing answers and nothing was read before: the button keeps what it showed
-    }
-  }
+    },
+    alive: () => mounted,
+  );
+
+  Future<void> _readWait() => _waitStale.read();
 
   /// How many conversations by text hold something nobody has opened, for the count on the Texts button
   /// (docs/text-inbox.md): read when the hub says a text came or a conversation was read, and now and then
@@ -468,10 +456,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       if (_texts != null && mounted) setState(() => _texts = null);
       return;
     }
-    final now = DateTime.now();
-    if (!_textsStale && now.difference(_textsRead) < const Duration(seconds: 30)) return;
-    _textsStale = false;
-    _textsRead = now;
+    if (!_textsStale.due()) return;
     final texts = await widget.api.textsUnread(staff.staffId);
     // nothing answers and something was read before: the button keeps what it showed
     if (!mounted || texts == _texts || (texts == null && !widget.api.connection.value.isOnline)) return;
@@ -490,7 +475,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       ),
     );
     if (!mounted) return;
-    _textsStale = true;
+    _textsStale.mark();
     unawaited(_readTexts());
     switch (left) {
       case StartOrderFor wanted:
@@ -505,54 +490,48 @@ class _OrdersScreenState extends State<OrdersScreen> {
   /// Today's reservation book, for the count of booked tables on the waitlist's button: read when the hub
   /// says the book changed, and now and then while it cannot say (twice a minute at most), which is also
   /// how the count starts over when the night ends. The answer is the one already held unless it changed.
-  Future<void> _readBook() async {
-    final now = DateTime.now();
-    if (!_bookStale && now.difference(_bookRead) < const Duration(seconds: 30)) return;
-    _bookStale = false;
-    _bookRead = now;
-    try {
-      final book = await widget.api.reservations();
-      if (!mounted || identical(book, _book)) return;
+  late final _bookStale = StaleRead<Book?>(
+    () => widget.api.reservations(),
+    held: () => _book,
+    // (when nothing answers, the button keeps what it showed)
+    keep: (book) {
       setState(() => _book = book);
       _armClock();
-    } on ApiException {
-      // nothing answers: the button keeps what it showed
-    }
-  }
+    },
+    alive: () => mounted,
+  );
+
+  Future<void> _readBook() => _bookStale.read();
 
   /// How the online orders are doing, for the mark on their button: read for a manager or an owner only,
   /// when the hub says there is something new to look at, and every half minute by this screen's own timer
   /// (that the website stopped answering, or answers again, is nothing the hub announces). The answer is the
   /// one already held unless something changed.
-  Future<void> _readOnline() async {
-    if (!_onlineStale || !alwaysRoles.contains(widget.session.staff?.role)) return;
-    _onlineStale = false;
-    try {
-      final online = await widget.api.onlineStatus();
-      if (!mounted || identical(online, _online)) return;
-      setState(() => _online = online);
-    } on ApiException {
-      // nothing answers: the alert keeps what it said, and the status bar shows the outage
-    }
-  }
+  late final _onlineStale = StaleRead<OnlineStatus?>(
+    () => widget.api.onlineStatus(),
+    every: null, // the timer of this screen marks it, not the time since it was read
+    when: () => alwaysRoles.contains(widget.session.staff?.role),
+    held: () => _online,
+    // (when nothing answers, the alert keeps what it said, and the status bar shows the outage)
+    keep: (online) => setState(() => _online = online),
+    alive: () => mounted,
+  );
+
+  Future<void> _readOnline() => _onlineStale.read();
 
   /// Shipday's deliveries and drivers, for the few words on the button that opens the deliveries: read when
   /// the hub says they changed, and now and then while it cannot say (twice a minute at most). Nothing here
   /// makes the hub ask Shipday oftener: only the Deliveries screen does. The answer is the one already held
   /// unless something changed.
-  Future<void> _readShipday() async {
-    final now = DateTime.now();
-    if (!_shipdayStale && now.difference(_shipdayRead) < const Duration(seconds: 30)) return;
-    _shipdayStale = false;
-    _shipdayRead = now;
-    try {
-      final board = await widget.api.shipday();
-      if (!mounted || identical(board, _shipday)) return;
-      setState(() => _shipday = board);
-    } on ApiException {
-      // nothing answers: the button keeps what it showed
-    }
-  }
+  late final _shipdayStale = StaleRead<ShipdayBoard?>(
+    () => widget.api.shipday(),
+    held: () => _shipday,
+    // (when nothing answers, the button keeps what it showed)
+    keep: (board) => setState(() => _shipday = board),
+    alive: () => mounted,
+  );
+
+  Future<void> _readShipday() => _shipdayStale.read();
 
   /// How the online orders are doing, on a screen of its own: opening it is the looking, so the alert is over
   /// on every screen. A row there that is a check on the POS opens that check.
@@ -568,14 +547,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
       ),
     );
     if (!mounted) return;
-    _onlineStale = true;
+    _onlineStale.mark();
     unawaited(_readOnline());
     if (orderId is String && orderId.isNotEmpty) await _open(orderId);
   }
 
   /// The book was changed from here, or may have been on a screen that was just left: it is read again now.
   void _bookChanged() {
-    _bookStale = true;
+    _bookStale.mark();
     unawaited(_readBook());
   }
 
@@ -604,7 +583,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         _floor = true;
       });
     }
-    _waitStale = true;
+    _waitStale.mark();
     unawaited(_readWait());
     _bookChanged(); // a booked party may have been marked from there, by another screen
     if (left is OpenReservations) unawaited(_reservations());
@@ -676,9 +655,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
     if (id == _notesFor) return;
     _notesFor = id;
     if (id == null) return;
-    _notesStale = true;
-    _onlineStale = true; // a manager who has just signed in is alerted now, not within the half minute
-    _textsStale = true; // and whether this person reads the texts is theirs, not the last person's
+    _notesStale.mark();
+    _onlineStale.mark(); // a manager who has just signed in is alerted now, not within the half minute
+    _textsStale.mark(); // and whether this person reads the texts is theirs, not the last person's
     if (mounted && _inFront) {
       unawaited(_readNotes());
       unawaited(_readOnline());
@@ -695,10 +674,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   Future<void> _readNotes() async {
     final staff = widget.session.staff;
     if (staff == null || _notesBusy) return;
-    final now = DateTime.now();
-    if (!_notesStale && now.difference(_notesRead) < const Duration(minutes: 2)) return;
-    _notesStale = false;
-    _notesRead = now;
+    if (!_notesStale.due()) return;
     _notesBusy = true;
     try {
       final mine = await widget.api.shiftNotes(staff.staffId);
@@ -713,7 +689,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       if (fresh.isNotEmpty) {
         // whoever took the screen meanwhile gets their own notes at the next reading
         if (!_inFront || widget.session.staff?.staffId != staff.staffId) {
-          _notesStale = true;
+          _notesStale.mark();
           return;
         }
         final got = await showDialog<bool>(
@@ -724,7 +700,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         if (!mounted) return;
         // the screen locked under the notes and somebody else tapped the button: this person has not seen them
         if (got != true || widget.session.staff?.staffId != staff.staffId) {
-          _notesStale = true;
+          _notesStale.mark();
           return;
         }
         _notesGot.addAll([for (final note in fresh) _noteKey(staff.staffId, note)]);
@@ -745,7 +721,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   /// The notes that are up, to read again. A manager writes and changes them from there, with their PIN.
   Future<void> _notes() {
-    _notesStale = true; // read again on the way back: a manager may have changed them
+    _notesStale.mark(); // read again on the way back: a manager may have changed them
     return Navigator.of(context).push(
       PosPageRoute<void>(
         builder: (_) => ShiftNotesScreen(api: widget.api, device: widget.settings.device, staff: widget.session.staff),
@@ -1045,7 +1021,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     );
     if (!mounted) return;
     unawaited(_refresh());
-    _shipdayStale = true;
+    _shipdayStale.mark();
     unawaited(_readShipday());
   }
 
