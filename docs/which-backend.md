@@ -72,10 +72,11 @@ used to be asked again every second.
 
 ## For whoever changes this
 
-- `apps/pos_app/lib/api.dart`: `PosApi._send` is every call; `_answeredBy` and `_aliveSince` decide a move,
-  and `_readsOnly` is the standby's word; `_askAhead` and `_goBack` are the way back (`probeEvery`,
-  `failbackAfter`); `once:` on `_post` marks a call sent once, `neverReached` says whether a failed call can
-  have reached a hub at all, and `ApiException.unsure` with `tookTooLong` are what a screen says of it.
+- `apps/pos_app/lib/api/transport.dart`: `PosTransport._send` is every call; `_answeredBy` and
+  `_aliveSince` decide a move, and `_readsOnly` is the standby's word; `_askAhead` and `_goBack` are the way
+  back (`probeEvery`, `failbackAfter`); `once:` on `_post` marks a call sent once, `neverReached` says
+  whether a failed call can have reached a hub at all, and `ApiException.unsure` with `tookTooLong` are what
+  a screen says of it.
 - A new call that prints, texts or reaches an outside service passes `once: true`, and its screen words
   the failure with `tookTooLong`.
 - `apps/pos_app/lib/live.dart`: `LiveFeed._lost` is the wait, `steadyAfter` the ten seconds.

@@ -123,7 +123,7 @@ held to it. Take the line out again when every screen is rebuilt; `hubctl update
 -d`) puts it in force.
 
 (`pos/api/auth.py`: `signed_in`, `acting`, `acting_name`; `tests/test_signed_in.py`,
-`tests/test_open_pages.py`; in the app `lib/api.dart` (`_SignedIn`), `lib/session.dart`,
+`tests/test_open_pages.py`; in the app `lib/api/transport.dart` (`_SignedIn`), `lib/session.dart`,
 `test/signed_in_test.dart`.)
 
 ## The PINs in the guide
@@ -296,7 +296,7 @@ the internet, a sign-in and the orders behind it are anybody's on the way. So:
 
 **A screen sends plain http to the restaurant's own network and nowhere else.** An address out there is
 reached with `https://` or not at all. The app keeps to this itself, in the one client every call to a hub
-goes out through (`lib/local_network.dart`, `lib/api.dart`):
+goes out through (`lib/local_network.dart`, `lib/api/transport.dart`):
 
 | A hub address | Plain http |
 |---|---|

@@ -49,7 +49,7 @@ is rebuilt before its hub shows the check as it was: the time comes from the hub
   of the fire that sent it (`Line.fired_at`), or null while it is not sent. A dish carried from another
   check already sent keeps that check's stamp. The time is the sending terminal's own clock, as every
   operation's stamp is.
-- App: `Line.sentMs` (`lib/api.dart`); a `fire` still in the outbox stamps the lines it sends with its own
+- App: `Line.sentMs` (`lib/api/order.dart`); a `fire` still in the outbox stamps the lines it sends with its own
   time (`withLocalOps`). `lib/check_order.dart` has `sentOf` (a header's time: the first sent among the
   dishes still on the check), `sentApart` (a minute or more after the header) and `sentWords`. A header is
   a `CourseRow` with `sentMs`; a `LineRow` has `sentMs` only when it says its own time.

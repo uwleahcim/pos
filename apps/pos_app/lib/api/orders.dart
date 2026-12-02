@@ -1,0 +1,150 @@
+part of '../api.dart';
+
+/// The orders: the lists and one order, what is printed for an order to go, the check and the tax rates
+/// saved from it, the steps sent to an order, and a check's history.
+mixin _OrdersApi on PosTransport {
+  /// The orders for a list, newest activity first: those at [status], or all of them. With [within], only
+  /// the ones that changed that recently and the ones still open, so a list of every order is a day long,
+  /// not the restaurant's whole history. Each line comes without its choices and price (`brief`): a list
+  /// shows neither, and they are nine tenths of the answer; [order] reads one order whole.
+  ///
+  /// With [day], the checks opened during that day's service instead (four in the morning to four the
+  /// next, the location's time), open or not: what a manager looks through for an older check. [within]
+  /// still goes along, though the day says it all: a hub from before days would otherwise answer with
+  /// every order it ever took. Such a hub's orders carry no [Order.openedMs], which is how a screen tells.
+  Future<List<Order>> listOrders({String? status, Duration? within, DateTime? day}) => _repeated(
+    '/orders',
+    query: {
+      'status': ?status,
+      if (day != null) 'day': isoDay(day),
+      if (within != null) 'hours': (within.inMinutes / 60).toString(),
+      'brief': 'true',
+    },
+    (json) => (json['orders'] as List).map((o) => Order.fromJson(o as Map<String, dynamic>)).toList(),
+  );
+
+  Future<Order> order(String orderId) => _repeated('/orders/$orderId', Order.fromJson);
+
+  /// The orders ahead (docs/catering.md): every to-go order a customer named a time for that has not been
+  /// handed over, by the day it is for, with the money on each. Null from a hub older than the list.
+  Future<OrdersAhead?> ordersAhead() async {
+    try {
+      return await _repeated('/orders/ahead', OrdersAhead.fromJson);
+    } on ApiException catch (err) {
+      if (err.status == 404 || err.status == 405) return null;
+      rethrow;
+    }
+  }
+
+  /// Prints the pack sheet of [orderId] as the order stands at this moment (docs/catering.md), where pack
+  /// sheets print: the takeout station's printer, else where the location's bills print. Returns the name
+  /// of the printer it was sent to. 409 with a `message` when the order has no dish or the location has no
+  /// printer.
+  Future<String> printPackSheet(String orderId) async => _printedAt(
+    await _post(
+      '/orders/$orderId/pack-sheet',
+      const <String, dynamic>{},
+      timeout: const Duration(seconds: 6),
+      once: true,
+    ),
+  );
+
+  /// Prints a label for each of the [bags] the to-go order [orderId] went into (docs/bag-labels.md), in one
+  /// job, where pack sheets print: the takeout station's printer, else where the location's bills print.
+  /// Returns the name of the printer it was sent to. 409 with a `message` when the order is a table's, has
+  /// no dish or the location has no printer. The hub keeps nothing of it: asked again, it prints what it is
+  /// asked for.
+  Future<String> printBagLabels(String orderId, int bags) async => _printedAt(
+    await _post('/orders/$orderId/bag-labels', {'bags': bags}, timeout: const Duration(seconds: 6), once: true),
+  );
+
+  /// The order this number opened last today, as the hub finds it (the digits match, the location's day,
+  /// a voided order does not count), or null when the number opened none today.
+  Future<Order?> lastOrder({required String phone}) async {
+    final json = await _get('/orders/last', query: {'phone': phone});
+    final order = json['order'];
+    return order == null ? null : Order.fromJson(order as Map<String, dynamic>);
+  }
+
+  /// "Same again": a past order's dishes as the menu sells them today, and the ones it no longer sells
+  /// that way, each with why. Nothing is added by asking.
+  Future<Again> again(String orderId) async => Again.fromJson(await _get('/orders/$orderId/again'));
+
+  /// What the table owes. The tax rates on every new answer are kept for [savedTaxesFor].
+  Future<Check> check(String orderId) => _repeated('/orders/$orderId/check', Check.fromJson, fresh: _saveTaxes);
+
+  /// Keeps the rates a check came with, for a check opened while no backend answers: as the last ones read,
+  /// and under the kind of order the check is of (`order_type`), because the hub's table is the one for
+  /// that kind (food to take out can be taxed otherwise than food at a table).
+  Future<void> _saveTaxes(Map<String, dynamic> json) async {
+    final saved = cache;
+    if (saved == null) return;
+    final rates = {
+      'tax_lines': [
+        for (final t in json['tax_lines'] as List? ?? const []) {...t as Map<String, dynamic>, 'amount': '0.00'},
+      ],
+      'tax_rate_pct': json['tax_rate_pct'] ?? '',
+      // which rates fall on which class of dish
+      'tax_table': ?json['tax_table'],
+    };
+    final kind = json['order_type'];
+    final before = saved.peek('taxes')?['by_type'];
+    final kinds = {
+      ...?(before is Map ? before.cast<String, dynamic>() : null),
+      if (kind is String && kind != '') kind: rates,
+    };
+    await saved.put('taxes', {...rates, if (kinds.isNotEmpty) 'by_type': kinds});
+  }
+
+  /// The tax rates from the last check any backend priced, as an empty estimated check: what a screen with
+  /// no backend works a new check's tax from. Null until a check has been read on this device.
+  Check? get savedTaxes => savedTaxesFor(null);
+
+  /// The same for an order of one kind ([Order.orderType]): the rates of the last check of that kind read on
+  /// this device, and those of the last check read, whatever its kind, where none of that kind was.
+  Check? savedTaxesFor(String? orderType) {
+    final last = cache?.peek('taxes');
+    if (last == null) return null;
+    final kinds = last['by_type'];
+    final ofKind = kinds is Map ? kinds[orderType] : null;
+    final json = ofKind is Map ? ofKind.cast<String, dynamic>() : last;
+    return Check(
+      lines: const [],
+      subtotal: '0.00',
+      taxLines: (json['tax_lines'] as List? ?? const [])
+          .map((t) => TaxLine.fromJson(t as Map<String, dynamic>))
+          .toList(),
+      tax: '0.00',
+      taxRatePct: json['tax_rate_pct'] as String? ?? '',
+      total: '0.00',
+      estimated: true,
+      taxTable: TaxTable.of(json['tax_table']),
+    );
+  }
+
+  /// The discount reasons and service charges this location allows, with who may apply them.
+  Future<PricingRules> pricingRules() async => PricingRules.fromJson(await _get('/pricing/rules'));
+
+  /// Appends operations; returns the op ids the backend had not seen before and the ones it refused
+  /// (a line the menu would not sell), each with the reason.
+  Future<AppendResult> appendOps(String orderId, List<Map<String, dynamic>> ops) async {
+    final json = await _post('/orders/$orderId/ops', ops);
+    return AppendResult(
+      accepted: List<String>.from(json['accepted'] as List),
+      refused: {
+        for (final r in json['refused'] as List? ?? const [])
+          (r as Map<String, dynamic>)['op_id'] as String: [
+            for (final p in r['problems'] as List? ?? const []) (p as Map<String, dynamic>)['message'] as String? ?? '',
+          ].join('; '),
+      },
+    );
+  }
+
+  // A check's history (docs/check-history.md). ---------------------------------------------------------------
+
+  /// Everything that happened to one check, oldest first (manager token): who did what, at which screen and
+  /// when. 404 with `unknown_id` for a check the hub has never heard of, and a plain 404 from a hub older
+  /// than the history.
+  Future<CheckHistory> checkHistory(String token, String orderId) async =>
+      CheckHistory.fromJson(await _get('/orders/$orderId/history', headers: _bearer(token)));
+}

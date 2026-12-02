@@ -100,7 +100,7 @@ When that printer does not answer, its fallback printer takes the labels like an
 - The call: `POST /orders/{order_id}/bag-labels` `{bags, printer}` in `backend/src/pos/api/prep.py`. 202
   `{job_id, bags, printed_at}`. 404 for no such order; 409 `not_to_go`, `nothing_on_order`, `no_printer`;
   422 when `bags` is not a whole number from 1 to 24. No token, like the pack sheet. It writes nothing.
-- App: `PosApi.printBagLabels` and `PosApi.bagsMost` (`lib/api.dart`); `BagLabelsDialog`
+- App: `PosApi.printBagLabels` (`lib/api/orders.dart`) and `PosApi.bagsMost` (`lib/api.dart`); `BagLabelsDialog`
   (`lib/screens/bag_labels_dialog.dart`, keys `bag-labels-dialog`, `bags:<n>`, `bags-more`, `bags-cancel`);
   `_printLabels`, `_LabelsButton` (key `bag-labels`) and `_TotalFoot` in `lib/screens/order_screen.dart`.
   The foot's buttons are a `Wrap` where they take the row above the total, so three buttons too wide for a
