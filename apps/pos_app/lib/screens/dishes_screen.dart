@@ -13,8 +13,9 @@ import 'theme.dart';
 /// to the sizes it went out in and every choice made on it. Every dish the menu shows is in the list, so
 /// worst first begins with what nobody ordered. Where the menu says what a dish costs to make
 /// (docs/cost-per-dish.md), the head says what the dishes cost and leave, and the list can stand by what
-/// each leaves after its cost. Where the location has a food cost to aim for (docs/food-cost-aim.md), each
-/// dish the hub found over it says so and the price that would meet it, and the list can hold those alone.
+/// each leaves after its cost. Where the location has a food cost to aim for (docs/food-cost-aim.md), or a
+/// category one of its own, each dish the hub found over the one it is held to says so and the price that
+/// would meet it, and the list can hold those alone.
 /// The hub does every sum; this only puts them in order.
 class DishesScreen extends StatefulWidget {
   const DishesScreen({
@@ -66,8 +67,8 @@ class _DishesScreenState extends State<DishesScreen> {
   /// where the hub sorted a dish of these days into one ([DishesReport.sorts]).
   bool _wantsGroups = false;
 
-  /// Whether the list was asked to hold only the dishes over the food cost the location aims for. It does
-  /// only where the hub says an aim ([DishesReport.aimPercent]).
+  /// Whether the list was asked to hold only the dishes over the food cost they are held to. It does only
+  /// where the hub held a dish to one ([DishesReport.aims]).
   bool _wantsOver = false;
 
   /// The category shown ([DishCategory.id]); null for all the menu.
@@ -193,6 +194,13 @@ class _DishesScreenState extends State<DishesScreen> {
       '$aim% you aim for (Location settings, Food cost to aim for), with what each would have to sell for to '
       'meet it, the options it went out with counted. Nothing changes a price by itself.';
 
+  /// The same where a category aims for a food cost of its own; [rest] is the location's, null while none.
+  static String _aimsNote(int? rest) =>
+      ' A dish the menu shows, or a size of one, is marked where its food cost in these days is over what you '
+      'aim for: the percent of its category where the category has its own (Location settings, Food cost for '
+      'each category), and ${rest == null ? 'nothing otherwise' : 'your $rest% otherwise'}, with what each would '
+      'have to sell for to meet it, the options it went out with counted. Nothing changes a price by itself.';
+
   static String _count(int n, String one, String more) => '${_many(n)} ${n == 1 ? one : more}';
 
   /// The figure before and how far the two are apart, by how many or by the money.
@@ -301,9 +309,12 @@ class _DishesScreenState extends State<DishesScreen> {
     );
     final byCount = _beside(all, byMoney: false), byMoney = _beside(all, byMoney: true);
     final none = shown.where((dish) => dish.onMenu && dish.count == 0).length;
-    final aim = report.aimPercent;
-    final onlyOver = _wantsOver && aim != null;
+    // the one food cost every dish was held to: of all of them (none where a category has its own), and of
+    // the category shown
+    final aim = report.aimOf(null), held = report.aimOf(category);
+    final onlyOver = _wantsOver && report.aims;
     final over = shown.where((dish) => dish.anyOver).length;
+    final overWords = held == null ? 'over the aim' : 'over your $held%';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -348,7 +359,7 @@ class _DishesScreenState extends State<DishesScreen> {
             'That leaves',
             dollars(cost.left),
             under: [
-              // beside the food cost of all of them, the one aimed for
+              // beside the food cost of all of them, the one aimed for where they all go by one
               aim == null || cost.percentWords.isEmpty ? cost.percentWords : '${cost.percentWords} (you aim for $aim%)',
               leftBeside(cost, before.cost).before,
             ].where((words) => words.isNotEmpty).join(' · '),
@@ -398,11 +409,12 @@ class _DishesScreenState extends State<DishesScreen> {
                 selected: _wantsGroups,
                 onSelected: (on) => _relay(() => _wantsGroups = on),
               ),
-            // only where the location aims for a food cost: there is nothing to be over otherwise
-            if (aim != null)
+            // only where a dish is held to a food cost: there is nothing to be over otherwise. It says the
+            // number where every dish goes by one, and the same whichever category is shown.
+            if (report.aims)
               FilterChip(
                 key: const ValueKey('dishes-over-aim'),
-                label: Text('Over $aim%'),
+                label: Text(aim == null ? 'Over the aim' : 'Over $aim%'),
                 selected: _wantsOver,
                 onSelected: (on) => _relay(() => _wantsOver = on),
               ),
@@ -466,12 +478,12 @@ class _DishesScreenState extends State<DishesScreen> {
                 ? (_find.text.trim().isNotEmpty
                       ? 'No dish by that name.'
                       : onlyOver
-                      ? 'No dish here is over your $aim% in these days.'
+                      ? 'No dish here is $overWords in these days.'
                       : 'No dish here.')
                 : [
                     _count(shown.length, 'dish', 'dishes'),
                     if (none > 0) '${_many(none)} on the menu sold none',
-                    if (over > 0 && !onlyOver) '${_many(over)} over your $aim%',
+                    if (over > 0 && !onlyOver) '${_many(over)} $overWords',
                   ].join(' · '),
             key: const ValueKey('dishes-shown'),
             style: small,
@@ -504,8 +516,9 @@ class _DishesScreenState extends State<DishesScreen> {
 
   /// One dish of the list. [sorted] is the report where the list stands in its four groups: the line under
   /// the dish then says what put it in its group, not the days before. [aim] is the food cost the location
-  /// aims for: a dish or a size the hub found over it says so where the list is about what a dish leaves
-  /// (its four groups, After cost) and where it holds the dishes over it alone.
+  /// aims for: a dish or a size the hub found over it, or over its category's own ([OverAim.own]), says so
+  /// where the list is about what a dish leaves (its four groups, After cost) and where it holds the dishes
+  /// over theirs alone.
   Widget _dish(BuildContext context, DishSold dish, int rank, num most, {DishesReport? sorted, int? aim}) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -524,11 +537,15 @@ class _DishesScreenState extends State<DishesScreen> {
         : _byLeft
         ? (_costWords(dish), beside.before)
         : ('', beside.before);
-    final marks = aim != null && (sorted != null || _byLeft || _wantsOver);
+    final marks = sorted != null || _byLeft || _wantsOver;
     // (with its food cost where the line does not say it already)
-    String mark(SoldRow row, {required bool costed}) => marks && row.over != null
-        ? overAimWords(row.over!, aim, percent: costed ? '' : (row.cost?.percentWords ?? ''))
-        : '';
+    String mark(SoldRow row, {required bool costed}) {
+      final over = row.over, held = over?.own ?? aim;
+      return marks && over != null && held != null
+          ? overAimWords(over, held, percent: costed ? '' : (row.cost?.percentWords ?? ''))
+          : '';
+    }
+
     final groups = <String>[];
     for (final option in dish.options) {
       if (!groups.contains(option.group)) groups.add(option.group);
@@ -672,7 +689,7 @@ class _DishesScreenState extends State<DishesScreen> {
     } else {
       final category = report.categories.where((one) => one.id == _category).firstOrNull;
       final aim = report.aimPercent;
-      final onlyOver = _wantsOver && aim != null;
+      final onlyOver = _wantsOver && report.aims;
       final shown = sortedDishes(
         dishesNamed(
           report.dishes.where(
@@ -727,7 +744,11 @@ class _DishesScreenState extends State<DishesScreen> {
                 'inside another (the soup of a lunch special) is counted under that dish. A dish voided or taken '
                 'off is not counted. A day runs from 4 AM to 4 AM.'
                 '${_costs(report) ? _costNote : ''}${report.sorts ? _adviceNote : ''}'
-                '${aim == null ? '' : _aimNote(aim)}',
+                '${report.ownAims
+                    ? _aimsNote(aim)
+                    : aim == null
+                    ? ''
+                    : _aimNote(aim)}',
                 key: const ValueKey('dishes-note'),
                 style: small,
               ),

@@ -2,10 +2,12 @@
 
 You say what share of its price a dish may cost you to make, like 30. Where a dish is over it, the page of
 every cost, the dish's own page and Dishes sold say so, and say the price that would meet it. It is one
-number for the whole restaurant, a manager types it, and it changes no price and no sale: it only marks.
+number for the whole restaurant, and a category that is not like the rest (the bar, the sushi) may have
+one of its own. A manager types them, and they change no price and no sale: they only mark.
 
 Since 1 December 2026 (the Toast comparison). It builds on the costs typed in the menu editor
-(`cost-per-dish.md`) and on Dishes sold (`dishes-sold.md`).
+(`cost-per-dish.md`) and on Dishes sold (`dishes-sold.md`). A number of a category's own followed
+it (see "A category's own").
 
 ## Setting it
 
@@ -23,6 +25,36 @@ search at the top of Location finds it under "target", "margin", "markup" or "wh
   Dishes sold, and again with the round arrow there.
 
 There is none to start with: until somebody types one, every screen is as it was.
+
+## A category's own
+
+A bar does not cost what a kitchen does, and sushi costs more than a wok dish. With one number for the
+whole restaurant, the drinks are never marked and the sushi always is. So a category may aim for a
+percent of its own.
+
+Orders screen › **Location** (manager PIN) › **Food cost for each category**, the row under Food cost to
+aim for. The search finds it under "category", "bar" or "sushi" as well.
+
+- The row says how many have their own: "1 category aims for its own. The others go by your 30%".
+- A tap opens a page that lists **every category of the menu**, each with a box. A category that stands
+  under another on the menu stands a step in from it.
+- Type a whole number from **1 to 99** in the box of a category that is not like the rest, and press
+  **Save** in the bar that comes up at the bottom. One Save sends them all.
+- **An empty box has no number of its own.** In grey it shows what the category goes by: the number of
+  the category above it where that has one, and the restaurant's number otherwise. Clear a box and Save
+  to take a category's own number away.
+- **A category under another goes by the one above it.** Type 22 for Drinks, and Beer and Cocktails under
+  it go by 22 at once (their grey numbers change as you type), until one of them has its own.
+- A category may have a number while the restaurant has none: only its dishes are then held to anything.
+- A figure it does not take (0) is said on the edge of its box and in the bar, and nothing is saved.
+  Nothing on the page moves when it is said.
+- Leaving the page with a box changed asks first.
+- A category taken off the menu loses its number at the next Save of the page.
+- The one number for the restaurant is still typed under **Food cost to aim for**. Saving that one leaves
+  every category's own as it is.
+
+Every dish is held to **one** number: its category's own, else that of the nearest category above it that
+has one, else the restaurant's, else nothing.
 
 ## What "over" means
 
@@ -48,8 +80,12 @@ The menu editor › **All the costs on one page** (`cost-per-dish.md`).
 - **The line at the top** ends with the count for the whole menu: "Cost typed for 7 of 11 sizes · 3 over
   your 30%".
 - The note under the search says what you aim for and where it is set.
+- **A category with its own number** says so on its heading, after its count: "cost for 2 of 3 · aims for
+  15%". So does a category that goes by the number of the one above it. Its sizes are held to that
+  number ("$8.34 would meet your 15%"), and its flag counts by it. The line at the top then names no one
+  number: "Cost typed for 7 of 11 sizes · 4 over the aim".
 
-A dish's own page in the menu editor says the same beside its cost.
+A dish's own page in the menu editor says the same beside its cost, by its category's number.
 
 Not held against it: a size with **no cost** typed (empty is not known, never free), a dish whose **price
 is typed when it is rung** (there is no price to hold the cost against), and **options** (an option's
@@ -72,6 +108,10 @@ enough for, or mostly in the size that costs most.
   not said twice) and while **Over 30%** is on. The plain list by how many or by the money is left as it
   was: tap **Over 30%** to see them there.
 - **A size** that is over says it under the dish, on the size's own line.
+- **Where a category has its own number**, each dish says the number it was held to ("over your 15%" on a
+  beer, "over your 30%" on an egg roll). The button then reads **Over the aim**, the top names no one
+  number beside the food cost of all the dishes, and the line over the list says "5 over the aim". Pick
+  one category with the filter and the line names that category's number again: "1 over your 15%".
 
 Not marked there: a dish that **sold none** in those days (nothing was sold to hold against anything), a
 dish the **menu no longer shows** (there is no price to change), and a dish with **no cost**.
@@ -86,13 +126,18 @@ dish the **menu no longer shows** (there is no price to change), and a dish with
 - **Every sale is in the figures**, over the aim or not. The button only chooses what the list shows.
 - "Leaves" is not profit: wages, rent and the rest come out of it.
 - One number fits a kitchen loosely. A bar often runs a lower food cost than the wok dishes, and sushi a
-  higher one. Read the mark as "look here", not as a rule.
-- Change the number and the marks follow the next time a screen is read. Nothing of the old number is
-  kept: the reports hold today's number against any days you read.
+  higher one: give those categories their own (see "A category's own"). Read the mark as "look here", not
+  as a rule.
+- Change a number and the marks follow the next time a screen is read. Nothing of the old number is
+  kept: the reports hold today's numbers against any days you read.
+- A category's number changes no figure of a report: what sold, what it cost and what it leaves are the
+  same with it and without. Only what is marked changes.
 
 ## Not built
 
-- A number for each category (the bar its own, the sushi its own). It is one for the whole location.
+- A number for one dish by itself. A category has one, or goes by the one above it.
+- A number for a station, a menu or a time of day.
+- A food cost aimed for by the whole of a category's sales together: each dish is held by itself.
 - The aim in Sales or on Today: the days there are not held against it.
 - A price rounded to one you would print ($6.95 for $6.67).
 - Options held against it by themselves.
@@ -134,11 +179,38 @@ dish the **menu no longer shows** (there is no price to change), and a dish with
 - Tests: `backend/tests/orders/test_food_cost_aim.py`, `apps/pos_app/test/food_cost_aim_test.dart`, and the
   `aim` section of the two contract tests.
 
+A category's own:
+
+- The same setting row: `food_cost` is `{"aim_percent": int | None, "categories": {code: int}}`
+  (`clean_food_cost`; at most `AIM_CATEGORIES_MAX` categories, a code of at most `AIM_CATEGORY_CODE_MAX`
+  letters, each a whole 1 to 99; a category sent with null is dropped). `food_cost_aims` reads both. Still
+  **no migration**. A code the menu does not have is kept and held against nothing.
+- Wire: `GET /settings/food_cost` always says `categories`. `PUT` with `categories` keeps exactly those;
+  `PUT` without it (the box for the one number, and an app from before) keeps what the hub has. That is
+  how the two are saved apart and neither wipes the other.
+- Dishes sold: `dishes_report(..., aims=)`. A dish goes by the first category of
+  `Definitions.category_chain` that has a number, else by `aim`. Only where that is a category's own, the
+  over row says `aim_percent` beside `over_aim`, and the category's row says `aim_percent`. With no
+  category of its own the answer has no new key, so an app from before reads it as it did.
+- App: `FoodCostAim.categories`, `keepsCategories` (false from a hub that says no `categories`), `of` and
+  `ownOf` (a category's chain, `MenuCatalog.categoryChain`); `saveFoodCostAim(withCategories: true)`;
+  `lib/screens/food_cost_categories_screen.dart` (`categoriesInOrder`; saves through `SaveBarScaffold`;
+  a box that holds no percent says so on its own edge, `under_a_box.dart`); the row
+  `food-cost-categories` and its line in `locationSettings`. Costs page: `CostCategory.above`, `aimOf`,
+  `ownAim`, `overOf`, `ownAimWords`, `aimsNote`; a heading with its number keeps the room of its longest
+  count (`_HeadRow.longestCount`). Dishes sold: `OverAim.own`, `DishCategory.aimPercent`,
+  `DishesReport.ownAims`, `aims`, `aimOf`.
+- On a hub that keeps the one number alone, the row says "an older hub: update it" and opens nothing; the
+  one number works as before.
+- Tests: the same hub file, and `apps/pos_app/test/food_cost_categories_test.dart`.
+
 ## To install
 
 1. On the hub: `sudo hubctl update`
 2. Rebuild the app on every device.
 3. Location › **Food cost to aim for**: type your number and Save.
+4. Location › **Food cost for each category**: type a number for the bar, the sushi, or any category
+   that is not like the rest, and Save.
 
 The hub's database is not changed (`hubctl status` says the same `schema:` as before). An app rebuilt
 before the hub is updated shows the row as "an older hub: update it", and nothing breaks.

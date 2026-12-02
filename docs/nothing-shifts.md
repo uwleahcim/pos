@@ -104,7 +104,15 @@ getting the address boxes) may make room for it: that is the person's own doing,
   that longest sentence from the start (`longestLeavesWords`, measured in the heavier letters it is said
   in), and the flag's place is laid out in every category's heading whether there is a flag in it or not
   (`_HeadRow`: the flag is drawn with no ink while it counts none), so the first size to go over moves
-  nothing. The aim itself is read with the menu, before the page is drawn, never after.
+  nothing. The aim itself is read with the menu, before the page is drawn, never after. A heading that
+  says the number its category aims for ("cost for 2 of 3 · aims for 15%") is long for a small phone: it
+  takes the lines it needs and is never cut short, in the room of the longest count it can come to say
+  (`_HeadRow.longestCount`), so a cost typed takes it on to no line more.
+- **A page of boxes says what is wrong on the box's own edge**: on the page of a food cost for each
+  category (`food_cost_categories_screen.dart`) a box that holds 0 says "1 to 99" on its edge
+  (`SaysInLabel`), and the sentence about it stands in the Save bar, which is on the screen already while
+  anything waits. No line comes under a box, so no box under it moves. The grey number in an empty box
+  (what its category goes by) changes as the box above it is typed in, in place.
 
 ## Under a box
 

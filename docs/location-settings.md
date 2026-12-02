@@ -97,6 +97,10 @@ the menu, and behind their own PIN only the rows they may open. The screen holds
   to 99 for the whole location, none to start. The menu editor's page of every cost and Dishes sold then
   mark what is over it and say the price that would meet it (see `food-cost-aim.md`). A tap opens a small
   box that saves by itself. A hub from before it shows the row saying so, and it opens nothing.
+- **Food cost for each category**: a percent of its own for a category that is not like the rest (the
+  bar, the sushi). A tap opens a page with a box for every category of the menu; an empty box goes by the
+  category above it, else by the location's number. It saves with the bar at the bottom of that page (see
+  `food-cost-aim.md`, "A category's own"). A hub that keeps the one number alone shows the row saying so.
 - **Floor plan**: the floor the map shows, drawn in the app: tables moved, sized and turned, new ones
   ready-made, rooms added, named and taken off (see `floor-editor.md`).
 - **Table timers**: the countdown ring on each table of the floor map, on or off, and the minutes each thing

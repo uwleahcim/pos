@@ -40,7 +40,8 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
   String? _token;
   MenuCatalog? _catalog;
   StationList? _stations; // which stations have a printer, for the dish's Prints at line; null on an older hub
-  int? _aim; // the food cost the location aims for, whole percent (docs/food-cost-aim.md); null while none is set
+  // the food cost the location aims for, and the categories' own (docs/food-cost-aim.md); null while none is set
+  FoodCostAim? _aim;
   String? _error;
   bool _busy = false;
   _Pane _pane = _Pane.dishes;
@@ -108,11 +109,13 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
     }
   }
 
-  /// The food cost the location aims for, or null: none is set, the hub is from before there was one, or it
-  /// did not answer. The editor then holds no cost against anything, which is how it was before.
-  Future<int?> _readAim() async {
+  /// The food cost the location aims for with the categories' own, or null: none is set anywhere, the hub is
+  /// from before there was one, or it did not answer. The editor then holds no cost against anything, which
+  /// is how it was before.
+  Future<FoodCostAim?> _readAim() async {
     try {
-      return (await widget.api.foodCostAim(_token!))?.percent;
+      final aim = await widget.api.foodCostAim(_token!);
+      return aim == null || aim.none ? null : aim;
     } on ApiException {
       return null;
     }
@@ -610,7 +613,8 @@ class _MenuEditorScreenState extends State<MenuEditorScreen> {
           onChanged: _changed,
           onDeleted: () => setState(() => _selected = null),
           stations: _stations,
-          aim: _aim,
+          // its category's own, or that of the nearest category above it, else the location's
+          aim: _aim?.of(catalog.categoryChain(catalog.get('item', s.key)?['category'] as String? ?? '')),
         ),
         'category' => CategoryEditor(catalog: catalog, categoryKey: s.key, onChanged: _changed),
         _ => GroupEditor(catalog: catalog, groupKey: s.key, onChanged: _changed, stations: _stations),

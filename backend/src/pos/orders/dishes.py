@@ -38,6 +38,11 @@ How it adds up:
   did sell for (`sold_each`): both with the options the dishes went out with, as the food cost itself is.
   Held to what is shown (`pos.orders.sales.over_aim`). None of it with no aim, and nothing on a dish that
   is within it: a hub with no aim answers what it always did.
+- A category that aims for a food cost of its own (`aims`, by the category's code): its dishes and their
+  sizes are held to that and not to the location's, and so are those of a category under it that has none
+  of its own (the nearest category above it that has one). The category says it (`aim_percent`), and so
+  does each dish and size of it that is over (`aim_percent` beside `over_aim`: the number it was held to).
+  With no category of its own the answer has none of these keys, and reads what it read with the one aim.
 
 A dish is one line however many menus it is on, under the first menu it stands on today. Every dish on the
 menu is listed, sold or not, so that worst first begins with what nobody ordered. Dishes, sizes, options and
@@ -47,7 +52,7 @@ under and stands under "Off the menu now".
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import date
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 from typing import Any
@@ -111,11 +116,12 @@ class _Sold:
         before = after_cost(self.cost[BEFORE], self.costed[BEFORE], self.of[BEFORE])
         return {**now, **{f"before_{key}": value for key, value in before.items()}}
 
-    def aimed(self, aim: int | None) -> dict[str, Any]:
+    def aimed(self, aim: int | None, *, own: bool = False) -> dict[str, Any]:
         """Where the food cost of these in the span is over the one the location aims for (`over_aim`, of
         the same cost and sales `after_cost` says): `over_aim`, what one of them would have to sell for to
         meet it (`aim_each`: `aim_price` of what one cost) and what one did sell for (`sold_each`), each
-        with the options they went out with. Nothing with no aim, with no cost known, or within the aim."""
+        with the options they went out with. Nothing with no aim, with no cost known, or within the aim.
+        `own`: the aim is their category's own and not the location's, and is said with it (`aim_percent`)."""
         units = self.costed[NOW]
         if aim is None or not units:
             return {}
@@ -125,7 +131,12 @@ class _Sold:
         sold = (sales / units).quantize(CENT, ROUND_HALF_UP)
         # (never the cent they sold at: two figures a fraction of a cent apart would round to the same one)
         meets = max(aim_price(cost / units, aim), sold + CENT)
-        return {"over_aim": True, "aim_each": str(meets), "sold_each": str(sold)}
+        return {
+            "over_aim": True,
+            "aim_each": str(meets),
+            "sold_each": str(sold),
+            **({"aim_percent": aim} if own else {}),
+        }
 
     def most_first(self) -> tuple[Any, ...]:
         return (-self.count[NOW], -self.amount[NOW], -self.count[BEFORE])
@@ -241,10 +252,13 @@ def dishes_report(
     defs: Definitions,
     now_ms: int,
     aim: int | None = None,
+    aims: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
     """The dishes sold in `span` (first day, last day) and in the days `before`, from the sales of the
     orders given: at least every order that counts on a day of either. `aim` is the food cost the location
-    aims for, in hundredths of the price, where it set one."""
+    aims for, in hundredths of the price, where it set one; `aims` the categories that aim for one of their
+    own, by code."""
+    aims = aims or {}
     spans = (span, before)
     dishes: dict[Any, _Dish] = {}
     totals = _Sold()
@@ -296,7 +310,12 @@ def dishes_report(
         )
 
         on_menu = item is not None and item.active and item.code in shown
-        held = aim if on_menu else None  # a dish the menu no longer shows has no price to change
+        # its category aims for a food cost of its own, or the nearest category above it does: the menu's
+        # own rule for what a dish takes from its categories (`Definitions.inherited`)
+        its_own = next((aims[c.code] for c in defs.category_chain(category_code) if c.code in aims), None)
+        own = its_own is not None
+        # (a dish the menu no longer shows has no price to change)
+        held = (its_own if own else aim) if on_menu else None
 
         sizes: list[tuple[Any, dict[str, Any]]] = []
         known_sizes = len(defs.variants_of(item.code)) if item is not None else 0
@@ -305,7 +324,7 @@ def dishes_report(
                 variant = defs.variants.get(variant_id)
                 size_name = (loc.text(variant.names, "en") if variant is not None else "") or said or variant_id
                 place = (variant.sort, variant.code) if variant is not None else (LAST, size_name)
-                sizes.append((place, sold.row(name=size_name, **sold.aimed(held))))
+                sizes.append((place, sold.row(name=size_name, **sold.aimed(held, own=own))))
 
         # the groups in the order the dish asks them, then any it no longer has
         asked = {group.code: i for i, (group, _) in enumerate(defs.attachments_for(item.code))} if item else {}
@@ -334,7 +353,7 @@ def dishes_report(
             category=category_code,
             category_name=category_name,
             on_menu=on_menu,
-            **dish.sold.aimed(held),
+            **dish.sold.aimed(held, own=own),
         )
         row["sizes"] = [size for _, size in sorted(sizes, key=lambda pair: pair[0])]
         row["typed"] = [
@@ -357,7 +376,13 @@ def dishes_report(
                 ),
                 "sold": _Sold(),
                 "dishes": 0,
-                "about": {"menu": menu_code, "menu_name": menu_name, "code": category_code, "name": category_name},
+                "about": {
+                    "menu": menu_code,
+                    "menu_name": menu_name,
+                    "code": category_code,
+                    "name": category_name,
+                    **({"aim_percent": its_own} if own else {}),
+                },
             }
         its["dishes"] += 1
         for which in (NOW, BEFORE):

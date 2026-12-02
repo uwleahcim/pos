@@ -46,6 +46,7 @@ import 'eighty_six_board.dart';
 import 'face_enroll_dialog.dart';
 import 'floor_editor.dart';
 import 'food_cost_aim_dialog.dart';
+import 'food_cost_categories_screen.dart';
 import 'guest_display_dialog.dart';
 import 'guests_screen.dart';
 import 'kitchen_minutes_dialog.dart';
@@ -1330,6 +1331,21 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Table timers saved')));
   }
 
+  /// A food cost for each category: the ones that aim for a percent of their own.
+  Future<void> _foodCostCategories() async {
+    final lit = _lit;
+    final saved = await Navigator.of(context).push<FoodCostAim>(
+      PosPageRoute(
+        builder: (_) => lit(FoodCostCategoriesScreen(api: widget.api, token: widget.token, aim: _aim!)),
+      ),
+    );
+    if (saved == null || !mounted) return;
+    setState(() => _aim = saved);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Food cost for each category saved')));
+  }
+
   /// The food cost to aim for: the percent of its price a dish may cost to make, or none.
   Future<void> _foodCostAim() async {
     final lit = _lit;
@@ -1978,6 +1994,22 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: _aim == null ? null : _foodCostAim,
+              ),
+            ),
+            const SizedBox(height: 12),
+            // a category may aim for a food cost of its own: the bar, the sushi
+            Card(
+              child: ListTile(
+                key: const ValueKey('food-cost-categories'),
+                leading: const Icon(Icons.category_outlined),
+                title: const Text('Food cost for each category'),
+                subtitle: Text(
+                  _aim?.keepsCategories == true
+                      ? _aim!.categoriesSummary
+                      : 'The hub keeps no food cost for a category (an older hub: update it)',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _aim?.keepsCategories == true ? _foodCostCategories : null,
               ),
             ),
             const SizedBox(height: 12),
