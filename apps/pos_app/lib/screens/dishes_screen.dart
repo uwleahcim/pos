@@ -17,7 +17,7 @@ import 'theme.dart';
 /// category one of its own, each dish the hub found over the one it is held to says so and the price that
 /// would meet it, and the list can hold those alone. The hub holds each category's dishes together against
 /// the same number too: the button of the categories counts the ones over theirs, and its list can stand by
-/// food cost, the furthest over first.
+/// food cost, the furthest over first, each beside what its food cost was in the days before.
 /// The hub does every sum; this only puts them in order.
 class DishesScreen extends StatefulWidget {
   const DishesScreen({
@@ -211,7 +211,8 @@ class _DishesScreenState extends State<DishesScreen> {
   static const _wholeNote =
       ' A category is held as a whole too: what its dishes cost in these days against what they sold for, every '
       'dish of it that has a cost, against the same percent. The button of the categories counts the ones over '
-      'theirs, and its list can stand by food cost, the furthest over first.';
+      'theirs, and its list can stand by food cost, the furthest over first, each beside what it was in the '
+      'days before.';
 
   static String _count(int n, String one, String more) => '${_many(n)} ${n == 1 ? one : more}';
 
@@ -294,8 +295,16 @@ class _DishesScreenState extends State<DishesScreen> {
             ),
           );
           // By food cost: the food cost is the figure, and under it the number it is held to, or that it is
-          // over it and by how much, and what it is the food cost of.
-          Widget held(String id, String name, FoodCost? cost, int count, {String first = '', CategoryWhole? whole}) {
+          // over it and by how much, what it is the food cost of, and what it was in the days before ([was]).
+          Widget held(
+            String id,
+            String name,
+            FoodCost? cost,
+            FoodCost? was,
+            int count, {
+            String first = '',
+            CategoryWhole? whole,
+          }) {
             final percent = cost?.percent;
             final aim = whole != null && !whole.over ? 'you aim for ${whole.aimPercent}%' : '';
             return row(
@@ -306,6 +315,9 @@ class _DishesScreenState extends State<DishesScreen> {
                 under: [first, aim].where((words) => words.isNotEmpty).join(' · '),
                 marked: whole != null && whole.over ? overWholeWords(whole) : '',
                 after: _wholeWords(cost, count),
+                // (a food cost that rose is the worse for it)
+                change: foodCostBeside(cost, was),
+                lessIsBetter: true,
                 strong: shown(id),
                 underWide: true,
               ),
@@ -322,6 +334,7 @@ class _DishesScreenState extends State<DishesScreen> {
                   'all',
                   'All dishes',
                   report.span.cost,
+                  report.before.cost,
                   report.span.count,
                   // beside the food cost of all of them, the one aimed for where they all go by one
                   first: all == null || report.span.cost?.percent == null ? '' : 'you aim for $all%',
@@ -331,6 +344,7 @@ class _DishesScreenState extends State<DishesScreen> {
                     category.id,
                     category.name,
                     category.cost,
+                    category.beforeCost,
                     category.count,
                     // (two menus may each have a category of one name)
                     first: [

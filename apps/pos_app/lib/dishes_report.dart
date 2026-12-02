@@ -1,5 +1,5 @@
 import 'day_report.dart' show dollars;
-import 'sales_report.dart' show FoodCost, calendarDays;
+import 'sales_report.dart' show Change, FoodCost, calendarDays;
 
 /// Dishes sold over a span of days as the hub reckons them (`GET /reports/dishes`, docs/dishes-sold.md):
 /// every dish with how many and for how much, the same for as many days whole weeks earlier, the sizes it
@@ -262,6 +262,24 @@ class CategoryWhole {
 
 /// What is said of a category that is over the number its dishes together are held to.
 String overWholeWords(CategoryWhole whole) => 'over your ${whole.aimPercent}% by ${dollars(whole.overBy ?? '0.00')}';
+
+/// How a food cost stands against the one of the days before ([was]), for the quieter line under it
+/// (docs/food-cost-aim.md, "Beside the days before"): "up from 17.5%", "down from 21.0%", or "the same as
+/// before" where the two read the same. Each is held as it is shown, to a tenth, and nothing is reckoned
+/// here: the words carry the hub's own figure. `up` is true where it rose, which for a food cost is the
+/// worse way ([ReportLine.lessIsBetter]). Null where either is not known: nothing with a cost was sold, or
+/// it sold for nothing. The words hold together on one line (no-break spaces, [together]): a figure that
+/// stood alone on the next line would read as another figure.
+Change? foodCostBeside(FoodCost? now, FoodCost? was) {
+  final said = now?.percent, before = was?.percent;
+  final a = double.tryParse(said ?? ''), b = double.tryParse(before ?? '');
+  if (a == null || b == null) return null;
+  if (a == b) return (words: together('the same as before'), up: null);
+  return (words: together('${a > b ? 'up' : 'down'} from $before%'), up: a > b);
+}
+
+/// [words] with no place to break a line in: they are written on one line, or all on the next.
+String together(String words) => words.replaceAll(' ', '\u00A0');
 
 /// A category of a menu with what its dishes came to.
 class DishCategory extends SoldRow {

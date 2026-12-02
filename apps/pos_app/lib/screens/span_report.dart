@@ -265,6 +265,7 @@ class ReportLine extends StatelessWidget {
     this.count = '',
     this.change,
     this.judged = true,
+    this.lessIsBetter = false,
     this.strong = false,
     this.underWide = false,
   });
@@ -281,6 +282,10 @@ class ReportLine extends StatelessWidget {
   final String count;
   final Change? change;
   final bool judged;
+
+  /// Up is the worse way for this figure (a food cost): "up" is written in red and "down" in green, the
+  /// other way round from a sale.
+  final bool lessIsBetter;
   final bool strong;
 
   /// The quieter line runs under the figures too, the whole width of the row: for a line too long to stand
@@ -297,7 +302,7 @@ class ReportLine extends StatelessWidget {
     final colors = PosColors.of(context);
     final movedColor = !judged || moved?.up == null
         ? null
-        : moved!.up!
+        : moved!.up! != lessIsBetter
         ? (theme.brightness == Brightness.dark ? colors.firedBorder : colors.firedText)
         : scheme.error;
     final parts = <TextSpan>[
