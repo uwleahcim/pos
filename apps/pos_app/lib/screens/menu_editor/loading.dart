@@ -1,0 +1,72 @@
+part of '../menu_editor.dart';
+
+/// Signing in and reading the menu: the manager's PIN where no token was handed over (and again when the
+/// hub wants one), the whole menu as the editor changes it, the food cost aimed for, and the stations.
+mixin _MenuEditorLoading on _MenuEditorCore {
+  String? _error;
+
+  Future<void> _start() async {
+    if (_token == null && !await _signIn()) {
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+    await _load();
+  }
+
+  Future<bool> _signIn() async {
+    final token = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ManagerPinDialog(api: widget.api, device: widget.settings.device, power: 'menu'),
+    );
+    if (token == null) return false;
+    _token = token;
+    return true;
+  }
+
+  Future<void> _load() async {
+    // Asked for after the PIN box (at the start, or when the hub wanted a sign-in again): the screen behind
+    // that box may be gone by the time the PIN is right.
+    if (!mounted) return;
+    setState(() => _busy = true);
+    try {
+      final json = await widget.api.adminMenu(_token!);
+      // Read before the menu is shown, and shown with it: a costs page that learned of the aim a moment
+      // after it was drawn would make room for its marks under the hand (docs/nothing-shifts.md).
+      final aim = await _readAim();
+      if (!mounted) return;
+      setState(() {
+        _catalog = MenuCatalog.fromJson(json);
+        _aim = aim;
+        _error = null;
+        final picked = _selected;
+        if (picked != null && picked.kind != 'words' && _catalog!.get(picked.kind, picked.key) == null) {
+          _selected = null;
+        }
+      });
+    } on ApiException catch (err) {
+      if (err.status == 401 && mounted && await _signIn()) return _load();
+      if (mounted) setState(() => _error = err.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    try {
+      final stations = await widget.api.printStations();
+      if (mounted) setState(() => _stations = stations);
+    } on ApiException {
+      // an older hub: the dish says its station, not whether a printer serves it
+    }
+  }
+
+  /// The food cost the location aims for with the categories' own, or null: none is set anywhere, the hub is
+  /// from before there was one, or it did not answer. The editor then holds no cost against anything, which
+  /// is how it was before.
+  Future<FoodCostAim?> _readAim() async {
+    try {
+      final aim = await widget.api.foodCostAim(_token!);
+      return aim == null || aim.none ? null : aim;
+    } on ApiException {
+      return null;
+    }
+  }
+}
