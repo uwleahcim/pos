@@ -1,0 +1,195 @@
+part of '../orders_screen.dart';
+
+/// Opening a check from the home screen: one that is there, a new to-go order, a new bar tab, a new table's
+/// check; and the steps of a to-go order that the list offers on its row.
+mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking {
+  bool _ordering = false; // a new to-go order is open with nothing on it yet: a call brings up no second one
+
+  /// **To go**, tapped or brought up by a call: the order's screen opens at once, and nothing is asked
+  /// first (docs/order-details.md). The name, the number, the channel, when it is for and how it leaves are
+  /// said on the order, at any time; the name may stay empty. The order is for now and for the counter
+  /// until somebody says otherwise; with a caller on the phone, or just off it, or [caller] from a desk
+  /// phone or a text, it is a phone order that starts with the number and the caller-ID name.
+  ///
+  /// No hub and no outbox has the order until something is put on it: one that is left with nothing rung
+  /// in and nothing said of its customer never was an order, and took no number. The hub numbers it when
+  /// its create arrives; the quote comes from the hub's settings per channel.
+  Future<void> _newOrder({Caller? caller}) async {
+    if (_ordering) return;
+    _ordering = true;
+    try {
+      final who = caller ?? widget.phone?.callerForOrder;
+      final staff = widget.session.staff;
+      final name = who?.displayName ?? '';
+      final phone = who?.formatted ?? '';
+      await _open(
+        widget.outbox.newId(),
+        opening: {
+          'order_type': 'takeout',
+          'channel': who == null ? 'counter' : 'phone',
+          if (name.isNotEmpty) 'customer_name': name,
+          if (phone.isNotEmpty) 'phone': phone,
+          'locale': 'en',
+          'stage': 'new',
+          if (staff != null) ...{'server': staff.name, 'server_id': staff.staffId},
+        },
+        // as last read, or the hub's own defaults, until it answers
+        quotes: widget.api.quotes().onError<ApiException>((_, _) => _quotes ?? const Quotes()),
+        // once it is an order, the next call gets one of its own
+        onStarted: () => _ordering = false,
+      );
+    } finally {
+      _ordering = false;
+    }
+  }
+
+  /// A bar tab: a check with no table, rung in and sent like a table's. It opens at once, with nothing
+  /// asked: its name is typed on the tab, at any time, and may stay empty (docs/order-details.md). It is
+  /// found again in the list of checks (the Tabs chip, or its name in the search) and is on no floor map
+  /// until the party sits down and it is given a table ([_seatAt]). One that is left with nothing rung in
+  /// and no name never was a tab.
+  Future<void> _newTab() async {
+    final staff = widget.session.staff;
+    await _open(
+      widget.outbox.newId(),
+      opening: {
+        'order_type': 'dine_in',
+        'tab': true,
+        if (staff != null) ...{'server': staff.name, 'server_id': staff.staffId},
+      },
+    );
+  }
+
+  /// Ready sends the customer their text (the hub does, once); picked up closes the check. An order a
+  /// deposit was taken on is asked for the rest as it is handed over (docs/catering.md): cash or paid
+  /// elsewhere, or not now, which closes the check with the rest still due, as an order nothing was paid on
+  /// always closed.
+  Future<void> _setStage(Order order, String stage) =>
+      setToGoStage(context, outbox: widget.outbox, order: order, stage: stage, by: widget.session.staff?.name);
+
+  /// A delivery leaves (docs/delivery.md): asks which driver takes it, and says so on the order. Nothing
+  /// is written when nobody is picked.
+  Future<void> _sendOut(Order order) async {
+    final driver = await DriverPicker.ask(
+      context,
+      drivers: _roster.drivers,
+      deliveries: deliveriesOf(_orders, DateTime.now()),
+    );
+    if (driver == null || !mounted) return;
+    await widget.outbox.addAll(order.orderId, [
+      (
+        'set_field',
+        {
+          ...outFields(driver, DateTime.now().millisecondsSinceEpoch),
+          'by': ?widget.session.staff?.name,
+          'by_id': ?widget.session.staff?.staffId,
+        },
+      ),
+    ]);
+  }
+
+  /// Opens a new check with these fields, stamped with its server, and shows it. The server is whoever is
+  /// signed in, unless a host or manager sat the party [for_] someone else: then the check is that person's,
+  /// the log keeps who sat it, and the screen stays on the floor for the next party.
+  Future<void> _create(Map<String, dynamic> fields, {StaffMember? for_, String? label, String? orderId}) async {
+    final staff = widget.session.staff;
+    final given = for_ != null && for_.staffId != staff?.staffId;
+    orderId ??= widget.outbox.newId();
+    final opId = await widget.outbox.add(orderId, 'create', {
+      ...fields,
+      if (given) ...{
+        'server': for_.name,
+        'server_id': for_.staffId,
+        if (staff != null) 'by': staff.name,
+        if (staff != null) 'by_id': staff.staffId,
+      } else if (staff != null) ...{
+        'server': staff.name,
+        'server_id': staff.staffId,
+      },
+    });
+    unawaited(widget.photos.capture('create', opId: opId));
+    if (!mounted) return;
+    if (!given) return _open(orderId);
+    unawaited(_floorKey.currentState?.refresh());
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('${label ?? fields['table'] ?? 'The table'} is ${for_.name}\'s')));
+  }
+
+  /// The location's coursing as the hub has it now, or as last read; with nothing read yet, the standard
+  /// courses.
+  Future<Coursing> _coursingNow() async {
+    try {
+      return await widget.api.coursing();
+    } on ApiException {
+      return Coursing.defaults;
+    }
+  }
+
+  /// Whether a table's guests are counted and it has seats here (the location's **Guests and seats**), as
+  /// the hub has it now or as last read; with nothing read yet it is on, as it was for every table before a
+  /// location could say.
+  Future<bool> _seatsNow() async {
+    try {
+      return await widget.api.seats();
+    } on ApiException {
+      return true;
+    }
+  }
+
+  /// Shows a check. With [opening] it is a new to-go order or bar tab that nothing is written of yet: the
+  /// fields it opens with once something is put on it ([OrderScreen.opening]), quoted by [quotes];
+  /// [onStarted] says when that happened.
+  Future<void> _open(
+    String orderId, {
+    Map<String, dynamic>? opening,
+    Future<Quotes>? quotes,
+    VoidCallback? onStarted,
+  }) async {
+    // How the location takes a table's order (its courses, and whether it has seats), asked together: a
+    // manager's change reaches every terminal on the next order it opens.
+    final (coursing, seats) = await (_coursingNow(), _seatsNow()).wait;
+    final quoted = await quotes; // asked before the two above: it has been on its way meanwhile
+    if (!mounted) return;
+    // what the list already knows of the check, so its screen offers the seats and the courses, or neither,
+    // from its first moment: a to-go order and a bar tab have no seats and are not coursed
+    final known = _orders.where((order) => order.orderId == orderId).firstOrNull;
+    final left = await Navigator.of(context).push<Object?>(
+      PosPageRoute(
+        settings: const RouteSettings(name: SessionWatcher.orderRoute),
+        builder: (_) => OrderScreen(
+          api: widget.api,
+          outbox: widget.outbox,
+          photos: widget.photos,
+          orderId: orderId,
+          coursing: coursing,
+          ofTable: known?.isCoursed,
+          seats: seats,
+          session: widget.session,
+          phone: widget.phone,
+          opening: opening,
+          quotes: quoted,
+          onStarted: onStarted,
+        ),
+      ),
+    );
+    // "Seat at a table" on a bar tab: the floor map comes up, and the next table tapped is the party's.
+    if (left is SeatTab && mounted) {
+      setState(() {
+        _seating = left;
+        _moving = null;
+        _floor = true;
+      });
+    }
+    unawaited(_refresh());
+    unawaited(_floorKey.currentState?.refresh());
+    if (!mounted) return;
+    // The call was about a table and not about food: the reservation form, or the reservation they have.
+    switch (left) {
+      case BookForCaller wanted:
+        await _bookForCaller(wanted);
+      case Booking theirs:
+        // the book is a screen of its own: a call picked up while it is open still gets its order
+        unawaited(_reservations(day: theirs.day, open: theirs.id));
+    }
+  }
+}

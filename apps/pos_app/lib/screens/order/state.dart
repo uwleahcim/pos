@@ -1,0 +1,110 @@
+part of '../order_screen.dart';
+
+/// What the order screen holds that more than one of its parts reads: the order and its check as the hub
+/// last gave them and as they stand on this screen ([_order]), who is at the screen, what kind of check it
+/// is (a table's, coursed, with seats), the fields of a new order, and the seat and the course the next
+/// dish goes to. What one part keeps is in that part's file, though the screen draws it.
+abstract class _OrderCore extends State<OrderScreen> {
+  Order? _read; // what the backend last returned
+  Check? _readCheck;
+  final _local = <String, LocalLine>{}; // line id -> what this screen knew when it added the line
+
+  /// Who is at the screen now.
+  String? get _staffName => widget.session?.staff?.name ?? widget.staffName;
+  String? get _staffId => widget.session?.staff?.staffId;
+
+  int? _seat; // null: for the table, shared
+
+  // The fields a new order opens with, until something is put on it (OrderScreen.opening); null from then on.
+  late Map<String, dynamic>? _opening = widget.opening == null ? null : {...widget.opening!};
+  // and those fields as nobody at this screen said them: what it was opened with, and what the hub filled in
+  late Map<String, dynamic> _openingAsCame = {...?widget.opening};
+  DriveNow? _openingDrive; // the drive as the roads are, where a new delivery for now is promised by it
+  int _quotedAt = DateTime.now().minute; // the minute the title of such an order was last worked out in
+  final _details = GlobalKey<OrderDetailsState>(); // the name, the number and the rest, on the order
+  late Quotes? _quotes = widget.quotes; // for a to-go order: a big order is promised later, settled as it is sent
+  bool _sentHere = false; // dishes were sent to the kitchen from this screen since it opened
+  final _changes = _Changes(); // tells the split screen, which stands over this one, of a new read
+  late String? _course = widget.coursing.enabled ? widget.coursing.defaultCourse : null; // null: not coursed
+
+  /// Whether the check on this screen is a table's: the one kind that is coursed and has seats
+  /// (`Order.isCoursed`, `Order.hasSeats`). Until it is known what kind of check it is, what whoever opened
+  /// it knew ([OrderScreen.ofTable]). That is known once it was read or opened here; a check this device
+  /// holds only later operations of (it was left a moment ago, and its read is on its way) does not say yet.
+  bool get _ofTable {
+    final order = _order;
+    if (order == null || (_read == null && !order.fields.containsKey('order_type'))) return widget.ofTable ?? true;
+    return order.isCoursed;
+  }
+
+  /// The location's coursing for this check, and none for a check that is not coursed: no chip, no heading
+  /// and no fire of theirs is by course.
+  Coursing get _coursing => _ofTable ? widget.coursing : Coursing.none;
+
+  /// Whether a dish of this check can be on a seat: the location's tables have seats (**Guests and seats**)
+  /// and the check is a table's. A to-go order and a bar tab have none, whatever the tables have: no seat
+  /// is offered there, no dish says one, and nothing is split or told by seat.
+  bool get _bySeat => widget.seats && _ofTable;
+
+  /// The order as it stands on this screen: the last read plus this device's operations not yet in it. An
+  /// order that opened with nothing asked and has nothing on it yet is what it would be opened with.
+  Order? get _order {
+    if (_opening case final opening?) {
+      // quoted as it would be if it were opened this minute: the time in its title is the one to tell
+      final quote = opening['order_type'] == 'takeout' ? _quoted(opening, drive: _openingDrive) : null;
+      return withLocalOps(Order.empty(widget.orderId), [
+        {
+          'kind': 'create',
+          'data': {...opening, ...?quote},
+        },
+      ]);
+    }
+    final local = widget.outbox.localOps(widget.orderId);
+    final base = _read ?? (local.isEmpty ? null : Order.empty(widget.orderId));
+    // a line is marked while what changed it waits to be sent: what a hub has taken is laid over, unmarked
+    return base == null ? null : withLocalOps(base, local, accepted: widget.outbox.accepted(widget.orderId));
+  }
+
+  /// What a to-go order with these fields is quoted when it is quoted afresh, at this minute: the channel's
+  /// minutes, or Delivery's for one that is brought to the customer, and the rush; and for an order for now
+  /// the time that makes. One the customer named a time for keeps it, and is told how long before it the
+  /// kitchen starts.
+  Map<String, dynamic> _quoted(Map<String, dynamic> fields, {DriveNow? drive}) {
+    final quotes = _quotes ?? const Quotes();
+    final now = DateTime.now();
+    final at = fields['promised_at'];
+    final promised = fields['for_later'] == true && at is int ? DateTime.fromMillisecondsSinceEpoch(at) : null;
+    final minutes = quotes.minutesFor(
+      fields['channel']?.toString() ?? 'counter',
+      at: now,
+      promised: promised,
+      delivery: fields['handover'] == 'delivery', // brought to them: the cooking and the drive
+      drive: drive,
+    );
+    return {
+      'quoted_minutes': minutes,
+      if (promised == null) 'promised_at': now.add(Duration(minutes: minutes)).millisecondsSinceEpoch,
+    };
+  }
+
+  void _say(String message) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+
+  /// The party size, or more when a dish is on a higher seat.
+  int _seats(Order? order) {
+    var seats = (order?.fields['guests'] as int?) ?? 0;
+    for (final line in order?.activeLines ?? const <Line>[]) {
+      if ((line.seat ?? 0) > seats) seats = line.seat!;
+    }
+    for (final told in order?.allergies ?? const <Allergy>[]) {
+      if ((told.seat ?? 0) > seats) seats = told.seat!; // a seat with an allergy never drops out of sight
+    }
+    return seats;
+  }
+}
+
+int _deviceNow() => DateTime.now().millisecondsSinceEpoch;
+
+/// Tells whoever listens that this screen read something new.
+class _Changes extends ChangeNotifier {
+  void tell() => notifyListeners();
+}
