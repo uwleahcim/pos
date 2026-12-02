@@ -22,6 +22,9 @@ them too (`points.md`, "Spending points").
 Also since 29 November 2026 a manager **gives a guest points or takes some away by hand** from here: open
 the guest, **Give or take points**, a reason and a manager's PIN. Every change is kept and listed, under
 the guest and all together (`points.md`, "Points given or taken by hand").
+Since 2 December 2026 **the customers the restaurant had before this POS** are in the list too, once
+their list is loaded into the hub (`customer-list.md`): the same list, with how often each ordered before
+and when last ([The customers from before this POS](#the-customers-from-before-this-pos)).
 It grows out of the customers the to-go form already remembers by their number (`customers.md`): nothing
 is typed in for the list itself.
 
@@ -53,13 +56,18 @@ After them come the **tagged guests with no order**: somebody tagged from their 
 before their first order. Their line says **no order yet** where the others say their last visit, and has
 no visits and no money ([A tagged guest who has not ordered yet](#a-tagged-guest-who-has-not-ordered-yet)).
 
+And **the customers from before this POS** who have not ordered here in the 12 months, where their list
+was loaded: beside the name **how many orders** they placed before, and under it their number and the day
+of the last of them (**last Oct 12, before this POS**). No visits and no money either
+([The customers from before this POS](#the-customers-from-before-this-pos)).
+
 What stands above the list changes it:
 
 | Control | What it does |
 | --- | --- |
 | **All / Regulars / Stopped coming / New** | every guest, or one of the three lists; each button says how many are on it |
 | **Bonus waits** | only where you set a bonus for coming back (`points.md`): the guests it waits for today |
-| **Spent / Visits / Latest** | ranks by what they spent, by how often they came, or by who was here last |
+| **Spent / Visits / Latest** | ranks by what they spent, by how often they came, or by who was here last (a customer from before this POS by their last order before it) |
 | **A tag** ("VIP 2") | only the guests who carry it; the button says how many do. A second tap shows everybody again |
 | **Find a name or a number** | any words of the name in any order, or any digits of the number ("0142") |
 
@@ -73,7 +81,8 @@ are VIPs.
 - **Stopped coming**: 3 visits or more in the year, and none for 60 days. These are the ones worth a call
   or a card. A guest on this list is not counted as a regular as well.
 - **New** placed their first order ever in the last 30 days. A new guest who has already come three times
-  is a regular too, and the line says both.
+  is a regular too, and the line says both. A customer from before this POS is not new on their first
+  order here: their first order ever was before it.
 
 The line over the list says what the picked list means, and the small print at the foot of the screen says
 all of it, in the hub's own numbers.
@@ -92,7 +101,9 @@ A tap opens a guest:
   who wrote it and when, and the button **Add a tag or a note** (**Change tags and note** once there is
   one). See below.
 - **A guest since** the day of the first order they ever placed, and how many orders in all. These two look
-  past the 12 months, and say what the to-go form says of a caller.
+  past the 12 months, and say what the to-go form says of a caller. For a customer from before this POS
+  they count the orders placed before it, and say how many those are: **A guest since Oct 2, 2005 · 130
+  orders in all, 118 of them before this POS**.
 - What they spend a visit, and their visits in the last 90 days. A guest who was at a table that another
   guest paid says how many of their visits they paid themselves (**paid 3 of 5**).
 - Where a bonus for coming back waits for them: "On no check for 88 days: 50 points wait for them, on the
@@ -545,6 +556,46 @@ place, a number that **carries a tag** is listed even with no order in the 12 mo
   until they are tagged again from a reservation or a party: open it, tap **Tags**, type the PIN and tap
   **Save**. Nothing about their tags changes by it.
 
+### The customers from before this POS
+
+The restaurant had customers long before its first order here: the ones in the POS it used before, and the
+ones who order on the website. Once their list is loaded into the hub (`customer-list.md`, one command at
+the hub's terminal), they are **guests of this list**: one list, not a second one beside it.
+
+- **One who ordered here in the 12 months** has their line as ever: their visits, what they spent, their
+  last visit. Opened, it counts the orders from before as well (**130 orders in all, 118 of them before
+  this POS**) and they are a guest since their first order before this POS. Where no order here says a
+  name, they are called by the list's.
+- **One who did not** is in the list too. Beside the name stands **how many orders they placed before**
+  (where a guest of the year has what they spent), and under it their number and **last Oct 12, before
+  this POS**: the day of the latest of those orders, with its year when that is not this one. There are no
+  visits and no money on the line. One the list counts no order of says **from before this POS**.
+- **Open one**: their note with who wrote it (a note that came with the list says **Customer list**),
+  **A guest since Mar 9, 2012 · 38 orders in all, all before this POS · the last Oct 12**, and the buttons
+  every guest has. Where the list does not say when somebody first ordered (the website says when they
+  ordered last, not when first), there is no "A guest since": nobody knows, and nothing is made up.
+- **They are found, ranked, tagged and noted like anybody.** **Find a name or a number** finds them.
+  Ranked by **Spent** or **Visits** they stand after the guests who ordered here, the one who ordered last
+  first; ranked by **Latest** everybody stands by one day, the last visit here or the last order before
+  this POS. **Add a tag or a note** works as for anybody, and so does **Give or take points**, where
+  there are points.
+- **A tag does not keep them in the list, and taking it off does not take them out**: a customer from
+  before is in the list whatever they carry.
+- **They are counted** in **All**, in the line "Guests" (which says how many are from before this POS and
+  have no order here in the 12 months), and on the list of each tag they carry. **They are on none of the
+  three lists**, and nothing of theirs is in "They spent" or the visits: a visit, what a guest spent, a
+  regular and a guest who stopped coming are of the orders taken here, and the list does not say what
+  anybody spent before. So a customer of 200 orders in the old POS is not a regular here until they came
+  three times in 90 days here.
+- **Points are as they were.** Nobody has points for an order placed before this POS, and the first check
+  a customer from before pays here is a first visit to the points, with its bonus where you set one
+  (`points.md`).
+- **Once they order here**, their line is a guest's line like the others, with both counted.
+- **Taking the list off the hub** (`hubctl customers forget`, `customer-list.md`) takes them out of this
+  list again: the ones with orders here stay, by those orders, and so does everybody who carries a tag.
+- The list can be many thousands of customers. It is counted whole, and a name or a number finds anybody
+  in it; the screen lays it out a few hundred lines at a time, more as you scroll.
+
 ## Good to know
 
 - **A guest is a phone number that ordered.** Calls, to-go and delivery orders carry one; a table has one
@@ -582,12 +633,17 @@ place, a number that **carries a tag** is listed even with no order in the 12 mo
 - With a hub older than the tags, the list is what it was: it reads, and there is no button to write.
   With a hub older than listing tagged guests with no order, the list holds the guests who ordered, as
   before. A device that is not rebuilt shows that list too, whatever the hub.
+- The customers from before this POS need the hub updated, their list loaded, and the apps rebuilt. A
+  device that is not rebuilt shows the list without the ones who have no order here, and counts the orders
+  from before in "orders in all" without saying which they are. A rebuilt device with a hub that is not
+  updated, or with no list loaded, shows the list as it was.
 - The name kept with a guest's tags is on the hub only, behind the manager's PIN like the rest of the
   list. It is kept for as long as the number carries a tag, shown only here and only while the number has
   no order in the 12 months, and never printed or sent anywhere.
 - The first reading after the hub starts takes it some seconds, as it reads a year of orders; after that
   it is quick until the hub is restarted. A year of 30,000 orders with a number adds up in a quarter of a
-  second.
+  second. A list of 19,000 customers from before adds about a tenth of a second, and the hub reads that
+  list from its database once, not at each opening.
 
 ## Not built
 
@@ -595,7 +651,11 @@ place, a number that **carries a tag** is listed even with no order in the 12 mo
 - Typing or correcting the name of a tagged guest with no order from this list: it is the name on the
   reservation or the party they were last tagged from.
 - A number with a note and no tag, and no order in the 12 months, in this list: it is the tag that lists
-  them.
+  them (or the list of the customers from before this POS).
+- A list of only the customers from before, or the guest list without them: they are found by name or
+  number, and stand after the guests who ordered here unless the list is ranked by Latest.
+- What a customer spent before this POS, and their orders before it as visits: the list of them says how
+  often and when, not what or for how much.
 - Tags from a reservation that ended (cancelled, no-show, seated) or a party that left: the button is on
   the ones still standing. A reservation or a party with no phone number cannot be tagged.
 - Writing the customer's one-line note from a reservation or the waitlist.
@@ -673,6 +733,35 @@ place, a number that **carries a tag** is listed even with no order in the 12 mo
   `GuestsReport.tagged` and `everyone`, `Guest.ordered`; each `GuestTag.guests` is counted over both
   lists as the answer is read; `withKept` drops a tagged guest left with no tag; `PosApi.keepGuest(name:)`
   and `GuestEditDialog.tags(name:)`, which `tagGuestHere` hands the name of the reservation or the party.
+- The customers from before this POS (`pos.customers_before`, `customer-list.md`): `guests_report(...,
+  before=)` takes the whole list by number (`CustomersBefore.everybody()`; `PgCustomersBefore` keeps what
+  it read while `count(*), max(loaded_ms), sum(loaded_ms)` of the table stand, so a load by `hubctl` is
+  seen and nothing is read twice) and `guest_report(..., before=)` one of them (`of(phone)`).
+  `with_before(row, listed, today)` is the one place a row takes what the list says: `name` where the row
+  has none, `orders_ever` with the orders from before added, `orders_before` (how many of them those are)
+  and `last_before` (the day of the latest, or null), `since_ms` back to noon of their first order before
+  this POS (`localtime.noon_ms`), and `since_known` false where the list counts orders and says no first
+  day (`since_ms` is then the earliest moment known, and no screen says "since"). A row with a visit is
+  `new` only where the first order ever, here or before, is in the last `NEW_DAYS` days and known. A row
+  of a number the list does not have is as it was, key for key. The answer has `before` beside `guests`
+  and `tagged`: every number of the list with no visit in the window and no tag, the one who ordered last
+  before this POS first, each a guest's row with no visit made **lean** (`_lean`: every key left out
+  whose value says nothing, so `{"phone", "name", "since_ms", "orders_ever", "orders_before",
+  "last_before"}` for most, 300 KB gzipped for 19,000). They are in no total but `points` and
+  `back_waiting`, and an app that does not know `before` is not touched. `_only_before` makes the lean
+  row of a number the hub knows nothing else of without the whole row first (a test holds it to the long
+  way). `GET /reports/guests/{phone}` answers a number of the list with no visit and no tag as 200 with
+  its row and an empty `latest`, so points can be given to it by hand; 404 `no_guest` is for a number
+  with no visit, no tag and not on the list. App: `Guest.before`, `ordersBefore`, `lastBefore`,
+  `sinceKnown`, `lastSeen` (what "Latest" ranks by) and `ordersWords`; `GuestsReport.before`, `shown` and
+  `everyone`; `withKept` moves a customer from before between `tagged` and `before` as their tags come and
+  go, and drops nobody of them; `sortedGuests` reads each guest's keys once. `GuestsScreen` puts the list
+  in order when the list, the tag or the order changes and only picks out of it as a name is typed
+  (`_ordered`, `_refind`); lays out `_rowsAtOnce` (300) rows and as many again whenever it is scrolled to
+  within `_rowsAhead` of the last (`_further`), because a list lays out every row down to where it is
+  moved to and a jump to the end of 19,000 took minutes; and keeps the room of the number before each
+  name as wide as the longest number of the whole list (`_rankRoom`), so that no name moves as the list
+  is narrowed.
 - Wire (`backend/src/pos/api/guests.py`), all with the token of a session that holds `guests`:
   `GET /reports/guests` answers `{first, last, days, regular_visits, regular_days, lapsed_days, new_days,
   note_max, tag_max, tags_most, now_ms, guests, totals, tags}`, each guest `{phone, name, note, tags,
@@ -855,6 +944,8 @@ place, a number that **carries a tag** is listed even with no order in the 12 mo
   `apps/pos_app/test/guest_tags_host_test.dart` (the call, the book and the waitlist),
   `apps/pos_app/test/tag_guest_test.dart` (tagging from a reservation or the waitlist),
   `apps/pos_app/test/guests_tagged_test.dart` (tagged guests with no order, in the list),
+  `backend/tests/orders/test_guests_before.py` and `apps/pos_app/test/guests_before_test.dart` (the
+  customers from before this POS, in the list),
   `apps/pos_app/test/table_tags_test.dart` (the name, the tags and the note on the check of a table),
   `apps/pos_app/test/floor_guests_test.dart` (the name and the star on the floor map),
   `apps/pos_app/test/check_by_guest_test.dart` (the name in the list of checks and the search by it).

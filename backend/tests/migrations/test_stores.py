@@ -43,6 +43,7 @@ STORES = {
     "PgWaitStore": "pos.waitlist",
     "PgPushDevices": "pos.push.devices",
     "PgCustomerNotes": "pos.customers",
+    "PgCustomersBefore": "pos.customers_before",
     "PgCheckGuests": "pos.check_guests",
     "PgNoteStore": "pos.notes",
     "PgHeldTickets": "pos.printing.held",
@@ -81,7 +82,7 @@ def test_these_are_all_the_stores_there_are():
         if "db.pool(" in path.read_text() and path.name != "db.py"
     }
     assert holders == set(STORES.values())
-    assert len(STORES) == 27
+    assert len(STORES) == 28
 
 
 @pytest.mark.parametrize("name", sorted(STORES))

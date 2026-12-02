@@ -428,6 +428,9 @@ that was installed anew shows a new key: `hubctl pbx status` says the tunnel is 
   typed goes into an `ssh` command and into the hub's file.
 - **A test push goes out as JSON** whatever the screen is called, and a key taken off the app is named to the
   database beside the statement, never pasted into it.
+- **A sheet of customers goes to the API on its standard input** (`hubctl customers import`,
+  `customer-list.md`), never onto a command line, and what comes back is how many, never who. The file
+  you name is read where it lies and is not copied anywhere.
 - **Whatever `hubctl` writes is root's alone** unless it says otherwise.
 
 ## Moving the pins

@@ -65,9 +65,10 @@ SINCE_COLUMNS = {"modifier_option": ("cost",)}
 and today's stores write them: so they are there while today's hub fills a database "from before" (see
 `hub_before`), and are taken away again before a test sees that database."""
 
-SINCE_TABLES: tuple[str, ...] = ("print_job", "event_photo", "order_number")
+SINCE_TABLES: tuple[str, ...] = ("print_job", "event_photo", "order_number", "customer_before")
 """The tables that the steps after the first added, for the same reason (migration 3: today's hub keeps its
-print jobs, its event photos' rows and the day's order numbers in them)."""
+print jobs, its event photos' rows and the day's order numbers in them; migration 4: the customers from
+before this POS)."""
 
 HOUR = 3_600_000
 

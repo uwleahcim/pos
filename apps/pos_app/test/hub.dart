@@ -1577,6 +1577,49 @@ class Hub {
     'new': false,
     'favourites': <Map<String, dynamic>>[],
   };
+
+  /// A row of the hub's list of the customers from before this POS (`before` of [guests],
+  /// docs/customer-list.md): one with no visit in the year and no tag, lean as the hub sends it, with
+  /// every word left out that says nothing. [last] is the day of their latest order before this POS;
+  /// [sinceKnown] false is a customer whose first order nobody dated.
+  static Map<String, dynamic> beforeRow(
+    String phone,
+    String name, {
+    int orders = 0,
+    String? last,
+    int? sinceMs,
+    bool sinceKnown = true,
+    String note = '',
+    int? ordersEver,
+  }) => {
+    'phone': phone,
+    if (name.isNotEmpty) 'name': name,
+    if (note.isNotEmpty) 'note': note,
+    'since_ms': ?sinceMs,
+    if ((ordersEver ?? orders) > 0) 'orders_ever': ordersEver ?? orders,
+    if (!sinceKnown) 'since_known': false,
+    if (orders > 0) 'orders_before': orders,
+    'last_before': ?last,
+  };
+
+  /// The row the hub answers for a customer from before this POS where it is not lean: among the tagged,
+  /// and read closely. [lean] is their row of [beforeRow].
+  static Map<String, dynamic> wholeBefore(Map<String, dynamic> lean, {List<String> tags = const [], String? name}) => {
+    ...taggedRow(
+      lean['phone'] as String,
+      name ?? lean['name'] as String? ?? '',
+      tags,
+      note: lean['note'] as String? ?? '',
+      sinceMs: lean['since_ms'] as int?,
+      ordersEver: lean['orders_ever'] as int? ?? 0,
+    ),
+    'since_known': lean['since_known'] ?? true,
+    'orders_before': lean['orders_before'] ?? 0,
+    'last_before': lean['last_before'],
+  };
+
+  /// What the list of the customers from before calls each number that stands among the tagged now.
+  final beforeNames = <String, String>{};
   int? refuseKeep;
   String keepRefusal = 'a guest carries 6 tags at most';
   Completer<void>? keepHeld;
@@ -1844,7 +1887,8 @@ class Hub {
     }
     final ordered = (guests?['guests'] as List? ?? const []).cast<Map<String, dynamic>>();
     final others = guests?['tagged'] is List ? (guests!['tagged'] as List).cast<Map<String, dynamic>>() : null;
-    final rows = [...ordered, ...?others];
+    final old = guests?['before'] is List ? (guests!['before'] as List).cast<Map<String, dynamic>>() : null;
+    final rows = [...ordered, ...?others, ...?old];
     final listed = rows.where((row) => row['phone'] == phone).firstOrNull;
     final detail = guestDetails[phone];
     final row = listed ?? (detail?['guest'] as Map<String, dynamic>?) ?? <String, dynamic>{'phone': phone};
@@ -1879,11 +1923,36 @@ class Hub {
     } else if (said.isNotEmpty) {
       tagNames[phone] = said;
     }
+    // A customer from before this POS is in the list whatever they carry: among the tagged while they
+    // carry a tag, and among the customers from before while they carry none.
+    if (old != null && others != null && ordered.every((row) => row['phone'] != phone)) {
+      final lean = old.where((row) => row['phone'] == phone).firstOrNull;
+      final whole = others.where((row) => row['phone'] == phone && row.containsKey('orders_before')).firstOrNull;
+      if (lean != null && tags.isNotEmpty) {
+        old.remove(lean);
+        beforeNames[phone] = lean['name'] as String? ?? '';
+        others.add(wholeBefore({...lean, 'note': note}, tags: tags));
+      } else if (whole != null && tags.isEmpty) {
+        old.insert(
+          0,
+          beforeRow(
+            phone,
+            beforeNames.remove(phone) ?? '',
+            orders: whole['orders_before'] as int? ?? 0,
+            ordersEver: whole['orders_ever'] as int? ?? 0,
+            last: whole['last_before'] as String?,
+            sinceMs: whole['since_ms'] as int?,
+            sinceKnown: whole['since_known'] != false,
+            note: note,
+          ),
+        );
+      }
+    }
     if (others != null && ordered.every((row) => row['phone'] != phone)) {
       others.removeWhere((row) => row['phone'] == phone && tags.isEmpty);
       final mine = others.where((row) => row['phone'] == phone).firstOrNull;
       if (mine != null) {
-        mine['name'] = tagNames[phone] ?? '';
+        mine['name'] = tagNames[phone] ?? beforeNames[phone] ?? '';
       } else if (tags.isNotEmpty) {
         others.add(taggedRow(phone, tagNames[phone] ?? '', tags, note: note));
       }

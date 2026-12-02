@@ -52,6 +52,11 @@ merges after any disconnect.
 - Customers remembered by their phone number (who is calling on the to-go form, how often they ordered, one
   note line, the tags a manager put on them, their past orders with Same again at today's menu):
   `docs/customers.md`
+- The customers from before this POS (a sheet of them, one a phone number, loaded at the hub's terminal with
+  `hubctl customers import`: a number this POS never took an order from has its name, its addresses, its
+  note and how often it ordered before, and is a guest of the guest list; a payment card number in the
+  sheet is never kept):
+  `docs/customer-list.md`
 - Location settings (coursing on or off, the courses by name, guests and seats on or off, quote times; manager
   only) and arranging the check by dragging its lines: `docs/location-settings.md`
 - Courses for tables only (a to-go order and a bar tab offer no course, list their dishes under one heading

@@ -37,6 +37,13 @@ def start_ms(day: date) -> int:
     return int(datetime.combine(day, time.min, zone()).timestamp() * 1000)
 
 
+def noon_ms(day: date) -> int:
+    """The wall-clock stamp (milliseconds since the epoch) of noon on a local calendar day: a moment to hand a
+    screen for a day that is known and a time that is not. Whatever the screen's own clock is off by, it
+    names that day, and it is in that day's service."""
+    return int(datetime.combine(day, time(12), zone()).timestamp() * 1000)
+
+
 NIGHT_ENDS = time(4, 0)
 """When a night's service is over for sure. What was set "for tonight" (a number left on a dish) stops then,
 not at midnight: a bar still pouring at half past twelve keeps its counts until it has closed."""

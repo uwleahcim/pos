@@ -61,6 +61,7 @@ from .. import db, localtime
 from ..addresses import Suggester, default_asked, suggester_from_env
 from ..check_guests import CheckGuests, default_check_guests
 from ..customers import CustomerNotes, customer_card, default_notes
+from ..customers_before import CustomersBefore, default_before
 from ..devices import DevicesSeen
 from ..floor import FloorPlan, load_floor
 from ..guest_display import Showing
@@ -302,6 +303,7 @@ def create_app(
     relay: PushRelay | None = None,
     feed: ChangeFeed | None = None,
     customers: CustomerNotes | None = None,
+    customers_before: CustomersBefore | None = None,
     guest_tags: GuestTags | None = None,
     check_guests: CheckGuests | None = None,
     point_changes: PointChanges | None = None,
@@ -533,7 +535,13 @@ def create_app(
             default_text_store(),
             # what the orders call a number, for a conversation that begins with the customer's own text
             name_of=lambda digits: str(
-                customer_card(app.state.store, app.state.customers, digits, total=lambda state: "")["name"]
+                customer_card(
+                    app.state.store,
+                    app.state.customers,
+                    digits,
+                    total=lambda state: "",
+                    before=app.state.customers_before,
+                )["name"]
             ),
             on_change=lambda: app.state.feed.changed("texts"),
             now=lambda: app.state.store.now_ms() / 1000,  # the clock the orders go by
@@ -586,6 +594,9 @@ def create_app(
     app.state.numbers = numbers if numbers is not None else default_numbers(app.state.store)
     # The one line kept about a customer, by phone number; the rest of a customer is read from the order log.
     app.state.customers = customers if customers is not None else default_notes()
+    # The customers the restaurant had before this POS, by phone number too: its own list, loaded at the
+    # hub's terminal (docs/customer-list.md). A number on it is known before its first order here.
+    app.state.customers_before = customers_before if customers_before is not None else default_before()
     # The tags a manager puts on a guest, by phone number too (docs/guest-list.md).
     app.state.guest_tags = guest_tags if guest_tags is not None else default_guest_tags()
     # Who sat on which check, by phone number: what the guest list counts a seated party's visit from.

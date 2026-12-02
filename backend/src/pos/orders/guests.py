@@ -43,6 +43,15 @@ A number that carries a tag and has no visit in the year is listed too, apart fr
 or a guest of long ago. Its row has the shape of a guest's with no visit and nothing spent, under the name
 it was tagged by. It is counted in no total and no tag's `guests`: those are of the guests who ordered.
 
+The restaurant had customers before its first order here, and their list can be loaded into the hub
+(`pos.customers_before`, docs/customer-list.md). They are guests of this list, the same list: a number of
+theirs that ordered here in the year has its row as ever, called by the list's name where no visit names
+it, and counted as a guest since its first order before this POS (`with_before`); a number of theirs with
+no visit in the year is listed too (`before`), with how often it ordered before and when last, and no
+visit, no money and no place in any total. The three lists stay what they are, lists of the visits here:
+nothing the old list says makes a regular or a guest who stopped coming. It makes nobody new who is not:
+a customer of years is not new on the day of their first order here.
+
 Where the owner set a rate, the guest who pays a check earns points on it (`pos.orders.points`,
 docs/points.md): each guest's row says how many they have (`points`), the list what they all have, and a
 guest read closely what each visit earned, or why it earned nothing, and which of their points stop
@@ -74,7 +83,7 @@ once after the hub starts and from memory after that.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import date, timedelta
 from decimal import Decimal
 from sys import intern
@@ -83,6 +92,7 @@ from typing import Any, NamedTuple
 from .. import localtime
 from ..check_guests import CheckGuest
 from ..customers import NOTE_MAX, SHORTEST
+from ..customers_before import Before
 from ..guest_tags import TAG_MAX, TAGS_MOST, offered
 from ..menu.defs import Definitions
 from ..sync.oplog import OrderEntry, OrderState, phone_digits, promised_ms
@@ -531,6 +541,87 @@ def _tagged_row(
     }
 
 
+def _first_before(listed: Before) -> date | None:
+    """The day of the first order they placed before this POS, where the list says it: its first day, or
+    the latest day it has them on where it counts one order, which is then the first too."""
+    return listed.first_day or (listed.last_day if listed.orders == 1 else None)
+
+
+def with_before(row: dict[str, Any], listed: Before | None, today: date) -> dict[str, Any]:
+    """A guest's row with what the list of the customers from before this POS says of the number
+    (`pos.customers_before`); the row as it is for a number the list does not have.
+
+    - `name`: the list's, where the row has none (no visit of theirs carries a name, nobody tagged them by
+      one).
+    - `orders_ever` counts the orders from before as well, and `orders_before` says how many of them
+      those are; `last_before` is the day of the latest of them, where the list says it.
+    - `since_ms` goes back to their first order before this POS (noon of that day). Where the list counts
+      orders and does not say when the first was, nobody knows since when they are a guest:
+      `since_known` is false, no screen is to say "since", and `since_ms` is the earliest moment that is
+      known of them (the latest day the list has them on, or their first order here).
+    - `new`, on a row with a visit, is of the first order they ever placed, before this POS or here: a
+      customer of the old list is new only where that order is in the last `NEW_DAYS` days, and never
+      where nobody knows when it was."""
+    if listed is None:
+        return row
+    orders = max(listed.orders, 0)
+    first = _first_before(listed)
+    known = orders == 0 or first is not None
+    oldest = first or (listed.last_day if orders else None)
+    moments = [ms for ms in (row["since_ms"], localtime.noon_ms(oldest) if oldest else None) if ms is not None]
+    since = min(moments) if moments else None
+    folded = {
+        **row,
+        "name": row["name"] or listed.name,
+        "since_ms": since,
+        "since_known": known,
+        "orders_ever": row["orders_ever"] + orders,
+        "orders_before": orders,
+        "last_before": listed.last_day.isoformat() if listed.last_day else None,
+    }
+    if row["visits"]:
+        folded["new"] = known and since is not None and (today - localtime.service_day_of(since)).days < NEW_DAYS
+    return folded
+
+
+_SAYS_NOTHING = {
+    **{key: value for key, value in _tagged_row("", "", None, "", ()).items() if key != "phone"},
+    "since_known": True,
+    "orders_before": 0,
+    "last_before": None,
+}
+"""What each word of a row is when it says nothing: a guest's row with no visit, no name, no note, no tag."""
+
+
+def _lean(row: Mapping[str, Any]) -> dict[str, Any]:
+    """A row with every word left out that says nothing (`_SAYS_NOTHING`): a list of the customers from
+    before is thousands of rows that say a name, a number and three figures. A screen reads a word that
+    is not there as that nothing."""
+    return {key: value for key, value in row.items() if key == "phone" or _SAYS_NOTHING.get(key, _lean) != value}
+
+
+def _only_before(listed: Before, noon: Callable[[date], int]) -> dict[str, Any]:
+    """The lean row of a customer from before this POS of whom the hub knows nothing but what the list says:
+    no order here, however old, no note, no points, on no check. It is what `_lean` makes of `with_before`
+    of an empty row (a test holds the two together), without the whole row made first: nearly every row of
+    the thousands is one of these. `noon` is `localtime.noon_ms`, remembered by the day."""
+    orders = max(listed.orders, 0)
+    first = _first_before(listed)
+    oldest = first or (listed.last_day if orders else None)
+    row: dict[str, Any] = {"phone": listed.phone}
+    if listed.name:
+        row["name"] = listed.name
+    if oldest is not None:
+        row["since_ms"] = noon(oldest)
+    if orders:
+        row["orders_ever"] = row["orders_before"] = orders
+        if first is None:
+            row["since_known"] = False
+    if listed.last_day is not None:
+        row["last_before"] = listed.last_day.isoformat()
+    return row
+
+
 def _by_hand(changes: Iterable[Any], first: date, today: date) -> list[Any]:
     """Of the changes a manager made to a guest's points by hand (`pos.point_changes`), the ones of the days
     the list reads, the first first."""
@@ -588,6 +679,7 @@ def guests_report(
     points: Points | None = None,
     changes: Iterable[Any] = (),
     seen: Mapping[str, Seen] | None = None,
+    before: Mapping[str, Before] | None = None,
 ) -> dict[str, Any]:
     """The guest list as it stands at `now_ms`: every number with a visit in the days of `window`, the one
     that spent most first. `visits` are at least the visits of those days, `entries` every order that
@@ -605,9 +697,15 @@ def guests_report(
     of their first visit where the owner set one; not told, nobody is taken for new. Where they hold every
     check of two years besides (`seen_on` with `since`), each row says the bonus for coming back that waits
     for its number today (`back_waits`, and `back_away`, the days away), a tagged guest's with no visit
-    too, and `totals` how many guests one waits for (`back_waiting`)."""
+    too, and `totals` how many guests one waits for (`back_waiting`).
+
+    `before` is the list of the customers from before this POS (`pos.customers_before`), by number: each
+    row of a number it has says what it knows (`with_before`), and `before` in the answer is every number
+    of it with no visit in those days and no tag, the one that ordered last before this POS first: a
+    guest's row with no visit, lean (`_lean`), in no total but the points and the bonuses that wait."""
     first, today = window(now_ms)
     ever = _ever(entries)
+    old = before or {}
     carried = tags or {}
     called = names or {}
     waiting: dict[str, Decimal] = {}
@@ -615,19 +713,23 @@ def guests_report(
     for change in _by_hand(changes, first, today):
         by_hand.setdefault(change.phone, []).append(change)
     rows = [
-        _row(
-            phone,
-            guest,
-            ever.get(phone),
-            notes.get(phone, ""),
-            carried.get(phone, ()),
-            defs=defs,
-            today=today,
-            favourites=FAVOURITES,
-            rules=points,
-            changes=by_hand.get(phone, ()),
-            # a number that is on no check anybody saw is new: nothing of an earlier day stands against it
-            seen=seen.get(phone, ()) if seen is not None else None,
+        with_before(
+            _row(
+                phone,
+                guest,
+                ever.get(phone),
+                notes.get(phone, ""),
+                carried.get(phone, ()),
+                defs=defs,
+                today=today,
+                favourites=FAVOURITES,
+                rules=points,
+                changes=by_hand.get(phone, ()),
+                # a number that is on no check anybody saw is new: nothing of an earlier day stands against it
+                seen=seen.get(phone, ()) if seen is not None else None,
+            ),
+            old.get(phone),
+            today,
         )
         for phone, guest in _gather(visits, first, today, waiting).items()
     ]
@@ -637,24 +739,67 @@ def guests_report(
     paid = sum(row["paid"] for row in rows)
     listed = {row["phone"] for row in rows}
     others = [
-        _tagged_row(
-            phone,
-            called.get(phone, ""),
-            ever.get(phone),
-            notes.get(phone, ""),
-            words,
-            tally((), points, today, by_hand.get(phone, ())).points if points is not None else 0,
-            # they were here before the year, if ever: away long enough, the bonus waits for them too
-            back_waiting(points, today, seen.get(phone, ())) if points is not None and seen is not None else None,
+        with_before(
+            _tagged_row(
+                phone,
+                called.get(phone, ""),
+                ever.get(phone),
+                notes.get(phone, ""),
+                words,
+                tally((), points, today, by_hand.get(phone, ())).points if points is not None else 0,
+                # they were here before the year, if ever: away long enough, the bonus waits for them too
+                back_waiting(points, today, seen.get(phone, ())) if points is not None and seen is not None else None,
+            ),
+            old.get(phone),
+            today,
         )
         for phone, words in carried.items()
         if words and phone not in listed
     ]
     others.sort(key=lambda row: (not row["name"], row["name"].casefold(), row["phone"]))
+    # The customers from before this POS who have no visit in those days and carry no tag. Thousands, and of
+    # nearly all of them the hub knows what the list says and nothing else (`_only_before`): the others have
+    # an order here from before the year, a note, points given by hand, or were on a check.
+    noons: dict[date, int] = {}
+
+    def noon(day: date) -> int:
+        if day not in noons:
+            noons[day] = localtime.noon_ms(day)
+        return noons[day]
+
+    def more_than_the_list(phone: str) -> bool:
+        return phone in ever or phone in notes or phone in by_hand or (seen is not None and phone in seen)
+
+    known = [
+        _lean(
+            with_before(
+                _tagged_row(
+                    phone,
+                    "",
+                    ever.get(phone),
+                    notes.get(phone, ""),
+                    (),
+                    tally((), points, today, by_hand[phone]).points if points is not None and phone in by_hand else 0,
+                    back_waiting(points, today, seen[phone])
+                    if points is not None and seen is not None and phone in seen
+                    else None,
+                ),
+                one,
+                today,
+            )
+        )
+        if more_than_the_list(phone)
+        else _only_before(one, noon)
+        for phone, one in old.items()
+        if phone not in listed and not carried.get(phone)
+    ]
+    known.sort(key=lambda row: (row.get("name", "").casefold(), row["phone"]))
+    known.sort(key=lambda row: row.get("last_before") or "", reverse=True)  # (the sort keeps equals as they were)
     return {
         **_about(first, today, now_ms, points),
         "guests": rows,
         "tagged": others,
+        "before": known,
         "tags": offered(carried, listed),
         "totals": {
             "guests": len(rows),
@@ -665,11 +810,11 @@ def guests_report(
             "regulars": sum(1 for row in rows if row["regular"]),
             "lapsed": sum(1 for row in rows if row["lapsed"]),
             "new": sum(1 for row in rows if row["new"]),
-            # a tagged guest with no visit has no points but the ones given by hand
-            "points": sum(row["points"] for row in (*rows, *others)),
+            # a guest with no visit (tagged, or from before this POS) has no points but the ones given by hand
+            "points": sum(row.get("points", 0) for row in (*rows, *others, *known)),
             "points_spent": sum(row["points_spent"] for row in rows),
-            # how many of them a bonus for coming back waits for today, the tagged with no visit among them
-            "back_waiting": sum(1 for row in (*rows, *others) if row["back_waits"]),
+            # how many of them a bonus for coming back waits for today, the ones with no visit among them
+            "back_waiting": sum(1 for row in (*rows, *others, *known) if row.get("back_waits")),
         },
         "waiting": {"checks": len(waiting), "net": str(sum(waiting.values(), ZERO).quantize(CENT))},
         # what managers gave and took by hand in those days, of every number (`GET /reports/guests/points`)
@@ -694,6 +839,7 @@ def guest_report(
     points: Points | None = None,
     changes: Iterable[Any] = (),
     seen: Seen | None = None,
+    before: Before | None = None,
 ) -> dict[str, Any] | None:
     """One guest read closely: the row of the list with more favourite dishes, their latest visits (each
     with its dishes), who wrote the note about them and when, and who last put their tags on (`tags` is
@@ -711,12 +857,15 @@ def guest_report(
     the visit it went with says how many (`points_first`) while they still count. Where they hold every
     check of two years besides (`seen_on` with `since`), the points hold the bonus of each time the guest
     came back, and each of those visits says how many (`points_back`), while they count likewise; and
-    the guest's row says the bonus that waits for them today, where they are away now (`back_waits`)."""
+    the guest's row says the bonus that waits for them today, where they are away now (`back_waits`).
+    `before` is what the list of the customers from before this POS has of the number
+    (`pos.customers_before`): the row says it (`with_before`), and a number of that list is read with no
+    visit and no tag too."""
     first, today = window(now_ms)
     guest = _gather((visit for visit in visits if visit.phone == phone), first, today).get(phone)
     words = list((tags or {}).get("tags") or ())
     about = str((note or {}).get("note") or "")
-    if guest is None and not words:
+    if guest is None and not words and before is None:
         return None
     made = _by_hand((change for change in changes if change.phone == phone), first, today)
     if guest is None:
@@ -739,6 +888,7 @@ def guest_report(
             seen=seen,
         )
         latest = sorted(guest.visits, key=lambda visit: (visit.day, visit.opened_ms, visit.order_id), reverse=True)
+    row = with_before(row, before, today)
     earned = {visit.order_id: points.earned(visit, today) for visit in latest[:LATEST]} if points is not None else {}
     ahead = guest.ahead if guest is not None else []
     # the visit their bonus for a first visit went with, while its points still count
