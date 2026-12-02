@@ -29,6 +29,8 @@ tickets the hub keeps until the kitchen should start. Those work as they did.
 - **To let it go by hand**, pick it up again: the place reads **Unhold** once every dish it would take is
   on hold already. Let go there and the dish goes with the next fire like any other.
 - A to-go order has no Hold. It is sent whole, for its bag.
+- A bar tab has Hold like a table's check, though it has no courses (`location-settings.md`, "Only a
+  table's check is coursed"): one dish kept back by hand is not coursing.
 - A hub older than holds is offered none: it would send the dish all the same.
 
 ## What a fire does

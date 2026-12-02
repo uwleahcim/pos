@@ -19,11 +19,12 @@ int at(int hour, int minute, [int second = 0]) => DateTime(2026, 11, 16, hour, m
 Line l(String id, {String? course = '1', int? sent, String status = 'active'}) =>
     Line(lineId: id, item: id, qty: 1, status: status, course: course, fired: sent != null, sentMs: sent);
 
-/// An order of [lines], on the check in the order they are listed.
+/// A table's order of [lines], on the check in the order they are listed (only a table's check is coursed:
+/// `Order.isCoursed`).
 Order orderOf(List<Line> lines) => Order(
   orderId: 'o1',
   status: 'open',
-  fields: const {},
+  fields: const {'table': '12'},
   lines: [for (final (i, line) in lines.indexed) line.copyWith(rank: i + 1.0)],
   fired: const {},
 );

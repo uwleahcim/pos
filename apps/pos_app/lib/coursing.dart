@@ -39,6 +39,10 @@ class Coursing {
 
   static const defaults = Coursing();
 
+  /// No courses at all: what a check that is never coursed is rung in by, whatever the location serves its
+  /// tables (a to-go order, a bar tab: `Order.isCoursed`).
+  static const none = Coursing(enabled: false, defaultCourse: null, courses: []);
+
   final bool enabled;
 
   /// The course a new dish goes to; null only when there are no courses.

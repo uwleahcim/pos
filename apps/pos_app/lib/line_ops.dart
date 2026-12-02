@@ -39,10 +39,13 @@ class LineChange {
   );
 }
 
-/// The operations that make `line` hold `qty`. Zero takes it off (a void once fired).
-LineChange qtyChange(Line line, int qty, {required String Function() newId}) {
+/// The operations that make `line` hold `qty`. Zero takes it off (a void once fired). On a check that is
+/// not [coursed] (`Order.isCoursed`: a to-go order, a bar tab) the new line carries no course, whatever the
+/// old one still does, and what is sent again goes with a fire of everything.
+LineChange qtyChange(Line line, int qty, {required String Function() newId, bool coursed = true}) {
   if (!line.isActive || qty == line.qty || qty < 0) return const LineChange([]);
   final id = line.lineId;
+  final course = coursed ? line.course : null;
   if (qty == 0) {
     return LineChange([
       ('void_line', {'line_id': id, if (line.fired) 'reason': 'void'}),
@@ -55,13 +58,13 @@ LineChange qtyChange(Line line, int qty, {required String Function() newId}) {
   }
   final copy = newId();
   if (qty > line.qty) {
-    return LineChange([('add_line', _copyOf(line, copy, qty - line.qty, course: line.course))], newLineId: copy);
+    return LineChange([('add_line', _copyOf(line, copy, qty - line.qty, course: course))], newLineId: copy);
   }
   return LineChange(
     [
       ('void_line', {'line_id': id, 'reason': 'fewer'}),
-      ('add_line', _copyOf(line, copy, qty, course: line.course, replaces: true)),
-      ('fire', {'course': line.course ?? '*'}),
+      ('add_line', _copyOf(line, copy, qty, course: course, replaces: true)),
+      ('fire', {'course': course ?? '*'}),
     ],
     newLineId: copy,
     voidsFired: true,
@@ -107,12 +110,14 @@ LineChange bagChange(Line line, {required int? bag, required double rank}) {
 /// The operations a drop on the check sends: each line in hand to the course (or, on a check listed by bag,
 /// the bag) and the rank it lands at, then, where the lines around them had left no room, each line that
 /// moves down to make it ([Drop.shifted]): its rank alone, it stays under its own course and in its own bag.
-List<Op> dropOps(Drop drop, {required bool bagged}) => [
+/// On a check that is not [coursed] (`Order.isCoursed`) and not listed by bag there is one heading and
+/// nothing to change but the place: a line takes its rank, and nothing is said of a course.
+List<Op> dropOps(Drop drop, {required bool bagged, bool coursed = true}) => [
   for (final (i, line) in drop.lines.indexed)
     if (bagged)
       ...bagChange(line, bag: int.tryParse(drop.course ?? ''), rank: drop.ranks[i]).ops
     else
-      ...moveChange(line, course: drop.course, rank: drop.ranks[i]).ops,
+      ...moveChange(line, course: coursed ? drop.course : line.course, rank: drop.ranks[i]).ops,
   for (final (line, rank) in drop.shifted) ...moveChange(line, course: line.course, rank: rank).ops,
 ];
 

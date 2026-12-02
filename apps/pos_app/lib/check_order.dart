@@ -59,9 +59,14 @@ class LineRow extends CheckRow {
 /// empty or not, so a line can be dragged into any of them; a course no longer on the list follows, by its
 /// id, then the lines with no course. With coursing off the check is one group, "Items". Under each header
 /// the lines come by rank: the order they were added, until a drag moves one.
-List<CheckRow> checkRows(Order order, Coursing coursing) {
-  final known = [for (final c in coursing.courses) c.id];
+///
+/// A check that is not coursed (`Order.isCoursed`: a to-go order, a bar tab) is one group, "Items",
+/// whatever the location serves its tables and whatever a dish of it still carries from before that rule.
+/// [coursed] says it for a screen that knows better than the order it holds (one whose read is on its way).
+List<CheckRow> checkRows(Order order, Coursing coursing, {bool? coursed}) {
   final shown = order.shownLines..sort(_byRank);
+  if (!(coursed ?? order.isCoursed)) return shown.isEmpty ? const [] : _group('', 'Items', shown);
+  final known = [for (final c in coursing.courses) c.id];
   final ids = [if (coursing.enabled) ...known];
   for (final line in shown) {
     final id = line.course ?? '';
@@ -73,22 +78,24 @@ List<CheckRow> checkRows(Order order, Coursing coursing) {
   }
 
   final ordered = [...ids]..sort((a, b) => place(a).compareTo(place(b))); // a stable sort: unknown ids keep their order
-  final rows = <CheckRow>[];
-  for (final id in ordered) {
-    final lines = [
-      for (final l in shown)
-        if ((l.course ?? '') == id) l,
-    ];
-    final name = id.isEmpty ? (coursing.enabled ? 'No course' : 'Items') : coursing.nameOf(id);
-    final state = courseState(lines);
-    final sent = sentOf(lines);
-    rows.add(CourseRow(id: id, name: name, state: state, sentMs: sent));
-    rows.addAll([
-      for (final l in lines)
-        LineRow(l, course: id, courseState: state, sentMs: l.isActive && sentApart(l.sentMs, sent) ? l.sentMs : null),
-    ]);
-  }
-  return rows;
+  return [
+    for (final id in ordered)
+      ..._group(id, id.isEmpty ? (coursing.enabled ? 'No course' : 'Items') : coursing.nameOf(id), [
+        for (final l in shown)
+          if ((l.course ?? '') == id) l,
+      ]),
+  ];
+}
+
+/// One header and the lines under it.
+List<CheckRow> _group(String id, String name, List<Line> lines) {
+  final state = courseState(lines);
+  final sent = sentOf(lines);
+  return [
+    CourseRow(id: id, name: name, state: state, sentMs: sent),
+    for (final l in lines)
+      LineRow(l, course: id, courseState: state, sentMs: l.isActive && sentApart(l.sentMs, sent) ? l.sentMs : null),
+  ];
 }
 
 int _byRank(Line a, Line b) {

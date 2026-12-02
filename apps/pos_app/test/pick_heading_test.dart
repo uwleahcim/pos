@@ -200,20 +200,24 @@ void main() {
     await stop(tester);
   });
 
-  testWidgets('a bar tab picks its course by the heading too', (tester) async {
+  // The owner, 2026-12-01: "no coursing for to go orders and tab orders. Only for dinning in" (the rest of
+  // that rule is in coursed_test.dart).
+  testWidgets('a bar tab has no courses, so there is no heading of one to pick', (tester) async {
     final t = await pumpCheck(
       tester,
       tab('b1', 'Linda', lines: {'L1': line('Hot tea', course: 'drinks', fired: true, rank: 1)..remove('seat')}),
     );
-    expect(allMarked(tester), '1');
-    await tap(tester, header('drinks'));
-    expect((picked(tester, 'Drinks'), allMarked(tester)), (true, 'drinks'));
+    expect(find.text('Course  '), findsNothing);
+    expect(header('drinks'), findsNothing);
+    expect(allMarked(tester), isEmpty);
+    await tap(tester, header('')); // the one heading it has, "Items"
+    expect(allMarked(tester), isEmpty);
     await ring(tester);
-    expect(lastSent(t, 'b1')['course'], 'drinks');
+    expect(lastSent(t, 'b1').containsKey('course'), isFalse);
     await stop(tester);
   });
 
-  testWidgets('a to-go order has no courses to pick on its bar, so its headings pick none', (tester) async {
+  testWidgets('a to-go order has no courses either: one heading, which picks nothing', (tester) async {
     final t = await pumpCheck(tester, {
       'order_id': 'o1',
       'status': 'open',
@@ -222,11 +226,12 @@ void main() {
       'fired': <String, dynamic>{},
     });
     expect(find.text('Course  '), findsNothing);
+    expect(header('2'), findsNothing);
     expect(allMarked(tester), isEmpty);
-    await tap(tester, header('2'));
+    await tap(tester, header(''));
     expect(allMarked(tester), isEmpty);
     await ring(tester);
-    expect(lastSent(t, 'o1')['course'], '1'); // as it went before
+    expect(lastSent(t, 'o1').containsKey('course'), isFalse);
     await stop(tester);
   });
 

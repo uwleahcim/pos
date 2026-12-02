@@ -90,6 +90,10 @@ Also at: Fryer, Sushi Bar
   for each station (see **Tickets** under Printers) counts and names each of them like a printer of its
   own: Wok 1's ticket reads "Ticket 1 of 2" and "Also at: Fryer" though both come out of one printer.
 
+**Course** is a table's line alone: it says the course that was fired, by the name the manager gave it. A
+to-go order's ticket and a bar tab's never have it, whatever a dish of theirs still carries from before
+1 December 2026 (`location-settings.md`, "Only a table's check is coursed").
+
 Both count one send, not the whole order: appetizers fired earlier are not on the entrees' tickets. With
 one station cooking, neither line prints. A void ticket says the same of the other stations it reaches,
 and the copy a fallback printer gets is the same ticket.
