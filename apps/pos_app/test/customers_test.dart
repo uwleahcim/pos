@@ -139,6 +139,49 @@ void main() {
       expect(never.recent, isEmpty);
     });
 
+    test('the orders the list from before this POS counts are counted in, and said', () {
+      // (docs/customer-list.md) the hub says them apart, as `before`; a hub older than the list says none
+      expect(CustomerCard.fromJson(linda()).before, isNull);
+      String said(Map<String, dynamic> more) => CustomerCard.fromJson({...linda(), ...more}).summary(day);
+      Map<String, dynamic> list(int orders, {int? first, int? last}) => {
+        'before': {'orders': orders, 'first_ms': first, 'last_ms': last},
+      };
+      const none = {'orders': 0, 'first_ms': null, 'last_ms': null};
+
+      // both: the earlier first, the later last, and how many of them the POS itself never took
+      expect(
+        said(list(38, first: ms(2012, 3, 4), last: ms(2026, 10, 12))),
+        '50 orders since Mar 2012, the last on 3 Nov, 38 of them before this POS',
+      );
+      // the list alone: a number this POS has taken no order from yet
+      expect(
+        said({...none, ...list(38, first: ms(2012, 3, 4), last: ms(2026, 10, 12))}),
+        '38 orders since Mar 2012, the last on 12 Oct, all before this POS',
+      );
+      expect(
+        said({...none, ...list(1, first: ms(2025, 6, 1), last: ms(2025, 6, 1))}),
+        '1 order before this POS, on 1 Jun 2025',
+      );
+      // the website's part of the list says when they ordered last, never first: no "since" is made up,
+      // also not from the orders taken here
+      expect(said({...none, ...list(7, last: ms(2026, 9, 30))}), '7 orders, the last on 30 Sep, all before this POS');
+      expect(said(list(7, last: ms(2026, 9, 30))), '19 orders, the last on 3 Nov, 7 of them before this POS');
+      expect(said({...none, ...list(1, last: ms(2026, 11, 14))}), '1 order before this POS, yesterday');
+      // a list with no days in it
+      expect(said({...none, ...list(7)}), '7 orders, all before this POS');
+      expect(said({...none, ...list(1)}), '1 order before this POS');
+      // in the list, with no order counted there or here: said so, since the name came from somewhere
+      expect(said({...none, ...list(0)}), 'On the customer list, no orders yet');
+      // and an order counted there that is the later one
+      expect(
+        said(list(2, first: ms(2026, 11, 10), last: ms(2026, 11, 14))),
+        '14 orders since Mar 2025, the last yesterday, 2 of them before this POS',
+      );
+      // what a hub says that is not a list's part is no list's part
+      expect(CustomerCard.fromJson({...linda(), 'before': 'yes'}).before, isNull);
+      expect(said({'before': <String, dynamic>{}}), '12 orders since Mar 2025, the last on 3 Nov');
+    });
+
     test('the card reads the tags a manager put on them, and none from a hub older than tags', () {
       expect(CustomerCard.fromJson(linda()).tags, isEmpty); // the hub said no `tags` at all
       final tagged = CustomerCard.fromJson({

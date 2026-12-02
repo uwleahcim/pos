@@ -6,7 +6,8 @@ orders, each with a **Same again** button. It is the first slice of the customer
 plans for later, pulled forward because the phones are built in.
 
 **What it is not.** Nothing about a customer is typed in for its own sake: no customer list to keep up, no
-form to fill. There are no saved addresses (nothing delivers yet), no points, no messages to customers, and
+form to fill. (The customers the restaurant had before this POS can be loaded once, from a sheet, at the
+hub's terminal: `customer-list.md`. They then show here like anybody, with nothing to keep up.) There are no saved addresses (nothing delivers yet), no points, no messages to customers, and
 the phone system is untouched: the caller's name on the ringing strip is still the phone company's (the
 tags a manager put on the caller show under it, since 23 November 2026: "Who sees it"). A customer is a
 phone number that has ordered; a walk-in who gives no number is nobody to remember.
@@ -28,6 +29,8 @@ typed into it (it waits for the typing to pause). Numbers match by their digits:
   `No orders from this number yet`. A voided order does not count; one opened and left empty does.
   A table's check or a bar tab with their number typed on it counts too (`guest-list.md`, "A walk-in's
   number"), though a call from that number never opens it: a table's check is not a caller's order.
+  For a customer of the list from before this POS the orders they placed before are counted in, and
+  said: `40 orders since Mar 2012, the last on 3 Nov, 38 of them before this POS` (`customer-list.md`).
 - **Their tags**, each a small label ("VIP", "Catering client"), when a manager has put some on them in the
   guest list (`guest-list.md`, "Tags and the note"). Since 2026-11-23. They are read here and not changed:
   a tag is put on and taken off in the guest list.
@@ -126,6 +129,10 @@ time. The customer, the note and Same again need a hub, since the past orders ar
   `known` is false for a number with no order, no note and no tag, and for one of fewer than seven digits.
   `tags` is the words alone, read from the guest list's store (`pos/guest_tags.py`); who put them on is
   the guest list's to say. Nothing on this call or on `PUT /customers/{phone}` writes a tag.
+  For a number on the list of the customers from before this POS (`customer-list.md`) it answers `before`
+  as well (`orders`, `first_ms`, `last_ms`: what the list counts, apart from the orders taken here),
+  `known` is true, and `name`, `email` and `address` are the list's where no order here has one. `before`
+  is null for every other number.
 - `PUT /customers/{phone}` with `note` and `by` keeps the note (on one line, cut to 120 characters).
 - `GET /orders/{id}/again` answers `lines` (each with `item`, `qty`, `note`, `request`, `unit_price`, `was`)
   and `missing` (each with `item`, `qty`, `why`). It adds nothing: the terminal appends an `add_line` for

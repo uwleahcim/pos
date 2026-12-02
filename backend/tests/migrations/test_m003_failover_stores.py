@@ -197,9 +197,10 @@ def test_the_build_before_runs_on_a_database_that_has_migration_3(scratch: Scrat
     in_service(scratch, tmp_path / "photos")
     rows, shape = scratch.everything(), scratch.shape()
     outcome = migrations.migrate(scratch.url, TWO)
-    assert (outcome.version, outcome.latest, outcome.applied, outcome.current) == (3, 2, (), True)
+    # (the stores that put the rows in are today's, and brought the database to today's newest step)
+    assert outcome.version >= 3 and (outcome.latest, outcome.applied, outcome.current) == (2, (), True)
     assert scratch.everything() == rows and scratch.shape() == shape
-    assert scratch.written() == [(1, "baseline"), (2, "what an option costs"), (3, "failover stores")]
+    assert scratch.written()[:3] == [(1, "baseline"), (2, "what an option costs"), (3, "failover stores")]
 
 
 def test_every_statement_of_migration_3_looks_before_it_makes_and_only_adds():

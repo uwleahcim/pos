@@ -1,7 +1,8 @@
 """A customer on the wire, by phone number: who is calling, and the one line kept about them.
 
 - `GET /customers/lookup?phone=`: the customer at a number, for the screen that takes their call: name,
-  orders, the note, the tags, the points and the bonus a check of today would earn them.
+  orders, the note, the tags, the points and the bonus a check of today would earn them, and what the
+  restaurant knew of them before this POS (`pos.customers_before`).
 - `GET /customers/tags?phone=`: only the tags a manager put on the number, while its call still rings.
 - `PUT /customers/{phone}` `{note, by}`: keeps the one line about them (`pos.customers`). 503 `read_only` on
   a standby hub.
@@ -51,7 +52,9 @@ def add_customers(app: FastAPI) -> None:
         back a check of today would earn them (0 for none) and `back_away` the days they were on no check
         before today (null for none): what whoever takes the order can tell them (`pos.api.guests`).
         `first_due` is the bonus for a first visit a check of today would earn a number that is new (0 for
-        none); a number is never due both."""
+        none); a number is never due both. `before` is what the restaurant knew of them before this POS,
+        where its list has the number (docs/customer-list.md): `orders`, `first_ms`, `last_ms`; null for a
+        number the list does not have."""
         store: OpStore | PgOpStore = app.state.store
         card = customer_card(
             store,
@@ -59,6 +62,7 @@ def add_customers(app: FastAPI) -> None:
             phone,
             total=lambda state: check_for(state, app.state.taxes, app.state.pricing)["total"],
             tags=app.state.guest_tags,
+            before=app.state.customers_before,
         )
         # how many points they have, where the owner set a rate (docs/points.md); null where none was ever set
         try:

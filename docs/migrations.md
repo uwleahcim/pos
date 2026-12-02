@@ -18,10 +18,10 @@ column, and ran two dozen times at every start. All of it is migration 1 now.
 - `hubctl status` has a line for it:
 
   ```
-  schema: 3 (failover stores)
+  schema: 4 (customers from before)
   ```
 
-  the newest step the database has, by its number and its name (`schema: 2 (what an option costs)` on a
+  the newest step the database has, by its number and its name (`schema: 3 (failover stores)` on a
   hub that has the update before that one). `schema: not known` means the database is down, or the hub has
   not started on it since the update (`hubctl logs api` says why).
 - Should a step ever fail on a hub, nothing of it stays in the database, the hub does not start on the new
@@ -89,7 +89,7 @@ as they are, and the build runs: this is why a migration only ever adds (below).
 ## Where a database stands
 
 - `hubctl status`: the line `schema:` (asked of the database itself, so it is there when the API is down).
-- `GET /health` on a hub with a database: `"schema": 3`.
+- `GET /health` on a hub with a database: `"schema": 4`.
 - In the API's container, every step with when it was applied (on the restaurant's clock):
 
   ```
@@ -98,7 +98,8 @@ as they are, and the build runs: this is why a migration only ever adds (below).
   001 baseline: applied 2026-12-02 09:14 EST
   002 what an option costs: applied 2026-12-03 09:02 EST
   003 failover stores: applied 2026-12-03 09:02 EST
-  schema version 3; this build knows up to 3
+  004 customers from before: applied 2026-12-04 09:10 EST
+  schema version 4; this build knows up to 4
   ```
 
   `python -m pos.migrations up` applies what is missing first, as a hub does when it starts.
@@ -172,6 +173,7 @@ table by table, column by column, constraint by constraint and index by index.
 | --- | --- | --- |
 | 2, what an option costs | `modifier_option.cost`, money that may be empty; no row is rewritten | `cost-per-dish.md`, "What an option costs" |
 | 3, failover stores | The tables `print_job`, `event_photo` and `order_number`, empty; no table that was there is touched | `hub-operations.md`, "What a restart keeps" and "Event photos"; below |
+| 4, customers from before | The table `customer_before`, empty; no table that was there is touched | `customer-list.md` |
 
 ### Step 3, the failover stores
 
@@ -206,16 +208,25 @@ database; `default_jobs()`, `default_photos()` and `default_numbers(store)` pick
   that was refused has `PgOrderNumbers` look through the day's orders again before the next one it gives.
 - **Every statement looks first** (`IF NOT EXISTS`), see the rule below.
 
+### Step 4, the customers from before
+
+`m004_customers_from_before.py` (December 2026) is one table, `customer_before`: the customers the
+restaurant had before this POS, a row a phone number, loaded from a sheet at the hub's terminal
+(`customer-list.md`). Store: `pos.customers_before.PgCustomersBefore`. Fifty-four tables, twenty-eight
+stores. The table is empty until `hubctl customers import ... --apply` is run; a hub that never loads a
+list is as it was. The days are `date`s of the restaurant's calendar (a sheet says a day, not a moment),
+and `loaded_ms` is the wall clock's, like every moment written since step 3.
+
 ## Writing a migration
 
 A store that needs a new table or column gets a new migration. Never a `CREATE TABLE` or an `ALTER TABLE`
 of its own: `backend/tests/migrations/test_registry.py` fails the build for one anywhere outside
 `pos/migrations/`.
 
-1. **A new file**, `backend/src/pos/migrations/m004_what_it_does.py`, with the next number. It says what it
+1. **A new file**, `backend/src/pos/migrations/m005_what_it_does.py`, with the next number. It says what it
    does as `SQL = """..."""`, or as `def change(conn): ...` when SQL alone cannot (the function is handed
    the connection inside the step's transaction and must not commit).
-2. **A new line** at the end of `MIGRATIONS`: `Migration(4, "what it does", m004_what_it_does.SQL)`. The
+2. **A new line** at the end of `MIGRATIONS`: `Migration(5, "what it does", m005_what_it_does.SQL)`. The
    name is the file's, with spaces.
 3. **Its line in `RELEASED`** (`test_registry.py`): run the tests once, and the failure prints it.
 4. **A test** of it in `backend/tests/migrations/` (to copy: `test_m002_what_an_option_costs.py` for a

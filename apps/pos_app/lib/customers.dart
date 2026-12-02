@@ -4,6 +4,8 @@
 /// placed; only the note is kept on its own.
 library;
 
+import 'dart:math' as math;
+
 import 'menu.dart';
 import 'points.dart';
 
@@ -68,6 +70,25 @@ class PastOrder {
   }
 }
 
+/// What the restaurant knew of the customer before this POS: the orders they placed in the POS before it and
+/// on the website, from the list loaded into the hub (docs/customer-list.md).
+class CustomerBefore {
+  const CustomerBefore({this.orders = 0, this.firstMs, this.lastMs});
+
+  factory CustomerBefore.fromJson(Map<String, dynamic> json) => CustomerBefore(
+    orders: json['orders'] is num ? (json['orders'] as num).toInt() : 0,
+    firstMs: json['first_ms'] is num ? (json['first_ms'] as num).toInt() : null,
+    lastMs: json['last_ms'] is num ? (json['last_ms'] as num).toInt() : null,
+  );
+
+  /// How many orders the list counts for them; 0 where it counts none.
+  final int orders;
+
+  /// The first and the last day the list has them on, each null where the list does not say.
+  final int? firstMs;
+  final int? lastMs;
+}
+
 /// What the hub knows of the customer at a number.
 class CustomerCard {
   const CustomerCard({
@@ -79,6 +100,7 @@ class CustomerCard {
     this.orders = 0,
     this.firstMs,
     this.lastMs,
+    this.before,
     this.recent = const [],
     this.address = '',
     this.addressNote = '',
@@ -102,6 +124,7 @@ class CustomerCard {
     orders: (json['orders'] as num?)?.toInt() ?? 0,
     firstMs: (json['first_ms'] as num?)?.toInt(),
     lastMs: (json['last_ms'] as num?)?.toInt(),
+    before: json['before'] is Map ? CustomerBefore.fromJson((json['before'] as Map).cast<String, dynamic>()) : null,
     recent: [for (final o in json['recent'] as List? ?? const []) PastOrder.fromJson(o as Map<String, dynamic>)],
     address: json['address'] as String? ?? '',
     addressNote: json['address_note'] as String? ?? '',
@@ -126,10 +149,14 @@ class CustomerCard {
   /// (docs/guest-list.md, "Tags and the note"). None from a hub older than tags.
   final List<String> tags;
 
-  /// How many orders the number placed; voided ones do not count.
+  /// How many orders the number placed in this POS; voided ones do not count.
   final int orders;
   final int? firstMs;
   final int? lastMs;
+
+  /// What the list of the customers from before this POS has of them (docs/customer-list.md). Null for a
+  /// number that is not in it, where no list was loaded, and from a hub older than the list.
+  final CustomerBefore? before;
 
   /// Their latest orders that have dishes on them, newest first.
   final List<PastOrder> recent;
@@ -175,12 +202,27 @@ class CustomerCard {
   String? get firstSaid =>
       firstDue <= 0 ? null : '${pointsWords(firstDue)} for a first visit, on the first check they pay';
 
-  /// One line on how well the restaurant knows them: `12 orders since Mar 2025, the last on 3 Nov`.
+  /// One line on how well the restaurant knows them: `12 orders since Mar 2025, the last on 3 Nov`. The
+  /// orders the list from before this POS counts for them are counted in, and said: `40 orders since
+  /// Mar 2012, the last on 3 Nov, 38 of them before this POS`. "Since" is said only where it is known for
+  /// every order counted (the website's part of the list says when somebody ordered last, never first).
   String summary(DateTime now) {
-    final first = firstMs, last = lastMs;
-    if (orders <= 0 || first == null || last == null) return 'No orders from this number yet';
-    if (orders == 1) return '1 order, ${_on(dayLabel(last, now))}';
-    return '$orders orders since ${monthLabel(first)}, the last ${_on(dayLabel(last, now))}';
+    final here = firstMs != null && lastMs != null && orders > 0 ? orders : 0;
+    final list = before;
+    final then = list != null && list.orders > 0 ? list.orders : 0;
+    final all = here + then;
+    if (all <= 0) return list == null ? 'No orders from this number yet' : 'On the customer list, no orders yet';
+    final firsts = [if (here > 0) firstMs, if (then > 0) list?.firstMs];
+    final lasts = [if (here > 0) ?lastMs, if (then > 0) ?list?.lastMs];
+    final since = firsts.contains(null) ? null : firsts.nonNulls.reduce(math.min);
+    final last = lasts.isEmpty ? null : lasts.reduce(math.max);
+    final on = last == null ? null : _on(dayLabel(last, now));
+    if (all == 1) return ['1 order${then > 0 ? ' before this POS' : ''}', ?on].join(', ');
+    return [
+      since == null ? '$all orders' : '$all orders since ${monthLabel(since)}',
+      if (on != null) 'the last $on',
+      if (then > 0) here > 0 ? '$then of them before this POS' : 'all before this POS',
+    ].join(', ');
   }
 
   static String _on(String day) => day == 'today' || day == 'yesterday' ? day : 'on $day';

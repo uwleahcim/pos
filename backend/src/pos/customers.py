@@ -14,16 +14,23 @@ customer records the architecture plans for later: no points, no messages to cus
 kept either: where a customer's latest delivery went is read off that order, like their name. So is how far
 that address is: what the map said when the fee was picked is on the order, and `saved_trip` hands it to
 the customer's next delivery, so the map service is asked once per customer and address.
+
+The restaurant had customers before its first order here. Their list is loaded at the hub's terminal
+(`pos.customers_before`, docs/customer-list.md), and the card of a number on it says what the list knows
+until this POS knows better: the name, the e-mail address and the delivery address where no order here has
+one, and under `before` how often and between which days they ordered before. A note that came with the list
+is the customer's note like any other (`CustomerNotes.fill`).
 """
 
 from __future__ import annotations
 
 import os
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from datetime import date, datetime, time
 from typing import Any, Protocol
 
-from . import db
+from . import db, localtime
 from .guest_tags import GuestTags
 from .maps import may_keep, same_address
 from .orders.delivery_fee import fee_of
@@ -67,6 +74,39 @@ class CustomerNotes:
         """Every note there is, by the number's digits: what a list of the customers shows beside each."""
         with self._lock:
             return {phone: kept["note"] for phone, kept in self._notes.items() if kept["note"]}
+
+    def written(self) -> dict[str, tuple[str, str]]:
+        """Every number somebody ever wrote a note for, a note that was taken off again too: the note and
+        who wrote it."""
+        with self._lock:
+            return {phone: (kept["note"], kept["by"]) for phone, kept in self._notes.items()}
+
+    def fill(self, notes: Mapping[str, str], *, by: str, at_ms: int, apply: bool = True) -> dict[str, int]:
+        """The notes that come with a list of customers (`pos.customers_before`), each kept where the number
+        has no note of its own: no note was ever written for it, or the one it has is this list's from an
+        earlier load (`by` is the list's name) and nobody changed it since. A note a person wrote stays, and
+        so does a note a person took off. A note that is still the list's own and that `notes` no longer
+        has is taken off: the list is what was handed in, not what was handed in once. Says how many were
+        `written`, how many were the `same` already, how many numbers `kept` their own and how many of the
+        list's are `gone`; with `apply` false nothing is written and the counts are what it would take."""
+        have = self.written()
+        counts = {"written": 0, "same": 0, "kept": 0, "gone": 0}
+        for phone, note in notes.items():
+            was = have.get(phone)
+            if was is not None and was[1] != by:
+                counts["kept"] += 1
+            elif was is not None and was[0] == note:
+                counts["same"] += 1
+            else:
+                counts["written"] += 1
+                if apply:
+                    self.put(phone, note, by=by, at_ms=at_ms)
+        for phone, (note, who) in have.items():
+            if who == by and note and phone not in notes:
+                counts["gone"] += 1
+                if apply:
+                    self.put(phone, "", by=by, at_ms=at_ms)
+        return counts
 
 
 class ReadOnlyError(RuntimeError):
@@ -123,6 +163,16 @@ class PgCustomerNotes(CustomerNotes):
             return {}  # a standby whose primary has not been updated yet
         return {str(phone): str(note) for phone, note in rows}
 
+    def written(self) -> dict[str, tuple[str, str]]:
+        from psycopg import errors
+
+        try:
+            with self._pool.connection() as conn:
+                rows = conn.execute("SELECT phone, note, updated_by FROM customer_note").fetchall()
+        except errors.UndefinedTable:
+            return {}  # a standby whose primary has not been updated yet
+        return {str(phone): (str(note), str(by)) for phone, note, by in rows}
+
 
 def default_notes() -> CustomerNotes:
     """PostgreSQL when DATABASE_URL is set (every hub and the cloud), memory otherwise (tests, a laptop)."""
@@ -133,6 +183,18 @@ def default_notes() -> CustomerNotes:
 class _Store(Protocol):
     def index(self, *, phone: str | None = None) -> list[OrderEntry]: ...
     def views(self, entries: Sequence[OrderEntry]) -> list[OrderState]: ...
+
+
+class _Before(Protocol):
+    def get(self, phone: str) -> dict[str, Any] | None: ...
+
+
+def _noon_ms(day: object) -> int | None:
+    """A day of the restaurant's calendar as a moment a screen can name the day of, whatever its own
+    clock's zone is off by: noon there."""
+    if not isinstance(day, date):
+        return None
+    return int(datetime.combine(day, time(12), localtime.zone()).timestamp() * 1000)
 
 
 def _dishes(state: OrderState) -> list[dict[str, Any]]:
@@ -146,6 +208,7 @@ def customer_card(
     *,
     total: Callable[[OrderState], str],
     tags: GuestTags | None = None,
+    before: _Before | None = None,
 ) -> dict[str, Any]:
     """What is known of the customer at this number: the name on their latest order that has one (a bar tab's name is
     what the bar calls the tab, and names them only where no other order of theirs has one), how many
@@ -157,7 +220,14 @@ def customer_card(
     their latest `RECENT` orders that have dishes on them, each with what it came to (`total` works that out)
     and its dishes. `known` is false for a number with no order, no note and no tag, and for one too short
     to be a customer's. Read from the log's index: only the orders listed are replayed, and the store keeps
-    those."""
+    those.
+
+    A number on the list of the customers from before (`before`, `pos.customers_before`; none without it)
+    is known too. The list's name, e-mail address and delivery address stand where no order here has one:
+    what was said on an order here is newer. `before` on the card is how often they ordered before this
+    POS (`orders`) and when the first and the latest of those were (`first_ms`, `last_ms`: noon of that
+    day, null where the list does not say); null for a number the list does not have. `orders`, `first_ms`
+    and `last_ms` of the card itself stay what they were, the orders placed here."""
     digits = phone_digits(phone)
     card: dict[str, Any] = {
         "phone": digits,
@@ -176,6 +246,8 @@ def customer_card(
         "address_note": "",
         # the email address on their latest order that has one: what the next order of theirs starts with
         "email": "",
+        # what the restaurant knew of them before this POS, where its list has their number
+        "before": None,
     }
     if len(digits) < SHORTEST:
         return card
@@ -217,9 +289,19 @@ def customer_card(
                 "items": dishes,
             }
         )
+    listed = before.get(digits) if before is not None else None
+    if listed:
+        card["name"] = card["name"] or str(listed.get("name") or "")
+        card["email"] = card["email"] or str(listed.get("email") or "")
+        card["address"] = card["address"] or str(listed.get("address") or "")
+        card["before"] = {
+            "orders": int(listed.get("orders") or 0),
+            "first_ms": _noon_ms(listed.get("first_day")),
+            "last_ms": _noon_ms(listed.get("last_day")),
+        }
     card["name"] = card["name"] or tab
     card["recent"] = recent
-    card["known"] = bool(entries) or bool(card["note"]) or bool(card["tags"])
+    card["known"] = bool(entries) or bool(card["note"]) or bool(card["tags"]) or bool(listed)
     return card
 
 

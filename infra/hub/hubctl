@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # hubctl: everyday commands for a POS hub.
-#   hubctl status | logs [service] | update [--no-backup] | rollback | restart | psql | backup [list|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink|recordings link|status|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>]
+#   hubctl status | logs [service] | update [--no-backup] | rollback | restart | psql | backup [list|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink|recordings link|status|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | customers import <file> [--apply]|status|forget
 # How a hub is kept (backups, an update and the way back from one, the firewall): docs/hub-operations.md.
 set -euo pipefail
 # Whatever this writes is root's alone unless it says otherwise: the file of the hub's keys, a backup of every
@@ -1398,6 +1398,53 @@ case "${1:-status}" in
         ;;
     esac
     ;;
+  customers)
+    # The customers the restaurant had before this POS (docs/customer-list.md): a sheet of them (CSV, one a
+    # phone number) read into the hub, so that a number it has never taken an order from has a name. The
+    # sheet goes to the API's own program on its standard input and is kept nowhere else; what is printed is
+    # how many, never who.
+    # hubctl customers import <file>           what loading the sheet would change; changes nothing
+    # hubctl customers import <file> --apply   loads it. The sheet is the whole list: who is not in it any more goes
+    # hubctl customers status                  how many are on the hub
+    # hubctl customers forget [--yes]          takes the whole list off the hub (asks first; --yes does not)
+    customers_usage() {
+      echo "usage: hubctl customers import <file> [--apply] | status | forget [--yes]" >&2
+      exit 2
+    }
+    case "${2:-status}" in
+      import)
+        sheet="" words=(import)
+        for arg in "${@:3}"; do
+          case "$arg" in
+            --apply) words=(import --apply) ;;
+            -*) customers_usage ;;
+            *) if [[ -z "$sheet" ]]; then sheet=$arg; else customers_usage; fi ;;
+          esac
+        done
+        [[ -n "$sheet" ]] || customers_usage
+        if [[ ! -f "$sheet" || ! -r "$sheet" ]]; then
+          echo "There is no file $sheet here. Copy the sheet onto the hub first (docs/customer-list.md), and" >&2
+          echo "name it as it is called there. Nothing was changed." >&2
+          exit 1
+        fi
+        compose exec -T api python -m pos.customers_before "${words[@]}" < "$sheet"
+        ;;
+      status)
+        [[ $# -le 2 ]] || customers_usage
+        compose exec -T api python -m pos.customers_before status
+        ;;
+      forget)
+        [[ $# -le 2 || ($# -eq 3 && "$3" == --yes) ]] || customers_usage
+        if [[ "${3:-}" != --yes ]]; then
+          answer=""
+          read -r -p "Take every customer from before this POS off the hub? Their orders in this POS, and the notes, stay. [y/N] " answer || true
+          [[ "$answer" =~ ^[Yy] ]] || { echo "Nothing was changed." >&2; exit 1; }
+        fi
+        compose exec -T api python -m pos.customers_before forget
+        ;;
+      *) customers_usage ;;
+    esac
+    ;;
   backup)
     # hubctl backup               the database into /var/backups/pos, root's alone; prints the file's name. Backups older
     #                             than the days kept go (POS_BACKUPS_KEEP in /opt/pos/.env, 14 unless set), never the newest
@@ -1727,7 +1774,7 @@ UNIT
     fi
     ;;
   *)
-    echo "usage: hubctl status | logs [service] | update [--no-backup] | rollback | restart | psql | backup [list|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>]" >&2
+    echo "usage: hubctl status | logs [service] | update [--no-backup] | rollback | restart | psql | backup [list|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | customers import <file> [--apply]|status|forget" >&2
     exit 2
     ;;
 esac
