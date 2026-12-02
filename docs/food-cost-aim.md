@@ -7,7 +7,7 @@ one of its own. A manager types them, and they change no price and no sale: they
 
 Since 1 December 2026 (the Toast comparison). It builds on the costs typed in the menu editor
 (`cost-per-dish.md`) and on Dishes sold (`dishes-sold.md`). A number of a category's own followed
-it (see "A category's own").
+it (see "A category's own"), and on 2 December a category held as a whole (see "A category as a whole").
 
 ## Setting it
 
@@ -116,6 +116,57 @@ enough for, or mostly in the size that costs most.
 Not marked there: a dish that **sold none** in those days (nothing was sold to hold against anything), a
 dish the **menu no longer shows** (there is no price to change), and a dish with **no cost**.
 
+## A category as a whole
+
+A food cost is usually read for a whole category over a week, not dish by dish: "the bar ran 19% and I
+aim for 22". Dishes sold says that too, for the days you picked.
+
+**What is held.** Everything the category sold in those days that has a cost: what those dishes cost to
+make, against what they sold for. That is the category's food cost, the same figure the category always
+had in this report. It is held against the number its dishes go by: the category's own, else the one of
+the category above it, else the restaurant's.
+
+**Where you see it.** Location › **Dishes sold**:
+
+- **The button of the categories** (it reads "All dishes" until you pick one) carries a small red count at
+  its end: how many categories are over their number in these days. No count means none is over.
+- Tap it. The list of categories opens as before, in the order of your menu, and a category that is over
+  says so under its name, in amber: "food cost 40.2%, over your 30% by $142.55".
+- At the top of that list are two buttons, **Menu order** and **Food cost**. Tap **Food cost** and the
+  categories stand by their food cost, **the furthest over its number first**:
+
+  | Line | What it says |
+  | --- | --- |
+  | Appetizers 40.2% | over your 30% by $142.55 · sold for $1,391.50 · cost $560.00 · a cost for 200 of 240 |
+  | Beer 19.2% | over your 15% by $26.40 · sold for $624.00 · cost $120.00 |
+  | Chef's Specials 29.4% | you aim for 30% · sold for $725.40 · cost $213.20 · a cost for 52 of 102 |
+  | Rolls – | no cost typed |
+
+  After the ones that are over come the ones within their number, the nearest to it first, and after
+  those the categories that are held to nothing: one with no number to go by ("no number to aim for"),
+  one with no cost typed, one that sold none. With more than one menu each line names its menu.
+- Tap a category in either order and the list shows its dishes, as before. The order you picked stays
+  until you pick the other.
+
+**"Over by $142.55"** is how much more the category's dishes cost than your percent of what they sold
+for: 30% of $1,391.50 is $417.45, and they cost $560.00. It is the money to find, by a price, a portion
+or a supplier. It is not a loss: "leaves" is still what is left after the cost.
+
+Good to know:
+
+- **Over is held to what is shown**, as for a dish: a category that reads 30.0% is not over 30.
+- **A cost for a part of it only** ("a cost for 200 of 240"): the category is held for the part that has
+  a cost, and says so. A dish with no cost is left out, never counted as free.
+- **A dish you switched off counts** in its category for the days it sold. What the menu no longer has at
+  all stands under "Off the menu now", which aims for nothing.
+- **Only the days you picked** are held. The days before play no part.
+- **A category under another** goes by the number above it until it has its own, and is held for its own
+  dishes: a category that stands over others is not held for everything under it together.
+- A category within its number and a dish of it over its number can both be true, and the other way
+  round: the dishes are held one by one as before, the category for all of them together.
+- With no number typed anywhere there is no count, no second order and no mark: the list of categories
+  is what it always was.
+
 ## Good to know
 
 - **Nothing changes by itself.** No price moves, no dish is taken off, nothing is hidden. It is a mark and
@@ -137,7 +188,11 @@ dish the **menu no longer shows** (there is no price to change), and a dish with
 
 - A number for one dish by itself. A category has one, or goes by the one above it.
 - A number for a station, a menu or a time of day.
-- A food cost aimed for by the whole of a category's sales together: each dish is held by itself.
+- A category as a whole in Sales, on Today, on the page of every cost or on paper: it is in Dishes sold.
+- A category that stands over others held for everything under it together: each is held for its own
+  dishes.
+- All the dishes together held against the one number, with a place in that list: the top of Dishes sold
+  says their food cost beside it.
 - The aim in Sales or on Today: the days there are not held against it.
 - A price rounded to one you would print ($6.95 for $6.67).
 - Options held against it by themselves.
@@ -203,6 +258,28 @@ A category's own:
 - On a hub that keeps the one number alone, the row says "an older hub: update it" and opens nothing; the
   one number works as before.
 - Tests: the same hub file, and `apps/pos_app/test/food_cost_categories_test.dart`.
+
+A category as a whole:
+
+- Hub: `_Sold.whole(aim)` and the end of `dishes_report` in `pos/orders/dishes.py`. A category's row of
+  `GET /reports/dishes` says `whole: {"aim_percent": int, "over_by": "142.55", "place": 1}` where the
+  category is one of the menu's, a cost is known for something it sold in the span, and a number applies
+  (`aims` by `Definitions.category_chain`, else `aim`). `over_by` is there only where it is over: the cost
+  less `aim_percent` hundredths of the costed sales, to the cent and never under one. `place` runs from 1
+  with none left out: the furthest over first (by the tenths of a percent as shown), equals by the money
+  over, then as the menu lists them; then those within their number from the nearest. **The hub holds and
+  sorts; the app only lays out.** No route, no setting and no model changed: `routes.txt` is as it was,
+  and with no aim the answer has no new key.
+- App: `CategoryWhole`, `overWholeWords`, `DishCategory.whole`, `DishesReport.holdsWholes`, `wholesOver`
+  and `byFoodCost` (`lib/dishes_report.dart`); in `lib/screens/dishes_screen.dart` the count
+  `dishes-category-mark` in the button `dishes-category`, and in its sheet the buttons
+  `dishes-categories-by:menu` and `dishes-categories-by:cost` and the note `dishes-categories-note`.
+- Nothing shifts (`nothing-shifts.md`): the count stands in the room the button's name leaves, so the
+  button is as wide and as high with it as without; the sheet with the two buttons is as high in one
+  order as in the other, so the buttons never move under a finger.
+- An answer without `whole` (a hub from before it) reads as it did: no count, no second order.
+- Tests: the part "a category's dishes together" of the hub file, and
+  `apps/pos_app/test/category_food_cost_test.dart`.
 
 ## To install
 

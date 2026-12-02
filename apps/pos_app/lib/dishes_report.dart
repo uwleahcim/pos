@@ -229,6 +229,40 @@ class DishSold extends SoldRow {
   bool get anyOver => over != null || sizes.any((size) => size.over != null);
 }
 
+/// What the hub says of a category's dishes together against the food cost they are held to
+/// (docs/food-cost-aim.md, "A category as a whole"): everything the category sold in the span that a cost is
+/// known for, as one food cost ([SoldRow.cost] of the category), against the category's own number, else that
+/// of the category above it, else the location's. The hub holds it and says where it stands; this is its
+/// answer.
+class CategoryWhole {
+  const CategoryWhole({required this.aimPercent, required this.place, this.overBy});
+
+  /// What a category's row says of it, or null where it says nothing: the category has no number to go by,
+  /// no cost is known for anything it sold in the span, or the hub is from before it held a category.
+  static CategoryWhole? of(Object? said) {
+    if (said is! Map) return null;
+    final aim = _aim(said['aim_percent']), place = said['place'], by = said['over_by'];
+    if (aim == null || place is! num) return null;
+    return CategoryWhole(aimPercent: aim, place: place.toInt(), overBy: by is String ? by : null);
+  }
+
+  /// The food cost the category's dishes together were held to, whole percent.
+  final int aimPercent;
+
+  /// Where it stands among the categories held, from 1: the furthest over its number first, the furthest
+  /// within it last.
+  final int place;
+
+  /// By how much money it is over its number ("38.20": what its dishes cost more than [aimPercent]
+  /// hundredths of what they sold for); null where it is within it.
+  final String? overBy;
+
+  bool get over => overBy != null;
+}
+
+/// What is said of a category that is over the number its dishes together are held to.
+String overWholeWords(CategoryWhole whole) => 'over your ${whole.aimPercent}% by ${dollars(whole.overBy ?? '0.00')}';
+
 /// A category of a menu with what its dishes came to.
 class DishCategory extends SoldRow {
   const DishCategory({
@@ -246,10 +280,12 @@ class DishCategory extends SoldRow {
     this.oftenFrom,
     this.leftEachFrom,
     this.aimPercent,
+    this.whole,
   });
 
   factory DishCategory.fromJson(Map<String, dynamic> json) => DishCategory(
     aimPercent: _aim(json['aim_percent']),
+    whole: CategoryWhole.of(json['whole']),
     name: _s(json['name']),
     menu: _s(json['menu']),
     menuName: _s(json['menu_name']),
@@ -275,6 +311,9 @@ class DishCategory extends SoldRow {
   /// The food cost its dishes were held to where that is a category's own (its own, or that of a category
   /// above it), whole percent; null where they went by the location's, or by none.
   final int? aimPercent;
+
+  /// Its dishes together against the food cost they are held to; null where the hub held it to none.
+  final CategoryWhole? whole;
 
   /// The two lines its dishes were held against: a dish sells often from so many sold, and one of it leaves
   /// much from so much ("4.16"). Null where the hub sorted none of its dishes.
@@ -367,6 +406,20 @@ class DishesReport {
   /// there is none, and for the whole list where the categories do not all go by one.
   int? aimOf(DishCategory? category) =>
       category == null ? (ownAims ? null : aimPercent) : category.aimPercent ?? aimPercent;
+
+  /// Whether the hub held any category's dishes together against a food cost ([DishCategory.whole]).
+  bool get holdsWholes => categories.any((category) => category.whole != null);
+
+  /// How many categories are, as a whole, over the food cost they are held to.
+  int get wholesOver => categories.where((category) => category.whole?.over ?? false).length;
+
+  /// The categories by their food cost as a whole: the ones the hub held, in the places it gave them (the
+  /// furthest over its number first), and after them the ones it held to nothing, as the menu lists them.
+  List<DishCategory> get byFoodCost => [
+    ...categories.where((category) => category.whole != null).toList()
+      ..sort((a, b) => a.whole!.place.compareTo(b.whole!.place)),
+    ...categories.where((category) => category.whole == null),
+  ];
 
   /// Dishes the menu shows that nobody ordered in the span.
   int get unsold => dishes.where((dish) => dish.onMenu && dish.count == 0).length;

@@ -36,6 +36,9 @@ from .test_sales import sales, sheet, week_before
 
 AIM_KEYS = ("over_aim", "aim_each", "sold_each")
 """What a dish or a size says where it is over the aim; the report itself says `aim_percent`."""
+OF_AN_AIM = (*AIM_KEYS, "aim_percent", "whole")
+"""Every key an answer has only because of an aim: those, the number itself, and what a category says of its
+dishes together (`whole`)."""
 PITCHER = {"variant_id": "DRAFT:pitcher", "entry_id": "dinner:B2"}  # 22.00; a pint is 7.00
 
 
@@ -88,7 +91,7 @@ def size_of(row: dict, name: str) -> dict:
 def says_an_aim(answer: object) -> bool:
     """Whether a JSON answer has anything of an aim in it, at any depth."""
     if isinstance(answer, dict):
-        return any(key in (*AIM_KEYS, "aim_percent") for key in answer) or any(map(says_an_aim, answer.values()))
+        return any(key in OF_AN_AIM for key in answer) or any(map(says_an_aim, answer.values()))
     return isinstance(answer, list) and any(map(says_an_aim, answer))
 
 
@@ -325,10 +328,10 @@ def test_only_a_dish_the_menu_shows_and_that_sold_with_a_cost_says_anything():
     today.items["SPRINGROLL"] = replace(today.items["SPRINGROLL"], active=False)
     gone = dish(dishes(h), "Spring roll")
     assert (gone["on_menu"], gone["count"], gone["cost_percent"], over(gone)) == (False, 3, "84.6", None)
-    # the categories and the span say nothing of it either: it is said dish by dish
+    # the span says nothing of it either, and a category only of its dishes together (`whole`)
     report = dishes(h2)
-    assert not says_an_aim(report["categories"]) and not says_an_aim(report["span"])
-    assert not says_an_aim(report["before"])
+    assert not any(key in its for its in report["categories"] for key in (*AIM_KEYS, "aim_percent"))
+    assert not says_an_aim(report["span"]) and not says_an_aim(report["before"])
 
 
 def test_a_dish_of_the_days_before_is_not_held_only_the_days_read():
@@ -354,7 +357,7 @@ def test_an_aim_changes_no_price_no_sale_and_no_other_figure():
 
     def without(report):
         if isinstance(report, dict):
-            return {k: without(v) for k, v in report.items() if k not in (*AIM_KEYS, "aim_percent")}
+            return {k: without(v) for k, v in report.items() if k not in OF_AN_AIM}
         return [without(value) for value in report] if isinstance(report, list) else report
 
     for first, last in ((None, None), ("2026-11-09", "2026-11-17")):
@@ -400,7 +403,7 @@ def category(report: dict, code: str) -> dict:
 def unmarked(report: object) -> object:
     """A report with everything of an aim taken out, at any depth."""
     if isinstance(report, dict):
-        return {k: unmarked(v) for k, v in report.items() if k not in (*AIM_KEYS, "aim_percent")}
+        return {k: unmarked(v) for k, v in report.items() if k not in OF_AN_AIM}
     return [unmarked(value) for value in report] if isinstance(report, list) else report
 
 
@@ -594,3 +597,193 @@ def test_a_category_under_another_goes_by_the_one_above_it_until_it_has_its_own(
     # and with none above it either, the location's
     report = dishes(aiming(h, 30, {}))
     assert (over(dish(report, "House draft")), held_at(dish(report, "House draft"))) == (("10.00", "7.00"), None)
+
+
+# --- a category's dishes together -----------------------------------------------------------------------------
+
+
+def whole(report: dict, code: str) -> dict | None:
+    """What a category says of its dishes together against the number they go by; None where it says
+    nothing."""
+    return category(report, code).get("whole")
+
+
+def held(report: dict) -> dict[str, int]:
+    """The categories held as a whole, each with its place."""
+    return {its["code"]: its["whole"]["place"] for its in report["categories"] if "whole" in its}
+
+
+def tally(cost: str, sold_for: str, count: int = 1) -> _Sold:
+    """So many dishes that cost `cost` to make and sold for `sold_for` together."""
+    sold = _Sold()
+    sold.add(NOW, count, Decimal(sold_for), (Decimal(cost), count, Decimal(sold_for)))
+    return sold
+
+
+def test_a_category_s_dishes_together_are_held_to_the_location_s_number():
+    # the appetizers cost 32.25 of the 115.40 they sold for, 27.9%; the beers 17.00 of 54.00, 31.5%
+    report = dishes(aiming(bar_and_kitchen(), 30))
+    apps, bar = category(report, "sides"), category(report, "beer")
+    assert (apps["cost"], apps["costed_amount"], apps["cost_percent"]) == ("32.25", "115.40", "27.9")
+    assert (bar["cost"], bar["costed_amount"], bar["cost_percent"]) == ("17.00", "54.00", "31.5")
+    # the bar is over 30: by 0.80, since 30% of 54.00 is 16.20. It stands first; the appetizers are within
+    assert whole(report, "beer") == {"aim_percent": 30, "over_by": "0.80", "place": 1}
+    assert whole(report, "sides") == {"aim_percent": 30, "place": 2}
+    # a category that sold nothing has no food cost to hold, and only a category says this
+    assert held(report) == {"beer": 1, "sides": 2}
+    assert not any("whole" in row for row in (report, report["span"], report["before"], *report["dishes"]))
+    assert not any("whole" in size for row in report["dishes"] for size in row["sizes"])
+
+
+def test_a_category_s_dishes_together_are_held_to_its_own_number():
+    h = bar_and_kitchen()
+    # the bar aims for 15: over by 17.00 less 8.10
+    report = dishes(aiming(h, 30, {"beer": 15}))
+    assert whole(report, "beer") == {"aim_percent": 15, "over_by": "8.90", "place": 1}
+    assert whole(report, "sides") == {"aim_percent": 30, "place": 2}
+    # the bar aims for 45 and is 13.5 within it; the appetizers are 2.1 within the location's 30. Neither
+    # is over: the one nearer its number stands first
+    report = dishes(aiming(h, 30, {"beer": 45}))
+    assert whole(report, "sides") == {"aim_percent": 30, "place": 1}
+    assert whole(report, "beer") == {"aim_percent": 45, "place": 2}
+    # the appetizers aim for 20 and the bar for 31: the appetizers are 7.9 over, the bar 0.5
+    report = dishes(aiming(h, 30, {"sides": 20, "beer": 31}))
+    assert whole(report, "sides") == {"aim_percent": 20, "over_by": "9.17", "place": 1}  # 32.25 less 23.08
+    assert whole(report, "beer") == {"aim_percent": 31, "over_by": "0.26", "place": 2}  # 17.00 less 16.74
+
+
+def test_only_a_category_with_a_number_to_go_by_is_held_as_a_whole():
+    h = bar_and_kitchen()
+    # the location aims for nothing and the bar for 45: the kitchen is held to nothing
+    report = dishes(aiming(h, None, {"beer": 45}))
+    assert held(report) == {"beer": 1}
+    assert whole(report, "beer") == {"aim_percent": 45, "place": 1}
+    # no number anywhere: not a word of it
+    assert not says_an_aim(dishes(aiming(h, None, {})))
+    # a number for a category the menu does not have holds nothing
+    assert not says_an_aim(dishes(aiming(h, None, {"brunch": 12})))
+
+
+def test_a_category_is_held_for_what_a_cost_is_known_of_and_one_with_none_is_not_held():
+    # a cost for the draft and none for the Tsingtao: the bar is held for its four pints, 12.00 of 28.00
+    part = night(type_costs(hub(), APPS | {"DRAFT:pint": "3.00"}), eggroll=10, draft=4, beer=4)
+    report = dishes(aiming(part, 30))
+    bar = category(report, "beer")
+    assert (bar["count"], bar["costed_count"], bar["costed_amount"], bar["cost_percent"]) == (8, 4, "28.00", "42.9")
+    assert bar["whole"] == {"aim_percent": 30, "over_by": "3.60", "place": 1}  # 12.00 less 8.40
+    assert whole(report, "sides") == {"aim_percent": 30, "place": 2}
+    # no cost for anything of the bar: it is not known, so it is not held, and it takes no place
+    none = night(type_costs(hub(), APPS), eggroll=10, draft=4, beer=4)
+    report = dishes(aiming(none, 30, {"beer": 15}))
+    assert held(report) == {"sides": 1}
+    assert category(report, "beer")["aim_percent"] == 15 and "cost" not in category(report, "beer")
+
+
+def test_the_days_before_play_no_part_in_a_category_as_a_whole():
+    h = aiming(bar_and_kitchen(), 30)
+    before = dishes(h)
+    # the Monday before: forty pints, at 42.9%. This Monday's bar stands as it stood
+    night(h, "w1", day=9, draft=40)
+    report = dishes(h)
+    assert category(report, "beer")["before_cost_percent"] == "42.9"
+    assert [its.get("whole") for its in report["categories"]] == [its.get("whole") for its in before["categories"]]
+    # and read by itself that Monday is held by itself: 120.00 of 280.00, over 30 by 36.00
+    assert whole(dishes(h, "2026-11-09", "2026-11-09"), "beer") == {"aim_percent": 30, "over_by": "36.00", "place": 1}
+    assert held(dishes(h, "2026-11-09", "2026-11-09")) == {"beer": 1}
+
+
+def test_a_dish_the_menu_shows_no_more_counts_in_its_category_and_one_gone_from_the_menu_in_none():
+    h = aiming(bar_and_kitchen(), 30)
+    today = h.c.app.state.menu.defs
+    # the draft is switched off: it says nothing for itself, and what it sold is the bar's all the same
+    today.items["DRAFT"] = replace(today.items["DRAFT"], active=False)
+    report = dishes(h)
+    assert over(dish(report, "House draft")) is None
+    assert whole(report, "beer") == {"aim_percent": 30, "over_by": "0.80", "place": 1}
+    # the wings are no dish of the menu any more: they stand under "Off the menu now", which is no category
+    # and aims for nothing, and the appetizers are held without them (17.25 of 61.70, 28.0%)
+    del today.items["WINGS"]
+    today.entries[:] = [entry for entry in today.entries if entry.item != "WINGS"]
+    report = dishes(h)
+    gone = category(report, "")
+    assert (gone["name"], gone["cost"], gone["cost_percent"]) == ("Off the menu now", "15.00", "27.9")
+    assert "whole" not in gone and "aim_percent" not in gone
+    assert category(report, "sides")["cost_percent"] == "28.0"
+    assert held(report) == {"beer": 1, "sides": 2}
+
+
+def test_a_category_under_another_is_held_as_a_whole_to_the_one_above_it():
+    h = bar_and_kitchen()
+    today = h.c.app.state.menu.defs
+    today.categories["beer"] = replace(today.categories["beer"], parent="drinks")
+    report = dishes(aiming(h, 30, {"drinks": 15}))
+    assert whole(report, "beer") == {"aim_percent": 15, "over_by": "8.90", "place": 1}
+    assert whole(report, "sides") == {"aim_percent": 30, "place": 2}
+    # the drinks themselves sold nothing: they have a number and nothing to hold against it
+    assert category(report, "drinks")["aim_percent"] == 15 and whole(report, "drinks") is None
+    # its own number counts before the one above it
+    report = dishes(aiming(h, 30, {"drinks": 15, "beer": 45}))
+    assert whole(report, "beer") == {"aim_percent": 45, "place": 2}
+
+
+def test_categories_as_far_over_as_each_other_stand_by_the_money_and_then_as_the_menu_lists_them():
+    # wings alone are 27.9% and pints alone 42.9%: held to 25 and to 40, each is 2.9 over
+    even = {"sides": 25, "beer": 40}
+    # four wings are over by 1.05 and four pints by 0.80: the appetizers first
+    report = dishes(aiming(night(type_costs(hub(), APPS | BAR), wings=4, draft=4), None, even))
+    assert (whole(report, "sides")["over_by"], whole(report, "beer")["over_by"]) == ("1.05", "0.80")
+    assert held(report) == {"sides": 1, "beer": 2}
+    # one wing is over by 0.26: the bar first
+    h = night(type_costs(hub(), APPS | BAR), wings=1, draft=4)
+    report = dishes(aiming(h, None, even))
+    assert (whole(report, "sides")["over_by"], whole(report, "beer")["over_by"]) == ("0.26", "0.80")
+    assert held(report) == {"beer": 1, "sides": 2}
+    # held to 30 and to 45 each is 2.1 within, and no money says which: as the menu lists them
+    report = dishes(aiming(h, None, {"sides": 30, "beer": 45}))
+    assert [its["code"] for its in report["categories"] if "whole" in its] == ["sides", "beer"]
+    assert held(report) == {"sides": 1, "beer": 2}
+    # the menu is put in another order, the beers before the appetizers: so are the two
+    today = h.c.app.state.menu.defs
+    today.categories["beer"] = replace(today.categories["beer"], sort=-1)
+    report = dishes(h)
+    assert [its["code"] for its in report["categories"] if "whole" in its] == ["beer", "sides"]
+    assert held(report) == {"beer": 1, "sides": 2}
+
+
+def test_the_places_run_from_one_with_none_left_out_and_follow_what_is_said():
+    h = aiming(week_before(evening(type_costs(hub(), APPS | BAR | {"GTC:quart": "6.00"}))), 30, {"beer": 15})
+    for first, last in ((None, None), ("2026-11-09", "2026-11-17")):
+        report = dishes(h, first, last)
+        told = sorted((its["whole"] for its in report["categories"] if "whole" in its), key=lambda w: w["place"])
+        assert told and [said["place"] for said in told] == list(range(1, len(told) + 1))
+        # those over their number first, the most money first among those as far over as each other; then
+        # those within it. Each is over exactly where its food cost, as shown, is over its number
+        assert [("over_by" in said) for said in told] == sorted((("over_by" in said) for said in told), reverse=True)
+        for its in report["categories"]:
+            if "whole" in its:
+                is_over = Decimal(its["cost_percent"]) > its["whole"]["aim_percent"]
+                assert ("over_by" in its["whole"]) == is_over, its["code"]
+                assert its["whole"]["aim_percent"] == its.get("aim_percent", report["aim_percent"])
+
+
+def test_what_a_tally_says_of_itself_as_a_whole():
+    # 30.05 of 100.00 reads 30.1%: over 30, by the five cents
+    apart, said = tally("30.05", "100.00").whole(30)
+    assert (apart, said) == (Decimal("0.1"), {"aim_percent": 30, "over_by": "0.05"})
+    # 30.04 of 100.00 reads 30.0%: nothing that reads 30.0% is over 30
+    assert tally("30.04", "100.00").whole(30) == (Decimal("0.0"), {"aim_percent": 30})
+    assert tally("30.00", "100.00").whole(30) == (Decimal("0.0"), {"aim_percent": 30})
+    # within it: how far, and no money
+    assert tally("22.00", "100.00").whole(30) == (Decimal("-8.0"), {"aim_percent": 30})
+    # four cents of twelve read 33.3%, which is over 30 by less than half a cent: a cent is said, never 0.00
+    assert tally("0.04", "0.12").whole(30) == (Decimal("3.3"), {"aim_percent": 30, "over_by": "0.01"})
+    # no number, no cost known, or sold for nothing: nothing to hold
+    assert tally("30.05", "100.00").whole(None) is None
+    plain = _Sold()
+    plain.add(NOW, 30, Decimal("20.00"))
+    assert plain.whole(30) is None
+    assert tally("2.00", "0.00").whole(30) is None
+    # only the days read are held: a cost known for the days before alone is nothing to hold
+    earlier = _Sold()
+    earlier.add(1, 4, Decimal("28.00"), (Decimal("12.00"), 4, Decimal("28.00")))
+    assert earlier.whole(30) is None
