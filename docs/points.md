@@ -2198,7 +2198,7 @@ A dish for points:
   `points-reward-cost:<id>`, `points-reward-remove:<id>`, `points-reward-add`), the dishes in
   `screens/spend_points_dialog.dart` (`spend-dish:<line>`, `spend-dish-go:<line>`; it pops a
   `RewardLine` for a trade and a number for money), `_spendPoints` in `screens/order_screen.dart`,
-  `Order.traded` in `api.dart`, `hasTrade` and `staysBehind` in `moves.dart`, `check_history.dart`, two
+  `Order.traded` in `api/order.dart`, `hasTrade` and `staysBehind` in `moves.dart`, `check_history.dart`, two
   lines in `setting_search.dart`.
 - Tests: `backend/tests/orders/test_rewards.py`, `apps/pos_app/test/dish_for_points_test.dart`.
 

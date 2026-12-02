@@ -15,30 +15,55 @@ import 'dart:io';
 /// that is what a screen can call on it, whichever file the member is written in. What makes an object (a
 /// constructor) is listed by the names it takes, since `this.name` and `super.name` say no type.
 List<String> apiSurface({String library = 'lib/api.dart'}) {
-  final main = File(library).readAsStringSync();
-  final folder = File(library).parent.path;
-  final parts = RegExp(r"^part '([^']+)';", multiLine: true).allMatches(main).map((part) => part[1]!);
-  final types = <String, _Type>{};
-  final out = <String, String>{};
-  for (final source in [main, for (final part in parts) File('$folder/$part').readAsStringSync()]) {
-    _read(source.split('\n'), types, out);
-  }
+  final (types, out) = _library(library);
   for (final type in types.values.where((type) => !type.name.startsWith('_'))) {
     out[type.name] = type.words;
-    final members = <String, String>{};
-    void take(_Type from, {required bool own}) {
-      for (final parent in from.parents) {
-        if (types[parent] case final _Type found) take(found, own: false);
-      }
-      for (final member in from.members) {
-        if (own || member.handedDown) members[member.name] = member.words; // its own word wins
-      }
+    for (final member in _has(type, types).where((member) => !member.name.startsWith('_'))) {
+      out['${type.name}.${member.name}'] = member.words;
     }
-
-    take(type, own: true);
-    members.forEach((name, words) => out['${type.name}.$name'] = words);
   }
   return [for (final name in out.keys.toList()..sort()) '$name: ${out[name]}'];
+}
+
+/// The code of every member [type] has, the private ones too, by name: the lines from where the member
+/// starts to where the next one does, without the comments. For a test that holds what a call says (that it
+/// is sent once, say), whichever file it is written in.
+Map<String, String> apiCode({String library = 'lib/api.dart', String type = 'PosApi'}) {
+  final (types, _) = _library(library);
+  return {for (final member in _has(types[type]!, types)) member.name: member.code};
+}
+
+/// The files of the library, [library] itself first: what it names as its `part`s.
+List<String> apiFiles({String library = 'lib/api.dart'}) {
+  final folder = File(library).parent.path;
+  final parts = RegExp(r"^part '([^']+)';", multiLine: true).allMatches(File(library).readAsStringSync());
+  return [library, for (final part in parts) '$folder/${part[1]}'];
+}
+
+(Map<String, _Type>, Map<String, String>) _library(String library) {
+  final types = <String, _Type>{};
+  final out = <String, String>{};
+  for (final file in apiFiles(library: library)) {
+    _read(File(file).readAsStringSync().split('\n'), types, out);
+  }
+  return (types, out);
+}
+
+/// What [type] has: its own members, and those handed down by the types of this library it extends or mixes
+/// in. Where a name comes twice, its own word wins.
+Iterable<_Member> _has(_Type type, Map<String, _Type> types) {
+  final members = <String, _Member>{};
+  void take(_Type from, {required bool own}) {
+    for (final parent in from.parents) {
+      if (types[parent] case final _Type found) take(found, own: false);
+    }
+    for (final member in from.members) {
+      if (own || member.handedDown) members[member.name] = member;
+    }
+  }
+
+  take(type, own: true);
+  return members.values;
 }
 
 class _Type {
@@ -58,6 +83,9 @@ class _Member {
 
   /// Whether a type that extends or mixes in this one has it too: not what is static, not a constructor.
   final bool handedDown;
+
+  /// Its lines, up to the next member's, without the comments.
+  String code = '';
 }
 
 final _typeHead = RegExp(
@@ -68,9 +96,16 @@ final _word = RegExp(r'\w+$');
 
 void _read(List<String> lines, Map<String, _Type> types, Map<String, String> out) {
   _Type? inside;
+  var started = 0; // where the last member of `inside` starts
+  void close(int at) {
+    final code = lines.sublist(started, at).where((line) => !line.trimLeft().startsWith('//'));
+    if (inside != null && inside.members.isNotEmpty) inside.members.last.code = code.join('\n').trimRight();
+  }
+
   for (var i = 0; i < lines.length; i++) {
     final line = lines[i];
     if (inside != null && line == '}') {
+      close(i);
       inside = null;
       continue;
     }
@@ -84,13 +119,13 @@ void _read(List<String> lines, Map<String, _Type> types, Map<String, String> out
       final name = _name(words, inside.name);
       final constructor = name.startsWith('new ');
       final static = words.startsWith('static ') || words.startsWith('external static ');
-      if (!name.replaceFirst('new ', '').startsWith('_')) {
-        inside.members.add(
-          constructor
-              ? _Member(name.substring(4), _made(words), handedDown: false)
-              : _Member(name, words, handedDown: !static),
-        );
-      }
+      close(i);
+      started = i;
+      inside.members.add(
+        constructor
+            ? _Member(name.substring(4), _made(words), handedDown: false)
+            : _Member(name, words, handedDown: !static),
+      );
       i = at;
       continue;
     }
