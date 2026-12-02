@@ -1,0 +1,398 @@
+# Every public name of package:pos_app/api.dart and every public member of its types, as declared. Written by
+#   POS_API_WRITE=1 flutter test test/api_surface_test.dart
+# and held by that test: a line changes only when a name is new, gone, renamed or shaped differently.
+ApiException: class ApiException
+ApiException.detail: final Map<String, dynamic>? detail
+ApiException.message: final String message
+ApiException.new: ApiException(message, {status, detail, said, unsure})
+ApiException.said: final Object? said
+ApiException.status: final int? status
+ApiException.toString: String toString()
+ApiException.unsure: final bool unsure
+AppendResult: class AppendResult
+AppendResult.accepted: final List<String> accepted
+AppendResult.new: const AppendResult({required accepted, refused})
+AppendResult.refused: final Map<String, String> refused
+Connection: class Connection
+Connection.capturing: final bool capturing
+Connection.endpoint: final String? endpoint
+Connection.error: final String? error
+Connection.isOnline: bool get isOnline
+Connection.levelWith: ConnectionLevel levelWith(List<String> endpoints)
+Connection.new: const Connection({endpoint, error, capturing, since})
+Connection.since: final DateTime? since
+ConnectionLevel: enum ConnectionLevel {usual, backup, capturing, lost}
+Line: class Line
+Line.allergy: final List<String> allergy
+Line.by: final String by
+Line.byId: final String? byId
+Line.canEdit: bool get canEdit
+Line.checks: final List<int>? checks
+Line.copyWith: Line copyWith({String? status, bool? fired, bool? onHold, int? sentMs, bool? pending, int? qty, String? note, int? seat, bool clearSeat = false, String? course, bool clearCourse = false, double? rank, List<int>? checks, bool clearChecks = false, KitchenWord? kitchen})
+Line.course: final String? course
+Line.entryId: final String? entryId
+Line.fired: final bool fired
+Line.fromJson: factory Line.fromJson(lineId, json)
+Line.isActive: bool get isActive
+Line.isRemoved: bool get isRemoved
+Line.isVoid: bool get isVoid
+Line.item: final String item
+Line.itemId: final String? itemId
+Line.kitchen: final KitchenWord? kitchen
+Line.lineId: final String lineId
+Line.modifiedAfterFire: final bool modifiedAfterFire
+Line.new: const Line({required lineId, required item, required qty, required status, seat, course, note, rank, modifiedAfterFire, fired, onHold, sentMs, request, itemId, entryId, unitPrice, zhName, replaces, by, byId, voidReason, allergy, checks, kitchen, pending})
+Line.note: final String note
+Line.onHold: final bool onHold
+Line.pending: final bool pending
+Line.qty: final int qty
+Line.rank: final double rank
+Line.replaces: final String? replaces
+Line.request: final LineRequest? request
+Line.seat: final int? seat
+Line.sentMs: final int? sentMs
+Line.status: final String status
+Line.unitPrice: final String? unitPrice
+Line.voidReason: final String voidReason
+Line.zhName: final String? zhName
+Order: class Order
+Order.activeLines: List<Line> get activeLines
+Order.allergies: final List<Allergy> allergies
+Order.bag: List<BagItem>? get bag
+Order.channel: String get channel
+Order.currentLine: String currentLine(String lineId)
+Order.customerName: String get customerName
+Order.deliveryFee: OrderFee? get deliveryFee
+Order.discounts: final List<({String discountId, String? lineId})> discounts
+Order.dishes: int get dishes
+Order.driver: String get driver
+Order.driverId: String get driverId
+Order.due: final String? due
+Order.email: String get email
+Order.empty: const Order.empty(orderId)
+Order.event: EventDetails get event
+Order.fields: final Map<String, dynamic> fields
+Order.fired: final Map<String, String> fired
+Order.forLater: bool get forLater
+Order.fromJson: factory Order.fromJson(json)
+Order.hasPaid: bool get hasPaid
+Order.hasSeats: bool get hasSeats
+Order.hasTable: bool get hasTable
+Order.heldCourses: Set<String> get heldCourses
+Order.isCatering: bool get isCatering
+Order.isCoursed: bool get isCoursed
+Order.isDelivery: bool get isDelivery
+Order.isFired: bool get isFired
+Order.isOpen: bool get isOpen
+Order.isOut: bool get isOut
+Order.isTab: bool get isTab
+Order.isTakeout: bool get isTakeout
+Order.lines: final List<Line> lines
+Order.new: const Order({required orderId, required status, required fields, required lines, required fired, payments, allergies, discounts, traded, openedMs, due, seated})
+Order.note: String get note
+Order.online: OnlineOrder? get online
+Order.openedMs: final int? openedMs
+Order.orderId: final String orderId
+Order.orderNo: int? get orderNo
+Order.orderType: String get orderType
+Order.outAt: int? get outAt
+Order.payments: final List<Payment> payments
+Order.phone: String get phone
+Order.promisedAt: int? get promisedAt
+Order.quotedMinutes: int get quotedMinutes
+Order.seated: final List<String> seated
+Order.shipdaySaid: ShipdaySaid? get shipdaySaid
+Order.shipdaySays: String? get shipdaySays
+Order.shownLines: List<Line> get shownLines
+Order.stage: String get stage
+Order.status: final String status
+Order.tabLabel: String get tabLabel
+Order.table: String get table
+Order.tableNames: List<String> get tableNames
+Order.traded: final List<String> traded
+Payment: class Payment
+Payment.amount: final String amount
+Payment.by: final String by
+Payment.fromJson: factory Payment.fromJson(paymentId, json)
+Payment.method: final String method
+Payment.new: const Payment({required paymentId, required method, required amount, tendered, note, by, pending})
+Payment.note: final String note
+Payment.paymentId: final String paymentId
+Payment.pending: final bool pending
+Payment.tendered: final String? tendered
+PosApi: class PosApi
+PosApi.addBooking: Future<Book> addBooking(String staffId, {required String name, required int size, required String day, required String time, String phone = '', String note = '', String table = ''})
+PosApi.addOnlineAccount: Future<HubKeys> addOnlineAccount(String token, {required String name, required String key, bool test = false})
+PosApi.addParty: Future<Waitlist> addParty(String staffId, {required String name, required int size, String phone = '', int? quotedMinutes, String note = ''})
+PosApi.addShift: Future<ClockShift> addShift(String token, {required String staffId, required int inMs, int? outMs, List<ClockBreak> breaks = const [], required String reason, String? device})
+PosApi.addStaff: Future<StaffList> addStaff(String token, {required String name, required String role, required String pin})
+PosApi.addressList: Future<AddressListSetting?> addressList()
+PosApi.adjustmentsReport: Future<AdjustmentsReport> adjustmentsReport(String token, {required int sinceMs})
+PosApi.adminMenu: Future<Map<String, dynamic>> adminMenu(String token)
+PosApi.adminSession: Future<Map<String, dynamic>> adminSession({required String device, required String pin, String? power})
+PosApi.adminStaff: Future<List<StaffEntry>> adminStaff(String token)
+PosApi.again: Future<Again> again(String orderId)
+PosApi.allergens: Future<List<Allergen>?> allergens()
+PosApi.answeredCalls: Future<AnsweredCalls> answeredCalls({required String device, int after = 0, Duration hold = Duration.zero, DateTime Function() clock = DateTime.now})
+PosApi.appendOps: Future<AppendResult> appendOps(String orderId, List<Map<String, dynamic>> ops)
+PosApi.approve: Future<Map<String, dynamic>> approve({required String device, required String pin, required String orderId, String purpose = 'adjust'})
+PosApi.bagQuestion: Future<BagQuestion?> bagQuestion()
+PosApi.bagsMost: static const bagsMost
+PosApi.billSettings: Future<BillSettings?> billSettings()
+PosApi.board: Future<List<BoardRow>> board()
+PosApi.bookingArrived: Future<Book> bookingArrived(String staffId, String bookingId, {bool on = true})
+PosApi.bookingBack: Future<Book> bookingBack(String staffId, String bookingId)
+PosApi.cache: final ReadCache? cache
+PosApi.callAudio: Future<Uint8List> callAudio(String token, String orderId, String callId)
+PosApi.callState: Future<CallOnHub> callState(String callId)
+PosApi.callerTables: Future<CallerTables?> callerTables(String? phone)
+PosApi.cancelBooking: Future<Book> cancelBooking(String staffId, String bookingId, {String why = 'cancelled'})
+PosApi.changeBooking: Future<Book> changeBooking(String staffId, String bookingId, {required String name, required int size, required String day, required String time, String phone = '', String note = '', String table = ''})
+PosApi.changeNote: Future<ShiftNote> changeNote(String token, String noteId, {required String text, required String lasts})
+PosApi.changeOnlineAccount: Future<HubKeys> changeOnlineAccount(String token, String id, {String? name, bool? test})
+PosApi.changeParty: Future<Waitlist> changeParty(String staffId, String partyId, {required String name, required int size, String phone = '', int? quotedMinutes, String note = ''})
+PosApi.changePoints: Future<GuestDetail> changePoints(String phone, {required int points, required String reason, required String pin, required String device, required String id})
+PosApi.changeStaff: Future<StaffList> changeStaff(String token, String staffId, {String? name, String? role, String? pin})
+PosApi.check: Future<Check> check(String orderId)
+PosApi.checkHistory: Future<CheckHistory> checkHistory(String token, String orderId)
+PosApi.claimPrintJob: Future<Map<String, dynamic>?> claimPrintJob({required String relay, required List<String> printers})
+PosApi.clockPunch: Future<ClockStand> clockPunch({required String device, required String pin, String action = 'state', String? punchId})
+PosApi.clockReport: Future<ClockReport> clockReport(String token, {required int sinceMs, required int untilMs})
+PosApi.clockSetting: Future<ClockSetting?> clockSetting()
+PosApi.connection: final ValueNotifier<Connection> connection
+PosApi.contestBoard: Future<Contest> contestBoard(String token, String contestId)
+PosApi.contestList: Future<ContestList?> contestList()
+PosApi.coursing: Future<Coursing> coursing()
+PosApi.customer: Future<CustomerCard?> customer(String? phone)
+PosApi.customerTags: Future<List<String>> customerTags(String? phone)
+PosApi.dayReport: Future<DayReport> dayReport(String token, {String? day})
+PosApi.deliveryDistance: Future<FeeLookup> deliveryDistance(String address, {String phone = '', bool fresh = false, bool now = false})
+PosApi.deliveryFees: Future<DeliveryFees?> deliveryFees()
+PosApi.deskPhones: Future<DeskPhoneLinks> deskPhones()
+PosApi.devicesSeen: Future<List<String>> devicesSeen()
+PosApi.discoverPrinters: Future<List<FoundPrinter>> discoverPrinters(String token, {List<String> addresses = const []})
+PosApi.dishesReport: Future<DishesReport> dishesReport(String token, {String? from, String? to})
+PosApi.dispose: void dispose()
+PosApi.driveLookups: Future<DriveLookups?> driveLookups()
+PosApi.editShift: Future<ClockShift> editShift(String token, String shiftId, {required int inMs, int? outMs, List<ClockBreak> breaks = const [], required String reason, String? device})
+PosApi.enrollFace: Future<EnrollStep> enrollFace(String token, String staffId, {required String device, required Uint8List jpeg, bool replace = false})
+PosApi.eventPhoto: Future<Uint8List?> eventPhoto(String token, String photoId)
+PosApi.extensions: Future<List<PbxExtension>> extensions()
+PosApi.faceFrame: Future<FaceFrame> faceFrame({required String device, required Uint8List jpeg, String? current})
+PosApi.faceSetting: Future<bool> faceSetting()
+PosApi.faceStatus: Future<FaceStatus> faceStatus()
+PosApi.failbackAfter: static const failbackAfter
+PosApi.floor: Future<FloorPlan> floor()
+PosApi.floorPlan: Future<FloorPlanEdit> floorPlan()
+PosApi.foodCostAim: Future<FoodCostAim?> foodCostAim(String token)
+PosApi.forgetFace: Future<int> forgetFace(String token, String staffId)
+PosApi.forgetTag: Future<int> forgetTag(String token, String staffId)
+PosApi.guestDetail: Future<GuestDetail> guestDetail(String token, String phone)
+PosApi.guestDisplay: Future<GuestDisplay?> guestDisplay(String of)
+PosApi.guestDisplayRules: Future<GuestDisplayRules?> guestDisplayRules()
+PosApi.guestDisplays: Future<List<GuestDisplaySeen>> guestDisplays()
+PosApi.guestTip: Future<bool> guestTip(String of, String orderId, {int? percent, String? amount, bool none = false, bool change = false})
+PosApi.guestsReport: Future<GuestsReport> guestsReport(String token)
+PosApi.handsFree: Future<HandsFree> handsFree()
+PosApi.health: Future<Map<String, dynamic>> health()
+PosApi.hubKeys: Future<HubKeys?> hubKeys(String token)
+PosApi.identifyPrinter: Future<FoundPrinter> identifyPrinter(String token, String address)
+PosApi.item: Future<ItemDetail> item(String itemId, {String? entryId, String locale = 'en'})
+PosApi.keepGuest: Future<GuestKept> keepGuest(String token, String phone, {String? note, List<String>? tags, String? name})
+PosApi.kitchenMinutes: Future<KitchenMinutes?> kitchenMinutes()
+PosApi.kitchenNotes: Future<KitchenNotes?> kitchenNotes()
+PosApi.kitchenNotesKnown: List<String> kitchenNotesKnown
+PosApi.kitchenScreen: Future<KitchenBoard?> kitchenScreen(List<String> stations, {bool pass = false})
+PosApi.kitchenTimes: Future<KitchenTimes> kitchenTimes(String token, {String? from, String? to})
+PosApi.lastOrder: Future<Order?> lastOrder({required String phone})
+PosApi.listOrders: Future<List<Order>> listOrders({String? status, Duration? within, DateTime? day})
+PosApi.live: LiveFeed get live
+PosApi.liveDrive: Future<LiveDrive?> liveDrive()
+PosApi.logWaste: Future<WasteEntry> logWaste({required String staffId, String? variantId, String? entryId, String name = '', required int qty, required String reason, String note = '', String? device})
+PosApi.logbook: Future<Logbook> logbook(String token, {String? subject, String find = '', String? before})
+PosApi.menuAudit: Future<List<Map<String, dynamic>>> menuAudit(String token, {int limit = 100})
+PosApi.menuRevision: Future<int> menuRevision()
+PosApi.menus: Future<(int, List<Menu>)> menus({String channel = 'pos', String locale = 'en'})
+PosApi.myContests: Future<MyContests> myContests(String staffId)
+PosApi.neverReached: static bool neverReached(Object err, {bool? apple})
+PosApi.new: PosApi(settings, {client, timeout, cache, clock, random})
+PosApi.notesBoard: Future<NotesBoard> notesBoard(String token)
+PosApi.notesSeen: Future<MyNotes> notesSeen(String staffId, Iterable<String> noteIds)
+PosApi.nowMs: int nowMs()
+PosApi.onSignedOut: void Function(String? token)? onSignedOut
+PosApi.onlineFetch: Future<OnlineAsked> onlineFetch()
+PosApi.onlineSeen: Future<OnlineStatus> onlineSeen(String by)
+PosApi.onlineStatus: Future<OnlineStatus?> onlineStatus()
+PosApi.onlineStatusHeld: OnlineStatus? get onlineStatusHeld
+PosApi.openLive: Future<http.StreamedResponse> openLive(String base)
+PosApi.order: Future<Order> order(String orderId)
+PosApi.orderCalls: Future<OrderCalls?> orderCalls(String orderId)
+PosApi.ordersAhead: Future<OrdersAhead?> ordersAhead()
+PosApi.paidCheck: Future<PaidCheck> paidCheck(String token, String orderId)
+PosApi.partyBack: Future<Waitlist> partyBack(String staffId, String partyId)
+PosApi.partyCalled: Future<Waitlist> partyCalled(String staffId, String partyId, {bool on = true})
+PosApi.partyLeft: Future<Waitlist> partyLeft(String staffId, String partyId, {String why = 'left'})
+PosApi.pbxStatus: Future<Map<String, dynamic>> pbxStatus()
+PosApi.pinAuto: final ValueNotifier<bool> pinAuto
+PosApi.pinAutoSetting: Future<bool?> pinAutoSetting()
+PosApi.pointsByHand: Future<HandChanges?> pointsByHand(String token)
+PosApi.pointsRules: Future<PointsRules?> pointsRules()
+PosApi.powers: final ValueNotifier<Powers> powers
+PosApi.powersTable: Future<Powers?> powersTable()
+PosApi.prefetchItems: Future<int> prefetchItems({required int revision, String channel = 'pos', String locale = 'en'})
+PosApi.prepList: Future<PrepList?> prepList(String day)
+PosApi.price: Future<Priced> price(LineRequest request)
+PosApi.pricingRules: Future<PricingRules> pricingRules()
+PosApi.printBagLabels: Future<String> printBagLabels(String orderId, int bags)
+PosApi.printBill: Future<({String at, int bills})> printBill(String orderId, {String? printer, int? check})
+PosApi.printBillSample: Future<String> printBillSample(String token, {required String? printer, required List<String> header, required List<String> footer})
+PosApi.printDay: Future<String> printDay(String token, {String? day, String? printer})
+PosApi.printJobDone: Future<void> printJobDone(String jobId, {required String by})
+PosApi.printJobFailed: Future<void> printJobFailed(String jobId, {required String by, required String error})
+PosApi.printLog: Future<PrintLogPage?> printLog(String token, {String? printer, bool trouble = false, String? type, String? q, String? before, int limit = 50})
+PosApi.printPackSheet: Future<String> printPackSheet(String orderId)
+PosApi.printPaper: Future<PrintPaper> printPaper(String token, String job)
+PosApi.printPrep: Future<String> printPrep(String day, {String? printer})
+PosApi.printStations: Future<StationList> printStations()
+PosApi.printerSettings: Future<PrinterSettings> printerSettings()
+PosApi.printers: Future<List<Map<String, dynamic>>> printers()
+PosApi.probeEvery: static const probeEvery
+PosApi.pushStatus: Future<Map<String, dynamic>> pushStatus()
+PosApi.putPhoto: Future<Map<String, dynamic>> putPhoto(Map<String, dynamic> photo)
+PosApi.putPreferences: Future<Map<String, dynamic>> putPreferences(String staffId, Map<String, dynamic> prefs)
+PosApi.quotes: Future<Quotes> quotes()
+PosApi.quotesHeld: Quotes? get quotesHeld
+PosApi.random: final Random? random
+PosApi.readPinAuto: Future<bool> readPinAuto()
+PosApi.readPowers: Future<Powers> readPowers()
+PosApi.recordsCalls: bool recordsCalls
+PosApi.registerPush: Future<Map<String, dynamic>> registerPush({required String device, required String platform, required String kind, required String token, String extension = ''})
+PosApi.removeHubKey: Future<HubKeys> removeHubKey(String token, String name)
+PosApi.removeOnlineAccount: Future<HubKeys> removeOnlineAccount(String token, String id)
+PosApi.removeShift: Future<ClockShift> removeShift(String token, String shiftId, {required String reason, String? device})
+PosApi.removeStaff: Future<StaffList> removeStaff(String token, String staffId)
+PosApi.reprint: Future<PrintEntry> reprint(String token, String job, {String? printer})
+PosApi.reservations: Future<Book?> reservations({String? day, bool bonus = false})
+PosApi.reservationsHeld: Book? get reservationsHeld
+PosApi.resetFloorPlan: Future<FloorPlanEdit> resetFloorPlan(String token)
+PosApi.runs: Future<RunsReport?> runs({String? day})
+PosApi.salesReport: Future<SalesReport> salesReport(String token, {String? from, String? to})
+PosApi.salesSheet: Future<SalesSheet> salesSheet(String token, {String? from, String? to})
+PosApi.saveAddressList: Future<AddressListSetting> saveAddressList(String token, AddressListSetting setting)
+PosApi.saveBagQuestion: Future<BagQuestion> saveBagQuestion(String token, BagQuestion question)
+PosApi.saveBillSettings: Future<BillSettings> saveBillSettings(String token, {required String? printer, required List<String> header, required List<String> footer})
+PosApi.saveClockSetting: Future<ClockSetting> saveClockSetting(String token, ClockSetting setting)
+PosApi.saveContests: Future<ContestList> saveContests(String token, List<Contest> contests)
+PosApi.saveCoursing: Future<Coursing> saveCoursing(String token, Coursing coursing)
+PosApi.saveCustomerNote: Future<String> saveCustomerNote(String phone, String note, {String? by})
+PosApi.saveDeliveryFees: Future<DeliveryFees> saveDeliveryFees(String token, DeliveryFees fees)
+PosApi.saveDeskPhones: Future<DeskPhoneLinks> saveDeskPhones(String token, DeskPhoneLinks links)
+PosApi.saveDriveLookups: Future<DriveLookups> saveDriveLookups(String token, {DriveOrder? distance, DriveOrder? traffic})
+PosApi.saveFaceSetting: Future<bool> saveFaceSetting(String token, {required bool enabled})
+PosApi.saveFloorPlan: Future<FloorPlanEdit> saveFloorPlan(String token, Map<String, dynamic> plan)
+PosApi.saveFoodCostAim: Future<FoodCostAim> saveFoodCostAim(String token, FoodCostAim aim)
+PosApi.saveGuestDisplayRules: Future<GuestDisplayRules> saveGuestDisplayRules(String token, GuestDisplayRules rules)
+PosApi.saveHandsFree: Future<HandsFree> saveHandsFree(String token, HandsFree setting)
+PosApi.saveHubKey: Future<HubKeys> saveHubKey(String token, String name, Map<String, String> typed)
+PosApi.saveKitchenMinutes: Future<KitchenMinutes> saveKitchenMinutes(String token, KitchenMinutes minutes)
+PosApi.saveKitchenNotes: Future<KitchenNotes> saveKitchenNotes(String token, KitchenNotes notes)
+PosApi.saveLiveDrive: Future<LiveDrive> saveLiveDrive(String token, LiveDrive setting)
+PosApi.saveMenu: Future<Map<String, dynamic>> saveMenu(String token, List<Map<String, dynamic>> changes, {required int revision, bool dryRun = false})
+PosApi.savePinAuto: Future<bool> savePinAuto(String token, {required bool on})
+PosApi.savePoints: Future<PointsRules> savePoints(String token, PointsChange change)
+PosApi.savePowers: Future<Powers> savePowers(String token, Powers next)
+PosApi.savePrinterSettings: Future<PrinterSettings> savePrinterSettings(String token, PrinterSettings printers)
+PosApi.savePushAddress: Future<HubKeys> savePushAddress(String token, String address)
+PosApi.saveQuotes: Future<Quotes> saveQuotes(String token, Quotes quotes)
+PosApi.saveRush: Future<Quotes> saveRush(String token, int minutes)
+PosApi.saveSeats: Future<bool> saveSeats(String token, {required bool enabled})
+PosApi.saveShipdaySetting: Future<ShipdaySetting> saveShipdaySetting(String token, {bool? movesChecks, bool? tellsReady, String? pickupName, String? pickupAddress})
+PosApi.saveTableTimers: Future<TableTimers> saveTableTimers(String token, TableTimers timers)
+PosApi.saveTextPreviews: Future<TextPreviews> saveTextPreviews(String token, TextPreviews previews)
+PosApi.saveTicketSkips: Future<TicketSkips> saveTicketSkips(String token, TicketSkips skips)
+PosApi.saveTicketWords: Future<TicketWords> saveTicketWords(String token, TicketWords words)
+PosApi.saveVoidRules: Future<VoidRules> saveVoidRules(String token, VoidRules rules)
+PosApi.saveWasteReasons: Future<WasteReasons> saveWasteReasons(String token, List<String> reasons)
+PosApi.savedTaxes: Check? get savedTaxes
+PosApi.savedTaxesFor: Check? savedTaxesFor(String? orderType)
+PosApi.sayPaid: Future<PaidCheck> sayPaid(String token, String orderId, String guest, {required bool pays})
+PosApi.sayPayer: Future<TableGuests> sayPayer(String staffId, String orderId, String party, {required bool pays})
+PosApi.sayShowing: Future<bool> sayShowing(String? orderId)
+PosApi.sayTurn: Future<List<String>> sayTurn(String staffId, String serverId, {required bool on})
+PosApi.seatBooking: Future<Book> seatBooking(String staffId, String bookingId, {required String table, String orderId = ''})
+PosApi.seatParty: Future<Waitlist> seatParty(String staffId, String partyId, {required String table, String orderId = ''})
+PosApi.seats: Future<bool> seats()
+PosApi.seatsSetting: Future<bool?> seatsSetting()
+PosApi.sendText: Future<TextMessage> sendText(String staffId, String phone, {required String body, required String id, String name = '', String device = '', List<Uint8List> pictures = const []})
+PosApi.set86: Future<void> set86(String targetId, {required bool soldOut, int? left, String? by})
+PosApi.setTag: Future<String> setTag(String token, String staffId, {required String tagUid, String? device})
+PosApi.settings: final Settings settings
+PosApi.shiftNotes: Future<MyNotes?> shiftNotes(String staffId)
+PosApi.shipday: Future<ShipdayBoard?> shipday({bool looking = false})
+PosApi.shipdayAsk: Future<ShipdayAsked> shipdayAsk()
+PosApi.shipdayGive: Future<ShipdayChanged> shipdayGive(int orderId, int driverId, {required String staffId})
+PosApi.shipdayHeld: ShipdayBoard? get shipdayHeld
+PosApi.shipdayMark: Future<ShipdayChanged> shipdayMark(int orderId, String status, {required String was, required String staffId})
+PosApi.shipdayReady: Future<ShipdayChanged> shipdayReady(int orderId, {required String staffId})
+PosApi.shipdaySend: Future<ShipdaySent> shipdaySend(String orderId, {required String staffId})
+PosApi.shipdaySetting: Future<ShipdaySetting?> shipdaySetting()
+PosApi.shipdayTakeBack: Future<ShipdayChanged> shipdayTakeBack(int orderId, int driverId, {required String staffId})
+PosApi.showing: Showing get showing
+PosApi.signIn: Future<Map<String, dynamic>> signIn({required String device, String? pin, String? tagUid})
+PosApi.signedInToken: String? signedInToken
+PosApi.spendable: Future<SpendOffer?> spendable(String orderId)
+PosApi.staff: Future<Roster> staff()
+PosApi.staffHeld: Roster? get staffHeld
+PosApi.staffList: Future<StaffList?> staffList(String token)
+PosApi.strikeLogEntry: Future<LogEntry> strikeLogEntry(String token, String entryId)
+PosApi.strikeWaste: Future<WasteEntry> strikeWaste(String entryId, {String staffId = '', String? token})
+PosApi.suggestAddresses: Future<AddressSuggestions?> suggestAddresses(String typed, {String phone = '', bool own = true})
+PosApi.suggestionsReport: Future<SuggestionsReport> suggestionsReport(String token, {String? from, String? to})
+PosApi.tableGuests: Future<TableGuests?> tableGuests(String orderId)
+PosApi.tableTags: Future<List<String>?> tableTags(String orderId)
+PosApi.tableTimers: Future<TableTimers> tableTimers()
+PosApi.tagBox: Future<TagBox?> tagBox(String token, String phone)
+PosApi.takeNoteDown: Future<void> takeNoteDown(String token, String noteId)
+PosApi.testPrint: Future<Map<String, dynamic>> testPrint(String printer)
+PosApi.testPush: Future<Map<String, dynamic>> testPush(String device)
+PosApi.textCard: Future<TextCard?> textCard(String staffId, String textId, int n)
+PosApi.textFile: Future<Uint8List?> textFile(String staffId, String textId, int n, {required String as, int page = 1})
+PosApi.textLink: Future<LinkPreview?> textLink(String staffId, String textId, int n)
+PosApi.textLinkImage: Future<Uint8List?> textLinkImage(String staffId, String textId, int n)
+PosApi.textPicture: Future<Uint8List?> textPicture(String staffId, String textId, int n)
+PosApi.textPreviewsSetting: Future<TextPreviews?> textPreviewsSetting()
+PosApi.texts: Future<TextInbox> texts(String staffId, {String q = ''})
+PosApi.textsRead: Future<void> textsRead(String staffId, String phone)
+PosApi.textsUnread: Future<TextsUnread?> textsUnread(String staffId)
+PosApi.textsWith: Future<TextPage> textsWith(String staffId, String phone, {int? beforeMs, int? limit})
+PosApi.ticketSkips: Future<TicketSkips?> ticketSkips()
+PosApi.ticketWords: Future<TicketWords> ticketWords()
+PosApi.timeout: final Duration timeout
+PosApi.today: Future<TodayReport> today(String token)
+PosApi.tryAddressList: Future<AddressListTry> tryAddressList(String token, {String service = 'google'})
+PosApi.tryMaps: Future<Measured> tryMaps(String address, String via)
+PosApi.tryShipday: Future<HubKeys> tryShipday(String token)
+PosApi.tryTexts: Future<HubKeys> tryTexts(String token, String to)
+PosApi.tryTextsWay: Future<HubKeys> tryTextsWay(String token)
+PosApi.tryWayIn: Future<HubKeys> tryWayIn(String token)
+PosApi.turnOffTextsWay: Future<HubKeys> turnOffTextsWay(String token)
+PosApi.turnOnTextsWay: Future<HubKeys> turnOnTextsWay(String token, {bool again = false})
+PosApi.unregisterPush: Future<void> unregisterPush(String token)
+PosApi.voidRules: Future<VoidRules?> voidRules()
+PosApi.waitSuggestions: Future<WaitSuggestions> waitSuggestions()
+PosApi.waitingChecks: Future<List<PaidCheck>> waitingChecks(String token)
+PosApi.waitlist: Future<Waitlist?> waitlist({bool bonus = false})
+PosApi.waitlistHeld: Waitlist? get waitlistHeld
+PosApi.wasteDay: Future<WasteDay> wasteDay({String? day})
+PosApi.wasteReasons: Future<WasteReasons?> wasteReasons()
+PosApi.wasteReport: Future<WasteReport> wasteReport(String token, {String? from, String? to})
+PosApi.wholeAddress: Future<AddressParts?> wholeAddress(AddressSuggestion picked)
+PosApi.writeLogEntry: Future<LogEntry> writeLogEntry(String token, {required String subject, required String text, String? device})
+PosApi.writeNote: Future<ShiftNote> writeNote(String token, {required String text, required String lasts})
+checkNumbers: List<int>? checkNumbers(Object? said)
+guidePinWords: String? guidePinWords(ApiException err)
+httpDateMs: int? httpDateMs(String? header)
+isoDay: String isoDay(DateTime day)
+splitItems: (int, Map<String, String>) splitItems((String, String) bodyAndLocale)
+tooManyTries: String tooManyTries(ApiException err)
+tookTooLong: String? tookTooLong(ApiException err, {required String may, required String again})
