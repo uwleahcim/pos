@@ -198,6 +198,12 @@ opens a page by the row's own tap. A page opened that way is wrapped in `Spotlig
 (`screens/spotlight.dart`), which finds the spot, scrolls to it and lights it; the page knows nothing of it.
 A function that opens a page takes `final lit = _lit;` as its first line and shows `lit(page)`.
 
+The screen is in parts (`apps/pos_app/README.md`, "The six biggest screens"). A row is a line of `build` in
+`screens/location_settings/view.dart`; the function that opens its page goes into the file of its card in
+the same folder (`to_go.dart`, `rules.dart`, `staff.dart`, `reports.dart`, ...), and a setting that waits
+for the screen's own Save gets its line in `waiting.dart` and in `_save` (`saving.dart`). Nothing goes into
+the State in `location_settings_screen.dart` (`test/screens_shape_test.dart`).
+
 Two tests keep the list and the screen together (`test/location_search_test.dart`): every row of the screen
 with a key must be in the list, and every line of the list must open and land on its setting on a
 phone-sized screen. A new row without a line fails the first; a line whose key or heading has changed fails

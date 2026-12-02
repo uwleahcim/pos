@@ -123,5 +123,6 @@ and sets nothing up.
 - The boards read the same remembered sales as the sales report (`pos.orders.sales.SaleMemo`). Each sold
   line now says who rang it (`Sold.by_id`, `Sold.by`).
 - App: `lib/contests.dart` (the model and the words), `lib/screens/contests_screen.dart` (both screens and
-  the form), the entry in `orders/view.dart` and the row in `location_settings_screen.dart`.
+  the form), the entry in `orders/view.dart` and the row in `location_settings/view.dart` (what it opens:
+  `location_settings/reports.dart`).
 - Tests: `backend/tests/orders/test_contests.py`, `apps/pos_app/test/contests_test.dart`.

@@ -236,7 +236,7 @@ finished.
   is that one day; 422 `bad_value` or `too_long`. Each of the two carries `clock` (`worked_ms`, `people`,
   `unended`, `net_per_hour`), null where the location does not use the time clock.
 - App: `lib/sales_report.dart` (`SalesReport`, `SalesSpan`, `changeWords`, `spanOf`),
-  `lib/screens/sales_screen.dart` (`SalesScreen`), its row in `lib/screens/location_settings_screen.dart`,
+  `lib/screens/sales_screen.dart` (`SalesScreen`), its row in `lib/screens/location_settings/view.dart`,
   `PosApi.salesReport` (which waits 90 seconds, not 2). The day chips, the heading, the calendar and the
   rows (`ReportLine`) are in `lib/screens/span_report.dart`, shared with Dishes sold.
 - `food_cost` on a span and on each of its days (`cost`, `costed_count`, `costed_amount`, `left`,

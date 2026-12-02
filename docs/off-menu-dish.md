@@ -86,5 +86,6 @@ with both switches on and its station picked.
   them with `hubctl menu import --apply`.
 - App: `MenuEntry.asksPrice` / `asksName`, `LineRequest.price` / `name`, `typedPrice()` in `lib/menu.dart`;
   the boxes are in `ItemSheet` (`lib/screens/menu/item_sheet.dart`); the switches in
-  `lib/screens/menu_editor.dart` (`setAsks`); the report section in `lib/screens/adjustments_screen.dart`.
+  `lib/screens/menu_editor/item_editor.dart` (`setAsks`: `dish_attrs.dart` beside it); the report section
+  in `lib/screens/adjustments_screen.dart`.
 - Tests: `backend/tests/orders/test_typed.py`, `apps/pos_app/test/typed_dish_test.dart`.

@@ -497,6 +497,6 @@ Code: `backend/src/pos/printing/service.py` (routing, with `Printer.sets` for th
 in the table `held_ticket`), `jobs.py` (fallbacks), `discover.py` (the scan and
 the languages), `pos/settings.py` (`clean_printers`), the engine's `routes_to` in `pos/menu/engine.py`;
 `apps/pos_app/lib/screens/printers_screen.dart`, `printers.dart`, the editor's Prints at in
-`screens/menu_editor.dart`. Tests: `backend/tests/printing/test_stations.py`, `test_other_stations.py`, `test_separate_tickets.py`,
+`screens/menu_editor/stations.dart`. Tests: `backend/tests/printing/test_stations.py`, `test_other_stations.py`, `test_separate_tickets.py`,
 `test_held.py`, `test_discover.py`, `apps/pos_app/test/printers_screen_test.dart`,
 `printer_tickets_test.dart`, `ticket_words_test.dart`.

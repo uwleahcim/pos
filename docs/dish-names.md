@@ -74,7 +74,7 @@ order screen with Save. Before, the tile kept the name the category had when it 
   `lib/screens/menu/tiles.dart`, `ItemSheet` in `lib/screens/menu/item_sheet.dart`; `_lineTile` in
   `order/ticket_panel.dart`; `split_screen.dart`;
   `DisplayDialog`.
-- The menu editor: `renameCategorySections` (`lib/screens/menu_editor.dart`). The order screen names a
+- The menu editor: `renameCategorySections` (`lib/screens/menu_editor/changes.dart`). The order screen names a
   category's tile from its section (`<menu>/<category>`), which has names of its own; a change in the
   category's box is carried to the section of every menu the category is on, unless the section was given
   a different name.

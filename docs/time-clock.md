@@ -150,6 +150,6 @@ Open the shift › **Correct**. Change the day, the clock-in, the clock-out or a
 - App: `lib/timeclock.dart` (models, `clockDay`, `clockWeek`, `hoursMinutes`, `decimalHours`),
   `lib/screens/time_clock_card.dart` (`TimeClockCard` drawn in place on the sign-in pad, since a locked
   pad has no navigator; `TimeClockDialog` inside the POS), `lib/screens/time_clock_screen.dart`
-  (`TimeClockScreen`, `ShiftEditDialog`), the card in `lib/screens/location_settings_screen.dart`, the
+  (`TimeClockScreen`, `ShiftEditDialog`), the card in `lib/screens/location_settings/clock.dart`, the
   pad's mode in `lib/screens/signin_screen.dart`.
 - Tests: `backend/tests/test_timeclock.py`, `apps/pos_app/test/time_clock_test.dart`.

@@ -136,8 +136,9 @@ says the hub is older.
 - App: `MenuEntry.goesWith` in `lib/menu.dart`. In `lib/screens/menu/goes_with.dart` (a part of `menu_panel.dart`) the tray is the slot of
   the required-choices tray (one tray, so the two never stack on a phone): `_rung` opens it once a dish is
   on the order, `_Offer` holds what it shows, `_GoesWithSection` draws it, the grid `offer` holds its
-  tiles and their focus. The editor's part is in `lib/screens/menu_editor.dart`: `goesWith`,
-  `setGoesWith`, `wholeDishes`, and `removeItem` cleans the lists.
+  tiles and their focus. The editor's part is in `lib/screens/menu_editor/`: `goesWith`,
+  `setGoesWith` and `wholeDishes` (`dish_attrs.dart`), drawn by `ItemEditor` (`item_editor.dart`), and
+  `removeItem` (`changes.dart`) cleans the lists.
 - Tests: `backend/tests/menu/test_goes_with.py`, `apps/pos_app/test/goes_with_test.dart`.
 - The report. A dish added from the tray carries `went_with` on its `add_line`: the item code of the dish
   whose suggestions the tray showed (`ChosenLine.wentWith`, read in `_offeredWith` when the tile is tapped,
@@ -150,5 +151,5 @@ says the hub is older.
   (each with `sold`, `taken`, `amount` and `added`), `staff` and `running`. A dish that suggests something
   on the menu as it stands and sold with nothing taken is among `dishes` with `taken` 0. App:
   `lib/suggestions_report.dart`, `lib/screens/suggestions_screen.dart`, the row in
-  `location_settings_screen.dart`. Tests: `backend/tests/orders/test_suggested.py`,
+  `lib/screens/location_settings/view.dart`. Tests: `backend/tests/orders/test_suggested.py`,
   `apps/pos_app/test/suggestions_test.dart`.

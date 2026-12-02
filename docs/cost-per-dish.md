@@ -208,10 +208,11 @@ third way to rank the list beside How many and Money: **After cost**.
   `DishSort.mostLeft` and `leastLeft` (`lib/dishes_report.dart`), the part `_leaves` of
   `lib/screens/sales_screen.dart`, the third measure of `lib/screens/dishes_screen.dart`, `leftBeside`
   (`lib/screens/span_report.dart`). The editor: `MenuCatalog.keepsCosts` (`lib/menu_admin.dart`: the hub's
-  sizes carry `cost`), the box `_cost` and `leavesWords` in `lib/screens/menu_editor.dart`. On a hub from
-  before it the editor shows no box and sends no field the hub does not know.
+  sizes carry `cost`), the box `_cost` (`lib/screens/menu_editor/money_box.dart`) and `leavesWords`
+  (`lib/screens/menu_editor/leaves.dart`). On a hub from before it the editor shows no box and sends no
+  field the hub does not know.
 - The page of every cost is app only: `CostsPage` in `lib/screens/menu_costs.dart`, shown by the menu
-  editor in place of its lists (`_costs` in `lib/screens/menu_editor.dart`) on the editor's own
+  editor in place of its lists (`_costs` in `lib/screens/menu_editor/state.dart`) on the editor's own
   `MenuCatalog`, so there is one Save and one set of unsaved changes. `costCategories` lists what it shows
   (the categories that have a dish, `MenuCatalog.variantsByItem`), `costsLine` words the count, `costTyped`
   reads a box. The list is built a line at a time (`ListView.builder`): a line no longer on the screen says
@@ -231,8 +232,9 @@ third way to rank the list beside How many and Money: **After cost**.
   where the dish has one. The reports gain no key. A line counted at its recipe that was rung before
   1 December 2026 kept no `option_costs`, so a cost typed for one of its options later is counted on it.
 - App: `MenuCatalog.keepsOptionCosts` (the hub's options carry `cost`) and `optionsByGroup`
-  (`lib/menu_admin.dart`); the box `_optionCost` in `GroupEditor` (`lib/screens/menu_editor.dart`), whose
-  option rows are a `Wrap` and run on under themselves where the page is narrow; on the page of every cost
+  (`lib/menu_admin.dart`); the box `_optionCost` (`lib/screens/menu_editor/money_box.dart`) in
+  `GroupEditor` (`lib/screens/menu_editor/group_editor.dart`), whose option rows are a `Wrap` and run on
+  under themselves where the page is narrow; on the page of every cost
   `costGroups`, `CostGroup`, `optionAddsWords`, `optionLeavesWords`, `longestCostsLine` and the lines
   `_Line.options`, `.group`, `.option` (`lib/screens/menu_costs.dart`); an open group is kept as
   `group:<code>`, so a group and a category of one code open one at a time. On a hub from before it the

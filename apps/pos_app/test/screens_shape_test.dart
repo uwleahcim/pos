@@ -1,12 +1,14 @@
-// How the three biggest screens are put together (audit of 2026-11-29, workstream 7, item 3).
+// How the six biggest screens are put together (audit of 2026-11-29, workstream 7, item 3).
 //
-// The home screen (`orders_screen.dart`, 2,600 lines), the order screen (`order_screen.dart`, 5,200) and the
-// menu (`menu_panel.dart`, 3,400) were one file each, with one State that did everything. Each is now the
-// list of its files, its widget, and the start and the end of its State; the rest is in the folder beside
-// it (`orders/`, `order/`, `menu/`): a file for each thing the screen does, a mixin on the class in
-// `state.dart` that holds what more than one of them reads, and the widgets it is drawn with in files of
-// their own. These tests hold it that way: a method written back into the State, a file the screen does not
-// name, or a part grown into another big file fails here by name.
+// The home screen (`orders_screen.dart`, 2,600 lines), the order screen (`order_screen.dart`, 5,200), the
+// menu (`menu_panel.dart`, 3,400), Location (`location_settings_screen.dart`, 2,900), the menu editor
+// (`menu_editor.dart`, 2,650) and the floor map (`floor_view.dart`, 2,500) were one file each, with one
+// State that did everything. Each is now the list of its files, its widget, and the start and the end of
+// its State; the rest is in the folder beside it (`orders/`, `order/`, `menu/`, `location_settings/`,
+// `menu_editor/`, `floor/`): a file for each thing the screen does, a mixin on the class in `state.dart`
+// that holds what more than one of them reads, and the widgets it is drawn with in files of their own.
+// These tests hold it that way: a method written back into the State, a file the screen does not name, or
+// a part grown into another big file fails here by name.
 //
 // What the screens do is held by the tests of what they do, untouched by the split; what reads the seven
 // things the home screen keeps is held by stale_read_test.dart.
@@ -40,6 +42,28 @@ const screens = <Screen>[
     state: '_MenuPanelState',
     core: '_MenuPanelCore',
     own: ['initState', 'didUpdateWidget', 'dispose'],
+  ),
+  (
+    file: 'lib/screens/location_settings_screen.dart',
+    folder: 'lib/screens/location_settings',
+    state: '_LocationSettingsScreenState',
+    core: '_LocationSettingsCore',
+    own: ['initState', 'dispose'],
+  ),
+  (
+    // (its State is public: whoever holds the map's key calls `refresh`, which is in `floor/reading.dart`)
+    file: 'lib/screens/floor_view.dart',
+    folder: 'lib/screens/floor',
+    state: 'FloorViewState',
+    core: '_FloorCore',
+    own: ['initState', 'didChangeDependencies', 'dispose', '_onOutbox'],
+  ),
+  (
+    file: 'lib/screens/menu_editor.dart',
+    folder: 'lib/screens/menu_editor',
+    state: '_MenuEditorScreenState',
+    core: '_MenuEditorCore',
+    own: ['initState'],
   ),
 ];
 

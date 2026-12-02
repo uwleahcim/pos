@@ -363,7 +363,8 @@ and what the guest wrote as the note.
   `until_ms` are `HOLD_MIN` before and after). The answer says nothing of the time, so it stays the same
   (304) until the book, an order or a setting changes, or a new day of service begins. App: `TableHold`,
   `FloorPlan.holds`, `holdsAt` and `keptAt` in `lib/floor.dart`; `_HoldMark` and `_holdLook` in
-  `lib/screens/floor_view.dart`, which follows the clock through `_Ticking` and reads the floor again on
+  `lib/screens/floor/marks.dart`; the map follows the clock through `_Ticking` (`floor/clock.dart`) and
+  reads the floor again on
   `LiveChange.reservations`; `lib/screens/booked_table_dialog.dart` (`BookedTableDialog`, `holdWhenWords`,
   `holdColors`); `_bookedOk` in `lib/screens/orders/seating.dart`, asked by `_onTable`, `_seatPartyAt`,
   `_seatAt` and `_moveTo` for a free table; `Booking.ofHold` seats the party from the map.
