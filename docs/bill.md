@@ -109,6 +109,6 @@ Up to 8 lines each, 64 characters a line; a line longer than the paper is wide g
   with the job, `bills` (how many went: one for each check of a split table), `jobs` and `printed_at`
   (`{id, name}`), 404 for no such order, 409 `nothing_on_check`, `no_such_check` or `no_printer`. `POST /print/bill-sample` (manager) prints `SAMPLE` under the lines sent.
 - The app: `BillSettings` in `lib/printers.dart`, `billSettings`, `saveBillSettings`, `printBill`,
-  `printBillSample` in `lib/api.dart`, `Settings.billPrinter` (the screen's own printer),
+  `printBillSample` in `lib/api/printing.dart`, `Settings.billPrinter` (the screen's own printer),
   `screens/bill_dialog.dart`, the `_BillButton` on the total's row in `screens/order_screen.dart`.
 - Tests: `backend/tests/printing/test_bill.py`, `apps/pos_app/test/bill_test.dart`.

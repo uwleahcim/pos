@@ -310,7 +310,21 @@ checks that R8 ran and reads the built APK back: who signed it, that Android may
 
 Layout:
 
-- `lib/api.dart` the backend client: the three order log calls, with the failover between addresses.
+- `lib/api.dart` the backend client as every screen imports it (`PosApi`, `Order`, `Line` and the rest). The
+  file itself is the list of its files and `PosApi`; its code is in `lib/api/`:
+  - `transport.dart` how a call goes out (`PosTransport`): the failover between addresses and the way back,
+    which address the terminal is on (`Connection`), the read with nothing new (304), what is sent once, who
+    is signed in, no plain http off the restaurant's own network and no redirect followed.
+  - `order.dart` what the calls hand back most: `Order`, `Line`, `Payment`.
+  - a file of calls for each part of the restaurant, each a mixin on `PosTransport` that `PosApi` mixes in:
+    `orders.dart`, `menu.dart`, `floor.dart`, `kitchen.dart`, `printing.dart`, `staff.dart`, `guests.dart`,
+    `delivery.dart`, `calls.dart`, `texts.dart`, `online.dart`, `settings.dart`, `reports.dart`.
+
+  A new call goes into the file of its part, never into `api.dart`: `test/api_shape_test.dart` holds that,
+  and that nothing but `transport.dart` reaches the network. `test/api_surface.txt` lists every public name
+  and call of the library, and a call that is new, renamed or shaped differently changes a line of it.
+  `POS_API_WRITE=1 flutter test test/api_surface_test.dart` writes the list again; read the difference
+  before it is committed.
 - `lib/outbox.dart` the in-flight queue: operations are stamped with a hybrid logical clock, kept on disk
   until the backend accepts them, and resent on reconnect. Duplicates are harmless; the backend ignores them.
 - `lib/settings.dart` device name and backend addresses, saved on the device.
