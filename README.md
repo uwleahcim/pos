@@ -167,7 +167,9 @@ merges after any disconnect.
 - A food cost to aim for (a manager types the percent of its price a dish may cost, like 30, under
   Location; the page of every cost, a dish's own page and Dishes sold then mark each dish and size over it
   and say the price that would meet it; one number for the location, none to start, and a category that
-  is not like the rest, the bar or the sushi, may have its own; it changes no price and no sale):
+  is not like the rest, the bar or the sushi, may have its own; Dishes sold also holds each category's
+  dishes together against its number and lists the categories by food cost, the furthest over first; it
+  changes no price and no sale):
   `docs/food-cost-aim.md`
 - Kitchen times (how long the kitchen takes over the same days, read off what the kitchen screens mark:
   the average ticket, the middle one, the longest and how many were late, beside the days before; each

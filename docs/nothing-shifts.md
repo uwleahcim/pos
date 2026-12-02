@@ -113,6 +113,13 @@ getting the address boxes) may make room for it: that is the person's own doing,
   (`SaysInLabel`), and the sentence about it stands in the Save bar, which is on the screen already while
   anything waits. No line comes under a box, so no box under it moves. The grey number in an empty box
   (what its category goes by) changes as the box above it is typed in, in place.
+- **A list that stands in two orders keeps its buttons still**: the list of categories of Dishes sold
+  (`dishes_screen.dart`, `food-cost-aim.md`, "A category as a whole") rises from the bottom of the screen,
+  so a list that came out taller in one order would lift the two buttons at its top, **Menu order** and
+  **Food cost**, from under the finger that tapped one. Where it has the two buttons the sheet is as high
+  in one order as in the other. And the count of the categories over their number stands inside the
+  button of the categories, in the room its name leaves: the button is as wide and as high with the count
+  as without, and the box beside it does not move.
 
 ## Under a box
 

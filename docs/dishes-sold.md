@@ -40,7 +40,7 @@ What stands above the list changes it:
 | **Worst first** | turns the list over: what sold least is at the top |
 | **Push or fix** | puts the list under four headings: Keep, Raise the price, Promote, Rethink; only where the hub could sort a dish (see below) |
 | **Over 30%** | holds the list to the dishes whose food cost is over the one you aim for (it says your number, or **Over the aim** where a category has a number of its own); only where one is set (see "Over the food cost you aim for") |
-| **All dishes** | opens the categories, each with what its dishes came to; tap one to see only its dishes |
+| **All dishes** | opens the categories, each with what its dishes came to; tap one to see only its dishes. A red count at its end says how many categories are over the food cost they aim for, and the list of categories can stand by food cost, the worst first (see "Over the food cost you aim for") |
 | **Find a dish** | type any words of the name, in any order |
 
 **Every dish the menu shows is in the list, sold or not.** So Worst first begins with what nobody ordered
@@ -128,6 +128,13 @@ for**, `food-cost-aim.md`), the screen marks what is over it in the days you pic
   held to that number and say it ("over your 15%"), the others to the restaurant's. The button then reads
   **Over the aim**, the top names no one number, and the line over the list says "5 over the aim", or
   the number of the category you picked with the filter ("1 over your 15%").
+- **A category as a whole** (since 2 December 2026): everything a category sold in those days that has a
+  cost is held together against the same number. The button of the categories carries a red count of the
+  categories that are over. In its list such a category says "food cost 40.2%, over your 30% by
+  $142.55", and with **Food cost** at the top of that list the categories stand by their food cost, the
+  furthest over its number first: "Beer 19.2% · over your 15% by $26.40 · sold for $624.00 · cost
+  $120.00", and "you aim for 30%" on one that is within it. More in `food-cost-aim.md`, "A category as a
+  whole".
 
 Nothing changes a price, and every dish and every sale stays in the figures: the button only chooses what
 the list shows.
@@ -175,8 +182,9 @@ the dish went out.
 
 - Push or fix: where a dish stood in the days before, another share than seven tenths for "sells often",
   and the four headings on paper.
-- A dish that sold none held against the aim (the page of every cost holds its menu price against it),
-  and a category's sales together held against its number: each dish is held by itself.
+- A dish that sold none held against the aim (the page of every cost holds its menu price against it).
+- A category that stands over others held for everything under it together, and a category as a whole
+  on paper or in Sales.
 - What each option cost you, on its own row: an option's cost is in the cost of the dish it went out on
   (`cost-per-dish.md`). And recipes: a cost is typed.
 - Printing the list, or sending it by e-mail.
@@ -213,6 +221,11 @@ the dish went out.
   button). The hub says which are over; the app only lays out. Where a dish was held to a category's own
   number, its over row says `aim_percent` too and so does its category's row (`aims=` of `dishes_report`);
   app: `OverAim.own`, `DishCategory.aimPercent`, `DishesReport.ownAims`, `aims`, `aimOf`.
+- A category as a whole (`food-cost-aim.md`): `whole` on a category's row (`aim_percent`, `over_by` where
+  it is over, `place`), from `_Sold.whole` in `dishes.py`. App: `CategoryWhole`, `DishCategory.whole`,
+  `DishesReport.holdsWholes`, `wholesOver`, `byFoodCost`; keys `dishes-category-mark` (the count in the
+  button), `dishes-categories-by:menu` and `dishes-categories-by:cost` (the two orders of the sheet). The
+  hub holds and gives the places; the app only lays out.
 - Tests: `backend/tests/orders/test_dishes.py`, `backend/tests/orders/test_push_or_fix.py`,
   `backend/tests/orders/test_food_cost_aim.py`, `apps/pos_app/test/dishes_report_test.dart`,
   `apps/pos_app/test/dishes_advice_test.dart`, `apps/pos_app/test/food_cost_aim_test.dart`,

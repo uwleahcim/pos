@@ -15,7 +15,9 @@ import 'theme.dart';
 /// (docs/cost-per-dish.md), the head says what the dishes cost and leave, and the list can stand by what
 /// each leaves after its cost. Where the location has a food cost to aim for (docs/food-cost-aim.md), or a
 /// category one of its own, each dish the hub found over the one it is held to says so and the price that
-/// would meet it, and the list can hold those alone.
+/// would meet it, and the list can hold those alone. The hub holds each category's dishes together against
+/// the same number too: the button of the categories counts the ones over theirs, and its list can stand by
+/// food cost, the furthest over first.
 /// The hub does every sum; this only puts them in order.
 class DishesScreen extends StatefulWidget {
   const DishesScreen({
@@ -70,6 +72,10 @@ class _DishesScreenState extends State<DishesScreen> {
   /// Whether the list was asked to hold only the dishes over the food cost they are held to. It does only
   /// where the hub held a dish to one ([DishesReport.aims]).
   bool _wantsOver = false;
+
+  /// Whether the list of categories was asked to stand by food cost, the furthest over its number first. It
+  /// does only where the hub held a category as a whole ([DishesReport.holdsWholes]).
+  bool _wantsByCost = false;
 
   /// The category shown ([DishCategory.id]); null for all the menu.
   String? _category;
@@ -201,7 +207,25 @@ class _DishesScreenState extends State<DishesScreen> {
       'each category), and ${rest == null ? 'nothing otherwise' : 'your $rest% otherwise'}, with what each would '
       'have to sell for to meet it, the options it went out with counted. Nothing changes a price by itself.';
 
+  /// What the note at the foot says more where the hub held a category's dishes together.
+  static const _wholeNote =
+      ' A category is held as a whole too: what its dishes cost in these days against what they sold for, every '
+      'dish of it that has a cost, against the same percent. The button of the categories counts the ones over '
+      'theirs, and its list can stand by food cost, the furthest over first.';
+
   static String _count(int n, String one, String more) => '${_many(n)} ${n == 1 ? one : more}';
+
+  /// What stands under a category, or under all the dishes, where the list of categories stands by food
+  /// cost: what they sold for and what they cost, and that a cost is known for a part of them only; that none
+  /// is typed; or that none was sold in these days.
+  static String _wholeWords(FoodCost? cost, int count) {
+    if (cost == null) return count == 0 ? 'none sold' : 'no cost typed';
+    return [
+      'sold for ${dollars(cost.sales)}',
+      'cost ${dollars(cost.cost)}',
+      if (cost.count < count) 'a cost for ${_many(cost.count)} of ${_many(count)}',
+    ].join(' · ');
+  }
 
   /// The figure before and how far the two are apart, by how many or by the money.
   static ({String before, Change change}) _beside(SoldRow row, {required bool byMoney}) {
@@ -228,46 +252,104 @@ class _DishesScreenState extends State<DishesScreen> {
     ].where((words) => words.isNotEmpty).join(' · ');
   }
 
+  /// The list of categories, to pick the one whose dishes are shown: as the menu lists them, each with what
+  /// its dishes sold for; or, where the hub held any as a whole ([DishCategory.whole]) and that is asked for,
+  /// by food cost, the furthest over its number first, each with its food cost in these days.
   Future<void> _pickCategory(DishesReport report) async {
     final menus = <String>[];
     for (final category in report.categories) {
       if (!menus.contains(category.menu)) menus.add(category.menu);
     }
+    final high = MediaQuery.sizeOf(context).height * 0.8;
     final picked = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (context) {
-        final theme = Theme.of(context);
-        final label = theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary);
-        Widget row(String id, String name, String under, int count, String amount) => InkWell(
-          key: ValueKey('dishes-category:$id'),
-          onTap: () => Navigator.of(context).pop(id),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-            child: ReportLine(
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheet) {
+          final theme = Theme.of(context);
+          final label = theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary);
+          final small = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+          final byCost = _wantsByCost && report.holdsWholes;
+          Widget row(String id, ReportLine line) => InkWell(
+            key: ValueKey('dishes-category:$id'),
+            onTap: () => Navigator.of(context).pop(id),
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5), child: line),
+          );
+          // the one the list is showing
+          bool shown(String id) => (_category ?? 'all') == id;
+          // As the menu lists them: what its dishes sold for, and where they are over their number together,
+          // that.
+          Widget sold(String id, String name, int dishes, int count, String amount, {String marked = ''}) => row(
+            id,
+            ReportLine(
               name,
               dollars(amount),
               count: '${_many(count)}×',
-              under: under,
-              strong: (_category ?? 'all') == id, // the one the list is showing
+              under: _count(dishes, 'dish', 'dishes'),
+              marked: marked,
+              strong: shown(id),
+              // (what it is over by is long: it runs under the figures too, where a phone has little width)
+              underWide: marked.isNotEmpty,
             ),
-          ),
-        );
-        return SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
-            child: ListView(
-              key: const ValueKey('dishes-categories'),
-              shrinkWrap: true,
-              children: [
-                row(
+          );
+          // By food cost: the food cost is the figure, and under it the number it is held to, or that it is
+          // over it and by how much, and what it is the food cost of.
+          Widget held(String id, String name, FoodCost? cost, int count, {String first = '', CategoryWhole? whole}) {
+            final percent = cost?.percent;
+            final aim = whole != null && !whole.over ? 'you aim for ${whole.aimPercent}%' : '';
+            return row(
+              id,
+              ReportLine(
+                name,
+                percent == null ? '–' : '$percent%',
+                under: [first, aim].where((words) => words.isNotEmpty).join(' · '),
+                marked: whole != null && whole.over ? overWholeWords(whole) : '',
+                after: _wholeWords(cost, count),
+                strong: shown(id),
+                underWide: true,
+              ),
+            );
+          }
+
+          final all = report.aimOf(null);
+          final list = ListView(
+            key: const ValueKey('dishes-categories'),
+            shrinkWrap: true,
+            children: [
+              if (byCost) ...[
+                held(
                   'all',
                   'All dishes',
-                  _count(report.dishes.length, 'dish', 'dishes'),
+                  report.span.cost,
                   report.span.count,
-                  report.span.amount,
+                  // beside the food cost of all of them, the one aimed for where they all go by one
+                  first: all == null || report.span.cost?.percent == null ? '' : 'you aim for $all%',
                 ),
+                for (final category in report.byFoodCost)
+                  held(
+                    category.id,
+                    category.name,
+                    category.cost,
+                    category.count,
+                    // (two menus may each have a category of one name)
+                    first: [
+                      if (menus.where((menu) => menu.isNotEmpty).length > 1) category.menuName,
+                      if (category.whole == null && category.cost?.percent != null) 'no number to aim for',
+                    ].where((words) => words.isNotEmpty).join(' · '),
+                    whole: category.whole,
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: Text(
+                    'The food cost of a category is what its dishes cost in these days against what they sold '
+                    'for, every dish of it that has a cost. The furthest over its number stands first.',
+                    key: const ValueKey('dishes-categories-note'),
+                    style: small,
+                  ),
+                ),
+              ] else ...[
+                sold('all', 'All dishes', report.dishes.length, report.span.count, report.span.amount),
                 for (final menu in menus) ...[
                   // what the menu no longer has is one line, and says so itself
                   if (menus.length > 1 && menu.isNotEmpty)
@@ -276,19 +358,72 @@ class _DishesScreenState extends State<DishesScreen> {
                       child: Text(report.categories.firstWhere((c) => c.menu == menu).menuName, style: label),
                     ),
                   for (final category in report.categories.where((c) => c.menu == menu))
-                    row(
+                    sold(
                       category.id,
                       category.name,
-                      _count(category.dishes, 'dish', 'dishes'),
+                      category.dishes,
                       category.count,
                       category.amount,
+                      marked: switch (category.whole) {
+                        final whole? when whole.over => [
+                          if (category.cost?.percentWords case final words? when words.isNotEmpty) '$words, ',
+                          overWholeWords(whole),
+                        ].join(),
+                        _ => '',
+                      },
                     ),
                 ],
               ],
-            ),
-          ),
-        );
-      },
+            ],
+          );
+          return SafeArea(
+            child: !report.holdsWholes
+                ? ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: high),
+                    child: list,
+                  )
+                // With the two orders to pick from the sheet is as high in the one as in the other, so the
+                // buttons at its top stay where they are when the list under them is put in the other order.
+                : SizedBox(
+                    height: high,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: SegmentedButton<bool>(
+                              showSelectedIcon: false,
+                              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                              segments: const [
+                                ButtonSegment(
+                                  value: false,
+                                  label: Text('Menu order', key: ValueKey('dishes-categories-by:menu')),
+                                ),
+                                ButtonSegment(
+                                  value: true,
+                                  label: Text('Food cost', key: ValueKey('dishes-categories-by:cost')),
+                                ),
+                              ],
+                              selected: {byCost},
+                              onSelectionChanged: (picked) {
+                                _wantsByCost = picked.first;
+                                setSheet(() {});
+                              },
+                            ),
+                          ),
+                        ),
+                        // (the other order is another list, laid out from its top)
+                        Expanded(
+                          child: KeyedSubtree(key: ValueKey(byCost), child: list),
+                        ),
+                      ],
+                    ),
+                  ),
+          );
+        },
+      ),
     );
     if (picked == null || !mounted) return;
     _relay(() => _category = picked == 'all' ? null : picked);
@@ -315,6 +450,9 @@ class _DishesScreenState extends State<DishesScreen> {
     final onlyOver = _wantsOver && report.aims;
     final over = shown.where((dish) => dish.anyOver).length;
     final overWords = held == null ? 'over the aim' : 'over your $held%';
+    // the categories that are, as a whole, over the number they are held to
+    final wholesOver = report.wholesOver;
+    final named = Text(category?.name ?? 'All dishes', maxLines: 1, overflow: TextOverflow.ellipsis);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -435,7 +573,26 @@ class _DishesScreenState extends State<DishesScreen> {
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   icon: const Icon(Icons.filter_list, size: 18),
-                  label: Text(category?.name ?? 'All dishes', maxLines: 1, overflow: TextOverflow.ellipsis),
+                  // How many categories are over their food cost is counted at the button's own end, in the
+                  // room the name leaves there: the button is as wide and as high with it as without, and a
+                  // long name is cut a little sooner.
+                  label: wholesOver == 0
+                      ? named
+                      : Row(
+                          children: [
+                            Expanded(child: named),
+                            const SizedBox(width: 6),
+                            Badge(
+                              key: const ValueKey('dishes-category-mark'),
+                              label: Text(
+                                wholesOver > 99 ? '99+' : '$wholesOver',
+                                semanticsLabel:
+                                    '${_count(wholesOver, 'category', 'categories')} over the food cost aimed for',
+                              ),
+                              backgroundColor: theme.colorScheme.error,
+                            ),
+                          ],
+                        ),
                   onPressed: () => _pickCategory(report),
                 ),
               ),
@@ -748,7 +905,8 @@ class _DishesScreenState extends State<DishesScreen> {
                     ? _aimsNote(aim)
                     : aim == null
                     ? ''
-                    : _aimNote(aim)}',
+                    : _aimNote(aim)}'
+                '${report.holdsWholes ? _wholeNote : ''}',
                 key: const ValueKey('dishes-note'),
                 style: small,
               ),

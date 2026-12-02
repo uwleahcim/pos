@@ -43,6 +43,13 @@ How it adds up:
   of its own (the nearest category above it that has one). The category says it (`aim_percent`), and so
   does each dish and size of it that is over (`aim_percent` beside `over_aim`: the number it was held to).
   With no category of its own the answer has none of these keys, and reads what it read with the one aim.
+- A category's dishes together against the number they are held to (`whole` on the category, `_Sold.whole`):
+  what the category sold in the span with a cost known, every dish of it, also one the menu shows no more,
+  held as one food cost against the category's own number, else the nearest above it, else the location's.
+  It says that number (`aim_percent`), by how much money it is over where it is (`over_by`: what its dishes
+  cost more than so many hundredths of what they sold for), and its `place` among the categories held, the
+  furthest over its number first and the furthest within it last. None of it on a category with no number
+  to go by or no cost known in the span, and none anywhere with no aim: the app only lays them out.
 
 A dish is one line however many menus it is on, under the first menu it stands on today. Every dish on the
 menu is listed, sold or not, so that worst first begins with what nobody ordered. Dishes, sizes, options and
@@ -60,7 +67,7 @@ from typing import Any
 from ..menu.defs import Definitions, Item
 from ..menu.engine import PREFIXES
 from .day import ZERO, _Menu
-from .sales import CENT, Picked, Sale, after_cost, aim_price, cost_of, over_aim, span_ms
+from .sales import CENT, Picked, Sale, after_cost, aim_price, cost_of, over_aim, percent, span_ms
 
 NOW, BEFORE = 0, 1
 LAST = 1_000_000  # sorts after everything the menu still has
@@ -137,6 +144,25 @@ class _Sold:
             "sold_each": str(sold),
             **({"aim_percent": aim} if own else {}),
         }
+
+    def whole(self, aim: int | None) -> tuple[Decimal, dict[str, Any]] | None:
+        """These together against the food cost they aim for (a category's dishes): how far their food cost
+        in the span stands from `aim`, in hundredths of what they sold for, and what is said of it:
+        `aim_percent`, and where they are over it `over_by`, what they cost more than `aim` hundredths of
+        what they sold for, to the cent and never less than one. Held to what is shown, as a dish is
+        (`over_aim`): the food cost to a tenth, the cost and the sales to the cent. None with no aim, with
+        no cost known for any of them, and where those sold for nothing."""
+        if aim is None or not self.costed[NOW]:
+            return None
+        cost, sales = self.cost[NOW].quantize(CENT, ROUND_HALF_UP), self.of[NOW].quantize(CENT, ROUND_HALF_UP)
+        shown = percent(cost, sales)
+        if shown is None:
+            return None
+        apart = Decimal(shown) - aim
+        said: dict[str, Any] = {"aim_percent": aim}
+        if apart > 0:
+            said["over_by"] = str(max((cost - sales * aim / 100).quantize(CENT, ROUND_HALF_UP), CENT))
+        return apart, said
 
     def most_first(self) -> tuple[Any, ...]:
         return (-self.count[NOW], -self.amount[NOW], -self.count[BEFORE])
@@ -376,6 +402,9 @@ def dishes_report(
                 ),
                 "sold": _Sold(),
                 "dishes": 0,
+                # what its dishes together are held to: its own or the nearest above it, else the location's
+                # (what the menu no longer has stands under no category, and is held to nothing)
+                "held": (its_own if own else aim) if category is not None else None,
                 "about": {
                     "menu": menu_code,
                     "menu_name": menu_name,
@@ -406,6 +435,17 @@ def dishes_report(
             "amount": str(totals.amount[which]),
             **(after_cost(totals.cost[which], totals.costed[which], totals.of[which]) if totals.costed[which] else {}),
         }
+
+    # each category's dishes together against its number: the furthest over it first, then the ones within
+    # it from the nearest to the furthest; equals by the money over, and then as the menu lists them
+    wholes = []
+    for its in categories.values():
+        whole = its["sold"].whole(its["held"])
+        if whole is not None:
+            apart, said = whole
+            wholes.append(((-apart, -Decimal(said.get("over_by", "0")), its["place"]), its, said))
+    for at, (_, its, said) in enumerate(sorted(wholes, key=lambda one: one[0]), start=1):
+        its["about"]["whole"] = {**said, "place": at}
 
     lines = _advise(on_the_menu, defs)
     return {
