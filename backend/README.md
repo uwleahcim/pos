@@ -8,7 +8,9 @@ the order operation log (`pos/sync`), and a minimal API around it (`pos/api`). T
 src/pos/sync/hlc.py       hybrid logical clock: a timestamp that orders events across devices with drifting clocks
 src/pos/sync/oplog.py     operations, replay into an order state, merge rules, the op store with pull cursors
 src/pos/sync/simulate.py  terminals and a hub syncing over a lossy channel; converges when the cables are back
-src/pos/api/app.py        FastAPI: append ops, read an order, pull ops since a cursor
+src/pos/api/app.py        FastAPI: puts the hub together (stores, what runs beside it, middleware) and defines no call
+src/pos/api/*.py          the calls, a module for each part of the restaurant: `ops.py` appends to the log and pulls
+                          from it, `orders.py` reads an order; tests/contract/routes.txt lists every call
 tests/                    worked examples, Hypothesis property tests, the simulation as a test
 ```
 
@@ -49,6 +51,20 @@ from a terminal without the feed) must cost the same on the hub's thousandth day
 - Every JSON answer to a GET carries an `ETag`, and a client that sends it back gets `304` with no body while
   the answer is the same (`pos/api/conditional.py`). `GET /orders?hours=24&brief=true` is what a list on a
   screen asks for: the open orders and the day's, without each line's choices and price.
+
+The calls the hub answers live in `pos/api`, a module for each part of the restaurant (`orders.py`, `floor.py`,
+`printing.py` and the rest), each with its request models, its helpers and one function that puts its routes
+on the hub (`add_orders(app)`). `pos/api/app.py` puts the hub together (`create_app`: the stores, what runs
+beside the API, the middleware, a line for each module) and defines no call. What to keep in mind:
+
+- A new call goes into the module of its part, inside that module's `add_...(app)`; a new part gets a module
+  and a line in `create_app`. `tests/test_assembly.py` fails for a call defined in `app.py`.
+- `tests/contract/routes.txt` lists every call: method, path, status, the function that answers, and a mark of
+  what it takes and gives. A call that is new, gone, renamed or shaped differently changes a line there, and
+  the test says which: `POS_ROUTES_WRITE=1 pytest tests/contract/test_routes.py` writes the list again. Read
+  the difference before it is committed: the app is built against these calls, and installed apart from the hub.
+- The hub asks its routes in the order they were added and takes the first that fits, so a word
+  (`/orders/ahead`) is added before the `{part}` that would take it for an id (`/orders/{order_id}`).
 
 The tables in PostgreSQL are made by numbered migrations (`pos/migrations`, `docs/migrations.md`), applied by
 the hub as it starts and written down in `schema_migrations`. What to keep in mind:

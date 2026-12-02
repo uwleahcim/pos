@@ -22,9 +22,9 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-import pos.api.app as api_app
 import pos.api.faces as api_faces
 import pos.api.menu_admin as menu_admin
+import pos.api.photos as api_photos
 from pos.api.app import create_app
 from pos.api.feed import SCREENS_MOST, ChangeFeed
 from pos.api.limits import BODY_MOST, OPS_MOST, SMALLER, BodyCap
@@ -73,7 +73,7 @@ def photo(jpeg: bytes) -> dict[str, Any]:
 
 def test_a_screen_s_picture_that_is_too_big_is_turned_away_before_it_is_decoded(monkeypatch):
     c = hub()
-    decoded = Decoded(monkeypatch, api_app)
+    decoded = Decoded(monkeypatch, api_photos)
     fits = b"\xff\xd8" + b"0" * (MAX_BYTES - 2)
     assert c.post("/events/photos", json=photo(fits)).status_code == 202
     assert len(decoded.letters) == 1

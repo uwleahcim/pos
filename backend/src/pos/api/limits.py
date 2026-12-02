@@ -8,6 +8,9 @@ and by what actually comes, for one that does not say or says less. Past the mos
 `BodyCap` is the outermost thing a call meets, before it is unzipped, parsed or handed to any of the hub's
 own code. What a call's parts may weigh (a picture, a workbook, a batch of operations) is said where each
 is read; the numbers that more than one place needs are here.
+
+`few_enough` is what the order log's call depends on (`pos.api.ops`): a batch of more operations than one
+call carries is refused before any of them is looked at.
 """
 
 from __future__ import annotations
@@ -15,6 +18,8 @@ from __future__ import annotations
 import json
 from collections.abc import Awaitable, Callable, Mapping, MutableMapping
 from typing import Any
+
+from fastapi import HTTPException, Request
 
 BODY_MOST = 8_000_000
 """The most any call may weigh, in bytes. The heaviest a screen sends is a text with its pictures: four and
@@ -101,4 +106,18 @@ async def _refuse(send: Send, most: int) -> None:
     await send({"type": "http.response.body", "body": body})
 
 
-__all__ = ["BODY_MOST", "OPS_MOST", "SMALLER", "BodyCap"]
+async def few_enough(request: Request) -> None:
+    """Refuses (413 `too_many`) a batch of more operations than one call carries, before any of them is
+    looked at (`POST /orders/{id}/ops` depends on it, and what a call depends on comes before its body is
+    checked). A list of things that are no operations is answered with a line for every field each of them
+    lacks: 400,000 `{}`, 1.2 MB to send, cost the hub half a minute and two gigabytes to refuse one by one."""
+    try:
+        sent = await request.json()  # the framework's own copy when it is JSON: read and parsed once
+    except ValueError:
+        return  # no JSON at all: the framework says so
+    if isinstance(sent, list) and len(sent) > OPS_MOST:
+        message = f"One call carries at most {OPS_MOST} operations."
+        raise HTTPException(413, {"error": "too_many", "most": OPS_MOST, "message": message})
+
+
+__all__ = ["BODY_MOST", "OPS_MOST", "SMALLER", "BodyCap", "few_enough"]
