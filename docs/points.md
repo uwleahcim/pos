@@ -2179,7 +2179,7 @@ A dish for points:
   and `approved_by`. `Discount.reward` (`pos.sync.oplog`) keeps the id. Refusals are
   `invalid_adjustment` with a code: `no_such_reward`, `not_that_dish`, `alcohol`, `had`, `nothing`,
   `closed`, `no_guest`, `not_enough`, `needs_approval`, `bad_request`; and `stays` for a trade a screen
-  tries to carry to another check (`adjust_ops` in `api/app.py`).
+  tries to carry to another check (`adjust_ops` in `api/ops.py`).
 - `pos/orders/check.py`: a line discount with `reward` takes at most one dish's part of what is left on
   its line, and holds its whole cost in points while it takes anything off (`_points_held`), none once it
   takes nothing. The row carries `reward`. `spent_here` and the "one spending" rule look at check

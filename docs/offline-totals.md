@@ -114,7 +114,7 @@ file by hand.
 
 ### Stacking: `PricingRules.stackingProblem` in `lib/pricing.dart`
 
-The hub's rule (`_discount_problems` in `pos/orders/adjustments.py`, called from `api/app.py`): the
+The hub's rule (`_discount_problems` in `pos/orders/adjustments.py`, called from `api/ops.py`): the
 discounts a new one meets are the ones on the same dish and the ones on the whole check, or every one of
 them when the new one goes on the whole check; points are not among them. It is refused when it meets any
 and either does not stack itself, or one it meets is of a reason still on the list that does not. The

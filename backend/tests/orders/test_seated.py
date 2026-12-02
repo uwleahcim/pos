@@ -13,7 +13,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-import pos.api.app as hub
+import pos.api.ops as hub
 from pos.orders.seated import has_seats, says_seat, seat_ops
 from pos.sync.oplog import OpStore
 

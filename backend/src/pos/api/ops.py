@@ -1,0 +1,537 @@
+"""The order log on the wire: a batch of operations in, and the log as it was written out.
+
+- `POST /orders/{order_id}/ops`: what a screen did to an order, as a list of operations (`OpIn`). The hub
+  stores the ones it has not seen and answers 202 with `accepted`, the log's `cursor`, the `print_jobs` and
+  `texts` they set off, and `refused`: the operations it would not take, each with its problems, while the
+  rest of the batch goes through. 413 `too_many` past `pos.api.limits.OPS_MOST` operations, 422 for an
+  operation that is not one (`unknown_kind`, `bad_stamp`, `clock_drift`), 503 `read_only` on a standby hub.
+- `GET /ops?since=&limit=` (manager token): the log operation by operation, for a person looking into a fault.
+
+Before a batch is stored the hub judges it, in the order the log will read it, and every judge is the hub's
+word and never a screen's. The ones that are about an order alone live in `pos.orders` (a dish changing
+checks, a dish on hold, a void, a tax exemption, the bags, the delivery fee, the counted dishes, a guest's
+points). The ones here need the menu, the rules or the numbers of the day beside the order: `price_lines`
+(every dish is priced from the menu), `adjust_ops` (discounts and charges against the location's rules),
+`pay_ops` (a payment names a method and an amount), `settle_ops` (a check closes with the charges of that
+day) and `number_orders` (a to-go order gets its number of the day).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Set
+from dataclasses import replace
+from typing import TYPE_CHECKING, Any
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from ..identity.powers import May, holds, standard
+from ..identity.tokens import Tokens
+from ..menu.service import MenuService
+from ..money import money
+from ..online.place import own_word
+from ..orders.adjustments import PricingRules
+from ..orders.bag import bag_ops
+from ..orders.bags import names_ops
+from ..orders.check import POINTS, charge_snapshot, closing_charges
+from ..orders.counts import count_ops
+from ..orders.coursed import course_ops
+from ..orders.delivery_fee import fee_ops
+from ..orders.exempt import exempt_ops
+from ..orders.moves import carried, carry_ops, moving
+from ..orders.numbers import OrderNumbers
+from ..orders.on_hold import hold_ops, holding
+from ..orders.points import Points
+from ..orders.rewards import MOVED as REWARD_STAYS
+from ..orders.rewards import WORDS as REWARD_WORDS
+from ..orders.seated import seat_ops
+from ..orders.spend import held as spending
+from ..orders.spend import is_spend, spend_ops
+from ..orders.voids import void_ops
+from ..printing.service import PrintService
+from ..shipday.follow import own_word as shipday_word
+from ..sync.hlc import HLC
+from ..sync.oplog import KINDS, MAX_QTY, ClockDriftError, Discount, Op, OpStore, OrderState, apply, good_qty
+from ..sync.pgstore import ReadOnlyError
+from .auth import manager_from, powers_of
+from .guests import follow_merges
+from .limits import few_enough
+from .shipday import mark_ready
+
+if TYPE_CHECKING:
+    from ..sync.pgstore import PgOpStore
+
+
+class OpIn(BaseModel):
+    op_id: str
+    order_id: str
+    hlc: str = Field(description="wall_ms-counter-node, as HLC.__str__ writes it")
+    device: str
+    kind: str
+    data: dict[str, Any] = Field(default_factory=dict)
+
+    def to_op(self) -> Op:
+        return Op(
+            op_id=self.op_id,
+            order_id=self.order_id,
+            hlc=HLC.parse(self.hlc),
+            device=self.device,
+            kind=self.kind,
+            data=self.data,
+        )
+
+
+def op_out(op: Op) -> dict[str, Any]:
+    return {
+        "op_id": op.op_id,
+        "order_id": op.order_id,
+        "hlc": str(op.hlc),
+        "device": op.device,
+        "kind": op.kind,
+        "data": op.data,
+    }
+
+
+PAYMENT_METHODS = frozenset({"cash", "elsewhere", "card"})
+
+
+def number_orders(numbers: OrderNumbers, ops: list[Op]) -> list[Op]:
+    """A takeout, counter or delivery order gets its number of the day when its `create` arrives (a table
+    order is known by its table). The hub gives the number, never the terminal, so two counters cannot pick
+    the same one; a terminal's own guess is dropped."""
+    out = []
+    for op in ops:
+        if op.kind == "create" and op.data.get("order_type", "dine_in") != "dine_in":
+            op = replace(op, data={**op.data, "order_no": numbers.next(), "stage": op.data.get("stage") or "new"})
+        out.append(op)
+    return out
+
+
+def settle_ops(rules: PricingRules, store: OpStore | PgOpStore, ops: list[Op]) -> list[Op]:
+    """Write into every `close` the automatic charges its check closes with (`pos.orders.check`): a large
+    party's gratuity as the location's list has it today. The closed check keeps them, whatever the list says
+    later, so no earlier day's totals move when the owner changes a charge. What a screen says they were is
+    dropped; the operations before the close in the same batch count (a party made six, then closed)."""
+    if not any(op.kind == "close" for op in ops):
+        return ops
+    out: list[Op] = []
+    states: dict[str, OrderState] = {}
+    for op in ops:
+        state = states.get(op.order_id)
+        if state is None:
+            state = states[op.order_id] = store.state(op.order_id)
+        if op.kind == "close":
+            op = replace(op, data={**op.data, "charges": closing_charges(state, rules)})
+        apply(state, op)
+        out.append(op)
+    return out
+
+
+def _stamped(hlc: str) -> bool:
+    """Whether an operation's stamp reads as one (`wall_ms-counter-node`): one that does not is the screen's
+    mistake, and is told so, where reading it later would have been the hub's fault."""
+    try:
+        stamp = HLC.parse(hlc)
+    except ValueError:
+        return False
+    return 0 <= stamp.wall_ms < 2**62 and 0 <= stamp.counter < 2**31
+
+
+def pay_ops(ops: list[Op]) -> tuple[list[Op], list[dict[str, Any]]]:
+    """A `pay` names its method and an amount above zero; cash may say what was tendered (at least the
+    amount). Both are dollars and cents (`pos.money`): infinity, not-a-number and a fraction of a cent are
+    no amount. A bad one is refused with its problems; the rest of the batch goes through."""
+    out: list[Op] = []
+    refused: list[dict[str, Any]] = []
+    for op in ops:
+        if op.kind != "pay":
+            out.append(op)
+            continue
+        problems = []
+        data = op.data
+        if not isinstance(data.get("payment_id"), str) or not data["payment_id"]:
+            problems.append({"code": "bad_request", "message": "a payment needs its id"})
+        if data.get("method", "cash") not in PAYMENT_METHODS:
+            problems.append({"code": "bad_method", "message": f"no payment method called {data.get('method')!r}"})
+        amount = money(data.get("amount"))
+        if amount is None or amount <= 0:
+            problems.append({"code": "bad_value", "message": "an amount above zero, in dollars and cents, is needed"})
+        elif data.get("tendered") is not None:
+            tendered = money(data["tendered"])
+            if tendered is None:
+                problems.append({"code": "bad_value", "message": "what was tendered is no amount of money"})
+            elif tendered < amount:
+                problems.append({"code": "bad_value", "message": "what was tendered is less than the amount"})
+        if problems:
+            refused.append({"op_id": op.op_id, "error": "invalid_payment", "problems": problems})
+            continue
+        out.append(op)
+    return out, refused
+
+
+def price_lines(menu: MenuService, store: OpStore | PgOpStore, ops: list[Op]) -> tuple[list[Op], list[dict[str, Any]]]:
+    """Price every new `add_line` a screen sends, and check how many of the dish it says.
+
+    Prices come from the hub's menu, never from a screen: whatever a line says of its own price (`priced`) is
+    dropped, and the line is priced from the choices it carries (`request`). A line the menu refuses (a
+    required choice missing, an 86'd dish, an unknown id) is left out and reported with its problems; the
+    rest of the batch is kept, so a terminal's outbox never loses good operations behind a bad one.
+
+    A line with no choices is no dish of the menu's, and is refused (`no_request`): it would be on the check
+    for nothing, or for whatever its screen said. Two kinds of line need none. A dish that came from another
+    check (`pos.orders.moves`) keeps the price it was sold at there, whatever the menu says now: the hub
+    filled it in from that check. And a dish that takes the place of one on the same check (`replaces`)
+    without choices of its own is that dish, at the price it was sold at: fewer of a dish the hub wrote
+    itself (an online order's, read as it was written) is rung this way, and nothing else is (`_replaced`).
+    The hub's own dishes never come through here.
+
+    How many of a dish is a whole number from 1 to `MAX_QTY`, on a new line and on a changed one
+    (`set_line`); anything else is refused (`bad_qty`)."""
+    out: list[Op] = []
+    refused: list[dict[str, Any]] = []
+    placed: dict[tuple[str, Any], dict[str, Any]] = {}  # the dishes this batch has priced so far, by check and line
+    off = {(op.order_id, op.data.get("line_id")) for op in ops if op.kind == "void_line"}  # and the ones it takes off
+
+    def refuse(op: Op, code: str, message: str) -> None:
+        refused.append({"op_id": op.op_id, "error": "invalid_line", "problems": [{"code": code, "message": message}]})
+
+    for op in ops:
+        if op.kind == "set_line" and "qty" in op.data and not good_qty(op.data["qty"]):
+            refuse(op, "bad_qty", QTY_WORDS)
+            continue
+        if op.kind == "add_line" and not carried(op):
+            data = {k: v for k, v in op.data.items() if k != "priced"}
+            if not good_qty(data.get("qty", 1)):
+                refuse(op, "bad_qty", QTY_WORDS)
+                continue
+            if isinstance(data.get("request"), dict):
+                priced, blocking = sellable(menu, data["request"], counted_out=False)
+                if priced is None:
+                    refused.append({"op_id": op.op_id, "error": "invalid_line", "problems": blocking})
+                    continue
+                data["priced"] = priced
+                data["item"] = priced["name"]
+            else:
+                was = _replaced(store, placed, off, op)
+                if was is None:
+                    refuse(op, "no_request", "A dish is rung in from the menu: this one names no choices.")
+                    continue
+                data.update(was)
+            op = replace(op, data=data)
+            placed[(op.order_id, data.get("line_id"))] = data
+        out.append(op)
+    return out, refused
+
+
+QTY_WORDS = f"How many of a dish is a whole number from 1 to {MAX_QTY}."
+
+
+def _replaced(
+    store: OpStore | PgOpStore,
+    placed: Mapping[tuple[str, Any], Mapping[str, Any]],
+    off: Set[tuple[str, Any]],
+    op: Op,
+) -> dict[str, Any] | None:
+    """What a line that names no choices takes over from the dish it replaces on the same check: what it is
+    called and the price it was sold at. None when it may not: the line is refused then.
+
+    This is the one road onto a check that the menu does not judge, so it is no wider than what it is for,
+    fewer of a dish the hub wrote itself. The dish it replaces is on the check now (or was rung this way
+    earlier in the batch), has a price and no choices of its own (a dish rung from the menu is rung again
+    with its choices, and the menu says whether it is still sold and at what price), is taken off by this
+    same batch (`off`), and held at least as many. So nothing is ever added this way: not more of a dish,
+    not a dish that is off the check already, not one beside the dish it names."""
+    line_id = op.data.get("replaces")
+    if not isinstance(line_id, str) or not line_id or (op.order_id, line_id) not in off:
+        return None
+    here = placed.get((op.order_id, line_id))
+    if here is not None:
+        item, priced, request, held = here.get("item"), here.get("priced"), here.get("request"), here.get("qty", 1)
+    else:
+        state = store.view(op.order_id)
+        line = state.lines.get(line_id) if state is not None else None
+        if line is None or not line.active:
+            return None
+        item, priced, request, held = line.item, line.priced, line.request, line.qty
+    if request or not isinstance(priced, dict) or not priced:
+        return None
+    if not good_qty(held) or op.data.get("qty", 1) > held:
+        return None
+    return {"item": priced.get("name") or item, "priced": priced}
+
+
+WARNINGS: frozenset[str] = frozenset()
+"""Problem codes a line may still be sold with; none yet, so every problem stops the sale."""
+
+
+COUNTED_OUT = "none_left"
+"""The menu's problem for a dish whose number left is at zero. It stops a new sale, but a line arriving at
+the hub is not judged by it: whether one is left for that line is weighed against what the checks hold
+(`pos.orders.counts`), so the last one of a dish can still be changed after it sold out."""
+
+
+def sellable(
+    menu: MenuService, request: dict[str, Any], *, counted_out: bool = True
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+    """The line as the menu prices it now, or None with the problems that stop its sale (a required choice
+    missing, an 86'd dish, an id the menu does not know). With `counted_out` false a dish whose number left
+    is at zero is priced all the same, and the caller weighs it (`count_ops`)."""
+    try:
+        priced = menu.priced(request)
+        if not counted_out:
+            priced["problems"] = [p for p in priced["problems"] if p["code"] != COUNTED_OUT]
+        blocking = [p for p in priced["problems"] if p["code"] not in WARNINGS]
+    except (KeyError, ValueError, TypeError) as err:
+        return None, [{"code": "bad_request", "message": str(err)}]
+    return (None, blocking) if blocking else (priced, [])
+
+
+ADJUSTMENTS = frozenset({"discount", "remove_discount", "charge", "remove_charge"})
+
+
+def adjust_ops(
+    rules: PricingRules, tokens: Tokens, store: OpStore | PgOpStore, ops: list[Op], may: May = standard
+) -> tuple[list[Op], list[dict[str, Any]]]:
+    """Check every new discount and charge against the location's rules before it is stored. A manager's
+    approval travels as a token (`approval`, from POST /approvals, good for one order) and is swapped for
+    `approved_by`, who it was, so the check and the reports name the manager; nothing a terminal says about
+    approval on its own is kept. `may` says whether a role holds the power to approve one (`adjust`) at this
+    location: a manager and an owner always, and whoever the location handed it to. An adjustment the rules
+    refuse (an unknown reason, over its cap, no manager when one is needed, a second discount on a dish that
+    does not stack) is left out and reported with its problems, like a refused line; the rest of the batch
+    goes through. The line operations earlier in the same batch count (a terminal back from an outage sends
+    a void and a later discount together)."""
+    out: list[Op] = []
+    refused: list[dict[str, Any]] = []
+    active: dict[str, dict[str, dict[str, Any]]] = {}  # order -> live discounts by id, as this batch leaves them
+    states: dict[str, OrderState] = {}  # order -> its state, with this batch's line operations so far
+    earlier: dict[str, list[Op]] = {}  # this batch's line operations on orders whose state is not loaded yet
+    for op in ops:
+        # a guest's points (pos.orders.spend) were judged and filled in before this, by the rules of the
+        # points and not the location's list of reasons: they go through as they are, and count for no
+        # stacking, as any other operation that is none of these
+        if op.kind not in ADJUSTMENTS or is_spend(op):
+            out.append(op)
+            if op.order_id in states:
+                apply(states[op.order_id], op)
+            else:
+                earlier.setdefault(op.order_id, []).append(op)
+            continue
+        data = {k: v for k, v in op.data.items() if k not in ("approval", "approved_by")}
+        grant = tokens.verify(op.data["approval"]) if isinstance(op.data.get("approval"), str) else None
+        approved = grant is not None and grant.scope == f"adjust:{op.order_id}" and may(grant.role, "adjust")
+        if grant is not None and approved:
+            data["approved_by"] = {"staff_id": grant.staff_id, "name": grant.name}
+        ident = data.get("discount_id" if op.kind.endswith("discount") else "charge_id")
+        if not isinstance(ident, str) or not ident:
+            problems = [{"code": "bad_request", "message": f"a {op.kind} needs its id"}]
+            refused.append({"op_id": op.op_id, "error": "invalid_adjustment", "problems": problems})
+            continue
+        if op.order_id not in active:
+            # a discount on a dish follows the dish through its edits: stacking is judged on the line that
+            # stands for each discounted line now, and a discount whose dish is off the check (removed or
+            # voided, nothing in its place) no longer counts
+            state = states[op.order_id] = store.state(op.order_id)
+            for line_op in earlier.pop(op.order_id, ()):
+                apply(state, line_op)
+            active[op.order_id] = {
+                d.discount_id: {"reason": d.reason, "line_id": _current(state, d.line_id)}
+                for d in state.discounts.values()
+                if d.active and d.reason != POINTS and _standing(state, d.line_id)
+            }
+        state = states[op.order_id]
+        live = active[op.order_id]
+        if op.kind == "remove_discount":
+            live.pop(ident, None)
+        elif op.kind == "discount" and "from" in op.data:
+            # the discount of a dish that came from another check: it was judged when it was given there, and
+            # comes along as it is (its reason, what it takes off, who approved it), on that dish alone
+            source = _came_along(store, state, data)
+            if source is None or source["reason"] == POINTS:
+                # a guest's points traded for the dish stay behind: on the check it came from they were that
+                # check's guest's, and they are that guest's again (pos.orders.rewards)
+                unknown = {"code": "unknown_source", "message": "That discount is not on the dish as it came over."}
+                stays = {"code": REWARD_STAYS, "message": REWARD_WORDS[REWARD_STAYS]}
+                problems = [unknown if source is None else stays]
+                refused.append({"op_id": op.op_id, "error": "invalid_adjustment", "problems": problems})
+                continue
+            # who brought it over and whether a hub answered then are the terminal's to say (a check's history
+            # tells them); the rest is read from where it comes from
+            told = {k: data[k] for k in ("by", "by_id", "offline") if k in data}
+            data = {"discount_id": ident, "line_id": data["line_id"], "from": data["from"], **told, **source}
+            live[ident] = {"reason": data["reason"], "line_id": data["line_id"]}
+            state.discounts[ident] = Discount(discount_id=ident, line_id=data["line_id"], carried_from=data["from"])
+        else:
+            judged = {**data, "line_id": _current(state, data.get("line_id"))}
+            # a dish voided earlier in this batch takes its discount out of the stacking too
+            existing = [d for d in live.values() if _standing(state, d["line_id"])]
+            problems = rules.problems(op.kind, judged, approved=approved, existing=existing)
+            if problems:
+                refused.append({"op_id": op.op_id, "error": "invalid_adjustment", "problems": problems})
+                continue
+            if op.kind == "discount":
+                live[ident] = {"reason": data.get("reason"), "line_id": judged["line_id"]}
+            elif op.kind == "charge":
+                data.update(charge_snapshot(rules.charges[str(data["code"])]))
+        out.append(replace(op, data=data))
+    return out, refused
+
+
+def _came_along(store: OpStore | PgOpStore, state: OrderState, data: dict[str, Any]) -> dict[str, Any] | None:
+    """What the discount a `discount` operation says it continues (`from`: order_id, discount_id) reads on the
+    check it comes from, to be written on this one: None unless that discount stands there on the very dish
+    this operation's line came from, and has not been brought over already."""
+    came = data.get("from")
+    line = state.lines.get(data.get("line_id")) if isinstance(data.get("line_id"), str) else None
+    if not isinstance(came, dict) or line is None or not line.active or line.moved_from is None:
+        return None
+    order_id, discount_id = came.get("order_id"), came.get("discount_id")
+    if not isinstance(order_id, str) or not isinstance(discount_id, str) or order_id != line.moved_from["order_id"]:
+        return None
+    source = store.view(order_id)
+    there = source.discounts.get(discount_id) if source is not None else None
+    if source is None or there is None or not there.active or not there.line_id:
+        return None
+    if source.current_line(there.line_id) != line.moved_from["line_id"]:
+        return None
+    again = {"order_id": order_id, "discount_id": discount_id}
+    if any(d.active and d.carried_from == again for d in state.discounts.values()):
+        return None
+    data["from"] = again
+    return {
+        "reason": there.reason,
+        "kind": there.kind,
+        "value": there.value,
+        "note": there.note,
+        "applied_by": there.applied_by,
+        "approved_by": there.approved_by,
+    }
+
+
+def _current(state: OrderState, line_id: Any) -> str | None:
+    return state.current_line(line_id) if isinstance(line_id, str) and line_id else None
+
+
+def _standing(state: OrderState, line_id: Any) -> bool:
+    """Whether a discount on `line_id` still counts: on the whole check, or on a dish still on the check."""
+    current = _current(state, line_id)
+    if current is None:
+        return True
+    line = state.lines.get(current)
+    return line is not None and line.active
+
+
+def add_order_log(app: FastAPI) -> None:
+    """`POST /orders/{order_id}/ops` and `GET /ops`."""
+
+    def may(role: str, power: str) -> bool:
+        """Whether a role holds a power at this location now (`pos/identity/powers.py`)."""
+        return holds(powers_of(app.state), role, power)
+
+    @app.post("/orders/{order_id}/ops", status_code=202, dependencies=[Depends(few_enough)])
+    def append_ops(order_id: str, ops: list[OpIn]) -> dict[str, Any]:
+        store: OpStore | PgOpStore = app.state.store
+        for op in ops:
+            if op.order_id != order_id:
+                raise HTTPException(400, f"op {op.op_id} belongs to order {op.order_id}")
+            if op.kind not in KINDS:
+                raise HTTPException(422, {"error": "unknown_kind", "op_id": op.op_id})
+            if not op.device or not op.hlc.endswith(f"-{op.device}") or not _stamped(op.hlc):
+                raise HTTPException(422, {"error": "bad_stamp", "op_id": op.op_id})
+        app.state.menu.refresh()
+        # a dish changing checks first: it is filled in from the check it comes from, and keeps its price
+        # where an order came from online is the hub's to say (pos.online.place), and so is what Shipday
+        # said of it (pos.shipday.follow): a screen's word for either is dropped
+        fresh = [shipday_word(own_word(op.to_op())) for op in ops if op.op_id not in store]
+        # and a batch is judged in the order the log will read it, by its stamps: the order a screen listed
+        # it in says nothing (ours list as they stamp), so a void listed ahead of the dish and the `fire` it
+        # is stamped after is the void of a sent dish (docs/order-log-integrity.md)
+        fresh.sort(key=lambda op: op.sort_key)
+        # a dish goes to one check: who holds it is asked and the batch is stored as one step, so two
+        # screens cannot both take it (pos.orders.moves)
+        with moving(app.state.moving, fresh), holding(app.state.holding, fresh):
+            fresh, refused_moves = carry_ops(store, fresh)
+            # only a table's check is coursed: a to-go order's dish and a bar tab's carry no course, and a fire
+            # there is for everything (pos.orders.coursed)
+            fresh = course_ops(store, fresh)
+            # and only a table's check has seats: a bar tab's dish is on none (pos.orders.seated)
+            fresh = seat_ops(store, fresh)
+            # a dish on hold: never one the kitchen already has, whatever the stamps say came first
+            fresh = hold_ops(store, fresh)
+            fresh, refused = price_lines(app.state.menu, store, fresh)
+            refused = refused_moves + refused
+            fresh, refused_voids = void_ops(
+                lambda: app.state.settings.get("voids"), app.state.tokens, store, fresh, may
+            )
+            # a check marked tax exempt: a manager's PIN, the organisation and its certificate, before any money
+            fresh, refused_exemptions = exempt_ops(app.state.tokens, store, fresh, may)
+            # what goes in the bag with a to-go order: the answer is tidied, or left out when it cannot be read
+            fresh, refused_bags = bag_ops(fresh)
+            # what the bags of a to-go order are called: tidied the same way
+            fresh, refused_names = names_ops(fresh)
+            refused_bags += refused_names
+            # what a delivery costs: a screen names the band, the hub fills in what that band costs here now
+            fresh, refused_fees = fee_ops(lambda: app.state.settings.get("delivery_fee"), fresh)
+            refused += refused_exemptions + refused_bags + refused_fees
+            # The numbers left on counted dishes: weighed, stored and taken off as one step, so two screens cannot
+            # both sell the last one. While no dish has a number nothing is held and nothing is read.
+            # A guest's points are read and spent as one step too, so two screens cannot both spend them.
+            with app.state.menu.counting(), spending(app.state.spending, fresh):
+                fresh, refused_counts, taken = count_ops(app.state.menu, store, fresh)
+                # a guest's points on a check: the hub says what they take off, by the rules of the points
+                fresh, refused_points = spend_ops(
+                    lambda: Points.of(app.state.settings.get("points")),
+                    lambda phone: app.state.points_of(phone),
+                    app.state.taxes,
+                    app.state.pricing,
+                    app.state.tokens,
+                    store,
+                    fresh,
+                    may,
+                )
+                fresh, refused_adjustments = adjust_ops(app.state.pricing, app.state.tokens, store, fresh, may)
+                fresh, refused_payments = pay_ops(fresh)
+                # a check closes with the automatic charges of this day, written down: the hub's word
+                fresh = settle_ops(app.state.pricing, store, fresh)
+                refused += refused_voids + refused_counts + refused_points + refused_adjustments + refused_payments
+                try:
+                    # (the number is taken in the database, so a standby refuses that already)
+                    fresh = number_orders(app.state.numbers, fresh)
+                    accepted = store.append(fresh)
+                except ClockDriftError as err:
+                    raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
+                except ReadOnlyError as err:
+                    # A standby hub: the terminal moves to the next address and comes back when this one is promoted.
+                    app.state.numbers.forget()  # and the day's numbers are the other hub's to give meanwhile
+                    raise HTTPException(503, {"error": "read_only"}) from err
+                app.state.menu.take(taken)
+        if accepted:
+            # two tables put together: the party seated on the emptied check sits on the one that was kept
+            follow_merges(app.state, accepted)
+            app.state.feed.poke()  # the other screens hear of it now, before the tickets print
+        printing: PrintService = app.state.printing
+        jobs = printing.on_ops(store.for_order, list(accepted))
+        texts = app.state.notifier.on_ops(store.for_order, list(accepted))
+        mark_ready(app, list(accepted))  # a delivery marked Ready: Shipday is told now where the hub tells it
+        return {
+            "accepted": [op.op_id for op in accepted],
+            "cursor": store.cursor,
+            "print_jobs": [j.job_id for j in jobs],
+            "texts": [m.as_json() for m in texts],
+            "refused": refused,
+        }
+
+    @app.get("/ops")
+    def pull_ops(
+        since: int = Query(0, ge=0),
+        limit: int = Query(500, ge=1, le=5000),
+        authorization: str | None = Header(None),
+    ) -> dict[str, Any]:
+        """The log as it was written, operation by operation, from a cursor on: every order, with the names,
+        numbers and addresses on them. A manager's or an owner's session only (`POST /admin/session`): no
+        screen reads this (the hubs copy the log through the database, a screen reads orders), it is there
+        for a person checking a failover drill or looking into a fault."""
+        manager_from(app.state.tokens, authorization)
+        store: OpStore | PgOpStore = app.state.store
+        ops = store.since(since, limit)
+        return {"ops": [op_out(op) for op in ops], "cursor": since + len(ops)}

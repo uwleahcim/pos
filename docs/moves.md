@@ -164,7 +164,7 @@ it left (`bar-tabs.md`).
   (`counts.py`) leave moved lines alone. A carried `add_line` is not priced again.
 - A discount goes along as `discount` with `from: {order_id, discount_id}`; the hub copies the reason, kind,
   value and approval from the source, once, and only onto the line that came from the discounted dish
-  (`_came_along` in `api/app.py`). A discount of the reason `points` is not carried: the hub refuses it
+  (`_came_along` in `api/ops.py`). A discount of the reason `points` is not carried: the hub refuses it
   with the code `stays`. The app sends none (a trade is not among `Order.discounts`) and says so
   (`staysBehind` and `hasTrade` in `lib/moves.dart`).
 - Merging is those operations for every dish, then `set_field {guests}` and `allergy` on the taking check,

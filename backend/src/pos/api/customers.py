@@ -1,0 +1,110 @@
+"""A customer on the wire, by phone number: who is calling, and the one line kept about them.
+
+- `GET /customers/lookup?phone=`: the customer at a number, for the screen that takes their call: name,
+  orders, the note, the tags, the points and the bonus a check of today would earn them.
+- `GET /customers/tags?phone=`: only the tags a manager put on the number, while its call still rings.
+- `PUT /customers/{phone}` `{note, by}`: keeps the one line about them (`pos.customers`). 503 `read_only` on
+  a standby hub.
+
+The guest list, where a manager sees every guest and tags them, is `pos.api.guests`.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import TYPE_CHECKING, Any
+
+from fastapi import FastAPI, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from ..customers import NOTE_MAX, SHORTEST, clean_note, customer_card
+from ..customers import ReadOnlyError as NotesReadOnly
+from ..orders.callers import phone_digits
+from ..orders.check import check_for
+from ..sync.oplog import OpStore
+from .auth import acting_name
+
+if TYPE_CHECKING:
+    from ..sync.pgstore import PgOpStore
+
+log = logging.getLogger(__name__)
+
+
+class CustomerNoteIn(BaseModel):
+    """The line a person keeps about a customer ("no MSG", "side door"); empty takes it off."""
+
+    note: str = Field(max_length=400)
+    by: str | None = Field(None, max_length=80, description="who wrote it, by name")
+
+
+def add_customers(app: FastAPI) -> None:
+    """`GET /customers/lookup`, `GET /customers/tags` and `PUT /customers/{phone}`."""
+
+    @app.get("/customers/lookup")
+    def read_customer(phone: str = Query(min_length=1, max_length=40)) -> dict[str, Any]:
+        """The customer at this number, for the screen that takes their call: `name` (from their latest
+        order), `orders` (how many, voided ones apart), `first_ms` and `last_ms`, the `note` kept about
+        them, the `tags` a manager put on them in the guest list, and `recent`, their latest orders with
+        dishes, each with its `total` and `items`. Numbers match by their digits. `known` is false for a
+        number that never ordered and has no note and no tag. `points` is how many points they have
+        (`pos.orders.points`), or null where the owner never set a rate. `back_due` is the bonus for coming
+        back a check of today would earn them (0 for none) and `back_away` the days they were on no check
+        before today (null for none): what whoever takes the order can tell them (`pos.api.guests`).
+        `first_due` is the bonus for a first visit a check of today would earn a number that is new (0 for
+        none); a number is never due both."""
+        store: OpStore | PgOpStore = app.state.store
+        card = customer_card(
+            store,
+            app.state.customers,
+            phone,
+            total=lambda state: check_for(state, app.state.taxes, app.state.pricing)["total"],
+            tags=app.state.guest_tags,
+        )
+        # how many points they have, where the owner set a rate (docs/points.md); null where none was ever set
+        try:
+            card["points"] = app.state.points_of(card["phone"])
+        except Exception:  # noqa: BLE001 - the card is told whether or not the points can be read
+            log.exception("a customer's points could not be read")
+            card["points"] = None
+        # the bonus that is due them for coming back, where the owner set one (docs/points.md)
+        try:
+            due = app.state.back_due_of(card["phone"])
+        except Exception:  # noqa: BLE001 - the card is told whether or not the bonus can be read
+            log.exception("a customer's bonus for coming back could not be read")
+            due = None
+        card["back_due"], card["back_away"] = due if due is not None else (0, None)
+        # or, for a number that is new, the bonus for a first visit; a guest who is back is not new
+        try:
+            first = app.state.first_due_of(card["phone"]) if due is None else None
+        except Exception:  # noqa: BLE001 - the card is told whether or not the bonus can be read
+            log.exception("a customer's bonus for a first visit could not be read")
+            first = None
+        card["first_due"] = first or 0
+        return card
+
+    @app.get("/customers/tags")
+    def read_customer_tags(phone: str = Query(min_length=1, max_length=40)) -> dict[str, Any]:
+        """The `tags` a manager put on this number in the guest list, and nothing else about it: what a
+        screen shows while the number's call still rings, before anybody has picked it up. Numbers match
+        by their digits (`phone`); none for a number nobody tagged. It opens no order and names nobody,
+        so every screen that rings can ask it."""
+        digits = phone_digits(phone)
+        carried = app.state.guest_tags.get(digits) if digits else None
+        return {"phone": digits, "tags": list(carried["tags"]) if carried else []}
+
+    @app.put("/customers/{phone}")
+    def save_customer(phone: str, body: CustomerNoteIn) -> dict[str, Any]:
+        """Keeps the one line about the customer at this number (an empty one takes it off). Anyone at a
+        terminal may write it, as anyone may take the order; it records who did."""
+        digits = phone_digits(phone)
+        if len(digits) < SHORTEST:
+            raise HTTPException(422, {"error": "bad_value", "message": "That is not a phone number."})
+        note = clean_note(body.note)
+        store: OpStore | PgOpStore = app.state.store
+        try:
+            by = acting_name(app.state, body.by) or ""  # whoever signed in at the screen
+            kept = app.state.customers.put(digits, note, by=by.strip(), at_ms=store.now_ms())
+        except NotesReadOnly as err:
+            # A standby hub: the terminal moves to the next address, as for an order.
+            raise HTTPException(503, {"error": "read_only"}) from err
+        return {"phone": digits, "note": kept["note"], "max": NOTE_MAX}

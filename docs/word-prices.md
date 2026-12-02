@@ -53,7 +53,7 @@ manager says otherwise in the editor.
 
 ## For developers
 
-- The hub prices every dish (`price_lines` in `api/app.py`), so the rule takes effect with the hub alone.
+- The hub prices every dish (`price_lines` in `api/ops.py`), so the rule takes effect with the hub alone.
   The engine applies it in `_apply_group` (`menu/engine.py`): after the option's amount is known (free, a
   delta after the group's free picks, or an absolute price) it is multiplied by
   `Definitions.word_factor(group, prefix)` and rounded with `money()`. A slot is not multiplied.

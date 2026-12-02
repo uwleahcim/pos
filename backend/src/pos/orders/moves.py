@@ -18,7 +18,7 @@ Between the two the dish is on both checks for a moment, never on neither. A dis
 check it was to come from (someone voided it meanwhile) is not taken over.
 
 A discount on the dish comes along: a `discount` on the new line that names the one it continues
-(`from: {order_id, discount_id}`), see `pos.api.app.adjust_ops`. The number left of a counted dish
+(`from: {order_id, discount_id}`), see `pos.api.ops.adjust_ops`. The number left of a counted dish
 (`pos.orders.counts`) does not move: the dish was sold once.
 
 The kitchen is told nothing by these two operations. What it does hear, when food on its way changes table,
