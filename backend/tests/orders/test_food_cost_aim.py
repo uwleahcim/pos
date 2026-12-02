@@ -13,7 +13,7 @@ from decimal import Decimal
 
 import pytest
 
-from pos.orders.dishes import NOW, _Sold
+from pos.orders.dishes import NOW, OVER_FROM, _over_from, _Sold
 from pos.orders.sales import aim_price, over_aim, percent
 from pos.settings import (
     AIM_CATEGORIES_MAX,
@@ -602,10 +602,21 @@ def test_a_category_under_another_goes_by_the_one_above_it_until_it_has_its_own(
 # --- a category's dishes together -----------------------------------------------------------------------------
 
 
+NAMED = ("over_from", "over_more")
+"""What a category over its number says of the dishes that put it there (`named`)."""
+
+
 def whole(report: dict, code: str) -> dict | None:
-    """What a category says of its dishes together against the number they go by; None where it says
-    nothing."""
-    return category(report, code).get("whole")
+    """What a category says of its dishes together against the number they go by: the number, its place
+    and the money it is over by; None where it says nothing. (The dishes it names: `named`.)"""
+    said = category(report, code).get("whole")
+    return None if said is None else {key: value for key, value in said.items() if key not in NAMED}
+
+
+def named(report: dict, code: str) -> list[tuple[str, str, str]]:
+    """The dishes a category says put it over its number, as it lists them: code, name, the money."""
+    said = category(report, code).get("whole") or {}
+    return [(one["item"], one["name"], one["over_by"]) for one in said.get("over_from", [])]
 
 
 def held(report: dict) -> dict[str, int]:
@@ -670,7 +681,7 @@ def test_a_category_is_held_for_what_a_cost_is_known_of_and_one_with_none_is_not
     report = dishes(aiming(part, 30))
     bar = category(report, "beer")
     assert (bar["count"], bar["costed_count"], bar["costed_amount"], bar["cost_percent"]) == (8, 4, "28.00", "42.9")
-    assert bar["whole"] == {"aim_percent": 30, "over_by": "3.60", "place": 1}  # 12.00 less 8.40
+    assert whole(report, "beer") == {"aim_percent": 30, "over_by": "3.60", "place": 1}  # 12.00 less 8.40
     assert whole(report, "sides") == {"aim_percent": 30, "place": 2}
     # no cost for anything of the bar: it is not known, so it is not held, and it takes no place
     none = night(type_costs(hub(), APPS), eggroll=10, draft=4, beer=4)
@@ -787,3 +798,201 @@ def test_what_a_tally_says_of_itself_as_a_whole():
     earlier = _Sold()
     earlier.add(1, 4, Decimal("28.00"), (Decimal("12.00"), 4, Decimal("28.00")))
     assert earlier.whole(30) is None
+
+
+# --- the dishes that put a category over ------------------------------------------------------------------------
+
+
+def over_dishes(report: dict, code: str) -> dict[str, Decimal]:
+    """Every dish of a category that is over the number the category goes by, with the money: reckoned here
+    from the dish's own row, to hold what the category names against."""
+    its = category(report, code)
+    aim_percent = its["whole"]["aim_percent"]
+    found = {}
+    for row in report["dishes"]:
+        if row["category"] != code or row["menu"] != its["menu"] or "cost" not in row or not row["costed_count"]:
+            continue
+        cost, sold_for = Decimal(row["cost"]), Decimal(row["costed_amount"])
+        if sold_for > 0 and Decimal(row["cost_percent"]) > aim_percent:
+            found[row["item"]] = max(
+                (cost - sold_for * aim_percent / 100).quantize(Decimal("0.01"), "ROUND_HALF_UP"), Decimal("0.01")
+            )
+        elif sold_for <= 0 and cost > 0:
+            found[row["item"]] = cost
+    return found
+
+
+def test_a_category_over_its_number_names_the_dishes_that_put_it_there():
+    # the bar is over 30 by 0.80. Its pints cost 12.00 of the 28.00 they sold for, 3.60 more than 30% of it;
+    # the bottles are within 30 and give 2.80 of that back
+    report = dishes(aiming(bar_and_kitchen(), 30))
+    assert named(report, "beer") == [("DRAFT", "House draft", "3.60")]
+    assert category(report, "beer")["whole"] == {
+        "aim_percent": 30,
+        "over_by": "0.80",
+        "place": 1,
+        "over_from": [{"item": "DRAFT", "name": "House draft", "over_by": "3.60"}],
+    }
+    # the appetizers aim for 20 and are over by 9.17: the spring rolls by 6.30 (8.25 less 1.95), the wings
+    # by 4.26 (15.00 less 10.74) and the platter by 0.61 (4.00 less 3.39); the egg rolls give 2.00 back
+    report = dishes(aiming(bar_and_kitchen(), 30, {"sides": 20}))
+    assert whole(report, "sides")["over_by"] == "9.17"
+    assert named(report, "sides") == [
+        ("SPRINGROLL", "Spring roll", "6.30"),
+        ("WINGS", "Chicken wings", "4.26"),
+        ("PUPU", "Pu Pu Platter", "0.61"),
+    ]
+    assert "over_more" not in category(report, "sides")["whole"]
+    assert Decimal("6.30") + Decimal("4.26") + Decimal("0.61") - Decimal("2.00") == Decimal("9.17")
+
+
+def test_a_category_within_its_number_names_no_dish_though_one_of_them_is_over():
+    # the appetizers are at 27.9% and aim for 30; their spring rolls alone are at 84.6%
+    report = dishes(aiming(bar_and_kitchen(), 30))
+    assert dish(report, "Spring roll")["cost_percent"] == "84.6" and over(dish(report, "Spring roll")) is not None
+    assert category(report, "sides")["whole"] == {"aim_percent": 30, "place": 2}
+    assert named(report, "sides") == []
+    # and only a category's `whole` ever names any
+    assert not any(key in row for key in NAMED for row in (report, *report["dishes"], *report["categories"]))
+
+
+def test_three_are_named_at_the_most_the_most_money_first_and_the_rest_are_counted():
+    assert OVER_FROM == 3
+    # held to 10 all four appetizers are over: the wings by 9.63, the spring rolls by 7.28, the platter by
+    # 2.31 and the egg rolls by 1.50
+    report = dishes(aiming(bar_and_kitchen(), 30, {"sides": 10}))
+    assert named(report, "sides") == [
+        ("WINGS", "Chicken wings", "9.63"),
+        ("SPRINGROLL", "Spring roll", "7.28"),
+        ("PUPU", "Pu Pu Platter", "2.31"),
+    ]
+    assert category(report, "sides")["whole"]["over_more"] == 1
+    assert over_dishes(report, "sides")["EGGROLL"] == Decimal("1.50")
+    # held to 12 the egg rolls (14.3%) are still over, held to 15 no more: three are over, and none is counted
+    assert category(dishes(aiming(bar_and_kitchen(), 30, {"sides": 12})), "sides")["whole"]["over_more"] == 1
+    report = dishes(aiming(bar_and_kitchen(), 30, {"sides": 15}))
+    assert len(named(report, "sides")) == 3 and "over_more" not in category(report, "sides")["whole"]
+
+
+def test_a_dish_named_is_over_by_what_its_own_row_says():
+    h = aiming(
+        week_before(evening(type_costs(hub(), APPS | BAR | {"GTC:quart": "6.00"}))), 30, {"beer": 15, "sides": 10}
+    )
+    seen = 0
+    for first, last in ((None, None), ("2026-11-09", "2026-11-17")):
+        report = dishes(h, first, last)
+        for its in report["categories"]:
+            said = its.get("whole") or {}
+            if "over_by" not in said:
+                assert not any(key in said for key in NAMED), its["code"]
+                continue
+            over_here = over_dishes(report, its["code"])
+            told = said.get("over_from", [])
+            # every one named is a dish of this category that is over its number, by that money
+            assert [Decimal(one["over_by"]) for one in told] == [over_here[one["item"]] for one in told]
+            assert [one["name"] for one in told] == [
+                next(row["name"] for row in report["dishes"] if row["item"] == one["item"]) for one in told
+            ]
+            # the most money first, three at the most, and the rest counted
+            assert [Decimal(one["over_by"]) for one in told] == sorted(over_here.values(), reverse=True)[:OVER_FROM]
+            assert len(told) + said.get("over_more", 0) == len(over_here)
+            assert ("over_from" in said) == bool(over_here) and said.get("over_more", 1) > 0
+            seen += len(told)
+    assert seen >= 3
+
+
+def test_a_dish_the_menu_shows_no_more_is_named_and_one_gone_from_the_menu_is_not():
+    h = aiming(bar_and_kitchen(), 30, {"sides": 20})
+    today = h.c.app.state.menu.defs
+    # the draft is switched off: it has no price to change, and it is what put the bar over all the same
+    today.items["DRAFT"] = replace(today.items["DRAFT"], active=False)
+    report = dishes(h)
+    assert over(dish(report, "House draft")) is None
+    assert named(report, "beer") == [("DRAFT", "House draft", "3.60")]
+    # the wings are no dish of the menu any more: they stand in no category, and the appetizers are held,
+    # and name their dishes, without them
+    del today.items["WINGS"]
+    today.entries[:] = [entry for entry in today.entries if entry.item != "WINGS"]
+    report = dishes(h)
+    assert named(report, "sides") == [("SPRINGROLL", "Spring roll", "6.30"), ("PUPU", "Pu Pu Platter", "0.61")]
+    assert "whole" not in category(report, "")
+
+
+def test_the_days_before_name_no_dish():
+    h = aiming(bar_and_kitchen(), 30)
+    # the Monday before: forty bottles and nothing else at the bar. This Monday's bar names what it named
+    night(h, "w1", day=9, beer=40)
+    report = dishes(h)
+    assert named(report, "beer") == [("DRAFT", "House draft", "3.60")]
+    # and that Monday read by itself is within its number and names nothing
+    assert named(dishes(h, "2026-11-09", "2026-11-09"), "beer") == []
+
+
+def test_a_dish_with_no_cost_known_is_not_named():
+    # a cost for the draft and none for the Tsingtao: the bar is held for its pints, and names them
+    part = night(type_costs(hub(), APPS | {"DRAFT:pint": "3.00"}), eggroll=10, draft=4, beer=4)
+    report = dishes(aiming(part, 30))
+    assert named(report, "beer") == [("DRAFT", "House draft", "3.60")]
+    assert whole(report, "beer")["over_by"] == "3.60"
+
+
+def test_naming_the_dishes_changes_no_figure_and_no_place():
+    h = bar_and_kitchen()
+    report = dishes(aiming(h, 30, {"sides": 20}))
+    # everything of an aim taken out, the answer is the one of a hub with no aim
+    assert unmarked(report) == unmarked(dishes(aiming(h, None, {})))
+    assert held(report) == {"sides": 1, "beer": 2}
+
+
+def test_what_a_tally_is_over_by():
+    # 30.05 of 100.00 reads 30.1%: over 30 by the five cents
+    assert tally("30.05", "100.00").over(30) == Decimal("0.05")
+    # nothing that reads 30.0% is over 30, and nothing within it
+    assert tally("30.04", "100.00").over(30) is None
+    assert tally("30.00", "100.00").over(30) is None
+    assert tally("22.00", "100.00").over(30) is None
+    # over by less than half a cent: a cent is said, never 0.00
+    assert tally("0.04", "0.12").over(30) == Decimal("0.01")
+    # what sold for nothing has no food cost to read: it is over by all it cost, where that is a cent
+    assert tally("2.00", "0.00", 4).over(30) == Decimal("2.00")
+    assert tally("0.004", "0.00").over(30) is None
+    # no cost known, or one known for the days before alone: nothing
+    plain = _Sold()
+    plain.add(NOW, 30, Decimal("20.00"))
+    assert plain.over(30) is None
+    earlier = _Sold()
+    earlier.add(1, 4, Decimal("28.00"), (Decimal("12.00"), 4, Decimal("28.00")))
+    assert earlier.over(30) is None
+    # and a category over its number is over by what `over` says of all its dishes together
+    assert tally("30.05", "100.00").whole(30)[1]["over_by"] == str(tally("30.05", "100.00").over(30))
+
+
+def test_how_the_dishes_over_are_put_in_order():
+    def told(*dishes: tuple[str, str, _Sold]) -> dict:
+        return _over_from(dishes, 30)
+
+    wings, rolls = ("W", "Wings", tally("40.00", "100.00")), ("R", "Rolls", tally("50.00", "100.00"))
+    # the most money first
+    assert told(wings, rolls) == {
+        "over_from": [
+            {"item": "R", "name": "Rolls", "over_by": "20.00"},
+            {"item": "W", "name": "Wings", "over_by": "10.00"},
+        ]
+    }
+    assert told(rolls, wings) == told(wings, rolls)
+    # as far over as each other: by their names, and two of one name by their codes
+    same = [(code, name, tally("40.00", "100.00")) for code, name in (("A9", "Beta"), ("Z1", "Alpha"), ("A1", "Beta"))]
+    assert [one["item"] for one in told(*same)["over_from"]] == ["Z1", "A1", "A9"]
+    assert [one["item"] for one in told(*reversed(same))["over_from"]] == ["Z1", "A1", "A9"]
+    # one that sold for nothing counts with all it cost
+    free = ("F", "Free rice", tally("12.00", "0.00", 24))
+    assert told(wings, free)["over_from"][0] == {"item": "F", "name": "Free rice", "over_by": "12.00"}
+    # none over: not a word; one within its number is not named
+    within = ("S", "Soup", tally("10.00", "100.00"))
+    assert told(within) == {} and told() == {}
+    assert told(within, wings) == {"over_from": [{"item": "W", "name": "Wings", "over_by": "10.00"}]}
+    # four over: three named and one counted; five: two counted
+    many = [(f"D{n}", f"Dish {n}", tally(f"{40 + n}.00", "100.00")) for n in range(5)]
+    assert [one["item"] for one in told(*many[:4])["over_from"]] == ["D3", "D2", "D1"]
+    assert told(*many[:4])["over_more"] == 1 and told(*many)["over_more"] == 2
+    assert "over_more" not in told(*many[:3])

@@ -268,6 +268,7 @@ class ReportLine extends StatelessWidget {
     this.lessIsBetter = false,
     this.strong = false,
     this.underWide = false,
+    this.below = '',
   });
 
   final String words;
@@ -292,11 +293,16 @@ class ReportLine extends StatelessWidget {
   /// under the words alone.
   final bool underWide;
 
+  /// One more quiet line under the quieter one, as wide as that one is: what there is more to say of the
+  /// row than its own line holds (the dishes that put a category over its number).
+  final String below;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    final further = below.isEmpty ? null : Text(below, style: small);
     final style = TextStyle(fontWeight: strong ? FontWeight.w700 : null);
     final moved = change != null && change!.words.isNotEmpty ? change! : null;
     final colors = PosColors.of(context);
@@ -345,6 +351,7 @@ class ReportLine extends StatelessWidget {
                   children: [
                     Text(words, style: style),
                     if (quieter != null && !underWide) quieter,
+                    if (further != null && !underWide) further,
                   ],
                 ),
               ),
@@ -383,8 +390,8 @@ class ReportLine extends StatelessWidget {
               ),
             ],
           );
-          if (quieter == null || !underWide) return line;
-          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [line, quieter]);
+          if ((quieter == null && further == null) || !underWide) return line;
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [line, ?quieter, ?further]);
         },
       ),
     );

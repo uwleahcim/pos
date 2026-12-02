@@ -214,6 +214,10 @@ class _DishesScreenState extends State<DishesScreen> {
       'theirs, and its list can stand by food cost, the furthest over first, each beside what it was in the '
       'days before.';
 
+  /// What the note at the foot says more where a category names the dishes that put it over.
+  static const _fromNote =
+      ' One over its percent names the dishes that put it there, each with the money that dish is over by.';
+
   static String _count(int n, String one, String more) => '${_many(n)} ${n == 1 ? one : more}';
 
   /// What stands under a category, or under all the dishes, where the list of categories stands by food
@@ -296,6 +300,7 @@ class _DishesScreenState extends State<DishesScreen> {
           );
           // By food cost: the food cost is the figure, and under it the number it is held to, or that it is
           // over it and by how much, what it is the food cost of, and what it was in the days before ([was]).
+          // A category over its number says on one more line which of its dishes put it there.
           Widget held(
             String id,
             String name,
@@ -320,6 +325,7 @@ class _DishesScreenState extends State<DishesScreen> {
                 lessIsBetter: true,
                 strong: shown(id),
                 underWide: true,
+                below: whole != null && whole.over ? overFromWords(whole) : '',
               ),
             );
           }
@@ -920,7 +926,8 @@ class _DishesScreenState extends State<DishesScreen> {
                     : aim == null
                     ? ''
                     : _aimNote(aim)}'
-                '${report.holdsWholes ? _wholeNote : ''}',
+                '${report.holdsWholes ? _wholeNote : ''}'
+                '${report.namesOver ? _fromNote : ''}',
                 key: const ValueKey('dishes-note'),
                 style: small,
               ),

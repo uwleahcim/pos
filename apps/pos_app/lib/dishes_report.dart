@@ -235,7 +235,13 @@ class DishSold extends SoldRow {
 /// of the category above it, else the location's. The hub holds it and says where it stands; this is its
 /// answer.
 class CategoryWhole {
-  const CategoryWhole({required this.aimPercent, required this.place, this.overBy});
+  const CategoryWhole({
+    required this.aimPercent,
+    required this.place,
+    this.overBy,
+    this.from = const [],
+    this.more = 0,
+  });
 
   /// What a category's row says of it, or null where it says nothing: the category has no number to go by,
   /// no cost is known for anything it sold in the span, or the hub is from before it held a category.
@@ -243,7 +249,20 @@ class CategoryWhole {
     if (said is! Map) return null;
     final aim = _aim(said['aim_percent']), place = said['place'], by = said['over_by'];
     if (aim == null || place is! num) return null;
-    return CategoryWhole(aimPercent: aim, place: place.toInt(), overBy: by is String ? by : null);
+    // the dishes that put it over: only a category that is over names any
+    final named = by is String ? said['over_from'] : null, more = by is String ? said['over_more'] : null;
+    return CategoryWhole(
+      aimPercent: aim,
+      place: place.toInt(),
+      overBy: by is String ? by : null,
+      from: [
+        if (named is List)
+          for (final dish in named)
+            if (dish case {'name': final String name, 'over_by': final String over} when name.isNotEmpty)
+              (name: name, overBy: over),
+      ],
+      more: more is num && more > 0 ? more.toInt() : 0,
+    );
   }
 
   /// The food cost the category's dishes together were held to, whole percent.
@@ -257,11 +276,40 @@ class CategoryWhole {
   /// hundredths of what they sold for); null where it is within it.
   final String? overBy;
 
+  /// The dishes that put it over its number (docs/food-cost-aim.md, "The dishes that put a category over"):
+  /// those of its dishes that are over that number themselves, the most money first as the hub lists them,
+  /// three at the most. None where it is within its number, where no dish of it is over by itself, or where
+  /// the hub is from before it named any.
+  final List<OverDish> from;
+
+  /// How many more of its dishes are over than [from] names.
+  final int more;
+
   bool get over => overBy != null;
 }
 
+/// A dish that put its category over its number: what the menu calls it, and by how much money it is over
+/// that number itself ("6.30": what it cost more than so many hundredths of what it sold for).
+typedef OverDish = ({String name, String overBy});
+
 /// What is said of a category that is over the number its dishes together are held to.
 String overWholeWords(CategoryWhole whole) => 'over your ${whole.aimPercent}% by ${dollars(whole.overBy ?? '0.00')}';
+
+/// What a category over its number says of the dishes that put it there, on a line of its own: "Its dishes
+/// over 30%: Spring roll by $6.30 · Chicken wings by $4.26 · and 2 more". Nothing where it names none. The
+/// money of a dish holds together with its "by" ([together]) and with the dot after it, so a figure never
+/// stands alone on the next line and no line begins with a dot. The dishes within the number give some back,
+/// so those named can come to more than the category is over by.
+String overFromWords(CategoryWhole whole) {
+  if (whole.from.isEmpty) return '';
+  final one = whole.from.length + whole.more == 1;
+  return [
+    for (final (n, dish) in whole.from.indexed)
+      '${n == 0 ? '${one ? 'Its dish' : 'Its dishes'} over ${whole.aimPercent}%: ' : ''}'
+          '${dish.name} ${together('by ${dollars(dish.overBy)}')}',
+    if (whole.more > 0) together('and ${whole.more} more'),
+  ].join('\u00A0· ');
+}
 
 /// How a food cost stands against the one of the days before ([was]), for the quieter line under it
 /// (docs/food-cost-aim.md, "Beside the days before"): "up from 17.5%", "down from 21.0%", or "the same as
@@ -430,6 +478,9 @@ class DishesReport {
 
   /// How many categories are, as a whole, over the food cost they are held to.
   int get wholesOver => categories.where((category) => category.whole?.over ?? false).length;
+
+  /// Whether any category names the dishes that put it over its number ([CategoryWhole.from]).
+  bool get namesOver => categories.any((category) => category.whole?.from.isNotEmpty ?? false);
 
   /// The categories by their food cost as a whole: the ones the hub held, in the places it gave them (the
   /// furthest over its number first), and after them the ones it held to nothing, as the menu lists them.
