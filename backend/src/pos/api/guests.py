@@ -951,6 +951,8 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             points=held,
             changes=by_hand_since(now_ms),
             seen=seen,
+            # the customers the restaurant had before this POS are guests of the same list
+            before=app.state.customers_before.everybody(),
         )
 
     def by_hand_since(now_ms: int) -> list[PointChange]:
@@ -1081,7 +1083,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
 
     def closely(digits: str, now_ms: int) -> dict[str, Any]:
         """The guest at this number read closely, as the list has them now. 404 `no_guest` for a number with
-        no visit in the year that carries no tag."""
+        no visit in the year that carries no tag and is not on the list of the customers from before."""
         store = app.state.store
         entries = store.index(phone=digits) if digits else []
         kept_tags = app.state.guest_tags
@@ -1101,6 +1103,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             points=held,
             changes=app.state.point_changes.of_phone(digits) if digits else (),
             seen=seen_of(digits, entries, mine, held, window(now_ms)[1]),
+            before=app.state.customers_before.of(digits) if digits else None,
         )
         if report is None:
             raise HTTPException(404, {"error": "no_guest", "message": "No visit from this number in the last year."})

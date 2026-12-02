@@ -27,7 +27,7 @@ from __future__ import annotations
 import os
 import threading
 from collections.abc import Callable, Mapping, Sequence
-from datetime import date, datetime, time
+from datetime import date
 from typing import Any, Protocol
 
 from . import db, localtime
@@ -190,11 +190,9 @@ class _Before(Protocol):
 
 
 def _noon_ms(day: object) -> int | None:
-    """A day of the restaurant's calendar as a moment a screen can name the day of, whatever its own
-    clock's zone is off by: noon there."""
-    if not isinstance(day, date):
-        return None
-    return int(datetime.combine(day, time(12), localtime.zone()).timestamp() * 1000)
+    """A day of the restaurant's calendar as a moment a screen can name the day of (`localtime.noon_ms`);
+    None for what is no day."""
+    return localtime.noon_ms(day) if isinstance(day, date) else None
 
 
 def _dishes(state: OrderState) -> list[dict[str, Any]]:

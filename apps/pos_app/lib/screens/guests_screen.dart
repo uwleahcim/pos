@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
@@ -34,7 +36,12 @@ import 'who_paid.dart';
 /// changes stand under the guest, and the head of the list opens all of them. And where the owner set a
 /// bonus for coming back, the list says the bonus that waits beside each guest who is away the days they
 /// set, and those guests are a list of their own ("Bonus waits"), for whoever rings them up: the hub says
-/// who they are, and nothing is sent to anybody.
+/// who they are, and nothing is sent to anybody. Where the list of the customers from before this POS was
+/// loaded into the hub (docs/customer-list.md), they are guests of this list too, the same list: found,
+/// put in order, opened, tagged and noted like anybody, with how often they ordered before where a guest
+/// of the year has what they spent, and when last. They can be many thousands, so the list is put in order
+/// once, a name typed only picks out of it, and it is laid out a few hundred rows at a time, more as it is
+/// scrolled ([_GuestsScreenState._rows]).
 class GuestsScreen extends StatefulWidget {
   const GuestsScreen({super.key, required this.api, required this.token, this.device = ''});
 
@@ -66,9 +73,21 @@ class _GuestsScreenState extends State<GuestsScreen> {
   final _find = TextEditingController();
   final _scroll = ScrollController();
 
-  /// The guests the list shows now, in its order: worked out when what it depends on changes, not each
-  /// time the screen is drawn (a year of guests can be thousands).
+  /// The guests of the list and the tag picked, in the order picked: worked out when one of those
+  /// changes, not each time the screen is drawn or a letter is typed (the guests can be thousands).
+  List<Guest> _ordered = const [];
+
+  /// The guests the list shows now: of [_ordered], the ones the name or the number typed finds.
   List<Guest> _shown = const [];
+
+  /// How many of [_shown] the list lays out: the first [_rowsAtOnce], and as many again each time it is
+  /// scrolled to within [_rowsAhead] of the last of them. A list lays out every row down to where it is
+  /// moved to, so a jump to the far end of many thousands (a drag of the bar at its side) would hold the
+  /// screen for as long as all of them take; this way it never lays out more than were asked for. Nobody
+  /// sees an end before the last guest: the rows are there well before the list is scrolled to them.
+  int _rows = _rowsAtOnce;
+  static const _rowsAtOnce = 300;
+  static const _rowsAhead = 3000.0;
 
   /// The guests that are open (by number), what the hub said of each read closely, and what went wrong
   /// where it did not.
@@ -79,7 +98,19 @@ class _GuestsScreenState extends State<GuestsScreen> {
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(_further);
     _load();
+  }
+
+  /// More rows, once the list is scrolled near the last of the ones laid out.
+  void _further() {
+    if (_rows >= _shown.length || !_scroll.hasClients || _scroll.position.extentAfter >= _rowsAhead) return;
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      // told while a frame is being laid out: once it is
+      SchedulerBinding.instance.addPostFrameCallback((_) => mounted ? _further() : null);
+      return;
+    }
+    setState(() => _rows += _rowsAtOnce);
   }
 
   @override
@@ -97,10 +128,12 @@ class _GuestsScreenState extends State<GuestsScreen> {
     if (report != null && _list == GuestList.backWaiting && !report.saysBackWaiting) _list = GuestList.all;
     // and points are an order to stand in only where the list says points
     if (report != null && _sort == GuestSort.points && !report.hasPoints) _sort = GuestSort.spent;
-    _shown = report == null
-        ? const []
-        : sortedGuests(guestsNamed(guestsTagged(guestsOf(report.everyone, _list), _tag), _find.text), _sort);
+    _ordered = report == null ? const [] : sortedGuests(guestsTagged(guestsOf(report.everyone, _list), _tag), _sort);
+    _refind();
   }
+
+  /// The name or the number typed picks out of the guests as they stand in their order.
+  void _refind() => _shown = guestsNamed(_ordered, _find.text);
 
   Future<void> _load() async {
     final ask = ++_asked;
@@ -167,8 +200,9 @@ class _GuestsScreenState extends State<GuestsScreen> {
       ),
     );
     if (kept == null || !mounted) return;
-    // a guest with no order is in the list for their tags: with the last one off, they are out of it
-    final left = !guest.ordered && kept.tags.isEmpty;
+    // a guest with no order is in the list for their tags: with the last one off, they are out of it,
+    // unless they are a customer from before this POS, who is in it whatever they carry
+    final left = !guest.ordered && !guest.before && kept.tags.isEmpty;
     setState(() {
       _report = _report?.withKept(kept);
       final detail = _details[kept.phone];
@@ -257,6 +291,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
       change();
       _reshow();
       _laid++;
+      _rows = _rowsAtOnce; // a new list, from its top
     });
   }
 
@@ -290,6 +325,48 @@ class _GuestsScreenState extends State<GuestsScreen> {
   static const _taggedToo =
       ' A guest who carries a tag and has no order in that time is listed too, after the others: nothing of '
       'theirs is in the visits or in what the guests spent.';
+
+  /// And what it says when it shows the customers from before this POS.
+  static const _beforeToo =
+      ' The customers from before this POS are in the list too, with how often they ordered before and when '
+      'last. Those orders are counted in a guest\'s orders in all, and in nothing else: a visit, what a guest '
+      'spent, a regular and a guest who stopped coming are of the orders taken here.';
+
+  /// Who else the list shows beside the guests who ordered: ", and the tagged guests who did not".
+  static String _andWho(GuestsReport report) {
+    final more = [
+      if (report.tagged.isNotEmpty) 'the tagged guests who did not',
+      if (report.before.isNotEmpty) 'the customers from before this POS',
+    ];
+    return switch (more) {
+      [] => '',
+      [final one] => ', and $one',
+      _ => ', ${more.first}, and ${more.last}',
+    };
+  }
+
+  /// What the line under the name says of a customer from before this POS with no visit in the days the
+  /// list reads: "last Oct 12, before this POS". How often they ordered stands beside the name, where a
+  /// guest of the year has what they spent, so that the line fits a phone.
+  String _beforeWords(Guest guest) {
+    final last = guest.lastBefore;
+    if (last != null) return 'last ${_dayWords(last)}, before this POS';
+    return guest.ordersBefore > 0 ? 'before this POS' : 'from before this POS';
+  }
+
+  /// The room the number before each guest takes: as wide as the longest number of the whole list in the
+  /// letters it is written in, and the same whatever is typed or picked, so that no name moves.
+  static double _rankRoom(BuildContext context, TextStyle? style, int rows) {
+    final painter = TextPainter(
+      text: TextSpan(text: '8' * '$rows'.length, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final wide = painter.width;
+    painter.dispose();
+    return math.max(30, wide + 6);
+  }
 
   /// The rules the points were earned by, for the line under their sum: "1 point a dollar · they last a
   /// year", or that nobody earns now.
@@ -342,7 +419,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
           spacing: 8,
           runSpacing: 6,
           children: [
-            chip(GuestList.all, 'all', totals == null ? null : totals.guests + report!.tagged.length),
+            chip(GuestList.all, 'all', report?.shown),
             chip(GuestList.regulars, 'regulars', totals?.regulars),
             chip(GuestList.lapsed, 'lapsed', totals?.lapsed),
             chip(GuestList.fresh, 'new', totals?.fresh),
@@ -403,8 +480,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
         Text(
           // the days run over two years, so each says its own
           'Everyone who ordered with a phone number, ${local.formatShortDate(report.first)} to '
-          '${local.formatShortDate(report.last)}'
-          '${report.tagged.isEmpty ? '' : ', and the tagged guests who did not'}.',
+          '${local.formatShortDate(report.last)}${_andWho(report)}.',
           key: const ValueKey('guests-span'),
           style: small,
         ),
@@ -412,12 +488,13 @@ class _GuestsScreenState extends State<GuestsScreen> {
         ReportLine(
           key: const ValueKey('guests-total'),
           'Guests',
-          _many(totals.guests + report.tagged.length),
+          _many(report.shown),
           under: [
             _count(totals.regulars, 'regular', 'regulars'),
             '${_many(totals.lapsed)} stopped coming',
             '${_many(totals.fresh)} new',
             if (report.tagged.isNotEmpty) '${_many(report.tagged.length)} with no order',
+            if (report.before.isNotEmpty) '${_many(report.before.length)} from before this POS',
           ].join(' · '),
           strong: true,
           underWide: true,
@@ -536,7 +613,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
                   ),
           ),
           // the list is not laid out anew: that would take the keyboard from the field
-          onChanged: (_) => setState(_reshow),
+          onChanged: (_) => setState(_refind),
         ),
         Padding(
           padding: const EdgeInsets.only(top: 8, bottom: 2),
@@ -553,7 +630,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
   }
 
   /// What stands under an open guest: the note, since when, their favourite dishes and their latest visits.
-  Widget _more(BuildContext context, Guest listed, GuestsReport report) {
+  Widget _more(BuildContext context, Guest listed, GuestsReport report, double room) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
@@ -561,7 +638,14 @@ class _GuestsScreenState extends State<GuestsScreen> {
     final detail = _details[listed.phone];
     final failed = _detailErrors[listed.phone];
     final guest = detail?.guest ?? listed;
-    final since = local.formatShortDate(DateTime.fromMillisecondsSinceEpoch(guest.sinceMs));
+    // since when they are a guest and how many orders they placed, the ones before this POS said apart;
+    // no "since" where nobody knows when a customer from before first ordered
+    final since = [
+      if (guest.sinceKnown && guest.sinceMs > 0)
+        'A guest since ${local.formatShortDate(DateTime.fromMillisecondsSinceEpoch(guest.sinceMs))}',
+      guest.ordersWords,
+    ].join(' · ');
+    final lastBefore = guest.lastBefore;
     final noteMs = detail?.noteMs;
     final noteBy = [
       if (detail != null && detail.noteBy.isNotEmpty) detail.noteBy,
@@ -580,7 +664,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
 
     return Padding(
       key: ValueKey('guest-more:${listed.phone}'),
-      padding: const EdgeInsets.only(left: 30, right: 28, bottom: 6),
+      padding: EdgeInsets.only(left: room, right: 28, bottom: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -616,14 +700,20 @@ class _GuestsScreenState extends State<GuestsScreen> {
               ),
             ),
           if (!guest.ordered)
-            // in the list for their tags: there is no visit, dish or money of the year to show
+            // in the list for their tags, or as a customer from before this POS: there is no visit, dish
+            // or money of the year to show
             Text(
               guest.ordersEver > 0
                   ? [
-                      'A guest since $since',
-                      '${_count(guest.ordersEver, 'order', 'orders')} in all',
-                      _noOrder(guest, report),
+                      since,
+                      // every order they placed was before this POS: when the last of them was
+                      if (guest.ordersBefore < guest.ordersEver)
+                        _noOrder(guest, report)
+                      else if (lastBefore != null)
+                        'the last ${_dayWords(lastBefore)}',
                     ].join(' · ')
+                  : guest.before
+                  ? 'No order from this number yet. They are in the list as a customer from before this POS.'
                   : 'No order from this number yet. They are in the list for the tags they carry.',
               key: ValueKey('guest-since:${listed.phone}'),
               style: small,
@@ -635,11 +725,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
           if (!guest.ordered) ?_backWaits(guest, report, small),
           if (!guest.ordered && report.handRules != null) ..._handed(context, listed, guest, detail, report),
           if (guest.ordered) ...[
-            Text(
-              ['A guest since $since', '${_count(guest.ordersEver, 'order', 'orders')} in all'].join(' · '),
-              key: ValueKey('guest-since:${listed.phone}'),
-              style: small,
-            ),
+            Text(since, key: ValueKey('guest-since:${listed.phone}'), style: small),
             Text(
               [
                 if (guest.perVisit != null) '${dollars(guest.perVisit!)} a visit',
@@ -789,7 +875,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
         : '${pointsWords(guest.points)} · ${_many(next.points)} of them count until $until$spent';
   }
 
-  Widget _guest(BuildContext context, Guest guest, int rank, GuestsReport report) {
+  Widget _guest(BuildContext context, Guest guest, int rank, GuestsReport report, double room) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
@@ -813,10 +899,10 @@ class _GuestsScreenState extends State<GuestsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
-                  width: 30,
+                  width: room,
                   child: Padding(
                     padding: const EdgeInsets.only(top: 5),
-                    child: Text('$rank', style: small?.copyWith(fontFeatures: PosTheme.tabular)),
+                    child: Text('$rank', maxLines: 1, style: small?.copyWith(fontFeatures: PosTheme.tabular)),
                   ),
                 ),
                 Expanded(
@@ -825,12 +911,22 @@ class _GuestsScreenState extends State<GuestsScreen> {
                     children: [
                       ReportLine(
                         guest.called,
-                        // a guest with no order has no figure: the line under their name says so
-                        guest.ordered ? dollars(guest.spent) : '',
+                        // A guest with no order has no money to say: the line under their name says so. Of
+                        // a customer from before this POS, how often they ordered before stands there.
+                        guest.ordered
+                            ? dollars(guest.spent)
+                            : guest.ordersBefore > 0
+                            ? _count(guest.ordersBefore, 'order', 'orders')
+                            : '',
                         count: guest.ordered ? _count(guest.visits, 'visit', 'visits') : '',
                         under: [
                           if (guest.name.isNotEmpty) guest.number,
-                          guest.ordered ? 'last ${_dayWords(guest.last)}' : _noOrder(guest, report),
+                          // a customer from before this POS: how often they ordered before, and when last
+                          guest.ordered
+                              ? 'last ${_dayWords(guest.last)}'
+                              : guest.before
+                              ? _beforeWords(guest)
+                              : _noOrder(guest, report),
                           if (guest.isNew) 'new',
                           if (report.hasPoints && guest.points > 0) pointsWords(guest.points),
                           // the bonus for coming back that waits for them, where they are away that long
@@ -868,7 +964,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
             ),
           ),
         ),
-        if (open) _more(context, guest, report),
+        if (open) _more(context, guest, report, room),
         const Divider(height: 9),
       ],
     );
@@ -886,16 +982,23 @@ class _GuestsScreenState extends State<GuestsScreen> {
       final small = Theme.of(context).textTheme.bodySmall
           ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
       final shown = _shown;
+      // Rows are added as the list is scrolled. Where it stands by the last of them with no scrolling left
+      // to say so (it was moved past them in one go), they are added once this frame is laid out.
+      if (_rows < shown.length) SchedulerBinding.instance.addPostFrameCallback((_) => mounted ? _further() : null);
+      final room = _rankRoom(context, small?.copyWith(fontFeatures: PosTheme.tabular), report.shown);
       body = KeyedSubtree(
         key: ValueKey(_laid),
         child: ListView.builder(
           key: const ValueKey('guests-list'),
           controller: _scroll,
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          itemCount: shown.length + 2,
+          // the rows laid out so far, under the head; the words at the foot come after the last guest
+          itemCount: math.min(shown.length, _rows) + 2,
           itemBuilder: (context, index) {
             if (index == 0) return _head(context, report);
-            if (index <= shown.length) return _guest(context, shown[index - 1], index, report);
+            if (index <= math.min(shown.length, _rows)) return _guest(context, shown[index - 1], index, report, room);
+            // more guests follow: they are laid out before the list is scrolled this far
+            if (_rows < shown.length) return const SizedBox(height: 24);
             return Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Text(
@@ -908,6 +1011,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
                 '${report.newDays} days.'
                 '${report.keeps ? ' Open a guest to put a tag on them or to write their note.' : ''}'
                 '${report.tagged.isEmpty ? '' : _taggedToo}'
+                '${report.before.isEmpty ? '' : _beforeToo}'
                 '${report.hasPoints ? _pointsNote(report.points!) : ''}'
                 '${report.saysBackWaiting ? _backNote(report.points!) : ''}',
                 key: const ValueKey('guests-note'),

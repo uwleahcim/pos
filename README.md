@@ -54,7 +54,8 @@ merges after any disconnect.
   `docs/customers.md`
 - The customers from before this POS (a sheet of them, one a phone number, loaded at the hub's terminal with
   `hubctl customers import`: a number this POS never took an order from has its name, its addresses, its
-  note and how often it ordered before; a payment card number in the sheet is never kept):
+  note and how often it ordered before, and is a guest of the guest list; a payment card number in the
+  sheet is never kept):
   `docs/customer-list.md`
 - Location settings (coursing on or off, the courses by name, guests and seats on or off, quote times; manager
   only) and arranging the check by dragging its lines: `docs/location-settings.md`

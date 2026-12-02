@@ -7,7 +7,8 @@ plans for later, pulled forward because the phones are built in.
 
 **What it is not.** Nothing about a customer is typed in for its own sake: no customer list to keep up, no
 form to fill. (The customers the restaurant had before this POS can be loaded once, from a sheet, at the
-hub's terminal: `customer-list.md`. They then show here like anybody, with nothing to keep up.) There are no saved addresses (nothing delivers yet), no points, no messages to customers, and
+hub's terminal: `customer-list.md`. They then show here like anybody, and in the guest list, with nothing
+to keep up.) There are no saved addresses (nothing delivers yet), no points, no messages to customers, and
 the phone system is untouched: the caller's name on the ringing strip is still the phone company's (the
 tags a manager put on the caller show under it, since 23 November 2026: "Who sees it"). A customer is a
 phone number that has ordered; a walk-in who gives no number is nobody to remember.

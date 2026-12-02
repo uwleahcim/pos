@@ -14,6 +14,10 @@ import 'points.dart';
 /// their first order. Its row has no visit and nothing spent, and it is counted in none of the hub's sums.
 /// Where the owner set a rate, each guest has points too (docs/points.md): earned on the checks they paid,
 /// reckoned by the hub like every other figure here ([GuestsReport.points] is the rules they were earned by).
+/// And the customers the restaurant had before this POS are guests of this list, the same list, where their
+/// list was loaded into the hub (docs/customer-list.md): one who ordered here in the year has their row as
+/// ever, which counts the orders from before too ([Guest.ordersBefore]); one who did not is listed with how
+/// often they ordered before and when last ([GuestsReport.before]), in none of the hub's sums either.
 
 String _s(Object? value, [String or = '']) => value is String ? value : or;
 int _i(Object? value) => value is num ? value.toInt() : 0;
@@ -46,8 +50,8 @@ class GuestDish {
   final int count;
 }
 
-/// One guest: a phone number that ordered in the year the list reads, or one that carries a tag and did
-/// not ([ordered] tells them apart).
+/// One guest: a phone number that ordered in the year the list reads, or one that did not and carries a
+/// tag or is a customer from before this POS ([ordered] tells them apart, and [before]).
 class Guest {
   const Guest({
     required this.phone,
@@ -71,9 +75,16 @@ class Guest {
     this.pointsSpent = 0,
     this.backWaits = 0,
     this.backAway,
+    this.before = false,
+    this.ordersBefore = 0,
+    this.lastBefore,
+    this.sinceKnown = true,
   });
 
-  factory Guest.fromJson(Map<String, dynamic> json) => Guest(
+  /// A row of the hub's. [before] says the row came in the list of the customers from before this POS,
+  /// whose rows leave out what says nothing; any other row says so itself, by counting the orders from
+  /// before (`orders_before`, 0 too).
+  factory Guest.fromJson(Map<String, dynamic> json, {bool before = false}) => Guest(
     phone: _s(json['phone']),
     name: _s(json['name']),
     note: _s(json['note']),
@@ -95,6 +106,10 @@ class Guest {
     pointsSpent: _i(json['points_spent']),
     backWaits: _i(json['back_waits']),
     backAway: json['back_away'] is num ? _i(json['back_away']) : null,
+    before: before || json['orders_before'] is num,
+    ordersBefore: _i(json['orders_before']),
+    lastBefore: DateTime.tryParse(_s(json['last_before'])),
+    sinceKnown: json['since_known'] != false,
   );
 
   /// The number's digits: what tells one guest from another.
@@ -130,7 +145,8 @@ class Guest {
   final DateTime first;
 
   /// When the first order they ever placed was opened, and how many they ever placed: these two look past
-  /// the year, and are what the to-go form says of a caller. 0 and 0 for a number that never ordered.
+  /// the year, and are what the to-go form says of a caller. 0 and 0 for a number that never ordered. For
+  /// a customer from before this POS both count the orders they placed before ([ordersBefore]).
   final int sinceMs;
   final int ordersEver;
 
@@ -161,6 +177,33 @@ class Guest {
 
   /// How many days they have been on no check, where a bonus waits for them; null where none does.
   final int? backAway;
+
+  /// Whether they are on the list of the customers the restaurant had before this POS, loaded into the
+  /// hub (docs/customer-list.md). Such a guest is in the guest list with no order here and no tag too.
+  final bool before;
+
+  /// Of [ordersEver], the orders they placed before this POS (in the POS before it, or on the website), and
+  /// the day of the latest of those; null where the list does not say.
+  final int ordersBefore;
+  final DateTime? lastBefore;
+
+  /// Whether anybody knows since when they are a guest. False for a customer from before whose first
+  /// order nobody dated (the website says when somebody ordered last, not when first): [sinceMs] is then
+  /// only the earliest day known of them, and no screen says "since".
+  final bool sinceKnown;
+
+  /// The day the list has them last on: their latest visit of the year, or, with none, their latest order
+  /// before this POS. A guest with neither is last by "Latest" ([last] is then a day long before any list).
+  DateTime get lastSeen => ordered ? last : lastBefore ?? last;
+
+  /// "123 orders in all, 118 of them before this POS": how many orders they ever placed, and how many of
+  /// those before this POS where some were.
+  String get ordersWords {
+    final all = '$ordersEver ${ordersEver == 1 ? 'order' : 'orders'} in all';
+    if (ordersBefore <= 0) return all;
+    if (ordersBefore >= ordersEver) return ordersEver == 1 ? '$all, before this POS' : '$all, all before this POS';
+    return '$all, $ordersBefore of them before this POS';
+  }
 
   /// "50 points if they come back", beside a guest a bonus waits for; null beside every other.
   String? get backSaid => backWaits > 0 ? '${pointsWords(backWaits)} if they come back' : null;
@@ -219,6 +262,10 @@ class Guest {
     pointsSpent: pointsSpent,
     backWaits: backWaits,
     backAway: backAway,
+    before: before,
+    ordersBefore: ordersBefore,
+    lastBefore: lastBefore,
+    sinceKnown: sinceKnown,
   );
 }
 
@@ -363,6 +410,7 @@ class GuestsReport {
     this.nowMs = 0,
     this.guests = const [],
     this.tagged = const [],
+    this.before = const [],
     this.totals = const GuestTotals(),
     this.tags = const [],
     this.keeps = false,
@@ -383,6 +431,11 @@ class GuestsReport {
       for (final row in _rows(json['tagged']))
         if (_i(row['visits']) == 0 && _words(row['tags']).isNotEmpty) Guest.fromJson(row),
     ];
+    // and one in the list of the customers from before, as that list has it: with no visit and no tag
+    final before = [
+      for (final row in _rows(json['before']))
+        if (_i(row['visits']) == 0 && _words(row['tags']).isEmpty) Guest.fromJson(row, before: true),
+    ];
     return GuestsReport(
       first: _day(json['first']),
       last: _day(json['last']),
@@ -394,6 +447,7 @@ class GuestsReport {
       nowMs: _i(json['now_ms']),
       guests: [for (final row in _rows(json['guests'])) Guest.fromJson(row)],
       tagged: tagged,
+      before: before,
       totals: GuestTotals.fromJson((json['totals'] as Map?)?.cast<String, dynamic>() ?? const {}),
       tags: _mostFirst([
         for (final row in _rows(json['tags']))
@@ -442,15 +496,25 @@ class GuestsReport {
   /// hub older than listing them.
   final List<Guest> tagged;
 
-  /// What the guests who ordered come to. The [tagged] ones are in none of these sums.
+  /// The customers from before this POS who have no order here in the year and carry no tag, the one who
+  /// ordered last before this POS first (docs/customer-list.md). Thousands, where the list was loaded;
+  /// empty where it was not, and from a hub older than listing them.
+  final List<Guest> before;
+
+  /// What the guests who ordered come to. The [tagged] ones and the ones from [before] are in none of
+  /// these sums.
   final GuestTotals totals;
+
+  /// How many guests the list shows: [everyone], counted.
+  int get shown => totals.guests + tagged.length + before.length;
 
   /// Every tag there is to offer: the ones some guest carries and the standard ones, the one most guests
   /// of the list carry first. A tag's count is of everybody the list shows: [guests] and [tagged].
   final List<GuestTag> tags;
 
-  /// Everybody the list shows: the guests who ordered, then the tagged ones who did not.
-  List<Guest> get everyone => tagged.isEmpty ? guests : [...guests, ...tagged];
+  /// Everybody the list shows: the guests who ordered, then the tagged ones who did not, then the
+  /// customers from before this POS who did neither.
+  List<Guest> get everyone => tagged.isEmpty && before.isEmpty ? guests : [...guests, ...tagged, ...before];
 
   /// Whether this hub keeps tags, and takes a note written from the list. One older than that does not
   /// say [tags] at all: the list is then only read, as it was.
@@ -499,15 +563,27 @@ class GuestsReport {
   /// The list after the hub kept [now] about one of its guests: that guest with the note and the tags as
   /// they are kept, and every tag counted again. A tag nobody of the list carries any more is still one to
   /// offer until the list is read again. A guest with no order who carries no tag any more has nothing to
-  /// be in the list for, and is out of it.
+  /// be in the list for, and is out of it, unless they are a customer from before this POS: such a guest
+  /// is in the list whatever they carry, among the [tagged] with a tag and among those from [before] with
+  /// none.
   GuestsReport withKept(GuestKept now) {
-    final changed = [
-      for (final guest in guests) guest.phone == now.phone ? guest.kept(note: now.note, tags: now.tags) : guest,
-    ];
+    Guest keeping(Guest guest) => guest.kept(note: now.note, tags: now.tags);
+    final changed = [for (final guest in guests) guest.phone == now.phone ? keeping(guest) : guest];
+    final mine = [...tagged, ...before].where((guest) => guest.phone == now.phone).map(keeping).firstOrNull;
     final others = [
       for (final guest in tagged)
-        if (guest.phone != now.phone) guest else if (now.tags.isNotEmpty) guest.kept(note: now.note, tags: now.tags),
+        if (guest.phone != now.phone) guest else if (now.tags.isNotEmpty) keeping(guest),
+      // a customer from before who was given their first tag, after the others
+      if (mine != null && now.tags.isNotEmpty && tagged.every((guest) => guest.phone != now.phone)) mine,
     ];
+    final old = mine == null
+        ? before // not one of them: the thousands stay the list they are
+        : [
+            // one whose last tag came off, first: they are who was just looked at
+            if (mine.before && now.tags.isEmpty && before.every((guest) => guest.phone != now.phone)) mine,
+            for (final guest in before)
+              if (guest.phone != now.phone) guest else if (now.tags.isEmpty) mine,
+          ];
     final names = <String>[for (final tag in tags) tag.tag];
     for (final tag in now.tags) {
       if (names.every((known) => known.toLowerCase() != tag.toLowerCase())) names.add(tag);
@@ -526,6 +602,7 @@ class GuestsReport {
       nowMs: nowMs,
       guests: changed,
       tagged: others,
+      before: old,
       totals: totals,
       tags: counted,
       keeps: keeps,
@@ -786,23 +863,30 @@ enum GuestSort {
 
 /// [guests] in the order [sort] asks: by what they spent, by how often they came, by who was here last, or
 /// by the points they have, the other figures telling equals apart and then the name.
+/// "Who was here last" is [Guest.lastSeen]: a customer from before this POS with no visit of the year stands
+/// by their latest order before it, after every guest with nothing spent and no visit apart.
 List<Guest> sortedGuests(Iterable<Guest> guests, GuestSort sort) {
-  int compare(Guest a, Guest b) {
-    final spent = b.money.compareTo(a.money), visits = b.visits.compareTo(a.visits), last = b.last.compareTo(a.last);
+  // What each is compared by, read once: the list can be thousands, and a sort compares each many times.
+  final keyed = [
+    for (final guest in guests)
+      (guest: guest, money: guest.money, last: guest.lastSeen, called: guest.called.toLowerCase()),
+  ];
+  keyed.sort((a, b) {
+    final spent = b.money.compareTo(a.money);
+    final visits = b.guest.visits.compareTo(a.guest.visits);
+    final last = b.last.compareTo(a.last);
+    final points = sort == GuestSort.points ? b.guest.points.compareTo(a.guest.points) : 0;
     final order = switch (sort) {
-      GuestSort.spent => [spent, visits, last],
-      GuestSort.visits => [visits, spent, last],
-      GuestSort.latest => [last, spent, visits],
-      GuestSort.points => [b.points.compareTo(a.points), spent, visits, last],
+      GuestSort.spent => spent != 0 ? spent : (visits != 0 ? visits : last),
+      GuestSort.visits => visits != 0 ? visits : (spent != 0 ? spent : last),
+      GuestSort.latest => last != 0 ? last : (spent != 0 ? spent : visits),
+      GuestSort.points => points != 0 ? points : (spent != 0 ? spent : (visits != 0 ? visits : last)),
     };
-    for (final one in order) {
-      if (one != 0) return one;
-    }
-    final named = a.called.toLowerCase().compareTo(b.called.toLowerCase());
-    return named != 0 ? named : a.phone.compareTo(b.phone);
-  }
-
-  return guests.toList()..sort(compare);
+    if (order != 0) return order;
+    final named = a.called.compareTo(b.called);
+    return named != 0 ? named : a.guest.phone.compareTo(b.guest.phone);
+  });
+  return [for (final one in keyed) one.guest];
 }
 
 /// The guests [words] find: every word in their name, whatever the case and the order, or, for words that

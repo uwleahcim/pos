@@ -461,6 +461,45 @@ def test_the_list_is_kept_in_postgresql_the_same_way():
 
 
 @pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+def test_the_hub_that_is_running_reads_what_the_terminal_loaded():
+    """The guest list reads the whole list each time it is opened, so the hub keeps what it read; and the
+    list is loaded by another program (`hubctl customers`), which the hub is not told of."""
+    import psycopg
+
+    from pos.customers_before import PgCustomersBefore
+
+    with psycopg.connect(DSN) as conn:
+        conn.execute("DROP TABLE IF EXISTS customer_before, schema_migrations")
+    hub, terminal = PgCustomersBefore(DSN), PgCustomersBefore(DSN)
+    try:
+        assert hub.everybody() == {}
+        terminal.replace(sheet().rows, at_ms=5)
+        first = hub.everybody()
+        assert set(first) == {LINDA, OMAR, NOVAK} and hub.of(LINDA) == first[LINDA]
+        assert first[LINDA].orders == 118 and first[LINDA].first_day == date(2005, 10, 2)
+        # read again with nothing loaded since: the same, and whoever changes what they were handed
+        # changes nothing the hub keeps
+        first.clear()
+        assert set(hub.everybody()) == {LINDA, OMAR, NOVAK}
+        # a customer changed, one added and two gone
+        terminal.replace([Before(LINDA, "Linda Park-Lee", orders=119), Before("2125550104", "Zed")], at_ms=7)
+        assert {phone: one.name for phone, one in hub.everybody().items()} == {
+            LINDA: "Linda Park-Lee",
+            "2125550104": "Zed",
+        }
+        # one taken off and nothing else: no row is newer than before
+        terminal.replace([Before(LINDA, "Linda Park-Lee", orders=119)], at_ms=8)
+        assert set(hub.everybody()) == {LINDA}
+        terminal.replace([], at_ms=9)  # `forget`
+        assert hub.everybody() == {} and hub.of(LINDA) is None
+    finally:
+        hub.close()
+        terminal.close()
+    with psycopg.connect(DSN) as conn:
+        conn.execute("DROP TABLE IF EXISTS customer_before, schema_migrations")
+
+
+@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
 def test_a_database_that_takes_no_writes_keeps_its_list_and_says_so():
     import psycopg
 

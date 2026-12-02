@@ -198,16 +198,22 @@ class CustomersBefore:
         self._rows: dict[str, Before] = {}
         self._lock = threading.Lock()
 
+    def of(self, phone: str) -> Before | None:
+        """The customer at this number as the list has them, or None for a number it does not have."""
+        with self._lock:
+            return self._rows.get(phone)
+
     def get(self, phone: str) -> dict[str, Any] | None:
         """What the list says of this number (`Before.said`), or None for a number it does not have."""
-        with self._lock:
-            kept = self._rows.get(phone)
+        kept = self.of(phone)
         return kept.said() if kept else None
 
     def count(self) -> int:
-        return len(self._everybody())
+        return len(self.everybody())
 
-    def _everybody(self) -> dict[str, Before]:
+    def everybody(self) -> dict[str, Before]:
+        """The whole list, by the number's digits: what a load compares a sheet with, and what the guest
+        list reads (`pos.orders.guests`). To read, not to change."""
         with self._lock:
             return dict(self._rows)
 
@@ -223,7 +229,7 @@ class CustomersBefore:
         `changed`, how many are the `same`, and how many are `gone` (on the hub, not in the rows). With
         `apply` false nothing is written and the counts are what it would take. Raises `ReadOnlyError` on a
         standby."""
-        have = self._everybody()
+        have = self.everybody()
         wanted = {row.phone: row for row in rows}
         new = [row for phone, row in wanted.items() if phone not in have]
         changed = [row for phone, row in wanted.items() if phone in have and have[phone] != row]
@@ -245,11 +251,12 @@ class PgCustomersBefore(CustomersBefore):
         super().__init__()
 
         self._pool = db.pool(dsn)
+        self._read: tuple[Any, dict[str, Before]] | None = None  # the list as it was last read whole
 
     def close(self) -> None:
         self._pool.close()
 
-    def get(self, phone: str) -> dict[str, Any] | None:
+    def of(self, phone: str) -> Before | None:
         from psycopg import errors
 
         try:
@@ -260,7 +267,7 @@ class PgCustomersBefore(CustomersBefore):
                 ).fetchone()
         except errors.UndefinedTable:
             return None  # a standby whose primary has not been updated yet
-        return None if row is None else Before(phone, row[0], row[1], row[2], int(row[3]), row[4], row[5]).said()
+        return None if row is None else Before(phone, row[0], row[1], row[2], int(row[3]), row[4], row[5])
 
     def count(self) -> int:
         from psycopg import errors
@@ -272,17 +279,28 @@ class PgCustomersBefore(CustomersBefore):
             return 0
         return int(row[0]) if row else 0
 
-    def _everybody(self) -> dict[str, Before]:
+    def everybody(self) -> dict[str, Before]:
+        """The whole list. It is some thousands of rows that change when a sheet is loaded and at no other
+        time, and the guest list reads all of them each time it is opened: what was read is kept while the
+        table says it is as it was (how many rows, when the newest was loaded, and all their moments
+        added up), whichever program loaded it."""
         from psycopg import errors
 
         try:
             with self._pool.connection() as conn:
+                stands = conn.execute("SELECT count(*), max(loaded_ms), sum(loaded_ms) FROM customer_before").fetchone()
+                with self._lock:
+                    if self._read is not None and self._read[0] == stands:
+                        return dict(self._read[1])
                 rows = conn.execute(
                     "SELECT phone, name, email, address, orders, first_day, last_day FROM customer_before"
                 ).fetchall()
         except errors.UndefinedTable:
             return {}
-        return {str(r[0]): Before(str(r[0]), r[1], r[2], r[3], int(r[4]), r[5], r[6]) for r in rows}
+        everybody = {str(r[0]): Before(str(r[0]), r[1], r[2], r[3], int(r[4]), r[5], r[6]) for r in rows}
+        with self._lock:
+            self._read = (stands, everybody)
+        return dict(everybody)
 
     def _write(self, put: Sequence[Before], gone: Sequence[str], at_ms: int) -> None:
         """One transaction: the list is the old one or the new one, never half of each."""

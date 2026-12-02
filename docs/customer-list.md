@@ -4,7 +4,8 @@ The restaurant had customers long before its first order here: the ones in the P
 ones who order on the website. Since December 2026 their list can be loaded into the hub, so that a number
 this POS has never taken an order from already has a name when it calls.
 
-**What a loaded customer gets.** Nothing new to look at: the same places as any customer (`customers.md`).
+**What a loaded customer gets.** No new screen: the same places as any customer (`customers.md`), and
+their line in the guest list (`guest-list.md`).
 
 - The to-go form of their call, or of their number typed on an order, fills in **their name**, and their
   **e-mail address** and **delivery address** where the list has one.
@@ -15,6 +16,11 @@ this POS has never taken an order from already has a name when it calls.
   out, never made up.
 - **Their note**, where the list has one ("NO MSG"), is the note of that customer: on the form, in the strip
   over their order, and for a manager to change like any note.
+
+- **They are in the guest list** (Location › Guests), the same list as the guests who ordered here: found
+  by name or number, with how many orders they placed before and when the last was, and tagged and noted
+  like anybody (`guest-list.md`, "The customers from before this POS"). One who orders here has their
+  line as any guest, with both counted.
 
 What somebody says on an order here is newer than the list and wins: a customer who gives another name or
 another address is that from then on, as with every customer.
@@ -85,8 +91,10 @@ many, never who: no name and no number goes onto the terminal or into the hub's 
 
 ## What it is not
 
-- **Not the guest list.** Location › Guests (`guest-list.md`) counts visits to this POS, and a customer of
-  the sheet is in it from their first order here, like anybody. Their note is already theirs then.
+- **No visits and no regulars.** The customers of the sheet are in the guest list (`guest-list.md`), and
+  the visits, what a guest spent, the regulars and the guests who stopped coming there stay what they
+  were: of the orders taken here. An order placed before this POS is counted in a guest's "orders in
+  all" and in nothing else.
 - **No points.** Points are earned on checks paid here (`points.md`). A customer of the sheet has none, and
   their first paid check here is a first visit to the points, bonus included where you set one.
 - **Nobody is written to.** The sheet's e-mail addresses are for the order's own e-mail (`order-details.md`).
@@ -98,7 +106,8 @@ many, never who: no name and no number goes onto the terminal or into the hub's 
 `sudo hubctl customers forget` asks first, then takes the whole list off the hub (`--yes` does not ask),
 and with it the notes that came with the list and that nobody changed since. The orders taken here stay,
 and so does every note somebody wrote or changed in the POS. A customer of the list who has ordered here
-in the meantime is a customer like any other, by those orders.
+in the meantime is a customer like any other, by those orders. In the guest list, the ones with no order
+here in the 12 months and no tag are out of it again, and nobody else is touched.
 
 ## How it is kept
 
@@ -112,12 +121,19 @@ in the meantime is a customer like any other, by those orders.
   is null for a number the list does not have. `orders`, `first_ms` and `last_ms` of the answer itself stay
   the orders taken here, so a screen from before this reads what it always read. `known` is true for a
   number of the list, and `name`, `email` and `address` are the list's where no order here has one.
+- `GET /reports/guests` lists them (`guest-list.md`, "For developers"): `before` is every number of the
+  list with no visit in the year and no tag, and each row of a number of the list says `orders_before`,
+  `last_before` and `since_known`. The API reads the whole table once and keeps it until the table says it
+  changed, so a load at the terminal shows at the next opening of the list with no restart.
 - The sheet goes from `hubctl` to the API's own program on its standard input (`python -m
   pos.customers_before`), never onto a command line, and is kept nowhere but the table.
 
 Code: `backend/src/pos/customers_before.py` (reading a sheet, the store, the program), `customer_card` and
-`CustomerNotes.fill` in `backend/src/pos/customers.py`, `pos/migrations/m004_customers_from_before.py`, the
-`customers` command in `infra/hub/hubctl`; `CustomerBefore` and `CustomerCard.summary` in
-`apps/pos_app/lib/customers.dart`. Tests: `backend/tests/orders/test_customers_before.py`,
+`CustomerNotes.fill` in `backend/src/pos/customers.py`, `with_before` in
+`backend/src/pos/orders/guests.py`, `pos/migrations/m004_customers_from_before.py`, the `customers`
+command in `infra/hub/hubctl`; `CustomerBefore` and `CustomerCard.summary` in
+`apps/pos_app/lib/customers.dart`; `apps/pos_app/lib/guests_report.dart` and
+`lib/screens/guests_screen.dart` for the guest list. Tests: `backend/tests/orders/test_customers_before.py`,
+`backend/tests/orders/test_guests_before.py`, `apps/pos_app/test/guests_before_test.dart`,
 `backend/tests/migrations/test_m004_customers_from_before.py`, `backend/tests/hub/test_customers.py`,
 `apps/pos_app/test/customers_test.dart`. Every test uses made-up people.
