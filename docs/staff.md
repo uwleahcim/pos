@@ -266,6 +266,7 @@ by hand):
   this way on the real services and waits for the API to take it.
 - App: `lib/staff_list.dart` (`StaffList`, `StaffPerson`, the words of a PIN's line),
   `lib/screens/staff_screen.dart` (`StaffScreen`, `StaffPersonDialog`), the row in
-  `lib/screens/location_settings_screen.dart`, the four calls in `lib/api/staff.dart`.
+  `lib/screens/location_settings/view.dart` (what it opens: `staff.dart` beside it), the four calls in
+  `lib/api/staff.dart`.
 - Tests: `backend/tests/identity/test_staff_list.py`, `backend/tests/test_staff_api.py`,
   `backend/tests/identity/test_staffctl.py`, `apps/pos_app/test/staff_screen_test.dart`.

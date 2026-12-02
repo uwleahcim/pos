@@ -88,11 +88,12 @@ stages and the row under the map are as they were.
   spreading that keeps their order, each room's frame) and `TablePlace` (one table as it is drawn, with
   the room across it at any height, which is what a round table and one turned on its corner go by).
   No widgets in it.
-- `apps/pos_app/lib/screens/floor_view.dart`: `_TableWords` decides what a table says. Each line is a
-  `_Part` with a rank (the highest goes first), the room it takes, and the shorter form that takes its
-  place before it goes. Widths are worked out by the letter (`_wide`), not measured, so the same table
-  says the same on every device. `_EdgeMark` is the calendar and the star on a table's edge; `_Placed`
-  is the glide; `_RoomOutline` is a room's frame.
+- `apps/pos_app/lib/screens/floor/` (the parts of `floor_view.dart`): `_TableWords` (`table_words.dart`)
+  decides what a table says. Each line is a `_Part` with a rank (the highest goes first), the room it
+  takes, and the shorter form that takes its place before it goes. Widths are worked out by the letter
+  (`_wide`), not measured, so the same table says the same on every device. `_EdgeMark` (`badges.dart`) is
+  the calendar and the star on a table's edge; `_Placed` (`map.dart`) is the glide; `_RoomOutline`
+  (`rooms.dart`) is a room's frame.
 - A new thing for a table to say is a new `_Part`, with a rank among the others and, where there is one,
   a shorter form. It is never made to fit by writing it smaller.
 - Nothing here follows the clock except the few words and marks that show it (`_Ticking`), and the rings

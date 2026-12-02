@@ -830,8 +830,9 @@ the hub's terminal), they are **guests of this list**: one list, not a second on
   floor's answer, so the map asks no call of its own and the answer stays the same (304) until something
   changes. App: `FloorPlan.seated`, `guestsAt(tableId)` and `guestsOf(checks)` in `lib/floor.dart`
   (empty from an older hub); `_GuestMark`, `guestsInWords` and `taggedIcon` in
-  `lib/screens/floor_view.dart` (keys `table-guest:<table>`, `table-guest-tagged:<table>`), the line
-  `my-table-guests:<table>` of `_MyTableRow`; the map reads again on `LiveChange.waitlist` as well as
+  `lib/screens/floor/marks.dart` (keys `table-guest:<table>`, `table-guest-tagged:<table>`), the line
+  `my-table-guests:<table>` of `_MyTableRow` (`lib/screens/floor/mine.dart`); the map reads again on
+  `LiveChange.waitlist` as well as
   `reservations`. The tests' hub answers it from the seated reservations and parties it holds
   (`floorSeated`; `seatedOnFloor = false` makes it an older hub).
 - In the list of checks: `seated` on a check of `GET /orders?brief=true`, the names alone

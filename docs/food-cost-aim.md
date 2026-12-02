@@ -254,10 +254,11 @@ names them.
   the hub answers what it always did. The hub does the sum; the app only says it.
 - App: `lib/food_cost_aim.dart` (`FoodCostAim`, `aimTyped`, `meetsWords`, `longestMeetsWords`),
   `PosApi.foodCostAim` (null from a hub that has none) and `saveFoodCostAim`,
-  `lib/screens/food_cost_aim_dialog.dart`, the row `food-cost-aim` of `location_settings_screen.dart` and
-  its line in `locationSettings`. The menu editor reads the aim with the menu, before the page is drawn
-  (`_readAim`), and hands it to `CostsPage` and `ItemEditor`; `meetsAimWords`, `longestLeavesWords` and
-  `leavesLine` (`menu_editor.dart`), `CostCategory.over`, `costsLine`, `aimNote` and the flag's place in
+  `lib/screens/food_cost_aim_dialog.dart`, the row `food-cost-aim` of the Location screen
+  (`location_settings/view.dart`, `rules.dart`) and its line in `locationSettings`. The menu editor reads
+  the aim with the menu, before the page is drawn (`_readAim` in `menu_editor/loading.dart`), and hands it
+  to `CostsPage` and `ItemEditor`; `meetsAimWords`, `longestLeavesWords` and `leavesLine`
+  (`menu_editor/leaves.dart`), `CostCategory.over`, `costsLine`, `aimNote` and the flag's place in
   `_HeadRow` (`menu_costs.dart`). Dishes sold: `OverAim`, `overAimWords`, `DishSold.anyOver`,
   `DishesReport.aimPercent` (`lib/dishes_report.dart`), the chip `dishes-over-aim`, and `ReportLine`'s
   `marked` (`span_report.dart`). The amber is `markedInk` (`screens/theme.dart`).

@@ -334,8 +334,8 @@ The device is still a POS screen.
   (`readyShownMs`). A server's Went out is a `done` named `*pass`, like the pass's own.
 - App, for the floor: `lib/kitchen_word.dart` (`KitchenWord`, `readyShownMs`, `passStation`), `Line.kitchen`,
   `withLocalOps` (a Went out still in the outbox shows at once), `TableCheck.ready`, `readyMs`, `readyAt`
-  and `FloorPlan.readyAt` in `lib/floor.dart`, `_ReadyBadge` and the Mine row in
-  `lib/screens/floor_view.dart`, `_readyLines` and `_wentOut` in `lib/screens/order/kitchen.dart`,
+  and `FloorPlan.readyAt` in `lib/floor.dart`, `_ReadyBadge` (`lib/screens/floor/badges.dart`) and the
+  Mine row (`lib/screens/floor/mine.dart`), `_readyLines` and `_wentOut` in `lib/screens/order/kitchen.dart`,
   `_WentOut` (the button) and `_FitTitle` (the name that gives up words) in `lib/screens/order/bar.dart`;
   the order screen's bar says it through `BarTitle`
   (`lib/screens/bar_note.dart`), `lib/screens/ready_mark.dart` (the icon, the colours, the words).

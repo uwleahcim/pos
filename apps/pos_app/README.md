@@ -216,7 +216,7 @@ what a change to a screen must not undo:
   objects from frame to frame (`_tilesOf` in `screens/menu/tiles.dart`), so only what moves is built again.
   `test/menu_frames_test.dart` counts the rebuilds.
 - What follows the clock is not a reason to rebuild a screen. The floor map's countdown rings
-  (`screens/floor_view.dart`) are one painted layer of their own, repainted by a number that moves only when
+  (`screens/floor/rings.dart`) are one painted layer of their own, repainted by a number that moves only when
   a ring would look different (`_Rings.look`), and the few words that show the time (a table's minutes, a
   badge, the count of tables to look at) are each a `_Ticking` that hears every second and is rebuilt only
   when what it shows changed. `test/table_timers_test.dart` checks that a second redraws no table.
@@ -343,25 +343,41 @@ Layout:
   by rank, and where a stack of lines dragged to another row lands (the course, and a rank for each, in the
   order stacked).
 - `lib/screens/` orders list, one order, settings, the menu editor, the location settings.
-- The three biggest screens are each a small file with a folder beside it: `orders_screen.dart` with
+- The six biggest screens are each a small file with a folder beside it: `orders_screen.dart` with
   `orders/` (the home screen), `order_screen.dart` with `order/` (one order), `menu_panel.dart` with `menu/`
-  (the menu as buttons). The file is what it imports, the list of its files, its widget, and the start and
-  the end of its State. In the folder:
-  - `state.dart` has the class the State extends (`_OrdersCore`, `_OrderCore`, `_MenuPanelCore`): what more
-    than one part of the screen reads.
+  (the menu as buttons), `location_settings_screen.dart` with `location_settings/` (Location),
+  `floor_view.dart` with `floor/` (the floor map) and `menu_editor.dart` with `menu_editor/` (the menu
+  editor). The file is what it imports, the list of its files, its widget, and the start and the end of
+  its State. In the folder:
+  - `state.dart` has the class the State extends (`_OrdersCore`, `_OrderCore`, `_MenuPanelCore`,
+    `_LocationSettingsCore`, `_FloorCore`, `_MenuEditorCore`): what more than one part of the screen reads.
   - a file for each thing the screen does, each a mixin on that class which the State mixes in: for the
     home screen `reads.dart`, `seating.dart`, `tables.dart`, `ways_out.dart` and the rest; for an order
     `sending.dart`, `lines.dart`, `adjustments.dart`, `kitchen.dart`, `to_go.dart` and the rest; for the menu
-    `menus.dart`, `motion.dart`, `focus.dart`, `trays.dart`, `search.dart`, `ringing.dart` and the rest.
+    `menus.dart`, `motion.dart`, `focus.dart`, `trays.dart`, `search.dart`, `ringing.dart` and the rest; for
+    Location a file for each card (`courses.dart`, `desk_phones.dart`, `printers.dart`, `faces.dart`,
+    `to_go.dart`, `rules.dart`, `reports.dart`, `clock.dart`, `staff.dart`) beside `search.dart`,
+    `loading.dart` (the first read), `waiting.dart` (what waits for Save) and `saving.dart` (the one Save);
+    for the floor map `clock.dart`, `reading.dart`, `rooms.dart`, `attention.dart` and `map.dart`; for the
+    menu editor `loading.dart`, `saving.dart`, `history.dart`, `adding.dart`, `list.dart` and `detail.dart`.
     `view.dart` is `build`. A mixin calls only what the class and the mixins after its `on` hold, so the
     files stand in layers and the first line of each says what it leans on.
   - the widgets and the dialogs the screen is drawn with, in files of their own: `order/ticket_panel.dart`,
-    `order/customer_strip.dart`, `menu/item_sheet.dart`, `menu/choices_editor.dart`, `menu/tiles.dart`.
+    `order/customer_strip.dart`, `menu/item_sheet.dart`, `menu/choices_editor.dart`, `menu/tiles.dart`,
+    `floor/table_tile.dart`, `floor/table_words.dart`, `floor/rings.dart`, `floor/badges.dart`,
+    `floor/marks.dart`, `floor/mine.dart`, `menu_editor/item_editor.dart`, `menu_editor/category_editor.dart`,
+    `menu_editor/group_editor.dart`, `menu_editor/words_editor.dart`, `menu_editor/dialogs.dart`; and, for
+    the menu editor, what its editors are built from and what a change to the menu takes with it
+    (`blocks.dart`, `money_box.dart`, `leaves.dart`, `dish_attrs.dart`, `stations.dart`, `changes.dart`).
 
   They are `part` files of the screen's library: everything else imports the screen's file as before, and
   what was private to the screen still is. A new method goes into the file of its part (or a new file
   there), never into the State: `test/screens_shape_test.dart` holds that, that the screen names every
-  file in its folder, that its own file stays under 400 lines and that no part grows past 1,000.
+  file in its folder, that its own file stays under 400 lines and that no part grows past 1,000. A new row
+  of Location gets its line in `build` (`location_settings/view.dart`) and in `locationSettings`
+  (`lib/setting_search.dart`), and what it opens goes into the file of its card. A `static` is not handed
+  from one mixin to another: a constant or a function that several files of a screen use is top-level
+  (`menu/state.dart`, `location_settings/waiting.dart`).
 - `lib/stale_read.dart` when a screen reads again one thing the hub keeps for it (`Stale`, `StaleRead`): at
   once after the change feed said it changed, and now and then while nobody can say, never oftener; nothing
   answers and the screen keeps what it showed. The seven things the home screen keeps beside its checks go

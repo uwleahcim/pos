@@ -1,0 +1,425 @@
+part of '../menu_editor.dart';
+
+/// One dish: its names, where it prints, its sizes and prices, where it sits on the menus, its option groups.
+class ItemEditor extends StatelessWidget {
+  const ItemEditor({
+    super.key,
+    required this.catalog,
+    required this.itemKey,
+    required this.onChanged,
+    required this.onDeleted,
+    this.stations,
+    this.aim,
+  });
+
+  final MenuCatalog catalog;
+  final String itemKey;
+  final VoidCallback onChanged;
+  final VoidCallback onDeleted;
+
+  /// The stations as the hub lists them, with the printer serving each; null when the hub did not say.
+  final StationList? stations;
+
+  /// The food cost the location aims for, whole percent; null while none is set. A size over it says the
+  /// price that would meet it.
+  final int? aim;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = catalog.get('item', itemKey)!;
+    final category = catalog.get('category', item['category'] as String);
+    final sizes = catalog.variantsOf(itemKey);
+    final entries = catalog.entriesOf(itemKey);
+    final own = catalog.attachmentsOf('item', itemKey);
+    final inherited = catalog.attachmentsOf('category', item['category'] as String);
+    final with_ = goesWith(catalog, item);
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(nameOf(item), style: theme.textTheme.headlineSmall)),
+            Text('On sale'),
+            Switch(
+              value: item['active'] != false,
+              onChanged: (v) {
+                item['active'] = v;
+                onChanged();
+              },
+            ),
+          ],
+        ),
+        _names(item, onChanged, kitchen: true),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 16,
+          runSpacing: 12,
+          children: [
+            _dropdown<String>(
+              label: 'Category',
+              value: item['category'] as String,
+              items: {for (final c in catalog.categories()) c['code'] as String: nameOf(c)},
+              onChanged: (v) {
+                item['category'] = v;
+                onChanged();
+              },
+            ),
+          ],
+        ),
+        _heading(context, 'Prints at'),
+        _dropdown<String?>(
+          label: 'Station',
+          value: item['station'] as String?,
+          items: {
+            null: 'Category\'s station (${_stationName(catalog, category?['station'] as String?)})',
+            for (final s in catalog.stations()) s['code'] as String: nameOf(s),
+            _newStation: 'A new station…',
+          },
+          onChanged: (v) async {
+            if (v == _newStation) {
+              final code = await newStation(context, catalog);
+              if (code == null) return;
+              item['station'] = code;
+            } else {
+              item['station'] = v;
+            }
+            onChanged();
+          },
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            _printsAtLine(catalog, (item['station'] ?? category?['station']) as String?, stations),
+            key: const ValueKey('prints-at'),
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+        _heading(context, 'Sizes and prices'),
+        SwitchListTile(
+          key: ValueKey('$itemKey/asks-price'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Its price is typed when it is rung'),
+          subtitle: const Text(
+            'For a market price. The order screen asks for the price each time, and the prices below are not used.',
+          ),
+          value: asksPrice(item),
+          onChanged: (v) {
+            setAsks(item, price: v, name: v && asksName(item));
+            onChanged();
+          },
+        ),
+        SwitchListTile(
+          key: ValueKey('$itemKey/asks-name'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Its name is typed too'),
+          subtitle: const Text(
+            'An off-menu dish, like Open Food. Whoever rings it types what it is and its price: '
+            'that is what the check, the bill and the kitchen ticket say.',
+          ),
+          value: asksName(item),
+          onChanged: (v) {
+            setAsks(item, price: v || asksPrice(item), name: v);
+            onChanged();
+          },
+        ),
+        const SizedBox(height: 10),
+        for (final v in sizes) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                SizedBox(width: 200, child: _text('${v['id']}/name', 'Size', nameOf(v), (t) => _setName(v, 'en', t))),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 120,
+                  child: _price('${v['id']}/price', v['base_price'] as String, (p) {
+                    v['base_price'] = p;
+                    onChanged();
+                  }),
+                ),
+                const SizedBox(width: 12),
+                const Text('On sale'),
+                Switch(
+                  value: v['active'] != false,
+                  onChanged: (on) {
+                    v['active'] = on;
+                    onChanged();
+                  },
+                ),
+                if (sizes.length > 1)
+                  IconButton(
+                    tooltip: 'Remove this size',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () {
+                      removeVariant(catalog, v['id'] as String);
+                      onChanged();
+                    },
+                  ),
+              ],
+            ),
+          ),
+          // what one of this size costs to make, under its price (docs/cost-per-dish.md); a hub from before
+          // it kept costs refuses the field, and gets no box
+          if (catalog.keepsCosts)
+            Padding(
+              padding: const EdgeInsets.only(left: 212, bottom: 12),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 140,
+                    child: _cost('${v['id']}/cost', v['cost']?.toString(), (cost) {
+                      v['cost'] = cost;
+                      onChanged();
+                    }),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: leavesLine(
+                      context,
+                      leavesWords(v, asks: asksPrice(item)),
+                      meetsAimWords(v, aim, asks: asksPrice(item)),
+                      key: ValueKey('${v['id']}/leaves'),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+        if (catalog.keepsCosts)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              'Cost to make is what one of that size costs you. Only this editor and a manager\'s reports show '
+              'it: Sales and Dishes sold then say what the dishes leave. Leave it empty where you do not know.',
+              key: const ValueKey('costs-note'),
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+        TextButton.icon(
+          icon: const Icon(Icons.add),
+          label: const Text('Add a size'),
+          onPressed: () {
+            final code = _uniqueCode(catalog, 'variant', 'size', prefix: '$itemKey:');
+            final price = sizes.isEmpty ? '0.00' : sizes.last['base_price'] as String;
+            catalog.put(
+              'variant',
+              newVariant(itemKey, code, 'New size', price, sizes.length, costs: catalog.keepsCosts),
+            );
+            onChanged();
+          },
+        ),
+        _heading(context, 'On the menu'),
+        for (final e in entries)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 100,
+                  child: _text('${e['id']}/number', 'Number', e['number'] as String? ?? '', (t) {
+                    e['number'] = t.trim().isEmpty ? null : t.trim();
+                    onChanged();
+                  }),
+                ),
+                const SizedBox(width: 12),
+                _dropdown<String>(
+                  label: 'Section',
+                  value: e['section'] as String,
+                  items: {
+                    for (final s in catalog.sections())
+                      if (s['menu'] == e['menu'])
+                        s['id'] as String: '${nameOf(catalog.get('menu', s['menu'] as String))} › ${nameOf(s)}',
+                  },
+                  onChanged: (v) {
+                    e['section'] = v;
+                    onChanged();
+                  },
+                ),
+                const SizedBox(width: 12),
+                const Text('Shown'),
+                Switch(
+                  value: e['visible'] != false,
+                  onChanged: (on) {
+                    e['visible'] = on;
+                    onChanged();
+                  },
+                ),
+                IconButton(
+                  tooltip: 'Take off this menu',
+                  icon: const Icon(Icons.remove_circle_outline),
+                  onPressed: () {
+                    catalog.delete('entry', e['id'] as String);
+                    onChanged();
+                  },
+                ),
+              ],
+            ),
+          ),
+        TextButton.icon(
+          icon: const Icon(Icons.add),
+          label: const Text('Put on a menu'),
+          onPressed: () async {
+            final section = await showDialog<String>(
+              context: context,
+              builder: (_) => _PickDialog(
+                title: 'Which section?',
+                options: {
+                  for (final s in catalog.sections())
+                    s['id'] as String: '${nameOf(catalog.get('menu', s['menu'] as String))} › ${nameOf(s)}',
+                },
+              ),
+            );
+            if (section == null) return;
+            catalog.put('entry', newEntry(catalog, itemKey, catalog.get('section', section)!, ''));
+            onChanged();
+          },
+        ),
+        _heading(context, 'Option groups'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final a in own)
+              InputChip(
+                label: Text(nameOf(catalog.get('group', a['group'] as String))),
+                onDeleted: () {
+                  catalog.delete('attachment', keyOf('attachment', a));
+                  onChanged();
+                },
+              ),
+            for (final a in inherited)
+              Chip(
+                avatar: const Icon(Icons.subdirectory_arrow_right, size: 16),
+                label: Text('${nameOf(catalog.get('group', a['group'] as String))} (from ${nameOf(category)})'),
+              ),
+            ActionChip(
+              avatar: const Icon(Icons.add, size: 18),
+              label: const Text('Add a group'),
+              onPressed: () async {
+                final taken = {...own, ...inherited}.map((a) => a['group']).toSet();
+                var group = await showDialog<String>(
+                  context: context,
+                  builder: (_) => _PickDialog(
+                    title: 'Ask for which options?',
+                    options: {
+                      for (final g in catalog.groups())
+                        if (!taken.contains(g['code'])) g['code'] as String: nameOf(g),
+                      _fromCategory: 'A new group offering the dishes of a category…',
+                    },
+                  ),
+                );
+                if (group == null) return;
+                if (group == _fromCategory) {
+                  // the maki combination offers the Roll category: every roll on sale, kept in step with it
+                  if (!context.mounted) return;
+                  final category = await showDialog<String>(
+                    context: context,
+                    builder: (_) => _PickDialog(
+                      title: 'Offer the dishes of which category?',
+                      options: {for (final c in catalog.categories()) c['code'] as String: nameOf(c)},
+                    ),
+                  );
+                  if (category == null) return;
+                  group = newSourcedGroup(catalog, category);
+                }
+                catalog.put('attachment', {
+                  'owner_kind': 'item',
+                  'owner': itemKey,
+                  'group': group,
+                  'overrides': <String, dynamic>{},
+                  'excluded': false,
+                  'sort': own.length,
+                });
+                onChanged();
+              },
+            ),
+          ],
+        ),
+        _heading(context, 'Goes with'),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text(
+            'Once this dish is rung, the order screen shows these under the dishes, one tap each. '
+            'Nothing is added unless somebody taps it. Up to $goesWithMost, shown in this order.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final code in with_)
+              InputChip(
+                key: ValueKey('$itemKey/goes-with/$code'),
+                label: Text(
+                  catalog.get('item', code)?['active'] == false
+                      ? '${nameOf(catalog.get('item', code))} (not on sale)'
+                      : nameOf(catalog.get('item', code)),
+                ),
+                onDeleted: () {
+                  setGoesWith(item, [...with_.where((c) => c != code)]);
+                  onChanged();
+                },
+              ),
+            if (with_.length < goesWithMost)
+              ActionChip(
+                key: ValueKey('$itemKey/goes-with/add'),
+                avatar: const Icon(Icons.add, size: 18),
+                label: const Text('Add a dish'),
+                onPressed: () async {
+                  final picked = await showDialog<String>(
+                    context: context,
+                    builder: (_) => _SearchPickDialog(
+                      title: 'Goes with which dish?',
+                      options: wholeDishes(catalog, except: {itemKey, ...with_}),
+                    ),
+                  );
+                  if (picked == null) return;
+                  setGoesWith(item, [...with_, picked]);
+                  onChanged();
+                },
+              ),
+          ],
+        ),
+        const SizedBox(height: 32),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(foregroundColor: theme.colorScheme.error),
+          icon: const Icon(Icons.delete_forever),
+          label: const Text('Delete this dish'),
+          onPressed: () async {
+            final sure = await showDialog<bool>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: Text('Delete ${nameOf(item)}?'),
+                content: const Text(
+                  'It goes from every menu with its sizes. Old checks keep it. '
+                  'To stop selling it for now, switch "On sale" off instead.',
+                ),
+                actions: [
+                  TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+                  FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Delete')),
+                ],
+              ),
+            );
+            if (sure != true) return;
+            removeItem(catalog, itemKey);
+            onDeleted();
+          },
+        ),
+      ],
+    );
+  }
+
+  void _setName(Map<String, dynamic> row, String locale, String text) {
+    final names = Map<String, dynamic>.from(row['names'] as Map? ?? const {});
+    if (text.trim().isEmpty) {
+      names.remove(locale);
+    } else {
+      names[locale] = text.trim();
+    }
+    row['names'] = names;
+    onChanged();
+  }
+}

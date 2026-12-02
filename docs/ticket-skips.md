@@ -62,5 +62,5 @@ The dish is on the check and is charged exactly as before: only the paper change
   is skipped.
 - App: `TicketSkips` (`lib/printers.dart`), `PosApi.ticketSkips` (null from an older hub: no row) and
   `saveTicketSkips`, `lib/screens/ticket_skips_dialog.dart`, the row on the printers' card of
-  `location_settings_screen.dart`.
+  the Location screen (`lib/screens/location_settings/printers.dart`).
 - Tests: `backend/tests/printing/test_ticket_skips.py`, `apps/pos_app/test/ticket_skips_test.dart`.

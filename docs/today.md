@@ -138,6 +138,6 @@ shown and not allowed changes nothing.
   (`TodayScreen`: one `Paced` reader with a gap of 20 seconds, a 30-second timer, and the change feed of
   `live.dart`), `lib/screens/dish_finder.dart` (`DishFinderDialog`, on `MenuSearch`), `PosApi.today`. The
   bars are `pairedBars` in `lib/screens/span_report.dart`, shared with Sales. The way in is `_today` in
-  `lib/screens/orders/ways_out.dart` and the row `today` in `lib/screens/location_settings_screen.dart`.
+  `lib/screens/orders/ways_out.dart` and the row `today` in `lib/screens/location_settings/view.dart`.
 - Tests: `backend/tests/orders/test_today.py`, `backend/tests/test_powers.py` (the door),
   `apps/pos_app/test/today_test.dart`.

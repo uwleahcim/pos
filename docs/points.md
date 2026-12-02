@@ -1794,7 +1794,7 @@ sent nowhere.
   `GET /orders/{id}/seated`: `points` on each party (null where no rate was ever set, or no number).
   `GET /customers/lookup`: `points` likewise.
 - App: `lib/points.dart` (the rules and the words), `screens/points_dialog.dart`, the row in
-  `screens/location_settings_screen.dart`, `guests_report.dart` and `screens/guests_screen.dart`,
+  `screens/location_settings/view.dart`, `guests_report.dart` and `screens/guests_screen.dart`,
   `seated.dart` and the strip in `screens/order/customer_strip.dart`, `customers.dart` and the card in
   `screens/orders_screen.dart`.
 - Tests: `backend/tests/orders/test_points.py`, `apps/pos_app/test/points_test.dart`.
@@ -1859,7 +1859,7 @@ Coming back:
 - App: `PointsEarning.back`, `backDays` and `backWords`, `PointsRules.returns`, `backMost`,
   `backDaysLeast` and `backDaysMost`, `PointsChange.back` and `backDays`, `daysAwayWords`
   (`lib/points.dart`); the boxes `points-back` and `points-back-days` in `screens/points_dialog.dart`;
-  the words of a save in `screens/location_settings_screen.dart`; `GuestVisit.pointsBack` and `backSaid`
+  the words of a save in `screens/location_settings/rules.dart`; `GuestVisit.pointsBack` and `backSaid`
   (`guests_report.dart`) and its line in `screens/guests_screen.dart`; one line in
   `setting_search.dart`; `Hub.pointsBeforeComingBack` in `test/hub.dart`.
 - Tests: `backend/tests/orders/test_coming_back_points.py`,
@@ -2014,7 +2014,7 @@ More points on one date:
   `PointsRules.dated`, `datesMost`, `datesAhead` and `today`, `PointsChange.dates`, `slowOnBillWords(dates:,
   dated:)` and `billDates` (`lib/points.dart`); the rows `points-date:N` and the button `points-date-add`
   in `screens/points_dialog.dart` (`_MoreRow` is what a slow time's row and a date's have alike); the
-  words of a save in `screens/location_settings_screen.dart`; one line in `setting_search.dart`;
+  words of a save in `screens/location_settings/rules.dart`; one line in `setting_search.dart`;
   `Hub.pointsBeforeDates` in `test/hub.dart`.
 - Tests: `backend/tests/orders/test_one_date_points.py`, `apps/pos_app/test/one_date_points_test.dart`.
 
@@ -2043,7 +2043,7 @@ A date that comes back every year:
   (`lib/points.dart`); the tick `points-date-yearly:N` on a date's row in `screens/points_dialog.dart`
   (`_DateRow.yearly`; the rows are the dates and these in one list, each of these as the day it next falls
   on, and a save splits them again; `_DateRow.leapDay` keeps a February 29 the 29th); the words of a save
-  in `screens/location_settings_screen.dart`; the words of the line in `setting_search.dart`;
+  in `screens/location_settings/rules.dart`; the words of the line in `setting_search.dart`;
   `Hub.pointsBeforeYearly` in `test/hub.dart`.
 - Tests: `backend/tests/orders/test_yearly_date_points.py`,
   `apps/pos_app/test/yearly_date_points_test.dart`.
@@ -2074,7 +2074,7 @@ A name for a date:
   `screens/points_dialog.dart` the button `points-date-name-add:N`, the box `points-date-name:N` and its
   `points-date-name-remove:N` (`_DateRow.name`, `naming`, `named`; the row owns its controller, which
   goes when the row does); the words of a save that changed a name alone in
-  `screens/location_settings_screen.dart`; the words of the line in `setting_search.dart`;
+  `screens/location_settings/rules.dart`; the words of the line in `setting_search.dart`;
   `Hub.pointsBeforeNames` in `test/hub.dart`.
 - Tests: `backend/tests/orders/test_date_names.py`, `apps/pos_app/test/date_names_test.dart`.
 
@@ -2104,7 +2104,7 @@ A name for a slow time:
   `points-slow-name-remove:N`. The name's controller, focus and `naming` moved from `_DateRow` to
   `_MoreRow`, which both rows extend, and `_nameButton` and `_nameBox` draw either; a slow time taken off
   disposes its row after the frame, as a date does. The words of a save that changed names alone in
-  `screens/location_settings_screen.dart` (a date's, a slow time's, or both); the words of the line in
+  `screens/location_settings/rules.dart` (a date's, a slow time's, or both); the words of the line in
   `setting_search.dart`; `Hub.pointsBeforeSlowNames` in `test/hub.dart`.
 - Tests: `backend/tests/orders/test_slow_names.py`, `apps/pos_app/test/slow_names_test.dart`.
 
@@ -2126,7 +2126,7 @@ Slow days on the bill:
   /settings/points` says it, which is how an app knows the hub can.
 - App: `PointsRules.slowOnBill` and `namesSlow`, `PointsChange.slowOnBill`, `SlowTime.billWords`,
   `slowOnBillWords` (`lib/points.dart`); the switch `points-slow-on-bill` in
-  `screens/points_dialog.dart`; the words of a save in `screens/location_settings_screen.dart`; one line
+  `screens/points_dialog.dart`; the words of a save in `screens/location_settings/rules.dart`; one line
   in `setting_search.dart`; `Hub.pointsBeforeSlowOnBill` in `test/hub.dart`.
 - Tests: `backend/tests/orders/test_slow_days_on_bill.py`,
   `apps/pos_app/test/slow_days_on_bill_test.dart`.

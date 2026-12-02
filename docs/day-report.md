@@ -175,6 +175,6 @@ The first line of the bill's own heading, when the location has one, prints abov
 - Paper: `backend/src/pos/printing/day.py` (`DayPaper`, `day_paper`, `render_day`); `PrintService.queue`
   takes it like a bill.
 - App: `lib/day_report.dart` (`DayReport`, `dollars`, `serviceDay`), `lib/screens/day_report_screen.dart`
-  (`DayReportScreen`), its row in `lib/screens/location_settings_screen.dart`, `PosApi.dayReport` and
+  (`DayReportScreen`), its row in `lib/screens/location_settings/view.dart`, `PosApi.dayReport` and
   `printDay`.
 - Tests: `backend/tests/orders/test_day.py`, `apps/pos_app/test/day_report_test.dart`.
