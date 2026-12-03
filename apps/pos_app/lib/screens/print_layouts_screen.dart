@@ -581,170 +581,184 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     final scheme = theme.colorScheme;
     final visible = _visibleProfiles;
 
-    return ListView(
+    return ReorderableListView.builder(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
-      children: [
-        // 1. Document family filter & profile chips
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final (code, label) in const [
-              ('all', 'All'),
-              ('ticket', 'Tickets'),
-              ('bill', 'Bills & receipts'),
-              ('other', 'Pack & labels'),
-            ])
-              ChoiceChip(
-                key: ValueKey('family:$code'),
-                label: Text(label),
-                selected: _familyFilter == code,
-                onSelected: (_) => setState(() {
-                  _familyFilter = code;
-                  final nextVisible = _visibleProfiles;
-                  if (!nextVisible.any((p) => p.id == _selectedProfileId) && nextVisible.isNotEmpty) {
-                    _selectedProfileId = nextVisible.first.id;
-                    _scenario = null;
-                    _expandedElementId = null;
+      buildDefaultDragHandles: false,
+      proxyDecorator: (child, index, animation) => AnimatedBuilder(
+        animation: animation,
+        builder: (context, child) => Material(
+          type: MaterialType.transparency,
+          elevation: 6 * Curves.easeInOut.transform(animation.value),
+          borderRadius: BorderRadius.circular(12),
+          child: child,
+        ),
+        child: child,
+      ),
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 1. Document family filter & profile chips
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final (code, label) in const [
+                ('all', 'All'),
+                ('ticket', 'Tickets'),
+                ('bill', 'Bills & receipts'),
+                ('other', 'Pack & labels'),
+              ])
+                ChoiceChip(
+                  key: ValueKey('family:$code'),
+                  label: Text(label),
+                  selected: _familyFilter == code,
+                  onSelected: (_) => setState(() {
+                    _familyFilter = code;
+                    final nextVisible = _visibleProfiles;
+                    if (!nextVisible.any((p) => p.id == _selectedProfileId) && nextVisible.isNotEmpty) {
+                      _selectedProfileId = nextVisible.first.id;
+                      _scenario = null;
+                      _expandedElementId = null;
+                      _scheduleHubPreview();
+                    }
+                  }),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final p in visible)
+                ChoiceChip(
+                  key: ValueKey('profile:${p.id}'),
+                  avatar: Icon(switch (p.docType) {
+                    'bill' => Icons.receipt_long_outlined,
+                    'pack' => Icons.checklist_outlined,
+                    'labels' => Icons.label_outline,
+                    _ => Icons.restaurant_menu_outlined,
+                  }, size: 16),
+                  label: Text(p.name),
+                  selected: p.id == profile.id,
+                  onSelected: (_) {
+                    setState(() {
+                      _selectedProfileId = p.id;
+                      _scenario = null;
+                      _expandedElementId = null;
+                    });
                     _scheduleHubPreview();
-                  }
-                }),
+                  },
+                ),
+              ActionChip(
+                key: const ValueKey('layout-profile-add'),
+                avatar: const Icon(Icons.add, size: 18),
+                label: const Text('New profile'),
+                onPressed: _addProfile,
               ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            for (final p in visible)
-              ChoiceChip(
-                key: ValueKey('profile:${p.id}'),
-                avatar: Icon(switch (p.docType) {
-                  'bill' => Icons.receipt_long_outlined,
-                  'pack' => Icons.checklist_outlined,
-                  'labels' => Icons.label_outline,
-                  _ => Icons.restaurant_menu_outlined,
-                }, size: 16),
-                label: Text(p.name),
-                selected: p.id == profile.id,
-                onSelected: (_) {
-                  setState(() {
-                    _selectedProfileId = p.id;
-                    _scenario = null;
-                    _expandedElementId = null;
-                  });
-                  _scheduleHubPreview();
-                },
-              ),
-            ActionChip(
-              key: const ValueKey('layout-profile-add'),
-              avatar: const Icon(Icons.add, size: 18),
-              label: const Text('New profile'),
-              onPressed: _addProfile,
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
+            ],
+          ),
+          const SizedBox(height: 12),
 
-        // 2. Active profile configuration card
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(profile.name, style: theme.textTheme.titleMedium),
-                          const SizedBox(height: 2),
-                          Text(
-                            profile.match.describe(
-                              docType: profile.docType,
-                              isDefault: profile.isDefault,
-                              stationNames: loaded.stationNames,
+          // 2. Active profile configuration card
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(profile.name, style: theme.textTheme.titleMedium),
+                            const SizedBox(height: 2),
+                            Text(
+                              profile.match.describe(
+                                docType: profile.docType,
+                                isDefault: profile.isDefault,
+                                stationNames: loaded.stationNames,
+                              ),
+                              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                             ),
-                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    if (!profile.isDefault)
-                      Switch(
-                        key: const ValueKey('profile-enabled'),
-                        value: profile.enabled,
-                        onChanged: (on) => _updateActiveProfile(profile.copyWith(enabled: on)),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text('Paper width', style: theme.textTheme.labelLarge),
-                const SizedBox(height: 6),
-                Wrap(
-                  key: const ValueKey('layout-paper-width'),
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    ChoiceChip(
-                      key: const ValueKey('paper-width:80mm'),
-                      label: const Text('80 mm (standard)'),
-                      selected: profile.paperWidth == '80mm',
-                      onSelected: (_) => _updateActiveProfile(profile.copyWith(paperWidth: '80mm')),
-                    ),
-                    ChoiceChip(
-                      key: const ValueKey('paper-width:58mm'),
-                      label: const Text('58 mm (narrow)'),
-                      selected: profile.paperWidth == '58mm',
-                      onSelected: (_) => _updateActiveProfile(profile.copyWith(paperWidth: '58mm')),
-                    ),
-                  ],
-                ),
-                if (!profile.isDefault && (profile.docType == 'ticket' || profile.docType == 'bill')) ...[
+                      if (!profile.isDefault)
+                        Switch(
+                          key: const ValueKey('profile-enabled'),
+                          value: profile.enabled,
+                          onChanged: (on) => _updateActiveProfile(profile.copyWith(enabled: on)),
+                        ),
+                    ],
+                  ),
                   const SizedBox(height: 12),
-                  _matchRulesEditor(context, loaded, profile),
+                  Text('Paper width', style: theme.textTheme.labelLarge),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    key: const ValueKey('layout-paper-width'),
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      ChoiceChip(
+                        key: const ValueKey('paper-width:80mm'),
+                        label: const Text('80 mm (standard)'),
+                        selected: profile.paperWidth == '80mm',
+                        onSelected: (_) => _updateActiveProfile(profile.copyWith(paperWidth: '80mm')),
+                      ),
+                      ChoiceChip(
+                        key: const ValueKey('paper-width:58mm'),
+                        label: const Text('58 mm (narrow)'),
+                        selected: profile.paperWidth == '58mm',
+                        onSelected: (_) => _updateActiveProfile(profile.copyWith(paperWidth: '58mm')),
+                      ),
+                    ],
+                  ),
+                  if (!profile.isDefault && (profile.docType == 'ticket' || profile.docType == 'bill')) ...[
+                    const SizedBox(height: 12),
+                    _matchRulesEditor(context, loaded, profile),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 14),
+          const SizedBox(height: 14),
 
-        // 3. Fields and custom elements header + Add element button
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Fields & elements', style: theme.textTheme.titleMedium),
-                Text(
-                  'Turn fields on or off, move them up or down, or tap one to change its size and style.',
-                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ],
-            ),
-            FilledButton.tonalIcon(
-              key: const ValueKey('layout-element-add'),
-              onPressed: _addElement,
-              icon: const Icon(Icons.add),
-              label: const Text('Add element'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-
-        // 4. Ordered element cards
-        for (final (idx, el) in profile.elements.indexed)
-          _elementCard(context, loaded, profile, el, idx, profile.elements.length),
-      ],
+          // 3. Fields and custom elements header + Add element button
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Fields & elements', style: theme.textTheme.titleMedium),
+                  Text(
+                    'Drag by the handle to reorder, turn fields on or off, or tap one to change its size and style.',
+                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+              FilledButton.tonalIcon(
+                key: const ValueKey('layout-element-add'),
+                onPressed: _addElement,
+                icon: const Icon(Icons.add),
+                label: const Text('Add element'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+      itemCount: profile.elements.length,
+      onReorderItem: _moveElement,
+      itemBuilder: (context, idx) =>
+          _elementCard(context, loaded, profile, profile.elements[idx], idx, profile.elements.length),
     );
   }
 
@@ -931,31 +945,46 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
           InkWell(
             onTap: canConfigure ? () => setState(() => _expandedElementId = open ? null : el.id) : null,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
               child: Row(
                 children: [
+                  ReorderableDragStartListener(
+                    index: index,
+                    enabled: total > 1,
+                    child: MouseRegion(
+                      cursor: total > 1 ? SystemMouseCursors.grab : SystemMouseCursors.basic,
+                      child: Tooltip(
+                        message: 'Drag to reorder',
+                        child: Padding(
+                          key: ValueKey('drag:${el.id}'),
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+                          child: Icon(Icons.drag_indicator, size: 20, color: scheme.onSurfaceVariant),
+                        ),
+                      ),
+                    ),
+                  ),
                   Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       SizedBox(
-                        width: 28,
-                        height: 24,
+                        width: 24,
+                        height: 22,
                         child: IconButton(
                           key: ValueKey('up:${el.id}'),
                           padding: EdgeInsets.zero,
-                          iconSize: 18,
+                          iconSize: 17,
                           tooltip: 'Move up',
                           onPressed: index > 0 ? () => _moveElement(index, index - 1) : null,
                           icon: const Icon(Icons.keyboard_arrow_up),
                         ),
                       ),
                       SizedBox(
-                        width: 28,
-                        height: 24,
+                        width: 24,
+                        height: 22,
                         child: IconButton(
                           key: ValueKey('down:${el.id}'),
                           padding: EdgeInsets.zero,
-                          iconSize: 18,
+                          iconSize: 17,
                           tooltip: 'Move down',
                           onPressed: index < total - 1 ? () => _moveElement(index, index + 1) : null,
                           icon: const Icon(Icons.keyboard_arrow_down),
@@ -963,27 +992,37 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(width: 6),
-                  Icon(_elementIcon(el), size: 20, color: el.enabled ? scheme.primary : scheme.outline),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 4),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _elementTitle(loaded, profile.docType, el),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: el.enabled ? null : scheme.outline,
+                    child: ReorderableDelayedDragStartListener(
+                      index: index,
+                      enabled: total > 1,
+                      child: Row(
+                        children: [
+                          Icon(_elementIcon(el), size: 20, color: el.enabled ? scheme.primary : scheme.outline),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _elementTitle(loaded, profile.docType, el),
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: el.enabled ? null : scheme.outline,
+                                  ),
+                                ),
+                                Text(
+                                  _elementSubtitle(loaded, profile.docType, el),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        Text(
-                          _elementSubtitle(loaded, profile.docType, el),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   if (!el.isField)

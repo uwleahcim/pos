@@ -412,4 +412,54 @@ void main() {
     expect(qr.caption, 'Directions: {address}');
     expect(qr.barcodePreset, 'delivery_address');
   });
+
+  testWidgets('dragging fields and added elements by their handles rearranges the print order', (tester) async {
+    final t = await pumpLayouts(tester, size: const Size(1100, 1800));
+    await tester.tap(byKey('profile:ticket-default'));
+    await tester.pumpAndSettle();
+
+    // Initially station_header is above order_banner
+    expect(
+      tester.getTopLeft(byKey('element:field:station_header')).dy,
+      lessThan(tester.getTopLeft(byKey('element:field:order_banner')).dy),
+    );
+
+    // Drag order_banner upward above station_header by its handle
+    await tester.drag(byKey('drag:field:order_banner'), const Offset(0, -220));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getTopLeft(byKey('element:field:order_banner')).dy,
+      lessThan(tester.getTopLeft(byKey('element:field:station_header')).dy),
+    );
+
+    // Add a divider element at the bottom, then drag it upward above footer_stamp
+    await tester.tap(byKey('layout-element-add'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('add-kind:divider'));
+    await tester.pumpAndSettle();
+
+    final divHandle = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('drag:divider-'),
+    );
+    final divId = (divHandle.evaluate().single.widget.key! as ValueKey<String>).value.substring(5);
+
+    await tester.drag(divHandle, const Offset(0, -180));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(byKey('element:$divId')).dy,
+      lessThan(tester.getTopLeft(byKey('element:field:footer_stamp')).dy),
+    );
+
+    // Save and verify the dragged order is persisted
+    await tester.tap(byKey('layouts-save'));
+    await tester.pumpAndSettle();
+    final saved = (t.hub.printLayouts!['profiles'] as List).cast<Map<String, dynamic>>();
+    final kitchen = LayoutProfile.fromJson(saved.firstWhere((p) => p['id'] == 'ticket-default'));
+    expect(kitchen.elements.first.field, 'order_banner');
+    expect(
+      kitchen.elements.indexWhere((e) => e.id == divId),
+      lessThan(kitchen.elements.indexWhere((e) => e.field == 'footer_stamp')),
+    );
+  });
 }
