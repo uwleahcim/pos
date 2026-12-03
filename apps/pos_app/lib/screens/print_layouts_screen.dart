@@ -563,9 +563,13 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
   }
 
   Future<void> _pickForColumn(PrintLayoutsSettings loaded, LayoutProfile profile, String gridId, String cellId) async {
-    final movable = [
+    final movable = <LayoutElement>[
       for (final el in profile.elements)
-        if (!el.isGrid) el,
+        if (!el.isGrid)
+          el
+        else
+          for (final c in el.cells)
+            if (c.id != cellId) ...c.elements,
     ];
     final choice = await showDialog<String>(
       context: context,
@@ -1055,7 +1059,19 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     );
   }
 
-  static const _twoColumnFields = {'ticket_meta', 'order_info', 'server_date', 'items', 'subtotal_tax', 'total'};
+  static const _twoColumnFields = {
+    'items',
+    'subtotal',
+    'discounts',
+    'service_charges',
+    'tax',
+    'total',
+    'payments',
+    'ticket_meta',
+    'order_info',
+    'server_date',
+    'subtotal_tax',
+  };
 
   String _effectiveScenario(LayoutProfile profile) {
     if (_scenario != null) return _scenario!;
@@ -1083,15 +1099,27 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     if (_selectedTicket != null || !el.isField) return;
     final cur = _effectiveScenario(profile);
     String? needed;
-    if (profile.docType == 'bill' && el.field == 'delivery_info' && cur != 'delivery') {
-      needed = 'delivery';
+    if (profile.docType == 'bill') {
+      switch (el.field) {
+        case 'delivery_info' ||
+            'delivery_banner' ||
+            'delivery_address' ||
+            'delivery_note' ||
+            'channel' ||
+            'service_charges':
+          if (cur != 'delivery') needed = 'delivery';
+        case 'customer_phone':
+          if (cur != 'delivery' && el.options['all_orders'] != true) needed = 'delivery';
+      }
     } else if (profile.docType == 'ticket') {
       switch (el.field) {
-        case 'order_banner':
+        case 'delivery_address' || 'customer_phone' || 'delivery_note':
+          if (cur != 'delivery') needed = 'delivery';
+        case 'order_banner' || 'order_number' || 'customer_name':
           if (cur == 'dine_in') needed = 'takeout';
-        case 'promised_time' || 'payment_status' || 'bag_items':
+        case 'promised_time' || 'payment_status' || 'bag_items' || 'channel':
           if (cur != 'takeout' && cur != 'delivery') needed = 'takeout';
-        case 'course':
+        case 'table_name' || 'guest_count' || 'course':
           if (cur != 'dine_in') needed = 'dine_in';
       }
     }
@@ -1550,6 +1578,17 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
             child: LayoutBuilder(
               builder: (context, box) {
                 final rowWidth = math.max(180.0, box.maxWidth);
+                if (rowWidth < 430) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (ci, cell) in row.cells.indexed) ...[
+                        if (ci > 0) const SizedBox(height: 6),
+                        _gridCellColumn(context, loaded, profile, row, cell, ci, totalFlex),
+                      ],
+                    ],
+                  );
+                }
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -2151,6 +2190,30 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                   selected: el.options['highlight_unpaid'] != false,
                   onSelected: (on) =>
                       _updateElement(el.id, (c) => c.copyWith(options: {...c.options, 'highlight_unpaid': on})),
+                ),
+              if (el.options.containsKey('show_label'))
+                FilterChip(
+                  key: ValueKey('opt:${el.id}:show_label'),
+                  label: const Text('Show "Phone" prefix'),
+                  selected: el.options['show_label'] != false,
+                  onSelected: (on) =>
+                      _updateElement(el.id, (c) => c.copyWith(options: {...c.options, 'show_label': on})),
+                ),
+              if (el.options.containsKey('all_orders'))
+                FilterChip(
+                  key: ValueKey('opt:${el.id}:all_orders'),
+                  label: const Text('Show on non-delivery bills too'),
+                  selected: el.options['all_orders'] == true,
+                  onSelected: (on) =>
+                      _updateElement(el.id, (c) => c.copyWith(options: {...c.options, 'all_orders': on})),
+                ),
+              if (el.options.containsKey('top_divider'))
+                FilterChip(
+                  key: ValueKey('opt:${el.id}:top_divider'),
+                  label: const Text('Show top divider'),
+                  selected: el.options['top_divider'] != false,
+                  onSelected: (on) =>
+                      _updateElement(el.id, (c) => c.copyWith(options: {...c.options, 'top_divider': on})),
                 ),
             ],
           ),

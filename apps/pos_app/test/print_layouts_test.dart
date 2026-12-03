@@ -7,9 +7,24 @@ import 'package:pos_app/screens/print_layouts_screen.dart';
 import 'package:pos_app/screens/printers_screen.dart';
 
 import 'hub.dart';
-import 'ticket_words_test.dart' show show;
 
 Finder byKey(String name) => find.byKey(ValueKey(name));
+
+Future<void> show(WidgetTester tester, Finder finder) async {
+  final scrollable = find.byType(Scrollable).first;
+  if (finder.evaluate().isEmpty) {
+    final state = tester.state<ScrollableState>(scrollable);
+    if (state.position.pixels > 0) {
+      state.position.jumpTo(0);
+      await tester.pumpAndSettle();
+    }
+  }
+  if (finder.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(finder, 200, scrollable: scrollable);
+  }
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+}
 
 Future<Terminal> pumpLayouts(
   WidgetTester tester, {
@@ -35,7 +50,7 @@ Future<Terminal> pumpLayouts(
 }
 
 void main() {
-  test('models, emblem generator and 0-ms preview handle fields, sizes, 58mm paper and custom blocks', () {
+  test('models, emblem generator and 0-ms preview handle atomic fields, sizes, 58mm paper and custom blocks', () {
     final settings = PrintLayoutsSettings.fromJson(Hub.defaultPrintLayouts());
     expect(settings.profiles.length, 6);
     expect(settings.customizedCount, 0);
@@ -68,7 +83,12 @@ void main() {
           data: 'https://pay.example/{order_no}?due={due}',
           caption: 'Pay #{order_no} ({due})',
         ),
-        const LayoutElement(id: 'txt', kind: 'custom_text', text: 'Table {table} · Server {server}', size: 'small'),
+        const LayoutElement(
+          id: 'txt',
+          kind: 'custom_text',
+          text: 'Table {table} · Server {server} · {phone}',
+          size: 'small',
+        ),
         const LayoutElement(id: 'div', kind: 'divider', style: 'double'),
         const LayoutElement(id: 'sp', kind: 'spacer', lines: 2),
       ],
@@ -89,7 +109,7 @@ void main() {
     expect(steps.any((s) => s.kind == 'bitmap' && s.bits == emblem.bitsB64), isTrue);
     expect(steps.any((s) => s.kind == 'barcode' && s.text == 'https://pay.example/42?due=16.22'), isTrue);
     expect(steps.any((s) => s.kind == 'line' && s.text == 'Pay #42 (16.22)'), isTrue);
-    expect(steps.any((s) => s.kind == 'line' && s.text == 'Table 12 · Server Amy'), isTrue);
+    expect(steps.any((s) => s.kind == 'line' && s.text == 'Table 12 · Server Amy · (781) 555-0148'), isTrue);
     expect(steps.any((s) => s.kind == 'cols' && s.text == 'Sign:'), isTrue);
     expect(steps.any((s) => s.kind == 'rule' && s.ruleStyle == 'double'), isTrue);
 
@@ -146,7 +166,7 @@ void main() {
     await tester.tap(byKey('toggle:field:server'));
     await tester.pumpAndSettle();
 
-    // Move station_header down below ticket_meta
+    // Move station_header down below grid:ticket_meta
     await show(tester, byKey('down:field:station_header'));
     await tester.tap(byKey('down:field:station_header'));
     await tester.pumpAndSettle();
@@ -178,11 +198,11 @@ void main() {
     final savedProfiles = (t.hub.printLayouts!['profiles'] as List).cast<Map<String, dynamic>>();
     final savedKitchen = LayoutProfile.fromJson(savedProfiles.firstWhere((p) => p['id'] == 'ticket-default'));
     expect(savedKitchen.paperWidth, '58mm');
-    expect(savedKitchen.elements[0].field, 'ticket_meta');
+    expect(savedKitchen.elements[0].id, 'grid:ticket_meta');
     expect(savedKitchen.elements[1].field, 'station_header');
-    expect(savedKitchen.elements.firstWhere((e) => e.field == 'server').enabled, isFalse);
+    expect(savedKitchen.findElement('field:server')!.enabled, isFalse);
 
-    final dishes = savedKitchen.elements.firstWhere((e) => e.field == 'dishes');
+    final dishes = savedKitchen.findElement('field:dishes')!;
     expect(dishes.size, 'xlarge');
     expect(dishes.align, 'center');
     expect(dishes.invert, isTrue);
@@ -192,7 +212,7 @@ void main() {
   testWidgets('adds 2D barcodes (QR, PDF417, Data Matrix), logos, custom text, tip guide, divider & spacer', (
     tester,
   ) async {
-    final t = await pumpLayouts(tester, size: const Size(1100, 2200), initialDocType: 'bill');
+    final t = await pumpLayouts(tester, size: const Size(1100, 2600), initialDocType: 'bill');
 
     // Default Guest bill is selected when initialDocType == 'bill'
     expect(find.text('Guest bill'), findsWidgets);
@@ -206,6 +226,7 @@ void main() {
     final barcodeCard = find.byWidgetPredicate(
       (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('sym:barcode_2d-'),
     );
+    await show(tester, barcodeCard.first);
     expect(barcodeCard, findsWidgets);
     final bcId = (barcodeCard.evaluate().first.widget.key! as ValueKey<String>).value.split(':')[1];
 
@@ -222,6 +243,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 2. Add a monochrome emblem logo via LogoCreatorDialog
+    await show(tester, byKey('layout-element-add'));
     await tester.tap(byKey('layout-element-add'));
     await tester.pumpAndSettle();
     await tester.tap(byKey('add-kind:logo'));
@@ -237,19 +259,23 @@ void main() {
     expect(find.text('Logo · DRAGON'), findsOneWidget);
 
     // 3. Add suggested tips & signature block
+    await show(tester, byKey('layout-element-add'));
     await tester.tap(byKey('layout-element-add'));
     await tester.pumpAndSettle();
     await tester.tap(byKey('add-kind:tip_guide'));
     await tester.pumpAndSettle();
+    await show(tester, find.text('Suggested tips & signature'));
     expect(find.text('Suggested tips & signature'), findsOneWidget);
 
     // 4. Add custom text
+    await show(tester, byKey('layout-element-add'));
     await tester.tap(byKey('layout-element-add'));
     await tester.pumpAndSettle();
     await tester.tap(byKey('add-kind:custom_text'));
     await tester.pumpAndSettle();
 
     // 5. Add double divider and 3-line spacer
+    await show(tester, byKey('layout-element-add'));
     await tester.tap(byKey('layout-element-add'));
     await tester.pumpAndSettle();
     await tester.tap(byKey('add-kind:divider'));
@@ -283,7 +309,10 @@ void main() {
     final savedProfiles = (t.hub.printLayouts!['profiles'] as List).cast<Map<String, dynamic>>();
     final savedBill = LayoutProfile.fromJson(savedProfiles.firstWhere((p) => p['id'] == 'bill-default'));
     final kinds = savedBill.elements.map((e) => e.kind).toSet();
-    expect(kinds, containsAll(['logo', 'field', 'barcode_2d', 'tip_guide', 'custom_text', 'divider', 'spacer']));
+    expect(
+      kinds,
+      containsAll(['logo', 'field', 'grid_row', 'barcode_2d', 'tip_guide', 'custom_text', 'divider', 'spacer']),
+    );
 
     // Dismiss the save SnackBar, then print a sample of this profile at Bar printer (p2)
     ScaffoldMessenger.of(tester.element(byKey('layout-sample'))).clearSnackBars();
@@ -370,7 +399,7 @@ void main() {
   });
 
   testWidgets('QR code offers Delivery address (Maps) option and skips non-delivery previews', (tester) async {
-    final t = await pumpLayouts(tester, size: const Size(1100, 1800));
+    final t = await pumpLayouts(tester, size: const Size(1100, 2200));
     await tester.tap(byKey('profile:ticket-default'));
     await tester.pumpAndSettle();
 
@@ -386,15 +415,14 @@ void main() {
           (w.key! as ValueKey<String>).value.startsWith('barcode-preset:barcode_2d-') &&
           (w.key! as ValueKey<String>).value.endsWith(':delivery_address'),
     );
+    await show(tester, presetFinder);
     expect(presetFinder, findsOneWidget);
 
     // Switch QR code option to Delivery address (Maps)
-    await show(tester, presetFinder);
     await tester.tap(presetFinder);
     await tester.pumpAndSettle();
 
     expect(find.text('QR code · Delivery address'), findsOneWidget);
-    // Preview automatically switches to Delivery and shows the street address under the QR code
     expect(find.text('Directions: 74 Elm Street, Apt 3B, Winchester, MA 01890'), findsOneWidget);
 
     // Switching preview scenario to Dine-in hides the delivery-only QR code
@@ -413,27 +441,30 @@ void main() {
     expect(qr.barcodePreset, 'delivery_address');
   });
 
-  testWidgets('dragging fields and added elements by their handles rearranges the print order', (tester) async {
-    final t = await pumpLayouts(tester, size: const Size(1100, 1800));
+  testWidgets('dragging fields, 2D grid rows, and added elements by their handles rearranges the print order', (
+    tester,
+  ) async {
+    final t = await pumpLayouts(tester, size: const Size(1100, 2200));
     await tester.tap(byKey('profile:ticket-default'));
     await tester.pumpAndSettle();
 
-    // Initially station_header is above order_banner
+    // Initially station_header is above grid:order_banner
     expect(
       tester.getTopLeft(byKey('element:field:station_header')).dy,
-      lessThan(tester.getTopLeft(byKey('element:field:order_banner')).dy),
+      lessThan(tester.getTopLeft(byKey('element:grid:order_banner')).dy),
     );
 
-    // Drag order_banner upward above station_header by its handle
-    await tester.drag(byKey('drag:field:order_banner'), const Offset(0, -220));
+    // Drag grid:order_banner upward above station_header by its handle
+    await tester.drag(byKey('drag:grid:order_banner'), const Offset(0, -280));
     await tester.pumpAndSettle();
 
     expect(
-      tester.getTopLeft(byKey('element:field:order_banner')).dy,
+      tester.getTopLeft(byKey('element:grid:order_banner')).dy,
       lessThan(tester.getTopLeft(byKey('element:field:station_header')).dy),
     );
 
-    // Add a divider element at the bottom, then drag it upward above footer_stamp
+    // Add a divider element at the bottom, then drag it upward above grid:footer_stamp
+    await show(tester, byKey('layout-element-add'));
     await tester.tap(byKey('layout-element-add'));
     await tester.pumpAndSettle();
     await tester.tap(byKey('add-kind:divider'));
@@ -442,13 +473,14 @@ void main() {
     final divHandle = find.byWidgetPredicate(
       (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('drag:divider-'),
     );
+    await show(tester, divHandle);
     final divId = (divHandle.evaluate().single.widget.key! as ValueKey<String>).value.substring(5);
 
     await tester.drag(divHandle, const Offset(0, -180));
     await tester.pumpAndSettle();
     expect(
       tester.getTopLeft(byKey('element:$divId')).dy,
-      lessThan(tester.getTopLeft(byKey('element:field:footer_stamp')).dy),
+      lessThan(tester.getTopLeft(byKey('element:grid:footer_stamp')).dy),
     );
 
     // Save and verify the dragged order is persisted
@@ -456,10 +488,10 @@ void main() {
     await tester.pumpAndSettle();
     final saved = (t.hub.printLayouts!['profiles'] as List).cast<Map<String, dynamic>>();
     final kitchen = LayoutProfile.fromJson(saved.firstWhere((p) => p['id'] == 'ticket-default'));
-    expect(kitchen.elements.first.field, 'order_banner');
+    expect(kitchen.elements.first.id, 'grid:order_banner');
     expect(
       kitchen.elements.indexWhere((e) => e.id == divId),
-      lessThan(kitchen.elements.indexWhere((e) => e.field == 'footer_stamp')),
+      lessThan(kitchen.elements.indexWhere((e) => e.id == 'grid:footer_stamp')),
     );
   });
 
@@ -484,6 +516,7 @@ void main() {
             'fields': {
               'order_no': 99,
               'customer_name': 'Elena Rostova',
+              'phone': '617-555-0192',
               'order_type': 'takeout',
               'handover': 'delivery',
               'address': '25 Beacon St, Boston, MA 02108',
@@ -499,7 +532,6 @@ void main() {
     await tester.tap(byKey('profile:ticket-default'));
     await tester.pumpAndSettle();
 
-    // Open Existing ticket dialog and search for Table 15
     await tester.tap(byKey('preview-existing-ticket'));
     await tester.pumpAndSettle();
     expect(find.text('Preview with existing ticket'), findsOneWidget);
@@ -516,26 +548,24 @@ void main() {
     expect(find.text('1 x Crispy Duck'), findsOneWidget);
     expect(find.text('2 x Yuzu Spritz'), findsOneWidget);
 
-    // Filter preview to Bar station only
     await tester.tap(byKey('preview-station:bar'));
     await tester.pumpAndSettle();
     expect(find.text('2 x Yuzu Spritz'), findsOneWidget);
     expect(find.text('1 x Crispy Duck'), findsNothing);
 
-    // Switch to existing delivery ticket #99 Elena Rostova and add Delivery address QR code
     await tester.tap(byKey('preview-existing-ticket'));
     await tester.pumpAndSettle();
     await tester.tap(byKey('existing-ticket:dlv-99'));
     await tester.pumpAndSettle();
     expect(find.text('1 x Spicy Dan Dan Noodles'), findsOneWidget);
 
+    await show(tester, byKey('layout-element-add'));
     await tester.tap(byKey('layout-element-add'));
     await tester.pumpAndSettle();
     await tester.tap(byKey('add-kind:barcode_delivery'));
     await tester.pumpAndSettle();
     expect(find.text('Directions: 25 Beacon St, Boston, MA 02108'), findsOneWidget);
 
-    // Print sample and verify order_id is sent to the hub
     await tester.tap(byKey('layout-sample'));
     await tester.pumpAndSettle();
     await tester.tap(byKey('sample-printer:p1'));
@@ -544,9 +574,9 @@ void main() {
   });
 
   testWidgets(
-    'every field option works: built-in divider styles, two-column invert, bag/pack options, 0-or-6 tip percents, ticket kinds & scenario auto-switch',
+    'every field option & split atomic delivery/phone/totals fields work: divider styles, two-column invert, phone options, 0-or-6 tip percents & scenario auto-switch',
     (tester) async {
-      final t = await pumpLayouts(tester, size: const Size(1100, 3200));
+      final t = await pumpLayouts(tester, size: const Size(1100, 3600));
 
       // 1. Default first profile is To-go & bag ticket: [BAG 1] and kitchen note are shown; toggling show_seats hides [BAG 1]
       expect(find.textContaining('[BAG 1]'), findsOneWidget);
@@ -561,7 +591,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('[BAG 1]'), findsNothing);
 
-      // Extra-large modifier size option is offered and selectable
       await show(tester, byKey('mod-size:field:dishes:xlarge'));
       await tester.tap(byKey('mod-size:field:dishes:xlarge'));
       await tester.pumpAndSettle();
@@ -575,31 +604,68 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('* * *'), findsWidgets);
 
-      // 3. Two-column field (`ticket_meta`) hides meaningless Left/Center/Right chips, and White on black works
-      await show(tester, byKey('element:field:ticket_meta'));
-      await tester.tap(find.text('Ticket number, type & time'));
+      // 3. Nested atomic field (`ticket_number` inside `grid:ticket_meta`) opens full-width inspector & supports alignment/invert
+      await show(tester, byKey('element:field:ticket_number'));
+      await tester.tap(find.text('Ticket #'));
       await tester.pumpAndSettle();
-      expect(byKey('align:field:ticket_meta:center'), findsNothing);
-      await show(tester, byKey('invert:field:ticket_meta'));
-      await tester.tap(byKey('invert:field:ticket_meta'));
+      expect(byKey('align:field:ticket_number:center'), findsOneWidget);
+      await tester.tap(byKey('invert:field:ticket_number'));
       await tester.pumpAndSettle();
 
-      // 4. Ticket kinds matching chips (`void`, `allergy`) work on conditional ticket profile
+      // 4. Ticket kinds matching chips (`void`) work on conditional ticket profile
       await show(tester, byKey('match-kind:void'));
       await tester.tap(byKey('match-kind:void'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Void'), findsWidgets);
 
-      // 5. Switch to Guest bill: expanding `Delivery address & phone` auto-switches scenario to Delivery bill
+      // 5. Switch to Guest bill: verify split atomic fields (`Delivery heading`, `Delivery address`,
+      //    `Customer phone`, `Delivery / driver note`, `Subtotal`, `Discounts & comps`, `Sales tax`, `Payments & change`, `Balance due / paid status`)
       await show(tester, byKey('profile:bill-default'));
       await tester.tap(byKey('profile:bill-default'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('74 Elm Street'), findsNothing);
+      expect(find.text('Delivery heading'), findsOneWidget);
+      expect(find.text('Delivery address'), findsOneWidget);
+      expect(find.text('Customer phone'), findsOneWidget);
+      expect(find.text('Delivery / driver note'), findsOneWidget);
+      expect(find.text('Subtotal'), findsWidgets);
+      expect(find.text('Discounts & comps'), findsOneWidget);
+      expect(find.text('Service & delivery charges'), findsOneWidget);
+      expect(find.text('Sales tax'), findsOneWidget);
+      expect(find.text('Payments & change'), findsOneWidget);
+      expect(find.text('Balance due / paid status'), findsOneWidget);
 
-      await show(tester, byKey('element:field:delivery_info'));
-      await tester.tap(find.text('Delivery address & phone'));
+      // Two-column field (`Subtotal`) hides Left/Center/Right chips
+      await show(tester, byKey('element:field:subtotal'));
+      await tester.tap(byKey('element:field:subtotal'));
+      await tester.pumpAndSettle();
+      expect(byKey('align:field:subtotal:center'), findsNothing);
+
+      // Expanding `Delivery address` auto-switches preview scenario to Delivery bill
+      expect(find.textContaining('74 Elm Street'), findsNothing);
+      await show(tester, byKey('element:field:delivery_address'));
+      await tester.tap(find.text('Delivery address'));
       await tester.pumpAndSettle();
       expect(find.textContaining('74 Elm Street'), findsOneWidget);
+      expect(find.text('Phone (781) 555-0148'), findsOneWidget);
+      expect(find.text('Ring side buzzer'), findsOneWidget);
+
+      // Expand `Customer phone` and toggle `Show "Phone" prefix` off -> `(781) 555-0148` without prefix!
+      await show(tester, byKey('element:field:customer_phone'));
+      await tester.tap(find.text('Customer phone'));
+      await tester.pumpAndSettle();
+      await show(tester, byKey('opt:field:customer_phone:show_label'));
+      await tester.tap(byKey('opt:field:customer_phone:show_label'));
+      await tester.pumpAndSettle();
+      expect(find.text('Phone (781) 555-0148'), findsNothing);
+      expect(find.text('(781) 555-0148'), findsOneWidget);
+
+      // Toggle `Delivery / driver note` off independently while keeping `Delivery address` and `Customer phone`!
+      await show(tester, byKey('toggle:field:delivery_note'));
+      await tester.tap(byKey('toggle:field:delivery_note'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ring side buzzer'), findsNothing);
+      expect(find.textContaining('74 Elm Street'), findsOneWidget);
+      expect(find.text('(781) 555-0148'), findsOneWidget);
 
       // 6. Add tip_guide: uncheck all percentages (0 percents -> Blank tip lines), then enable all 6 percentages
       await show(tester, byKey('layout-element-add'));
@@ -614,6 +680,7 @@ void main() {
             (w.key! as ValueKey<String>).value.startsWith('tip-pct:tip_guide-') &&
             (w.key! as ValueKey<String>).value.endsWith(':18'),
       );
+      await show(tester, tipPct18);
       final tipId = (tipPct18.evaluate().single.widget.key! as ValueKey<String>).value.split(':')[1];
 
       for (final pct in const [18, 20, 25]) {
@@ -624,7 +691,6 @@ void main() {
       expect(find.textContaining('Blank tip lines'), findsOneWidget);
       expect(find.text('Suggested tip'), findsNothing);
 
-      // Select all 6 percentages (15, 18, 20, 22, 25, 30)
       for (final pct in const [15, 18, 20, 22, 25, 30]) {
         await show(tester, byKey('tip-pct:$tipId:$pct'));
         await tester.tap(byKey('tip-pct:$tipId:$pct'));
@@ -638,23 +704,28 @@ void main() {
       final savedProfiles = (t.hub.printLayouts!['profiles'] as List).cast<Map<String, dynamic>>();
       final savedTakeout = LayoutProfile.fromJson(savedProfiles.firstWhere((p) => p['id'] == 'ticket-takeout'));
       expect(savedTakeout.match.ticketKinds, ['void']);
-      expect(savedTakeout.elements.firstWhere((e) => e.field == 'top_rule').options['style'], 'stars');
-      expect(savedTakeout.elements.firstWhere((e) => e.field == 'ticket_meta').invert, isTrue);
-      expect(savedTakeout.elements.firstWhere((e) => e.field == 'dishes').options['mod_size'], 'xlarge');
+      expect(savedTakeout.findElement('field:top_rule')!.options['style'], 'stars');
+      expect(savedTakeout.findElement('field:ticket_number')!.invert, isTrue);
+      expect(savedTakeout.findElement('field:dishes')!.options['mod_size'], 'xlarge');
 
       final savedBill = LayoutProfile.fromJson(savedProfiles.firstWhere((p) => p['id'] == 'bill-default'));
+      expect(savedBill.findElement('field:customer_phone')!.options['show_label'], isFalse);
+      expect(savedBill.findElement('field:delivery_note')!.enabled, isFalse);
       expect(savedBill.elements.firstWhere((e) => e.kind == 'tip_guide').percents, [15, 18, 20, 22, 25, 30]);
     },
   );
 
   testWidgets(
-    '2D drag-and-drop grid editor splits rows side-by-side, stacks in columns, resizes splitters, styles borders/cells, and saves',
+    '2D drag-and-drop grid editor splits atomic fields side-by-side (e.g. Delivery address | Customer phone), stacks in columns, resizes splitters, styles borders/cells, and saves',
     (tester) async {
-      final t = await pumpLayouts(tester, size: const Size(1180, 2200), initialDocType: 'bill');
+      final t = await pumpLayouts(tester, size: const Size(1180, 2800), initialDocType: 'bill');
+      await tester.tap(byKey('scenario:delivery'));
+      await tester.pumpAndSettle();
 
-      // 1. Drag `field:server_date` onto the RIGHT half of `field:order_info` to split them side-by-side!
-      final startHandle = tester.getCenter(byKey('drag:field:server_date'));
-      final targetBox = tester.getRect(byKey('element:field:order_info'));
+      // 1. Drag `field:customer_phone` onto the RIGHT half of `field:delivery_address` to place them side-by-side!
+      await show(tester, byKey('element:field:customer_phone'));
+      final startHandle = tester.getCenter(byKey('drag:field:customer_phone'));
+      final targetBox = tester.getRect(byKey('element:field:delivery_address'));
       final rightZoneTarget = Offset(targetBox.left + targetBox.width * 0.78, targetBox.center.dy);
 
       final dragGesture = await tester.startGesture(startHandle);
@@ -665,7 +736,7 @@ void main() {
       await dragGesture.up();
       await tester.pumpAndSettle();
 
-      // Verify a 2-column 2D row was created with 50% / 50% split
+      // Verify a new 2-column 2D row was created with 50% / 50% split
       expect(find.text('2-column 2D row · 50% / 50%'), findsOneWidget);
 
       final gridCard = find.byWidgetPredicate(
@@ -674,20 +745,22 @@ void main() {
       expect(gridCard, findsOneWidget);
       final gridId = (gridCard.evaluate().single.widget.key! as ValueKey<String>).value.substring(8);
 
-      // Verify both fields render side-by-side horizontally on the live PaperView!
+      // Verify Delivery address and Customer phone render side-by-side horizontally on the live PaperView!
       final paper = byKey('layout-live-paper');
-      final leftTableX = tester.getTopLeft(find.descendant(of: paper, matching: find.text('Table 12  4 guests'))).dx;
-      final rightServerX = tester.getTopLeft(find.descendant(of: paper, matching: find.text('Server Amy'))).dx;
-      expect(leftTableX, lessThan(rightServerX));
+      final leftAddrX = tester
+          .getTopLeft(find.descendant(of: paper, matching: find.textContaining('74 Elm Street')))
+          .dx;
+      final rightPhoneX = tester.getTopLeft(find.descendant(of: paper, matching: find.text('Phone (781) 555-0148'))).dx;
+      expect(leftAddrX, lessThan(rightPhoneX));
 
-      // 2. Drag `field:footer` (`Closing lines`) into Column 2 to stack vertically under `server_date`
+      // 2. Drag `field:delivery_note` into Column 2 to stack vertically under `customer_phone`
       final cellFinders = find.byWidgetPredicate(
         (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('grid-cell:$gridId:'),
       );
       expect(cellFinders, findsNWidgets(2));
       final col2Center = tester.getCenter(cellFinders.at(1));
-      final footerHandle = tester.getCenter(byKey('drag:field:footer'));
-      await tester.timedDragFrom(footerHandle, col2Center - footerHandle, const Duration(milliseconds: 180));
+      final noteHandle = tester.getCenter(byKey('drag:field:delivery_note'));
+      await tester.timedDragFrom(noteHandle, col2Center - noteHandle, const Duration(milliseconds: 180));
       await tester.pumpAndSettle();
 
       // 3. Drag the vertical column splitter bar left to resize Column 1 narrower / Column 2 wider
@@ -698,7 +771,7 @@ void main() {
       expect(find.text('2-column 2D row · 50% / 50%'), findsNothing);
 
       // 4. Open grid row inspector, apply 33% / 67% preset, Full grid border, Middle vertical align, and invert Col 1
-      await tester.tap(find.textContaining('2-column 2D row ·'));
+      await tester.tap(find.textContaining('2-column 2D row ·').first);
       await tester.pumpAndSettle();
       await tester.tap(byKey('grid-ratio:$gridId:4-8'));
       await tester.pumpAndSettle();
@@ -717,10 +790,10 @@ void main() {
       await tester.tap(col1Invert);
       await tester.pumpAndSettle();
 
-      // 5. Tap nested `footer` (`Closing lines`) inside Column 2 to open its full-width inspector and make it Bold
-      await tester.tap(find.descendant(of: cellFinders.at(1), matching: find.text('Closing lines')));
+      // 5. Tap nested `delivery_note` inside Column 2 to open its full-width inspector and toggle Bold off
+      await tester.tap(find.descendant(of: cellFinders.at(1), matching: find.text('Delivery / driver note')));
       await tester.pumpAndSettle();
-      await tester.tap(byKey('bold:field:footer'));
+      await tester.tap(byKey('bold:field:delivery_note'));
       await tester.pumpAndSettle();
 
       // 6. Save and verify the 2D grid row, column flexes, cell invert, border, valign, and nested elements persist
@@ -729,24 +802,23 @@ void main() {
 
       final savedProfiles = (t.hub.printLayouts!['profiles'] as List).cast<Map<String, dynamic>>();
       final savedBill = LayoutProfile.fromJson(savedProfiles.firstWhere((p) => p['id'] == 'bill-default'));
-      final savedGrid = savedBill.elements.firstWhere((e) => e.isGrid);
+      final savedGrid = savedBill.elements.firstWhere((e) => e.id == gridId);
       expect(savedGrid.border, 'grid');
       expect(savedGrid.valign, 'center');
       expect(savedGrid.cells.length, 2);
       expect(savedGrid.cells[0].flex, 4);
       expect(savedGrid.cells[0].invert, isTrue);
-      expect(savedGrid.cells[0].elements.map((e) => e.field).toList(), ['order_info']);
+      expect(savedGrid.cells[0].elements.map((e) => e.field).toList(), ['delivery_address']);
       expect(savedGrid.cells[1].flex, 8);
-      expect(savedGrid.cells[1].elements.map((e) => e.field).toList(), ['server_date', 'footer']);
-      expect(savedGrid.cells[1].elements[1].bold, isTrue);
+      expect(savedGrid.cells[1].elements.map((e) => e.field).toList(), ['customer_phone', 'delivery_note']);
+      expect(savedGrid.cells[1].elements[1].bold, isFalse);
 
       // 7. Unsplit restores all nested built-in fields to sequential full-width rows
       await tester.tap(byKey('grid-unsplit:$gridId'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('2-column 2D row'), findsNothing);
-      expect(byKey('element:field:order_info'), findsOneWidget);
-      expect(byKey('element:field:server_date'), findsOneWidget);
-      expect(byKey('element:field:footer'), findsOneWidget);
+      expect(byKey('element:field:delivery_address'), findsOneWidget);
+      expect(byKey('element:field:customer_phone'), findsOneWidget);
+      expect(byKey('element:field:delivery_note'), findsOneWidget);
     },
   );
 
@@ -794,7 +866,7 @@ void main() {
     await show(tester, byKey('grid-add-col:$gridId'));
     await tester.tap(byKey('grid-add-col:$gridId'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('3-column 2D row'), findsOneWidget);
+    expect(find.textContaining('3-column 2D row'), findsWidgets);
     expect(tester.takeException(), isNull);
 
     // Switch to Preview tab on narrow phone: Delivery scenario shows QR + station side-by-side; Dine-in collapses QR!

@@ -261,9 +261,7 @@ class _Sheet extends StatelessWidget {
     for (final (i, cell) in step.cells.indexed) {
       final fl = cell.flex.clamp(1, 12);
       final padX = (framed || cell.invert) ? (math.max(6, step.padding) * pxPerDot).clamp(4.0, 14.0) : 0.0;
-      final padY = (framed || cell.invert)
-          ? (math.max(6, step.padding) * pxPerDot).clamp(4.0, 12.0)
-          : (step.padding * 0.5 * pxPerDot).clamp(0.0, 6.0);
+      final padY = (framed || cell.invert) ? (math.max(6, step.padding) * pxPerDot).clamp(4.0, 12.0) : 0.0;
       final approxBoxW = innerWidth * (fl / totalFlex);
       final cellInnerW = math.max(28.0, approxBoxW - 2 * padX);
       final cellCols = math.max(6, (pageCols * fl) ~/ totalFlex);

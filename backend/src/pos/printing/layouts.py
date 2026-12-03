@@ -11,9 +11,9 @@ A location's `print_layouts` setting holds:
 
 When a profile has not been changed from the standard layout of its document type (`is_standard_profile`),
 the paper is rendered by the standard renderer (`render`, `render_bill`, `render_pack`, `render_labels`),
-byte for byte as before. Once a manager turns a field off, reorders fields, changes sizes or paper width, or
-adds a 2D barcode, logo, custom text, tip guide, rule or spacer, the layout renderer walks `elements` in the
-manager's order.
+byte for byte as before. Once a manager turns a field off, reorders fields, places fields side by side in 2D
+columns, changes sizes or paper width, or adds a 2D barcode, logo, custom text, tip guide, rule or spacer,
+the unified layout renderer walks `elements` in the manager's order.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ TICKET_KINDS = ("new", "modify", "void", "allergy", "moved", "bag", "bags")
 PAYMENT_STATES = ("any", "unpaid", "paid")
 
 MAX_PROFILES = 32
-MAX_ELEMENTS = 64
+MAX_ELEMENTS = 96
 MAX_CELLS_PER_ROW = 4
 MAX_CELL_ELEMENTS = 16
 MAX_LOGOS = 16
@@ -61,9 +61,13 @@ PLACEHOLDERS: tuple[dict[str, str], ...] = (
     {"token": "{address}", "label": "Delivery address", "about": "Customer street address on a delivery order"},
     {"token": "{maps_url}", "label": "Delivery Maps link", "about": "Maps URL opening the delivery address"},
     {"token": "{address_url}", "label": "URL-encoded address", "about": "Delivery address encoded for map links"},
+    {"token": "{phone}", "label": "Customer phone", "about": "Customer phone number"},
+    {"token": "{delivery_note}", "label": "Delivery / driver note", "about": "Delivery or event instructions"},
     {"token": "{order_no}", "label": "Order #", "about": "Shelf number on a to-go order (42)"},
     {"token": "{table}", "label": "Table", "about": "Table name on a dine-in check (12)"},
+    {"token": "{guests}", "label": "Guests", "about": "Party size or catering guest count"},
     {"token": "{customer}", "label": "Customer", "about": "Customer or bar tab name"},
+    {"token": "{channel}", "label": "Channel", "about": "Order channel (Online, Phone, Catering)"},
     {"token": "{server}", "label": "Server", "about": "Server who took the order"},
     {"token": "{station}", "label": "Station", "about": "Station heading on a kitchen ticket"},
     {"token": "{total}", "label": "Total", "about": "Check total in dollars (36.22)"},
@@ -77,7 +81,7 @@ PLACEHOLDERS: tuple[dict[str, str], ...] = (
     {"token": "{location}", "label": "Location", "about": "Restaurant name"},
 )
 
-# Built-in fields per document type, in their standard order -----------------------------------------------
+# Atomic built-in fields per document type, in their standard order ----------------------------------------
 
 FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
     "ticket": (
@@ -90,17 +94,41 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "align": "center",
         },
         {
-            "field": "ticket_meta",
-            "label": "Ticket number, type & time",
-            "about": "#3412  dine in  18:42",
+            "field": "ticket_number",
+            "label": "Ticket #",
+            "about": "Sequential kitchen ticket number (#3412)",
             "size": "normal",
             "bold": False,
             "align": "left",
         },
         {
-            "field": "order_banner",
-            "label": "Order # / customer / tab name",
-            "about": "#42  LINDA P. on to-go orders, or TAB SAM at the bar",
+            "field": "order_type",
+            "label": "Order type",
+            "about": "dine in, takeout or delivery",
+            "size": "normal",
+            "bold": False,
+            "align": "left",
+        },
+        {
+            "field": "ticket_time",
+            "label": "Sent time",
+            "about": "24-hour clock when the ticket printed (18:42)",
+            "size": "normal",
+            "bold": False,
+            "align": "right",
+        },
+        {
+            "field": "order_number",
+            "label": "Order #",
+            "about": "Shelf or delivery order number (#42)",
+            "size": "large",
+            "bold": True,
+            "align": "left",
+        },
+        {
+            "field": "customer_name",
+            "label": "Customer / tab name",
+            "about": "LINDA P. on to-go orders, or TAB SAM RIVERA at the bar",
             "size": "large",
             "bold": True,
             "align": "left",
@@ -123,12 +151,56 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "options": {"highlight_unpaid": True},
         },
         {
-            "field": "table_channel",
-            "label": "Table & guests / channel",
-            "about": "Table 12  4 guests, or Online  DELIVERY",
+            "field": "table_name",
+            "label": "Table",
+            "about": "Table 12 on dine-in checks (or No table)",
             "size": "normal",
             "bold": True,
             "align": "left",
+        },
+        {
+            "field": "guest_count",
+            "label": "Guest count",
+            "about": "Party size at the table (4 guests)",
+            "size": "normal",
+            "bold": True,
+            "align": "left",
+        },
+        {
+            "field": "channel",
+            "label": "Order channel",
+            "about": "Online, Phone, Catering or DELIVERY source",
+            "size": "normal",
+            "bold": True,
+            "align": "left",
+        },
+        {
+            "field": "delivery_address",
+            "label": "Delivery address",
+            "about": "Customer street address on delivery tickets",
+            "size": "normal",
+            "bold": True,
+            "align": "left",
+            "default_enabled": False,
+        },
+        {
+            "field": "customer_phone",
+            "label": "Customer phone",
+            "about": "Customer callback number on to-go and delivery tickets",
+            "size": "normal",
+            "bold": True,
+            "align": "left",
+            "default_enabled": False,
+            "options": {"show_label": True},
+        },
+        {
+            "field": "delivery_note",
+            "label": "Delivery / driver note",
+            "about": "Buzzer, floor or drop-off note on delivery tickets",
+            "size": "normal",
+            "bold": True,
+            "align": "left",
+            "default_enabled": False,
         },
         {
             "field": "server",
@@ -215,38 +287,95 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "options": {"style": "dashed"},
         },
         {
-            "field": "footer_stamp",
-            "label": "Order ID & timestamp",
-            "about": "Short order ID and exact print time at the bottom",
+            "field": "order_id_stamp",
+            "label": "Short order ID",
+            "about": "8-character order identifier at the bottom",
             "size": "normal",
             "bold": False,
             "align": "left",
         },
+        {
+            "field": "print_timestamp",
+            "label": "Print timestamp",
+            "about": "Exact date and time printed (2026-12-02 18:42:00)",
+            "size": "normal",
+            "bold": False,
+            "align": "right",
+        },
     ),
     "bill": (
         {
-            "field": "header",
-            "label": "Restaurant heading",
-            "about": "Restaurant name, address and phone from The bill settings",
+            "field": "restaurant_name",
+            "label": "Restaurant name",
+            "about": "Top heading line from The bill settings",
             "size": "large",
             "bold": True,
             "align": "center",
         },
         {
-            "field": "order_info",
-            "label": "Table / order # & time",
-            "about": "Table 12  4 guests  6:42 PM",
+            "field": "restaurant_details",
+            "label": "Restaurant address & phone",
+            "about": "Address, phone and sub-header lines from The bill settings",
+            "size": "normal",
+            "bold": False,
+            "align": "center",
+        },
+        {
+            "field": "header_rule",
+            "label": "Header divider",
+            "about": "Rule below the restaurant heading",
+            "size": "normal",
+            "bold": False,
+            "align": "left",
+            "options": {"style": "dashed"},
+        },
+        {
+            "field": "table_order",
+            "label": "Table / order #",
+            "about": "Table 12, Bar tab, or Order #88",
             "size": "normal",
             "bold": True,
             "align": "left",
         },
         {
-            "field": "server_date",
-            "label": "Server / channel & date",
-            "about": "Server Amy  Dec 2, 2026",
+            "field": "guests_customer",
+            "label": "Guests / customer",
+            "about": "4 guests on table checks, or customer / bag name on to-go orders",
+            "size": "normal",
+            "bold": True,
+            "align": "left",
+        },
+        {
+            "field": "check_time",
+            "label": "Check time",
+            "about": "Clock time on the bill (6:42 PM)",
+            "size": "normal",
+            "bold": True,
+            "align": "right",
+        },
+        {
+            "field": "channel",
+            "label": "Order channel",
+            "about": "Phone, Online or Catering on to-go checks",
             "size": "normal",
             "bold": False,
             "align": "left",
+        },
+        {
+            "field": "server",
+            "label": "Server name",
+            "about": "Server Amy",
+            "size": "normal",
+            "bold": False,
+            "align": "left",
+        },
+        {
+            "field": "check_date",
+            "label": "Check date",
+            "about": "Calendar date on the bill (Dec 2, 2026)",
+            "size": "normal",
+            "bold": False,
+            "align": "right",
         },
         {
             "field": "split_note",
@@ -257,9 +386,35 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "align": "left",
         },
         {
-            "field": "delivery_info",
-            "label": "Delivery address & phone",
-            "about": "DELIVERY, street address, phone and driver note",
+            "field": "delivery_banner",
+            "label": "Delivery heading",
+            "about": "DELIVERY banner on delivery checks",
+            "size": "large",
+            "bold": True,
+            "align": "left",
+            "options": {"top_divider": True},
+        },
+        {
+            "field": "delivery_address",
+            "label": "Delivery address",
+            "about": "Customer street address on delivery checks",
+            "size": "normal",
+            "bold": True,
+            "align": "left",
+        },
+        {
+            "field": "customer_phone",
+            "label": "Customer phone",
+            "about": "Customer phone number (delivery only by default, or all orders)",
+            "size": "normal",
+            "bold": True,
+            "align": "left",
+            "options": {"show_label": True, "all_orders": False},
+        },
+        {
+            "field": "delivery_note",
+            "label": "Delivery / driver note",
+            "about": "Buzzer, gate code or drop-off note for the driver",
             "size": "normal",
             "bold": True,
             "align": "left",
@@ -292,9 +447,33 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "options": {"style": "dashed"},
         },
         {
-            "field": "subtotal_tax",
-            "label": "Subtotal, discounts, charges & tax",
-            "about": "Subtotal, comps, service charges and sales tax / tax-exempt",
+            "field": "subtotal",
+            "label": "Subtotal",
+            "about": "Food and drink subtotal before discounts and tax",
+            "size": "normal",
+            "bold": False,
+            "align": "left",
+        },
+        {
+            "field": "discounts",
+            "label": "Discounts & comps",
+            "about": "Item comps and check discounts (-48.00)",
+            "size": "normal",
+            "bold": False,
+            "align": "left",
+        },
+        {
+            "field": "service_charges",
+            "label": "Service & delivery charges",
+            "about": "Auto-gratuity, service charges and delivery fees",
+            "size": "normal",
+            "bold": False,
+            "align": "left",
+        },
+        {
+            "field": "tax",
+            "label": "Sales tax",
+            "about": "Sales tax line or tax-exempt certificate details",
             "size": "normal",
             "bold": False,
             "align": "left",
@@ -317,9 +496,17 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "align": "left",
         },
         {
-            "field": "payments_due",
-            "label": "Payments & amount due",
-            "about": "Paid cash/card, change, DUE or PAID IN FULL",
+            "field": "payments",
+            "label": "Payments & change",
+            "about": "Paid cash/card tenders and cash change lines",
+            "size": "normal",
+            "bold": False,
+            "align": "left",
+        },
+        {
+            "field": "amount_due",
+            "label": "Balance due / paid status",
+            "about": "DUE $16.22 on partial checks, or PAID IN FULL on receipts",
             "size": "large",
             "bold": True,
             "align": "center",
@@ -341,12 +528,20 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "align": "center",
         },
         {
-            "field": "footer_stamp",
-            "label": "Order ID & timestamp",
-            "about": "Short order ID and exact print time at the foot",
+            "field": "order_id_stamp",
+            "label": "Short order ID",
+            "about": "8-character order identifier at the foot",
             "size": "normal",
             "bold": False,
-            "align": "center",
+            "align": "left",
+        },
+        {
+            "field": "print_timestamp",
+            "label": "Print timestamp",
+            "about": "Exact date and time printed at the foot",
+            "size": "normal",
+            "bold": False,
+            "align": "right",
         },
     ),
     "pack": (
@@ -359,33 +554,82 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "align": "center",
         },
         {
-            "field": "customer_banner",
-            "label": "Order # & customer",
-            "about": "#42  LINDA P.",
+            "field": "order_number",
+            "label": "Order #",
+            "about": "Order number (#54)",
             "size": "large",
             "bold": True,
             "align": "left",
         },
         {
-            "field": "promised_handover",
-            "label": "Event time, pickup/delivery & address",
-            "about": "FOR 12:00 SAT DEC 5, PICKUP/DELIVERY and street address",
+            "field": "customer_name",
+            "label": "Customer name",
+            "about": "HARBOR TECH OFFICE",
+            "size": "large",
+            "bold": True,
+            "align": "left",
+        },
+        {
+            "field": "promised_time",
+            "label": "Promised event time",
+            "about": "FOR 12:00  SAT DEC 5",
             "size": "normal",
             "bold": True,
             "align": "left",
         },
         {
-            "field": "contact_guests",
-            "label": "Channel, guests & phone",
-            "about": "Catering  25 guests  781-555-0142",
+            "field": "handover_mode",
+            "label": "Pickup / delivery mode",
+            "about": "PICKUP or DELIVERY",
+            "size": "large",
+            "bold": True,
+            "align": "left",
+        },
+        {
+            "field": "delivery_address",
+            "label": "Delivery address",
+            "about": "Street address when delivered",
             "size": "normal",
             "bold": True,
             "align": "left",
         },
         {
-            "field": "notes",
-            "label": "Event & customer notes",
-            "about": "Event setup note and online customer instructions",
+            "field": "channel",
+            "label": "Order channel",
+            "about": "Catering, Online or Phone",
+            "size": "normal",
+            "bold": True,
+            "align": "left",
+        },
+        {
+            "field": "guest_count",
+            "label": "Guest count",
+            "about": "Headcount for catering or events (18 guests)",
+            "size": "normal",
+            "bold": True,
+            "align": "left",
+        },
+        {
+            "field": "customer_phone",
+            "label": "Customer phone",
+            "about": "Contact phone number ((781) 555-0177)",
+            "size": "normal",
+            "bold": True,
+            "align": "right",
+            "options": {"show_label": False},
+        },
+        {
+            "field": "event_note",
+            "label": "Event / delivery note",
+            "about": "Setup, delivery or event instructions",
+            "size": "normal",
+            "bold": True,
+            "align": "left",
+        },
+        {
+            "field": "customer_note",
+            "label": "Customer's order note",
+            "about": "Online customer instructions",
             "size": "normal",
             "bold": True,
             "align": "left",
@@ -398,6 +642,15 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "bold": True,
             "align": "left",
             "options": {"highlight_unpaid": True},
+        },
+        {
+            "field": "top_rule",
+            "label": "Header divider",
+            "about": "Rule above the checklist",
+            "size": "normal",
+            "bold": False,
+            "align": "left",
+            "options": {"style": "dashed"},
         },
         {
             "field": "allergies",
@@ -418,35 +671,94 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "options": {"show_seats": True, "show_modifiers": True, "show_notes": True, "mod_size": "normal"},
         },
         {
-            "field": "bag_summary",
-            "label": "Dish count & bag utensils",
-            "about": "12 dishes to pack and ALSO IN THE BAG",
+            "field": "dishes_rule",
+            "label": "Checklist divider",
+            "about": "Rule below the dish checklist",
+            "size": "normal",
+            "bold": False,
+            "align": "left",
+            "options": {"style": "dashed"},
+        },
+        {
+            "field": "dish_count",
+            "label": "Dish & bag count",
+            "about": "12 dishes to pack (and bag count)",
+            "size": "normal",
+            "bold": True,
+            "align": "left",
+        },
+        {
+            "field": "bag_items",
+            "label": "Also in the bag",
+            "about": "Utensils, plates, napkins and servingware",
             "size": "large",
             "bold": False,
             "align": "left",
         },
         {
-            "field": "signatures",
-            "label": "Packed by & checked by lines",
-            "about": "Sign-off lines for packing and checking",
+            "field": "summary_rule",
+            "label": "Summary divider",
+            "about": "Rule above the sign-off lines",
+            "size": "normal",
+            "bold": False,
+            "align": "left",
+            "options": {"style": "dashed"},
+        },
+        {
+            "field": "packed_by",
+            "label": "Packed by line",
+            "about": "Packed by ________________ sign-off line",
             "size": "normal",
             "bold": False,
             "align": "left",
         },
         {
-            "field": "footer_stamp",
-            "label": "Order ID & timestamp",
-            "about": "Short order ID and exact print time",
+            "field": "checked_by",
+            "label": "Checked by line",
+            "about": "Checked by ________________ sign-off line",
             "size": "normal",
             "bold": False,
             "align": "left",
+        },
+        {
+            "field": "bottom_rule",
+            "label": "Footer divider",
+            "about": "Rule above the bottom stamp",
+            "size": "normal",
+            "bold": False,
+            "align": "left",
+            "options": {"style": "dashed"},
+        },
+        {
+            "field": "order_id_stamp",
+            "label": "Short order ID",
+            "about": "8-character order identifier",
+            "size": "normal",
+            "bold": False,
+            "align": "left",
+        },
+        {
+            "field": "print_timestamp",
+            "label": "Print timestamp",
+            "about": "Exact date and time printed",
+            "size": "normal",
+            "bold": False,
+            "align": "right",
         },
     ),
     "labels": (
         {
-            "field": "order_customer",
-            "label": "Order # & customer",
-            "about": "#12  LINDA P.",
+            "field": "order_number",
+            "label": "Order #",
+            "about": "Order number (#42)",
+            "size": "large",
+            "bold": True,
+            "align": "left",
+        },
+        {
+            "field": "customer_name",
+            "label": "Customer name",
+            "about": "LINDA P.",
             "size": "large",
             "bold": True,
             "align": "left",
@@ -477,6 +789,25 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "align": "left",
         },
         {
+            "field": "delivery_address",
+            "label": "Delivery address",
+            "about": "Customer street address on delivery bag labels",
+            "size": "normal",
+            "bold": True,
+            "align": "left",
+            "default_enabled": False,
+        },
+        {
+            "field": "customer_phone",
+            "label": "Customer phone",
+            "about": "Customer phone number on bag labels",
+            "size": "normal",
+            "bold": True,
+            "align": "left",
+            "default_enabled": False,
+            "options": {"show_label": True},
+        },
+        {
             "field": "promised_time",
             "label": "Ready-by time",
             "about": "READY BY 18:30",
@@ -485,26 +816,58 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "align": "left",
         },
         {
-            "field": "footer_stamp",
-            "label": "Order ID & timestamp",
-            "about": "Short order ID and exact print time",
+            "field": "order_id_stamp",
+            "label": "Short order ID",
+            "about": "8-character order identifier",
             "size": "normal",
             "bold": False,
             "align": "left",
         },
+        {
+            "field": "print_timestamp",
+            "label": "Print timestamp",
+            "about": "Exact date and time printed",
+            "size": "normal",
+            "bold": False,
+            "align": "right",
+        },
     ),
 }
 
+# Default horizontal 2D grid rows grouping side-by-side atomic fields in `standard_elements(doc_type)`.
+DEFAULT_GRID_GROUPS: dict[str, dict[str, tuple[str, tuple[tuple[str, int], ...]]]] = {
+    "ticket": {
+        "ticket_number": ("grid:ticket_meta", (("ticket_number", 3), ("order_type", 5), ("ticket_time", 4))),
+        "order_number": ("grid:order_banner", (("order_number", 4), ("customer_name", 8))),
+        "table_name": ("grid:table_channel", (("table_name", 4), ("guest_count", 4), ("channel", 4))),
+        "order_id_stamp": ("grid:footer_stamp", (("order_id_stamp", 5), ("print_timestamp", 7))),
+    },
+    "bill": {
+        "table_order": ("grid:order_info", (("table_order", 4), ("guests_customer", 5), ("check_time", 3))),
+        "channel": ("grid:server_date", (("channel", 3), ("server", 5), ("check_date", 4))),
+        "order_id_stamp": ("grid:footer_stamp", (("order_id_stamp", 5), ("print_timestamp", 7))),
+    },
+    "pack": {
+        "order_number": ("grid:customer_banner", (("order_number", 4), ("customer_name", 8))),
+        "channel": ("grid:contact_guests", (("channel", 4), ("guest_count", 4), ("customer_phone", 4))),
+        "order_id_stamp": ("grid:footer_stamp", (("order_id_stamp", 5), ("print_timestamp", 7))),
+    },
+    "labels": {
+        "order_number": ("grid:order_customer", (("order_number", 4), ("customer_name", 8))),
+        "order_id_stamp": ("grid:footer_stamp", (("order_id_stamp", 5), ("print_timestamp", 7))),
+    },
+}
 
-def standard_elements(doc_type: str) -> list[dict[str, Any]]:
-    """The built-in elements of `doc_type`, in standard order with their standard settings."""
+
+def standard_field_elements(doc_type: str) -> list[dict[str, Any]]:
+    """Flat list of all atomic built-in `field` elements of `doc_type`, with their default settings."""
     out: list[dict[str, Any]] = []
     for spec in FIELD_CATALOG[doc_type]:
         el: dict[str, Any] = {
             "id": f"field:{spec['field']}",
             "kind": "field",
             "field": spec["field"],
-            "enabled": True,
+            "enabled": bool(spec.get("default_enabled", True)),
             "size": spec["size"],
             "bold": spec["bold"],
             "invert": bool(spec.get("invert", False)),
@@ -513,6 +876,52 @@ def standard_elements(doc_type: str) -> list[dict[str, Any]]:
         if "options" in spec:
             el["options"] = copy.deepcopy(spec["options"])
         out.append(el)
+    return out
+
+
+def _make_grid_group(
+    grid_id: str,
+    cols: Sequence[tuple[str, int]],
+    by_field: Mapping[str, dict[str, Any]],
+    *,
+    enabled: bool = True,
+) -> dict[str, Any]:
+    return {
+        "id": grid_id,
+        "kind": "grid_row",
+        "enabled": enabled,
+        "border": "none",
+        "valign": "top",
+        "gap": 16,
+        "padding": 6,
+        "collapse_empty": True,
+        "cells": [
+            {
+                "id": f"{grid_id}-c{idx + 1}",
+                "flex": flex,
+                "invert": False,
+                "elements": [copy.deepcopy(by_field[col_field])],
+            }
+            for idx, (col_field, flex) in enumerate(cols)
+        ],
+    }
+
+
+def standard_elements(doc_type: str) -> list[dict[str, Any]]:
+    """The built-in elements of `doc_type` in standard layout order, placing horizontal metadata and stamp
+    lines into default 2D `grid_row`s so every atomic field can be styled, toggled or dragged independently."""
+    flat = standard_field_elements(doc_type)
+    by_field = {el["field"]: el for el in flat}
+    groups = DEFAULT_GRID_GROUPS.get(doc_type, {})
+    grouped_members = {fname for _, cols in groups.values() for fname, _ in cols}
+    out: list[dict[str, Any]] = []
+    for el in flat:
+        fname = el["field"]
+        if fname in groups:
+            grid_id, cols = groups[fname]
+            out.append(_make_grid_group(grid_id, cols, by_field))
+        elif fname not in grouped_members:
+            out.append(el)
     return out
 
 
@@ -640,9 +1049,211 @@ def is_standard_profile(profile: Mapping[str, Any] | None) -> bool:
     return list(profile.get("elements") or ()) == standard_elements(doc_type)
 
 
-# Validation (`clean_print_layouts`) ------------------------------------------------------------------------
+# Legacy composite field migration & validation (`clean_print_layouts`) -------------------------------------
 
 _SLUG = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,63}$")
+
+_LEGACY_HORIZONTAL_GROUPS: dict[tuple[str, str], tuple[str, tuple[tuple[str, int], ...], str, bool]] = {
+    ("ticket", "ticket_meta"): (
+        "grid:ticket_meta",
+        (("ticket_number", 3), ("order_type", 5), ("ticket_time", 4)),
+        "normal",
+        False,
+    ),
+    ("ticket", "order_banner"): ("grid:order_banner", (("order_number", 4), ("customer_name", 8)), "large", True),
+    ("ticket", "table_channel"): (
+        "grid:table_channel",
+        (("table_name", 4), ("guest_count", 4), ("channel", 4)),
+        "normal",
+        True,
+    ),
+    ("ticket", "footer_stamp"): ("grid:footer_stamp", (("order_id_stamp", 5), ("print_timestamp", 7)), "normal", False),
+    ("bill", "order_info"): (
+        "grid:order_info",
+        (("table_order", 4), ("guests_customer", 5), ("check_time", 3)),
+        "normal",
+        True,
+    ),
+    ("bill", "server_date"): ("grid:server_date", (("channel", 3), ("server", 5), ("check_date", 4)), "normal", False),
+    ("bill", "footer_stamp"): ("grid:footer_stamp", (("order_id_stamp", 5), ("print_timestamp", 7)), "normal", False),
+    ("pack", "customer_banner"): ("grid:customer_banner", (("order_number", 4), ("customer_name", 8)), "large", True),
+    ("pack", "contact_guests"): (
+        "grid:contact_guests",
+        (("channel", 4), ("guest_count", 4), ("customer_phone", 4)),
+        "normal",
+        True,
+    ),
+    ("pack", "footer_stamp"): ("grid:footer_stamp", (("order_id_stamp", 5), ("print_timestamp", 7)), "normal", False),
+    ("labels", "order_customer"): ("grid:order_customer", (("order_number", 4), ("customer_name", 8)), "large", True),
+    ("labels", "footer_stamp"): ("grid:footer_stamp", (("order_id_stamp", 5), ("print_timestamp", 7)), "normal", False),
+}
+
+
+def _collect_raw_field_names(items: Sequence[Any]) -> set[str]:
+    found: set[str] = set()
+    for item in items:
+        if not isinstance(item, Mapping):
+            continue
+        if item.get("kind") == "field" and isinstance(item.get("field"), str):
+            found.add(item["field"])
+        elif item.get("kind") == "grid_row" and isinstance(item.get("cells"), Sequence):
+            for c in item["cells"]:
+                if isinstance(c, Mapping) and isinstance(c.get("elements"), Sequence):
+                    found |= _collect_raw_field_names(c["elements"])
+    return found
+
+
+def _expand_legacy_elements(
+    raw_elements: Sequence[Any],
+    doc_type: str,
+    *,
+    allow_grid: bool = True,
+    present_fields: set[str] | None = None,
+) -> list[Any]:
+    """Upgrades older composite built-in field names (`delivery_info`, `header`, `order_info`, `ticket_meta`,
+    `subtotal_tax`, `payments_due`, etc.) into their split atomic fields so saved profiles migrate seamlessly."""
+    by_field = {el["field"]: el for el in standard_field_elements(doc_type)}
+    all_present = present_fields if present_fields is not None else _collect_raw_field_names(raw_elements)
+    has_legacy_pack = doc_type == "pack" and bool(
+        all_present & {"customer_banner", "promised_handover", "contact_guests", "notes", "bag_summary", "signatures"}
+    )
+    has_legacy_labels = doc_type == "labels" and bool(all_present & {"order_customer", "footer_stamp"})
+
+    def child_copy(
+        fname: str,
+        raw: Mapping[str, Any],
+        *,
+        en: bool,
+        leg_sz: str | None = None,
+        leg_bold: bool | None = None,
+        leg_al: str | None = None,
+        copy_align: bool = True,
+    ) -> dict[str, Any]:
+        c = copy.deepcopy(by_field[fname])
+        c["enabled"] = en
+        if "invert" in raw and isinstance(raw.get("invert"), bool):
+            c["invert"] = raw["invert"]
+        raw_sz = raw.get("size")
+        if isinstance(raw_sz, str) and raw_sz in TEXT_SIZES and (leg_sz is None or raw_sz != leg_sz):
+            c["size"] = raw_sz
+        raw_bold = raw.get("bold")
+        if isinstance(raw_bold, bool) and (leg_bold is None or raw_bold != leg_bold):
+            c["bold"] = raw_bold
+        raw_al = raw.get("align")
+        if copy_align and isinstance(raw_al, str) and raw_al in ALIGNS and (leg_al is None or raw_al != leg_al):
+            c["align"] = raw_al
+        return c
+
+    out: list[Any] = []
+    for item in raw_elements:
+        if not isinstance(item, Mapping):
+            out.append(item)
+            continue
+        kind = item.get("kind")
+        if kind == "grid_row" and isinstance(item.get("cells"), list | tuple):
+            new_cells = []
+            for cell in item["cells"]:
+                if isinstance(cell, Mapping) and isinstance(cell.get("elements"), list | tuple):
+                    new_cells.append(
+                        {
+                            **cell,
+                            "elements": _expand_legacy_elements(
+                                cell["elements"], doc_type, allow_grid=False, present_fields=all_present
+                            ),
+                        }
+                    )
+                else:
+                    new_cells.append(cell)
+            out.append({**item, "cells": new_cells})
+            continue
+        if kind != "field":
+            out.append(item)
+            continue
+
+        fname = str(item.get("field") or "").strip()
+        raw_en = item.get("enabled", True)
+        en = raw_en if isinstance(raw_en, bool) else True
+
+        h_group = _LEGACY_HORIZONTAL_GROUPS.get((doc_type, fname))
+        if h_group is not None:
+            grid_id, cols, leg_sz, leg_bold = h_group
+            custom_fields = {
+                cf: child_copy(cf, item, en=True, leg_sz=leg_sz, leg_bold=leg_bold, copy_align=False)
+                for cf, _ in cols
+                if cf not in all_present
+            }
+            kept_cols = [(cf, fl) for cf, fl in cols if cf in custom_fields]
+            if kept_cols:
+                if allow_grid:
+                    out.append(_make_grid_group(grid_id, kept_cols, custom_fields, enabled=en))
+                else:
+                    for cf, _ in kept_cols:
+                        out.append({**custom_fields[cf], "enabled": en})
+            if doc_type == "ticket" and fname == "table_channel":
+                for opt_f in ("delivery_address", "customer_phone", "delivery_note"):
+                    if opt_f not in all_present:
+                        out.append(copy.deepcopy(by_field[opt_f]))
+            continue
+
+        if doc_type == "bill" and fname == "header":
+            if "restaurant_name" not in all_present:
+                out.append(child_copy("restaurant_name", item, en=en, leg_sz="large", leg_bold=True, leg_al="center"))
+            if "restaurant_details" not in all_present:
+                out.append(
+                    child_copy("restaurant_details", item, en=en, leg_sz="large", leg_bold=True, leg_al="center")
+                )
+            if "header_rule" not in all_present:
+                out.append({**copy.deepcopy(by_field["header_rule"]), "enabled": en})
+        elif doc_type == "bill" and fname == "delivery_info":
+            if "delivery_banner" not in all_present:
+                out.append(child_copy("delivery_banner", item, en=en, leg_sz="normal", leg_bold=True, leg_al="left"))
+            for df in ("delivery_address", "customer_phone", "delivery_note"):
+                if df not in all_present:
+                    out.append(child_copy(df, item, en=en, leg_sz="normal", leg_bold=True, leg_al="left"))
+        elif doc_type == "bill" and fname == "subtotal_tax":
+            for sf in ("subtotal", "discounts", "service_charges", "tax"):
+                if sf not in all_present:
+                    out.append(child_copy(sf, item, en=en, leg_sz="normal", leg_bold=False, leg_al="left"))
+        elif doc_type == "bill" and fname == "payments_due":
+            if "payments" not in all_present:
+                out.append(child_copy("payments", item, en=en, leg_sz="large", leg_bold=True, leg_al="center"))
+            if "amount_due" not in all_present:
+                out.append(child_copy("amount_due", item, en=en, leg_sz="large", leg_bold=True, leg_al="center"))
+        elif doc_type == "pack" and fname == "promised_handover":
+            for pf in ("promised_time", "handover_mode", "delivery_address"):
+                if pf not in all_present:
+                    out.append(child_copy(pf, item, en=en, leg_sz="normal", leg_bold=True, leg_al="left"))
+        elif doc_type == "pack" and fname == "notes":
+            for nf in ("event_note", "customer_note"):
+                if nf not in all_present:
+                    out.append(child_copy(nf, item, en=en, leg_sz="normal", leg_bold=True, leg_al="left"))
+        elif doc_type == "pack" and fname == "bag_summary":
+            if "dish_count" not in all_present:
+                out.append(child_copy("dish_count", item, en=en, leg_sz="large", leg_bold=False, leg_al="left"))
+            if "bag_items" not in all_present:
+                out.append(child_copy("bag_items", item, en=en, leg_sz="large", leg_bold=False, leg_al="left"))
+            if "summary_rule" not in all_present:
+                out.append({**copy.deepcopy(by_field["summary_rule"]), "enabled": en})
+        elif doc_type == "pack" and fname == "signatures":
+            for sgf in ("packed_by", "checked_by"):
+                if sgf not in all_present:
+                    out.append(child_copy(sgf, item, en=en, leg_sz="normal", leg_bold=False, leg_al="left"))
+            if "bottom_rule" not in all_present:
+                out.append({**copy.deepcopy(by_field["bottom_rule"]), "enabled": en})
+        elif doc_type == "pack" and fname == "allergies" and has_legacy_pack and "top_rule" not in all_present:
+            out.append(copy.deepcopy(by_field["top_rule"]))
+            out.append(item)
+        elif doc_type == "pack" and fname == "dishes" and has_legacy_pack and "dishes_rule" not in all_present:
+            out.append(item)
+            out.append(copy.deepcopy(by_field["dishes_rule"]))
+        elif doc_type == "labels" and fname == "delivery_badge" and has_legacy_labels:
+            out.append(item)
+            for lf in ("delivery_address", "customer_phone"):
+                if lf not in all_present:
+                    out.append(copy.deepcopy(by_field[lf]))
+        else:
+            out.append(item)
+    return out
 
 
 def clean_logo_entry(raw: Any) -> dict[str, Any]:
@@ -799,11 +1410,12 @@ def clean_element(
             raise ValueError(f"field {fname}: invalid size {size!r}")
         bold = raw.get("bold")
         eff_bold = bold if isinstance(bold, bool) else bool(spec["bold"])
+        eff_enabled = enabled if "enabled" in raw else bool(spec.get("default_enabled", True))
         out: dict[str, Any] = {
             "id": f"field:{fname}",
             "kind": "field",
             "field": fname,
-            "enabled": enabled,
+            "enabled": eff_enabled,
             "size": size,
             "bold": eff_bold,
             "invert": invert if "invert" in raw else bool(spec.get("invert", False)),
@@ -957,13 +1569,14 @@ def clean_profile(raw: Any, seen_profile_ids: set[str]) -> dict[str, Any]:
     if not isinstance(raw_elements, list | tuple):
         elements = standard_elements(doc_type)
     else:
-        if len(raw_elements) > MAX_ELEMENTS:
+        expanded = _expand_legacy_elements(raw_elements, doc_type)
+        if len(expanded) > MAX_ELEMENTS:
             raise ValueError(f"{name}: at most {MAX_ELEMENTS} elements per profile")
         seen_ids: set[str] = set()
         seen_fields: set[str] = set()
-        elements = [clean_element(item, doc_type, seen_ids, seen_fields) for item in raw_elements]
+        elements = [clean_element(item, doc_type, seen_ids, seen_fields) for item in expanded]
         # Keep any omitted built-in field at the end as disabled so it can always be turned back on.
-        for std in standard_elements(doc_type):
+        for std in standard_field_elements(doc_type):
             if std["field"] not in seen_fields:
                 elements.append({**std, "enabled": False})
 
@@ -1108,7 +1721,7 @@ def match_profile(
     return None
 
 
-# Template variables & shared custom elements ---------------------------------------------------------------
+# Bill & template helpers -----------------------------------------------------------------------------------
 
 
 def _dec(text: str | None) -> Decimal:
@@ -1118,6 +1731,79 @@ def _dec(text: str | None) -> Decimal:
         return Decimal(text.replace(",", "").replace("$", "").strip())
     except InvalidOperation:
         return ZERO
+
+
+def _bill_delivery_parts(bill: Bill) -> tuple[bool, str, str, str]:
+    is_dlv = bill.order_type == "delivery" or bool(bill.deliver)
+    addr = bill.address.strip()
+    phone = bill.phone.strip()
+    dnote = bill.delivery_note.strip()
+    if bill.deliver:
+        other_lines: list[str] = []
+        for text in bill.deliver:
+            if text.startswith("Phone "):
+                if not phone:
+                    phone = text[6:].strip()
+            else:
+                other_lines.append(text)
+        if not addr and other_lines:
+            addr = other_lines[0]
+        if not dnote and len(other_lines) > 1:
+            dnote = " · ".join(other_lines[1:])
+    if is_dlv and not addr:
+        addr = "No address was given"
+    return is_dlv, addr, phone, dnote
+
+
+def _bill_channel_and_server(bill: Bill) -> tuple[str, str]:
+    ch = bill.channel.strip()
+    srv = f"Server {bill.server.strip()}" if bill.server.strip() else ""
+    who = bill.who.strip()
+    if who:
+        if "Server " in who:
+            before, after = who.split("Server ", 1)
+            if not ch and before.strip():
+                ch = before.strip()
+            if not srv and after.strip():
+                srv = f"Server {after.strip()}"
+        elif not ch and not srv:
+            ch = who
+    return ch, srv
+
+
+def _bill_sums_parts(
+    bill: Bill,
+) -> tuple[
+    list[tuple[str, str]],
+    list[tuple[str, str]],
+    list[tuple[str, str]],
+    list[tuple[str, str]],
+]:
+    sub_rows = [(lbl, amt) for lbl, amt in bill.sums if lbl == "Subtotal"]
+    if not sub_rows and bill.subtotal:
+        sub_rows = [("Subtotal", bill.subtotal)]
+    if bill.discounts or bill.charges or bill.taxes:
+        return sub_rows, list(bill.discounts), list(bill.charges), list(bill.taxes)
+    disc_rows: list[tuple[str, str]] = []
+    charge_rows: list[tuple[str, str]] = []
+    tax_rows: list[tuple[str, str]] = []
+    in_tax_exempt = False
+    for lbl, amt in bill.sums:
+        if lbl == "Subtotal":
+            in_tax_exempt = False
+            continue
+        if lbl.startswith("Sales tax") or lbl == "Tax exempt":
+            tax_rows.append((lbl, amt))
+            in_tax_exempt = lbl == "Tax exempt"
+        elif in_tax_exempt and not amt and lbl.startswith("  "):
+            tax_rows.append((lbl, amt))
+        elif amt.startswith("-"):
+            in_tax_exempt = False
+            disc_rows.append((lbl, amt))
+        else:
+            in_tax_exempt = False
+            charge_rows.append((lbl, amt))
+    return sub_rows, disc_rows, charge_rows, tax_rows
 
 
 def context_of(paper: Ticket | Bill | PackSheet | BagLabels, *, location: str = "") -> dict[str, str]:
@@ -1133,7 +1819,9 @@ def context_of(paper: Ticket | Bill | PackSheet | BagLabels, *, location: str = 
         "order_no": "",
         "ticket_no": "",
         "table": "",
+        "guests": "",
         "customer": "",
+        "channel": "",
         "server": "",
         "station": "",
         "total": "",
@@ -1142,6 +1830,8 @@ def context_of(paper: Ticket | Bill | PackSheet | BagLabels, *, location: str = 
         "address": "",
         "address_url": "",
         "maps_url": "",
+        "phone": "",
+        "delivery_note": "",
     }
     if isinstance(paper, Ticket):
         due = ""
@@ -1154,28 +1844,35 @@ def context_of(paper: Ticket | Bill | PackSheet | BagLabels, *, location: str = 
                 "order_no": str(paper.order_no) if paper.order_no is not None else "",
                 "ticket_no": str(paper.ticket_no),
                 "table": paper.table,
+                "guests": str(paper.guests) if paper.guests else "",
                 "customer": paper.customer,
+                "channel": paper.channel.replace("_", " ").capitalize() if paper.channel else "",
                 "server": paper.server,
                 "station": paper.station,
                 "total": tot,
                 "subtotal": paper.subtotal or tot,
                 "due": due,
+                "phone": paper.phone.strip(),
+                "delivery_note": paper.delivery_note.strip(),
             }
         )
     elif isinstance(paper, Bill):
-        fallback_addr = (
-            paper.deliver[0] if paper.deliver and paper.deliver[0] != "No address was given" else ""
-        )
-        address = (paper.address or fallback_addr).strip()
+        _, dlv_addr, phone, dnote = _bill_delivery_parts(paper)
+        ch, _ = _bill_channel_and_server(paper)
+        address = "" if dlv_addr == "No address was given" else dlv_addr
         base.update(
             {
                 "order_no": str(paper.order_no) if paper.order_no is not None else "",
                 "table": paper.table,
+                "guests": str(paper.guests) if paper.guests else "",
                 "customer": paper.customer,
+                "channel": ch,
                 "server": paper.server,
                 "total": paper.total,
                 "subtotal": paper.subtotal or paper.total,
                 "due": paper.due if paper.due is not None else paper.total,
+                "phone": phone,
+                "delivery_note": dnote,
             }
         )
     elif isinstance(paper, PackSheet):
@@ -1187,10 +1884,14 @@ def context_of(paper: Ticket | Bill | PackSheet | BagLabels, *, location: str = 
         base.update(
             {
                 "order_no": str(paper.order_no) if paper.order_no is not None else "",
+                "guests": str(paper.guests) if paper.guests else "",
                 "customer": paper.customer,
+                "channel": paper.channel.replace("_", " ").capitalize() if paper.channel else "",
                 "total": tot,
                 "subtotal": paper.subtotal or tot,
                 "due": due,
+                "phone": paper.phone.strip(),
+                "delivery_note": paper.note.strip(),
             }
         )
     elif isinstance(paper, BagLabels):
@@ -1201,6 +1902,7 @@ def context_of(paper: Ticket | Bill | PackSheet | BagLabels, *, location: str = 
                 "customer": paper.customer,
                 "total": paper.total,
                 "subtotal": paper.subtotal or paper.total,
+                "phone": paper.phone.strip(),
             }
         )
     if address:
@@ -1294,6 +1996,20 @@ def _dots_for(profile: Mapping[str, Any], default_dots: int) -> int:
     return 384 if profile.get("paper_width") == "58mm" else default_dots
 
 
+def _profile_has_enabled_field(elements: Iterable[Any], field_name: str) -> bool:
+    for el in elements:
+        if not isinstance(el, Mapping) or not el.get("enabled", True):
+            continue
+        if el.get("kind") == "field" and el.get("field") == field_name:
+            return True
+        if el.get("kind") == "grid_row" and _profile_has_enabled_field(
+            (sub for c in (el.get("cells") or ()) if isinstance(c, Mapping) for sub in (c.get("elements") or ())),
+            field_name,
+        ):
+            return True
+    return False
+
+
 def _render_grid_row(
     b: Builder,
     el: Mapping[str, Any],
@@ -1366,6 +2082,18 @@ def render_ticket_layout(
     if ticket.kind == "notice":
         return render(ticket, dots=eff_dots, font=font, beep=beep, dialect=dialect)
 
+    elements = profile.get("elements") or ()
+    if ticket.reprinted_from and not _profile_has_enabled_field(elements, "station_header"):
+        page_b.line(
+            f"{ticket.reprinted_from} printer down, printed here".upper(),
+            center=True,
+            bold=True,
+            invert=True,
+        )
+    if ticket.test:
+        for said in TEST_WORDS:
+            page_b.line(said, big=True, bold=True, center=True, invert=True)
+
     header_map = {
         "new": ticket.station,
         "modify": f"*** MODIFY *** {ticket.station}",
@@ -1378,7 +2106,6 @@ def render_ticket_layout(
     }
     ctx = context_of(ticket, location=location)
     logos_by_id = {str(lg["id"]): lg for lg in logos if "id" in lg}
-    state = {"reprinted_drawn": False}
 
     def emit_one(b: Builder, el: Mapping[str, Any]) -> None:
         if el.get("kind") != "field":
@@ -1409,32 +2136,21 @@ def render_ticket_layout(
                     bold=True,
                     invert=True,
                 )
-                state["reprinted_drawn"] = True
-        elif fname == "ticket_meta":
-            if ticket.reprinted_from and not state["reprinted_drawn"]:
-                b.line(
-                    f"{ticket.reprinted_from} printer down, printed here".upper(),
-                    center=True,
-                    bold=True,
-                    invert=True,
-                )
-                state["reprinted_drawn"] = True
-            b.columns(
-                f"#{ticket.ticket_no}  {ticket.order_type}",
-                ticket.at.strftime("%H:%M"),
-                bold=bold,
-                invert=inv,
-                size=sz,
-            )
-        elif fname == "order_banner":
-            if ticket.test:
-                for said in TEST_WORDS:
-                    b.line(said, big=True, bold=True, center=True, invert=True)
+        elif fname == "ticket_number":
+            b.line(f"#{ticket.ticket_no}", bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "order_type":
+            if ticket.order_type:
+                b.line(ticket.order_type, bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "ticket_time":
+            b.line(ticket.at.strftime("%H:%M"), bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "order_number":
+            if not ticket.tab and ticket.order_no is not None:
+                b.line(f"#{ticket.order_no}", bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "customer_name":
             if ticket.tab:
                 b.line(f"TAB {ticket.customer}".strip().upper(), bold=bold, invert=inv, size=sz, align=al)
-            elif ticket.order_no is not None or (ticket.customer and not ticket.table):
-                number = f"#{ticket.order_no}  " if ticket.order_no is not None else ""
-                b.line(f"{number}{ticket.customer}".strip().upper(), bold=bold, invert=inv, size=sz, align=al)
+            elif ticket.customer and (ticket.order_no is not None or not ticket.table):
+                b.line(ticket.customer.strip().upper(), bold=bold, invert=inv, size=sz, align=al)
         elif fname == "promised_time":
             if ticket.promised is not None:
                 day = (
@@ -1457,11 +2173,16 @@ def render_ticket_layout(
                 )
                 if ticket.money.detail:
                     b.line(ticket.money.detail, bold=bold, invert=inv, align=al)
-        elif fname == "table_channel":
+        elif fname == "table_name":
             if ticket.table:
-                guests = f"  {ticket.guests} guests" if ticket.guests else ""
-                b.line(f"Table {ticket.table}{guests}", bold=bold, invert=inv, size=sz, align=al)
-            elif ticket.channel:
+                b.line(f"Table {ticket.table}", bold=bold, invert=inv, size=sz, align=al)
+            elif not ticket.channel and not ticket.tab:
+                b.line("No table", bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "guest_count":
+            if ticket.guests:
+                b.line(_many(ticket.guests, "guest"), bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "channel":
+            if not ticket.table and ticket.channel:
                 how = "  DELIVERY" if ticket.order_type == "delivery" else ""
                 store = f": {ticket.store}" if ticket.store else ""
                 b.line(
@@ -1471,8 +2192,17 @@ def render_ticket_layout(
                     size=sz,
                     align=al,
                 )
-            elif not ticket.tab:
-                b.line("No table", bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "delivery_address":
+            if ticket.address.strip():
+                b.line(ticket.address.strip(), bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "customer_phone":
+            ph = ticket.phone.strip()
+            if ph:
+                label = f"Phone {ph}" if opts.get("show_label", True) is not False else ph
+                b.line(label, bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "delivery_note":
+            if ticket.delivery_note.strip():
+                b.line(ticket.delivery_note.strip(), bold=bold, invert=inv, size=sz, align=al)
         elif fname == "server":
             if ticket.server:
                 b.line(f"Server {ticket.server}", bold=bold, invert=inv, size=sz, align=al)
@@ -1564,16 +2294,12 @@ def render_ticket_layout(
                 b.line("NOW IN THE BAG" if ticket.kind == "bag" else "ALSO IN THE BAG", bold=True, align=al)
                 for words in ticket.bag or ("NOTHING",):
                     b.line(words, bold=bold, invert=inv, size=sz, align=al)
-        elif fname == "footer_stamp":
-            b.line(
-                f"{ticket.order_id[-8:]}  {ticket.at.strftime('%Y-%m-%d %H:%M:%S')}",
-                bold=bold,
-                invert=inv,
-                size=sz,
-                align=al,
-            )
+        elif fname == "order_id_stamp":
+            b.line(ticket.order_id[-8:], bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "print_timestamp":
+            b.line(ticket.at.strftime("%Y-%m-%d %H:%M:%S"), bold=bold, invert=inv, size=sz, align=al)
 
-    _emit_profile_elements(page_b, profile.get("elements") or (), eff_dots, emit_one)
+    _emit_profile_elements(page_b, elements, eff_dots, emit_one)
     page_b.feed(2).cut()
     return bytes(page_b)
 
@@ -1596,6 +2322,18 @@ def render_bill_layout(
 
     ctx = context_of(bill, location=location)
     logos_by_id = {str(lg["id"]): lg for lg in logos if "id" in lg}
+    is_dlv, dlv_addr, dlv_phone, dlv_note = _bill_delivery_parts(bill)
+    bill_ch, bill_srv = _bill_channel_and_server(bill)
+    sub_rows, disc_rows, charge_rows, tax_rows = _bill_sums_parts(bill)
+
+    def emit_sum_rows(
+        b: Builder, rows: Sequence[tuple[str, str]], *, sz: str, bold: bool, inv: bool, al: str
+    ) -> None:
+        for label, amount in rows:
+            if amount:
+                b.columns(label, amount, bold=bold, invert=inv, size=sz)
+            else:
+                b.line(label, bold=bold, invert=inv, size=sz, align=al)
 
     def emit_one(b: Builder, el: Mapping[str, Any]) -> None:
         if el.get("kind") != "field":
@@ -1609,36 +2347,49 @@ def render_bill_layout(
         al = str(el.get("align") or "left")
         opts = el.get("options") if isinstance(el.get("options"), Mapping) else {}
 
-        if fname == "header":
-            for i, text in enumerate(bill.head):
-                b.line(
-                    text,
-                    bold=bold if i == 0 else False,
-                    invert=inv if i == 0 else False,
-                    size=sz if i == 0 else "normal",
-                    align=al,
-                )
+        if fname == "restaurant_name":
             if bill.head:
-                b.rule()
-        elif fname == "order_info":
-            b.columns(
-                "  ".join(part for part in (bill.where, bill.detail) if part),
-                _clock(bill.at),
-                bold=bold,
-                invert=inv,
-                size=sz,
-            )
-        elif fname == "server_date":
-            b.columns(bill.who, _day(bill.at), bold=bold, invert=inv, size=sz)
+                b.line(bill.head[0], bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "restaurant_details":
+            for text in bill.head[1:]:
+                b.line(text, bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "header_rule":
+            if bill.head:
+                b.rule(style=str(opts.get("style") or "dashed"))
+        elif fname == "table_order":
+            if bill.where:
+                b.line(bill.where, bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "guests_customer":
+            if bill.detail:
+                b.line(bill.detail, bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "check_time":
+            b.line(_clock(bill.at), bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "channel":
+            if bill_ch:
+                b.line(bill_ch, bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "server":
+            if bill_srv:
+                b.line(bill_srv, bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "check_date":
+            b.line(_day(bill.at), bold=bold, invert=inv, size=sz, align=al)
         elif fname == "split_note":
             if bill.note:
                 b.line(bill.note, bold=bold, invert=inv, size=sz, align=al)
-        elif fname == "delivery_info":
-            if bill.deliver:
-                b.rule()
-                b.line("DELIVERY", big=True, bold=True, invert=inv, align=al)
-                for text in bill.deliver:
-                    b.line(text, bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "delivery_banner":
+            if is_dlv:
+                if opts.get("top_divider", True) is not False and getattr(b, "record_paper", True):
+                    b.rule()
+                b.line("DELIVERY", bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "delivery_address":
+            if is_dlv and dlv_addr:
+                b.line(dlv_addr, bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "customer_phone":
+            if dlv_phone and (is_dlv or opts.get("all_orders") is True):
+                label = f"Phone {dlv_phone}" if opts.get("show_label", True) is not False else dlv_phone
+                b.line(label, bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "delivery_note":
+            if is_dlv and dlv_note:
+                b.line(dlv_note, bold=bold, invert=inv, size=sz, align=al)
         elif fname in ("items_rule", "totals_rule", "total_rule"):
             b.rule(style=str(opts.get("style") or "dashed"))
         elif fname == "items":
@@ -1661,27 +2412,23 @@ def render_bill_layout(
                     if not is_comp and not show_mods:
                         continue
                     b.line(f"{'   ' + '  ' * depth}{words}", invert=inv, size=mod_sz)
-        elif fname == "subtotal_tax":
-            for label, amount in bill.sums:
-                (
-                    b.columns(label, amount, bold=bold, invert=inv, size=sz)
-                    if amount
-                    else b.line(label, bold=bold, invert=inv, size=sz, align=al)
-                )
+        elif fname == "subtotal":
+            emit_sum_rows(b, sub_rows, sz=sz, bold=bold, inv=inv, al=al)
+        elif fname == "discounts":
+            emit_sum_rows(b, disc_rows, sz=sz, bold=bold, inv=inv, al=al)
+        elif fname == "service_charges":
+            emit_sum_rows(b, charge_rows, sz=sz, bold=bold, inv=inv, al=al)
+        elif fname == "tax":
+            emit_sum_rows(b, tax_rows, sz=sz, bold=bold, inv=inv, al=al)
         elif fname == "total":
             if bill.share is None:
                 b.columns("TOTAL", f"${bill.total}", bold=bold, invert=inv, size=sz)
             else:
                 b.columns("TOTAL", f"${bill.total}", bold=True, invert=inv)
                 b.columns(bill.share[0].upper(), f"${bill.share[1]}", bold=bold, invert=inv, size=sz)
-        elif fname == "payments_due":
-            paid_row_sz = "normal" if sz == "large" else sz
-            for label, amount in bill.paid:
-                (
-                    b.columns(label, amount, invert=inv, size=paid_row_sz)
-                    if amount
-                    else b.line(label, invert=inv, size=paid_row_sz)
-                )
+        elif fname == "payments":
+            emit_sum_rows(b, bill.paid, sz=sz, bold=bold, inv=inv, al=al)
+        elif fname == "amount_due":
             if bill.due is not None:
                 if Decimal(bill.due.replace(",", "")) > ZERO:
                     b.columns("DUE", f"${bill.due}", bold=bold, invert=inv, size=sz)
@@ -1697,15 +2444,11 @@ def render_bill_layout(
                 b.rule()
             for text in bill.foot:
                 b.line(text, bold=bold, invert=inv, size=sz, align=al)
-        elif fname == "footer_stamp":
-            b.feed(1)
-            b.line(
-                f"{bill.order_id[-8:]}  {bill.at:%Y-%m-%d %H:%M:%S}".strip(),
-                bold=bold,
-                invert=inv,
-                size=sz,
-                align=al,
-            )
+        elif fname == "order_id_stamp":
+            if bill.order_id:
+                b.line(bill.order_id[-8:], bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "print_timestamp":
+            b.line(f"{bill.at:%Y-%m-%d %H:%M:%S}", bold=bold, invert=inv, size=sz, align=al)
 
     _emit_profile_elements(page_b, profile.get("elements") or (), eff_dots, emit_one)
     page_b.feed(2).cut()
@@ -1726,6 +2469,9 @@ def render_pack_layout(
     page_b = builder(dialect, dots=eff_dots, font=font)
     if sheet.reprinted_from:
         page_b.line(f"{sheet.reprinted_from} printer down, printed here".upper(), center=True, bold=True, invert=True)
+    if sheet.test:
+        for said in TEST_WORDS:
+            page_b.line(said, big=True, bold=True, center=True, invert=True)
 
     ctx = context_of(sheet, location=location)
     logos_by_id = {str(lg["id"]): lg for lg in logos if "id" in lg}
@@ -1783,14 +2529,13 @@ def render_pack_layout(
 
         if fname == "pack_header":
             b.line("PACK SHEET", bold=bold, invert=inv, size=sz, align=al)
-            if sheet.test:
-                for said in TEST_WORDS:
-                    b.line(said, big=True, bold=True, center=True, invert=True)
-        elif fname == "customer_banner":
-            number = f"#{sheet.order_no}  " if sheet.order_no is not None else ""
-            if number or sheet.customer:
-                b.line(f"{number}{sheet.customer}".strip().upper(), bold=bold, invert=inv, size=sz, align=al)
-        elif fname == "promised_handover":
+        elif fname == "order_number":
+            if sheet.order_no is not None:
+                b.line(f"#{sheet.order_no}", bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "customer_name":
+            if sheet.customer.strip():
+                b.line(sheet.customer.strip().upper(), bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "promised_time":
             if sheet.promised is not None:
                 b.line(
                     f"FOR {sheet.promised:%H:%M}  {sheet.promised:%a %b} {sheet.promised.day}".upper(),
@@ -1799,26 +2544,32 @@ def render_pack_layout(
                     size=sz,
                     align=al,
                 )
+        elif fname == "handover_mode":
             how = HANDOVER_WORDS.get(sheet.handover, "")
             if how:
-                b.line(how, big=True, bold=bold, invert=inv, align=al)
-            if sheet.address:
-                b.line(sheet.address, bold=bold, invert=inv, size=sz, align=al)
-        elif fname == "contact_guests":
-            said = [sheet.channel.replace("_", " ").capitalize() + (f": {sheet.store}" if sheet.store else "")]
-            said = said if sheet.channel else []
+                b.line(how, bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "delivery_address":
+            if sheet.address.strip():
+                b.line(sheet.address.strip(), bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "channel":
+            if sheet.channel:
+                ch_txt = sheet.channel.replace("_", " ").capitalize() + (f": {sheet.store}" if sheet.store else "")
+                b.line(ch_txt, bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "guest_count":
             if sheet.guests:
-                said.append(_many(sheet.guests, "guest"))
-            if sheet.phone:
-                said.append(sheet.phone)
-            if said:
-                b.line("  ".join(said), bold=bold, invert=inv, size=sz, align=al)
-        elif fname == "notes":
-            if sheet.note:
-                b.line(f"** {sheet.note} **", bold=bold, invert=inv, size=sz, align=al)
-            if sheet.said:
+                b.line(_many(sheet.guests, "guest"), bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "customer_phone":
+            if sheet.phone.strip():
+                ph = sheet.phone.strip()
+                label = f"Phone {ph}" if opts.get("show_label") is True else ph
+                b.line(label, bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "event_note":
+            if sheet.note.strip():
+                b.line(f"** {sheet.note.strip()} **", bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "customer_note":
+            if sheet.said.strip():
                 b.line("CUSTOMER'S NOTE", bold=True, center=True, invert=True)
-                b.line(sheet.said, bold=bold, invert=inv, size=sz, align=al)
+                b.line(sheet.said.strip(), bold=bold, invert=inv, size=sz, align=al)
         elif fname == "payment_status":
             if sheet.money is not None:
                 hi = opts.get("highlight_unpaid", True) is not False
@@ -1833,8 +2584,9 @@ def render_pack_layout(
                 )
                 if sheet.money.detail:
                     b.line(sheet.money.detail, bold=bold, invert=inv, align=al)
+        elif fname in ("top_rule", "dishes_rule", "summary_rule", "bottom_rule"):
+            b.rule(style=str(opts.get("style") or "dashed"))
         elif fname == "allergies":
-            b.rule()
             if sheet.allergies:
                 told_al = "left" if al == "center" else al
                 b.line("ALLERGY", bold=bold, invert=inv, size=sz, align=al)
@@ -1848,33 +2600,30 @@ def render_pack_layout(
                     b.rule()
                 b.line("NOT SENT TO THE KITCHEN", bold=True, center=True, invert=True)
                 draw_pack_dishes(b, sheet.unsent, sz=sz, bold=bold, inv=inv, al=al, opts=opts)
-            b.rule()
-        elif fname == "bag_summary":
+        elif fname == "dish_count":
             bags = {ln.seat for ln in (*sheet.lines, *sheet.unsent) if ln.seat} if sheet.bags is not None else set()
             into = f" in {_many(len(bags), 'bag')}" if bags else ""
             count_words = f"{_many(sheet.count, 'dish', 'dishes')} to pack{into}"
-            if sheet.bag is None:
-                b.line(count_words, bold=bold, invert=inv, size=sz, align=al)
-            else:
-                b.line(count_words, bold=True, invert=inv, align=al)
+            b.line(count_words, bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "bag_items":
+            if sheet.bag is not None:
                 b.line("ALSO IN THE BAG", bold=True, align=al)
                 for words in sheet.bag or ("NOTHING",):
                     b.line(words, bold=bold, invert=inv, size=sz, align=al)
-            b.rule()
-        elif fname == "signatures":
-            b.feed(1)
-            b.line("Packed by  ______________________________", bold=bold, invert=inv, size=sz, align=al)
-            b.feed(1)
-            b.line("Checked by ______________________________", bold=bold, invert=inv, size=sz, align=al)
-            b.rule()
-        elif fname == "footer_stamp":
-            b.line(
-                f"{sheet.order_id[-8:]}  {sheet.at.strftime('%Y-%m-%d %H:%M:%S')}",
-                bold=bold,
-                invert=inv,
-                size=sz,
-                align=al,
-            )
+        elif fname == "packed_by":
+            if getattr(b, "record_paper", True):
+                b.feed(1)
+            line_len = max(6, min(30, getattr(b, "chars_per_line", 48) - 12))
+            b.line(f"Packed by  {'_' * line_len}", bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "checked_by":
+            if getattr(b, "record_paper", True):
+                b.feed(1)
+            line_len = max(6, min(30, getattr(b, "chars_per_line", 48) - 12))
+            b.line(f"Checked by {'_' * line_len}", bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "order_id_stamp":
+            b.line(sheet.order_id[-8:], bold=bold, invert=inv, size=sz, align=al)
+        elif fname == "print_timestamp":
+            b.line(sheet.at.strftime("%Y-%m-%d %H:%M:%S"), bold=bold, invert=inv, size=sz, align=al)
 
     _emit_profile_elements(page_b, profile.get("elements") or (), eff_dots, emit_one)
     page_b.feed(2).cut()
@@ -1892,8 +2641,6 @@ def render_labels_layout(
     location: str = "",
 ) -> bytes:
     eff_dots = _dots_for(profile, dots)
-    number = f"#{labels.order_no}" if labels.order_no is not None else ""
-    whose = f"{number}  {labels.customer}".strip().upper()
     names = dict(labels.names)
     ctx = context_of(labels, location=location)
     logos_by_id = {str(lg["id"]): lg for lg in logos if "id" in lg}
@@ -1914,10 +2661,14 @@ def render_labels_layout(
             bold = bool(el.get("bold"))
             inv = bool(el.get("invert"))
             al = str(el.get("align") or "left")
+            opts = el.get("options") if isinstance(el.get("options"), Mapping) else {}
 
-            if fname == "order_customer":
-                if whose:
-                    b.line(whose, bold=bold, invert=inv, size=sz, align=al)
+            if fname == "order_number":
+                if labels.order_no is not None:
+                    b.line(f"#{labels.order_no}", bold=bold, invert=inv, size=sz, align=al)
+            elif fname == "customer_name":
+                if labels.customer.strip():
+                    b.line(labels.customer.strip().upper(), bold=bold, invert=inv, size=sz, align=al)
             elif fname == "bag_index":
                 b.line(f"BAG {bag} OF {labels.bags}", bold=bold, invert=inv, size=sz, align=al)
             elif fname == "bag_name":
@@ -1926,19 +2677,23 @@ def render_labels_layout(
             elif fname == "delivery_badge":
                 if labels.delivery:
                     b.line("DELIVERY", bold=bold, invert=inv, size=sz, align=al)
+            elif fname == "delivery_address":
+                if labels.address.strip():
+                    b.line(labels.address.strip(), bold=bold, invert=inv, size=sz, align=al)
+            elif fname == "customer_phone":
+                ph = labels.phone.strip()
+                if ph:
+                    label = f"Phone {ph}" if opts.get("show_label", True) is not False else ph
+                    b.line(label, bold=bold, invert=inv, size=sz, align=al)
             elif fname == "promised_time":
                 if labels.promised is not None:
                     p = labels.promised
                     day = "" if p.date() == labels.at.date() else f"  {p:%a %b} {p.day}".upper()
                     b.line(f"READY BY {p:%H:%M}{day}", bold=bold, invert=inv, size=sz, align=al)
-            elif fname == "footer_stamp":
-                b.line(
-                    f"{labels.order_id[-8:]}  {labels.at.strftime('%Y-%m-%d %H:%M:%S')}",
-                    bold=bold,
-                    invert=inv,
-                    size=sz,
-                    align=al,
-                )
+            elif fname == "order_id_stamp":
+                b.line(labels.order_id[-8:], bold=bold, invert=inv, size=sz, align=al)
+            elif fname == "print_timestamp":
+                b.line(labels.at.strftime("%Y-%m-%d %H:%M:%S"), bold=bold, invert=inv, size=sz, align=al)
 
         _emit_profile_elements(page_b, profile.get("elements") or (), eff_dots, emit_one)
         page_b.feed(1).cut()
@@ -2020,6 +2775,7 @@ def sample_for_profile(
                 order_no=42,
                 customer="Linda P.",
                 channel="online",
+                phone="(781) 555-0122",
                 promised=now + timedelta(minutes=20),
                 part=(1, 2),
                 money=Money("NOT PAID  $38.45", owing=True),
@@ -2057,6 +2813,8 @@ def sample_for_profile(
                 bag=("3 x Chopsticks", "Forks"),
                 bags=(),
                 address="74 Elm Street, Apt 3B, Winchester, MA 01890",
+                phone="(781) 555-0148",
+                delivery_note="Ring side buzzer",
                 total="44.80",
                 subtotal="41.87",
                 at=now,
@@ -2096,6 +2854,7 @@ def sample_for_profile(
             also_at=("Sushi Bar",),
             allergies=("Seat 1: Peanuts",),
             note="Celebrating anniversary",
+            phone="(781) 555-0148",
             total="62.50",
             subtotal="58.41",
             at=now,
@@ -2122,6 +2881,8 @@ def sample_for_profile(
                 paid=(("Paid card", "-36.22"),),
                 due="0.00",
                 is_paid=True,
+                phone="(781) 555-0148",
+                guests=4,
                 at=now,
             )
         if bill_choice == "delivery":
@@ -2133,9 +2894,14 @@ def sample_for_profile(
                 note="Check 1 of 1",
                 deliver=("74 Elm Street, Apt 3B, Winchester, MA 01890", "Phone (781) 555-0148", "Ring side buzzer"),
                 lines=SAMPLE.lines,
-                sums=SAMPLE.sums,
-                total=SAMPLE.total,
-                paid=(("Paid online", "-36.22"),),
+                sums=(
+                    ("Subtotal", "81.85"),
+                    ("Manager comp, Peking Duck", "-48.00"),
+                    ("Delivery fee", "4.00"),
+                    ("Sales tax 7%", "2.37"),
+                ),
+                total="40.22",
+                paid=(("Paid online", "-40.22"),),
                 due="0.00",
                 head=eff_head,
                 foot=eff_foot,
@@ -2148,8 +2914,23 @@ def sample_for_profile(
                 customer="Marcus Chen",
                 server="Amy",
                 address="74 Elm Street, Apt 3B, Winchester, MA 01890",
+                phone="(781) 555-0148",
+                delivery_note="Ring side buzzer",
+                channel="Phone",
+                discounts=(("Manager comp, Peking Duck", "-48.00"),),
+                charges=(("Delivery fee", "4.00"),),
+                taxes=(("Sales tax 7%", "2.37"),),
             )
-        return replace(SAMPLE, head=eff_head, foot=eff_foot, note="Check 1 of 2", points=eff_points, at=now)
+        return replace(
+            SAMPLE,
+            head=eff_head,
+            foot=eff_foot,
+            note="Check 1 of 2",
+            points=eff_points,
+            phone="(781) 555-0148",
+            guests=4,
+            at=now,
+        )
 
     if dtype == "pack":
         return PackSheet(
@@ -2187,6 +2968,7 @@ def sample_for_profile(
         promised=now + timedelta(minutes=25),
         names=((1, "Hot food"), (2, "Sushi & cold")),
         address="74 Elm Street, Apt 3B, Winchester, MA 01890",
+        phone="(781) 555-0148",
         total="38.45",
         subtotal="35.93",
         at=now,

@@ -285,7 +285,10 @@ def add_print_layouts(app: FastAPI) -> None:
                 return replace(lbl, total=total_str, subtotal=subtotal_str)
             table = str(state.fields.get("table") or "").strip()
             who = str(state.fields.get("customer_name") or "") or (f"Table {table}" if table else "Order")
-            return BagLabels(order_id=state.order_id, bags=1, customer=who, total=total_str, subtotal=subtotal_str)
+            ph = " ".join(str(state.fields.get("phone") or "").split())
+            return BagLabels(
+                order_id=state.order_id, bags=1, customer=who, phone=ph, total=total_str, subtotal=subtotal_str
+            )
 
         ordered = state.ordered_lines()
         active = [ln for ln in ordered if ln.active]
