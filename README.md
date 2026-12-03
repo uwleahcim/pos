@@ -150,7 +150,8 @@ merges after any disconnect.
   reason the log keeps): `docs/time-clock.md`
 - Today (the owner's phone view: net sales so far and whether tonight is ahead of or behind the same day last
   week at this time, the open checks, what came off, who is on the clock, 86 a dish and the kitchen rush from
-  the phone, the night hour by hour; it reads again by itself): `docs/today.md`
+  the phone, the night hour by hour, and where a food cost is aimed for, the food cost of the seven days
+  before with the categories over their number; it reads again by itself): `docs/today.md`
 - The day's report (what is still open, the sales, the money taken by how it was paid, the sales by category,
   kind of order, person and hour, what came off the checks; on the screen for any day, and on paper):
   `docs/day-report.md`
@@ -174,8 +175,8 @@ merges after any disconnect.
   and say the price that would meet it; one number for the location, none to start, and a category that
   is not like the rest, the bar or the sushi, may have its own; Dishes sold also holds each category's
   dishes together against its number and lists the categories by food cost, the furthest over first, each
-  beside what it was in the days before, and one over its number with the dishes that put it there; it
-  changes no price and no sale):
+  beside what it was in the days before, and one over its number with the dishes that put it there; Today
+  names the categories over in the seven days before; it changes no price and no sale):
   `docs/food-cost-aim.md`
 - Kitchen times (how long the kitchen takes over the same days, read off what the kitchen screens mark:
   the average ticket, the middle one, the longest and how many were late, beside the days before; each

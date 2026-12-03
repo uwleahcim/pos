@@ -56,6 +56,10 @@ How it adds up:
   the most; `over_more` says how many more are over where there are more. What the dishes within the number
   give back is in the category's own `over_by`, so the dishes named can come to more than it. Nothing of
   it on a category within its number.
+- What Today says of all that (`food_cost_of`, docs/today.md): the food cost of some days in a few words,
+  from their report here, so that the two can never disagree: the food cost of all the dishes, how many
+  categories were held to a number and how many are over theirs, and the first `OVER_NAMED` of those as the
+  list by food cost has them.
 
 A dish is one line however many menus it is on, under the first menu it stands on today. Every dish on the
 menu is listed, sold or not, so that worst first begins with what nobody ordered. Dishes, sizes, options and
@@ -85,6 +89,8 @@ dish need not reach the average to be one people order.)"""
 
 OVER_FROM = 3
 """How many of the dishes that put a category over its number the category names, the most money first."""
+OVER_NAMED = 3
+"""How many of the categories over their number Today names (`food_cost_of`), the furthest over first."""
 
 KEEP, RAISE_PRICE, PROMOTE, RETHINK = "keep", "raise_price", "promote", "rethink"
 ADVICE = {(True, True): KEEP, (True, False): RAISE_PRICE, (False, True): PROMOTE, (False, False): RETHINK}
@@ -306,6 +312,45 @@ def _over_from(dishes: Iterable[tuple[str, str, _Sold]], aim: int) -> dict[str, 
         return {}
     named = [{"item": code, "name": name, "over_by": str(-by)} for by, name, code in over[:OVER_FROM]]
     return {"over_from": named, **({"over_more": len(over) - OVER_FROM} if len(over) > OVER_FROM else {})}
+
+
+def food_cost_of(report: Mapping[str, Any]) -> dict[str, Any] | None:
+    """What Today says of the food cost of some days, from their report (`dishes_report`): the days (`first`,
+    `last`); the food cost of all their dishes that have a cost (`cost_percent`); the one number they all go
+    by (`aim_percent`), where the location aims for one and no category for one of its own; how many
+    categories were held to a number (`held`) and how many of those are over theirs (`over_count`); and the
+    ones over (`over`), in the order the list by food cost has them (their `place`: the furthest over its
+    number first) and `OVER_NAMED` of them at the most, each with its menu and code, its name and by how
+    much money it is over (`over_by`), with how many more there are (`over_more`) where there are more.
+    Every figure is the report's own. None where no category was held to anything: nobody typed a number to
+    aim for, or nothing sold in those days has a cost."""
+    held = sorted(
+        (category for category in report["categories"] if "whole" in category),
+        key=lambda category: category["whole"]["place"],
+    )
+    if not held:
+        return None
+    over = [category for category in held if "over_by" in category["whole"]]
+    span = report["span"]
+    one = report.get("aim_percent") if not any("aim_percent" in category for category in report["categories"]) else None
+    return {
+        "first": span["first"],
+        "last": span["last"],
+        "cost_percent": span.get("cost_percent"),
+        **({"aim_percent": one} if one is not None else {}),
+        "held": len(held),
+        "over_count": len(over),
+        "over": [
+            {
+                "menu": category["menu"],
+                "code": category["code"],
+                "name": category["name"],
+                "over_by": category["whole"]["over_by"],
+            }
+            for category in over[:OVER_NAMED]
+        ],
+        **({"over_more": len(over) - OVER_NAMED} if len(over) > OVER_NAMED else {}),
+    }
 
 
 def dishes_report(

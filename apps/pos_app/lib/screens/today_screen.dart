@@ -6,6 +6,7 @@ import '../api.dart';
 import '../day_report.dart';
 import '../live.dart';
 import '../menu.dart';
+import '../sales_report.dart' show SalesChoice;
 import '../takeout.dart';
 import '../today.dart';
 import 'adjustments_screen.dart';
@@ -13,6 +14,7 @@ import 'bar_note.dart';
 import 'check_history_screen.dart';
 import 'day_report_screen.dart';
 import 'dish_finder.dart';
+import 'dishes_screen.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'menu_panel.dart' show EightySixDialog;
 import 'rush.dart';
@@ -23,7 +25,8 @@ import 'theme.dart';
 /// Today (docs/today.md): the night as it stands, on one screen made for a phone. What was sold so far and
 /// whether that is ahead of or behind the same weekday a week ago at this time, the checks still open, what
 /// came off, who is on the clock, what is sold out (and a way to 86 a dish from here), the kitchen rush, and
-/// the night hour by hour beside last week's.
+/// the night hour by hour beside last week's. Where the location aims for a food cost, the food cost of the
+/// seven days before today and the categories over their number, with the way to the list of them.
 ///
 /// It is the reports' screen: opened with the PIN of somebody who may see the reports, and every figure is
 /// the hub's. It reads again by itself, within some seconds of a change and every half minute, and never
@@ -271,6 +274,7 @@ class _TodayScreenState extends State<TodayScreen> {
           final rest = [
             _openChecks(context, report),
             _cameOff(context, report),
+            if (report.foodCost case final week?) _foodCost(context, week),
             if (report.day.clock != null) _onTheClock(context, report),
             _soldOut(context),
             _kitchen(context),
@@ -577,6 +581,41 @@ class _TodayScreenState extends State<TodayScreen> {
           key: const ValueKey('today-adjustments'),
           onPressed: () => _open(AdjustmentsScreen(api: widget.api, token: _token)),
           child: const Text('Voids and comps report'),
+        ),
+      ),
+    ], foot: 4);
+  }
+
+  /// The food cost of the whole days before today against the number aimed for (docs/food-cost-aim.md, "On
+  /// Today"), there only where the hub says it: the figure, the days it is of, the categories over their
+  /// number, and the way to the list that names their dishes. Those days are over, so nothing on the card
+  /// moves while the night goes on.
+  Widget _foodCost(BuildContext context, WeekFoodCost week) {
+    final theme = Theme.of(context);
+    final small = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    return _card('food-cost', [
+      _title(context, 'Food cost', week.percent == null ? '' : '${week.percent}%'),
+      Text(weekFoodCostWords(week), key: const ValueKey('today-food-cost-days'), style: small),
+      Text(
+        overCategoriesWords(week),
+        key: const ValueKey('today-food-cost-over'),
+        style: week.overCount > 0 ? small?.copyWith(color: markedInk(context)) : small,
+      ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          key: const ValueKey('today-food-cost-list'),
+          onPressed: () => _open(
+            DishesScreen(
+              api: widget.api,
+              token: _token,
+              // the very days the hub read, whatever this device's clock takes the last seven to be
+              choice: SalesChoice.other,
+              other: DateTimeRange(start: week.first, end: week.last),
+              categoriesByCost: true,
+            ),
+          ),
+          child: const Text('Categories by food cost'),
         ),
       ),
     ], foot: 4);

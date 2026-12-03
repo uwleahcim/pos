@@ -11,6 +11,12 @@
   `before`), in the order a night runs; and `open`, the checks open at this moment added up (`count`, what
   they come to in `total`, what is not paid on them in `due`), tonight's and any left open from an earlier
   day.
+- `food_cost`, only where the location or a category of it aims for a food cost and something sold in
+  those days has a cost (docs/food-cost-aim.md): the seven whole days before today, the days "7 days"
+  reads in Dishes sold, as `pos.orders.dishes.food_cost_of` says them: their food cost, how many
+  categories are over the number they are held to, and the first of those with what each is over by. It
+  is that report's own figures, so the card on Today and the list by food cost never disagree. No key at
+  all otherwise: a hub with no number to aim for answers what it always did.
 
 Reading it changes nothing and nothing is written down. It is one call so that a phone on the restaurant's
 Wi-Fi asks once, and asks again every half minute while somebody looks at it.
@@ -18,6 +24,7 @@ Wi-Fi asks once, and asks again every half minute while somebody looks at it.
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -25,11 +32,16 @@ from fastapi import FastAPI, Header
 
 from .. import localtime
 from ..orders.day import ZERO
-from ..orders.sales import comparison, sales_reports
+from ..orders.dishes import dishes_report, food_cost_of
+from ..orders.sales import Sale, comparison, sales_reports
 from ..orders.today import RungMemo, rung_by, same_time
+from ..settings import food_cost_aims
 from .auth import holder_from
 from .day import report_for
 from .sales import clock_part, net_per_hour, orders_between
+
+WEEK = 7
+"""How many whole days before today the food cost on Today is of: the "7 days" of Dishes sold."""
 
 
 def hours_beside(now: list[dict[str, Any]], before: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -52,6 +64,21 @@ def add_today(app: FastAPI, memo: RungMemo | None = None) -> None:
     """`GET /reports/today`. Added after the sales report, whose remembered sales it reads."""
     memo = memo if memo is not None else RungMemo()
 
+    def food_cost(sold: list[Sale], day: date, now_ms: int) -> dict[str, Any]:
+        """The food cost of the seven whole days before `day` (`food_cost`), from the sales of the week
+        already read: the first of those days is the weekday held beside today, so every check that counts
+        in them is among `sold`. The days before those are not asked about, and what is read of them is not
+        used. Nothing where no number is aimed for: the dishes are then not added up at all."""
+        aim, aims = food_cost_aims(getattr(app.state, "settings", None))
+        if aim is None and not aims:
+            return {}
+        week = (day - timedelta(days=WEEK), day - timedelta(days=1))
+        report = dishes_report(
+            sold, week, comparison(*week), defs=app.state.menu.defs, now_ms=now_ms, aim=aim, aims=aims
+        )
+        said = food_cost_of(report)
+        return {} if said is None else {"food_cost": said}
+
     @app.get("/reports/today")
     def read_today(authorization: str | None = Header(None)) -> dict[str, Any]:
         """The day so far beside the same weekday a week ago: the day's report, that day's sales, and how
@@ -69,7 +96,7 @@ def add_today(app: FastAPI, memo: RungMemo | None = None) -> None:
         # Every order of the week that can count on either day: the two days' own, and one rung long before
         # for either. The days between cost a look each and count for nothing.
         picked = orders_between(app, localtime.service_day(earlier)[0], today["until_ms"])
-        sold = app.state.sale_memo.sales(picked, store.views, taxes=taxes, rules=rules)
+        sold = list(app.state.sale_memo.sales(picked, store.views, taxes=taxes, rules=rules))
         spans = [(day, day), (earlier, earlier)]
         so_far, before = sales_reports(sold, spans, defs=app.state.menu.defs, now_ms=now_ms)
         before["clock"] = clock_part(app, before["since_ms"], before["until_ms"], before["sales"]["net"])
@@ -78,6 +105,7 @@ def add_today(app: FastAPI, memo: RungMemo | None = None) -> None:
         before_ms = same_time(now_ms, day, earlier)
         still_open = [*today["open"], *today["earlier"]]
         return {
+            **food_cost(sold, day, now_ms),
             "now_ms": now_ms,
             "day": today,
             "before": before,

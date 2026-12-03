@@ -13,7 +13,7 @@ from decimal import Decimal
 
 import pytest
 
-from pos.orders.dishes import NOW, OVER_FROM, _over_from, _Sold
+from pos.orders.dishes import NOW, OVER_FROM, OVER_NAMED, _over_from, _Sold, food_cost_of
 from pos.orders.sales import aim_price, over_aim, percent
 from pos.settings import (
     AIM_CATEGORIES_MAX,
@@ -28,11 +28,12 @@ from pos.settings import (
 )
 
 from .test_cost_per_dish import QUART, hub, type_costs
-from .test_day import BEER, Hub, at, evening
+from .test_day import BEER, DSN, Hub, at, evening
 from .test_dishes import dish, dishes, picks
 from .test_option_cost import type_option_costs
 from .test_push_or_fix import APPS, ASKED, DRAFT, four, night, said
 from .test_sales import sales, sheet, week_before
+from .test_today import today
 
 AIM_KEYS = ("over_aim", "aim_each", "sold_each")
 """What a dish or a size says where it is over the aim; the report itself says `aim_percent`."""
@@ -996,3 +997,198 @@ def test_how_the_dishes_over_are_put_in_order():
     assert [one["item"] for one in told(*many[:4])["over_from"]] == ["D3", "D2", "D1"]
     assert told(*many[:4])["over_more"] == 1 and told(*many)["over_more"] == 2
     assert "over_more" not in told(*many[:3])
+
+
+# --- what Today says of it ----------------------------------------------------------------------------------
+
+WEEK = ("2026-11-10", "2026-11-16")
+"""The seven whole days before Tuesday the 17th, the days Today reads the food cost of on that day: `night`'s
+Monday is the last of them."""
+
+
+def on_today(h: Hub) -> dict | None:
+    """What Today says of the food cost; None where it says nothing of it."""
+    return today(h).get("food_cost")
+
+
+def tuesday(h: Hub, hour: int = 12) -> Hub:
+    """The same hub read on the day after `night`'s Monday."""
+    h.now = at(hour, day=17)
+    return h
+
+
+def test_today_says_the_food_cost_of_the_seven_days_before_and_the_categories_over():
+    h = tuesday(aiming(bar_and_kitchen(), 30, {"sides": 20, "beer": 31}))
+    cursor = h.store.cursor
+    assert on_today(h) == {
+        "first": "2026-11-10",
+        "last": "2026-11-16",
+        "cost_percent": "29.1",  # 49.25 of the 169.40 everything sold for
+        "held": 2,
+        "over_count": 2,
+        # the appetizers are 7.9 over their 20 and the bar 0.5 over its 31: the furthest over first
+        "over": [
+            {"menu": "dinner", "code": "sides", "name": "Appetizers", "over_by": "9.17"},
+            {"menu": "dinner", "code": "beer", "name": "Beer", "over_by": "0.26"},
+        ],
+    }
+    assert h.store.cursor == cursor  # reading changes nothing
+    # it is the list's own reading of those days: the figures, which are over, and their order
+    report = dishes(h, *WEEK)
+    assert on_today(h) == food_cost_of(report)
+    assert on_today(h)["cost_percent"] == report["span"]["cost_percent"]
+    over = [its for its in report["categories"] if "over_by" in its.get("whole", {})]
+    assert [(one["code"], one["over_by"]) for one in on_today(h)["over"]] == [
+        (its["code"], its["whole"]["over_by"]) for its in sorted(over, key=lambda its: its["whole"]["place"])
+    ]
+
+
+def test_today_names_the_one_number_only_where_every_dish_goes_by_it():
+    h = tuesday(aiming(bar_and_kitchen(), 30, {}))
+    said = on_today(h)
+    # one number for all: the bar is over it by 0.80 and the appetizers are within it
+    assert (said["aim_percent"], said["held"], said["over_count"]) == (30, 2, 1)
+    assert said["over"] == [{"menu": "dinner", "code": "beer", "name": "Beer", "over_by": "0.80"}]
+    # a category with one of its own: no one number stands beside the food cost of all the dishes
+    said = on_today(aiming(h, 30, {"beer": 45}))
+    assert "aim_percent" not in said and said["cost_percent"] == "29.1"
+    # and now none is over: the count says so, and nobody is named
+    assert (said["held"], said["over_count"], said["over"]) == (2, 0, [])
+    assert "over_more" not in said
+    # a number for the bar alone: only the bar is held
+    said = on_today(aiming(h, None, {"beer": 15}))
+    assert "aim_percent" not in said and (said["held"], said["over_count"]) == (1, 1)
+    assert said["over"] == [{"menu": "dinner", "code": "beer", "name": "Beer", "over_by": "8.90"}]
+
+
+def test_today_reads_the_seven_whole_days_before_today_and_no_other():
+    h = aiming(bar_and_kitchen(), 30, {})
+    # on the Monday itself, at nine: its own dishes are not of the days before it
+    assert on_today(h) is None
+    week = on_today(tuesday(h))
+    assert (week["first"], week["last"]) == WEEK
+    # what is rung today plays no part, however much of it there is
+    night(h, "t1", day=17, draft=40)
+    assert on_today(tuesday(h, 21)) == week
+    # one in the morning is still Tuesday's service
+    h.now = at(1, day=18)
+    assert on_today(h) == week
+    # the Monday after, that Monday is the first of the seven days: it is read with Tuesday's forty pints
+    h.now = at(12, day=23)
+    said = on_today(h)
+    assert (said["first"], said["last"]) == ("2026-11-16", "2026-11-22")
+    assert said == food_cost_of(dishes(h, "2026-11-16", "2026-11-22"))
+    assert said["cost_percent"] == "37.7"  # 49.25 and 120.00 of 169.40 and 280.00
+    # and the day after it is the eighth day back: only the pints are left, 120.00 of 280.00
+    h.now = at(12, day=24)
+    said = on_today(h)
+    assert (said["first"], said["last"], said["cost_percent"], said["held"]) == ("2026-11-17", "2026-11-23", "42.9", 1)
+    assert said["over"] == [{"menu": "dinner", "code": "beer", "name": "Beer", "over_by": "36.00"}]
+    # a week on, nothing was sold in the seven days
+    h.now = at(12, day=30)
+    assert on_today(h) is None
+
+
+def test_today_says_nothing_of_food_cost_until_there_is_a_number_and_a_cost():
+    h = tuesday(bar_and_kitchen())
+    before = today(h)
+    assert "food_cost" not in before
+    # a number for a category the menu does not have holds nothing
+    assert "food_cost" not in today(aiming(h, None, {"brunch": 12}))
+    # with a number, everything else of the answer is what it was
+    answer = today(aiming(h, 30, {}))
+    assert answer["food_cost"]["held"] == 2
+    assert {key: value for key, value in answer.items() if key != "food_cost"} == before
+    # the number taken away again: not a word
+    assert today(aiming(h, None, {})) == before
+    # a number and no cost typed: nothing is known, so nothing is said
+    plain = tuesday(aiming(night(hub(), eggroll=10, draft=4), 30, {}))
+    assert "food_cost" not in today(plain)
+    # a number and costs, and nothing sold in the seven days
+    quiet = tuesday(aiming(type_costs(hub(), APPS | BAR), 30, {}))
+    assert "food_cost" not in today(quiet)
+
+
+def test_with_no_number_today_does_not_add_the_dishes_up(monkeypatch: pytest.MonkeyPatch):
+    def never(*args: object, **more: object) -> dict:
+        raise AssertionError("the dishes were added up with no number to hold them to")
+
+    h = tuesday(bar_and_kitchen())
+    monkeypatch.setattr("pos.api.today.dishes_report", never)
+    assert "food_cost" not in today(h)
+    # with a number they are, for the location's and for a category's own alone
+    for numbers in ((30, {}), (None, {"beer": 15})):
+        aiming(h, *numbers)
+        with pytest.raises(AssertionError, match="no number to hold them to"):
+            today(h)
+
+
+def test_today_is_read_by_whoever_may_see_the_reports_and_by_nobody_else():
+    h = tuesday(aiming(bar_and_kitchen(), 30, {}))
+    assert h.c.get("/reports/today").status_code == 401
+    # a host handed the reports reads what a manager reads, as in Dishes sold
+    assert h.c.put("/settings/powers", json={"roles": {"reports": ["host"]}}, headers=h.manager()).status_code == 200
+    host = session(h, "3333", "reports")
+    assert today(h, host)["food_cost"] == on_today(h)
+
+
+def test_how_today_picks_the_categories_it_names():
+    def its(code: str, place: int | None, over: str | None = None, **more: object) -> dict:
+        whole = {"aim_percent": 30, "place": place} | ({"over_by": over} if over else {})
+        held = {} if place is None else {"whole": whole}
+        return {"menu": "dinner", "menu_name": "Dinner", "code": code, "name": code.title(), **held, **more}
+
+    def told(*categories: dict, aim: int | None = 30) -> dict | None:
+        span = {"first": "2026-11-10", "last": "2026-11-16", "cost_percent": "31.0"}
+        report = {"span": span, "before": {}, "dishes": [], "categories": list(categories)}
+        return food_cost_of(report | ({} if aim is None else {"aim_percent": aim}))
+
+    # in the order the list by food cost places them, whatever order the menu has them in
+    menu = [
+        its("soup", 4, "1.00"),
+        its("beer", 1, "2.00"),
+        its("rice", 5),
+        its("wok", 3, "9.00"),
+        its("sushi", 2, "5.00"),
+        its("tea", None),
+    ]
+    said = told(*menu)
+    assert [one["code"] for one in said["over"]] == ["beer", "sushi", "wok"]
+    assert said["over"][0] == {"menu": "dinner", "code": "beer", "name": "Beer", "over_by": "2.00"}
+    # five held and four of them over: three named and one counted
+    assert len(said["over"]) == OVER_NAMED
+    assert (said["held"], said["over_count"], said["over_more"]) == (5, 4, 1)
+    assert told(*reversed(menu)) == said
+    # three over: all named, and nothing counted beside them
+    three = told(*menu[1:])
+    assert (three["over_count"], len(three["over"])) == (3, 3) and "over_more" not in three
+    # the days and the food cost of all the dishes are the report's own
+    assert (said["first"], said["last"], said["cost_percent"]) == ("2026-11-10", "2026-11-16", "31.0")
+    # none held: nothing to say
+    assert told(its("tea", None)) is None and told() is None
+    # the one number, where there is one and no category has its own
+    assert said["aim_percent"] == 30
+    assert "aim_percent" not in told(*menu, its("bar", None, aim_percent=22))
+    assert "aim_percent" not in told(*menu, aim=None)
+
+
+@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+def test_today_says_the_same_food_cost_from_postgres():
+    import psycopg
+
+    def drop() -> None:
+        with psycopg.connect(DSN) as conn:
+            conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations")
+
+    def rung(**more: object) -> Hub:
+        h = night(type_costs(hub(**more), APPS | BAR), eggroll=10, spring=3, wings=6, pupu=1, draft=4, beer=4)
+        return tuesday(aiming(h, 30, {"sides": 20}))
+
+    drop()
+    h = rung(postgres=DSN)
+    try:
+        assert today(h) == today(rung())
+        assert [one["code"] for one in on_today(h)["over"]] == ["sides", "beer"]
+    finally:
+        h.store.close()
+    drop()
