@@ -21,7 +21,7 @@ from __future__ import annotations
 import base64
 import copy
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -35,6 +35,7 @@ from .bill import SAMPLE, ZERO, Bill, _clock, _day, render_bill
 from .escpos import Builder
 from .labels import BagLabels, render_labels
 from .pack import HANDOVER_WORDS, PackSheet, _many, render_pack
+from .script import GRID_BORDERS, GRID_VALIGNS, ScriptBuilder
 from .ticket import _SAME, DEMO, NOTED, TEST_WORDS, Money, Ticket, TicketLine, _in_order, builder, render
 
 DOC_TYPES = ("ticket", "bill", "pack", "labels")
@@ -42,7 +43,7 @@ TEXT_SIZES = ("small", "normal", "tall", "large", "xlarge")
 GRAPHIC_SIZES = ("small", "medium", "large", "full")
 ALIGNS = ("left", "center", "right")
 RULE_STYLES = ("dashed", "double", "solid", "stars")
-ELEMENT_KINDS = ("field", "logo", "barcode_2d", "custom_text", "tip_guide", "divider", "spacer")
+ELEMENT_KINDS = ("field", "logo", "barcode_2d", "custom_text", "tip_guide", "divider", "spacer", "grid_row")
 PAPER_WIDTHS = ("80mm", "58mm")
 ORDER_TYPES = ("dine_in", "takeout", "delivery", "catering", "tab")
 TICKET_KINDS = ("new", "modify", "void", "allergy", "moved", "bag", "bags")
@@ -50,6 +51,8 @@ PAYMENT_STATES = ("any", "unpaid", "paid")
 
 MAX_PROFILES = 32
 MAX_ELEMENTS = 64
+MAX_CELLS_PER_ROW = 4
+MAX_CELL_ELEMENTS = 16
 MAX_LOGOS = 16
 MAX_LOGO_B64 = 32_000
 MAX_TEXT_LEN = 512
@@ -689,12 +692,21 @@ def _clean_field_options(spec: Mapping[str, Any], raw: Any) -> dict[str, Any]:
     return out
 
 
-def clean_element(raw: Any, doc_type: str, seen_ids: set[str], seen_fields: set[str]) -> dict[str, Any]:
+def clean_element(
+    raw: Any,
+    doc_type: str,
+    seen_ids: set[str],
+    seen_fields: set[str],
+    *,
+    allow_grid: bool = True,
+) -> dict[str, Any]:
     if not isinstance(raw, Mapping):
         raise ValueError("each layout element must be an object")
     kind = str(raw.get("kind") or "").strip()
     if kind not in ELEMENT_KINDS:
         raise ValueError(f"unknown layout element kind: {kind!r}")
+    if kind == "grid_row" and not allow_grid:
+        raise ValueError("grid rows cannot be nested inside another grid row")
     eid = str(raw.get("id") or "").strip()
     if not eid or len(eid) > 64:
         eid = f"{kind}:{len(seen_ids) + 1}"
@@ -705,6 +717,69 @@ def clean_element(raw: Any, doc_type: str, seen_ids: set[str], seen_fields: set[
     enabled = raw.get("enabled", True)
     if not isinstance(enabled, bool):
         raise ValueError(f"element {eid}: enabled must be true or false")
+
+    if kind == "grid_row":
+        border = str(raw.get("border") or "none")
+        if border not in GRID_BORDERS:
+            raise ValueError(f"grid row {eid}: border must be one of {', '.join(GRID_BORDERS)}")
+        valign = str(raw.get("valign") or "top")
+        if valign not in GRID_VALIGNS:
+            raise ValueError(f"grid row {eid}: valign must be one of {', '.join(GRID_VALIGNS)}")
+        gap = raw.get("gap", 16)
+        if isinstance(gap, bool) or not isinstance(gap, int) or not (0 <= gap <= 32):
+            raise ValueError(f"grid row {eid}: gap must be between 0 and 32 dots")
+        padding = raw.get("padding", 6)
+        if isinstance(padding, bool) or not isinstance(padding, int) or not (0 <= padding <= 16):
+            raise ValueError(f"grid row {eid}: padding must be between 0 and 16 dots")
+        collapse_empty = raw.get("collapse_empty", True)
+        if not isinstance(collapse_empty, bool):
+            collapse_empty = True
+
+        raw_cells = raw.get("cells")
+        if raw_cells is None or (isinstance(raw_cells, list | tuple) and len(raw_cells) == 0):
+            cells = [
+                {"id": f"{eid}-c1", "flex": 6, "invert": False, "elements": []},
+                {"id": f"{eid}-c2", "flex": 6, "invert": False, "elements": []},
+            ]
+        elif not isinstance(raw_cells, list | tuple):
+            raise ValueError(f"grid row {eid}: cells must be a list")
+        else:
+            if len(raw_cells) > MAX_CELLS_PER_ROW:
+                raise ValueError(f"grid row {eid}: at most {MAX_CELLS_PER_ROW} columns per row")
+            cells = []
+            for idx, rc in enumerate(raw_cells):
+                if not isinstance(rc, Mapping):
+                    raise ValueError(f"grid row {eid}: each cell must be an object")
+                cid = str(rc.get("id") or f"{eid}-c{idx + 1}").strip()[:64] or f"{eid}-c{idx + 1}"
+                if cid in seen_ids:
+                    cid = f"{cid}-{len(seen_ids) + 1}"
+                seen_ids.add(cid)
+                flex = rc.get("flex", 6)
+                if isinstance(flex, bool) or not isinstance(flex, int) or not (1 <= flex <= 12):
+                    raise ValueError(f"grid row {eid}: column flex must be an integer between 1 and 12")
+                c_inv = bool(rc.get("invert") is True)
+                raw_sub = rc.get("elements") or ()
+                if not isinstance(raw_sub, list | tuple):
+                    raise ValueError(f"grid row {eid}: cell elements must be a list")
+                if len(raw_sub) > MAX_CELL_ELEMENTS:
+                    raise ValueError(f"grid row {eid}: at most {MAX_CELL_ELEMENTS} elements per column")
+                sub_els = [
+                    clean_element(sub, doc_type, seen_ids, seen_fields, allow_grid=False) for sub in raw_sub
+                ]
+                cells.append({"id": cid, "flex": flex, "invert": c_inv, "elements": sub_els})
+
+        return {
+            "id": eid,
+            "kind": "grid_row",
+            "enabled": enabled,
+            "border": border,
+            "valign": valign,
+            "gap": gap,
+            "padding": padding,
+            "collapse_empty": collapse_empty,
+            "cells": cells,
+        }
+
     invert = bool(raw.get("invert") is True)
     align = str(raw.get("align") or "left")
     if align not in ALIGNS:
@@ -1219,6 +1294,58 @@ def _dots_for(profile: Mapping[str, Any], default_dots: int) -> int:
     return 384 if profile.get("paper_width") == "58mm" else default_dots
 
 
+def _render_grid_row(
+    b: Builder,
+    el: Mapping[str, Any],
+    eff_dots: int,
+    emit_one: Callable[[Builder, Mapping[str, Any]], None],
+) -> None:
+    raw_cells = el.get("cells")
+    if not isinstance(raw_cells, Sequence) or not raw_cells:
+        return
+    collapse = el.get("collapse_empty", True) is not False
+    border = str(el.get("border") or "none")
+    valign = str(el.get("valign") or "top")
+    raw_gap = el.get("gap")
+    raw_pad = el.get("padding")
+    gap = int(raw_gap) if isinstance(raw_gap, int) and not isinstance(raw_gap, bool) else 16
+    padding = int(raw_pad) if isinstance(raw_pad, int) and not isinstance(raw_pad, bool) else 6
+
+    total_flex = sum(max(1, min(12, int(c.get("flex") or 1))) for c in raw_cells if isinstance(c, Mapping)) or 1
+    rendered_cells: list[dict[str, Any]] = []
+    for cell in raw_cells:
+        if not isinstance(cell, Mapping):
+            continue
+        flex = max(1, min(12, int(cell.get("flex") or 1)))
+        approx_dots = max(64, (eff_dots * flex) // total_flex)
+        cell_sb = ScriptBuilder(dots=approx_dots, chars_per_line=max(6, approx_dots // 12), record_paper=False)
+        for sub in cell.get("elements") or ():
+            if isinstance(sub, Mapping) and sub.get("enabled", True):
+                emit_one(cell_sb, sub)
+        if not cell_sb.steps and collapse:
+            continue
+        rendered_cells.append({"flex": flex, "invert": bool(cell.get("invert")), "steps": cell_sb.steps})
+
+    if not rendered_cells or not any(c["steps"] for c in rendered_cells):
+        return
+    b.grid(rendered_cells, border=border, valign=valign, gap=gap, padding=padding)
+
+
+def _emit_profile_elements(
+    b: Builder,
+    elements: Iterable[Any],
+    eff_dots: int,
+    emit_one: Callable[[Builder, Mapping[str, Any]], None],
+) -> None:
+    for el in elements:
+        if not isinstance(el, Mapping) or not el.get("enabled", True):
+            continue
+        if el.get("kind") == "grid_row":
+            _render_grid_row(b, el, eff_dots, emit_one)
+        else:
+            emit_one(b, el)
+
+
 def render_ticket_layout(
     ticket: Ticket,
     profile: Mapping[str, Any],
@@ -1231,10 +1358,10 @@ def render_ticket_layout(
     location: str = "",
 ) -> bytes:
     eff_dots = _dots_for(profile, dots)
-    b = builder(dialect, dots=eff_dots, font=font)
+    page_b = builder(dialect, dots=eff_dots, font=font)
     if beep:
         loud = ("modify", "void", "allergy", "moved", "bag", "bags", "notice")
-        b.beep(3 if ticket.kind in loud or ticket.late else 1)
+        page_b.beep(3 if ticket.kind in loud or ticket.late else 1)
 
     if ticket.kind == "notice":
         return render(ticket, dots=eff_dots, font=font, beep=beep, dialect=dialect)
@@ -1251,14 +1378,12 @@ def render_ticket_layout(
     }
     ctx = context_of(ticket, location=location)
     logos_by_id = {str(lg["id"]): lg for lg in logos if "id" in lg}
-    reprinted_drawn = False
+    state = {"reprinted_drawn": False}
 
-    for el in profile.get("elements") or ():
-        if not el.get("enabled", True):
-            continue
+    def emit_one(b: Builder, el: Mapping[str, Any]) -> None:
         if el.get("kind") != "field":
             _render_custom_element(b, el, ctx, logos_by_id)
-            continue
+            return
 
         fname = el.get("field")
         sz = str(el.get("size") or "normal")
@@ -1284,16 +1409,16 @@ def render_ticket_layout(
                     bold=True,
                     invert=True,
                 )
-                reprinted_drawn = True
+                state["reprinted_drawn"] = True
         elif fname == "ticket_meta":
-            if ticket.reprinted_from and not reprinted_drawn:
+            if ticket.reprinted_from and not state["reprinted_drawn"]:
                 b.line(
                     f"{ticket.reprinted_from} printer down, printed here".upper(),
                     center=True,
                     bold=True,
                     invert=True,
                 )
-                reprinted_drawn = True
+                state["reprinted_drawn"] = True
             b.columns(
                 f"#{ticket.ticket_no}  {ticket.order_type}",
                 ticket.at.strftime("%H:%M"),
@@ -1448,8 +1573,9 @@ def render_ticket_layout(
                 align=al,
             )
 
-    b.feed(2).cut()
-    return bytes(b)
+    _emit_profile_elements(page_b, profile.get("elements") or (), eff_dots, emit_one)
+    page_b.feed(2).cut()
+    return bytes(page_b)
 
 
 def render_bill_layout(
@@ -1463,20 +1589,18 @@ def render_bill_layout(
     location: str = "",
 ) -> bytes:
     eff_dots = _dots_for(profile, dots)
-    b = builder(dialect, dots=eff_dots, font=font)
+    page_b = builder(dialect, dots=eff_dots, font=font)
     if bill.reprinted_from:
-        b.line(f"{bill.reprinted_from} printer down, printed here".upper(), center=True, bold=True, invert=True)
-        b.feed(1)
+        page_b.line(f"{bill.reprinted_from} printer down, printed here".upper(), center=True, bold=True, invert=True)
+        page_b.feed(1)
 
     ctx = context_of(bill, location=location)
     logos_by_id = {str(lg["id"]): lg for lg in logos if "id" in lg}
 
-    for el in profile.get("elements") or ():
-        if not el.get("enabled", True):
-            continue
+    def emit_one(b: Builder, el: Mapping[str, Any]) -> None:
         if el.get("kind") != "field":
             _render_custom_element(b, el, ctx, logos_by_id)
-            continue
+            return
 
         fname = el.get("field")
         sz = str(el.get("size") or "normal")
@@ -1583,8 +1707,9 @@ def render_bill_layout(
                 align=al,
             )
 
-    b.feed(2).cut()
-    return bytes(b)
+    _emit_profile_elements(page_b, profile.get("elements") or (), eff_dots, emit_one)
+    page_b.feed(2).cut()
+    return bytes(page_b)
 
 
 def render_pack_layout(
@@ -1598,15 +1723,22 @@ def render_pack_layout(
     location: str = "",
 ) -> bytes:
     eff_dots = _dots_for(profile, dots)
-    b = builder(dialect, dots=eff_dots, font=font)
+    page_b = builder(dialect, dots=eff_dots, font=font)
     if sheet.reprinted_from:
-        b.line(f"{sheet.reprinted_from} printer down, printed here".upper(), center=True, bold=True, invert=True)
+        page_b.line(f"{sheet.reprinted_from} printer down, printed here".upper(), center=True, bold=True, invert=True)
 
     ctx = context_of(sheet, location=location)
     logos_by_id = {str(lg["id"]): lg for lg in logos if "id" in lg}
 
     def draw_pack_dishes(
-        lines: tuple[TicketLine, ...], *, sz: str, bold: bool, inv: bool, al: str, opts: Mapping[str, Any]
+        b: Builder,
+        lines: tuple[TicketLine, ...],
+        *,
+        sz: str,
+        bold: bool,
+        inv: bool,
+        al: str,
+        opts: Mapping[str, Any],
     ) -> None:
         show_seats = opts.get("show_seats", True) is not False
         show_mods = opts.get("show_modifiers", True) is not False
@@ -1637,12 +1769,10 @@ def render_pack_layout(
             for ln in group:
                 one(ln, under_bar=True)
 
-    for el in profile.get("elements") or ():
-        if not el.get("enabled", True):
-            continue
+    def emit_one(b: Builder, el: Mapping[str, Any]) -> None:
         if el.get("kind") != "field":
             _render_custom_element(b, el, ctx, logos_by_id)
-            continue
+            return
 
         fname = el.get("field")
         sz = str(el.get("size") or "normal")
@@ -1712,12 +1842,12 @@ def render_pack_layout(
                     b.line(told, bold=bold, align=told_al)
                 b.rule()
         elif fname == "dishes":
-            draw_pack_dishes(sheet.lines, sz=sz, bold=bold, inv=inv, al=al, opts=opts)
+            draw_pack_dishes(b, sheet.lines, sz=sz, bold=bold, inv=inv, al=al, opts=opts)
             if sheet.unsent:
                 if sheet.lines:
                     b.rule()
                 b.line("NOT SENT TO THE KITCHEN", bold=True, center=True, invert=True)
-                draw_pack_dishes(sheet.unsent, sz=sz, bold=bold, inv=inv, al=al, opts=opts)
+                draw_pack_dishes(b, sheet.unsent, sz=sz, bold=bold, inv=inv, al=al, opts=opts)
             b.rule()
         elif fname == "bag_summary":
             bags = {ln.seat for ln in (*sheet.lines, *sheet.unsent) if ln.seat} if sheet.bags is not None else set()
@@ -1746,8 +1876,9 @@ def render_pack_layout(
                 align=al,
             )
 
-    b.feed(2).cut()
-    return bytes(b)
+    _emit_profile_elements(page_b, profile.get("elements") or (), eff_dots, emit_one)
+    page_b.feed(2).cut()
+    return bytes(page_b)
 
 
 def render_labels_layout(
@@ -1768,15 +1899,16 @@ def render_labels_layout(
     logos_by_id = {str(lg["id"]): lg for lg in logos if "id" in lg}
 
     def one_label(bag: int) -> bytes:
-        b = builder(dialect, dots=eff_dots, font=font)
+        page_b = builder(dialect, dots=eff_dots, font=font)
         if labels.reprinted_from:
-            b.line(f"{labels.reprinted_from} printer down, printed here".upper(), center=True, bold=True, invert=True)
-        for el in profile.get("elements") or ():
-            if not el.get("enabled", True):
-                continue
+            page_b.line(
+                f"{labels.reprinted_from} printer down, printed here".upper(), center=True, bold=True, invert=True
+            )
+
+        def emit_one(b: Builder, el: Mapping[str, Any]) -> None:
             if el.get("kind") != "field":
                 _render_custom_element(b, el, ctx, logos_by_id)
-                continue
+                return
             fname = el.get("field")
             sz = str(el.get("size") or "normal")
             bold = bool(el.get("bold"))
@@ -1807,8 +1939,10 @@ def render_labels_layout(
                     size=sz,
                     align=al,
                 )
-        b.feed(1).cut()
-        return bytes(b)
+
+        _emit_profile_elements(page_b, profile.get("elements") or (), eff_dots, emit_one)
+        page_b.feed(1).cut()
+        return bytes(page_b)
 
     return b"".join(one_label(bag) for bag in range(1, labels.bags + 1))
 
@@ -2067,6 +2201,8 @@ def catalog_json() -> dict[str, Any]:
         "graphic_sizes": list(GRAPHIC_SIZES),
         "aligns": list(ALIGNS),
         "rule_styles": list(RULE_STYLES),
+        "grid_borders": list(GRID_BORDERS),
+        "grid_valigns": list(GRID_VALIGNS),
         "symbologies": list(barcodes.SYMBOLOGIES),
         "paper_widths": list(PAPER_WIDTHS),
         "placeholders": list(PLACEHOLDERS),

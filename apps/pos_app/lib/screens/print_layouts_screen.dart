@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -35,6 +36,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
   String _familyFilter = 'all'; // all | ticket | bill | other
   String? _selectedProfileId;
   String? _expandedElementId;
+  String? _draggingElementId;
   String? _scenario;
   ExistingTicketSummary? _selectedTicket;
   String? _selectedTicketStation;
@@ -133,10 +135,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
   void _updateElement(String elementId, LayoutElement Function(LayoutElement current) edit) {
     final profile = _activeProfile;
     if (profile == null) return;
-    final idx = profile.elements.indexWhere((e) => e.id == elementId);
-    if (idx < 0) return;
-    final updated = [...profile.elements]..[idx] = edit(profile.elements[idx]);
-    _updateActiveProfile(profile.copyWith(elements: updated));
+    _updateActiveProfile(profile.updateElementById(elementId, edit));
   }
 
   void _moveElement(int from, int to) {
@@ -152,12 +151,20 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
   void _removeElement(String elementId) {
     final profile = _activeProfile;
     if (profile == null) return;
-    final next = [
-      for (final el in profile.elements)
-        if (el.id != elementId || el.isField) el,
-    ];
     if (_expandedElementId == elementId) _expandedElementId = null;
-    _updateActiveProfile(profile.copyWith(elements: next));
+    _updateActiveProfile(profile.removeCustomElement(elementId));
+  }
+
+  void _cacheStepBarcodes(Iterable<PaperStep> steps) {
+    for (final step in steps) {
+      if (step.kind == 'barcode' && step.bits.isNotEmpty) {
+        _barcodeCache['${step.sym}:${step.graphicSize}:${step.effectiveAlign}:${step.text}'] = step;
+      } else if (step.kind == 'grid') {
+        for (final cell in step.cells) {
+          _cacheStepBarcodes(cell.steps);
+        }
+      }
+    }
   }
 
   String _previewRequestKey(LayoutProfile profile) => jsonEncode({
@@ -192,11 +199,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
           _hubPreviewKey = reqKey;
           _hubPreviewPages = pages;
           for (final page in pages) {
-            for (final step in page) {
-              if (step.kind == 'barcode' && step.bits.isNotEmpty) {
-                _barcodeCache['${step.sym}:${step.graphicSize}:${step.effectiveAlign}:${step.text}'] = step;
-              }
-            }
+            _cacheStepBarcodes(page);
           }
         });
       } on ApiException {
@@ -421,28 +424,33 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     });
   }
 
-  Future<void> _addElement() async {
-    final profile = _activeProfile;
-    if (profile == null) return;
-    final kind = await showDialog<String>(
-      context: context,
-      builder: (_) => AddLayoutElementDialog(docType: profile.docType),
-    );
-    if (kind == null || !mounted) return;
-
+  Future<LayoutElement?> _buildNewElement(LayoutProfile profile, String kind) async {
     final actualKind = kind == 'barcode_delivery' ? 'barcode_2d' : kind;
     final uid = '$actualKind-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
-    LayoutElement added;
+    if (kind == 'grid_row') {
+      return LayoutElement(
+        id: uid,
+        kind: 'grid_row',
+        cells: [
+          LayoutGridCell(id: '$uid-c1', flex: 6),
+          LayoutGridCell(id: '$uid-c2', flex: 6),
+        ],
+      );
+    }
     if (kind == 'logo') {
       var logo = _logos.firstOrNull;
       if (logo == null) {
         logo = await _openLogoCreator();
-        if (logo == null || !mounted) return;
+        if (logo == null || !mounted) return null;
       }
-      added = LayoutElement(id: uid, kind: 'logo', logoId: logo.id, size: 'medium', align: 'center');
-    } else if (kind == 'barcode_delivery' ||
+      return LayoutElement(id: uid, kind: 'logo', logoId: logo.id, size: 'medium', align: 'center');
+    }
+    if (kind == 'barcode_delivery' ||
         (kind == 'barcode_2d' && (profile.match.orderTypes.contains('delivery') || _scenario == 'delivery'))) {
-      added = LayoutElement(
+      if (profile.docType == 'ticket' || profile.docType == 'bill') {
+        _scenario = 'delivery';
+      }
+      return LayoutElement(
         id: uid,
         kind: 'barcode_2d',
         symbology: 'qr',
@@ -451,13 +459,11 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
         size: 'medium',
         align: 'center',
       );
-      if (profile.docType == 'ticket' || profile.docType == 'bill') {
-        _scenario = 'delivery';
-      }
-    } else if (kind == 'barcode_2d') {
+    }
+    if (kind == 'barcode_2d') {
       final defaultData = profile.docType == 'bill' ? 'https://pay.pos.local/{order_id}?due={due}' : 'ORD:{order_id}';
       final defaultCap = profile.docType == 'bill' ? 'Scan for order {short_id}' : 'Order #{order_no}';
-      added = LayoutElement(
+      return LayoutElement(
         id: uid,
         kind: 'barcode_2d',
         symbology: 'qr',
@@ -466,8 +472,9 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
         size: 'medium',
         align: 'center',
       );
-    } else if (kind == 'custom_text') {
-      added = LayoutElement(
+    }
+    if (kind == 'custom_text') {
+      return LayoutElement(
         id: uid,
         kind: 'custom_text',
         text: profile.docType == 'bill' ? 'Follow us @goldendragon' : '*** CHECK ALLERGIES ***',
@@ -475,8 +482,9 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
         bold: profile.docType != 'bill',
         align: 'center',
       );
-    } else if (kind == 'tip_guide') {
-      added = LayoutElement(
+    }
+    if (kind == 'tip_guide') {
+      return LayoutElement(
         id: uid,
         kind: 'tip_guide',
         percents: const [18, 20, 25],
@@ -486,15 +494,106 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
         size: 'normal',
         align: 'center',
       );
-    } else if (kind == 'divider') {
-      added = LayoutElement(id: uid, kind: 'divider', style: 'dashed');
-    } else {
-      added = LayoutElement(id: uid, kind: 'spacer', lines: 1);
     }
+    if (kind == 'divider') {
+      return LayoutElement(id: uid, kind: 'divider', style: 'dashed');
+    }
+    return LayoutElement(id: uid, kind: 'spacer', lines: 1);
+  }
 
-    final nextElements = kind == 'logo' ? [added, ...profile.elements] : [...profile.elements, added];
+  Future<void> _addElement() async {
+    final profile = _activeProfile;
+    if (profile == null) return;
+    final kind = await showDialog<String>(
+      context: context,
+      builder: (_) => AddLayoutElementDialog(docType: profile.docType),
+    );
+    if (kind == null || !mounted) return;
+    final added = await _buildNewElement(profile, kind);
+    if (added == null || !mounted) return;
+
+    final nextElements = (kind == 'logo' || kind == 'grid_row')
+        ? [added, ...profile.elements]
+        : [...profile.elements, added];
     setState(() => _expandedElementId = added.id);
     _updateActiveProfile(profile.copyWith(elements: nextElements));
+  }
+
+  void _splitElementSideBySide(LayoutProfile profile, String elementId) {
+    final idx = profile.elements.indexWhere((e) => e.id == elementId);
+    if (idx < 0 || profile.elements[idx].isGrid) return;
+    // Pair with the next non-grid element below (or above if at the very end).
+    LayoutElement? neighbor;
+    var neighborAfter = true;
+    for (var i = idx + 1; i < profile.elements.length; i++) {
+      if (!profile.elements[i].isGrid) {
+        neighbor = profile.elements[i];
+        neighborAfter = true;
+        break;
+      }
+    }
+    if (neighbor == null) {
+      for (var i = idx - 1; i >= 0; i--) {
+        if (!profile.elements[i].isGrid) {
+          neighbor = profile.elements[i];
+          neighborAfter = false;
+          break;
+        }
+      }
+    }
+    if (neighbor != null) {
+      final next = neighborAfter
+          ? profile.placeSideBySide(neighbor.id, elementId, placeBefore: false)
+          : profile.placeSideBySide(elementId, neighbor.id, placeBefore: false);
+      _updateActiveProfile(next);
+    } else {
+      final uid = 'grid-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+      final row = LayoutElement(
+        id: uid,
+        kind: 'grid_row',
+        cells: [
+          LayoutGridCell(id: '$uid-c1', flex: 6, elements: [profile.elements[idx]]),
+          LayoutGridCell(id: '$uid-c2', flex: 6),
+        ],
+      );
+      final list = [...profile.elements]..[idx] = row;
+      setState(() => _expandedElementId = row.id);
+      _updateActiveProfile(profile.copyWith(elements: list));
+    }
+  }
+
+  Future<void> _pickForColumn(PrintLayoutsSettings loaded, LayoutProfile profile, String gridId, String cellId) async {
+    final movable = [
+      for (final el in profile.elements)
+        if (!el.isGrid) el,
+    ];
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (_) => PickColumnElementDialog(
+        movableElements: movable,
+        titleOf: (el) => _elementTitle(loaded, profile.docType, el),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice.startsWith('move:')) {
+      final targetId = choice.substring(5);
+      final movedEl = profile.findElement(targetId);
+      if (movedEl != null) _ensureElementScenario(profile, movedEl);
+      _updateActiveProfile(profile.stackInCell(targetId, gridId, cellId));
+    } else if (choice.startsWith('new:')) {
+      final kind = choice.substring(4);
+      final created = await _buildNewElement(profile, kind);
+      if (created == null || !mounted) return;
+      final next = profile.updateElementById(gridId, (grid) {
+        return grid.copyWith(
+          cells: [
+            for (final c in grid.cells) c.id == cellId ? c.copyWith(elements: [...c.elements, created]) : c,
+          ],
+        );
+      });
+      setState(() => _expandedElementId = created.id);
+      _updateActiveProfile(next);
+    }
   }
 
   Future<LayoutLogo?> _openLogoCreator() async {
@@ -623,184 +722,211 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     final scheme = theme.colorScheme;
     final visible = _visibleProfiles;
 
-    return ReorderableListView.builder(
+    return ListView(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
-      buildDefaultDragHandles: false,
-      proxyDecorator: (child, index, animation) => AnimatedBuilder(
-        animation: animation,
-        builder: (context, child) => Material(
-          type: MaterialType.transparency,
-          elevation: 6 * Curves.easeInOut.transform(animation.value),
-          borderRadius: BorderRadius.circular(12),
-          child: child,
-        ),
-        child: child,
-      ),
-      header: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 1. Document family filter & profile chips
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
+      children: [
+        DragTarget<String>(
+          key: const ValueKey('drop-top-edge'),
+          onWillAcceptWithDetails: (d) => profile.elements.isNotEmpty && d.data != profile.elements.first.id,
+          onAcceptWithDetails: (d) =>
+              _updateActiveProfile(profile.moveToFullWidthRow(d.data, beforeRowId: profile.elements.firstOrNull?.id)),
+          builder: (context, candidates, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final (code, label) in const [
-                ('all', 'All'),
-                ('ticket', 'Tickets'),
-                ('bill', 'Bills & receipts'),
-                ('other', 'Pack & labels'),
-              ])
-                ChoiceChip(
-                  key: ValueKey('family:$code'),
-                  label: Text(label),
-                  selected: _familyFilter == code,
-                  onSelected: (_) => setState(() {
-                    _familyFilter = code;
-                    final nextVisible = _visibleProfiles;
-                    if (!nextVisible.any((p) => p.id == _selectedProfileId) && nextVisible.isNotEmpty) {
-                      _selectedProfileId = nextVisible.first.id;
-                      _scenario = null;
-                      _expandedElementId = null;
-                      _scheduleHubPreview();
-                    }
-                  }),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final p in visible)
-                ChoiceChip(
-                  key: ValueKey('profile:${p.id}'),
-                  avatar: Icon(switch (p.docType) {
-                    'bill' => Icons.receipt_long_outlined,
-                    'pack' => Icons.checklist_outlined,
-                    'labels' => Icons.label_outline,
-                    _ => Icons.restaurant_menu_outlined,
-                  }, size: 16),
-                  label: Text(p.name),
-                  selected: p.id == profile.id,
-                  onSelected: (_) {
-                    setState(() {
-                      _selectedProfileId = p.id;
-                      _scenario = null;
-                      _expandedElementId = null;
-                    });
-                    _scheduleHubPreview();
-                  },
-                ),
-              ActionChip(
-                key: const ValueKey('layout-profile-add'),
-                avatar: const Icon(Icons.add, size: 18),
-                label: const Text('New profile'),
-                onPressed: _addProfile,
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-
-          // 2. Active profile configuration card
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              // 1. Document family filter & profile chips
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
                 children: [
-                  Row(
+                  for (final (code, label) in const [
+                    ('all', 'All'),
+                    ('ticket', 'Tickets'),
+                    ('bill', 'Bills & receipts'),
+                    ('other', 'Pack & labels'),
+                  ])
+                    ChoiceChip(
+                      key: ValueKey('family:$code'),
+                      label: Text(label),
+                      selected: _familyFilter == code,
+                      onSelected: (_) => setState(() {
+                        _familyFilter = code;
+                        final nextVisible = _visibleProfiles;
+                        if (!nextVisible.any((p) => p.id == _selectedProfileId) && nextVisible.isNotEmpty) {
+                          _selectedProfileId = nextVisible.first.id;
+                          _scenario = null;
+                          _expandedElementId = null;
+                          _scheduleHubPreview();
+                        }
+                      }),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  for (final p in visible)
+                    ChoiceChip(
+                      key: ValueKey('profile:${p.id}'),
+                      avatar: Icon(switch (p.docType) {
+                        'bill' => Icons.receipt_long_outlined,
+                        'pack' => Icons.checklist_outlined,
+                        'labels' => Icons.label_outline,
+                        _ => Icons.restaurant_menu_outlined,
+                      }, size: 16),
+                      label: Text(p.name),
+                      selected: p.id == profile.id,
+                      onSelected: (_) {
+                        setState(() {
+                          _selectedProfileId = p.id;
+                          _scenario = null;
+                          _expandedElementId = null;
+                        });
+                        _scheduleHubPreview();
+                      },
+                    ),
+                  ActionChip(
+                    key: const ValueKey('layout-profile-add'),
+                    avatar: const Icon(Icons.add, size: 18),
+                    label: const Text('New profile'),
+                    onPressed: _addProfile,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              // 2. Active profile configuration card
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(profile.name, style: theme.textTheme.titleMedium),
-                            const SizedBox(height: 2),
-                            Text(
-                              profile.match.describe(
-                                docType: profile.docType,
-                                isDefault: profile.isDefault,
-                                stationNames: loaded.stationNames,
-                              ),
-                              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(profile.name, style: theme.textTheme.titleMedium),
+                                const SizedBox(height: 2),
+                                Text(
+                                  profile.match.describe(
+                                    docType: profile.docType,
+                                    isDefault: profile.isDefault,
+                                    stationNames: loaded.stationNames,
+                                  ),
+                                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                          if (!profile.isDefault)
+                            Switch(
+                              key: const ValueKey('profile-enabled'),
+                              value: profile.enabled,
+                              onChanged: (on) => _updateActiveProfile(profile.copyWith(enabled: on)),
+                            ),
+                        ],
                       ),
-                      if (!profile.isDefault)
-                        Switch(
-                          key: const ValueKey('profile-enabled'),
-                          value: profile.enabled,
-                          onChanged: (on) => _updateActiveProfile(profile.copyWith(enabled: on)),
-                        ),
+                      const SizedBox(height: 12),
+                      Text('Paper width', style: theme.textTheme.labelLarge),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        key: const ValueKey('layout-paper-width'),
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          ChoiceChip(
+                            key: const ValueKey('paper-width:80mm'),
+                            label: const Text('80 mm (standard)'),
+                            selected: profile.paperWidth == '80mm',
+                            onSelected: (_) => _updateActiveProfile(profile.copyWith(paperWidth: '80mm')),
+                          ),
+                          ChoiceChip(
+                            key: const ValueKey('paper-width:58mm'),
+                            label: const Text('58 mm (narrow)'),
+                            selected: profile.paperWidth == '58mm',
+                            onSelected: (_) => _updateActiveProfile(profile.copyWith(paperWidth: '58mm')),
+                          ),
+                        ],
+                      ),
+                      if (!profile.isDefault && (profile.docType == 'ticket' || profile.docType == 'bill')) ...[
+                        const SizedBox(height: 12),
+                        _matchRulesEditor(context, loaded, profile),
+                      ],
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  Text('Paper width', style: theme.textTheme.labelLarge),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    key: const ValueKey('layout-paper-width'),
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      ChoiceChip(
-                        key: const ValueKey('paper-width:80mm'),
-                        label: const Text('80 mm (standard)'),
-                        selected: profile.paperWidth == '80mm',
-                        onSelected: (_) => _updateActiveProfile(profile.copyWith(paperWidth: '80mm')),
-                      ),
-                      ChoiceChip(
-                        key: const ValueKey('paper-width:58mm'),
-                        label: const Text('58 mm (narrow)'),
-                        selected: profile.paperWidth == '58mm',
-                        onSelected: (_) => _updateActiveProfile(profile.copyWith(paperWidth: '58mm')),
-                      ),
-                    ],
-                  ),
-                  if (!profile.isDefault && (profile.docType == 'ticket' || profile.docType == 'bill')) ...[
-                    const SizedBox(height: 12),
-                    _matchRulesEditor(context, loaded, profile),
-                  ],
-                ],
+                ),
               ),
-            ),
-          ),
-          const SizedBox(height: 14),
+              const SizedBox(height: 14),
 
-          // 3. Fields and custom elements header + Add element button
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              // 3. 2D Grid & elements header + Add element button
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  Text('Fields & elements', style: theme.textTheme.titleMedium),
-                  Text(
-                    'Drag by the handle to reorder, turn fields on or off, or tap one to change its size and style.',
-                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 460),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('2D layout grid & fields', style: theme.textTheme.titleMedium),
+                        Text(
+                          'Drag up or down to reorder rows, or drag onto the left or right side of any row to place fields side by side.',
+                          style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('layout-element-add'),
+                    onPressed: _addElement,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add element'),
                   ),
                 ],
               ),
-              FilledButton.tonalIcon(
-                key: const ValueKey('layout-element-add'),
-                onPressed: _addElement,
-                icon: const Icon(Icons.add),
-                label: const Text('Add element'),
-              ),
+              const SizedBox(height: 8),
+              if (candidates.isNotEmpty)
+                Container(
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 4),
+                  decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(2)),
+                ),
             ],
           ),
-          const SizedBox(height: 8),
-        ],
-      ),
-      itemCount: profile.elements.length,
-      onReorderItem: _moveElement,
-      itemBuilder: (context, idx) =>
-          _elementCard(context, loaded, profile, profile.elements[idx], idx, profile.elements.length),
+        ),
+        for (var idx = 0; idx < profile.elements.length; idx++)
+          _canvasRow(context, loaded, profile, profile.elements[idx], idx, profile.elements.length),
+        DragTarget<String>(
+          key: const ValueKey('drop-bottom-edge'),
+          onWillAcceptWithDetails: (d) => profile.elements.isNotEmpty && d.data != profile.elements.last.id,
+          onAcceptWithDetails: (d) => _updateActiveProfile(profile.moveToFullWidthRow(d.data)),
+          builder: (context, candidates, _) => AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            height: _draggingElementId != null ? 36 : 8,
+            alignment: Alignment.center,
+            decoration: candidates.isNotEmpty
+                ? BoxDecoration(
+                    color: scheme.primaryContainer.withAlpha(140),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: scheme.primary, width: 1.5),
+                  )
+                : null,
+            child: candidates.isNotEmpty
+                ? Text(
+                    'Move to bottom full-width row',
+                    style: theme.textTheme.labelSmall?.copyWith(color: scheme.onPrimaryContainer),
+                  )
+                : null,
+          ),
+        ),
+      ],
     );
   }
 
@@ -1028,6 +1154,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
   }
 
   IconData _elementIcon(LayoutElement el) => switch (el.kind) {
+    'grid_row' => Icons.view_column_outlined,
     'barcode_2d' => el.usesDeliveryAddress ? Icons.pin_drop_outlined : Icons.qr_code_2_outlined,
     'logo' => Icons.image_outlined,
     'custom_text' => Icons.notes_outlined,
@@ -1036,6 +1163,100 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     'spacer' => Icons.expand_outlined,
     _ => el.field.endsWith('_rule') ? Icons.horizontal_rule_outlined : Icons.view_headline_outlined,
   };
+
+  Widget _dragFeedback(BuildContext context, PrintLayoutsSettings loaded, String docType, LayoutElement el) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final title = el.isGrid ? '${el.cells.length}-column grid row' : _elementTitle(loaded, docType, el);
+    return Transform.translate(
+      offset: const Offset(-20, -20),
+      child: Material(
+        elevation: 6,
+        borderRadius: BorderRadius.circular(10),
+        color: scheme.surfaceContainerHigh,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 260),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(_elementIcon(el), size: 18, color: scheme.primary),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _dragHandle(
+    BuildContext context,
+    PrintLayoutsSettings loaded,
+    String docType,
+    LayoutElement el, {
+    bool compact = false,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Draggable<String>(
+      data: el.id,
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      onDragStarted: () => setState(() => _draggingElementId = el.id),
+      onDragEnd: (_) => setState(() => _draggingElementId = null),
+      onDraggableCanceled: (_, _) => setState(() => _draggingElementId = null),
+      feedback: _dragFeedback(context, loaded, docType, el),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.grab,
+        child: Tooltip(
+          message: el.isGrid ? 'Drag row up or down' : 'Drag to reorder or drop beside a row for 2D columns',
+          child: Padding(
+            key: ValueKey('drag:${el.id}'),
+            padding: EdgeInsets.symmetric(horizontal: compact ? 2 : 4, vertical: compact ? 6 : 10),
+            child: Icon(Icons.drag_indicator, size: compact ? 17 : 20, color: scheme.onSurfaceVariant),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _canvasRow(
+    BuildContext context,
+    PrintLayoutsSettings loaded,
+    LayoutProfile profile,
+    LayoutElement row,
+    int index,
+    int total,
+  ) {
+    final nextRowId = index + 1 < total ? profile.elements[index + 1].id : null;
+    return _CanvasRowDropTarget(
+      key: ValueKey('canvas-row:${row.id}'),
+      rowId: row.id,
+      isGridRow: row.isGrid,
+      canSplitSideBySide: !row.isGrid || row.cells.length < 4,
+      canDragItemSplit: (draggedId) {
+        final d = profile.findElement(draggedId);
+        return d != null && !d.isGrid && (!row.isGrid || row.cells.length < 4);
+      },
+      onDropAbove: (draggedId) => _updateActiveProfile(profile.moveToFullWidthRow(draggedId, beforeRowId: row.id)),
+      onDropBelow: (draggedId) => _updateActiveProfile(profile.moveToFullWidthRow(draggedId, beforeRowId: nextRowId)),
+      onDropLeftColumn: (draggedId) =>
+          _updateActiveProfile(profile.placeSideBySide(draggedId, row.id, placeBefore: true)),
+      onDropRightColumn: (draggedId) =>
+          _updateActiveProfile(profile.placeSideBySide(draggedId, row.id, placeBefore: false)),
+      child: row.isGrid
+          ? _gridRowCard(context, loaded, profile, row, index, total)
+          : _elementCard(context, loaded, profile, row, index, total),
+    );
+  }
 
   Widget _elementCard(
     BuildContext context,
@@ -1048,6 +1269,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final open = _expandedElementId == el.id;
+    final showInlineSplit = MediaQuery.sizeOf(context).width >= 440;
 
     return Card(
       key: ValueKey('element:${el.id}'),
@@ -1065,21 +1287,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
               child: Row(
                 children: [
-                  ReorderableDragStartListener(
-                    index: index,
-                    enabled: total > 1,
-                    child: MouseRegion(
-                      cursor: total > 1 ? SystemMouseCursors.grab : SystemMouseCursors.basic,
-                      child: Tooltip(
-                        message: 'Drag to reorder',
-                        child: Padding(
-                          key: ValueKey('drag:${el.id}'),
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
-                          child: Icon(Icons.drag_indicator, size: 20, color: scheme.onSurfaceVariant),
-                        ),
-                      ),
-                    ),
-                  ),
+                  _dragHandle(context, loaded, profile.docType, el),
                   Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -1111,9 +1319,13 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                   ),
                   const SizedBox(width: 4),
                   Expanded(
-                    child: ReorderableDelayedDragStartListener(
-                      index: index,
-                      enabled: total > 1,
+                    child: LongPressDraggable<String>(
+                      data: el.id,
+                      dragAnchorStrategy: pointerDragAnchorStrategy,
+                      onDragStarted: () => setState(() => _draggingElementId = el.id),
+                      onDragEnd: (_) => setState(() => _draggingElementId = null),
+                      onDraggableCanceled: (_, _) => setState(() => _draggingElementId = null),
+                      feedback: _dragFeedback(context, loaded, profile.docType, el),
                       child: Row(
                         children: [
                           Icon(_elementIcon(el), size: 20, color: el.enabled ? scheme.primary : scheme.outline),
@@ -1142,11 +1354,21 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                       ),
                     ),
                   ),
+                  if (showInlineSplit)
+                    IconButton(
+                      key: ValueKey('split:${el.id}'),
+                      tooltip: 'Place side by side (2D columns)',
+                      iconSize: 19,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _splitElementSideBySide(profile, el.id),
+                      icon: const Icon(Icons.view_column_outlined),
+                    ),
                   if (!el.isField)
                     IconButton(
                       key: ValueKey('delete:${el.id}'),
                       tooltip: 'Remove element',
                       iconSize: 20,
+                      visualDensity: VisualDensity.compact,
                       onPressed: () => _removeElement(el.id),
                       icon: const Icon(Icons.delete_outline),
                     ),
@@ -1165,10 +1387,607 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
           ),
           if (open) ...[
             const Divider(height: 1),
-            Padding(padding: const EdgeInsets.all(12), child: _elementInspector(context, loaded, profile, el)),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (!showInlineSplit) ...[
+                    ActionChip(
+                      key: ValueKey('split:${el.id}'),
+                      avatar: const Icon(Icons.view_column_outlined, size: 16),
+                      label: const Text('Split side by side'),
+                      onPressed: () => _splitElementSideBySide(profile, el.id),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  _elementInspector(context, loaded, profile, el),
+                ],
+              ),
+            ),
           ],
         ],
       ),
+    );
+  }
+
+  Widget _gridRowCard(
+    BuildContext context,
+    PrintLayoutsSettings loaded,
+    LayoutProfile profile,
+    LayoutElement row,
+    int index,
+    int total,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final rowOpen = _expandedElementId == row.id;
+    final totalFlex = row.cells.fold<int>(0, (sum, c) => sum + c.flex.clamp(1, 12)).clamp(1, 96);
+    final ratios = [for (final c in row.cells) '${((c.flex * 100) / totalFlex).round()}%'].join(' / ');
+
+    LayoutElement? selectedNested;
+    for (final c in row.cells) {
+      for (final sub in c.elements) {
+        if (sub.id == _expandedElementId) {
+          selectedNested = sub;
+          break;
+        }
+      }
+    }
+
+    final draggingLeaf =
+        _draggingElementId != null &&
+        _draggingElementId != row.id &&
+        (profile.findElement(_draggingElementId!)?.isGrid == false);
+
+    return Card(
+      key: ValueKey('element:${row.id}'),
+      margin: const EdgeInsets.only(bottom: 8),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: scheme.primary.withAlpha(90)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 1. Grid row header bar
+          InkWell(
+            onTap: () => setState(() => _expandedElementId = rowOpen ? null : row.id),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+              child: Row(
+                children: [
+                  _dragHandle(context, loaded, profile.docType, row),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 24,
+                        height: 20,
+                        child: IconButton(
+                          key: ValueKey('up:${row.id}'),
+                          padding: EdgeInsets.zero,
+                          iconSize: 16,
+                          tooltip: 'Move grid row up',
+                          onPressed: index > 0 ? () => _moveElement(index, index - 1) : null,
+                          icon: const Icon(Icons.keyboard_arrow_up),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 24,
+                        height: 20,
+                        child: IconButton(
+                          key: ValueKey('down:${row.id}'),
+                          padding: EdgeInsets.zero,
+                          iconSize: 16,
+                          tooltip: 'Move grid row down',
+                          onPressed: index < total - 1 ? () => _moveElement(index, index + 1) : null,
+                          icon: const Icon(Icons.keyboard_arrow_down),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(Icons.view_column_outlined, size: 19, color: row.enabled ? scheme.primary : scheme.outline),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${row.cells.length}-column 2D row · $ratios',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: row.enabled ? null : scheme.outline,
+                          ),
+                        ),
+                        Text(
+                          row.enabled
+                              ? '${gridBorderLabels[row.border] ?? row.border} · ${gridValignLabels[row.valign] ?? row.valign} align'
+                              : 'Hidden',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (row.cells.length < 4)
+                    IconButton(
+                      key: ValueKey('grid-add-col:${row.id}'),
+                      tooltip: 'Add column',
+                      iconSize: 19,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _updateActiveProfile(profile.addGridColumn(row.id)),
+                      icon: const Icon(Icons.add_box_outlined),
+                    ),
+                  IconButton(
+                    key: ValueKey('grid-unsplit:${row.id}'),
+                    tooltip: 'Unsplit to full-width rows',
+                    iconSize: 19,
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _updateActiveProfile(profile.unsplitGridRow(row.id)),
+                    icon: const Icon(Icons.view_agenda_outlined),
+                  ),
+                  Icon(rowOpen ? Icons.expand_less : Icons.tune_outlined, size: 19, color: scheme.onSurfaceVariant),
+                  Switch(
+                    key: ValueKey('toggle:${row.id}'),
+                    value: row.enabled,
+                    onChanged: (on) => _updateElement(row.id, (cur) => cur.copyWith(enabled: on)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const Divider(height: 1),
+
+          // 2. Interactive 2D side-by-side columns + draggable resize splitters
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final rowWidth = math.max(180.0, box.maxWidth);
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (draggingLeaf && row.cells.length < 4)
+                      DragTarget<String>(
+                        key: ValueKey('grid-drop-left:${row.id}'),
+                        onWillAcceptWithDetails: (d) => d.data != row.id,
+                        onAcceptWithDetails: (d) =>
+                            _updateActiveProfile(profile.placeSideBySide(d.data, row.id, placeBefore: true)),
+                        builder: (context, cands, _) => Container(
+                          width: 28,
+                          height: 76,
+                          margin: const EdgeInsets.only(right: 4),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: cands.isNotEmpty ? scheme.primaryContainer : scheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: cands.isNotEmpty ? scheme.primary : scheme.outlineVariant),
+                          ),
+                          child: Icon(Icons.add, size: 16, color: scheme.primary),
+                        ),
+                      ),
+                    for (final (ci, cell) in row.cells.indexed) ...[
+                      Expanded(
+                        flex: cell.flex.clamp(1, 12),
+                        child: _gridCellColumn(context, loaded, profile, row, cell, ci, totalFlex),
+                      ),
+                      if (ci < row.cells.length - 1)
+                        _ColumnSplitter(
+                          key: ValueKey('grid-splitter:${row.id}:$ci'),
+                          leftFlex: cell.flex,
+                          rightFlex: row.cells[ci + 1].flex,
+                          totalFlex: totalFlex,
+                          availableWidth: rowWidth,
+                          onResize: (lf, rf) => _updateActiveProfile(profile.resizeGridColumns(row.id, ci, lf, rf)),
+                        ),
+                    ],
+                    if (draggingLeaf && row.cells.length < 4)
+                      DragTarget<String>(
+                        key: ValueKey('grid-drop-right:${row.id}'),
+                        onWillAcceptWithDetails: (d) => d.data != row.id,
+                        onAcceptWithDetails: (d) =>
+                            _updateActiveProfile(profile.placeSideBySide(d.data, row.id, placeBefore: false)),
+                        builder: (context, cands, _) => Container(
+                          width: 28,
+                          height: 76,
+                          margin: const EdgeInsets.only(left: 4),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: cands.isNotEmpty ? scheme.primaryContainer : scheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: cands.isNotEmpty ? scheme.primary : scheme.outlineVariant),
+                          ),
+                          child: Icon(Icons.add, size: 16, color: scheme.primary),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+
+          // 3. Grid row style inspector (borders, vertical align, column ratio presets)
+          if (rowOpen) ...[
+            const Divider(height: 1),
+            Padding(padding: const EdgeInsets.all(12), child: _gridRowInspector(context, profile, row)),
+          ],
+
+          // 4. Full-width inspector for whichever nested element inside a column is selected
+          if (selectedNested != null) ...[
+            const Divider(height: 1),
+            ColoredBox(
+              color: scheme.surfaceContainerLowest,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      alignment: WrapAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(_elementIcon(selectedNested), size: 18, color: scheme.primary),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                _elementTitle(loaded, profile.docType, selectedNested),
+                                style: theme.textTheme.titleSmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            ActionChip(
+                              key: ValueKey('extract:${selectedNested.id}'),
+                              visualDensity: VisualDensity.compact,
+                              avatar: const Icon(Icons.open_in_full_outlined, size: 15),
+                              label: const Text('Full-width row'),
+                              onPressed: () => _updateActiveProfile(
+                                profile.moveToFullWidthRow(selectedNested!.id, beforeRowId: row.id),
+                              ),
+                            ),
+                            if (!selectedNested.isField)
+                              ActionChip(
+                                key: ValueKey('delete:${selectedNested.id}'),
+                                visualDensity: VisualDensity.compact,
+                                avatar: const Icon(Icons.delete_outline, size: 15),
+                                label: const Text('Remove'),
+                                onPressed: () => _removeElement(selectedNested!.id),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    _elementInspector(context, loaded, profile, selectedNested),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _gridCellColumn(
+    BuildContext context,
+    PrintLayoutsSettings loaded,
+    LayoutProfile profile,
+    LayoutElement row,
+    LayoutGridCell cell,
+    int colIndex,
+    int totalFlex,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final pct = ((cell.flex * 100) / totalFlex).round();
+
+    return DragTarget<String>(
+      key: ValueKey('grid-cell:${row.id}:${cell.id}'),
+      onWillAcceptWithDetails: (d) {
+        final item = profile.findElement(d.data);
+        return item != null && !item.isGrid;
+      },
+      onAcceptWithDetails: (d) {
+        final moved = profile.findElement(d.data);
+        if (moved != null) _ensureElementScenario(profile, moved);
+        _updateActiveProfile(profile.stackInCell(d.data, row.id, cell.id));
+      },
+      builder: (context, candidates, _) {
+        final hovering = candidates.isNotEmpty;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 100),
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: hovering
+                ? scheme.primaryContainer.withAlpha(140)
+                : cell.invert
+                ? scheme.inverseSurface.withAlpha(30)
+                : scheme.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: hovering ? scheme.primary : scheme.outlineVariant, width: hovering ? 1.8 : 1.0),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Column header: width %, invert badge toggle, + add/move, remove column
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Col ${colIndex + 1} · $pct%',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: IconButton(
+                      key: ValueKey('cell-invert:${row.id}:${cell.id}'),
+                      padding: EdgeInsets.zero,
+                      iconSize: 15,
+                      tooltip: cell.invert ? 'Normal paper column' : 'White on black badge column',
+                      onPressed: () => _updateElement(
+                        row.id,
+                        (g) => g.copyWith(
+                          cells: [for (final c in g.cells) c.id == cell.id ? c.copyWith(invert: !c.invert) : c],
+                        ),
+                      ),
+                      icon: Icon(
+                        cell.invert ? Icons.contrast : Icons.invert_colors_outlined,
+                        color: cell.invert ? scheme.primary : scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: IconButton(
+                      key: ValueKey('cell-pick:${row.id}:${cell.id}'),
+                      padding: EdgeInsets.zero,
+                      iconSize: 16,
+                      tooltip: 'Add or move field into this column',
+                      onPressed: () => _pickForColumn(loaded, profile, row.id, cell.id),
+                      icon: Icon(Icons.add_circle_outline, color: scheme.primary),
+                    ),
+                  ),
+                  if (row.cells.length > 2 || cell.elements.isEmpty)
+                    SizedBox(
+                      width: 22,
+                      height: 24,
+                      child: IconButton(
+                        key: ValueKey('cell-remove:${row.id}:${cell.id}'),
+                        padding: EdgeInsets.zero,
+                        iconSize: 15,
+                        tooltip: 'Remove column',
+                        onPressed: () => _updateActiveProfile(profile.removeGridColumn(row.id, cell.id)),
+                        icon: Icon(Icons.close, color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              if (cell.elements.isEmpty)
+                InkWell(
+                  onTap: () => _pickForColumn(loaded, profile, row.id, cell.id),
+                  borderRadius: BorderRadius.circular(6),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+                    alignment: Alignment.center,
+                    child: Text(
+                      hovering ? 'Drop here' : 'Drop field or tap +',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                )
+              else
+                for (final (si, sub) in cell.elements.indexed)
+                  _cellElementTile(context, loaded, profile, row, cell, sub, si),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _cellElementTile(
+    BuildContext context,
+    PrintLayoutsSettings loaded,
+    LayoutProfile profile,
+    LayoutElement row,
+    LayoutGridCell cell,
+    LayoutElement sub,
+    int subIdx,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final selected = _expandedElementId == sub.id;
+
+    return Padding(
+      key: ValueKey('element:${sub.id}'),
+      padding: const EdgeInsets.only(top: 4),
+      child: Material(
+        color: selected ? scheme.secondaryContainer : scheme.surface,
+        borderRadius: BorderRadius.circular(6),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: () => setState(() {
+            final opening = !selected;
+            _expandedElementId = opening ? sub.id : null;
+            if (opening) _ensureElementScenario(profile, sub);
+          }),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: selected ? scheme.primary : scheme.outlineVariant.withAlpha(140)),
+            ),
+            child: Row(
+              children: [
+                _dragHandle(context, loaded, profile.docType, sub, compact: true),
+                Expanded(
+                  child: LongPressDraggable<String>(
+                    data: sub.id,
+                    dragAnchorStrategy: pointerDragAnchorStrategy,
+                    onDragStarted: () => setState(() => _draggingElementId = sub.id),
+                    onDragEnd: (_) => setState(() => _draggingElementId = null),
+                    onDraggableCanceled: (_, _) => setState(() => _draggingElementId = null),
+                    feedback: _dragFeedback(context, loaded, profile.docType, sub),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _elementTitle(loaded, profile.docType, sub),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: sub.enabled ? null : scheme.outline,
+                          ),
+                        ),
+                        Text(
+                          _elementSubtitle(loaded, profile.docType, sub),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (cell.elements.length > 1 && subIdx > 0)
+                  SizedBox(
+                    width: 20,
+                    height: 22,
+                    child: IconButton(
+                      key: ValueKey('cell-up:${sub.id}'),
+                      padding: EdgeInsets.zero,
+                      iconSize: 15,
+                      tooltip: 'Move up in column',
+                      onPressed: () => _updateActiveProfile(profile.moveInCell(row.id, cell.id, subIdx, subIdx - 1)),
+                      icon: const Icon(Icons.keyboard_arrow_up),
+                    ),
+                  ),
+                SizedBox(
+                  width: 26,
+                  height: 24,
+                  child: IconButton(
+                    key: ValueKey('toggle:${sub.id}'),
+                    padding: EdgeInsets.zero,
+                    iconSize: 17,
+                    tooltip: sub.enabled ? 'Hide field' : 'Show field',
+                    onPressed: () {
+                      final nextOn = !sub.enabled;
+                      if (nextOn) _ensureElementScenario(profile, sub);
+                      _updateElement(sub.id, (c) => c.copyWith(enabled: nextOn));
+                    },
+                    icon: Icon(
+                      sub.enabled ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                      color: sub.enabled ? scheme.primary : scheme.outline,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _gridRowInspector(BuildContext context, LayoutProfile profile, LayoutElement row) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Column widths (or drag the vertical bar between columns)', style: theme.textTheme.labelLarge),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            if (row.cells.length == 2) ...[
+              for (final (key, label, flexes) in const [
+                ('3-9', '25% / 75%', [3, 9]),
+                ('4-8', '33% / 67%', [4, 8]),
+                ('6-6', '50% / 50%', [6, 6]),
+                ('8-4', '67% / 33%', [8, 4]),
+                ('9-3', '75% / 25%', [9, 3]),
+              ])
+                ChoiceChip(
+                  key: ValueKey('grid-ratio:${row.id}:$key'),
+                  label: Text(label),
+                  selected: row.cells[0].flex == flexes[0] && row.cells[1].flex == flexes[1],
+                  onSelected: (_) => _updateActiveProfile(profile.applyGridFlexPreset(row.id, flexes)),
+                ),
+            ] else
+              ActionChip(
+                key: ValueKey('grid-ratio:${row.id}:equal'),
+                label: const Text('Equal column widths'),
+                onPressed: () => _updateActiveProfile(profile.applyGridFlexPreset(row.id, const [])),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text('Grid border', style: theme.textTheme.labelLarge),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final MapEntry(:key, :value) in gridBorderLabels.entries)
+              ChoiceChip(
+                key: ValueKey('grid-border:${row.id}:$key'),
+                label: Text(value),
+                selected: row.border == key,
+                onSelected: (_) => _updateElement(row.id, (g) => g.copyWith(border: key)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text('Vertical alignment & empty columns', style: theme.textTheme.labelLarge),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final MapEntry(:key, :value) in gridValignLabels.entries)
+              ChoiceChip(
+                key: ValueKey('grid-valign:${row.id}:$key'),
+                label: Text(value),
+                selected: row.valign == key,
+                onSelected: (_) => _updateElement(row.id, (g) => g.copyWith(valign: key)),
+              ),
+            FilterChip(
+              key: ValueKey('grid-collapse:${row.id}'),
+              label: const Text('Auto-collapse empty columns'),
+              selected: row.collapseEmpty,
+              onSelected: (on) => _updateElement(row.id, (g) => g.copyWith(collapseEmpty: on)),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -1746,6 +2565,254 @@ class _SyncedTextFieldState extends State<_SyncedTextField> {
       maxLines: widget.maxLines,
       decoration: widget.decoration,
       onChanged: widget.onChanged,
+    );
+  }
+}
+
+enum _HoverZone { above, below, leftColumn, rightColumn }
+
+/// Wraps a canvas row in a 2D [DragTarget]: dragging along the left handle gutter or top/bottom edges
+/// reorders rows vertically, while dragging onto the left or right half of a row splits it into side-by-side
+/// 2D columns.
+class _CanvasRowDropTarget extends StatefulWidget {
+  const _CanvasRowDropTarget({
+    super.key,
+    required this.rowId,
+    required this.isGridRow,
+    required this.canSplitSideBySide,
+    required this.canDragItemSplit,
+    required this.onDropAbove,
+    required this.onDropBelow,
+    required this.onDropLeftColumn,
+    required this.onDropRightColumn,
+    required this.child,
+  });
+
+  final String rowId;
+  final bool isGridRow;
+  final bool canSplitSideBySide;
+  final bool Function(String draggedId) canDragItemSplit;
+  final ValueChanged<String> onDropAbove;
+  final ValueChanged<String> onDropBelow;
+  final ValueChanged<String> onDropLeftColumn;
+  final ValueChanged<String> onDropRightColumn;
+  final Widget child;
+
+  @override
+  State<_CanvasRowDropTarget> createState() => _CanvasRowDropTargetState();
+}
+
+class _CanvasRowDropTargetState extends State<_CanvasRowDropTarget> {
+  _HoverZone? _zone;
+
+  _HoverZone _resolveZone(Offset globalOffset, String draggedId) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return _HoverZone.above;
+    final local = box.globalToLocal(globalOffset);
+    final w = box.size.width;
+    final h = box.size.height;
+    final canSplit = widget.canSplitSideBySide && !widget.isGridRow && widget.canDragItemSplit(draggedId);
+    if (!canSplit || local.dx < 72 || local.dy < h * 0.22 || local.dy > h * 0.78) {
+      return local.dy < h * 0.5 ? _HoverZone.above : _HoverZone.below;
+    }
+    final midX = 72 + (w - 72) * 0.5;
+    return local.dx < midX ? _HoverZone.leftColumn : _HoverZone.rightColumn;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return DragTarget<String>(
+      onWillAcceptWithDetails: (d) => d.data != widget.rowId,
+      onMove: (d) {
+        final next = _resolveZone(d.offset, d.data);
+        if (_zone != next) setState(() => _zone = next);
+      },
+      onLeave: (_) {
+        if (_zone != null) setState(() => _zone = null);
+      },
+      onAcceptWithDetails: (d) {
+        final target = _resolveZone(d.offset, d.data);
+        setState(() => _zone = null);
+        switch (target) {
+          case _HoverZone.above:
+            widget.onDropAbove(d.data);
+          case _HoverZone.below:
+            widget.onDropBelow(d.data);
+          case _HoverZone.leftColumn:
+            widget.onDropLeftColumn(d.data);
+          case _HoverZone.rightColumn:
+            widget.onDropRightColumn(d.data);
+        }
+      },
+      builder: (context, candidates, _) {
+        final active = candidates.isNotEmpty ? _zone : null;
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            widget.child,
+            if (active == _HoverZone.above)
+              Positioned(
+                top: -2,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  child: Container(
+                    height: 4,
+                    decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(2)),
+                  ),
+                ),
+              ),
+            if (active == _HoverZone.below)
+              Positioned(
+                bottom: 2,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  child: Container(
+                    height: 4,
+                    decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(2)),
+                  ),
+                ),
+              ),
+            if (active == _HoverZone.leftColumn || active == _HoverZone.rightColumn)
+              Positioned.fill(
+                bottom: 6,
+                child: IgnorePointer(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: active == _HoverZone.leftColumn
+                                ? scheme.primaryContainer.withAlpha(190)
+                                : Colors.transparent,
+                            borderRadius: const BorderRadius.horizontal(left: Radius.circular(12)),
+                            border: active == _HoverZone.leftColumn
+                                ? Border.all(color: scheme.primary, width: 2)
+                                : null,
+                          ),
+                          alignment: Alignment.center,
+                          child: active == _HoverZone.leftColumn
+                              ? Text(
+                                  'Left column',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: scheme.onPrimaryContainer,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                )
+                              : null,
+                        ),
+                      ),
+                      Expanded(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: active == _HoverZone.rightColumn
+                                ? scheme.primaryContainer.withAlpha(190)
+                                : Colors.transparent,
+                            borderRadius: const BorderRadius.horizontal(right: Radius.circular(12)),
+                            border: active == _HoverZone.rightColumn
+                                ? Border.all(color: scheme.primary, width: 2)
+                                : null,
+                          ),
+                          alignment: Alignment.center,
+                          child: active == _HoverZone.rightColumn
+                              ? Text(
+                                  'Right column',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: scheme.onPrimaryContainer,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                )
+                              : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Draggable vertical bar between two adjacent columns of a 2D `grid_row` that adjusts their `flex` weights.
+class _ColumnSplitter extends StatefulWidget {
+  const _ColumnSplitter({
+    super.key,
+    required this.leftFlex,
+    required this.rightFlex,
+    required this.totalFlex,
+    required this.availableWidth,
+    required this.onResize,
+  });
+
+  final int leftFlex;
+  final int rightFlex;
+  final int totalFlex;
+  final double availableWidth;
+  final void Function(int leftFlex, int rightFlex) onResize;
+
+  @override
+  State<_ColumnSplitter> createState() => _ColumnSplitterState();
+}
+
+class _ColumnSplitterState extends State<_ColumnSplitter> {
+  int _startLeft = 6;
+  int _pairSum = 12;
+  double _accumDx = 0;
+  bool _dragging = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragStart: (_) {
+        setState(() {
+          _dragging = true;
+          _startLeft = widget.leftFlex;
+          _pairSum = (widget.leftFlex + widget.rightFlex).clamp(2, 24);
+          _accumDx = 0;
+        });
+      },
+      onHorizontalDragUpdate: (details) {
+        _accumDx += details.delta.dx;
+        final pxPerFlex = math.max(12.0, widget.availableWidth / math.max(1, widget.totalFlex));
+        final delta = (_accumDx / pxPerFlex).round();
+        final minF = _pairSum >= 4 ? 2 : 1;
+        final nextLeft = (_startLeft + delta).clamp(minF, _pairSum - minF);
+        final nextRight = _pairSum - nextLeft;
+        if (nextLeft != widget.leftFlex || nextRight != widget.rightFlex) {
+          widget.onResize(nextLeft, nextRight);
+        }
+      },
+      onHorizontalDragEnd: (_) => setState(() => _dragging = false),
+      onHorizontalDragCancel: () => setState(() => _dragging = false),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.resizeColumn,
+        child: Tooltip(
+          message: 'Drag left or right to resize column widths',
+          child: SizedBox(
+            width: 14,
+            height: 76,
+            child: Center(
+              child: Container(
+                width: 4,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: _dragging ? scheme.primary : scheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

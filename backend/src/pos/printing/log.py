@@ -236,6 +236,25 @@ def called(entry: Print) -> str:
     return SORTS.get(entry.sort) or KINDS.get(entry.kind) or "Ticket"
 
 
+def _step_words(step: Mapping[str, Any]) -> list[str]:
+    kind = step.get("k")
+    if kind == "line":
+        return [str(step.get("text") or "")]
+    if kind == "cols":
+        return [f"{step.get('left') or ''}  {step.get('right') or ''}"]
+    if kind == "barcode":
+        return [str(step.get("data") or "")]
+    if kind == "grid":
+        out: list[str] = []
+        for cell in step.get("cells") or ():
+            if isinstance(cell, Mapping):
+                for sub in cell.get("steps") or ():
+                    if isinstance(sub, Mapping):
+                        out.extend(_step_words(sub))
+        return out
+    return []
+
+
 def words_of(entry: Print, script: Script) -> str:
     """What a search looks through, a line each: first what the log's own line says of the print (that it is
     a reprint, what it is called, what it is for, its stations, its printer, who asked for it), then every
@@ -251,16 +270,9 @@ def words_of(entry: Print, script: Script) -> str:
     lines = [" ".join(part for part in about if part)]
     for page in script:
         for step in page:
-            if step.get("k") == "line":
-                said = str(step.get("text") or "")
-            elif step.get("k") == "cols":
-                said = f"{step.get('left') or ''}  {step.get('right') or ''}"
-            elif step.get("k") == "barcode":
-                said = str(step.get("data") or "")
-            else:
-                continue
-            if said.strip():
-                lines.append(" ".join(said.split()))
+            for said in _step_words(step):
+                if said.strip():
+                    lines.append(" ".join(said.split()))
     return "\n".join(lines)
 
 

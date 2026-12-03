@@ -646,4 +646,167 @@ void main() {
       expect(savedBill.elements.firstWhere((e) => e.kind == 'tip_guide').percents, [15, 18, 20, 22, 25, 30]);
     },
   );
+
+  testWidgets(
+    '2D drag-and-drop grid editor splits rows side-by-side, stacks in columns, resizes splitters, styles borders/cells, and saves',
+    (tester) async {
+      final t = await pumpLayouts(tester, size: const Size(1180, 2200), initialDocType: 'bill');
+
+      // 1. Drag `field:server_date` onto the RIGHT half of `field:order_info` to split them side-by-side!
+      final startHandle = tester.getCenter(byKey('drag:field:server_date'));
+      final targetBox = tester.getRect(byKey('element:field:order_info'));
+      final rightZoneTarget = Offset(targetBox.left + targetBox.width * 0.78, targetBox.center.dy);
+
+      final dragGesture = await tester.startGesture(startHandle);
+      await tester.pump(const Duration(milliseconds: 50));
+      await dragGesture.moveTo(rightZoneTarget);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Right column'), findsOneWidget);
+      await dragGesture.up();
+      await tester.pumpAndSettle();
+
+      // Verify a 2-column 2D row was created with 50% / 50% split
+      expect(find.text('2-column 2D row · 50% / 50%'), findsOneWidget);
+
+      final gridCard = find.byWidgetPredicate(
+        (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('element:grid-'),
+      );
+      expect(gridCard, findsOneWidget);
+      final gridId = (gridCard.evaluate().single.widget.key! as ValueKey<String>).value.substring(8);
+
+      // Verify both fields render side-by-side horizontally on the live PaperView!
+      final paper = byKey('layout-live-paper');
+      final leftTableX = tester.getTopLeft(find.descendant(of: paper, matching: find.text('Table 12  4 guests'))).dx;
+      final rightServerX = tester.getTopLeft(find.descendant(of: paper, matching: find.text('Server Amy'))).dx;
+      expect(leftTableX, lessThan(rightServerX));
+
+      // 2. Drag `field:footer` (`Closing lines`) into Column 2 to stack vertically under `server_date`
+      final cellFinders = find.byWidgetPredicate(
+        (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('grid-cell:$gridId:'),
+      );
+      expect(cellFinders, findsNWidgets(2));
+      final col2Center = tester.getCenter(cellFinders.at(1));
+      final footerHandle = tester.getCenter(byKey('drag:field:footer'));
+      await tester.timedDragFrom(footerHandle, col2Center - footerHandle, const Duration(milliseconds: 180));
+      await tester.pumpAndSettle();
+
+      // 3. Drag the vertical column splitter bar left to resize Column 1 narrower / Column 2 wider
+      final splitter = byKey('grid-splitter:$gridId:0');
+      expect(splitter, findsOneWidget);
+      await tester.drag(splitter, const Offset(-130, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('2-column 2D row · 50% / 50%'), findsNothing);
+
+      // 4. Open grid row inspector, apply 33% / 67% preset, Full grid border, Middle vertical align, and invert Col 1
+      await tester.tap(find.textContaining('2-column 2D row ·'));
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('grid-ratio:$gridId:4-8'));
+      await tester.pumpAndSettle();
+      expect(find.text('2-column 2D row · 33% / 67%'), findsOneWidget);
+
+      await tester.tap(byKey('grid-border:$gridId:grid'));
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('grid-valign:$gridId:center'));
+      await tester.pumpAndSettle();
+
+      final col1Invert = find
+          .byWidgetPredicate(
+            (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('cell-invert:$gridId:'),
+          )
+          .first;
+      await tester.tap(col1Invert);
+      await tester.pumpAndSettle();
+
+      // 5. Tap nested `footer` (`Closing lines`) inside Column 2 to open its full-width inspector and make it Bold
+      await tester.tap(find.descendant(of: cellFinders.at(1), matching: find.text('Closing lines')));
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('bold:field:footer'));
+      await tester.pumpAndSettle();
+
+      // 6. Save and verify the 2D grid row, column flexes, cell invert, border, valign, and nested elements persist
+      await tester.tap(byKey('layouts-save'));
+      await tester.pumpAndSettle();
+
+      final savedProfiles = (t.hub.printLayouts!['profiles'] as List).cast<Map<String, dynamic>>();
+      final savedBill = LayoutProfile.fromJson(savedProfiles.firstWhere((p) => p['id'] == 'bill-default'));
+      final savedGrid = savedBill.elements.firstWhere((e) => e.isGrid);
+      expect(savedGrid.border, 'grid');
+      expect(savedGrid.valign, 'center');
+      expect(savedGrid.cells.length, 2);
+      expect(savedGrid.cells[0].flex, 4);
+      expect(savedGrid.cells[0].invert, isTrue);
+      expect(savedGrid.cells[0].elements.map((e) => e.field).toList(), ['order_info']);
+      expect(savedGrid.cells[1].flex, 8);
+      expect(savedGrid.cells[1].elements.map((e) => e.field).toList(), ['server_date', 'footer']);
+      expect(savedGrid.cells[1].elements[1].bold, isTrue);
+
+      // 7. Unsplit restores all nested built-in fields to sequential full-width rows
+      await tester.tap(byKey('grid-unsplit:$gridId'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('2-column 2D row'), findsNothing);
+      expect(byKey('element:field:order_info'), findsOneWidget);
+      expect(byKey('element:field:server_date'), findsOneWidget);
+      expect(byKey('element:field:footer'), findsOneWidget);
+    },
+  );
+
+  testWidgets('2D grid row supports + Column, column picker dialog, empty-column collapse, and narrow 360px phones', (
+    tester,
+  ) async {
+    await pumpLayouts(tester, size: const Size(360, 780), textScale: 1.25, initialDocType: 'ticket');
+    expect(tester.takeException(), isNull);
+
+    // Add a 2D side-by-side grid row via AddLayoutElementDialog on a narrow 360px phone
+    await show(tester, byKey('layout-element-add'));
+    await tester.tap(byKey('layout-element-add'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('add-kind:grid_row'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final gridFinder = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('element:grid_row-'),
+    );
+    final gridId = (gridFinder.evaluate().single.widget.key! as ValueKey<String>).value.substring(8);
+
+    // Put a Delivery Address QR code into Column 1 and move `station_header` into Column 2 via PickColumnElementDialog
+    final picks = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('cell-pick:$gridId:'),
+    );
+    await show(tester, picks.at(0));
+    await tester.tap(picks.at(0));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('col-new:barcode_delivery'));
+    await tester.pumpAndSettle();
+
+    final picksAfter = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('cell-pick:$gridId:'),
+    );
+    await show(tester, picksAfter.at(1));
+    await tester.tap(picksAfter.at(1));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(byKey('col-move:field:station_header'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('col-move:field:station_header'));
+    await tester.pumpAndSettle();
+
+    // Add a 3rd column on the 360px narrow phone and ensure zero overflow in both Edit and Preview modes
+    await show(tester, byKey('grid-add-col:$gridId'));
+    await tester.tap(byKey('grid-add-col:$gridId'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('3-column 2D row'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Switch to Preview tab on narrow phone: Delivery scenario shows QR + station side-by-side; Dine-in collapses QR!
+    await tester.tap(find.text('Preview'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Directions: 74 Elm Street'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(byKey('scenario:dine_in'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Directions: 74 Elm Street'), findsNothing);
+    expect(find.text('WOK 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

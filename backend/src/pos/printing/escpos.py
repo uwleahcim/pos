@@ -12,10 +12,11 @@ from __future__ import annotations
 
 import functools
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 ESC = b"\x1b"
 GS = b"\x1d"
@@ -335,8 +336,16 @@ class Builder:
         and what a printer that draws every line (a Star) prints for all of them."""
         eff_size, _ = self._resolve_style(big=big, size=size)
         px = {"small": 20, "normal": 26, "tall": 26, "large": 48, "xlarge": 68}[eff_size]
-        font = self._load_font(px)
         stroke = 1 if bold else 0
+        font = self._load_font(px)
+        if self.dots < 384:
+            probe = ImageDraw.Draw(Image.new("1", (1, 1), 1))
+            for cand in (48, 26, 20):
+                if cand < px:
+                    rbox = probe.textbbox((0, 0), right, font=font, stroke_width=stroke)
+                    if rbox[2] - rbox[0] > self.dots - px - 6:
+                        px = cand
+                        font = self._load_font(px)
         strip_h = px + 10 if px >= 48 else px + 6
         paper, ink = (0, 1) if invert else (1, 0)
         strip = Image.new("1", (self.dots, strip_h), paper)
@@ -346,13 +355,126 @@ class Builder:
             box = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
             return box[2] - box[0]
 
-        left, tail = fit(left, wide, max(self.dots - wide(right) - 4 - px // 2, px))
+        right_w = wide(right)
+        room = (
+            max(self.dots - right_w - 6, min(px, max(8, self.dots // 3)))
+            if self.dots < 384
+            else max(self.dots - right_w - 4 - px // 2, px)
+        )
+        left, tail = fit(left, wide, room)
         draw.text((2, 3), left, font=font, fill=ink, stroke_width=stroke)
-        draw.text((self.dots - wide(right) - 2, 3), right, font=font, fill=ink, stroke_width=stroke)
+        draw.text((max(2, self.dots - right_w - 2), 3), right, font=font, fill=ink, stroke_width=stroke)
         if eff_size == "tall":
             strip = strip.resize((self.dots, max(1, round(strip_h * 1.65))), Image.Resampling.NEAREST)
         self.image(strip)
         return self.line(hang + tail, bold=bold, big=eff_size == "large", invert=invert, size=size) if tail else self
+
+    def grid(
+        self,
+        cells: Sequence[Mapping[str, Any]],
+        *,
+        border: str = "none",
+        valign: str = "top",
+        gap: int = 16,
+        padding: int = 6,
+    ) -> Builder:
+        """A 2D multi-column row composited into a crisp 1-bit strip across `self.dots`."""
+        from . import script as script_mod
+        from .star import StarBuilder
+
+        if not cells:
+            return self
+        eff_border = border if border in ("none", "box", "grid", "top_bottom") else "none"
+        eff_valign = valign if valign in ("top", "center", "bottom") else "top"
+        eff_gap = max(0, min(32, int(gap)))
+        eff_pad = max(0, min(16, int(padding)))
+        bw = 2
+        n = len(cells)
+        flexes = [max(1, min(12, int(c.get("flex") or 1))) for c in cells]
+        total_flex = sum(flexes) or 1
+
+        framed = eff_border in ("box", "grid")
+        if framed:
+            div_w = bw if eff_border == "grid" else eff_gap
+            avail = max(n * 24, self.dots - 2 * bw - div_w * (n - 1))
+        else:
+            div_w = eff_gap
+            avail = max(n * 24, self.dots - div_w * (n - 1))
+
+        box_ws: list[int] = []
+        used = 0
+        for i, fl in enumerate(flexes):
+            w = avail - used if i == n - 1 else max(24, (avail * fl) // total_flex)
+            box_ws.append(max(24, w))
+            used += box_ws[-1]
+
+        rendered: list[tuple[Image.Image | None, int, int, int, bool]] = []
+        max_cell_h = 0
+        for c, box_w in zip(cells, box_ws, strict=True):
+            inv = bool(c.get("invert"))
+            pad_x = max(6, eff_pad) if (framed or inv) else 0
+            pad_y = max(6, eff_pad) if (framed or inv) else max(0, eff_pad // 2)
+            inner_w = max(16, box_w - 2 * pad_x)
+            cb = StarBuilder(dots=inner_w, font=self._font_path, chars_per_line=max(6, inner_w // 12))
+            script_mod.play_steps(c.get("steps") or (), cb)
+            if cb._strips:
+                ch = sum(s.height for s in cb._strips)
+                cimg = Image.new("1", (inner_w, ch), 1)
+                cy = 0
+                for s in cb._strips:
+                    cimg.paste(s, (0, cy))
+                    cy += s.height
+            else:
+                ch = 0
+                cimg = None
+            total_cell_h = ch + 2 * pad_y if (ch > 0 or inv or framed) else 0
+            max_cell_h = max(max_cell_h, total_cell_h)
+            rendered.append((cimg, ch, pad_x, pad_y, inv))
+
+        if max_cell_h <= 0:
+            return self
+
+        top_b = bw if eff_border in ("box", "grid", "top_bottom") else 0
+        bot_b = top_b
+        margin_y = 2 if (eff_border != "none" or any(r[4] for r in rendered)) else 0
+        total_h = margin_y * 2 + top_b + max_cell_h + bot_b
+        canvas = Image.new("1", (self.dots, total_h), 1)
+        draw = ImageDraw.Draw(canvas)
+
+        x = bw if framed else 0
+        y0 = margin_y + top_b
+        div_xs: list[int] = []
+        for i, (box_w, (cimg, ch, pad_x, pad_y, inv)) in enumerate(zip(box_ws, rendered, strict=True)):
+            avail_h = max(0, max_cell_h - 2 * pad_y)
+            if eff_valign == "center":
+                cy = y0 + pad_y + max(0, (avail_h - ch) // 2)
+            elif eff_valign == "bottom":
+                cy = y0 + pad_y + max(0, avail_h - ch)
+            else:
+                cy = y0 + pad_y
+            if inv:
+                draw.rectangle((x, y0, min(self.dots - 1, x + box_w - 1), y0 + max_cell_h - 1), fill=0)
+                if cimg is not None:
+                    inv_img = ImageOps.invert(cimg.convert("L")).convert("1", dither=Image.Dither.NONE)
+                    canvas.paste(inv_img, (x + pad_x, cy))
+            elif cimg is not None:
+                canvas.paste(cimg, (x + pad_x, cy))
+            x += box_w
+            if i < n - 1:
+                div_xs.append(x)
+                x += div_w
+
+        if top_b:
+            draw.rectangle((0, margin_y, self.dots - 1, margin_y + bw - 1), fill=0)
+            draw.rectangle((0, total_h - margin_y - bw, self.dots - 1, total_h - margin_y - 1), fill=0)
+        if framed:
+            draw.rectangle((0, margin_y, bw - 1, total_h - margin_y - 1), fill=0)
+            draw.rectangle((self.dots - bw, margin_y, self.dots - 1, total_h - margin_y - 1), fill=0)
+        if eff_border == "grid":
+            for dx in div_xs:
+                draw.rectangle((dx, margin_y, min(self.dots - 1, dx + bw - 1), total_h - margin_y - 1), fill=0)
+
+        return self.image(canvas)
 
     def image(self, img: Image.Image) -> Builder:
         """One bit per dot, 1 = black, rows padded to whole bytes, width capped at the paper."""

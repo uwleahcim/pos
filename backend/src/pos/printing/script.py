@@ -22,7 +22,7 @@ A step the reprint added carries `"re": true`, so printing a reprint again does 
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 from PIL import Image
@@ -36,15 +36,25 @@ Script = list[Page]
 REPRINT = "*** REPRINT ***"
 """What heads a paper that was printed again from the print log, white on black."""
 
+GRID_BORDERS = ("none", "box", "grid", "top_bottom")
+GRID_VALIGNS = ("top", "center", "bottom")
+
 
 class ScriptBuilder(Builder):
     """The builder that writes the calls down. `bytes(builder)` is one page as a line of JSON, so the pages of
     a paper made with several builders (`pos.printing.labels`) can be told apart again (`pages`)."""
 
-    def __init__(self, *, dots: int = 576, font: str | None = None, chars_per_line: int | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        dots: int = 576,
+        font: str | None = None,
+        chars_per_line: int | None = None,
+        record_paper: bool = True,
+    ) -> None:
         self.dots = dots
         self.chars = chars_per_line or (48 if dots >= 576 else 32)
-        self.steps: Page = [{"k": "paper", "cols": self.chars}] if self.chars != 48 else []
+        self.steps: Page = [{"k": "paper", "cols": self.chars}] if (record_paper and self.chars != 48) else []
 
     def __bytes__(self) -> bytes:
         return json.dumps(self.steps, ensure_ascii=False, separators=(",", ":")).encode() + b"\n"
@@ -136,6 +146,41 @@ class ScriptBuilder(Builder):
             )
         return self
 
+    def grid(
+        self,
+        cells: Sequence[Mapping[str, Any]],
+        *,
+        border: str = "none",
+        valign: str = "top",
+        gap: int = 16,
+        padding: int = 6,
+    ) -> Builder:
+        if not cells:
+            return self
+        eff_border = border if border in GRID_BORDERS else "none"
+        eff_valign = valign if valign in GRID_VALIGNS else "top"
+        step: Step = {
+            "k": "grid",
+            "cells": [
+                {
+                    "flex": max(1, min(12, int(c.get("flex") or 1))),
+                    **({"invert": True} if c.get("invert") else {}),
+                    "steps": [dict(s) for s in (c.get("steps") or ()) if isinstance(s, Mapping)],
+                }
+                for c in cells
+            ],
+        }
+        if eff_border != "none":
+            step["border"] = eff_border
+        if eff_valign != "top":
+            step["valign"] = eff_valign
+        if gap != 16:
+            step["gap"] = max(0, min(32, int(gap)))
+        if padding != 6:
+            step["padding"] = max(0, min(16, int(padding)))
+        self.steps.append(step)
+        return self
+
     def image(self, img: Image.Image) -> Builder:
         return self
 
@@ -157,82 +202,141 @@ def pages(written: bytes) -> Script:
     return [json.loads(line) for line in written.decode().splitlines() if line.strip()]
 
 
+_CELL_STEP_KINDS = {"line", "cols", "rule", "feed", "barcode", "bitmap"}
+
+
+def _clean_step(raw: Any, *, allow_grid: bool = True) -> Step | None:
+    if not isinstance(raw, Mapping):
+        return None
+    kind = raw.get("k")
+    if kind == "grid":
+        if not allow_grid:
+            return None
+        raw_cells = raw.get("cells")
+        if not isinstance(raw_cells, list):
+            return None
+        cells: list[dict[str, Any]] = []
+        for c in raw_cells[:4]:
+            if not isinstance(c, Mapping):
+                continue
+            sub_steps = [
+                cs
+                for s in (c.get("steps") or ())
+                if (cs := _clean_step(s, allow_grid=False)) is not None and cs.get("k") in _CELL_STEP_KINDS
+            ]
+            cells.append(
+                {
+                    "flex": max(1, min(12, int(c.get("flex") or 1))) if isinstance(c.get("flex"), int) else 1,
+                    **({"invert": True} if c.get("invert") is True else {}),
+                    "steps": sub_steps,
+                }
+            )
+        if not cells:
+            return None
+        step: Step = {"k": "grid", "cells": cells}
+        if raw.get("border") in GRID_BORDERS and raw.get("border") != "none":
+            step["border"] = raw["border"]
+        if raw.get("valign") in GRID_VALIGNS and raw.get("valign") != "top":
+            step["valign"] = raw["valign"]
+        if isinstance(raw.get("gap"), int):
+            step["gap"] = max(0, min(32, raw["gap"]))
+        if isinstance(raw.get("padding"), int):
+            step["padding"] = max(0, min(16, raw["padding"]))
+        return step
+    kinds = {"paper", "line", "cols", "rule", "feed", "cut", "beep", "drawer", "barcode", "bitmap"}
+    return dict(raw) if kind in kinds else None
+
+
 def clean(raw: Any) -> Script:
     """A script as it was kept, read back with nothing in it that `play` cannot take: pages that are lists
     of steps that are objects with a known `k`."""
-    kinds = {"paper", "line", "cols", "rule", "feed", "cut", "beep", "drawer", "barcode", "bitmap"}
     out: Script = []
     for page in raw if isinstance(raw, list) else ():
-        steps = [dict(s) for s in page if isinstance(s, dict) and s.get("k") in kinds] if isinstance(page, list) else []
+        steps = [cs for s in page if (cs := _clean_step(s)) is not None] if isinstance(page, list) else []
         if steps:
             out.append(steps)
     return out
 
 
+def play_steps(steps: Sequence[Mapping[str, Any]], b: Builder) -> None:
+    """Plays a sequence of script steps onto `b`."""
+    from . import barcodes
+
+    for step in steps:
+        kind = step.get("k")
+        if kind == "paper":
+            cols = int(step.get("cols") or 48)
+            if cols <= 32:
+                b.dots = 384
+                b.chars = 32
+        elif kind == "line":
+            b.line(
+                str(step.get("text", "")),
+                bold=bool(step.get("bold")),
+                big=bool(step.get("big")),
+                center=bool(step.get("center")),
+                invert=bool(step.get("invert")),
+                size=step.get("size") if isinstance(step.get("size"), str) else None,
+                align=step.get("align") if isinstance(step.get("align"), str) else None,
+            )
+        elif kind == "cols":
+            b.columns(
+                str(step.get("left", "")),
+                str(step.get("right", "")),
+                bold=bool(step.get("bold")),
+                big=bool(step.get("big")),
+                invert=bool(step.get("invert")),
+                hang=str(step.get("hang", "  ")),
+                size=step.get("size") if isinstance(step.get("size"), str) else None,
+            )
+        elif kind == "rule":
+            b.rule(style=str(step.get("style") or "dashed"))
+        elif kind == "feed":
+            b.feed(int(step.get("n", 1)))
+        elif kind == "barcode":
+            w = int(step.get("w") or 0)
+            h = int(step.get("h") or 0)
+            bits = str(step.get("bits") or "")
+            sym = str(step.get("sym") or "qr")
+            sz = str(step.get("size") or "medium")
+            al = str(step.get("align") or "center")
+            if w > 0 and h > 0 and bits:
+                b.image(barcodes.barcode_image(w, h, bits, symbology=sym, size=sz, dots=b.dots, align=al))
+            elif step.get("data"):
+                b.barcode_2d(str(step.get("data")), symbology=sym, size=sz, align=al)
+        elif kind == "bitmap":
+            b.bitmap(
+                int(step.get("w") or 0),
+                int(step.get("h") or 0),
+                str(step.get("bits") or ""),
+                size=str(step.get("size") or "medium"),
+                align=str(step.get("align") or "center"),
+            )
+        elif kind == "grid":
+            raw_cells = step.get("cells")
+            if isinstance(raw_cells, Sequence):
+                b.grid(
+                    [c for c in raw_cells if isinstance(c, Mapping)],
+                    border=str(step.get("border") or "none"),
+                    valign=str(step.get("valign") or "top"),
+                    gap=int(step.get("gap") if isinstance(step.get("gap"), int) else 16),
+                    padding=int(step.get("padding") if isinstance(step.get("padding"), int) else 6),
+                )
+        elif kind == "cut":
+            b.cut()
+        elif kind == "beep":
+            b.beep(int(step.get("n", 1)))
+        elif kind == "drawer":
+            b.drawer_kick(int(step.get("pin", 0)))
+
+
 def play(script: Sequence[Page], make: Callable[[], Builder]) -> bytes:
     """The print job for a script: each page played on a builder of its own (`make` gives one for the
     printer's language), one after the other, as the paper's own renderer made them."""
-    from . import barcodes
-
     out = []
     for page in script:
         b = make()
-        for step in page:
-            kind = step.get("k")
-            if kind == "paper":
-                cols = int(step.get("cols") or 48)
-                if cols <= 32:
-                    b.dots = 384
-                    b.chars = 32
-            elif kind == "line":
-                b.line(
-                    str(step.get("text", "")),
-                    bold=bool(step.get("bold")),
-                    big=bool(step.get("big")),
-                    center=bool(step.get("center")),
-                    invert=bool(step.get("invert")),
-                    size=step.get("size") if isinstance(step.get("size"), str) else None,
-                    align=step.get("align") if isinstance(step.get("align"), str) else None,
-                )
-            elif kind == "cols":
-                b.columns(
-                    str(step.get("left", "")),
-                    str(step.get("right", "")),
-                    bold=bool(step.get("bold")),
-                    big=bool(step.get("big")),
-                    invert=bool(step.get("invert")),
-                    hang=str(step.get("hang", "  ")),
-                    size=step.get("size") if isinstance(step.get("size"), str) else None,
-                )
-            elif kind == "rule":
-                b.rule(style=str(step.get("style") or "dashed"))
-            elif kind == "feed":
-                b.feed(int(step.get("n", 1)))
-            elif kind == "barcode":
-                w = int(step.get("w") or 0)
-                h = int(step.get("h") or 0)
-                bits = str(step.get("bits") or "")
-                sym = str(step.get("sym") or "qr")
-                sz = str(step.get("size") or "medium")
-                al = str(step.get("align") or "center")
-                if w > 0 and h > 0 and bits:
-                    b.image(barcodes.barcode_image(w, h, bits, symbology=sym, size=sz, dots=b.dots, align=al))
-                elif step.get("data"):
-                    b.barcode_2d(str(step.get("data")), symbology=sym, size=sz, align=al)
-            elif kind == "bitmap":
-                b.bitmap(
-                    int(step.get("w") or 0),
-                    int(step.get("h") or 0),
-                    str(step.get("bits") or ""),
-                    size=str(step.get("size") or "medium"),
-                    align=str(step.get("align") or "center"),
-                )
-            elif kind == "cut":
-                b.cut()
-            elif kind == "beep":
-                b.beep(int(step.get("n", 1)))
-            elif kind == "drawer":
-                b.drawer_kick(int(step.get("pin", 0)))
+        play_steps(page, b)
         out.append(bytes(b))
     return b"".join(out)
 

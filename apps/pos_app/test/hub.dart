@@ -5198,6 +5198,21 @@ class Hub {
       'h': step.gridHeight,
       'bits': step.bits,
     },
+    'grid' => {
+      'k': 'grid',
+      if (step.border != 'none') 'border': step.border,
+      if (step.valign != 'top') 'valign': step.valign,
+      if (step.gap != 16) 'gap': step.gap,
+      if (step.padding != 6) 'padding': step.padding,
+      'cells': [
+        for (final c in step.cells)
+          {
+            'flex': c.flex,
+            if (c.invert) 'invert': true,
+            'steps': [for (final s in c.steps) _stepToJson(s)],
+          },
+      ],
+    },
     _ => {'k': step.kind},
   };
 
@@ -7600,21 +7615,41 @@ class Hub {
           final steps = <Map<String, dynamic>>[
             if (cols != 48) {'k': 'paper', 'cols': cols},
           ];
-          for (final el in profile.elements) {
-            if (!el.enabled) continue;
-            if (el.kind == 'custom_text') {
+          void emitMock(List<Map<String, dynamic>> target, LayoutElement el) {
+            if (!el.enabled) return;
+            if (el.isGrid) {
+              final cellOut = <Map<String, dynamic>>[];
+              for (final cell in el.cells) {
+                final subSteps = <Map<String, dynamic>>[];
+                for (final sub in cell.elements) {
+                  emitMock(subSteps, sub);
+                }
+                if (subSteps.isEmpty && el.collapseEmpty) continue;
+                cellOut.add({'flex': cell.flex, if (cell.invert) 'invert': true, 'steps': subSteps});
+              }
+              if (cellOut.any((c) => (c['steps'] as List).isNotEmpty)) {
+                target.add({
+                  'k': 'grid',
+                  if (el.border != 'none') 'border': el.border,
+                  if (el.valign != 'top') 'valign': el.valign,
+                  'gap': el.gap,
+                  'padding': el.padding,
+                  'cells': cellOut,
+                });
+              }
+            } else if (el.kind == 'custom_text') {
               final txt = interp(el.text).trim();
-              if (txt.isNotEmpty) steps.add({'k': 'line', 'text': txt, 'size': el.size, 'align': el.align});
+              if (txt.isNotEmpty) target.add({'k': 'line', 'text': txt, 'size': el.size, 'align': el.align});
             } else if (el.kind == 'barcode_2d') {
-              if (el.usesDeliveryAddress && addr.isEmpty) continue;
+              if (el.usesDeliveryAddress && addr.isEmpty) return;
               final d = interp(el.data);
-              steps.add(_stepToJson(fallbackBarcodeStep(el, d)));
+              target.add(_stepToJson(fallbackBarcodeStep(el, d)));
               final cap = interp(el.caption).trim();
-              if (cap.isNotEmpty) steps.add({'k': 'line', 'text': cap, 'size': 'small', 'align': el.align});
+              if (cap.isNotEmpty) target.add({'k': 'line', 'text': cap, 'size': 'small', 'align': el.align});
             } else if (el.isField) {
               switch (el.field) {
                 case 'station_header':
-                  steps.add({
+                  target.add({
                     'k': 'line',
                     'text': (stationFilter ?? 'KITCHEN').toUpperCase(),
                     'big': true,
@@ -7622,17 +7657,21 @@ class Hub {
                     'center': true,
                   });
                 case 'table_channel' || 'order_info':
-                  if (tbl.isNotEmpty) steps.add({'k': 'line', 'text': 'Table $tbl', 'bold': true});
+                  if (tbl.isNotEmpty) target.add({'k': 'line', 'text': 'Table $tbl', 'bold': true});
                 case 'order_banner' || 'order_customer' || 'customer_banner':
-                  if (cust.isNotEmpty) steps.add({'k': 'line', 'text': cust.toUpperCase(), 'big': true, 'bold': true});
+                  if (cust.isNotEmpty) target.add({'k': 'line', 'text': cust.toUpperCase(), 'big': true, 'bold': true});
                 case 'server' || 'server_date':
-                  if (srv.isNotEmpty) steps.add({'k': 'line', 'text': 'Server $srv'});
+                  if (srv.isNotEmpty) target.add({'k': 'line', 'text': 'Server $srv'});
                 case 'dishes' || 'items':
                   for (final ln in (chosenLines.isEmpty ? allLines : chosenLines)) {
-                    steps.add({'k': 'line', 'text': '${ln['qty'] ?? 1} x ${ln['item']}', 'size': el.size});
+                    target.add({'k': 'line', 'text': '${ln['qty'] ?? 1} x ${ln['item']}', 'size': el.size});
                   }
               }
             }
+          }
+
+          for (final el in profile.elements) {
+            emitMock(steps, el);
           }
           return json({
             'pages': [steps],
