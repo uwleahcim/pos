@@ -3,7 +3,8 @@
 Every customer who ordered with a phone number in the last 12 months, on one screen: how often they came,
 what they spent, when they were last here and what they order most. Three lists are picked out of it: the
 **regulars**, the guests who **stopped coming**, and the **new** ones. It is for a manager. It reads the
-orders and changes none of them; the two things written here are a guest's **tags** and their **note**.
+orders and changes none of them; what is written here is about the guest, never about an order: their
+**tags**, their **note**, and their **name, e-mail and address**.
 
 Since 16 November 2026 (the Toast comparison, row 30). Since 23 November 2026 the tags are put on here
 and shown where that guest's call and order are taken, and the note is written here too; the tags also show
@@ -25,12 +26,20 @@ the guest and all together (`points.md`, "Points given or taken by hand").
 Since 2 December 2026 **the customers the restaurant had before this POS** are in the list too, once
 their list is loaded into the hub (`customer-list.md`): the same list, with how often each ordered before
 and when last ([The customers from before this POS](#the-customers-from-before-this-pos)).
+Since 3 December 2026 the list has **a button of its own in More**, a guest's **name, e-mail and address
+are put right here** (open the guest, **Edit guest**), **a guest is added by hand** with a number and a
+name, and the list can stand **by name**
+([A guest's name, e-mail and address](#a-guests-name-e-mail-and-address)).
 It grows out of the customers the to-go form already remembers by their number (`customers.md`): nothing
-is typed in for the list itself.
+has to be typed in for the list itself.
 
 ## Opening it
 
-Orders screen › **Location** (manager PIN) › **Guests**, under Dishes sold.
+Two ways, to the same list:
+
+- Orders screen › **More** › **Guests** (manager PIN). The button is among the manager's, between Today
+  and Location, for whoever may see the guest list.
+- Orders screen › **Location** (manager PIN) › **Guests**, under Dishes sold, as before.
 
 It reads the 365 days of service that end with the one running. The round arrow at the top reads them
 again.
@@ -46,8 +55,9 @@ When checks wait for who paid, a coloured line under that says how many and what
 
 Then every guest, one line each, numbered from the top:
 
-- their **name** (the one on their latest order that has a name; a number nobody ever gave a name for is
-  called by the number), **how many visits** and **what they spent**;
+- their **name** (the one typed for them here, where somebody typed one; else the one on their latest
+  order that has a name; a number nobody ever gave a name for is called by the number), **how many
+  visits** and **what they spent**;
 - under the name, their number, the day of their last visit, and **regular** in green, **stopped coming**
   in red, or **new**;
 - under that, the **tags** they carry, each a small label ("VIP").
@@ -55,6 +65,8 @@ Then every guest, one line each, numbered from the top:
 After them come the **tagged guests with no order**: somebody tagged from their reservation or the waitlist
 before their first order. Their line says **no order yet** where the others say their last visit, and has
 no visits and no money ([A tagged guest who has not ordered yet](#a-tagged-guest-who-has-not-ordered-yet)).
+**A guest added by hand** who has not ordered yet stands with them, with or without a tag
+([Adding a guest](#adding-a-guest)).
 
 And **the customers from before this POS** who have not ordered here in the 12 months, where their list
 was loaded: beside the name **how many orders** they placed before, and under it their number and the day
@@ -67,13 +79,19 @@ What stands above the list changes it:
 | --- | --- |
 | **All / Regulars / Stopped coming / New** | every guest, or one of the three lists; each button says how many are on it |
 | **Bonus waits** | only where you set a bonus for coming back (`points.md`): the guests it waits for today |
-| **Spent / Visits / Latest** | ranks by what they spent, by how often they came, or by who was here last (a customer from before this POS by their last order before it) |
+| **Spent / Visits / Latest / Name** | ranks by what they spent, by how often they came, or by who was here last (a customer from before this POS by their last order before it); **Name** puts everybody in one list by the alphabet, the guests with no name after the others, by number |
 | **A tag** ("VIP 2") | only the guests who carry it; the button says how many do. A second tap shows everybody again |
 | **Find a name or a number** | any words of the name in any order, or any digits of the number ("0142") |
 
 The tags are one line of buttons that slides sideways, the one most guests carry first. The line is there
 once a guest carries a tag. A tag works together with the rest: "Regulars" and "VIP" is the regulars who
 are VIPs.
+
+On a small phone the line **Spent / Visits / Latest / Name** slides sideways too, where it is wider than
+the screen (with points on, **Points** is a fifth way to rank). The words are never cut and never put on
+two lines.
+
+The **person with a plus** at the top right adds a guest ([Adding a guest](#adding-a-guest)).
 
 ## The three lists
 
@@ -98,8 +116,8 @@ no bonus set there is no such button and no such words.
 A tap opens a guest:
 
 - **Their tags** and **the note** the restaurant keeps about them ("Peanut allergy, side door"), each with
-  who wrote it and when, and the button **Add a tag or a note** (**Change tags and note** once there is
-  one). See below.
+  who wrote it and when, and the button **Edit guest**: their name, their e-mail, their address, their
+  tags and the note, in one box. See below.
 - **A guest since** the day of the first order they ever placed, and how many orders in all. These two look
   past the 12 months, and say what the to-go form says of a caller. For a customer from before this POS
   they count the orders placed before it, and say how many those are: **A guest since Oct 2, 2005 · 130
@@ -114,6 +132,10 @@ A tap opens a guest:
   money. **A tap on a visit opens that check's history** (`check-history.md`). Under a visit at a table
   of several guests is the button **Who paid** (**Say who paid** while its check waits):
   [Who paid, said afterwards](#who-paid-said-afterwards).
+- Last, under every button: **Name, e-mail and address**. Their e-mail and their address as whoever takes
+  their order is told them, and after each one that was typed here, who typed it and when (**typed by
+  Mike, Dec 3**). The name has a line there only where it was typed. These lines come a moment after the
+  guest opens, and stand under everything else so that no button moves when they do.
 
 Any number of guests can be open at once.
 
@@ -310,20 +332,72 @@ That makes the check this guest's visit, and where a rate is set they earn point
 - A device that is not rebuilt has no button, and shows a number typed elsewhere as it did before:
   the tags and the note, with no name and no points.
 
+## A guest's name, e-mail and address
+
+The POS learns these from the orders: the name on a guest's latest order, the e-mail on it, where their
+latest delivery went; and for a customer from before this POS, what the restaurant's old list says, until
+an order here says more. Any of the three can be wrong or missing. Here is where a manager puts it right.
+
+Open a guest and tap **Edit guest**. Over the tags the box has **Name**, **E-mail** and **Address**, each
+filled with what the POS says of the guest now. The address is the same boxes as on the delivery form
+(street, unit, city, state, ZIP), and offers addresses as you type where the map is set up.
+
+- **What is typed here stands.** It is the guest's name in this list and on the to-go form, the e-mail
+  the form fills in, and the address a delivery is offered, whatever a later order says. Somebody who
+  types another name on one order changes that order and not the guest.
+- **An emptied box is taken off.** What the POS knew until then (an older order's address, the old
+  list's e-mail) is not said any more. An order placed after that is heard again: empty a wrong address,
+  and the guest's next delivery brings the right one.
+- **A box left as it was is not written.** Only what you change is kept as typed, each thing by itself:
+  correct the e-mail, and the name stays the order's word, and follows the next order.
+- **Who typed it and when** is kept for each of the three, and said under the open guest. The name is the
+  one of whoever opened the guest list with their PIN.
+- A name is 60 letters at most, an address 200. An e-mail has to look like one (`name@place.com`), or the
+  box says so and keeps nothing.
+- **No card number is kept.** A text that looks like a payment card number (13 to 19 digits) is refused in
+  any of the boxes, and the box says why.
+- Nothing typed here changes an order, a sale, a visit or a point. The orders keep the name and the
+  address they were taken with.
+- **Save** keeps everything in the box together: the three, the tags and the note. **Cancel** keeps
+  nothing.
+
+### Adding a guest
+
+The **person with a plus** at the top right of the list. The same box opens, empty, with **Phone number**
+first.
+
+- **A number and a name make a guest.** Save waits for both: a number of at least 7 digits, and a name.
+  The e-mail, the address, tags and the note are as you like.
+- **A number the list has already** is said under the box as you type (**In the list already: Linda
+  Chen**), and Save waits: that guest is opened and edited, not written over from here.
+- Saved, the guest is in the list at once: the list shows everybody, finds the new number and opens the
+  guest.
+- **Until they order** they stand after the guests who ordered, with the tagged ones, by name: their
+  line says **no order yet**, and opened it says **They were added to the list by hand.** They are
+  counted in **All** and in the line "Guests", on none of the three lists, and in no money.
+- **Once they order** with that number, they are a guest like the others, still under the name you typed.
+- The to-go form knows them from then on: type the number or answer their call, and it fills in the name,
+  the e-mail and the address.
+- **They stay while something typed about them stands.** Empty the name, the e-mail and the address of a
+  guest who never ordered and carries no tag, and they leave the list; the bar at the bottom says so.
+
+Who may write all of this: whoever may see the guest list, as for the tags and the note.
+
 ## Tags and the note
 
 A **tag** is a word or two put on a guest to pick them out by: "VIP", "Friend of the house", "Catering
 client", "Regular at the bar". The **note** is the one line the to-go form has always shown to whoever
 takes their call. Both are kept by the guest's phone number.
 
-Open a guest and tap **Add a tag or a note**. A box opens with their name on it:
+Open a guest and tap **Edit guest**. Under the name, the e-mail and the address
+([above](#a-guests-name-e-mail-and-address)) the box has:
 
 - **Tags** are buttons. A tap puts one on, a second tap takes it off. The buttons are every tag some guest
   carries, and two that are always offered: **VIP** and **Friend of the house**.
 - **Another tag**: type one that is no button yet and tap **+** (or Enter). It goes on this guest, and it
   is a button for every guest from then on. A tag typed and not added is still saved with **Save**.
 - **Note**: the one line, 120 letters at most. Emptying it takes the note away.
-- **Save** keeps both; **Cancel** keeps nothing.
+- **Save** keeps everything in the box; **Cancel** keeps nothing.
 
 Good to know about tags:
 
@@ -546,10 +620,11 @@ place, a number that **carries a tag** is listed even with no order in the 12 mo
   list of each tag they carry. They are on none of the three lists, and nothing of theirs is in "They
   spent" or the visits.
 - **Open one** and it says their tags with who put them on, their note, and that there is no order yet.
-  **Change tags and note** works as for anybody.
+  **Edit guest** works as for anybody, and there the name can be typed or put right.
 - **Take their last tag off and they leave the list**: there is nothing left to list them for. The bar at
   the bottom says so. The name kept with the tags goes with them; a note stays with the number, and shows
-  on the to-go form if they ever call.
+  on the to-go form if they ever call. One whose name, e-mail or address was typed here stays, as a guest
+  added by hand ([Adding a guest](#adding-a-guest)).
 - **Once they order**, they are a guest like the others, with their tags on, under the name on their
   order.
 - A guest who was tagged before the hub kept names (before 24 November 2026) is called by their number,
@@ -577,8 +652,9 @@ the hub's terminal), they are **guests of this list**: one list, not a second on
 - **They are found, ranked, tagged and noted like anybody.** **Find a name or a number** finds them.
   Ranked by **Spent** or **Visits** they stand after the guests who ordered here, the one who ordered last
   first; ranked by **Latest** everybody stands by one day, the last visit here or the last order before
-  this POS. **Add a tag or a note** works as for anybody, and so does **Give or take points**, where
-  there are points.
+  this POS. **Edit guest** works as for anybody, and so does **Give or take points**, where there are
+  points. What is typed for one of them stands over what the old list says, and the list itself is not
+  changed: load it again, and what was typed still stands.
 - **A tag does not keep them in the list, and taking it off does not take them out**: a customer from
   before is in the list whatever they carry.
 - **They are counted** in **All**, in the line "Guests" (which says how many are from before this POS and
@@ -630,6 +706,13 @@ the hub's terminal), they are **guests of this list**: one list, not a second on
   and is on no check.
 - Counting a seated party as a guest changes this list and nothing else: no order, no check, no bill and
   no figure of Sales or The day. It needs the hub updated and no app rebuilt.
+- **The button in More, Edit guest with a name, an e-mail and an address, adding a guest and the list by
+  name** need the hub updated (it gains a table, by itself, at the update) and the apps rebuilt. A rebuilt
+  device with a hub that is not updated has the button in More and the list by name, and its box is the
+  tags and the note as before, under the old button **Add a tag or a note**; nothing offers to add a
+  guest. A device that is not rebuilt shows what it showed, and calls a guest by the name typed for them.
+- What was typed about a guest is on the hub only, behind the manager's PIN like the rest of the list,
+  and shown where the guest's order is taken. It is never printed or sent anywhere.
 - With a hub older than the tags, the list is what it was: it reads, and there is no button to write.
   With a hub older than listing tagged guests with no order, the list holds the guests who ordered, as
   before. A device that is not rebuilt shows that list too, whatever the hub.
@@ -648,10 +731,15 @@ the hub's terminal), they are **guests of this list**: one list, not a second on
 ## Not built
 
 - Sending the list out of the POS (a file, a print, an e-mail).
-- Typing or correcting the name of a tagged guest with no order from this list: it is the name on the
-  reservation or the party they were last tagged from.
-- A number with a note and no tag, and no order in the 12 months, in this list: it is the tag that lists
-  them (or the list of the customers from before this POS).
+- **Changing a guest's phone number**: the number is the guest. A guest with a new number is added under
+  it, and their visits stay with the old one.
+- **Taking a guest off the list**: a guest who ordered is in it by their orders. One added by hand leaves
+  when their name, e-mail and address are emptied and they carry no tag.
+- A second address, a second e-mail, a birthday, or what is said for the driver, typed here: the box
+  keeps one name, one e-mail and one address.
+- Correcting the name on an order that was already taken: what is typed here is about the guest.
+- A number with a note alone, and no order in the 12 months, in this list: a tag, something typed about
+  them, or the list of the customers from before this POS lists them.
 - A list of only the customers from before, or the guest list without them: they are found by name or
   number, and stand after the guests who ordered here unless the list is ranked by Latest.
 - What a customer spent before this POS, and their orders before it as visits: the list of them says how
@@ -690,8 +778,7 @@ the hub's terminal), they are **guests of this list**: one list, not a second on
   moved one by one.
 - The restaurant's own name for a caller on the ringing strip: it still says the phone company's.
 - Renaming a tag for everybody who carries it in one go, or a colour for a tag.
-- Tagging many guests at once. Putting a first tag, from this list, on a number with no order in the
-  last 12 months: such a guest is tagged from their reservation or their party.
+- Tagging many guests at once.
 - More notes than the one line.
 - Messages or offers to guests, birthdays.
 - A guest without a phone number, or joining two numbers into one guest.
@@ -774,6 +861,41 @@ the hub's terminal), they are **guests of this list**: one list, not a second on
   the session's name; 422 `bad_value` for a tag too long, too many tags or no phone number (nothing is
   written then), 503 `read_only` on a standby. Tags that changed tell the change feed `reservations` and
   `waitlist` (the screens that show them read again); a note alone tells nobody.
+- A guest's name, e-mail and address, typed by hand: `backend/src/pos/guest_details.py`. `GuestDetails`
+  (memory) and `PgGuestDetails` (table `guest_detail`: `phone`, `what`, `said`, `updated_by`,
+  `updated_ms`, one row for each `(phone, what)`, made by migration 5, `migrations.md`), on
+  `app.state.guest_details`. `WHATS` are `name`, `email`, `address`; `clean(what, text)` is the one place
+  one is tidied and refused (an e-mail that is none, `looks_like_a_card`); `stands(typed, learnt, older)`
+  is the one place what is said of one is decided: what was typed, else the newest order's, else the old
+  list's, and for an emptied box only an order opened after it; `says(kept)` is whether something typed
+  stands. `customer_card(..., details=)` (`pos/customers.py`) reads the three through `stands`, so the
+  to-go form and the texts' names say what was typed; the driver's note goes with the address it was said
+  of and no other. `typed_too(row, typed, visits)` (`pos/orders/guests.py`) puts the typed name on a
+  guest's row (after `with_before`) and `typed: true` where something stands; `guests_report(...,
+  typed=)` lists a number with something typed, no visit, no tag and no place on the list from before
+  among `tagged`, with no tag; `guest_report(..., typed=)` reads such a number too. Wire:
+  `GET /reports/guests` says `name_max`, `email_max`, `address_max` (how an app knows this hub keeps
+  them: `GuestsReport.types`); `GET /reports/guests/{phone}` adds `email`, `address` (the card's) and
+  `typed` (`{name?, email?, address?}`, each `{said, by, at_ms}`); `PUT /reports/guests/{phone}` takes
+  `details: {name?, email?, address?}` (one left out stays, one sent is kept as typed, an empty one too;
+  only what is not as it was typed before is written), and with `details` answers the seven keys and
+  `email`, `address`, `typed` and `guest`: the row as the list has it now, null where the number is no
+  guest of the list, and left out where the reading after the write failed (the write stands). Without
+  `details` the answer is the seven keys, as before. 422 `bad_value` in a sentence for an e-mail that is
+  none or a text that looks like a card number; 503 `read_only` on a standby. App: `Guest.typed`,
+  `GuestTyped`, `GuestReached` (`GuestDetail.reached`), `GuestKept.reached`, `guest` and `saysGuest`,
+  `GuestsReport.types`, `at(phone)` and `withKept` (which takes the hub's row where it sent one, and
+  moves a guest into and out of `tagged`), `GuestSort.name`; `PosApi.keepGuest(details:)` (which waits 30
+  seconds with details); `GuestEditDialog` (`reached:` for the three boxes) and `GuestEditDialog.add`;
+  `AddressFields(label:)`; `_add`, `_edit` and `reachedLines` in `guests_screen.dart`; the way in from
+  More is `HomeEntry('guests', ...)` in `lib/screens/orders/view.dart` and `_guests` in
+  `orders/ways_out.dart` (`home-screen.md`). Keys: `guests-add`, `guest-add-number`, `guest-add-says`,
+  `guest-name-words`, `guest-email-words`, `guest-themselves-says`, `guest-name:<phone>`,
+  `guest-email:<phone>`, `guest-address:<phone>`, `guest-left`, `guests-orders`. The line of ways to rank
+  is in a sideways scroll view with a `PageStorageKey`, so it keeps its place when a way is picked.
+  Tests: `backend/tests/orders/test_guest_details.py`,
+  `backend/tests/migrations/test_m005_guest_details_by_hand.py`,
+  `apps/pos_app/test/guest_details_test.dart`.
 - App: `lib/guests_report.dart` (`GuestsReport`, `Guest`, `GuestDetail`, `GuestVisit`, `GuestList`,
   `guestsOf`, `GuestSort`, `sortedGuests`, `guestsNamed`; for the tags `GuestTag`, `GuestKept`,
   `guestsTagged`, `tidyTags`, `GuestsReport.keeps` and `withKept`), `lib/screens/guests_screen.dart`

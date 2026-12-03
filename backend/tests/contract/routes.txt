@@ -142,7 +142,7 @@ POST   /reports/guests/payers/{order_id}  200  say_paid  902ddca5283c
 GET    /reports/guests/points  200  read_by_hand  724ce763609e
 GET    /reports/guests/tags  200  read_tags_offered  85fb2687d334
 GET    /reports/guests/{phone}  200  read_guest  a77df4b56e65
-PUT    /reports/guests/{phone}  200  write_guest  3692ac23898f
+PUT    /reports/guests/{phone}  200  write_guest  3705acbf1afc
 POST   /reports/guests/{phone}/points  200  change_by_hand  1fc061b8e18f
 GET    /reports/kitchen  200  read_kitchen_times  5f6fe1a982e5
 GET    /reports/sales  200  read_sales  80c6ef2d47e6

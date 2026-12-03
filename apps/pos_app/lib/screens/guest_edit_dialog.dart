@@ -1,13 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../customers.dart' show customerDigits, phoneDigits;
 import '../guests_report.dart';
+import '../takeout.dart' show oneLine;
+import 'address_fields.dart';
 
 /// What the restaurant keeps about a guest, written from the guest list (docs/guest-list.md, "Tags and the
 /// note"): their tags, a button each, and the one line of the note. A tag is put on or taken off with a
 /// tap; one that is not among the buttons yet is typed once and is a button from then on. The hub keeps
 /// both by the guest's number with who wrote them, and hands back what it kept ([GuestKept]), which is what
 /// this closes with. Both are shown where that guest's call and order are taken, and the box says so.
+///
+/// Where the hub keeps what is typed about the guest themselves (docs/guest-list.md, "A guest's name, e-mail
+/// and address"), the box has their name, their e-mail address and their address over the tags, each as
+/// the hub has it now ([GuestEditDialog.new] with `reached`). A box that is changed is written, and what
+/// was typed stands from then on, whatever an order says; a box that is emptied is taken off. One that is
+/// left as it was is not written at all: what an order said stays an order's word.
+///
+/// [GuestEditDialog.add] is the same box for a guest who is not in the list: with a box for their number
+/// first, and everything else empty. A number and a name make a guest. A number the list has already is
+/// said under its box, and is not written over from here.
 ///
 /// [GuestEditDialog.tags] is the same box with the tags alone, for a guest tagged from their reservation
 /// or their line of the waitlist (`tag_guest.dart`): the note there is the reservation's own, so the
@@ -22,12 +35,38 @@ class GuestEditDialog extends StatefulWidget {
     this.noteMax = 120,
     this.tagMax = 24,
     this.tagsMost = 6,
+    GuestReached? reached,
+    this.nameMax = 60,
+    this.emailMax = 254,
   }) : called = guest.called,
        phone = guest.phone,
        tags = guest.tags,
        note = guest.note,
        name = null,
-       withNote = true;
+       withNote = true,
+       themselves = reached == null ? null : (name: guest.name, email: reached.email, address: reached.address),
+       adding = false,
+       known = null;
+
+  const GuestEditDialog.add({
+    super.key,
+    required this.api,
+    required this.token,
+    required this.offered,
+    this.known,
+    this.noteMax = 120,
+    this.tagMax = 24,
+    this.tagsMost = 6,
+    this.nameMax = 60,
+    this.emailMax = 254,
+  }) : called = 'Add a guest',
+       phone = '',
+       tags = const [],
+       note = '',
+       name = null,
+       withNote = true,
+       themselves = (name: '', email: '', address: ''),
+       adding = true;
 
   const GuestEditDialog.tags({
     super.key,
@@ -42,7 +81,12 @@ class GuestEditDialog extends StatefulWidget {
     this.tagsMost = 6,
   }) : note = '',
        noteMax = 120,
-       withNote = false;
+       withNote = false,
+       themselves = null,
+       adding = false,
+       known = null,
+       nameMax = 60,
+       emailMax = 254;
 
   final PosApi api;
 
@@ -64,6 +108,21 @@ class GuestEditDialog extends StatefulWidget {
   /// Whether the note is shown and written with the tags (the guest list), or the tags alone.
   final bool withNote;
 
+  /// The guest's name, their e-mail address and their address as the hub has them now, each in a box of
+  /// its own; null where those are not written from here (a hub that keeps none, the tags alone).
+  final ({String name, String email, String address})? themselves;
+
+  /// Whether this is a guest who is not in the list yet: the box asks for their number too.
+  final bool adding;
+
+  /// The guest the list has at a number already, for the box of a new guest to say so; null where it is
+  /// not asked.
+  final Guest? Function(String digits)? known;
+
+  /// What the hub holds a name and an e-mail address to.
+  final int nameMax;
+  final int emailMax;
+
   /// Every tag there is to offer, in the order the buttons show: the ones guests carry and the standard
   /// ones.
   final List<String> offered;
@@ -82,8 +141,44 @@ class _GuestEditDialogState extends State<GuestEditDialog> {
   late final Set<String> _on = {for (final tag in widget.tags) tag.toLowerCase()};
   late final _note = TextEditingController(text: widget.note);
   final _another = TextEditingController();
+  final _number = TextEditingController();
+  late final _name = TextEditingController(text: widget.themselves?.name ?? '');
+  late final _email = TextEditingController(text: widget.themselves?.email ?? '');
+  late final _address = TextEditingController(text: widget.themselves?.address ?? '');
   String? _message;
   bool _busy = false;
+
+  /// The number the box is about: the guest's, or the one typed for a new guest.
+  String get _phone => widget.adding ? phoneDigits(_number.text) : widget.phone;
+
+  /// The guest the list has at the number typed for a new one; null where it has none.
+  Guest? get _there => widget.adding && _phone.length >= customerDigits ? widget.known?.call(_phone) : null;
+
+  /// What the line under a new guest's number says: what it still lacks, or who the list has at it.
+  String? get _numberSays {
+    if (_number.text.trim().isEmpty) return null;
+    if (_phone.length < customerDigits) return 'At least $customerDigits digits';
+    final there = _there;
+    if (there == null) return null;
+    return there.name.isEmpty ? 'In the list already' : 'In the list already: ${there.name}';
+  }
+
+  /// A new guest is a number the list does not have, and a name.
+  bool get _whole =>
+      !widget.adding || (_phone.length >= customerDigits && _there == null && _name.text.trim().isNotEmpty);
+
+  /// Of the guest's name, e-mail address and address, the ones that are not as the hub has them: what is
+  /// written. A box left as it was is not, so what an order said of it stays an order's word.
+  Map<String, String> get _changed {
+    final was = widget.themselves;
+    if (was == null) return const {};
+    final name = oneLine(_name.text), email = _email.text.trim(), address = oneLine(_address.text);
+    return {
+      if (name != was.name) 'name': name,
+      if (email != was.email) 'email': email,
+      if (address != was.address) 'address': address,
+    };
+  }
 
   /// The tags offered and the guest's own, each once: one of theirs that is no button yet becomes one.
   List<String> tidyOffered() {
@@ -98,6 +193,10 @@ class _GuestEditDialogState extends State<GuestEditDialog> {
   void dispose() {
     _note.dispose();
     _another.dispose();
+    _number.dispose();
+    _name.dispose();
+    _email.dispose();
+    _address.dispose();
     super.dispose();
   }
 
@@ -138,18 +237,22 @@ class _GuestEditDialogState extends State<GuestEditDialog> {
 
   Future<void> _save() async {
     // a tag typed and not yet added is meant too
-    if (_busy || !_add()) return;
+    if (_busy || !_whole || !_add()) return;
     setState(() {
       _busy = true;
       _message = null;
     });
+    final changed = _changed;
     try {
       final kept = await widget.api.keepGuest(
         widget.token,
-        widget.phone,
-        note: widget.withNote ? _note.text : null, // the tags alone: the note stays as it is
-        tags: _picked,
+        _phone,
+        // the tags alone: the note stays as it is. And of a number the list did not have, only what was
+        // typed is written: a line the to-go form kept about it is not wiped by a box left empty.
+        note: !widget.withNote || (widget.adding && _note.text.trim().isEmpty) ? null : _note.text,
+        tags: widget.adding && _picked.isEmpty ? null : _picked,
         name: (widget.name ?? '').trim().isEmpty ? null : widget.name!.trim(),
+        details: changed.isEmpty ? null : changed,
       );
       if (mounted) Navigator.of(context).pop(kept);
     } on ApiException catch (err) {
@@ -185,6 +288,72 @@ class _GuestEditDialogState extends State<GuestEditDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (widget.adding) ...[
+                const SizedBox(height: 4),
+                TextField(
+                  key: const ValueKey('guest-add-number'),
+                  controller: _number,
+                  autofocus: true,
+                  enabled: !_busy,
+                  keyboardType: TextInputType.phone,
+                  textInputAction: TextInputAction.next,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    labelText: 'Phone number',
+                    // one line under the box that is there from the start, so nothing under it moves: it
+                    // is empty, then says what the number still lacks, or who the list has at it already
+                    helper: Text(
+                      _numberSays ?? ' ',
+                      key: const ValueKey('guest-add-says'),
+                      style: small,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ],
+              if (widget.themselves != null) ...[
+                const SizedBox(height: 6),
+                TextField(
+                  key: const ValueKey('guest-name-words'),
+                  controller: _name,
+                  enabled: !_busy,
+                  maxLength: widget.nameMax,
+                  textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(isDense: true, labelText: 'Name', counterText: ''),
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  key: const ValueKey('guest-email-words'),
+                  controller: _email,
+                  enabled: !_busy,
+                  maxLength: widget.emailMax,
+                  keyboardType: TextInputType.emailAddress,
+                  autocorrect: false,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(isDense: true, labelText: 'E-mail', counterText: ''),
+                ),
+                const SizedBox(height: 10),
+                AddressFields(
+                  label: 'Address',
+                  address: _address,
+                  source: (typed) => widget.api.suggestAddresses(typed, phone: _phone),
+                  whole: widget.api.wholeAddress,
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 12),
+                  child: Text(
+                    widget.adding
+                        ? 'A number and a name make a guest of the list.'
+                        : 'What is typed here stands, whatever a later order says. An emptied box is taken off.',
+                    key: const ValueKey('guest-themselves-says'),
+                    style: small,
+                  ),
+                ),
+              ],
               Text('Tags', style: label),
               const SizedBox(height: 4),
               Wrap(
@@ -272,7 +441,8 @@ class _GuestEditDialogState extends State<GuestEditDialog> {
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         FilledButton(
           key: const ValueKey('guest-edit-save'),
-          onPressed: _busy ? null : _save,
+          // a new guest: once there is a number the list does not have, and a name
+          onPressed: _busy || !_whole ? null : _save,
           child: const Text('Save'),
         ),
       ],

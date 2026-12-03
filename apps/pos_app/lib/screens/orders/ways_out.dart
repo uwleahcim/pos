@@ -181,6 +181,27 @@ mixin _OrdersWaysOut on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking
     );
   }
 
+  /// The guest list (docs/guest-list.md), behind the PIN of whoever may read it: every customer by their
+  /// number, to find, to open and to put right. The same list as the row in Location, one tap from here.
+  Future<void> _guests() async {
+    final token = await showDialog<String>(
+      context: context,
+      builder: (_) => ManagerPinDialog(
+        api: widget.api,
+        device: widget.settings.device,
+        action: 'Open the guest list',
+        what: 'see the guest list',
+        power: 'guests',
+      ),
+    );
+    if (token == null || !mounted) return;
+    await Navigator.of(context).push(
+      PosPageRoute(
+        builder: (_) => GuestsScreen(api: widget.api, token: token, device: widget.settings.device),
+      ),
+    );
+  }
+
   /// What a manager sets for the whole location (coursing, quote times) and reads of it (the day, the
   /// sales), behind a PIN. The screen shows what the PIN's owner may open (docs/roles.md): everything to a
   /// manager, and to anyone else what the location handed their role.

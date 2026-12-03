@@ -158,6 +158,9 @@ mixin _OrdersView
       HomeEntry('waste', 'Waste', Icons.delete_sweep_outlined, _waste, section: HomeSection.shift),
       if (powers.holds(role, 'reports'))
         HomeEntry('today', 'Today', Icons.today_outlined, _today, section: HomeSection.manage),
+      // the guest list, one tap from here for whoever may read it (it is a row of Location too)
+      if (powers.holds(role, 'guests'))
+        HomeEntry('guests', 'Guests', Icons.people_outline, _guests, section: HomeSection.manage),
       if (powers.opensLocation(role))
         HomeEntry('location', 'Location', Icons.storefront_outlined, _location, section: HomeSection.manage),
       if (powers.holds(role, 'menu'))

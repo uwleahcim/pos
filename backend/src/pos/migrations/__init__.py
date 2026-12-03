@@ -46,7 +46,13 @@ from typing import Any
 from psycopg import errors
 from psycopg.rows import tuple_row
 
-from . import m001_baseline, m002_what_an_option_costs, m003_failover_stores, m004_customers_from_before
+from . import (
+    m001_baseline,
+    m002_what_an_option_costs,
+    m003_failover_stores,
+    m004_customers_from_before,
+    m005_guest_details_by_hand,
+)
 
 log = logging.getLogger(__name__)
 
@@ -87,6 +93,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(2, "what an option costs", m002_what_an_option_costs.SQL),
     Migration(3, "failover stores", m003_failover_stores.SQL),
     Migration(4, "customers from before", m004_customers_from_before.SQL),
+    Migration(5, "guest details by hand", m005_guest_details_by_hand.SQL),
 )
 """Every step, oldest first, numbered from 1 without a gap. A step that a hub may have applied is never
 changed or taken out (tests/migrations/test_registry.py holds each to what it was): what has to change is the

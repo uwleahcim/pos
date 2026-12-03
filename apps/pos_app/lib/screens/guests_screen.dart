@@ -41,7 +41,12 @@ import 'who_paid.dart';
 /// put in order, opened, tagged and noted like anybody, with how often they ordered before where a guest
 /// of the year has what they spent, and when last. They can be many thousands, so the list is put in order
 /// once, a name typed only picks out of it, and it is laid out a few hundred rows at a time, more as it is
-/// scrolled ([_GuestsScreenState._rows]).
+/// scrolled ([_GuestsScreenState._rows]). It stands by name too, A to Z, to be leafed through. And the guest
+/// themselves is put right from here (docs/guest-list.md, "A guest's name, e-mail and address"): an open
+/// guest says their e-mail address and their address, the box that changes their tags and note changes
+/// their name and those two as well, and the button at the top adds a guest nobody ordered from yet, by
+/// their number and a name. What is typed stands over what the orders say; none of it is an order, and
+/// none of it moves a visit, a sale or a point.
 class GuestsScreen extends StatefulWidget {
   const GuestsScreen({super.key, required this.api, required this.token, this.device = ''});
 
@@ -182,8 +187,9 @@ class _GuestsScreenState extends State<GuestsScreen> {
     if (opening) _loadDetail(guest.phone);
   }
 
-  /// The tags and the note of [guest], for a manager to change. What the hub kept stands on the screen at
-  /// once: beside the guest, under them where they are open, and in the count of each tag.
+  /// The tags and the note of [guest], for a manager to change, and where the hub keeps them the guest's
+  /// name, e-mail address and address. What the hub kept stands on the screen at once: beside the guest,
+  /// under them where they are open, and in the count of each tag.
   Future<void> _edit(Guest guest) async {
     final report = _report;
     if (report == null) return;
@@ -197,14 +203,19 @@ class _GuestsScreenState extends State<GuestsScreen> {
         noteMax: report.noteMax,
         tagMax: report.tagMax,
         tagsMost: report.tagsMost,
+        // the boxes of the guest themselves start with what the hub has of each: read with the guest
+        reached: report.types ? _details[guest.phone]?.reached : null,
+        nameMax: report.nameMax,
+        emailMax: report.emailMax,
       ),
     );
     if (kept == null || !mounted) return;
-    // a guest with no order is in the list for their tags: with the last one off, they are out of it,
-    // unless they are a customer from before this POS, who is in it whatever they carry
-    final left = !guest.ordered && !guest.before && kept.tags.isEmpty;
+    // A guest with no order is in the list for something: a tag, what a manager typed about them, or
+    // being a customer from before this POS. With the last of those gone, they are out of it.
+    final after = (_report ?? report).withKept(kept);
+    final left = after.at(kept.phone) == null;
     setState(() {
-      _report = _report?.withKept(kept);
+      _report = after;
       final detail = _details[kept.phone];
       if (left) {
         _open.remove(kept.phone);
@@ -222,10 +233,51 @@ class _GuestsScreenState extends State<GuestsScreen> {
         SnackBar(
           key: const ValueKey('guest-left'),
           content: Text(
-            '${guest.called} carries no tag now and has ${_noOrder(guest, report)}, so the list no longer shows them.',
+            guest.typed
+                ? 'Nothing typed about ${guest.called} stands now, they carry no tag and have '
+                      '${_noOrder(guest, report)}, so the list no longer shows them.'
+                : '${guest.called} carries no tag now and has ${_noOrder(guest, report)}, so the list no '
+                      'longer shows them.',
           ),
         ),
       );
+  }
+
+  /// A guest nobody ordered from yet, typed in by a manager: their number and a name, and whatever else
+  /// the box has. The list then shows them, found by their number and open.
+  Future<void> _add() async {
+    final report = _report;
+    if (report == null) return;
+    final kept = await showDialog<GuestKept>(
+      context: context,
+      builder: (_) => GuestEditDialog.add(
+        api: widget.api,
+        token: widget.token,
+        offered: [for (final tag in report.tags) tag.tag],
+        known: (digits) => _report?.at(digits),
+        noteMax: report.noteMax,
+        tagMax: report.tagMax,
+        tagsMost: report.tagsMost,
+        nameMax: report.nameMax,
+        emailMax: report.emailMax,
+      ),
+    );
+    if (kept == null || !mounted) return;
+    final guest = kept.guest;
+    if (guest == null || guest.ordered) {
+      // the hub did not say the guest, or says they ordered since the list was read: read it again
+      await _load();
+      return;
+    }
+    _relay(() {
+      _report = (_report ?? report).withKept(kept);
+      // found by their number in every guest, and open: there is what was just typed
+      _list = GuestList.all;
+      _tag = null;
+      _find.text = guest.number;
+      _open.add(guest.phone);
+    });
+    unawaited(_loadDetail(guest.phone));
   }
 
   /// The checks that wait for who paid, each with its guests to tap. When something was said there, the
@@ -326,6 +378,14 @@ class _GuestsScreenState extends State<GuestsScreen> {
       ' A guest who carries a tag and has no order in that time is listed too, after the others: nothing of '
       'theirs is in the visits or in what the guests spent.';
 
+  /// And when some of those were typed in by hand.
+  static const _typedToo =
+      ' A guest who carries a tag or was added by hand, and has no order in that time, is listed too, after '
+      'the others: nothing of theirs is in the visits or in what the guests spent.';
+
+  /// Whether a guest of the list is in it only for what a manager typed about them.
+  static bool _byHandOnly(Guest guest) => guest.typed && guest.tags.isEmpty && !guest.before;
+
   /// And what it says when it shows the customers from before this POS.
   static const _beforeToo =
       ' The customers from before this POS are in the list too, with how often they ordered before and when '
@@ -335,13 +395,14 @@ class _GuestsScreenState extends State<GuestsScreen> {
   /// Who else the list shows beside the guests who ordered: ", and the tagged guests who did not".
   static String _andWho(GuestsReport report) {
     final more = [
-      if (report.tagged.isNotEmpty) 'the tagged guests who did not',
+      if (report.tagged.any((guest) => !_byHandOnly(guest))) 'the tagged guests who did not',
+      if (report.tagged.any(_byHandOnly)) 'the guests added by hand',
       if (report.before.isNotEmpty) 'the customers from before this POS',
     ];
     return switch (more) {
       [] => '',
       [final one] => ', and $one',
-      _ => ', ${more.first}, and ${more.last}',
+      _ => ', ${more.sublist(0, more.length - 1).join(', ')}, and ${more.last}',
     };
   }
 
@@ -573,19 +634,31 @@ class _GuestsScreenState extends State<GuestsScreen> {
             ),
           ),
         const SizedBox(height: 10),
-        SegmentedButton<GuestSort>(
-          showSelectedIcon: false,
-          style: const ButtonStyle(visualDensity: VisualDensity.compact),
-          segments: [
-            for (final sort in GuestSort.values)
-              if (sort != GuestSort.points || report.hasPoints)
-                ButtonSegment(
-                  value: sort,
-                  label: Text(sort.words, key: ValueKey('guests-by:${sort.name}')),
-                ),
-          ],
-          selected: {_sort},
-          onSelectionChanged: (picked) => _relay(() => _sort = picked.first),
+        // The orders the list stands in, each with its whole word. Five of them (where the list says
+        // points) stand closer, so that a small phone has room for all; and where they are wider than the
+        // screen all the same (large type), the line runs on sideways, as the tags under it do. It keeps
+        // where it was moved to when an order is picked (the list under it is laid out anew then), so the
+        // one just tapped stays in sight.
+        SingleChildScrollView(
+          key: const PageStorageKey<String>('guests-orders'),
+          scrollDirection: Axis.horizontal,
+          child: SegmentedButton<GuestSort>(
+            showSelectedIcon: false,
+            style: ButtonStyle(
+              visualDensity: VisualDensity.compact,
+              padding: report.hasPoints ? const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6)) : null,
+            ),
+            segments: [
+              for (final sort in GuestSort.values)
+                if (sort != GuestSort.points || report.hasPoints)
+                  ButtonSegment(
+                    value: sort,
+                    label: Text(sort.words, key: ValueKey('guests-by:${sort.name}'), maxLines: 1, softWrap: false),
+                  ),
+            ],
+            selected: {_sort},
+            onSelectionChanged: (picked) => _relay(() => _sort = picked.first),
+          ),
         ),
         const SizedBox(height: 8),
         if (report.carried.isNotEmpty) _tagLists(report),
@@ -656,11 +729,33 @@ class _GuestsScreenState extends State<GuestsScreen> {
       if (detail != null && detail.tagsBy.isNotEmpty && tagsMs != null) detail.tagsBy,
       if (tagsMs != null) _dayWords(DateTime.fromMillisecondsSinceEpoch(tagsMs)),
     ].join(', ');
+    // How the guest is reached, and which of it a manager typed: it comes with the guest read closely, so
+    // it stands under every button of the guest and moves none of them.
+    final reached = detail?.reached;
+    String typedBy(String what) {
+      final typed = reached?.by(what);
+      if (typed == null) return '';
+      final by = [
+        if (typed.by.isNotEmpty) typed.by,
+        _dayWords(DateTime.fromMillisecondsSinceEpoch(typed.atMs)),
+      ].join(', ');
+      return ' (typed by $by)';
+    }
+
+    final reachedSaid = [
+      if (reached?.by('name') != null)
+        Text('Name: ${guest.name}${typedBy('name')}', key: ValueKey('guest-name:${listed.phone}')),
+      if (reached != null && reached.email.isNotEmpty)
+        Text('E-mail: ${reached.email}${typedBy('email')}', key: ValueKey('guest-email:${listed.phone}')),
+      if (reached != null && reached.address.isNotEmpty)
+        Text('Address: ${reached.address}${typedBy('address')}', key: ValueKey('guest-address:${listed.phone}')),
+    ];
 
     Widget label(String words) => Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Text(words, style: theme.textTheme.labelMedium?.copyWith(color: scheme.primary)),
     );
+    final reachedLines = [if (reachedSaid.isNotEmpty) label('Name, e-mail and address'), ...reachedSaid];
 
     return Padding(
       key: ValueKey('guest-more:${listed.phone}'),
@@ -694,9 +789,16 @@ class _GuestsScreenState extends State<GuestsScreen> {
                   visualDensity: VisualDensity.compact,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                 ),
-                icon: const Icon(Icons.sell_outlined, size: 18),
-                label: Text(guest.tags.isEmpty && guest.note.isEmpty ? 'Add a tag or a note' : 'Change tags and note'),
-                onPressed: () => _edit(guest),
+                icon: Icon(report.types ? Icons.edit_outlined : Icons.sell_outlined, size: 18),
+                label: Text(
+                  report.types
+                      ? 'Edit guest'
+                      : guest.tags.isEmpty && guest.note.isEmpty
+                      ? 'Add a tag or a note'
+                      : 'Change tags and note',
+                ),
+                // the boxes start with what the hub has of the guest: once it has said (or could not)
+                onPressed: report.types && detail == null && failed == null ? null : () => _edit(guest),
               ),
             ),
           if (!guest.ordered)
@@ -714,6 +816,8 @@ class _GuestsScreenState extends State<GuestsScreen> {
                     ].join(' · ')
                   : guest.before
                   ? 'No order from this number yet. They are in the list as a customer from before this POS.'
+                  : _byHandOnly(guest)
+                  ? 'No order from this number yet. They were added to the list by hand.'
                   : 'No order from this number yet. They are in the list for the tags they carry.',
               key: ValueKey('guest-since:${listed.phone}'),
               style: small,
@@ -724,6 +828,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
           // but a bonus waits for them too, where they were here before the year
           if (!guest.ordered) ?_backWaits(guest, report, small),
           if (!guest.ordered && report.handRules != null) ..._handed(context, listed, guest, detail, report),
+          if (!guest.ordered) ...reachedLines,
           if (guest.ordered) ...[
             Text(since, key: ValueKey('guest-since:${listed.phone}'), style: small),
             Text(
@@ -739,6 +844,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
               Text(_pointsOf(guest, detail), key: ValueKey('guest-points:${listed.phone}'), style: small),
             ?_backWaits(guest, report, small),
             ..._handed(context, listed, guest, detail, report),
+            ...reachedLines,
             if (guest.favourites.isNotEmpty) ...[
               label('Favourite dishes'),
               for (final dish in guest.favourites)
@@ -1009,8 +1115,18 @@ class _GuestsScreenState extends State<GuestsScreen> {
                 'stopped coming who came ${report.regularVisits} times or more in the year and not for '
                 '${report.lapsedDays} days. A new guest placed their first order ever in the last '
                 '${report.newDays} days.'
-                '${report.keeps ? ' Open a guest to put a tag on them or to write their note.' : ''}'
-                '${report.tagged.isEmpty ? '' : _taggedToo}'
+                '${!report.keeps
+                    ? ''
+                    : report.types
+                    ? ' Open a guest to change their name, e-mail, address, tags or note; the button at the '
+                          'top adds a guest by their number. What is typed there stands over what their '
+                          'orders say.'
+                    : ' Open a guest to put a tag on them or to write their note.'}'
+                '${report.tagged.isEmpty
+                    ? ''
+                    : report.tagged.any(_byHandOnly)
+                    ? _typedToo
+                    : _taggedToo}'
                 '${report.before.isEmpty ? '' : _beforeToo}'
                 '${report.hasPoints ? _pointsNote(report.points!) : ''}'
                 '${report.saysBackWaiting ? _backNote(report.points!) : ''}',
@@ -1026,6 +1142,14 @@ class _GuestsScreenState extends State<GuestsScreen> {
       appBar: AppBar(
         title: const Text('Guests'),
         actions: [
+          // a guest nobody ordered from yet, typed in: where the hub keeps one
+          if (report != null && report.types)
+            IconButton(
+              key: const ValueKey('guests-add'),
+              tooltip: 'Add a guest',
+              icon: const Icon(Icons.person_add_alt_1_outlined),
+              onPressed: _add,
+            ),
           IconButton(
             key: const ValueKey('guests-refresh'),
             tooltip: 'Read again',

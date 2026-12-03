@@ -130,6 +130,7 @@ const everything = [
   'contests',
   'waste',
   'today',
+  'guests',
   'location',
   'menu',
   'closed',

@@ -18,6 +18,10 @@ import 'points.dart';
 /// list was loaded into the hub (docs/customer-list.md): one who ordered here in the year has their row as
 /// ever, which counts the orders from before too ([Guest.ordersBefore]); one who did not is listed with how
 /// often they ordered before and when last ([GuestsReport.before]), in none of the hub's sums either.
+/// A guest's name, their e-mail address and their address are read off their orders, and a manager puts each
+/// right from the list (docs/guest-list.md, "A guest's name, e-mail and address"): what was typed stands
+/// ([GuestReached] says what the hub has of each and who typed it), and a number typed in by hand with a name
+/// is a guest of the list from then on ([Guest.typed]), among the [GuestsReport.tagged].
 
 String _s(Object? value, [String or = '']) => value is String ? value : or;
 int _i(Object? value) => value is num ? value.toInt() : 0;
@@ -79,6 +83,7 @@ class Guest {
     this.ordersBefore = 0,
     this.lastBefore,
     this.sinceKnown = true,
+    this.typed = false,
   });
 
   /// A row of the hub's. [before] says the row came in the list of the customers from before this POS,
@@ -110,13 +115,15 @@ class Guest {
     ordersBefore: _i(json['orders_before']),
     lastBefore: DateTime.tryParse(_s(json['last_before'])),
     sinceKnown: json['since_known'] != false,
+    typed: json['typed'] == true,
   );
 
   /// The number's digits: what tells one guest from another.
   final String phone;
 
-  /// The name on their latest order that has one; empty when none has. For a guest with no order in the
-  /// year, the name they were tagged by (the one on their reservation or their party).
+  /// The name a manager typed for them, where one did; else the name on their latest order that has one,
+  /// empty when none has. For a guest with no order in the year, the name they were tagged by (the one on
+  /// their reservation or their party).
   final String name;
 
   /// The line the restaurant keeps about them, written on the to-go form or from the guest list.
@@ -192,6 +199,11 @@ class Guest {
   /// only the earliest day known of them, and no screen says "since".
   final bool sinceKnown;
 
+  /// Whether something a manager typed about them stands: a name, an e-mail address or an address
+  /// (docs/guest-list.md, "A guest's name, e-mail and address"). A number nobody ordered from, that carries
+  /// no tag and is on no list from before, is a guest of the list for as long as this is so.
+  final bool typed;
+
   /// The day the list has them last on: their latest visit of the year, or, with none, their latest order
   /// before this POS. A guest with neither is last by "Latest" ([last] is then a day long before any list).
   DateTime get lastSeen => ordered ? last : lastBefore ?? last;
@@ -227,7 +239,7 @@ class Guest {
   };
 
   /// Whether they ordered in the year the list reads. A guest who did not is in the list for the tags
-  /// they carry.
+  /// they carry, as a customer from before this POS, or for what a manager typed about them.
   bool get ordered => visits > 0;
 
   /// The number as people read it.
@@ -266,7 +278,52 @@ class Guest {
     ordersBefore: ordersBefore,
     lastBefore: lastBefore,
     sinceKnown: sinceKnown,
+    typed: typed,
   );
+}
+
+/// One thing a manager typed about a guest by hand: what they typed (nothing, for a box they emptied), who
+/// and when.
+class GuestTyped {
+  const GuestTyped({this.said = '', this.by = '', this.atMs = 0});
+
+  factory GuestTyped.fromJson(Map<String, dynamic> json) =>
+      GuestTyped(said: _s(json['said']), by: _s(json['by']), atMs: _i(json['at_ms']));
+
+  final String said;
+  final String by;
+  final int atMs;
+}
+
+/// How a guest is reached, as whoever takes their order is told it: their e-mail address and their address.
+/// Each is what a manager typed where one did, else what their latest order says, else what the list of
+/// the customers from before this POS says (docs/guest-list.md, "A guest's name, e-mail and address").
+/// [typed] says which of their name ("name"), their e-mail address ("email") and their address ("address")
+/// a manager typed, with who and when.
+class GuestReached {
+  const GuestReached({this.email = '', this.address = '', this.typed = const {}});
+
+  /// What the hub's answer says of it; null from a hub that keeps nothing typed about a guest.
+  static GuestReached? of(Map<String, dynamic> json) {
+    final typed = json['typed'];
+    if (typed is! Map) return null;
+    return GuestReached(
+      email: _s(json['email']),
+      address: _s(json['address']),
+      typed: {
+        for (final MapEntry(:key, :value) in typed.entries)
+          if (key is String && value is Map) key: GuestTyped.fromJson(value.cast<String, dynamic>()),
+      },
+    );
+  }
+
+  final String email;
+  final String address;
+  final Map<String, GuestTyped> typed;
+
+  /// "typed by Mike", where a manager typed [what] and it still says something; null where the hub read
+  /// it off an order or the old list.
+  GuestTyped? by(String what) => (typed[what]?.said ?? '').isEmpty ? null : typed[what];
 }
 
 /// A tag there is to offer, with how many guests of the list carry it.
@@ -280,7 +337,9 @@ class GuestTag {
 }
 
 /// What the hub keeps about a guest after a manager wrote it from the list (`PUT /reports/guests/<digits>`):
-/// the note and the tags, each with who wrote it last and when.
+/// the note and the tags, each with who wrote it last and when. Where the manager wrote the guest's name,
+/// e-mail address or address too, the hub says how the guest is reached now ([reached]) and what the list
+/// says of them ([guest]).
 class GuestKept {
   const GuestKept({
     required this.phone,
@@ -290,6 +349,9 @@ class GuestKept {
     this.tags = const [],
     this.tagsBy = '',
     this.tagsMs,
+    this.reached,
+    this.guest,
+    this.saysGuest = false,
   });
 
   factory GuestKept.fromJson(Map<String, dynamic> json) => GuestKept(
@@ -300,6 +362,9 @@ class GuestKept {
     tags: _words(json['tags']),
     tagsBy: _s(json['tags_by']),
     tagsMs: json['tags_ms'] is num ? _i(json['tags_ms']) : null,
+    reached: GuestReached.of(json),
+    guest: json['guest'] is Map ? Guest.fromJson((json['guest'] as Map).cast<String, dynamic>()) : null,
+    saysGuest: json.containsKey('guest'),
   );
 
   final String phone;
@@ -309,6 +374,16 @@ class GuestKept {
   final List<String> tags;
   final String tagsBy;
   final int? tagsMs;
+
+  /// How the guest is reached now, and what of it a manager typed; null where nothing of that was written.
+  final GuestReached? reached;
+
+  /// The guest as the list has them now: their name may be another, and a number that was no guest may be
+  /// one. Null where the hub did not say ([saysGuest] false: only the note and the tags were written, or
+  /// it could not read the guest again), and where it says the list has nobody at this number any more
+  /// ([saysGuest] true: nothing typed about them stands, and they are in the list for nothing else).
+  final Guest? guest;
+  final bool saysGuest;
 }
 
 /// What the box that tags a guest is handed where the guest list was not read, at a reservation or a party
@@ -422,14 +497,19 @@ class GuestsReport {
     this.waitingNet = '0.00',
     this.points,
     this.byHand,
+    this.types = false,
+    this.nameMax = 60,
+    this.emailMax = 254,
+    this.addressMax = 200,
   });
 
   factory GuestsReport.fromJson(Map<String, dynamic> json) {
     final waits = json['waiting'];
-    // a row with a visit belongs to the guests who ordered, whatever list it came in
+    // a row with a visit belongs to the guests who ordered, whatever list it came in; one with none is in
+    // this list for its tags, or for what a manager typed about it
     final tagged = [
       for (final row in _rows(json['tagged']))
-        if (_i(row['visits']) == 0 && _words(row['tags']).isNotEmpty) Guest.fromJson(row),
+        if (_i(row['visits']) == 0 && (_words(row['tags']).isNotEmpty || row['typed'] == true)) Guest.fromJson(row),
     ];
     // and one in the list of the customers from before, as that list has it: with no visit and no tag
     final before = [
@@ -464,6 +544,10 @@ class GuestsReport {
       waitingNet: waits is Map ? _s(waits['net'], '0.00') : '0.00',
       points: json['points'] is Map ? PointsRules.fromJson((json['points'] as Map).cast<String, dynamic>()) : null,
       byHand: HandTotals.of(json['points_by_hand']),
+      types: json['name_max'] is num,
+      nameMax: json['name_max'] is num ? _i(json['name_max']) : 60,
+      emailMax: json['email_max'] is num ? _i(json['email_max']) : 254,
+      addressMax: json['address_max'] is num ? _i(json['address_max']) : 200,
     );
   }
 
@@ -491,9 +575,10 @@ class GuestsReport {
   /// The guests who ordered in the year, the one who spent most first.
   final List<Guest> guests;
 
-  /// The numbers that carry a tag and have no order in the year, by name: a guest tagged from their
-  /// reservation or their line of the waitlist before their first order, or one of long ago. Empty from a
-  /// hub older than listing them.
+  /// The numbers that have no order in the year and are in the list all the same, by name: one that
+  /// carries a tag (a guest tagged from their reservation or their line of the waitlist before their first
+  /// order, or one of long ago), and one a manager typed in by hand ([Guest.typed]). Empty from a hub older
+  /// than listing them.
   final List<Guest> tagged;
 
   /// The customers from before this POS who have no order here in the year and carry no tag, the one who
@@ -554,6 +639,25 @@ class GuestsReport {
   /// hub takes changes. Null where there is no such thing to offer.
   HandRules? get handRules => hasPoints ? points?.byHand : null;
 
+  /// Whether this hub keeps what a manager types about a guest (their name, their e-mail address, their
+  /// address), and takes a guest typed in by hand. One older than that says none of the three lengths.
+  final bool types;
+
+  /// What the hub holds each of the three to: the letters of a name, of an e-mail address, of an address.
+  final int nameMax;
+  final int emailMax;
+  final int addressMax;
+
+  /// The guest of the list at this number; null where the list has none.
+  Guest? at(String phone) {
+    for (final list in [guests, tagged, before]) {
+      for (final guest in list) {
+        if (guest.phone == phone) return guest;
+      }
+    }
+    return null;
+  }
+
   /// The tags some guest of the list carries: each is a list of its own.
   List<GuestTag> get carried => [
     for (final tag in tags)
@@ -561,28 +665,37 @@ class GuestsReport {
   ];
 
   /// The list after the hub kept [now] about one of its guests: that guest with the note and the tags as
-  /// they are kept, and every tag counted again. A tag nobody of the list carries any more is still one to
-  /// offer until the list is read again. A guest with no order who carries no tag any more has nothing to
-  /// be in the list for, and is out of it, unless they are a customer from before this POS: such a guest
-  /// is in the list whatever they carry, among the [tagged] with a tag and among those from [before] with
-  /// none.
+  /// they are kept (and with their name as the hub says it now, where it says: [GuestKept.guest]), and
+  /// every tag counted again. A tag nobody of the list carries any more is still one to offer until the
+  /// list is read again. A guest with no order is in the list for something: among the [tagged] for a tag
+  /// they carry or for what a manager typed about them, and among those from [before] as a customer from
+  /// before this POS who carries no tag. One who is in it for nothing any more is out of it. And a number
+  /// that was not in the list is put in it, where the hub says it is a guest now (a guest typed in by hand).
   GuestsReport withKept(GuestKept now) {
-    Guest keeping(Guest guest) => guest.kept(note: now.note, tags: now.tags);
+    final said = now.guest;
+    Guest keeping(Guest guest) => said ?? guest.kept(note: now.note, tags: now.tags);
     final changed = [for (final guest in guests) guest.phone == now.phone ? keeping(guest) : guest];
-    final mine = [...tagged, ...before].where((guest) => guest.phone == now.phone).map(keeping).firstOrNull;
-    final others = [
-      for (final guest in tagged)
-        if (guest.phone != now.phone) guest else if (now.tags.isNotEmpty) keeping(guest),
-      // a customer from before who was given their first tag, after the others
-      if (mine != null && now.tags.isNotEmpty && tagged.every((guest) => guest.phone != now.phone)) mine,
-    ];
-    final old = mine == null
+    final ordered = guests.any((guest) => guest.phone == now.phone);
+    final was = [...tagged, ...before].where((guest) => guest.phone == now.phone).firstOrNull;
+    // the guest with no order, as they are now: nobody where the hub says the list has them no more
+    final mine = ordered || (now.saysGuest && said == null) ? null : (was == null ? said : keeping(was));
+    final asTagged = mine != null && (mine.tags.isNotEmpty || (mine.typed && !mine.before)) ? mine : null;
+    final asBefore = mine != null && mine.before && mine.tags.isEmpty ? mine : null;
+    final others = was == null && asTagged == null
+        ? tagged // not one of them: the list stays the list it is
+        : [
+            for (final guest in tagged)
+              if (guest.phone != now.phone) guest else ?asTagged,
+            // a customer from before who was given their first tag, or a guest just typed in: after the others
+            if (asTagged != null && tagged.every((guest) => guest.phone != now.phone)) asTagged,
+          ];
+    final old = was == null && asBefore == null
         ? before // not one of them: the thousands stay the list they are
         : [
             // one whose last tag came off, first: they are who was just looked at
-            if (mine.before && now.tags.isEmpty && before.every((guest) => guest.phone != now.phone)) mine,
+            if (asBefore != null && before.every((guest) => guest.phone != now.phone)) asBefore,
             for (final guest in before)
-              if (guest.phone != now.phone) guest else if (now.tags.isEmpty) mine,
+              if (guest.phone != now.phone) guest else ?asBefore,
           ];
     final names = <String>[for (final tag in tags) tag.tag];
     for (final tag in now.tags) {
@@ -614,6 +727,10 @@ class GuestsReport {
       waitingNet: waitingNet,
       points: points,
       byHand: byHand,
+      types: types,
+      nameMax: nameMax,
+      emailMax: emailMax,
+      addressMax: addressMax,
     );
   }
 }
@@ -747,6 +864,7 @@ class GuestDetail {
     this.latest = const [],
     this.pointsNext,
     this.pointsChanges = const [],
+    this.reached,
   });
 
   factory GuestDetail.fromJson(Map<String, dynamic> json) => GuestDetail(
@@ -758,6 +876,7 @@ class GuestDetail {
     latest: [for (final row in _rows(json['latest'])) GuestVisit.fromJson(row)],
     pointsNext: PointsNext.of(json['points_next']),
     pointsChanges: [for (final row in _rows(json['points_changes'])) HandChange.fromJson(row)],
+    reached: GuestReached.of(json),
   );
 
   /// The row of the list, with more favourite dishes.
@@ -780,9 +899,14 @@ class GuestDetail {
   /// What managers gave them or took from them by hand in the year, the newest first.
   final List<HandChange> pointsChanges;
 
-  /// The same reading with the note and the tags as the hub keeps them now.
+  /// Their e-mail address and their address, and which of those and of their name a manager typed; null
+  /// from a hub that keeps nothing typed about a guest.
+  final GuestReached? reached;
+
+  /// The same reading with the note and the tags as the hub keeps them now, and with the guest's name and
+  /// how they are reached where the hub said those too.
   GuestDetail withKept(GuestKept now) => GuestDetail(
-    guest: guest.kept(note: now.note, tags: now.tags),
+    guest: now.guest ?? guest.kept(note: now.note, tags: now.tags),
     noteBy: now.noteBy,
     noteMs: now.noteMs,
     tagsBy: now.tagsBy,
@@ -790,6 +914,7 @@ class GuestDetail {
     latest: latest,
     pointsNext: pointsNext,
     pointsChanges: pointsChanges,
+    reached: now.reached ?? reached,
   );
 }
 
@@ -854,15 +979,19 @@ enum GuestSort {
   latest('Latest'),
 
   /// By the points they have: offered only where the list says points ([GuestsReport.hasPoints]).
-  points('Points');
+  points('Points'),
+
+  /// By their name, A to Z: how a list of thousands is leafed through. The numbers with no name come after
+  /// the names, by their digits.
+  name('Name');
 
   const GuestSort(this.words);
 
   final String words;
 }
 
-/// [guests] in the order [sort] asks: by what they spent, by how often they came, by who was here last, or
-/// by the points they have, the other figures telling equals apart and then the name.
+/// [guests] in the order [sort] asks: by what they spent, by how often they came, by who was here last, by
+/// the points they have, the other figures telling equals apart and then the name; or by the name alone.
 /// "Who was here last" is [Guest.lastSeen]: a customer from before this POS with no visit of the year stands
 /// by their latest order before it, after every guest with nothing spent and no visit apart.
 List<Guest> sortedGuests(Iterable<Guest> guests, GuestSort sort) {
@@ -872,6 +1001,12 @@ List<Guest> sortedGuests(Iterable<Guest> guests, GuestSort sort) {
       (guest: guest, money: guest.money, last: guest.lastSeen, called: guest.called.toLowerCase()),
   ];
   keyed.sort((a, b) {
+    if (sort == GuestSort.name) {
+      // the names first, then the numbers nobody named
+      final unnamed = (a.guest.name.isEmpty ? 1 : 0).compareTo(b.guest.name.isEmpty ? 1 : 0);
+      final named = unnamed != 0 ? unnamed : a.called.compareTo(b.called);
+      return named != 0 ? named : a.guest.phone.compareTo(b.guest.phone);
+    }
     final spent = b.money.compareTo(a.money);
     final visits = b.guest.visits.compareTo(a.guest.visits);
     final last = b.last.compareTo(a.last);
@@ -881,6 +1016,7 @@ List<Guest> sortedGuests(Iterable<Guest> guests, GuestSort sort) {
       GuestSort.visits => visits != 0 ? visits : (spent != 0 ? spent : last),
       GuestSort.latest => last != 0 ? last : (spent != 0 ? spent : visits),
       GuestSort.points => points != 0 ? points : (spent != 0 ? spent : (visits != 0 ? visits : last)),
+      GuestSort.name => 0, // (answered above)
     };
     if (order != 0) return order;
     final named = a.called.compareTo(b.called);

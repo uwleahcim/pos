@@ -281,14 +281,29 @@ mixin _GuestsApi on PosTransport {
   /// 404 or 405 from a hub older than tags. [name] is what the guest is called where they are tagged (their
   /// reservation, their party): the hub keeps it with the tags, so the guest list can call a number that
   /// never ordered something. A hub older than that takes no notice of it.
-  Future<GuestKept> keepGuest(String token, String phone, {String? note, List<String>? tags, String? name}) async =>
-      GuestKept.fromJson(
-        await _withFailover(
-          (base) => _client.put(
-            Uri.parse('$base/reports/guests/${phoneDigits(phone)}'),
-            headers: {'content-type': 'application/json', ..._bearer(token)},
-            body: jsonEncode({'note': ?note, 'tags': ?tags, 'name': ?name}),
-          ),
-        ),
-      );
+  ///
+  /// [details] is what a manager typed about the guest themselves (docs/guest-list.md, "A guest's name,
+  /// e-mail and address"): their "name", their "email" and their "address", each that was changed; one
+  /// left out stays as it is, an empty one empties its box. What is typed stands over what the orders say.
+  /// The answer then says how the guest is reached now and what the list says of them
+  /// ([GuestKept.reached], [GuestKept.guest]): the hub reads the guest again for it, so it waits as long as
+  /// [guestDetail]. 422 with a `message` for an e-mail address that is none, and for a text that looks like
+  /// a payment card number. Only for a hub that says it keeps them ([GuestsReport.types]).
+  Future<GuestKept> keepGuest(
+    String token,
+    String phone, {
+    String? note,
+    List<String>? tags,
+    String? name,
+    Map<String, String>? details,
+  }) async => GuestKept.fromJson(
+    await _withFailover(
+      (base) => _client.put(
+        Uri.parse('$base/reports/guests/${phoneDigits(phone)}'),
+        headers: {'content-type': 'application/json', ..._bearer(token)},
+        body: jsonEncode({'note': ?note, 'tags': ?tags, 'name': ?name, 'details': ?details}),
+      ),
+      timeout: details == null ? null : const Duration(seconds: 30),
+    ),
+  );
 }

@@ -198,7 +198,7 @@ PosApi.health: Future<Map<String, dynamic>> health()
 PosApi.hubKeys: Future<HubKeys?> hubKeys(String token)
 PosApi.identifyPrinter: Future<FoundPrinter> identifyPrinter(String token, String address)
 PosApi.item: Future<ItemDetail> item(String itemId, {String? entryId, String locale = 'en'})
-PosApi.keepGuest: Future<GuestKept> keepGuest(String token, String phone, {String? note, List<String>? tags, String? name})
+PosApi.keepGuest: Future<GuestKept> keepGuest(String token, String phone, {String? note, List<String>? tags, String? name, Map<String, String>? details})
 PosApi.kitchenMinutes: Future<KitchenMinutes?> kitchenMinutes()
 PosApi.kitchenNotes: Future<KitchenNotes?> kitchenNotes()
 PosApi.kitchenNotesKnown: List<String> kitchenNotesKnown

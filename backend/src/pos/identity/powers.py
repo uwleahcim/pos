@@ -73,7 +73,8 @@ POWERS: tuple[Power, ...] = (
     Power("reports", "read the day's report, the sales and the dishes sold, and print the day"),
     Power(
         "guests",
-        "read the guest list: the phone customers, their visits and what they spent; keep each one's note and tags",
+        "read the guest list: the phone customers, their visits and what they spent; keep each one's note and "
+        "tags, put right their name, e-mail and address, and add a guest",
     ),
     Power("time_clock", "read everyone's hours and correct a shift"),
     Power("menu", "change the menu in the menu editor"),

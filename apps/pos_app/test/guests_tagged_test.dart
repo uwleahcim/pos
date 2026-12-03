@@ -107,7 +107,8 @@ void main() {
 
     test('they stand after the guests who ordered in every order, by what they are called', () {
       final report = GuestsReport.fromJson(withTagged());
-      for (final sort in GuestSort.values) {
+      // (by name the list is the alphabet, whoever ordered: test/guest_details_test.dart)
+      for (final sort in GuestSort.values.where((sort) => sort != GuestSort.name)) {
         final sorted = sortedGuests(report.everyone, sort);
         expect([for (final guest in sorted.take(5)) guest.ordered], everyElement(isTrue), reason: sort.name);
         expect([for (final guest in sorted.skip(5)) guest.called], ['781 555 0197', 'Novak', 'Zed'], reason: sort.name);

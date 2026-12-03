@@ -355,7 +355,8 @@ def test_what_the_hub_remembers_reads_the_same_as_reckoned_straight_from_the_ord
         now_ms=h.now,
         points=Points.of(state.settings.get("points")),
     )
-    assert close == one(h, LINDA)
+    # (and how they are reached, as their card says it: nobody typed anything, and no order has an e-mail)
+    assert {**close, "email": "", "address": "", "typed": {}} == one(h, LINDA)
 
 
 def test_every_order_with_a_number_is_found_however_old():

@@ -31,6 +31,7 @@ from datetime import date
 from typing import Any, Protocol
 
 from . import db, localtime
+from .guest_details import ADDRESS, EMAIL, NAME, Typed, says, stands
 from .guest_tags import GuestTags
 from .maps import may_keep, same_address
 from .orders.delivery_fee import fee_of
@@ -189,6 +190,10 @@ class _Before(Protocol):
     def get(self, phone: str) -> dict[str, Any] | None: ...
 
 
+class _Details(Protocol):
+    def of(self, phone: str) -> dict[str, Typed]: ...
+
+
 def _noon_ms(day: object) -> int | None:
     """A day of the restaurant's calendar as a moment a screen can name the day of (`localtime.noon_ms`);
     None for what is no day."""
@@ -207,6 +212,7 @@ def customer_card(
     total: Callable[[OrderState], str],
     tags: GuestTags | None = None,
     before: _Before | None = None,
+    details: _Details | None = None,
 ) -> dict[str, Any]:
     """What is known of the customer at this number: the name on their latest order that has one (a bar tab's name is
     what the bar calls the tab, and names them only where no other order of theirs has one), how many
@@ -225,7 +231,12 @@ def customer_card(
     what was said on an order here is newer. `before` on the card is how often they ordered before this
     POS (`orders`) and when the first and the latest of those were (`first_ms`, `last_ms`: noon of that
     day, null where the list does not say); null for a number the list does not have. `orders`, `first_ms`
-    and `last_ms` of the card itself stay what they were, the orders placed here."""
+    and `last_ms` of the card itself stay what they were, the orders placed here.
+
+    What a manager typed about the number in the guest list (`details`, `pos.guest_details`; nothing without
+    it) is what the card says of it: the name, the e-mail address and the address typed there stand, whatever
+    an order says, and one whose box was emptied there is said only by an order opened since
+    (`pos.guest_details.stands`). A number somebody typed something about is `known`."""
     digits = phone_digits(phone)
     card: dict[str, Any] = {
         "phone": digits,
@@ -261,18 +272,28 @@ def customer_card(
         card.update(orders=len(entries), first_ms=entries[-1].first_ms, last_ms=entries[0].first_ms)
     recent: list[dict[str, Any]] = []
     tab = ""  # what a bar tab with their number was called: their name only for want of another
+    # what the newest order that says it says of their name, their e-mail address and where a delivery goes,
+    # each with when that order was opened: what was typed about them by hand is weighed against it
+    named: tuple[str, int] | None = None
+    mailed: tuple[str, int] | None = None
+    sent: tuple[str, int] | None = None
+    sent_note = ""
     for state in store.views(entries[:_LOOK_AT]):
+        opened = state.first.wall_ms if state.first is not None else 0
         if state.is_tab:
             tab = tab or state.tab_name
-        elif not card["name"]:
-            card["name"] = str(state.fields.get("customer_name") or "").strip()
-        if not card["email"]:
-            card["email"] = "".join(str(state.fields.get("email") or "").split())
-        if not card["address"] and is_delivery(state.fields):
-            card["address"] = " ".join(str(state.fields.get("address") or "").split())
+        elif named is None:
+            name = str(state.fields.get("customer_name") or "").strip()
+            named = (name, opened) if name else None
+        if mailed is None:
+            email = "".join(str(state.fields.get("email") or "").split())
+            mailed = (email, opened) if email else None
+        if sent is None and is_delivery(state.fields):
+            address = " ".join(str(state.fields.get("address") or "").split())
+            sent = (address, opened) if address else None
             # a catering order's note is about its event ("set up by 11:30"), not about the door
-            if card["address"] and state.fields.get("channel") != "catering":
-                card["address_note"] = " ".join(str(state.fields.get("event_note") or "").split())
+            if address and state.fields.get("channel") != "catering":
+                sent_note = " ".join(str(state.fields.get("event_note") or "").split())
         dishes = _dishes(state)
         if not dishes or len(recent) >= RECENT:
             continue
@@ -288,18 +309,24 @@ def customer_card(
             }
         )
     listed = before.get(digits) if before is not None else None
+    old = listed or {}
+    typed = details.of(digits) if details is not None else {}
+    card["name"] = stands(typed.get(NAME), named, str(old.get("name") or ""))
+    card["email"] = stands(typed.get(EMAIL), mailed, str(old.get("email") or ""))
+    card["address"] = stands(typed.get(ADDRESS), sent, str(old.get("address") or ""))
+    # what was said for the driver goes with the address it was said of, and with no other
+    if sent is not None and same_address(card["address"], sent[0]):
+        card["address_note"] = sent_note
     if listed:
-        card["name"] = card["name"] or str(listed.get("name") or "")
-        card["email"] = card["email"] or str(listed.get("email") or "")
-        card["address"] = card["address"] or str(listed.get("address") or "")
         card["before"] = {
             "orders": int(listed.get("orders") or 0),
             "first_ms": _noon_ms(listed.get("first_day")),
             "last_ms": _noon_ms(listed.get("last_day")),
         }
-    card["name"] = card["name"] or tab
+    if NAME not in typed:
+        card["name"] = card["name"] or tab
     card["recent"] = recent
-    card["known"] = bool(entries) or bool(card["note"]) or bool(card["tags"]) or bool(listed)
+    card["known"] = bool(entries) or bool(card["note"]) or bool(card["tags"]) or bool(listed) or says(typed)
     return card
 
 
