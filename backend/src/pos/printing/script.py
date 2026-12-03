@@ -38,6 +38,7 @@ REPRINT = "*** REPRINT ***"
 
 GRID_BORDERS = ("none", "box", "grid", "top_bottom")
 GRID_VALIGNS = ("top", "center", "bottom")
+BOX_STYLES = ("solid", "dashed", "double", "stars", "none")
 
 
 class ScriptBuilder(Builder):
@@ -181,6 +182,33 @@ class ScriptBuilder(Builder):
         self.steps.append(step)
         return self
 
+    def box(
+        self,
+        steps: Sequence[Mapping[str, Any]],
+        *,
+        style: str = "solid",
+        margin: int = 12,
+        padding: int = 12,
+        invert: bool = False,
+    ) -> Builder:
+        if not steps:
+            return self
+        eff_style = style if style in BOX_STYLES else "solid"
+        step: Step = {
+            "k": "box",
+            "steps": [dict(s) for s in steps if isinstance(s, Mapping)],
+        }
+        if eff_style != "solid":
+            step["style"] = eff_style
+        if margin != 12:
+            step["margin"] = max(0, min(96, int(margin)))
+        if padding != 12:
+            step["padding"] = max(0, min(36, int(padding)))
+        if invert:
+            step["invert"] = True
+        self.steps.append(step)
+        return self
+
     def image(self, img: Image.Image) -> Builder:
         return self
 
@@ -202,10 +230,11 @@ def pages(written: bytes) -> Script:
     return [json.loads(line) for line in written.decode().splitlines() if line.strip()]
 
 
-_CELL_STEP_KINDS = {"line", "cols", "rule", "feed", "barcode", "bitmap"}
+_CELL_STEP_KINDS = {"line", "cols", "rule", "feed", "barcode", "bitmap", "box"}
+_BOX_STEP_KINDS = {"line", "cols", "rule", "feed", "barcode", "bitmap", "grid"}
 
 
-def _clean_step(raw: Any, *, allow_grid: bool = True) -> Step | None:
+def _clean_step(raw: Any, *, allow_grid: bool = True, allow_box: bool = True) -> Step | None:
     if not isinstance(raw, Mapping):
         return None
     kind = raw.get("k")
@@ -222,7 +251,8 @@ def _clean_step(raw: Any, *, allow_grid: bool = True) -> Step | None:
             sub_steps = [
                 cs
                 for s in (c.get("steps") or ())
-                if (cs := _clean_step(s, allow_grid=False)) is not None and cs.get("k") in _CELL_STEP_KINDS
+                if (cs := _clean_step(s, allow_grid=False, allow_box=allow_box)) is not None
+                and cs.get("k") in _CELL_STEP_KINDS
             ]
             cells.append(
                 {
@@ -243,6 +273,30 @@ def _clean_step(raw: Any, *, allow_grid: bool = True) -> Step | None:
         if isinstance(raw.get("padding"), int):
             step["padding"] = max(0, min(16, raw["padding"]))
         return step
+    if kind == "box":
+        if not allow_box:
+            return None
+        raw_steps = raw.get("steps")
+        if not isinstance(raw_steps, list):
+            return None
+        sub_steps = [
+            cs
+            for s in raw_steps
+            if (cs := _clean_step(s, allow_grid=allow_grid, allow_box=False)) is not None
+            and cs.get("k") in _BOX_STEP_KINDS
+        ]
+        if not sub_steps:
+            return None
+        bstep: Step = {"k": "box", "steps": sub_steps}
+        if raw.get("style") in BOX_STYLES and raw.get("style") != "solid":
+            bstep["style"] = raw["style"]
+        if isinstance(raw.get("margin"), int) and not isinstance(raw.get("margin"), bool):
+            bstep["margin"] = max(0, min(96, raw["margin"]))
+        if isinstance(raw.get("padding"), int) and not isinstance(raw.get("padding"), bool):
+            bstep["padding"] = max(0, min(36, raw["padding"]))
+        if raw.get("invert") is True:
+            bstep["invert"] = True
+        return bstep
     kinds = {"paper", "line", "cols", "rule", "feed", "cut", "beep", "drawer", "barcode", "bitmap"}
     return dict(raw) if kind in kinds else None
 
@@ -321,6 +375,16 @@ def play_steps(steps: Sequence[Mapping[str, Any]], b: Builder) -> None:
                     valign=str(step.get("valign") or "top"),
                     gap=int(step.get("gap") if isinstance(step.get("gap"), int) else 16),
                     padding=int(step.get("padding") if isinstance(step.get("padding"), int) else 6),
+                )
+        elif kind == "box":
+            raw_steps = step.get("steps")
+            if isinstance(raw_steps, Sequence):
+                b.box(
+                    [s for s in raw_steps if isinstance(s, Mapping)],
+                    style=str(step.get("style") or "solid"),
+                    margin=int(step.get("margin") if isinstance(step.get("margin"), int) else 12),
+                    padding=int(step.get("padding") if isinstance(step.get("padding"), int) else 12),
+                    invert=bool(step.get("invert")),
                 )
         elif kind == "cut":
             b.cut()

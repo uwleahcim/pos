@@ -886,4 +886,105 @@ void main() {
     expect(find.text('WOK 1'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'bounding box groups elements & 2D rows inside divider-matching outlines, shrinks printable width via margin, and unboxes cleanly',
+    (tester) async {
+      final t = await pumpLayouts(tester, size: const Size(1180, 1800), initialDocType: 'bill');
+
+      // 1. Add a Bounding box from Add element
+      await show(tester, byKey('layout-element-add'));
+      await tester.tap(byKey('layout-element-add'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bounding box'), findsOneWidget);
+      await tester.tap(byKey('add-kind:box'));
+      await tester.pumpAndSettle();
+
+      final boxFinder = find.byWidgetPredicate(
+        (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('element:box-'),
+      );
+      expect(boxFinder, findsOneWidget);
+      final boxId = (boxFinder.evaluate().single.widget.key! as ValueKey<String>).value.substring(8);
+
+      // 2. Drag `restaurant_name` directly onto the bounding box drop zone, and move `subtotal` + `grid:order_info` via `+` picker
+      await show(tester, byKey('box-drop:$boxId'));
+      final dragName = await tester.startGesture(tester.getCenter(byKey('drag:field:restaurant_name')));
+      await tester.pump(const Duration(milliseconds: 50));
+      await dragName.moveTo(tester.getCenter(byKey('box-drop:$boxId')));
+      await tester.pump(const Duration(milliseconds: 50));
+      await dragName.up();
+      await tester.pumpAndSettle();
+
+      await show(tester, byKey('box-pick:$boxId'));
+      await tester.tap(byKey('box-pick:$boxId'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(byKey('col-move:field:subtotal'));
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('col-move:field:subtotal'));
+      await tester.pumpAndSettle();
+
+      await show(tester, byKey('box-pick:$boxId'));
+      await tester.tap(byKey('box-pick:$boxId'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(byKey('col-move:grid:order_info'));
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('col-move:grid:order_info'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Bounding box · Solid line (3)'), findsOneWidget);
+
+      // 3. Cycle through divider-matching outline styles (`dashed`, `stars`, `double`) and adjust outer `margin` to 48 dots
+      for (final st in const ['dashed', 'stars', 'double']) {
+        await show(tester, byKey('box-style:$boxId:$st'));
+        await tester.tap(byKey('box-style:$boxId:$st'));
+        await tester.pumpAndSettle();
+      }
+      await show(tester, byKey('box-margin:$boxId:48'));
+      await tester.tap(byKey('box-margin:$boxId:48'));
+      await tester.pumpAndSettle();
+      await show(tester, byKey('box-padding:$boxId:20'));
+      await tester.tap(byKey('box-padding:$boxId:20'));
+      await tester.pumpAndSettle();
+
+      // Margin 48 + Double border (6) + Padding 20 on 576 dots -> inner width 428 dots (74% printable width)
+      expect(find.textContaining('Margin 48 dots · 74% printable width'), findsOneWidget);
+
+      // Verify live PaperView receives the `box` step with `double` style, `margin: 48`, `padding: 20`, and nested steps
+      final livePaper = tester.widget<PaperView>(byKey('layout-live-paper'));
+      final boxStep = livePaper.pages.first.firstWhere((s) => s.kind == 'box');
+      expect(boxStep.ruleStyle, 'double');
+      expect(boxStep.margin, 48);
+      expect(boxStep.padding, 20);
+      expect(boxStep.steps.any((s) => s.kind == 'line' && s.text == 'Golden Dragon Kitchen'), isTrue);
+      expect(boxStep.steps.any((s) => s.kind == 'cols' && s.text == 'Subtotal'), isTrue);
+      expect(boxStep.steps.any((s) => s.kind == 'grid'), isTrue);
+      expect(tester.takeException(), isNull);
+
+      // 4. Save to the hub and verify the bounding box and its nested elements persist cleanly
+      await tester.tap(byKey('layouts-save'));
+      await tester.pumpAndSettle();
+
+      final savedProfiles = (t.hub.printLayouts!['profiles'] as List).cast<Map<String, dynamic>>();
+      final savedBill = LayoutProfile.fromJson(savedProfiles.firstWhere((p) => p['id'] == 'bill-default'));
+      final savedBox = savedBill.elements.firstWhere((e) => e.id == boxId);
+      expect(savedBox.isBox, isTrue);
+      expect(savedBox.style, 'double');
+      expect(savedBox.margin, 48);
+      expect(savedBox.padding, 20);
+      expect(savedBox.elements.map((e) => e.id).toList(), [
+        'field:restaurant_name',
+        'field:subtotal',
+        'grid:order_info',
+      ]);
+
+      // 5. Unbox (`box-unbox:<id>`) unwraps all nested fields and 2D rows back to top-level without losing anything
+      await show(tester, byKey('box-unbox:$boxId'));
+      await tester.tap(byKey('box-unbox:$boxId'));
+      await tester.pumpAndSettle();
+      expect(byKey('element:$boxId'), findsNothing);
+      expect(byKey('element:field:restaurant_name'), findsOneWidget);
+      expect(byKey('element:field:subtotal'), findsOneWidget);
+      expect(byKey('element:grid:order_info'), findsOneWidget);
+    },
+  );
 }

@@ -252,6 +252,12 @@ def _step_words(step: Mapping[str, Any]) -> list[str]:
                     if isinstance(sub, Mapping):
                         out.extend(_step_words(sub))
         return out
+    if kind == "box":
+        out_box: list[str] = []
+        for sub in step.get("steps") or ():
+            if isinstance(sub, Mapping):
+                out_box.extend(_step_words(sub))
+        return out_box
     return []
 
 

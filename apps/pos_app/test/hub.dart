@@ -4959,6 +4959,14 @@ class Hub {
           },
       ],
     },
+    'box' => {
+      'k': 'box',
+      if (step.ruleStyle != 'solid') 'style': step.ruleStyle,
+      if (step.margin != 12) 'margin': step.margin,
+      if (step.padding != 12) 'padding': step.padding,
+      if (step.invert) 'invert': true,
+      'steps': [for (final s in step.steps) _stepToJson(s)],
+    },
     _ => {'k': step.kind},
   };
 
@@ -7381,6 +7389,25 @@ class Hub {
                   'gap': el.gap,
                   'padding': el.padding,
                   'cells': cellOut,
+                });
+              }
+            } else if (el.isBox) {
+              final subSteps = <Map<String, dynamic>>[];
+              for (final sub in el.elements) {
+                emitMock(subSteps, sub);
+              }
+              if (subSteps.isNotEmpty || !el.collapseEmpty) {
+                target.add({
+                  'k': 'box',
+                  if (el.style != 'solid') 'style': el.style,
+                  'margin': el.margin,
+                  'padding': el.padding,
+                  if (el.invert) 'invert': true,
+                  'steps': subSteps.isEmpty
+                      ? [
+                          {'k': 'line', 'text': ''},
+                        ]
+                      : subSteps,
                 });
               }
             } else if (el.kind == 'custom_text') {

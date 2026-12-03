@@ -1223,3 +1223,208 @@ def test_medium_text_size_scales_between_normal_and_large():
     assert imgs[0][0] == 576 and heights["normal"] < imgs[0][1] < heights["large"]
     assert imgs[1][0] == 576 and col_heights["normal"] < imgs[1][1] < col_heights["large"]
 
+
+def test_bounding_box_outlines_margins_nesting_collapse_and_log_search():
+    """`box` elements validate divider-matching outline styles (`solid`, `dashed`, `double`, `stars`, `none`)
+    and outer margins (`0..96` dots), shrink printable width inside the box, compose with `grid_row`s, auto-hide
+    when empty, and index nested text/barcodes in the print log."""
+    from pos.printing.layouts import BOX_STYLES
+    from pos.printing.log import Print, PrintLog, words_of
+
+    from .test_printing import decode
+
+    assert BOX_STYLES == ("solid", "dashed", "double", "stars", "none")
+
+    # 1. Validation: nested box inside box, out-of-range margin, unknown style, and duplicate fields are rejected
+    with pytest.raises(ValueError, match="nested"):
+        clean_profile(
+            {
+                "id": "bad-box-nest",
+                "name": "Bad Box",
+                "doc_type": "bill",
+                "elements": [
+                    {
+                        "id": "b1",
+                        "kind": "box",
+                        "elements": [{"id": "b2", "kind": "box", "elements": []}],
+                    }
+                ],
+            },
+            set(),
+        )
+
+    with pytest.raises(ValueError, match="margin must be between 0 and 96"):
+        clean_profile(
+            {
+                "id": "bad-box-margin",
+                "name": "Bad Margin",
+                "doc_type": "bill",
+                "elements": [{"id": "b1", "kind": "box", "margin": 120, "elements": []}],
+            },
+            set(),
+        )
+
+    with pytest.raises(ValueError, match="style must be one of"):
+        clean_profile(
+            {
+                "id": "bad-box-style",
+                "name": "Bad Style",
+                "doc_type": "bill",
+                "elements": [{"id": "b1", "kind": "box", "style": "zigzag", "elements": []}],
+            },
+            set(),
+        )
+
+    with pytest.raises(ValueError, match="appears twice"):
+        clean_profile(
+            {
+                "id": "bad-box-dup",
+                "name": "Bad Dup",
+                "doc_type": "bill",
+                "elements": [
+                    {
+                        "id": "b1",
+                        "kind": "box",
+                        "elements": [{"id": "field:total", "kind": "field", "field": "total"}],
+                    },
+                    {"id": "field:total", "kind": "field", "field": "total"},
+                ],
+            },
+            set(),
+        )
+
+    # 2. All 5 outline styles + invert produce crisp, distinct ESC/POS and StarPRNT rasters
+    rasters_by_style: dict[str, bytes] = {}
+    sample_steps = [
+        {"k": "line", "text": "DELIVERY GROUP", "bold": True, "center": True},
+        {"k": "cols", "left": "Subtotal", "right": "81.85"},
+    ]
+    for st in BOX_STYLES:
+        eb = Builder(dots=576)
+        eb.box(sample_steps, style=st, margin=16, padding=12)
+        esc_bytes = bytes(eb)
+        imgs = decode(esc_bytes).images
+        assert len(imgs) == 1 and imgs[0][0] == 576 and imgs[0][1] > 40
+        rasters_by_style[st] = esc_bytes
+
+        sb = StarBuilder(dots=576)
+        sb.box(sample_steps, style=st, margin=16, padding=12)
+        assert len(sb._strips) == 1 and sb._strips[0].size == imgs[0]
+
+    assert len(set(rasters_by_style.values())) == len(BOX_STYLES)
+
+    eb_inv = Builder(dots=576)
+    eb_inv.box(sample_steps, style="double", margin=20, padding=12, invert=True)
+    assert bytes(eb_inv) != rasters_by_style["double"]
+
+    # 3. Increasing outer `margin` moves the box outline inward AND shrinks inner printable width (wrapping text!)
+    long_line = [{"k": "line", "text": "Leave order inside side sunroom by the blue planter and text on arrival"}]
+    heights_by_margin: dict[int, int] = {}
+    leftmost_ink: dict[int, int] = {}
+    for m in (0, 36, 84):
+        sb = StarBuilder(dots=576)
+        sb.box(long_line, style="solid", margin=m, padding=12)
+        strip = sb._strips[0]
+        heights_by_margin[m] = strip.height
+        # Find leftmost black pixel (`0` in mode "1") across all rows of the composited strip
+        min_x = min(x for y in range(strip.height) for x in range(strip.width) if strip.getpixel((x, y)) == 0)
+        leftmost_ink[m] = min_x
+
+    assert leftmost_ink[0] == 0
+    assert leftmost_ink[36] == 36
+    assert leftmost_ink[84] == 84
+    # Narrower printable space inside margin=84 wraps the long instruction onto more lines -> taller box!
+    assert heights_by_margin[84] > heights_by_margin[0]
+
+    # 4. Profile with a `box` containing a 2D `grid_row`, fields, and QR code + conditional auto-collapse + log search
+    bill_flat = {el["field"]: el for el in standard_field_elements("bill")}
+    boxed_names = {"delivery_banner", "delivery_address", "customer_phone", "delivery_note"}
+    totals_boxed = {"subtotal", "discounts", "service_charges", "tax", "total", "amount_due"}
+    rest_bill = [e for fname, e in bill_flat.items() if fname not in (boxed_names | totals_boxed)]
+
+    boxed_bill = clean_profile(
+        {
+            "id": "bill-boxed",
+            "name": "Boxed Bill",
+            "doc_type": "bill",
+            "elements": [
+                {
+                    "id": "dlv-box",
+                    "kind": "box",
+                    "style": "stars",
+                    "margin": 24,
+                    "padding": 12,
+                    "collapse_empty": True,
+                    "elements": [
+                        bill_flat["delivery_banner"],
+                        {
+                            "id": "dlv-inner-grid",
+                            "kind": "grid_row",
+                            "cells": [
+                                {"id": "dc1", "flex": 7, "elements": [bill_flat["delivery_address"]]},
+                                {"id": "dc2", "flex": 5, "elements": [bill_flat["customer_phone"]]},
+                            ],
+                        },
+                        bill_flat["delivery_note"],
+                    ],
+                },
+                *rest_bill,
+                {
+                    "id": "totals-box",
+                    "kind": "box",
+                    "style": "double",
+                    "margin": 16,
+                    "padding": 12,
+                    "elements": [
+                        bill_flat["subtotal"],
+                        bill_flat["discounts"],
+                        bill_flat["service_charges"],
+                        bill_flat["tax"],
+                        bill_flat["total"],
+                        bill_flat["amount_due"],
+                        {
+                            "id": "box-qr",
+                            "kind": "barcode_2d",
+                            "symbology": "qr",
+                            "data": "https://pay.pos.local/{order_id}",
+                        },
+                    ],
+                },
+            ],
+        },
+        set(),
+    )
+    # Built-in fields inside `dlv-box` and `totals-box` are NOT duplicated as disabled top-level fields
+    top_field_names = {e["field"] for e in boxed_bill["elements"] if e["kind"] == "field"}
+    assert not (top_field_names & (boxed_names | totals_boxed))
+
+    dlv_bill = sample_for_profile(boxed_bill, scenario="delivery")
+    dine_bill = sample_for_profile(boxed_bill, scenario="unpaid")
+
+    dlv_script = pages(render_paper_with_profile(dlv_bill, boxed_bill, dialect=SCRIPT))
+    dine_script = pages(render_paper_with_profile(dine_bill, boxed_bill, dialect=SCRIPT))
+
+    dlv_boxes = [s for s in dlv_script[0] if s["k"] == "box"]
+    dine_boxes = [s for s in dine_script[0] if s["k"] == "box"]
+    assert len(dlv_boxes) == 2  # both delivery box (stars) and totals box (double) render on delivery check
+    assert dlv_boxes[0]["style"] == "stars" and dlv_boxes[0]["margin"] == 24
+    assert any(sub["k"] == "grid" for sub in dlv_boxes[0]["steps"])
+    assert len(dine_boxes) == 1  # delivery box auto-collapsed on dine-in check!
+    assert dine_boxes[0]["style"] == "double"
+
+    # Replay script to ESC/POS and StarPRNT and verify PrintLog search indexes words inside `box`
+    assert len(play(dlv_script, lambda: Builder(dots=576))) > 400
+    assert len(play(dlv_script, lambda: StarBuilder(dots=576))) > 400
+
+    entry = Print(job_id="j-box", at_ms=2000, printer="p1", name="Front", address="10.0.0.1", sort="bill")
+    indexed = words_of(entry, dlv_script)
+    assert "74 Elm Street" in indexed
+    assert "TOTAL $40.22" in indexed
+    assert "https://pay.pos.local/" in indexed
+
+    log = PrintLog()
+    log.add(entry, dlv_script)
+    assert [e.job_id for e in log.list(q="74 Elm Street")] == ["j-box"]
+    assert [e.job_id for e in log.list(q="40.22")] == ["j-box"]
+
+

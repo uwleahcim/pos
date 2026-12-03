@@ -153,13 +153,14 @@ class _NewLayoutProfileDialogState extends State<NewLayoutProfileDialog> {
   }
 }
 
-/// Sheet for picking a custom element (`grid_row`, `barcode_2d`, `logo`, `custom_text`, `tip_guide`,
+/// Sheet for picking a custom element (`grid_row`, `box`, `barcode_2d`, `logo`, `custom_text`, `tip_guide`,
 /// `divider`, `spacer`) to add to the active profile.
 class AddLayoutElementDialog extends StatelessWidget {
-  const AddLayoutElementDialog({super.key, required this.docType, this.allowGridRow = true});
+  const AddLayoutElementDialog({super.key, required this.docType, this.allowGridRow = true, this.allowBox = true});
 
   final String docType;
   final bool allowGridRow;
+  final bool allowBox;
 
   static const _items = <(String, IconData, String, String)>[
     (
@@ -167,6 +168,12 @@ class AddLayoutElementDialog extends StatelessWidget {
       Icons.view_column_outlined,
       '2D side-by-side grid row',
       'Place 2 to 4 fields, QR codes or logos side by side with resizable columns and borders',
+    ),
+    (
+      'box',
+      Icons.crop_din_outlined,
+      'Bounding box',
+      'Group fields or rows inside a solid, dashed, double or starred outline with adjustable margin',
     ),
     (
       'barcode_delivery',
@@ -219,7 +226,7 @@ class AddLayoutElementDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               for (final (kind, icon, title, subtitle) in _items)
-                if (allowGridRow || kind != 'grid_row')
+                if ((allowGridRow || kind != 'grid_row') && (allowBox || kind != 'box'))
                   ListTile(
                     key: ValueKey('add-kind:$kind'),
                     leading: Icon(icon),
@@ -236,20 +243,32 @@ class AddLayoutElementDialog extends StatelessWidget {
   }
 }
 
-/// Dialog for moving an existing full-width element or creating a new custom element directly inside a
-/// specific column of a 2D `grid_row`. Returns `'move:<elementId>'` or `'new:<kind>'`.
+/// Dialog for moving an existing element or creating a new custom element directly inside a column of a 2D
+/// `grid_row` or inside a `box` bounding box. Returns `'move:<elementId>'` or `'new:<kind>'`.
 class PickColumnElementDialog extends StatelessWidget {
-  const PickColumnElementDialog({super.key, required this.movableElements, required this.titleOf});
+  const PickColumnElementDialog({
+    super.key,
+    required this.movableElements,
+    required this.titleOf,
+    this.dialogTitle = 'Place in column',
+    this.newSectionLabel = 'New element in this column',
+    this.moveSectionLabel = 'Move an existing field into this column',
+    this.allowGridRow = false,
+  });
 
   final List<LayoutElement> movableElements;
   final String Function(LayoutElement el) titleOf;
+  final String dialogTitle;
+  final String newSectionLabel;
+  final String moveSectionLabel;
+  final bool allowGridRow;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return AlertDialog(
-      title: const Text('Place in column'),
+      title: Text(dialogTitle),
       contentPadding: const EdgeInsets.only(top: 8, bottom: 8),
       content: SizedBox(
         width: 400,
@@ -260,13 +279,10 @@ class PickColumnElementDialog extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                child: Text(
-                  'New element in this column',
-                  style: theme.textTheme.labelMedium?.copyWith(color: scheme.primary),
-                ),
+                child: Text(newSectionLabel, style: theme.textTheme.labelMedium?.copyWith(color: scheme.primary)),
               ),
               for (final (kind, icon, title, _) in AddLayoutElementDialog._items)
-                if (kind != 'grid_row')
+                if (kind != 'box' && (allowGridRow || kind != 'grid_row'))
                   ListTile(
                     key: ValueKey('col-new:$kind'),
                     dense: true,
@@ -278,10 +294,7 @@ class PickColumnElementDialog extends StatelessWidget {
                 const Divider(height: 12),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                  child: Text(
-                    'Move an existing field into this column',
-                    style: theme.textTheme.labelMedium?.copyWith(color: scheme.primary),
-                  ),
+                  child: Text(moveSectionLabel, style: theme.textTheme.labelMedium?.copyWith(color: scheme.primary)),
                 ),
                 for (final el in movableElements)
                   ListTile(

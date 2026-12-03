@@ -479,6 +479,135 @@ class Builder:
 
         return self.image(canvas)
 
+    def box(
+        self,
+        steps: Sequence[Mapping[str, Any]],
+        *,
+        style: str = "solid",
+        margin: int = 12,
+        padding: int = 12,
+        invert: bool = False,
+    ) -> Builder:
+        """A bounding box around child `steps`, with configurable outer `margin` (shrinking printable width),
+        inner `padding`, `invert`, and divider-matching `style` (`solid`, `dashed`, `double`, `stars`, `none`)."""
+        from . import script as script_mod
+        from .star import StarBuilder
+
+        if not steps:
+            return self
+        eff_style = style if style in ("solid", "dashed", "double", "stars", "none") else "solid"
+        bw = {"none": 0, "solid": 2, "dashed": 2, "double": 6, "stars": 10}[eff_style]
+        inv_rim = 3 if (invert and eff_style != "none") else 0
+
+        req_margin = max(0, min(96, int(margin)))
+        req_pad = max(4 if invert else 0, min(36, int(padding)))
+        min_inner = min(64, max(24, self.dots - 2 * (bw + inv_rim) - 8))
+        eff_margin = min(req_margin, max(0, (self.dots - min_inner - 2 * (bw + inv_rim)) // 2))
+        box_w = max(24, self.dots - 2 * eff_margin)
+        eff_pad = min(req_pad, max(0, (box_w - min_inner - 2 * (bw + inv_rim)) // 2))
+        inner_w = max(24, box_w - 2 * (bw + inv_rim + eff_pad))
+
+        cb = StarBuilder(dots=inner_w, font=self._font_path, chars_per_line=max(6, inner_w // 12))
+        script_mod.play_steps(steps, cb)
+        if not cb._strips:
+            return self
+
+        ch = sum(s.height for s in cb._strips)
+        cimg = Image.new("1", (inner_w, ch), 1)
+        cy_off = 0
+        for s in cb._strips:
+            cimg.paste(s, (0, cy_off))
+            cy_off += s.height
+
+        pad_y = max(4 if invert else 0, (eff_pad * 2) // 3)
+        margin_y = max(2, eff_margin // 4) if (eff_margin > 0 or eff_style != "none" or invert) else 0
+        box_h = 2 * (bw + inv_rim + pad_y) + ch
+        total_h = 2 * margin_y + box_h
+
+        canvas = Image.new("1", (self.dots, total_h), 1)
+        draw = ImageDraw.Draw(canvas)
+
+        x0 = eff_margin
+        x1 = min(self.dots - 1, eff_margin + box_w - 1)
+        y0 = margin_y
+        y1 = margin_y + box_h - 1
+        cx = x0 + bw + inv_rim + eff_pad
+        cy = y0 + bw + inv_rim + pad_y
+
+        if invert:
+            ix0, iy0 = x0 + bw + inv_rim, y0 + bw + inv_rim
+            ix1, iy1 = max(ix0, x1 - bw - inv_rim), max(iy0, y1 - bw - inv_rim)
+            draw.rectangle((ix0, iy0, ix1, iy1), fill=0)
+            inv_img = ImageOps.invert(cimg.convert("L")).convert("1", dither=Image.Dither.NONE)
+            canvas.paste(inv_img, (cx, cy))
+        else:
+            canvas.paste(cimg, (cx, cy))
+
+        def draw_solid_rect(rx0: int, ry0: int, rx1: int, ry1: int) -> None:
+            if rx1 <= rx0 or ry1 <= ry0:
+                return
+            draw.rectangle((rx0, ry0, rx1, min(ry1, ry0 + 1)), fill=0)
+            draw.rectangle((rx0, max(ry0, ry1 - 1), rx1, ry1), fill=0)
+            draw.rectangle((rx0, ry0, min(rx1, rx0 + 1), ry1), fill=0)
+            draw.rectangle((max(rx0, rx1 - 1), ry0, rx1, ry1), fill=0)
+
+        if eff_style == "solid":
+            draw_solid_rect(x0, y0, x1, y1)
+        elif eff_style == "double":
+            draw_solid_rect(x0, y0, x1, y1)
+            if x1 - x0 >= 10 and y1 - y0 >= 10:
+                draw_solid_rect(x0 + 4, y0 + 4, x1 - 4, y1 - 4)
+        elif eff_style == "dashed":
+            cap = min(5, max(2, (x1 - x0) // 6), max(2, (y1 - y0) // 6))
+            for cx_a, cx_b in ((x0, x0 + cap), (x1 - cap, x1)):
+                draw.rectangle((cx_a, y0, cx_b, min(y1, y0 + 1)), fill=0)
+                draw.rectangle((cx_a, max(y0, y1 - 1), cx_b, y1), fill=0)
+            for cy_a, cy_b in ((y0, y0 + cap), (y1 - cap, y1)):
+                draw.rectangle((x0, cy_a, min(x1, x0 + 1), cy_b), fill=0)
+                draw.rectangle((max(x0, x1 - 1), cy_a, x1, cy_b), fill=0)
+            dx = x0 + cap + 5
+            while dx < x1 - cap - 2:
+                seg_end = min(x1 - cap, dx + 9)
+                draw.rectangle((dx, y0, seg_end, min(y1, y0 + 1)), fill=0)
+                draw.rectangle((dx, max(y0, y1 - 1), seg_end, y1), fill=0)
+                dx += 16
+            dy = y0 + cap + 5
+            while dy < y1 - cap - 2:
+                seg_end = min(y1 - cap, dy + 9)
+                draw.rectangle((x0, dy, min(x1, x0 + 1), seg_end), fill=0)
+                draw.rectangle((max(x0, x1 - 1), dy, x1, seg_end), fill=0)
+                dy += 16
+        elif eff_style == "stars":
+            star_pts = (
+                (0, -3), (0, -2), (0, -1), (0, 0), (0, 1), (0, 2), (0, 3),
+                (-3, 0), (-2, 0), (-1, 0), (1, 0), (2, 0), (3, 0),
+                (-2, -2), (-1, -1), (1, 1), (2, 2),
+                (-2, 2), (-1, 1), (1, -1), (2, -2),
+            )
+
+            def stamp_star(sx: int, sy: int) -> None:
+                for ox, oy in star_pts:
+                    px, py = sx + ox, sy + oy
+                    if 0 <= px < self.dots and 0 <= py < total_h:
+                        canvas.putpixel((px, py), 0)
+
+            sx0, sx1 = x0 + 4, max(x0 + 4, x1 - 4)
+            sy0, sy1 = y0 + 4, max(y0 + 4, y1 - 4)
+            nx = max(1, round((sx1 - sx0) / 14))
+            for i in range(nx + 1):
+                sx = sx0 + ((sx1 - sx0) * i) // nx
+                stamp_star(sx, sy0)
+                if sy1 > sy0:
+                    stamp_star(sx, sy1)
+            ny = max(1, round((sy1 - sy0) / 14))
+            for j in range(1, ny):
+                sy = sy0 + ((sy1 - sy0) * j) // ny
+                stamp_star(sx0, sy)
+                if sx1 > sx0:
+                    stamp_star(sx1, sy)
+
+        return self.image(canvas)
+
     def image(self, img: Image.Image) -> Builder:
         """One bit per dot, 1 = black, rows padded to whole bytes, width capped at the paper."""
         if img.mode != "1":

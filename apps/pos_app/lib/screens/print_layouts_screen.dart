@@ -163,6 +163,8 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
         for (final cell in step.cells) {
           _cacheStepBarcodes(cell.steps);
         }
+      } else if (step.kind == 'box') {
+        _cacheStepBarcodes(step.steps);
       }
     }
   }
@@ -437,6 +439,9 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
         ],
       );
     }
+    if (kind == 'box') {
+      return LayoutElement(id: uid, kind: 'box', style: 'solid', margin: 12, padding: 12);
+    }
     if (kind == 'logo') {
       var logo = _logos.firstOrNull;
       if (logo == null) {
@@ -512,7 +517,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     final added = await _buildNewElement(profile, kind);
     if (added == null || !mounted) return;
 
-    final nextElements = (kind == 'logo' || kind == 'grid_row')
+    final nextElements = (kind == 'logo' || kind == 'grid_row' || kind == 'box')
         ? [added, ...profile.elements]
         : [...profile.elements, added];
     setState(() => _expandedElementId = added.id);
@@ -521,12 +526,12 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
 
   void _splitElementSideBySide(LayoutProfile profile, String elementId) {
     final idx = profile.elements.indexWhere((e) => e.id == elementId);
-    if (idx < 0 || profile.elements[idx].isGrid) return;
-    // Pair with the next non-grid element below (or above if at the very end).
+    if (idx < 0 || profile.elements[idx].isGrid || profile.elements[idx].isBox) return;
+    // Pair with the next non-grid, non-box element below (or above if at the very end).
     LayoutElement? neighbor;
     var neighborAfter = true;
     for (var i = idx + 1; i < profile.elements.length; i++) {
-      if (!profile.elements[i].isGrid) {
+      if (!profile.elements[i].isGrid && !profile.elements[i].isBox) {
         neighbor = profile.elements[i];
         neighborAfter = true;
         break;
@@ -534,7 +539,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     }
     if (neighbor == null) {
       for (var i = idx - 1; i >= 0; i--) {
-        if (!profile.elements[i].isGrid) {
+        if (!profile.elements[i].isGrid && !profile.elements[i].isBox) {
           neighbor = profile.elements[i];
           neighborAfter = false;
           break;
@@ -562,15 +567,26 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     }
   }
 
+  List<LayoutElement> _collectMovableLeaves(List<LayoutElement> list, {String? excludeCellId}) {
+    final out = <LayoutElement>[];
+    for (final el in list) {
+      if (el.isBox) {
+        out.addAll(_collectMovableLeaves(el.elements, excludeCellId: excludeCellId));
+      } else if (el.isGrid) {
+        for (final c in el.cells) {
+          if (c.id != excludeCellId) {
+            out.addAll(_collectMovableLeaves(c.elements, excludeCellId: excludeCellId));
+          }
+        }
+      } else {
+        out.add(el);
+      }
+    }
+    return out;
+  }
+
   Future<void> _pickForColumn(PrintLayoutsSettings loaded, LayoutProfile profile, String gridId, String cellId) async {
-    final movable = <LayoutElement>[
-      for (final el in profile.elements)
-        if (!el.isGrid)
-          el
-        else
-          for (final c in el.cells)
-            if (c.id != cellId) ...c.elements,
-    ];
+    final movable = _collectMovableLeaves(profile.elements, excludeCellId: cellId);
     final choice = await showDialog<String>(
       context: context,
       builder: (_) => PickColumnElementDialog(
@@ -595,6 +611,61 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
           ],
         );
       });
+      setState(() => _expandedElementId = created.id);
+      _updateActiveProfile(next);
+    }
+  }
+
+  Future<void> _pickForBox(PrintLayoutsSettings loaded, LayoutProfile profile, String boxId) async {
+    final movable = <LayoutElement>[];
+    for (final el in profile.elements) {
+      if (el.id == boxId) continue;
+      if (el.isBox) {
+        for (final sub in el.elements) {
+          if (!sub.isBox) movable.add(sub);
+        }
+      } else {
+        movable.add(el);
+        if (el.isGrid) {
+          for (final c in el.cells) {
+            for (final sub in c.elements) {
+              if (!sub.isBox) movable.add(sub);
+            }
+          }
+        }
+      }
+    }
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (_) => PickColumnElementDialog(
+        movableElements: movable,
+        dialogTitle: 'Place in bounding box',
+        newSectionLabel: 'New element inside this box',
+        moveSectionLabel: 'Move an existing field or row into this box',
+        allowGridRow: true,
+        titleOf: (el) {
+          if (el.isGrid) {
+            final names = [
+              for (final c in el.cells)
+                for (final s in c.elements) _elementTitle(loaded, profile.docType, s),
+            ];
+            return names.isEmpty ? '${el.cells.length}-column 2D row' : '2D row: ${names.join(' · ')}';
+          }
+          return _elementTitle(loaded, profile.docType, el);
+        },
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice.startsWith('move:')) {
+      final targetId = choice.substring(5);
+      final movedEl = profile.findElement(targetId);
+      if (movedEl != null) _ensureElementScenario(profile, movedEl);
+      _updateActiveProfile(profile.putInBox(targetId, boxId));
+    } else if (choice.startsWith('new:')) {
+      final kind = choice.substring(4);
+      final created = await _buildNewElement(profile, kind);
+      if (created == null || !mounted) return;
+      final next = profile.updateElementById(boxId, (box) => box.copyWith(elements: [...box.elements, created]));
       setState(() => _expandedElementId = created.id);
       _updateActiveProfile(next);
     }
@@ -1135,6 +1206,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
       return loaded.catalog.specOf(docType, el.field)?.label ?? el.field;
     }
     return switch (el.kind) {
+      'box' => 'Bounding box',
       'barcode_2d' => () {
         final fmt = symbologyLabels[el.symbology] ?? '2D barcode';
         return el.usesDeliveryAddress ? '$fmt · Delivery address' : fmt;
@@ -1183,6 +1255,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
 
   IconData _elementIcon(LayoutElement el) => switch (el.kind) {
     'grid_row' => Icons.view_column_outlined,
+    'box' => Icons.crop_din_outlined,
     'barcode_2d' => el.usesDeliveryAddress ? Icons.pin_drop_outlined : Icons.qr_code_2_outlined,
     'logo' => Icons.image_outlined,
     'custom_text' => Icons.notes_outlined,
@@ -1195,7 +1268,11 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
   Widget _dragFeedback(BuildContext context, PrintLayoutsSettings loaded, String docType, LayoutElement el) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final title = el.isGrid ? '${el.cells.length}-column grid row' : _elementTitle(loaded, docType, el);
+    final title = el.isGrid
+        ? '${el.cells.length}-column grid row'
+        : el.isBox
+        ? 'Bounding box'
+        : _elementTitle(loaded, docType, el);
     return Transform.translate(
       offset: const Offset(-20, -20),
       child: Material(
@@ -1245,7 +1322,9 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
       child: MouseRegion(
         cursor: SystemMouseCursors.grab,
         child: Tooltip(
-          message: el.isGrid ? 'Drag row up or down' : 'Drag to reorder or drop beside a row for 2D columns',
+          message: (el.isGrid || el.isBox)
+              ? 'Drag up or down'
+              : 'Drag to reorder, drop into a bounding box, or drop beside a row for 2D columns',
           child: Padding(
             key: ValueKey('drag:${el.id}'),
             padding: EdgeInsets.symmetric(horizontal: compact ? 2 : 4, vertical: compact ? 6 : 10),
@@ -1268,11 +1347,11 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     return _CanvasRowDropTarget(
       key: ValueKey('canvas-row:${row.id}'),
       rowId: row.id,
-      isGridRow: row.isGrid,
-      canSplitSideBySide: !row.isGrid || row.cells.length < 4,
+      isGridRow: row.isGrid || row.isBox,
+      canSplitSideBySide: !row.isGrid && !row.isBox,
       canDragItemSplit: (draggedId) {
         final d = profile.findElement(draggedId);
-        return d != null && !d.isGrid && (!row.isGrid || row.cells.length < 4);
+        return d != null && !d.isGrid && !d.isBox && !row.isBox && (!row.isGrid || row.cells.length < 4);
       },
       onDropAbove: (draggedId) => _updateActiveProfile(profile.moveToFullWidthRow(draggedId, beforeRowId: row.id)),
       onDropBelow: (draggedId) => _updateActiveProfile(profile.moveToFullWidthRow(draggedId, beforeRowId: nextRowId)),
@@ -1282,6 +1361,8 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
           _updateActiveProfile(profile.placeSideBySide(draggedId, row.id, placeBefore: false)),
       child: row.isGrid
           ? _gridRowCard(context, loaded, profile, row, index, total)
+          : row.isBox
+          ? _boxCard(context, loaded, profile, row, index, total)
           : _elementCard(context, loaded, profile, row, index, total),
     );
   }
@@ -1445,8 +1526,9 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     LayoutProfile profile,
     LayoutElement row,
     int index,
-    int total,
-  ) {
+    int total, {
+    String? parentBoxId,
+  }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final rowOpen = _expandedElementId == row.id;
@@ -1463,10 +1545,13 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
       }
     }
 
+    final draggedCand = _draggingElementId == null ? null : profile.findElement(_draggingElementId!);
     final draggingLeaf =
         _draggingElementId != null &&
         _draggingElementId != row.id &&
-        (profile.findElement(_draggingElementId!)?.isGrid == false);
+        draggedCand != null &&
+        !draggedCand.isGrid &&
+        !draggedCand.isBox;
 
     return Card(
       key: ValueKey('element:${row.id}'),
@@ -1498,7 +1583,15 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                           padding: EdgeInsets.zero,
                           iconSize: 16,
                           tooltip: 'Move grid row up',
-                          onPressed: index > 0 ? () => _moveElement(index, index - 1) : null,
+                          onPressed: index > 0
+                              ? () {
+                                  if (parentBoxId != null) {
+                                    _updateActiveProfile(profile.moveInBox(parentBoxId, index, index - 1));
+                                  } else {
+                                    _moveElement(index, index - 1);
+                                  }
+                                }
+                              : null,
                           icon: const Icon(Icons.keyboard_arrow_up),
                         ),
                       ),
@@ -1510,7 +1603,15 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                           padding: EdgeInsets.zero,
                           iconSize: 16,
                           tooltip: 'Move grid row down',
-                          onPressed: index < total - 1 ? () => _moveElement(index, index + 1) : null,
+                          onPressed: index < total - 1
+                              ? () {
+                                  if (parentBoxId != null) {
+                                    _updateActiveProfile(profile.moveInBox(parentBoxId, index, index + 1));
+                                  } else {
+                                    _moveElement(index, index + 1);
+                                  }
+                                }
+                              : null,
                           icon: const Icon(Icons.keyboard_arrow_down),
                         ),
                       ),
@@ -1543,6 +1644,16 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                       ],
                     ),
                   ),
+                  if (parentBoxId != null)
+                    IconButton(
+                      key: ValueKey('extract:${row.id}'),
+                      tooltip: 'Move row out of bounding box',
+                      iconSize: 18,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () =>
+                          _updateActiveProfile(profile.moveToFullWidthRow(row.id, beforeRowId: parentBoxId)),
+                      icon: const Icon(Icons.open_in_full_outlined),
+                    ),
                   if (row.cells.length < 4)
                     IconButton(
                       key: ValueKey('grid-add-col:${row.id}'),
@@ -1696,7 +1807,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                               avatar: const Icon(Icons.open_in_full_outlined, size: 15),
                               label: const Text('Full-width row'),
                               onPressed: () => _updateActiveProfile(
-                                profile.moveToFullWidthRow(selectedNested!.id, beforeRowId: row.id),
+                                profile.moveToFullWidthRow(selectedNested!.id, beforeRowId: parentBoxId ?? row.id),
                               ),
                             ),
                             if (!selectedNested.isField)
@@ -1740,7 +1851,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
       key: ValueKey('grid-cell:${row.id}:${cell.id}'),
       onWillAcceptWithDetails: (d) {
         final item = profile.findElement(d.data);
-        return item != null && !item.isGrid;
+        return item != null && !item.isGrid && !item.isBox;
       },
       onAcceptWithDetails: (d) {
         final moved = profile.findElement(d.data);
@@ -2023,6 +2134,536 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
               label: const Text('Auto-collapse empty columns'),
               selected: row.collapseEmpty,
               onSelected: (on) => _updateElement(row.id, (g) => g.copyWith(collapseEmpty: on)),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  int _boxPrintablePct(LayoutProfile profile, LayoutElement boxEl) {
+    final dots = profile.paperWidth == '58mm' ? 384 : 576;
+    final bw = switch (boxEl.style) {
+      'none' => 0,
+      'double' => 6,
+      'stars' => 10,
+      _ => 2,
+    };
+    final invRim = (boxEl.invert && boxEl.style != 'none') ? 3 : 0;
+    final minInner = math.min(64, math.max(24, dots - 2 * (bw + invRim) - 8));
+    final effMargin = math.min(boxEl.margin.clamp(0, 96), math.max(0, (dots - minInner - 2 * (bw + invRim)) ~/ 2));
+    final boxW = math.max(24, dots - 2 * effMargin);
+    final reqPad = math.max(boxEl.invert ? 4 : 0, boxEl.padding.clamp(0, 36));
+    final effPad = math.min(reqPad, math.max(0, (boxW - minInner - 2 * (bw + invRim)) ~/ 2));
+    final inner = math.max(24, boxW - 2 * (bw + invRim + effPad));
+    return ((inner * 100) / dots).round().clamp(10, 100);
+  }
+
+  Widget _boxCard(
+    BuildContext context,
+    PrintLayoutsSettings loaded,
+    LayoutProfile profile,
+    LayoutElement boxEl,
+    int index,
+    int total,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final boxOpen = _expandedElementId == boxEl.id;
+    final pct = _boxPrintablePct(profile, boxEl);
+    final showInlineUnbox = boxEl.elements.isNotEmpty && MediaQuery.sizeOf(context).width >= 430;
+
+    LayoutElement? selectedNested;
+    for (final sub in boxEl.elements) {
+      if (!sub.isGrid && sub.id == _expandedElementId) {
+        selectedNested = sub;
+        break;
+      }
+    }
+
+    final visualInset = (boxEl.margin * 0.22).clamp(0.0, 24.0);
+    final styleLabel = boxStyleLabels[boxEl.style] ?? boxEl.style;
+    final countSuffix = boxEl.elements.isEmpty ? '' : ' (${boxEl.elements.length})';
+
+    return Card(
+      key: ValueKey('element:${boxEl.id}'),
+      margin: const EdgeInsets.only(bottom: 8),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: scheme.tertiary.withAlpha(110), width: 1.2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 1. Bounding box header bar
+          InkWell(
+            onTap: () => setState(() => _expandedElementId = boxOpen ? null : boxEl.id),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+              child: Row(
+                children: [
+                  _dragHandle(context, loaded, profile.docType, boxEl),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 24,
+                        height: 20,
+                        child: IconButton(
+                          key: ValueKey('up:${boxEl.id}'),
+                          padding: EdgeInsets.zero,
+                          iconSize: 16,
+                          tooltip: 'Move box up',
+                          onPressed: index > 0 ? () => _moveElement(index, index - 1) : null,
+                          icon: const Icon(Icons.keyboard_arrow_up),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 24,
+                        height: 20,
+                        child: IconButton(
+                          key: ValueKey('down:${boxEl.id}'),
+                          padding: EdgeInsets.zero,
+                          iconSize: 16,
+                          tooltip: 'Move box down',
+                          onPressed: index < total - 1 ? () => _moveElement(index, index + 1) : null,
+                          icon: const Icon(Icons.keyboard_arrow_down),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(Icons.crop_din_outlined, size: 19, color: boxEl.enabled ? scheme.tertiary : scheme.outline),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Bounding box · $styleLabel$countSuffix',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: boxEl.enabled ? null : scheme.outline,
+                          ),
+                        ),
+                        Text(
+                          boxEl.enabled
+                              ? 'Margin ${boxEl.margin} dots · $pct% printable width${boxEl.invert ? ' · Inverted' : ''}'
+                              : 'Hidden',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    key: ValueKey('box-pick:${boxEl.id}'),
+                    tooltip: 'Add or move element into box',
+                    iconSize: 19,
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _pickForBox(loaded, profile, boxEl.id),
+                    icon: Icon(Icons.add_circle_outline, color: scheme.tertiary),
+                  ),
+                  if (showInlineUnbox)
+                    IconButton(
+                      key: ValueKey('box-unbox:${boxEl.id}'),
+                      tooltip: 'Unbox (keep elements as normal rows)',
+                      iconSize: 19,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _updateActiveProfile(profile.unboxElement(boxEl.id)),
+                      icon: const Icon(Icons.view_agenda_outlined),
+                    ),
+                  IconButton(
+                    key: ValueKey('delete:${boxEl.id}'),
+                    tooltip: 'Remove bounding box',
+                    iconSize: 19,
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _removeElement(boxEl.id),
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                  Icon(boxOpen ? Icons.expand_less : Icons.tune_outlined, size: 19, color: scheme.onSurfaceVariant),
+                  Switch(
+                    key: ValueKey('toggle:${boxEl.id}'),
+                    value: boxEl.enabled,
+                    onChanged: (on) => _updateElement(boxEl.id, (cur) => cur.copyWith(enabled: on)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const Divider(height: 1),
+
+          // 2. Box interior DragTarget (visually inset by outer margin)
+          Padding(
+            padding: EdgeInsets.fromLTRB(8 + visualInset, 8, 8 + visualInset, 8),
+            child: DragTarget<String>(
+              key: ValueKey('box-drop:${boxEl.id}'),
+              onWillAcceptWithDetails: (d) {
+                if (d.data == boxEl.id) return false;
+                final cand = profile.findElement(d.data);
+                return cand != null && !cand.isBox;
+              },
+              onAcceptWithDetails: (d) {
+                final moved = profile.findElement(d.data);
+                if (moved != null) _ensureElementScenario(profile, moved);
+                _updateActiveProfile(profile.putInBox(d.data, boxEl.id));
+              },
+              builder: (context, candidates, _) {
+                final hovering = candidates.isNotEmpty;
+                final borderCol = hovering
+                    ? scheme.tertiary
+                    : boxEl.style == 'none'
+                    ? scheme.outlineVariant.withAlpha(110)
+                    : scheme.tertiary.withAlpha(150);
+                return AnimatedContainer(
+                  duration: const Duration(milliseconds: 100),
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: hovering
+                        ? scheme.tertiaryContainer.withAlpha(120)
+                        : boxEl.invert
+                        ? scheme.inverseSurface.withAlpha(28)
+                        : scheme.surfaceContainerLowest,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: borderCol, width: hovering ? 2.0 : (boxEl.style == 'double' ? 2.2 : 1.2)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (boxEl.elements.isEmpty)
+                        InkWell(
+                          onTap: () => _pickForBox(loaded, profile, boxEl.id),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+                            child: Text(
+                              hovering
+                                  ? 'Drop here to place inside bounding box'
+                                  : 'Drop fields or 2D rows here, or tap + to group inside this box',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          ),
+                        )
+                      else
+                        for (final (si, sub) in boxEl.elements.indexed)
+                          if (sub.isGrid)
+                            _gridRowCard(
+                              context,
+                              loaded,
+                              profile,
+                              sub,
+                              si,
+                              boxEl.elements.length,
+                              parentBoxId: boxEl.id,
+                            )
+                          else
+                            _boxElementTile(context, loaded, profile, boxEl, sub, si),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+
+          // 3. Bounding box outline & margin inspector
+          if (boxOpen) ...[
+            const Divider(height: 1),
+            Padding(padding: const EdgeInsets.all(12), child: _boxInspector(context, profile, boxEl)),
+          ],
+
+          // 4. Full-width inspector for whichever nested leaf element inside the box is selected
+          if (selectedNested != null) ...[
+            const Divider(height: 1),
+            ColoredBox(
+              color: scheme.surfaceContainerLowest,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      alignment: WrapAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(_elementIcon(selectedNested), size: 18, color: scheme.primary),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                _elementTitle(loaded, profile.docType, selectedNested),
+                                style: theme.textTheme.titleSmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            ActionChip(
+                              key: ValueKey('extract:${selectedNested.id}'),
+                              visualDensity: VisualDensity.compact,
+                              avatar: const Icon(Icons.open_in_full_outlined, size: 15),
+                              label: const Text('Move out of box'),
+                              onPressed: () => _updateActiveProfile(
+                                profile.moveToFullWidthRow(selectedNested!.id, beforeRowId: boxEl.id),
+                              ),
+                            ),
+                            if (!selectedNested.isField)
+                              ActionChip(
+                                key: ValueKey('delete:${selectedNested.id}'),
+                                visualDensity: VisualDensity.compact,
+                                avatar: const Icon(Icons.delete_outline, size: 15),
+                                label: const Text('Remove'),
+                                onPressed: () => _removeElement(selectedNested!.id),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    _elementInspector(context, loaded, profile, selectedNested),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _boxElementTile(
+    BuildContext context,
+    PrintLayoutsSettings loaded,
+    LayoutProfile profile,
+    LayoutElement boxEl,
+    LayoutElement sub,
+    int subIdx,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final selected = _expandedElementId == sub.id;
+
+    return Padding(
+      key: ValueKey('element:${sub.id}'),
+      padding: EdgeInsets.only(top: subIdx == 0 ? 0 : 4),
+      child: Material(
+        color: selected ? scheme.secondaryContainer : scheme.surface,
+        borderRadius: BorderRadius.circular(6),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: () => setState(() {
+            final opening = !selected;
+            _expandedElementId = opening ? sub.id : null;
+            if (opening) _ensureElementScenario(profile, sub);
+          }),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: selected ? scheme.primary : scheme.outlineVariant.withAlpha(140)),
+            ),
+            child: Row(
+              children: [
+                _dragHandle(context, loaded, profile.docType, sub, compact: true),
+                Icon(_elementIcon(sub), size: 17, color: sub.enabled ? scheme.primary : scheme.outline),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: LongPressDraggable<String>(
+                    data: sub.id,
+                    dragAnchorStrategy: pointerDragAnchorStrategy,
+                    onDragStarted: () => setState(() => _draggingElementId = sub.id),
+                    onDragEnd: (_) => setState(() => _draggingElementId = null),
+                    onDraggableCanceled: (_, _) => setState(() => _draggingElementId = null),
+                    feedback: _dragFeedback(context, loaded, profile.docType, sub),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _elementTitle(loaded, profile.docType, sub),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: sub.enabled ? null : scheme.outline,
+                          ),
+                        ),
+                        Text(
+                          _elementSubtitle(loaded, profile.docType, sub),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (boxEl.elements.length > 1 && subIdx > 0)
+                  SizedBox(
+                    width: 22,
+                    height: 24,
+                    child: IconButton(
+                      key: ValueKey('box-up:${sub.id}'),
+                      padding: EdgeInsets.zero,
+                      iconSize: 16,
+                      tooltip: 'Move up in box',
+                      onPressed: () => _updateActiveProfile(profile.moveInBox(boxEl.id, subIdx, subIdx - 1)),
+                      icon: const Icon(Icons.keyboard_arrow_up),
+                    ),
+                  ),
+                if (boxEl.elements.length > 1 && subIdx < boxEl.elements.length - 1)
+                  SizedBox(
+                    width: 22,
+                    height: 24,
+                    child: IconButton(
+                      key: ValueKey('box-down:${sub.id}'),
+                      padding: EdgeInsets.zero,
+                      iconSize: 16,
+                      tooltip: 'Move down in box',
+                      onPressed: () => _updateActiveProfile(profile.moveInBox(boxEl.id, subIdx, subIdx + 1)),
+                      icon: const Icon(Icons.keyboard_arrow_down),
+                    ),
+                  ),
+                SizedBox(
+                  width: 26,
+                  height: 24,
+                  child: IconButton(
+                    key: ValueKey('toggle:${sub.id}'),
+                    padding: EdgeInsets.zero,
+                    iconSize: 17,
+                    tooltip: sub.enabled ? 'Hide element' : 'Show element',
+                    onPressed: () {
+                      final nextOn = !sub.enabled;
+                      if (nextOn) _ensureElementScenario(profile, sub);
+                      _updateElement(sub.id, (c) => c.copyWith(enabled: nextOn));
+                    },
+                    icon: Icon(
+                      sub.enabled ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                      color: sub.enabled ? scheme.primary : scheme.outline,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _boxInspector(BuildContext context, LayoutProfile profile, LayoutElement boxEl) {
+    final theme = Theme.of(context);
+    final pct = _boxPrintablePct(profile, boxEl);
+    final showUnboxChip = boxEl.elements.isNotEmpty && MediaQuery.sizeOf(context).width < 430;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showUnboxChip) ...[
+          ActionChip(
+            key: ValueKey('box-unbox:${boxEl.id}'),
+            avatar: const Icon(Icons.view_agenda_outlined, size: 16),
+            label: const Text('Unbox (keep elements)'),
+            onPressed: () => _updateActiveProfile(profile.unboxElement(boxEl.id)),
+          ),
+          const SizedBox(height: 10),
+        ],
+        Text('Outline style', style: theme.textTheme.labelLarge),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final MapEntry(:key, :value) in boxStyleLabels.entries)
+              ChoiceChip(
+                key: ValueKey('box-style:${boxEl.id}:$key'),
+                label: Text(value),
+                selected: boxEl.style == key,
+                onSelected: (_) => _updateElement(boxEl.id, (b) => b.copyWith(style: key)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Outer margin: ${boxEl.margin} dots per side ($pct% printable width inside)',
+          style: theme.textTheme.labelLarge,
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final (m, label) in const [
+              (0, 'Flush (0)'),
+              (12, 'Small (12)'),
+              (24, 'Medium (24)'),
+              (48, 'Wide (48)'),
+              (72, 'Inset (72)'),
+            ])
+              ChoiceChip(
+                key: ValueKey('box-margin:${boxEl.id}:$m'),
+                label: Text(label),
+                selected: boxEl.margin == m,
+                onSelected: (_) => _updateElement(boxEl.id, (b) => b.copyWith(margin: m)),
+              ),
+          ],
+        ),
+        Slider(
+          key: ValueKey('box-margin-slider:${boxEl.id}'),
+          min: 0,
+          max: 96,
+          divisions: 24,
+          label: '${boxEl.margin} dots',
+          value: boxEl.margin.clamp(0, 96).toDouble(),
+          onChanged: (v) => _updateElement(boxEl.id, (b) => b.copyWith(margin: v.round())),
+        ),
+        Text('Inner padding (clearance inside outline)', style: theme.textTheme.labelLarge),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final (p, label) in const [
+              (0, 'Tight (0)'),
+              (6, 'Compact (6)'),
+              (12, 'Normal (12)'),
+              (20, 'Roomy (20)'),
+              (32, 'Wide (32)'),
+            ])
+              ChoiceChip(
+                key: ValueKey('box-padding:${boxEl.id}:$p'),
+                label: Text(label),
+                selected: boxEl.padding == p,
+                onSelected: (_) => _updateElement(boxEl.id, (b) => b.copyWith(padding: p)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            FilterChip(
+              key: ValueKey('box-invert:${boxEl.id}'),
+              label: const Text('White on black'),
+              selected: boxEl.invert,
+              onSelected: (on) => _updateElement(boxEl.id, (b) => b.copyWith(invert: on)),
+            ),
+            FilterChip(
+              key: ValueKey('box-collapse:${boxEl.id}'),
+              label: const Text('Auto-hide when empty'),
+              selected: boxEl.collapseEmpty,
+              onSelected: (on) => _updateElement(boxEl.id, (b) => b.copyWith(collapseEmpty: on)),
             ),
           ],
         ),

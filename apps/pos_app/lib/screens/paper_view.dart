@@ -244,7 +244,7 @@ class _Sheet extends StatelessWidget {
     );
   }
 
-  Widget _grid(PaperStep step, int pageCols, double innerWidth, double rowHeight) {
+  Widget _grid(PaperStep step, int pageCols, double innerWidth, double rowHeight, {bool parentInverted = false}) {
     if (step.cells.isEmpty) return const SizedBox.shrink();
     final totalFlex = step.cells.fold<int>(0, (sum, c) => sum + c.flex.clamp(1, 12)).clamp(1, 96);
     final framed = step.border == 'box' || step.border == 'grid';
@@ -252,6 +252,7 @@ class _Sheet extends StatelessWidget {
     final anyInverted = step.cells.any((c) => c.invert);
     final pxPerDot = innerWidth / math.max(1, pageCols * 12);
     final gapPx = (step.gap * pxPerDot).clamp(0.0, 24.0);
+    final inkCol = parentInverted ? PaperView.paper : PaperView.ink;
     final mainAxis = switch (step.valign) {
       'center' => MainAxisAlignment.center,
       'bottom' => MainAxisAlignment.end,
@@ -266,18 +267,19 @@ class _Sheet extends StatelessWidget {
       final approxBoxW = innerWidth * (fl / totalFlex);
       final cellInnerW = math.max(28.0, approxBoxW - 2 * padX);
       final cellCols = math.max(6, (pageCols * fl) ~/ totalFlex);
+      final effCellInvert = cell.invert ^ parentInverted;
       final subWidgets = _buildStepWidgets(
         cell.steps,
         cols: cellCols,
         innerWidth: cellInnerW,
         rowHeight: rowHeight,
-        parentInverted: cell.invert,
+        parentInverted: effCellInvert,
       );
       rowChildren.add(
         Expanded(
           flex: fl,
           child: Container(
-            color: cell.invert ? PaperView.ink : null,
+            color: cell.invert ? inkCol : null,
             padding: EdgeInsets.symmetric(horizontal: padX, vertical: padY),
             child: Column(
               mainAxisAlignment: mainAxis,
@@ -289,14 +291,14 @@ class _Sheet extends StatelessWidget {
       );
       if (i < step.cells.length - 1) {
         if (step.border == 'grid') {
-          rowChildren.add(Container(width: 1.4, color: PaperView.ink));
+          rowChildren.add(Container(width: 1.4, color: inkCol));
         } else {
           rowChildren.add(SizedBox(width: gapPx));
         }
       }
     }
 
-    const borderSide = BorderSide(color: PaperView.ink, width: 1.4);
+    final borderSide = BorderSide(color: inkCol, width: 1.4);
     return Padding(
       padding: EdgeInsets.symmetric(vertical: (topBottom || anyInverted) ? 2.0 : 0.0),
       child: DecoratedBox(
@@ -313,6 +315,66 @@ class _Sheet extends StatelessWidget {
           child: IntrinsicHeight(
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: rowChildren),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _box(PaperStep step, int pageCols, double innerWidth, double rowHeight, {bool parentInverted = false}) {
+    if (step.steps.isEmpty) return const SizedBox.shrink();
+    final pxPerDot = innerWidth / math.max(1, pageCols * 12);
+    final style = switch (step.ruleStyle) {
+      'solid' || 'dashed' || 'double' || 'stars' || 'none' => step.ruleStyle,
+      _ => 'solid',
+    };
+    final frameInset = switch (style) {
+      'none' => 0.0,
+      'double' => 5.0,
+      'stars' => 8.0,
+      _ => 2.0,
+    };
+    final invRim = (step.invert && style != 'none') ? 2.5 : 0.0;
+    final maxMarginPx = math.max(0.0, (innerWidth - 72.0) / 2);
+    final marginXPx = (step.margin * pxPerDot).clamp(0.0, maxMarginPx);
+    final marginYPx = (step.margin > 0 || style != 'none' || step.invert)
+        ? (math.max(2, step.margin ~/ 4) * pxPerDot).clamp(2.0, 14.0)
+        : 0.0;
+    final boxW = math.max(64.0, innerWidth - 2 * marginXPx);
+    final rawPadX = (step.padding * pxPerDot).clamp(step.invert ? 3.0 : 0.0, 24.0);
+    final padXPx = math.min(rawPadX, math.max(0.0, (boxW - 44.0 - 2 * (frameInset + invRim)) / 2));
+    final padYPx = (step.padding > 0 ? math.max(3.0, step.padding * 0.67 * pxPerDot) : (step.invert ? 3.0 : 0.0)).clamp(
+      0.0,
+      18.0,
+    );
+    final childInnerW = math.max(36.0, boxW - 2 * (frameInset + invRim + padXPx));
+    final childCols = math.max(6, (pageCols * (childInnerW / math.max(1.0, innerWidth))).round());
+    final effInvert = step.invert ^ parentInverted;
+    final subWidgets = _buildStepWidgets(
+      step.steps,
+      cols: childCols,
+      innerWidth: childInnerW,
+      rowHeight: rowHeight,
+      parentInverted: effInvert,
+    );
+    if (subWidgets.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: marginXPx, vertical: marginYPx),
+      child: CustomPaint(
+        painter: _BoxFramePainter(
+          letter: letter,
+          style: style,
+          invert: step.invert,
+          frameInset: frameInset,
+          invRim: invRim,
+          inkColor: parentInverted ? PaperView.paper : PaperView.ink,
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: frameInset + invRim + padXPx,
+            vertical: frameInset + invRim + padYPx,
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: subWidgets),
         ),
       ),
     );
@@ -362,9 +424,9 @@ class _Sheet extends StatelessWidget {
         case 'barcode' || 'bitmap':
           out.add(_graphic(step, innerWidth, parentInverted: parentInverted));
         case 'grid':
-          if (!parentInverted) {
-            out.add(_grid(step, cols, innerWidth, rowHeight));
-          }
+          out.add(_grid(step, cols, innerWidth, rowHeight, parentInverted: parentInverted));
+        case 'box':
+          out.add(_box(step, cols, innerWidth, rowHeight, parentInverted: parentInverted));
       }
     }
     return out;
@@ -476,6 +538,134 @@ class _Dashes extends CustomPainter {
 
   @override
   bool shouldRepaint(_Dashes old) => old.letter != letter || old.style != style || old.inkColor != inkColor;
+}
+
+/// Paints a bounding box frame (`solid`, `dashed`, `double`, `stars` or `none`) and optional inverted fill.
+class _BoxFramePainter extends CustomPainter {
+  const _BoxFramePainter({
+    required this.letter,
+    required this.style,
+    required this.invert,
+    required this.frameInset,
+    required this.invRim,
+    this.inkColor = PaperView.ink,
+  });
+
+  final double letter;
+  final String style;
+  final bool invert;
+  final double frameInset;
+  final double invRim;
+  final Color inkColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 2 || size.height <= 2) return;
+    if (invert) {
+      final inset = frameInset + invRim;
+      if (size.width > 2 * inset && size.height > 2 * inset) {
+        canvas.drawRect(
+          Rect.fromLTRB(inset, inset, size.width - inset, size.height - inset),
+          Paint()
+            ..color = inkColor
+            ..style = PaintingStyle.fill,
+        );
+      }
+    }
+
+    if (style == 'none') return;
+    final stroke = Paint()
+      ..color = inkColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = style == 'solid' ? 1.6 : 1.2;
+
+    if (style == 'solid') {
+      canvas.drawRect(Rect.fromLTWH(0.8, 0.8, size.width - 1.6, size.height - 1.6), stroke);
+      return;
+    }
+
+    if (style == 'double') {
+      canvas.drawRect(Rect.fromLTWH(0.6, 0.6, size.width - 1.2, size.height - 1.2), stroke);
+      if (size.width > 8 && size.height > 8) {
+        canvas.drawRect(Rect.fromLTWH(3.6, 3.6, size.width - 7.2, size.height - 7.2), stroke);
+      }
+      return;
+    }
+
+    if (style == 'dashed') {
+      const edge = 0.8;
+      final right = size.width - edge;
+      final bottom = size.height - edge;
+      final cap = math.min(4.0, math.min(size.width, size.height) / 5);
+      // Corner caps
+      canvas
+        ..drawLine(const Offset(edge, edge), Offset(edge + cap, edge), stroke)
+        ..drawLine(const Offset(edge, edge), Offset(edge, edge + cap), stroke)
+        ..drawLine(Offset(right - cap, edge), Offset(right, edge), stroke)
+        ..drawLine(Offset(right, edge), Offset(right, edge + cap), stroke)
+        ..drawLine(Offset(edge, bottom), Offset(edge + cap, bottom), stroke)
+        ..drawLine(Offset(edge, bottom - cap), Offset(edge, bottom), stroke)
+        ..drawLine(Offset(right - cap, bottom), Offset(right, bottom), stroke)
+        ..drawLine(Offset(right, bottom - cap), Offset(right, bottom), stroke);
+      final step = math.max(6.0, letter * 1.15);
+      final dash = step * 0.62;
+      for (var x = edge + cap + step * 0.35; x < right - cap - 1.5; x += step) {
+        final xEnd = math.min(right - cap, x + dash);
+        canvas
+          ..drawLine(Offset(x, edge), Offset(xEnd, edge), stroke)
+          ..drawLine(Offset(x, bottom), Offset(xEnd, bottom), stroke);
+      }
+      for (var y = edge + cap + step * 0.35; y < bottom - cap - 1.5; y += step) {
+        final yEnd = math.min(bottom - cap, y + dash);
+        canvas
+          ..drawLine(Offset(edge, y), Offset(edge, yEnd), stroke)
+          ..drawLine(Offset(right, y), Offset(right, yEnd), stroke);
+      }
+      return;
+    }
+
+    if (style == 'stars') {
+      final starPaint = Paint()
+        ..color = inkColor
+        ..strokeWidth = 1.15
+        ..strokeCap = StrokeCap.round;
+
+      void drawStar(double cx, double cy) {
+        const r = 2.5;
+        const d = 1.85;
+        canvas
+          ..drawLine(Offset(cx - r, cy), Offset(cx + r, cy), starPaint)
+          ..drawLine(Offset(cx, cy - r), Offset(cx, cy + r), starPaint)
+          ..drawLine(Offset(cx - d, cy - d), Offset(cx + d, cy + d), starPaint)
+          ..drawLine(Offset(cx - d, cy + d), Offset(cx + d, cy - d), starPaint);
+      }
+
+      final sx0 = 4.0, sx1 = math.max(4.0, size.width - 4.0);
+      final sy0 = 4.0, sy1 = math.max(4.0, size.height - 4.0);
+      final spacing = math.max(7.5, letter * 1.25);
+      final nx = math.max(1, ((sx1 - sx0) / spacing).round());
+      for (var i = 0; i <= nx; i++) {
+        final sx = sx0 + (sx1 - sx0) * (i / nx);
+        drawStar(sx, sy0);
+        if (sy1 > sy0 + 2) drawStar(sx, sy1);
+      }
+      final ny = math.max(1, ((sy1 - sy0) / spacing).round());
+      for (var j = 1; j < ny; j++) {
+        final sy = sy0 + (sy1 - sy0) * (j / ny);
+        drawStar(sx0, sy);
+        if (sx1 > sx0 + 2) drawStar(sx1, sy);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BoxFramePainter old) =>
+      old.letter != letter ||
+      old.style != style ||
+      old.invert != invert ||
+      old.frameInset != frameInset ||
+      old.invRim != invRim ||
+      old.inkColor != inkColor;
 }
 
 /// The paper's outline: straight at the top and the sides, and the teeth of the printer's cutter along the
