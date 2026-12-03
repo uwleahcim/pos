@@ -237,8 +237,8 @@ def add_print_layouts(app: FastAPI) -> None:
             raise HTTPException(404, {"error": "no_such_order", "message": "That ticket or order is no longer here."})
         printing: PrintService = app.state.printing
         dtype = profile["doc_type"]
+        check = check_for(state, app.state.taxes, app.state.pricing)
         if dtype == "bill":
-            check = check_for(state, app.state.taxes, app.state.pricing)
             bill_setting = app.state.settings.get("bill")
             head = bill_head(app, bill_setting)
             foot = tuple(bill_setting["footer"])
@@ -247,10 +247,23 @@ def add_print_layouts(app: FastAPI) -> None:
             except Exception:  # noqa: BLE001
                 points = ()
             return bill_for(check, state.fields, head=head, foot=foot, points=points)
+
+        from dataclasses import replace
+        from decimal import Decimal
+
+        def _fmt_amt(key: str) -> str:
+            if check.get("unpriced") or key not in check:
+                return ""
+            try:
+                return f"{Decimal(str(check[key])):,.2f}"
+            except Exception:  # noqa: BLE001
+                return ""
+
+        total_str, subtotal_str = _fmt_amt("total"), _fmt_amt("subtotal")
         if dtype == "pack":
             sheet = printing.pack_sheet(state)
             if sheet is not None:
-                return sheet
+                return replace(sheet, total=total_str, subtotal=subtotal_str)
             ordered = [ln for ln in state.ordered_lines() if ln.active] or state.ordered_lines()
             t = ticket_for(state, ordered, station="Pack", ticket_no=1, allergens=printing.allergen_names())
             table = str(state.fields.get("table") or "").strip()
@@ -262,15 +275,17 @@ def add_print_layouts(app: FastAPI) -> None:
                 customer=who,
                 allergies=t.allergies if t is not None else (),
                 money=printing.money(state),
+                total=total_str,
+                subtotal=subtotal_str,
             )
         if dtype == "labels":
             held = bags_of(state)
             lbl = printing.bag_labels(state, max(held[-1] if held else 1, 1))
             if lbl is not None:
-                return lbl
+                return replace(lbl, total=total_str, subtotal=subtotal_str)
             table = str(state.fields.get("table") or "").strip()
             who = str(state.fields.get("customer_name") or "") or (f"Table {table}" if table else "Order")
-            return BagLabels(order_id=state.order_id, bags=1, customer=who)
+            return BagLabels(order_id=state.order_id, bags=1, customer=who, total=total_str, subtotal=subtotal_str)
 
         ordered = state.ordered_lines()
         active = [ln for ln in ordered if ln.active]
@@ -306,9 +321,8 @@ def add_print_layouts(app: FastAPI) -> None:
         )
         if built is None:
             raise HTTPException(404, {"error": "no_such_order", "message": "That ticket has no dishes to preview."})
+        built = replace(built, total=total_str, subtotal=subtotal_str)
         if is_to_go(state.fields):
-            from dataclasses import replace
-
             built = replace(built, money=printing.money(state), bag=printing.bag(state))
         return built
 

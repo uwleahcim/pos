@@ -4537,6 +4537,7 @@ class Hub {
         'bold': false,
         'invert': false,
         'align': 'left',
+        'options': {'style': 'dashed'},
       },
       {
         'id': 'field:allergies',
@@ -4545,7 +4546,7 @@ class Hub {
         'enabled': true,
         'size': 'large',
         'bold': true,
-        'invert': false,
+        'invert': true,
         'align': 'center',
       },
       {
@@ -4568,6 +4569,7 @@ class Hub {
         'bold': false,
         'invert': false,
         'align': 'left',
+        'options': {'style': 'dashed'},
       },
       {
         'id': 'field:footer_stamp',
@@ -4612,6 +4614,16 @@ class Hub {
         'align': 'left',
       },
       {
+        'id': 'field:delivery_info',
+        'kind': 'field',
+        'field': 'delivery_info',
+        'enabled': true,
+        'size': 'normal',
+        'bold': true,
+        'invert': false,
+        'align': 'left',
+      },
+      {
         'id': 'field:items_rule',
         'kind': 'field',
         'field': 'items_rule',
@@ -4620,6 +4632,7 @@ class Hub {
         'bold': false,
         'invert': false,
         'align': 'left',
+        'options': {'style': 'dashed'},
       },
       {
         'id': 'field:items',
@@ -4641,6 +4654,7 @@ class Hub {
         'bold': false,
         'invert': false,
         'align': 'left',
+        'options': {'style': 'dashed'},
       },
       {
         'id': 'field:subtotal_tax',
@@ -4661,6 +4675,7 @@ class Hub {
         'bold': false,
         'invert': false,
         'align': 'left',
+        'options': {'style': 'dashed'},
       },
       {
         'id': 'field:total',
@@ -4680,7 +4695,7 @@ class Hub {
         'size': 'large',
         'bold': true,
         'invert': false,
-        'align': 'left',
+        'align': 'center',
       },
       {
         'id': 'field:footer',
@@ -4809,9 +4824,10 @@ class Hub {
             'field': 'dishes',
             'enabled': true,
             'size': 'large',
-            'bold': true,
+            'bold': false,
             'invert': false,
             'align': 'left',
+            'options': {'show_seats': true, 'show_modifiers': true, 'show_notes': true, 'mod_size': 'normal'},
           },
           {
             'id': 'field:signatures',
@@ -4929,10 +4945,11 @@ class Hub {
             {
               'field': 'top_rule',
               'label': 'Header divider',
-              'about': 'Rule',
+              'about': 'Rule above the dishes',
               'size': 'normal',
               'bold': false,
               'align': 'left',
+              'options': {'style': 'dashed'},
             },
             {
               'field': 'allergies',
@@ -4940,6 +4957,7 @@ class Hub {
               'about': 'Allergies',
               'size': 'large',
               'bold': true,
+              'invert': true,
               'align': 'center',
             },
             {
@@ -4949,14 +4967,16 @@ class Hub {
               'size': 'large',
               'bold': false,
               'align': 'left',
+              'options': {'show_seats': true, 'show_modifiers': true, 'show_notes': true, 'mod_size': 'normal'},
             },
             {
               'field': 'bottom_rule',
               'label': 'Footer divider',
-              'about': 'Rule',
+              'about': 'Rule below the dishes',
               'size': 'normal',
               'bold': false,
               'align': 'left',
+              'options': {'style': 'dashed'},
             },
             {
               'field': 'footer_stamp',
@@ -4993,12 +5013,21 @@ class Hub {
               'align': 'left',
             },
             {
+              'field': 'delivery_info',
+              'label': 'Delivery address & phone',
+              'about': 'DELIVERY, street address, phone and driver note',
+              'size': 'normal',
+              'bold': true,
+              'align': 'left',
+            },
+            {
               'field': 'items_rule',
               'label': 'Top divider',
               'about': 'Rule',
               'size': 'normal',
               'bold': false,
               'align': 'left',
+              'options': {'style': 'dashed'},
             },
             {
               'field': 'items',
@@ -5007,6 +5036,7 @@ class Hub {
               'size': 'normal',
               'bold': false,
               'align': 'left',
+              'options': {'show_modifiers': true, 'show_discounts': true, 'mod_size': 'normal'},
             },
             {
               'field': 'totals_rule',
@@ -5015,6 +5045,7 @@ class Hub {
               'size': 'normal',
               'bold': false,
               'align': 'left',
+              'options': {'style': 'dashed'},
             },
             {
               'field': 'subtotal_tax',
@@ -5031,6 +5062,7 @@ class Hub {
               'size': 'normal',
               'bold': false,
               'align': 'left',
+              'options': {'style': 'dashed'},
             },
             {'field': 'total', 'label': 'Total', 'about': 'TOTAL', 'size': 'large', 'bold': true, 'align': 'left'},
             {
@@ -5039,7 +5071,7 @@ class Hub {
               'about': 'Payments',
               'size': 'large',
               'bold': true,
-              'align': 'left',
+              'align': 'center',
             },
             {
               'field': 'footer',
@@ -5080,8 +5112,9 @@ class Hub {
               'label': 'Packing checklist',
               'about': 'Dishes',
               'size': 'large',
-              'bold': true,
+              'bold': false,
               'align': 'left',
+              'options': {'show_seats': true, 'show_modifiers': true, 'show_notes': true, 'mod_size': 'normal'},
             },
             {
               'field': 'signatures',
@@ -5142,6 +5175,7 @@ class Hub {
       'right': step.right,
       if (step.bold) 'bold': true,
       if (step.big) 'big': true,
+      if (step.invert) 'invert': true,
       if (step.size != null) 'size': step.size,
     },
     'rule' => {'k': 'rule', 'style': step.ruleStyle},

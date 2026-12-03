@@ -512,3 +512,207 @@ def test_preview_and_sample_with_existing_ticket():
     assert missing.status_code == 404
 
 
+def test_every_field_style_and_option_across_all_document_types_works():
+    """Exhaustive audit of all 49 built-in fields across `ticket`, `bill`, `pack`, and `labels`, plus custom
+    `tip_guide` edge cases and `{total}`/`{subtotal}` placeholders on non-bill papers."""
+    from dataclasses import replace as dc_replace
+
+    from pos.printing.layouts import (
+        ALIGNS,
+        FIELD_CATALOG,
+        RULE_STYLES,
+        TEXT_SIZES,
+        clean_profile,
+        is_standard_profile,
+        render_paper_with_profile,
+    )
+    from pos.printing.ticket import Money
+
+    assert all(is_standard_profile(p) for p in default_profiles())
+
+    two_col_fields = {"ticket_meta", "order_info", "server_date", "items", "subtotal_tax", "total"}
+
+    def scenario_for(doc_type: str, fname: str) -> str | None:
+        if doc_type == "ticket":
+            return "dine_in" if fname == "course" else "takeout"
+        if doc_type == "bill":
+            return "delivery" if fname == "delivery_info" else "unpaid"
+        return None
+
+    def render_variant(doc_type: str, fname: str, target_paper, mutator) -> list[list[dict]]:
+        els = standard_elements(doc_type)
+        target = next(e for e in els if e["field"] == fname)
+        mutator(target)
+        prof = clean_profile(
+            {
+                "id": f"{doc_type}-test",
+                "name": "Test",
+                "doc_type": doc_type,
+                "paper_width": "80mm",
+                "elements": [*els, {"id": "sp-sentinel", "kind": "spacer", "lines": 1}],
+            },
+            set(),
+        )
+        raw = render_paper_with_profile(target_paper, prof, dialect=SCRIPT)
+        script = pages(raw)
+        assert play(clean(script), Builder)
+        assert play(clean(script), StarBuilder)
+        return script
+
+    def set_inv(el: dict, val: bool) -> None:
+        el["invert"] = val
+        if "options" in el and "highlight_unpaid" in el["options"]:
+            el["options"] = {**el["options"], "highlight_unpaid": False}
+
+    def set_align(el: dict, val: str) -> None:
+        el["align"] = val
+        if "options" in el and "highlight_unpaid" in el["options"]:
+            el["options"] = {**el["options"], "highlight_unpaid": False}
+
+    for doc_type, specs in FIELD_CATALOG.items():
+        for spec in specs:
+            fname = spec["field"]
+            scen = scenario_for(doc_type, fname)
+            base_prof = {"id": f"{doc_type}-audit", "name": "Audit", "doc_type": doc_type}
+            paper = sample_for_profile(base_prof, scenario=scen)
+
+            # 1. Enabled vs disabled
+            on_script = render_variant(doc_type, fname, paper, lambda e: e.update(enabled=True))
+            off_script = render_variant(doc_type, fname, paper, lambda e: e.update(enabled=False))
+            assert on_script != off_script, f"{doc_type}.{fname}: disabling field had no effect"
+
+            # 2. Built-in rule fields: all 4 rule styles produce distinct scripts
+            if fname.endswith("_rule"):
+                by_style = [
+                    render_variant(
+                        doc_type,
+                        fname,
+                        paper,
+                        lambda e, st=st: e.update(options={**(e.get("options") or {}), "style": st}),
+                    )
+                    for st in RULE_STYLES
+                ]
+                for i in range(len(by_style)):
+                    for j in range(i + 1, len(by_style)):
+                        assert by_style[i] != by_style[j], f"{doc_type}.{fname}: rule styles {i} and {j} identical"
+                continue
+
+            # 3. All 5 text sizes produce 5 distinct scripts
+            by_size = [
+                render_variant(doc_type, fname, paper, lambda e, sz=sz: e.update(size=sz))
+                for sz in TEXT_SIZES
+            ]
+            for i, sz_a in enumerate(TEXT_SIZES):
+                for j in range(i + 1, len(TEXT_SIZES)):
+                    sz_b = TEXT_SIZES[j]
+                    assert by_size[i] != by_size[j], f"{doc_type}.{fname}: sizes {sz_a} and {sz_b} produced same output"
+
+            # 4. Bold True vs False
+            bold_on = render_variant(doc_type, fname, paper, lambda e: e.update(bold=True))
+            bold_off = render_variant(doc_type, fname, paper, lambda e: e.update(bold=False))
+            assert bold_on != bold_off, f"{doc_type}.{fname}: toggling bold had no effect"
+
+            # 5. Invert True vs False
+            inv_on = render_variant(doc_type, fname, paper, lambda e: set_inv(e, True))
+            inv_off = render_variant(doc_type, fname, paper, lambda e: set_inv(e, False))
+            assert inv_on != inv_off, f"{doc_type}.{fname}: toggling invert had no effect"
+
+            # 6. Align left / center / right for non-two-column fields
+            if fname not in two_col_fields:
+                align_paper = (
+                    sample_for_profile(base_prof, scenario="paid")
+                    if (doc_type == "bill" and fname == "payments_due")
+                    else paper
+                )
+                by_align = [
+                    render_variant(doc_type, fname, align_paper, lambda e, al=al: set_align(e, al))
+                    for al in ALIGNS
+                ]
+                for i, al_a in enumerate(ALIGNS):
+                    for j in range(i + 1, len(ALIGNS)):
+                        al_b = ALIGNS[j]
+                        assert by_align[i] != by_align[j], f"{doc_type}.{fname}: aligns {al_a} and {al_b} identical"
+
+            # 7. Every field sub-option (`show_seats`, `show_modifiers`, `show_notes`, etc.)
+            opts_spec = spec.get("options") or {}
+            for opt_key, opt_default in opts_spec.items():
+                if isinstance(opt_default, bool):
+                    opt_paper = (
+                        dc_replace(sample_for_profile(base_prof), money=Money("NOT PAID  $245.00", owing=True))
+                        if (doc_type == "pack" and opt_key == "highlight_unpaid")
+                        else paper
+                    )
+                    opt_true = render_variant(
+                        doc_type,
+                        fname,
+                        opt_paper,
+                        lambda e, k=opt_key: e.update(options={**e["options"], k: True}),
+                    )
+                    opt_false = render_variant(
+                        doc_type,
+                        fname,
+                        opt_paper,
+                        lambda e, k=opt_key: e.update(options={**e["options"], k: False}),
+                    )
+                    assert opt_true != opt_false, (
+                        f"{doc_type}.{fname}: option {opt_key} True vs False had no effect"
+                    )
+                elif opt_key == "mod_size":
+                    by_mod_sz = [
+                        render_variant(
+                            doc_type,
+                            fname,
+                            paper,
+                            lambda e, msz=msz: e.update(options={**e["options"], "mod_size": msz}),
+                        )
+                        for msz in TEXT_SIZES
+                    ]
+                    for i in range(len(TEXT_SIZES)):
+                        for j in range(i + 1, len(TEXT_SIZES)):
+                            assert by_mod_sz[i] != by_mod_sz[j], (
+                                f"{doc_type}.{fname}: mod_size {TEXT_SIZES[i]} vs {TEXT_SIZES[j]} identical"
+                            )
+
+    # 8. `tip_guide` preserves 0 percentages (`[]`) and 6 percentages, and works on tickets/pack/labels too
+    for dtype in ("ticket", "bill", "pack", "labels"):
+        prof_zero = clean_profile(
+            {
+                "id": f"{dtype}-tip0",
+                "name": "Tip 0",
+                "doc_type": dtype,
+                "elements": [
+                    *standard_elements(dtype),
+                    {"id": "tg0", "kind": "tip_guide", "percents": [], "tip_line": True, "signature_line": True},
+                    {"id": "ct1", "kind": "custom_text", "text": "Total=${total} Sub=${subtotal}"},
+                ],
+            },
+            set(),
+        )
+        assert prof_zero["elements"][-2]["percents"] == []
+        p_sample = sample_for_profile(prof_zero)
+        steps_zero = pages(render_paper_with_profile(p_sample, prof_zero, dialect=SCRIPT))[0]
+        assert not any("Suggested tip" in str(s.get("text", "")) for s in steps_zero)
+        assert any(s.get("left") == "Tip:" for s in steps_zero)
+        assert any(s.get("left") == "Sign:" for s in steps_zero)
+        assert any("Total=$" in str(s.get("text", "")) and "Total=$ " not in str(s.get("text", "")) for s in steps_zero)
+
+        prof_six = clean_profile(
+            {
+                "id": f"{dtype}-tip6",
+                "name": "Tip 6",
+                "doc_type": dtype,
+                "elements": [
+                    *standard_elements(dtype),
+                    {"id": "tg6", "kind": "tip_guide", "percents": [15, 18, 20, 22, 25, 30]},
+                ],
+            },
+            set(),
+        )
+        assert prof_six["elements"][-1]["percents"] == [15, 18, 20, 22, 25, 30]
+        steps_six = pages(render_paper_with_profile(p_sample, prof_six, dialect=SCRIPT))[0]
+        assert any("Suggested tip" in str(s.get("text", "")) for s in steps_six)
+        assert any("30%:" in str(s.get("text", "")) for s in steps_six)
+
+
+
+

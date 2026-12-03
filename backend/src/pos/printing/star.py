@@ -76,12 +76,13 @@ class StarBuilder(Builder):
         *,
         bold: bool = False,
         big: bool = False,
+        invert: bool = False,
         hang: str = "  ",
         size: str | None = None,
     ) -> Builder:
         """Left text at the left edge, right text flush right, drawn on one strip; a left too long for the
         line goes on below it."""
-        return self.image_columns(left, right, bold=bold, big=big, hang=hang, size=size)
+        return self.image_columns(left, right, bold=bold, big=big, invert=invert, hang=hang, size=size)
 
     def rule(self, *, style: str = "dashed") -> Builder:
         if style == "double":

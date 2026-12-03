@@ -902,9 +902,78 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
               ],
             ),
           ],
+          const SizedBox(height: 10),
+          Text('Ticket kinds (none ticked = all)', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final MapEntry(:key, :value) in ticketKindLabels.entries)
+                FilterChip(
+                  key: ValueKey('match-kind:$key'),
+                  label: Text(value),
+                  selected: match.ticketKinds.contains(key),
+                  onSelected: (on) {
+                    final next = [
+                      for (final k in ticketKindLabels.keys)
+                        if (k == key ? on : match.ticketKinds.contains(k)) k,
+                    ];
+                    _updateActiveProfile(profile.copyWith(match: match.copyWith(ticketKinds: next)));
+                  },
+                ),
+            ],
+          ),
         ],
       ],
     );
+  }
+
+  static const _twoColumnFields = {'ticket_meta', 'order_info', 'server_date', 'items', 'subtotal_tax', 'total'};
+
+  String _effectiveScenario(LayoutProfile profile) {
+    if (_scenario != null) return _scenario!;
+    final otypes = profile.match.orderTypes;
+    return switch (profile.docType) {
+      'ticket' =>
+        otypes.contains('delivery')
+            ? 'delivery'
+            : otypes.contains('tab')
+            ? 'bar'
+            : (otypes.contains('takeout') || profile.match.bagCopy == true)
+            ? 'takeout'
+            : 'dine_in',
+      'bill' =>
+        otypes.contains('delivery')
+            ? 'delivery'
+            : profile.match.paymentState == 'paid'
+            ? 'paid'
+            : 'unpaid',
+      _ => 'default',
+    };
+  }
+
+  void _ensureElementScenario(LayoutProfile profile, LayoutElement el) {
+    if (_selectedTicket != null || !el.isField) return;
+    final cur = _effectiveScenario(profile);
+    String? needed;
+    if (profile.docType == 'bill' && el.field == 'delivery_info' && cur != 'delivery') {
+      needed = 'delivery';
+    } else if (profile.docType == 'ticket') {
+      switch (el.field) {
+        case 'order_banner':
+          if (cur == 'dine_in') needed = 'takeout';
+        case 'promised_time' || 'payment_status' || 'bag_items':
+          if (cur != 'takeout' && cur != 'delivery') needed = 'takeout';
+        case 'course':
+          if (cur != 'dine_in') needed = 'dine_in';
+      }
+    }
+    if (needed != null && needed != _scenario) {
+      _scenario = needed;
+      _hubPreviewPages = null;
+      _scheduleHubPreview();
+    }
   }
 
   String _elementTitle(PrintLayoutsSettings loaded, String docType, LayoutElement el) {
@@ -941,15 +1010,19 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
       return '${textSizeLabels[el.size] ?? el.size}${el.bold ? ' · Bold' : ''}${first.isEmpty ? '' : ' · "$first"'}';
     }
     if (el.kind == 'tip_guide') {
-      return '${el.percents.map((p) => '$p%').join(' / ')} · ${el.tipBase == 'after_tax' ? 'after tax' : 'before tax'}';
+      final pcts = el.percents.isEmpty ? 'Blank tip lines' : el.percents.map((p) => '$p%').join(' / ');
+      return '$pcts · ${el.tipBase == 'after_tax' ? 'after tax' : 'before tax'}';
     }
-    final spec = loaded.catalog.specOf(docType, el.field);
-    if (el.field.endsWith('_rule')) return spec?.about ?? 'Rule';
+    if (el.field.endsWith('_rule')) {
+      final st = el.options['style'] as String? ?? 'dashed';
+      return ruleStyleLabels[st] ?? st;
+    }
+    final showAlign = !_twoColumnFields.contains(el.field);
     final parts = <String>[
       textSizeLabels[el.size] ?? el.size,
       if (el.bold) 'Bold',
       if (el.invert) 'Inverted',
-      if (el.align != 'left') el.align,
+      if (showAlign && el.align != 'left') el.align,
     ];
     return parts.join(' · ');
   }
@@ -975,8 +1048,6 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final open = _expandedElementId == el.id;
-    final isRuleField = el.isField && el.field.endsWith('_rule');
-    final canConfigure = !isRuleField;
 
     return Card(
       key: ValueKey('element:${el.id}'),
@@ -985,7 +1056,11 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           InkWell(
-            onTap: canConfigure ? () => setState(() => _expandedElementId = open ? null : el.id) : null,
+            onTap: () => setState(() {
+              final opening = !open;
+              _expandedElementId = opening ? el.id : null;
+              if (opening) _ensureElementScenario(profile, el);
+            }),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
               child: Row(
@@ -1075,18 +1150,20 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                       onPressed: () => _removeElement(el.id),
                       icon: const Icon(Icons.delete_outline),
                     ),
-                  if (canConfigure)
-                    Icon(open ? Icons.expand_less : Icons.expand_more, size: 20, color: scheme.onSurfaceVariant),
+                  Icon(open ? Icons.expand_less : Icons.expand_more, size: 20, color: scheme.onSurfaceVariant),
                   Switch(
                     key: ValueKey('toggle:${el.id}'),
                     value: el.enabled,
-                    onChanged: (on) => _updateElement(el.id, (cur) => cur.copyWith(enabled: on)),
+                    onChanged: (on) {
+                      if (on) _ensureElementScenario(profile, el);
+                      _updateElement(el.id, (cur) => cur.copyWith(enabled: on));
+                    },
                   ),
                 ],
               ),
             ),
           ),
-          if (open && canConfigure) ...[
+          if (open) ...[
             const Divider(height: 1),
             Padding(padding: const EdgeInsets.all(12), child: _elementInspector(context, loaded, profile, el)),
           ],
@@ -1099,19 +1176,33 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final spec = el.isField ? loaded.catalog.specOf(profile.docType, el.field) : null;
+    final isRuleField = el.isField && el.field.endsWith('_rule');
 
-    if (el.kind == 'divider') {
-      return Wrap(
-        spacing: 6,
-        runSpacing: 6,
+    if (el.kind == 'divider' || isRuleField) {
+      final curStyle = isRuleField ? (el.options['style'] as String? ?? 'dashed') : el.style;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final MapEntry(:key, :value) in ruleStyleLabels.entries)
-            ChoiceChip(
-              key: ValueKey('rule-style:${el.id}:$key'),
-              label: Text(value),
-              selected: el.style == key,
-              onSelected: (_) => _updateElement(el.id, (c) => c.copyWith(style: key)),
-            ),
+          if (spec != null && spec.about.isNotEmpty) ...[
+            Text(spec.about, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+            const SizedBox(height: 8),
+          ],
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final MapEntry(:key, :value) in ruleStyleLabels.entries)
+                ChoiceChip(
+                  key: ValueKey('rule-style:${el.id}:$key'),
+                  label: Text(value),
+                  selected: curStyle == key,
+                  onSelected: (_) => _updateElement(
+                    el.id,
+                    (c) => isRuleField ? c.copyWith(options: {...c.options, 'style': key}) : c.copyWith(style: key),
+                  ),
+                ),
+            ],
+          ),
         ],
       );
     }
@@ -1133,6 +1224,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     }
 
     final isGraphic = el.kind == 'logo' || el.kind == 'barcode_2d';
+    final showAlign = !(el.isField && _twoColumnFields.contains(el.field));
     final sizeChoices = isGraphic
         ? {
             for (final MapEntry(:key, :value) in graphicSizeLabels.entries)
@@ -1163,19 +1255,20 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
           ],
         ),
         const SizedBox(height: 10),
-        Text('Alignment & style', style: theme.textTheme.labelLarge),
+        Text(showAlign ? 'Alignment & style' : 'Style', style: theme.textTheme.labelLarge),
         const SizedBox(height: 6),
         Wrap(
           spacing: 6,
           runSpacing: 6,
           children: [
-            for (final (al, label) in const [('left', 'Left'), ('center', 'Center'), ('right', 'Right')])
-              ChoiceChip(
-                key: ValueKey('align:${el.id}:$al'),
-                label: Text(label),
-                selected: el.align == al,
-                onSelected: (_) => _updateElement(el.id, (c) => c.copyWith(align: al)),
-              ),
+            if (showAlign)
+              for (final (al, label) in const [('left', 'Left'), ('center', 'Center'), ('right', 'Right')])
+                ChoiceChip(
+                  key: ValueKey('align:${el.id}:$al'),
+                  label: Text(label),
+                  selected: el.align == al,
+                  onSelected: (_) => _updateElement(el.id, (c) => c.copyWith(align: al)),
+                ),
             if (!isGraphic && el.kind != 'tip_guide') ...[
               FilterChip(
                 key: ValueKey('bold:${el.id}'),
@@ -1232,6 +1325,14 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                   onSelected: (on) =>
                       _updateElement(el.id, (c) => c.copyWith(options: {...c.options, 'show_discounts': on})),
                 ),
+              if (el.options.containsKey('highlight_unpaid'))
+                FilterChip(
+                  key: ValueKey('opt:${el.id}:highlight_unpaid'),
+                  label: const Text('Highlight unpaid balance'),
+                  selected: el.options['highlight_unpaid'] != false,
+                  onSelected: (on) =>
+                      _updateElement(el.id, (c) => c.copyWith(options: {...c.options, 'highlight_unpaid': on})),
+                ),
             ],
           ),
           if (el.options.containsKey('mod_size')) ...[
@@ -1242,7 +1343,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
               spacing: 6,
               runSpacing: 6,
               children: [
-                for (final sz in const ['small', 'normal', 'tall', 'large'])
+                for (final sz in textSizeLabels.keys)
                   ChoiceChip(
                     key: ValueKey('mod-size:${el.id}:$sz'),
                     label: Text(textSizeLabels[sz]!),
@@ -1389,9 +1490,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                       for (final p in const [15, 18, 20, 22, 25, 30])
                         if (p == pct ? on : el.percents.contains(p)) p,
                     ];
-                    if (next.length <= 4) {
-                      _updateElement(el.id, (c) => c.copyWith(percents: next));
-                    }
+                    _updateElement(el.id, (c) => c.copyWith(percents: next));
                   },
                 ),
             ],
@@ -1460,7 +1559,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
       LayoutPlaceholder(token: '{due}', label: 'Due', about: ''),
       LayoutPlaceholder(token: '{short_id}', label: 'Short ID', about: ''),
     ];
-    final items = loaded.catalog.placeholders.isNotEmpty ? loaded.catalog.placeholders.take(8) : fallback;
+    final items = loaded.catalog.placeholders.isNotEmpty ? loaded.catalog.placeholders : fallback;
     return Wrap(
       spacing: 6,
       runSpacing: 4,

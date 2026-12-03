@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../print_log.dart';
@@ -175,20 +176,23 @@ class _Sheet extends StatelessWidget {
 
   Widget _columns(PaperStep step, int cols) {
     final (left, right) = find?.across(step.text, step.right) ?? const (<TextRange>[], <TextRange>[]);
-    return _maybeTall(
+    final style = _style(step, inverted: step.invert);
+    final row = _maybeTall(
       step,
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: _words(step.text, _style(step), left)),
+          Expanded(child: _words(step.text, style, left)),
           SizedBox(width: letter),
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: letter * cols * 0.6),
-            child: _words(step.right, _style(step), right, align: TextAlign.end),
+            child: _words(step.right, style, right, align: TextAlign.end),
           ),
         ],
       ),
     );
+    if (!step.invert) return row;
+    return Container(width: double.infinity, color: PaperView.ink, child: row);
   }
 
   Widget _graphic(PaperStep step, double innerWidth) {
@@ -334,7 +338,7 @@ class _MonoGridPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_MonoGridPainter old) => old.cols != cols || old.rows != rows || old.bytes.length != bytes.length;
+  bool shouldRepaint(_MonoGridPainter old) => old.cols != cols || old.rows != rows || !listEquals(old.bytes, bytes);
 }
 
 /// A printed rule across the paper: dashed, double or solid.
