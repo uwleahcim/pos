@@ -26,6 +26,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
+from urllib.parse import quote_plus
 
 from .. import localtime
 from ..orders.bags import bag_title, by_bag
@@ -54,6 +55,9 @@ MAX_LOGO_B64 = 32_000
 MAX_TEXT_LEN = 512
 
 PLACEHOLDERS: tuple[dict[str, str], ...] = (
+    {"token": "{address}", "label": "Delivery address", "about": "Customer street address on a delivery order"},
+    {"token": "{maps_url}", "label": "Delivery Maps link", "about": "Maps URL opening the delivery address"},
+    {"token": "{address_url}", "label": "URL-encoded address", "about": "Delivery address encoded for map links"},
     {"token": "{order_no}", "label": "Order #", "about": "Shelf number on a to-go order (42)"},
     {"token": "{table}", "label": "Table", "about": "Table name on a dine-in check (12)"},
     {"token": "{customer}", "label": "Customer", "about": "Customer or bar tab name"},
@@ -1032,6 +1036,7 @@ def _dec(text: str | None) -> Decimal:
 def context_of(paper: Ticket | Bill | PackSheet | BagLabels, *, location: str = "") -> dict[str, str]:
     at = paper.at
     order_id = paper.order_id
+    address = ""
     base = {
         "order_id": order_id,
         "short_id": order_id[-8:],
@@ -1047,11 +1052,15 @@ def context_of(paper: Ticket | Bill | PackSheet | BagLabels, *, location: str = 
         "total": "",
         "subtotal": "",
         "due": "",
+        "address": "",
+        "address_url": "",
+        "maps_url": "",
     }
     if isinstance(paper, Ticket):
         due = ""
         if paper.money and paper.money.owing:
             due = paper.money.words.replace("NOT PAID", "").strip().lstrip("$")
+        address = paper.address.strip()
         base.update(
             {
                 "order_no": str(paper.order_no) if paper.order_no is not None else "",
@@ -1064,6 +1073,10 @@ def context_of(paper: Ticket | Bill | PackSheet | BagLabels, *, location: str = 
             }
         )
     elif isinstance(paper, Bill):
+        fallback_addr = (
+            paper.deliver[0] if paper.deliver and paper.deliver[0] != "No address was given" else ""
+        )
+        address = (paper.address or fallback_addr).strip()
         base.update(
             {
                 "order_no": str(paper.order_no) if paper.order_no is not None else "",
@@ -1076,6 +1089,7 @@ def context_of(paper: Ticket | Bill | PackSheet | BagLabels, *, location: str = 
             }
         )
     elif isinstance(paper, PackSheet):
+        address = paper.address.strip()
         base.update(
             {
                 "order_no": str(paper.order_no) if paper.order_no is not None else "",
@@ -1083,12 +1097,18 @@ def context_of(paper: Ticket | Bill | PackSheet | BagLabels, *, location: str = 
             }
         )
     elif isinstance(paper, BagLabels):
+        address = paper.address.strip()
         base.update(
             {
                 "order_no": str(paper.order_no) if paper.order_no is not None else "",
                 "customer": paper.customer,
             }
         )
+    if address:
+        encoded = quote_plus(address)
+        base["address"] = address
+        base["address_url"] = encoded
+        base["maps_url"] = f"https://maps.google.com/?q={encoded}"
     return base
 
 
@@ -1098,6 +1118,9 @@ def interpolate(template: str, ctx: Mapping[str, str]) -> str:
         return ctx[key] if key in ctx else match.group(0)
 
     return re.sub(r"\{([a-z0-9_]+)\}", sub, template)
+
+
+_ADDRESS_TOKENS = ("{address}", "{address_url}", "{maps_url}")
 
 
 def _render_custom_element(
@@ -1113,16 +1136,20 @@ def _render_custom_element(
         b.feed(int(el.get("lines") or 1))
     elif kind == "custom_text":
         raw = str(el.get("text") or "")
-        if not raw.strip():
+        rendered = interpolate(raw, ctx)
+        if not rendered.strip():
             return
         size = str(el.get("size") or "normal")
         bold = bool(el.get("bold"))
         invert = bool(el.get("invert"))
         align = str(el.get("align") or "center")
-        for line in interpolate(raw, ctx).split("\n"):
+        for line in rendered.split("\n"):
             b.line(line, bold=bold, invert=invert, size=size, align=align)
     elif kind == "barcode_2d":
-        data = interpolate(str(el.get("data") or ""), ctx).strip() or ctx.get("order_id") or "POS"
+        raw_data = str(el.get("data") or "")
+        if any(tok in raw_data for tok in _ADDRESS_TOKENS) and not ctx.get("address"):
+            return
+        data = interpolate(raw_data, ctx).strip() or ctx.get("order_id") or "POS"
         sym = str(el.get("symbology") or "qr")
         size = str(el.get("size") or "medium")
         align = str(el.get("align") or "center")
@@ -1825,6 +1852,7 @@ def sample_for_profile(
                 also_at=("Fryer",),
                 money=Money("PAID"),
                 bag=("3 x Chopsticks", "Forks"),
+                address="74 Elm Street, Apt 3B, Winchester, MA 01890",
                 at=now,
                 lines=(
                     TicketLine(1, "Beef Lo Mein (Qt)", ("Less oil",)),
@@ -1884,7 +1912,7 @@ def sample_for_profile(
                 where="Order #88",
                 detail="Marcus Chen",
                 who="Phone  Server Amy",
-                deliver=("74 Elm Street, Apt 3B", "Phone (781) 555-0148", "Ring side buzzer"),
+                deliver=("74 Elm Street, Apt 3B, Winchester, MA 01890", "Phone (781) 555-0148", "Ring side buzzer"),
                 lines=SAMPLE.lines,
                 sums=SAMPLE.sums,
                 total=SAMPLE.total,
@@ -1900,6 +1928,7 @@ def sample_for_profile(
                 order_no=88,
                 customer="Marcus Chen",
                 server="Amy",
+                address="74 Elm Street, Apt 3B, Winchester, MA 01890",
             )
         return replace(SAMPLE, head=eff_head, foot=foot, points=points, at=now)
 
@@ -1913,7 +1942,7 @@ def sample_for_profile(
             promised=now + timedelta(hours=2),
             guests=18,
             handover="delivery",
-            address="500 Atlantic Ave, Floor 4",
+            address="500 Atlantic Ave, Floor 4, Boston, MA 02210",
             note="Set up by reception before 11:45",
             allergies=("Bag 2: Tree nuts",),
             money=Money("PAID"),
@@ -1935,6 +1964,7 @@ def sample_for_profile(
         delivery=True,
         promised=now + timedelta(minutes=25),
         names=((1, "Hot food"), (2, "Sushi & cold")),
+        address="74 Elm Street, Apt 3B, Winchester, MA 01890",
         at=now,
     )
 

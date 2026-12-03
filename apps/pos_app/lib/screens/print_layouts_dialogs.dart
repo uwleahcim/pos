@@ -162,10 +162,16 @@ class AddLayoutElementDialog extends StatelessWidget {
 
   static const _items = <(String, IconData, String, String)>[
     (
+      'barcode_delivery',
+      Icons.pin_drop_outlined,
+      'Delivery address QR code',
+      'Driver scans to open the customer’s delivery address in Maps (skipped on non-delivery orders)',
+    ),
+    (
       'barcode_2d',
       Icons.qr_code_2_outlined,
-      '2D barcode',
-      'QR code, PDF417 or Data Matrix with a link or order fields ({order_no}, {total})',
+      '2D barcode / QR code',
+      'QR code, PDF417 or Data Matrix: delivery address, check payment link, order # or custom URL',
     ),
     (
       'logo',

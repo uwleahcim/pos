@@ -46,6 +46,7 @@ class BagLabels:
     names: tuple[tuple[int, str], ...] = ()
     at: datetime = field(default_factory=localtime.now)
     reprinted_from: str | None = None  # the printer this was for, on the copy a fallback printer gets
+    address: str = field(default="", compare=False)
 
 
 def render_labels(labels: BagLabels, *, dots: int = 576, font: str | None = None, dialect: str = "escpos") -> bytes:

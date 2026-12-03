@@ -368,4 +368,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('QR code offers Delivery address (Maps) option and skips non-delivery previews', (tester) async {
+    final t = await pumpLayouts(tester, size: const Size(1100, 1800));
+    await tester.tap(byKey('profile:ticket-default'));
+    await tester.pumpAndSettle();
+
+    // Add a regular 2D barcode on Kitchen ticket (starts as Order lookup)
+    await tester.tap(byKey('layout-element-add'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('add-kind:barcode_2d'));
+    await tester.pumpAndSettle();
+
+    final presetFinder = find.byWidgetPredicate(
+      (w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('barcode-preset:barcode_2d-') &&
+          (w.key! as ValueKey<String>).value.endsWith(':delivery_address'),
+    );
+    expect(presetFinder, findsOneWidget);
+
+    // Switch QR code option to Delivery address (Maps)
+    await show(tester, presetFinder);
+    await tester.tap(presetFinder);
+    await tester.pumpAndSettle();
+
+    expect(find.text('QR code · Delivery address'), findsOneWidget);
+    // Preview automatically switches to Delivery and shows the street address under the QR code
+    expect(find.text('Directions: 74 Elm Street, Apt 3B, Winchester, MA 01890'), findsOneWidget);
+
+    // Switching preview scenario to Dine-in hides the delivery-only QR code
+    await tester.tap(byKey('scenario:dine_in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Directions: 74 Elm Street, Apt 3B, Winchester, MA 01890'), findsNothing);
+
+    // Save and verify `{maps_url}` + `Directions: {address}` are persisted
+    await tester.tap(byKey('layouts-save'));
+    await tester.pumpAndSettle();
+    final saved = (t.hub.printLayouts!['profiles'] as List).cast<Map<String, dynamic>>();
+    final kitchen = LayoutProfile.fromJson(saved.firstWhere((p) => p['id'] == 'ticket-default'));
+    final qr = kitchen.elements.firstWhere((e) => e.kind == 'barcode_2d');
+    expect(qr.data, '{maps_url}');
+    expect(qr.caption, 'Directions: {address}');
+    expect(qr.barcodePreset, 'delivery_address');
+  });
 }

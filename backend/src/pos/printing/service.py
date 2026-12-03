@@ -523,6 +523,7 @@ def ticket_for(
         store=online_store(state)[0],
         test=online_store(state)[1],
         bags=bags_on_paper(state, [*(voided or ()), *sent]),
+        address=" ".join(str(fields.get("address") or "").split()) if is_delivery(fields) else "",
     )
 
 
@@ -1231,6 +1232,7 @@ class PrintService:
             promised=_local(fields.get("promised_at")),
             at=self._at(),
             names=tuple(sorted(bag_names(fields).items())) if each else (),
+            address=" ".join(str(fields.get("address") or "").split()) if is_delivery(fields) else "",
         )
 
     def print_labels(

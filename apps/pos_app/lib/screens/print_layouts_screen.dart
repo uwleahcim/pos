@@ -388,7 +388,8 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     );
     if (kind == null || !mounted) return;
 
-    final uid = '$kind-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+    final actualKind = kind == 'barcode_delivery' ? 'barcode_2d' : kind;
+    final uid = '$actualKind-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
     LayoutElement added;
     if (kind == 'logo') {
       var logo = _logos.firstOrNull;
@@ -397,6 +398,20 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
         if (logo == null || !mounted) return;
       }
       added = LayoutElement(id: uid, kind: 'logo', logoId: logo.id, size: 'medium', align: 'center');
+    } else if (kind == 'barcode_delivery' ||
+        (kind == 'barcode_2d' && (profile.match.orderTypes.contains('delivery') || _scenario == 'delivery'))) {
+      added = LayoutElement(
+        id: uid,
+        kind: 'barcode_2d',
+        symbology: 'qr',
+        data: '{maps_url}',
+        caption: 'Directions: {address}',
+        size: 'medium',
+        align: 'center',
+      );
+      if (profile.docType == 'ticket' || profile.docType == 'bill') {
+        _scenario = 'delivery';
+      }
     } else if (kind == 'barcode_2d') {
       final defaultData = profile.docType == 'bill' ? 'https://pay.pos.local/{order_id}?due={due}' : 'ORD:{order_id}';
       final defaultCap = profile.docType == 'bill' ? 'Scan for order {short_id}' : 'Order #{order_no}';
@@ -841,7 +856,10 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
       return loaded.catalog.specOf(docType, el.field)?.label ?? el.field;
     }
     return switch (el.kind) {
-      'barcode_2d' => symbologyLabels[el.symbology] ?? '2D barcode',
+      'barcode_2d' => () {
+        final fmt = symbologyLabels[el.symbology] ?? '2D barcode';
+        return el.usesDeliveryAddress ? '$fmt · Delivery address' : fmt;
+      }(),
       'logo' => () {
         final found = _logos.where((l) => l.id == el.logoId).firstOrNull ?? _logos.firstOrNull;
         return found == null ? 'Logo' : 'Logo · ${found.name}';
@@ -859,7 +877,8 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     if (el.kind == 'spacer') return '${el.lines} blank ${el.lines == 1 ? 'line' : 'lines'}';
     if (el.kind == 'logo') return '${graphicSizeLabels[el.size] ?? el.size} · ${el.align}';
     if (el.kind == 'barcode_2d') {
-      return '${graphicSizeLabels[el.size] ?? el.size} · ${el.data}';
+      final sz = graphicSizeLabels[el.size] ?? el.size;
+      return el.usesDeliveryAddress ? '$sz · Opens delivery address in Maps' : '$sz · ${el.data}';
     }
     if (el.kind == 'custom_text') {
       final first = el.text.split('\n').first.trim();
@@ -880,7 +899,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
   }
 
   IconData _elementIcon(LayoutElement el) => switch (el.kind) {
-    'barcode_2d' => Icons.qr_code_2_outlined,
+    'barcode_2d' => el.usesDeliveryAddress ? Icons.pin_drop_outlined : Icons.qr_code_2_outlined,
     'logo' => Icons.image_outlined,
     'custom_text' => Icons.notes_outlined,
     'tip_guide' => Icons.percent_outlined,
@@ -1158,6 +1177,29 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
         // 2D Barcode controls
         if (el.kind == 'barcode_2d') ...[
           const SizedBox(height: 12),
+          Text('QR / barcode option', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final MapEntry(:key, :value) in barcodePresetLabels.entries)
+                ChoiceChip(
+                  key: ValueKey('barcode-preset:${el.id}:$key'),
+                  label: Text(value),
+                  selected: el.barcodePreset == key,
+                  onSelected: (_) => _applyBarcodePreset(profile, el, key),
+                ),
+            ],
+          ),
+          if (el.usesDeliveryAddress) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Opens the customer’s delivery address in Maps when scanned (automatically skipped on non-delivery orders).',
+              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ],
+          const SizedBox(height: 10),
           Text('Barcode format', style: theme.textTheme.labelLarge),
           const SizedBox(height: 6),
           Wrap(
@@ -1174,12 +1216,12 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          TextFormField(
-            key: ValueKey('barcode-data:${el.id}'),
-            initialValue: el.data,
+          _SyncedTextField(
+            fieldKey: ValueKey('barcode-data:${el.id}'),
+            value: el.data,
             decoration: const InputDecoration(
               labelText: 'Barcode URL or content',
-              hintText: 'https://pay.example/{order_id}?due={due}',
+              hintText: '{maps_url} or https://pay.example/{order_id}?due={due}',
               border: OutlineInputBorder(),
               isDense: true,
             ),
@@ -1188,12 +1230,12 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
           const SizedBox(height: 8),
           _placeholderChips(loaded, (tok) => _updateElement(el.id, (c) => c.copyWith(data: '${c.data}$tok'))),
           const SizedBox(height: 10),
-          TextFormField(
-            key: ValueKey('barcode-caption:${el.id}'),
-            initialValue: el.caption,
+          _SyncedTextField(
+            fieldKey: ValueKey('barcode-caption:${el.id}'),
+            value: el.caption,
             decoration: const InputDecoration(
               labelText: 'Caption under barcode (optional)',
-              hintText: 'Scan to pay {due}',
+              hintText: 'Directions: {address}',
               border: OutlineInputBorder(),
               isDense: true,
             ),
@@ -1235,9 +1277,9 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
         // Custom text controls
         if (el.kind == 'custom_text') ...[
           const SizedBox(height: 12),
-          TextFormField(
-            key: ValueKey('custom-text:${el.id}'),
-            initialValue: el.text,
+          _SyncedTextField(
+            fieldKey: ValueKey('custom-text:${el.id}'),
+            value: el.text,
             minLines: 2,
             maxLines: 5,
             decoration: const InputDecoration(labelText: 'Printed lines', border: OutlineInputBorder(), isDense: true),
@@ -1305,8 +1347,31 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     );
   }
 
+  void _applyBarcodePreset(LayoutProfile profile, LayoutElement el, String preset) {
+    switch (preset) {
+      case 'delivery_address':
+        if (profile.docType == 'ticket' || profile.docType == 'bill') {
+          _scenario = 'delivery';
+        }
+        _updateElement(el.id, (c) => c.copyWith(data: '{maps_url}', caption: 'Directions: {address}'));
+      case 'pay_check':
+        _updateElement(
+          el.id,
+          (c) => c.copyWith(data: 'https://pay.pos.local/{order_id}?due={due}', caption: 'Scan for order {short_id}'),
+        );
+      case 'order_lookup':
+        _updateElement(el.id, (c) => c.copyWith(data: 'ORD:{order_id}', caption: 'Order #{order_no}'));
+      case 'custom':
+        if (el.barcodePreset != 'custom') {
+          _updateElement(el.id, (c) => c.copyWith(data: 'https://', caption: ''));
+        }
+    }
+  }
+
   Widget _placeholderChips(PrintLayoutsSettings loaded, void Function(String token) onInsert) {
     const fallback = [
+      LayoutPlaceholder(token: '{address}', label: 'Delivery address', about: ''),
+      LayoutPlaceholder(token: '{maps_url}', label: 'Delivery Maps link', about: ''),
       LayoutPlaceholder(token: '{order_no}', label: 'Order #', about: ''),
       LayoutPlaceholder(token: '{table}', label: 'Table', about: ''),
       LayoutPlaceholder(token: '{customer}', label: 'Customer', about: ''),
@@ -1393,6 +1458,60 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _SyncedTextField extends StatefulWidget {
+  const _SyncedTextField({
+    required this.fieldKey,
+    required this.value,
+    required this.decoration,
+    required this.onChanged,
+    this.minLines = 1,
+    this.maxLines = 1,
+  });
+
+  final Key fieldKey;
+  final String value;
+  final InputDecoration decoration;
+  final ValueChanged<String> onChanged;
+  final int minLines;
+  final int maxLines;
+
+  @override
+  State<_SyncedTextField> createState() => _SyncedTextFieldState();
+}
+
+class _SyncedTextFieldState extends State<_SyncedTextField> {
+  late final TextEditingController _ctrl = TextEditingController(text: widget.value);
+
+  @override
+  void didUpdateWidget(covariant _SyncedTextField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value != _ctrl.text) {
+      _ctrl.value = TextEditingValue(
+        text: widget.value,
+        selection: TextSelection.collapsed(offset: widget.value.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      key: widget.fieldKey,
+      controller: _ctrl,
+      minLines: widget.minLines,
+      maxLines: widget.maxLines,
+      decoration: widget.decoration,
+      onChanged: widget.onChanged,
     );
   }
 }

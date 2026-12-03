@@ -351,3 +351,69 @@ def test_profiles_route_different_bills_receipts_and_station_tickets_via_api():
     # Print log search finds the paid receipt by its QR barcode URL!
     searched = c.get("/print/log?q=review.example", headers=mgr).json()["prints"]
     assert any(e["job_id"] == b2["job_id"] for e in searched)
+
+
+def test_delivery_address_qr_code_renders_maps_url_and_skips_non_delivery():
+    """A QR code configured with `{maps_url}` and `{address}` encodes a Maps URL on delivery tickets,
+    bills, pack sheets and bag labels, and is cleanly omitted when an order has no delivery address."""
+    from .test_other_stations import CHICKEN, kitchen, send
+
+    c = kitchen("wok1", "bar", "takeout")
+    mgr = office(c)
+    initial = c.get("/settings/print_layouts").json()
+    profiles = copy.deepcopy(initial["profiles"])
+
+    address_qr = {
+        "id": "dlv-qr",
+        "kind": "barcode_2d",
+        "enabled": True,
+        "symbology": "qr",
+        "data": "{maps_url}",
+        "caption": "Directions: {address}",
+        "size": "medium",
+        "align": "center",
+    }
+    for pid in ("ticket-delivery", "bill-default", "labels-default"):
+        prof = next(p for p in profiles if p["id"] == pid)
+        prof["elements"].append(copy.deepcopy(address_qr))
+    next(p for p in profiles if p["id"] == "bill-delivery")["enabled"] = False
+
+    assert c.put("/settings/print_layouts", json={"profiles": profiles, "logos": []}, headers=mgr).status_code == 200
+
+    # 1. Dine-in order on `bill-default` has no delivery address -> delivery QR code is skipped
+    send(c, "order-dine", CHICKEN, table="4", server="Amy", guests=2, order_type="dine_in")
+    dine_bill = c.post("/orders/order-dine/bill", json={"printer": "takeout"}).json()
+    dine_steps = c.get(f"/print/log/paper?job={dine_bill['job_id']}", headers=mgr).json()["pages"][0]
+    assert not any(s.get("k") == "barcode" for s in dine_steps)
+    assert not any("Directions:" in str(s.get("text", "")) for s in dine_steps)
+
+    # 2. Delivery order -> delivery ticket, bill and bag labels all carry the Maps QR code!
+    send(
+        c,
+        "order-dlv",
+        CHICKEN,
+        order_type="takeout",
+        channel="phone",
+        handover="delivery",
+        customer_name="Marcus Chen",
+        address="74 Elm Street, Apt 3B, Winchester, MA 01890",
+        order_no=88,
+    )
+    expected_url = "https://maps.google.com/?q=74+Elm+Street%2C+Apt+3B%2C+Winchester%2C+MA+01890"
+
+    prints = c.get("/print/log", headers=mgr).json()["prints"]
+    dlv_ticket = next(e for e in prints if e["order_id"] == "order-dlv" and e["sort"] == "ticket")
+    ticket_steps = c.get(f"/print/log/paper?job={dlv_ticket['job_id']}", headers=mgr).json()["pages"][0]
+    assert any(s.get("k") == "barcode" and s.get("data") == expected_url for s in ticket_steps)
+    assert any(s.get("text") == "Directions: 74 Elm Street, Apt 3B, Winchester, MA 01890" for s in ticket_steps)
+
+    dlv_bill = c.post("/orders/order-dlv/bill", json={"printer": "takeout"}).json()
+    bill_steps = c.get(f"/print/log/paper?job={dlv_bill['job_id']}", headers=mgr).json()["pages"][0]
+    assert any(s.get("k") == "barcode" and s.get("data") == expected_url for s in bill_steps)
+
+    lbl_res = c.post("/orders/order-dlv/bag-labels", json={"bags": 2, "printer": "takeout"})
+    assert lbl_res.status_code == 202
+    lbl_pages = c.get(f"/print/log/paper?job={lbl_res.json()['job_id']}", headers=mgr).json()["pages"]
+    assert len(lbl_pages) == 2
+    assert any(s.get("k") == "barcode" and s.get("data") == expected_url for s in lbl_pages[0])
+

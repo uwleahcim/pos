@@ -5112,6 +5112,8 @@ class Hub {
           ],
         },
         'placeholders': [
+          {'token': '{address}', 'label': 'Delivery address', 'about': 'Customer street address'},
+          {'token': '{maps_url}', 'label': 'Delivery Maps link', 'about': 'Maps URL'},
           {'token': '{order_no}', 'label': 'Order #', 'about': 'Order number'},
           {'token': '{table}', 'label': 'Table', 'about': 'Table'},
           {'token': '{total}', 'label': 'Total', 'about': 'Total'},

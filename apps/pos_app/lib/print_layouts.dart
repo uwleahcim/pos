@@ -32,6 +32,13 @@ const graphicSizeLabels = {'small': 'Small', 'medium': 'Medium', 'large': 'Large
 
 const symbologyLabels = {'qr': 'QR code', 'pdf417': 'PDF417', 'datamatrix': 'Data Matrix'};
 
+const barcodePresetLabels = {
+  'delivery_address': 'Delivery address (Maps)',
+  'pay_check': 'Pay / check link',
+  'order_lookup': 'Order lookup',
+  'custom': 'Custom',
+};
+
 const ruleStyleLabels = {
   'dashed': 'Dashed (---)',
   'double': 'Double (===)',
@@ -343,6 +350,21 @@ class LayoutElement {
   final int lines;
 
   bool get isField => kind == 'field';
+
+  /// Whether this 2D barcode encodes or links to a delivery order's street address.
+  bool get usesDeliveryAddress =>
+      data.contains('{address}') || data.contains('{address_url}') || data.contains('{maps_url}');
+
+  /// Which preset option this 2D barcode matches (`delivery_address`, `pay_check`, `order_lookup` or `custom`).
+  String get barcodePreset {
+    final trimmed = data.trim();
+    if (trimmed == '{maps_url}' || trimmed == 'https://maps.google.com/?q={address_url}' || trimmed == '{address}') {
+      return 'delivery_address';
+    }
+    if (trimmed == 'https://pay.pos.local/{order_id}?due={due}') return 'pay_check';
+    if (trimmed == 'ORD:{order_id}') return 'order_lookup';
+    return 'custom';
+  }
 
   LayoutElement copyWith({
     bool? enabled,
@@ -760,6 +782,13 @@ List<List<PaperStep>> buildInstantPreview(
         _ => 'default',
       };
 
+  final sampleAddress = switch (profile.docType) {
+    'pack' => '500 Atlantic Ave, Floor 4, Boston, MA 02210',
+    'labels' => '74 Elm Street, Apt 3B, Winchester, MA 01890',
+    _ => effScenario == 'delivery' ? '74 Elm Street, Apt 3B, Winchester, MA 01890' : '',
+  };
+  final encodedAddress = sampleAddress.isEmpty ? '' : Uri.encodeQueryComponent(sampleAddress);
+
   final ctx = <String, String>{
     'order_id': '0193f2a7-sample42',
     'short_id': 'sample42',
@@ -779,6 +808,9 @@ List<List<PaperStep>> buildInstantPreview(
     'date': '2026-12-02',
     'time': '18:42',
     'location': 'Golden Dragon Kitchen',
+    'address': sampleAddress,
+    'address_url': encodedAddress,
+    'maps_url': sampleAddress.isEmpty ? '' : 'https://maps.google.com/?q=$encodedAddress',
   };
 
   String interp(String tpl) => tpl.replaceAllMapped(RegExp(r'\{([a-z0-9_]+)\}'), (m) => ctx[m[1]] ?? m[0]!);
@@ -811,11 +843,13 @@ List<List<PaperStep>> buildInstantPreview(
       case 'spacer':
         steps.add(PaperStep(kind: 'feed', count: el.lines));
       case 'custom_text':
-        if (el.text.trim().isEmpty) return;
-        for (final line in interp(el.text).split('\n')) {
+        final rendered = interp(el.text);
+        if (rendered.trim().isEmpty) return;
+        for (final line in rendered.split('\n')) {
           steps.add(ln(line, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         }
       case 'barcode_2d':
+        if (el.usesDeliveryAddress && sampleAddress.isEmpty) return;
         final resolved = interp(el.data).trim();
         final data = resolved.isEmpty ? '0193f2a7-sample42' : resolved;
         final cached = cachedBarcodes['${el.symbology}:${el.size}:${el.align}:$data'];
