@@ -524,6 +524,8 @@ def ticket_for(
         test=online_store(state)[1],
         bags=bags_on_paper(state, [*(voided or ()), *sent]),
         address=" ".join(str(fields.get("address") or "").split()) if is_delivery(fields) else "",
+        phone=" ".join(str(fields.get("phone") or "").split()),
+        delivery_note=" ".join(str(fields.get("event_note") or "").split()) if is_delivery(fields) else "",
     )
 
 
@@ -1237,6 +1239,7 @@ class PrintService:
             at=self._at(),
             names=tuple(sorted(bag_names(fields).items())) if each else (),
             address=" ".join(str(fields.get("address") or "").split()) if is_delivery(fields) else "",
+            phone=" ".join(str(fields.get("phone") or "").split()),
             total=total,
             subtotal=subtotal,
         )

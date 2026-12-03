@@ -47,6 +47,7 @@ class BagLabels:
     at: datetime = field(default_factory=localtime.now)
     reprinted_from: str | None = None  # the printer this was for, on the copy a fallback printer gets
     address: str = field(default="", compare=False)
+    phone: str = field(default="", compare=False)
     total: str = field(default="", compare=False)
     subtotal: str = field(default="", compare=False)
 

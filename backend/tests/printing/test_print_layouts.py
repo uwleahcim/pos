@@ -1,10 +1,11 @@
-"""Customizable paper profiles, field ordering, text sizes, 2D barcodes and monochrome logos."""
+"""Customizable paper profiles, atomic fields, 2D grid rows, text sizes, 2D barcodes and monochrome logos."""
 
 from __future__ import annotations
 
 import base64
 import copy
 import io
+from typing import Any
 
 import pytest
 from PIL import Image, ImageDraw
@@ -14,14 +15,19 @@ from pos.printing.bill import SAMPLE, render_bill
 from pos.printing.escpos import Builder
 from pos.printing.labels import BagLabels, render_labels
 from pos.printing.layouts import (
+    FIELD_CATALOG,
     clean_print_layouts,
+    clean_profile,
     default_profiles,
+    is_standard_profile,
     render_bill_layout,
     render_labels_layout,
     render_pack_layout,
+    render_paper_with_profile,
     render_ticket_layout,
     sample_for_profile,
     standard_elements,
+    standard_field_elements,
 )
 from pos.printing.pack import render_pack
 from pos.printing.script import clean, pages, play, reprinted
@@ -41,24 +47,186 @@ def _make_png_b64(width: int = 120, height: int = 60) -> str:
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-def test_layout_renderers_match_standard_renderers_step_for_step():
-    """Before any field is changed, walking a standard element list produces the exact steps the built-in
-    renderers write, so changing a single switch or adding one QR code alters nothing else on the paper."""
-    ticket_profile = {"id": "t", "name": "T", "doc_type": "ticket", "elements": standard_elements("ticket")}
-    assert pages(render_ticket_layout(DEMO, ticket_profile, dialect=SCRIPT)) == pages(render(DEMO, dialect=SCRIPT))
+def _all_steps(step_list: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Flattens top-level steps and steps nested inside 2D `grid` cells for assertions."""
+    out: list[dict[str, Any]] = []
+    for st in step_list:
+        out.append(st)
+        if st.get("k") == "grid":
+            for cell in st.get("cells") or ():
+                out.extend(_all_steps(cell.get("steps") or []))
+    return out
+
+
+def _find_field_mut(elements: list[dict[str, Any]], fname: str) -> dict[str, Any]:
+    for el in elements:
+        if el.get("kind") == "field" and el.get("field") == fname:
+            return el
+        if el.get("kind") == "grid_row":
+            for cell in el.get("cells") or ():
+                for sub in cell.get("elements") or ():
+                    if sub.get("kind") == "field" and sub.get("field") == fname:
+                        return sub
+    raise KeyError(fname)
+
+
+def test_standard_profiles_keep_fast_path_and_legacy_composite_fields_migrate_cleanly():
+    """Untouched default profiles satisfy `is_standard_profile` (preserving byte-for-byte standard rendering),
+    and legacy composite field names (`delivery_info`, `header`, `order_info`, `ticket_meta`, etc.) expand
+    automatically into split atomic fields."""
+    for p in default_profiles():
+        assert is_standard_profile(p)
+        assert is_standard_profile(clean_profile(p, set()))
+
+    ticket_def = next(p for p in default_profiles() if p["id"] == "ticket-default")
+    assert render_paper_with_profile(DEMO, ticket_def, dialect=SCRIPT) == render(DEMO, dialect=SCRIPT)
 
     bill = sample_for_profile({"doc_type": "bill"}, scenario="unpaid")
     assert isinstance(bill, type(SAMPLE))
-    bill_profile = {"id": "b", "name": "B", "doc_type": "bill", "elements": standard_elements("bill")}
-    assert pages(render_bill_layout(bill, bill_profile, dialect=SCRIPT)) == pages(render_bill(bill, dialect=SCRIPT))
+    bill_def = next(p for p in default_profiles() if p["id"] == "bill-default")
+    assert render_paper_with_profile(bill, bill_def, dialect=SCRIPT) == render_bill(bill, dialect=SCRIPT)
 
     pack = sample_for_profile({"doc_type": "pack"})
-    pack_profile = {"id": "p", "name": "P", "doc_type": "pack", "elements": standard_elements("pack")}
-    assert pages(render_pack_layout(pack, pack_profile, dialect=SCRIPT)) == pages(render_pack(pack, dialect=SCRIPT))
+    pack_def = next(p for p in default_profiles() if p["id"] == "pack-default")
+    assert render_paper_with_profile(pack, pack_def, dialect=SCRIPT) == render_pack(pack, dialect=SCRIPT)
 
     lbl = BagLabels(order_id="0193f2a7-abcd1234", bags=2, order_no=12, customer="Linda", delivery=True)
-    lbl_profile = {"id": "l", "name": "L", "doc_type": "labels", "elements": standard_elements("labels")}
-    assert pages(render_labels_layout(lbl, lbl_profile, dialect=SCRIPT)) == pages(render_labels(lbl, dialect=SCRIPT))
+    lbl_def = next(p for p in default_profiles() if p["id"] == "labels-default")
+    assert render_paper_with_profile(lbl, lbl_def, dialect=SCRIPT) == render_labels(lbl, dialect=SCRIPT)
+
+    # Walking layout renderers directly produces crisp 2D grid steps for side-by-side metadata & stamps
+    for raw_bytes in (
+        render_ticket_layout(DEMO, ticket_def, dialect=SCRIPT),
+        render_bill_layout(bill, bill_def, dialect=SCRIPT),
+        render_pack_layout(pack, pack_def, dialect=SCRIPT),
+        render_labels_layout(lbl, lbl_def, dialect=SCRIPT),
+    ):
+        parsed = pages(raw_bytes)
+        assert any(s.get("k") == "grid" for s in parsed[0])
+        assert play(clean(parsed), Builder)
+        assert play(clean(parsed), StarBuilder)
+
+    # Legacy untouched profiles with all 17 older composite field names upgrade to standard atomic profiles!
+    legacy_untouched = {
+        "ticket": [
+            "station_header",
+            "ticket_meta",
+            "order_banner",
+            "promised_time",
+            "payment_status",
+            "table_channel",
+            "server",
+            "course",
+            "ticket_part",
+            "also_at",
+            "top_rule",
+            "allergies",
+            "customer_note",
+            "dishes",
+            "bag_items",
+            "bottom_rule",
+            "footer_stamp",
+        ],
+        "bill": [
+            "header",
+            "order_info",
+            "server_date",
+            "split_note",
+            "delivery_info",
+            "items_rule",
+            "items",
+            "totals_rule",
+            "subtotal_tax",
+            "total_rule",
+            "total",
+            "payments_due",
+            "loyalty_points",
+            "footer",
+            "footer_stamp",
+        ],
+        "pack": [
+            "pack_header",
+            "customer_banner",
+            "promised_handover",
+            "contact_guests",
+            "notes",
+            "payment_status",
+            "allergies",
+            "dishes",
+            "bag_summary",
+            "signatures",
+            "footer_stamp",
+        ],
+        "labels": [
+            "order_customer",
+            "bag_index",
+            "bag_name",
+            "delivery_badge",
+            "promised_time",
+            "footer_stamp",
+        ],
+    }
+    for dtype, legacy_names in legacy_untouched.items():
+        migrated = clean_profile(
+            {
+                "id": f"leg-{dtype}",
+                "name": f"Legacy {dtype}",
+                "doc_type": dtype,
+                "elements": [{"id": f"field:{fn}", "kind": "field", "field": fn} for fn in legacy_names],
+            },
+            set(),
+        )
+        assert is_standard_profile(migrated), f"Legacy untouched {dtype} did not migrate to standard_elements"
+
+    # Customized legacy `delivery_info` and nested `subtotal_tax` preserve custom styling across split fields
+    custom_legacy_bill = clean_profile(
+        {
+            "id": "leg-custom-bill",
+            "name": "Legacy Custom Bill",
+            "doc_type": "bill",
+            "elements": [
+                {
+                    "id": "field:delivery_info",
+                    "kind": "field",
+                    "field": "delivery_info",
+                    "enabled": False,
+                    "size": "xlarge",
+                    "invert": True,
+                },
+                {
+                    "id": "g-sums",
+                    "kind": "grid_row",
+                    "cells": [
+                        {
+                            "id": "c1",
+                            "flex": 6,
+                            "elements": [
+                                {
+                                    "id": "field:subtotal_tax",
+                                    "kind": "field",
+                                    "field": "subtotal_tax",
+                                    "size": "small",
+                                    "bold": True,
+                                }
+                            ],
+                        },
+                        {
+                            "id": "c2",
+                            "flex": 6,
+                            "elements": [{"id": "field:order_info", "kind": "field", "field": "order_info"}],
+                        },
+                    ],
+                },
+            ],
+        },
+        set(),
+    )
+    for df in ("delivery_address", "customer_phone", "delivery_note"):
+        el = _find_field_mut(custom_legacy_bill["elements"], df)
+        assert el["enabled"] is False and el["size"] == "xlarge" and el["invert"] is True
+    for sf in ("subtotal", "discounts", "service_charges", "tax"):
+        el = _find_field_mut(custom_legacy_bill["elements"], sf)
+        assert el["size"] == "small" and el["bold"] is True
 
 
 @pytest.mark.parametrize("sym", ["qr", "datamatrix", "pdf417"])
@@ -66,7 +234,6 @@ def test_2d_barcodes_encode_and_play_on_escpos_and_star(sym: str):
     payload = "https://pay.example/order/42?amt=36.22"
     w, h, bits = barcodes.encode_2d(sym, payload)
     assert w >= 10 and h >= 3 and bits
-    # Finder / border invariants
     pil = barcodes.unpack_to_pil(w, h, bits)
     assert pil.size == (w, h)
 
@@ -94,25 +261,25 @@ def test_logo_encoding_dither_and_threshold_and_safety():
         barcodes.encode_logo(b"not-an-image")
 
 
-def test_disabling_rearranging_resizing_and_adding_elements_on_ticket_and_bill():
+def test_disabling_rearranging_resizing_and_splitting_atomic_delivery_fields():
     raw_logo = base64.b64decode(_make_png_b64(80, 40))
     lw, lh, lbits = barcodes.encode_logo(raw_logo, max_width=80, max_height=40)
     logos = [{"id": "logo-1", "name": " Crest ", "width": lw, "height": lh, "bits_b64": lbits}]
 
-    # Customize a kitchen ticket: 58mm narrow roll, put table_channel before station_header in xlarge,
-    # disable server and course, hide modifiers on dishes, add a Data Matrix barcode at the foot.
-    elements = standard_elements("ticket")
-    by_field = {el["field"]: el for el in elements}
+    # Customize a kitchen ticket: 58mm narrow roll, put `table_name` before `station_header` in xlarge,
+    # disable `server` and `course`, hide modifiers on `dishes`, add a Data Matrix barcode at the foot.
+    flat = standard_field_elements("ticket")
+    by_field = {el["field"]: el for el in flat}
     by_field["server"]["enabled"] = False
     by_field["course"]["enabled"] = False
-    by_field["table_channel"]["size"] = "xlarge"
+    by_field["table_name"]["size"] = "xlarge"
     by_field["dishes"]["size"] = "tall"
     by_field["dishes"]["options"]["show_modifiers"] = False
 
     reordered = [
-        by_field["table_channel"],
+        by_field["table_name"],
         by_field["station_header"],
-        *[el for el in elements if el["field"] not in ("table_channel", "station_header")],
+        *[el for el in flat if el["field"] not in ("table_name", "station_header")],
         {
             "id": "bc-1",
             "kind": "barcode_2d",
@@ -137,8 +304,8 @@ def test_disabling_rearranging_resizing_and_adding_elements_on_ticket_and_bill()
     script = pages(render_ticket_layout(DEMO, prof, logos=cleaned["logos"], dialect=SCRIPT))[0]
     assert script[0] == {"k": "paper", "cols": 32}
     line_texts = [s["text"] for s in script if s["k"] == "line"]
-    assert line_texts.index("Table 12  4 guests") < line_texts.index("WOK")
-    table_step = next(s for s in script if s.get("text") == "Table 12  4 guests")
+    assert line_texts.index("Table 12") < line_texts.index("WOK")
+    table_step = next(s for s in script if s.get("text") == "Table 12")
     assert table_step.get("size") == "xlarge"
     assert not any("Server Amy" in t for t in line_texts)
     assert not any("Course:" in t for t in line_texts)
@@ -146,16 +313,33 @@ def test_disabling_rearranging_resizing_and_adding_elements_on_ticket_and_bill()
     bc_step = next(s for s in script if s["k"] == "barcode")
     assert bc_step["sym"] == "datamatrix" and bc_step["data"] == "ORD:3412:12"
 
-    # Reprints (`play` + `reprinted`) preserve 58mm paper width, sizes, logos and barcodes on ESC/POS and Star
     rep = reprinted([script], "FIRST PRINTED WED DEC 2 19:00")
     cleaned_rep = clean(rep)
     assert play(cleaned_rep, Builder)
     assert play(cleaned_rep, StarBuilder)
 
-    # Customize a Guest Bill with a Logo, Tip Guide, Custom Text and QR Code
-    bill_els = [
+    # Split delivery fields (`delivery_address` vs `customer_phone` vs `delivery_note`) placed in a 2D row
+    # on a Delivery bill, with `customer_phone` without label (`show_label: False`) and `delivery_note` disabled!
+    bill_flat = {el["field"]: el for el in standard_field_elements("bill")}
+    bill_flat["delivery_note"]["enabled"] = False
+    bill_flat["customer_phone"]["options"] = {"show_label": False, "all_orders": False}
+    bill_flat["customer_phone"]["align"] = "right"
+    dlv_2d_els = [
         {"id": "lg-1", "kind": "logo", "enabled": True, "logo_id": "logo-1", "size": "medium", "align": "center"},
-        *standard_elements("bill"),
+        {
+            "id": "dlv-split",
+            "kind": "grid_row",
+            "border": "box",
+            "cells": [
+                {"id": "c-addr", "flex": 7, "elements": [bill_flat["delivery_address"]]},
+                {"id": "c-phone", "flex": 5, "elements": [bill_flat["customer_phone"]]},
+            ],
+        },
+        *[
+            el
+            for fname, el in bill_flat.items()
+            if fname not in ("delivery_address", "customer_phone")
+        ],
         {
             "id": "tips-1",
             "kind": "tip_guide",
@@ -171,42 +355,25 @@ def test_disabling_rearranging_resizing_and_adding_elements_on_ticket_and_bill()
             "id": "txt-1",
             "kind": "custom_text",
             "enabled": True,
-            "text": "Pay table {table} online · Total ${total}",
+            "text": "Call {phone} · Note: {delivery_note}",
             "size": "small",
             "bold": True,
-            "invert": False,
-            "align": "center",
-        },
-        {
-            "id": "qr-1",
-            "kind": "barcode_2d",
-            "enabled": True,
-            "symbology": "qr",
-            "data": "https://pay.pos.local/{order_id}?due={due}",
-            "caption": "Scan to pay ${due}",
-            "size": "medium",
             "align": "center",
         },
     ]
-    bill_prof = clean_print_layouts(
-        {
-            "profiles": [
-                {
-                    "id": "bill-default",
-                    "name": "Guest bill",
-                    "doc_type": "bill",
-                    "is_default": True,
-                    "elements": bill_els,
-                }
-            ],
-            "logos": logos,
-        }
-    )["profiles"][-3]  # bill-default
-    b_steps = pages(render_bill_layout(SAMPLE, bill_prof, logos=logos, dialect=SCRIPT))[0]
-    assert any(s["k"] == "bitmap" for s in b_steps)
-    assert any(s["k"] == "barcode" and "due=16.22" in s["data"] for s in b_steps)
-    assert any(s["k"] == "line" and "18%: $14.73" in s["text"] for s in b_steps)
-    assert any(s["k"] == "line" and "Pay table 12 online · Total $36.22" in s["text"] for s in b_steps)
+    dlv_prof = clean_profile(
+        {"id": "bill-dlv-2d", "name": "Delivery 2D", "doc_type": "bill", "elements": dlv_2d_els},
+        set(),
+    )
+    dlv_sample = sample_for_profile(dlv_prof, scenario="delivery")
+    dlv_steps = pages(render_bill_layout(dlv_sample, dlv_prof, logos=logos, dialect=SCRIPT))[0]
+    first_grid = next(s for s in dlv_steps if s.get("k") == "grid")
+    assert first_grid["cells"][0]["steps"][0]["text"] == "74 Elm Street, Apt 3B, Winchester, MA 01890"
+    assert first_grid["cells"][1]["steps"][0]["text"] == "(781) 555-0148"
+    flat_dlv = _all_steps(dlv_steps)
+    assert not any(s.get("text") == "Ring side buzzer" for s in flat_dlv)
+    assert any(s.get("text") == "Call (781) 555-0148 · Note: Ring side buzzer" for s in flat_dlv)
+    assert any(s.get("left") == "Delivery fee" and s.get("right") == "4.00" for s in flat_dlv)
 
 
 def test_profiles_route_different_bills_receipts_and_station_tickets_via_api():
@@ -216,12 +383,10 @@ def test_profiles_route_different_bills_receipts_and_station_tickets_via_api():
     c = kitchen("wok1", "bar", "takeout")
     mgr = office(c)
 
-    # Read initial layouts
     initial = c.get("/settings/print_layouts").json()
     assert len(initial["profiles"]) == len(default_profiles())
     assert "ticket" in initial["catalog"]["fields"] and "bill" in initial["catalog"]["fields"]
 
-    # Encode a logo through the API
     logo_res = c.post(
         "/print/layouts/logo",
         json={"name": "Dragon Emblem", "image_b64": _make_png_b64(100, 50), "dither": False},
@@ -231,10 +396,6 @@ def test_profiles_route_different_bills_receipts_and_station_tickets_via_api():
     logo = logo_res.json()
     assert logo["width"] > 0 and logo["bits_b64"]
 
-    # Configure distinct profiles:
-    # 1. Guest bill (unpaid): shows "PLEASE PAY AT REGISTER"
-    # 2. Paid receipt (paid): shows QR review link
-    # 3. Bar station ticket (`stations: ["bar"]`): shows "BAR EXPRESS" and hides course/server
     profiles = copy.deepcopy(initial["profiles"])
     guest_bill = next(p for p in profiles if p["id"] == "bill-default")
     guest_bill["elements"].append(
@@ -286,17 +447,18 @@ def test_profiles_route_different_bills_receipts_and_station_tickets_via_api():
                 "invert": True,
                 "align": "center",
             },
-            *[{**el, "enabled": el["field"] not in ("server", "course")} for el in standard_elements("ticket")],
+            *[
+                {**el, "enabled": el.get("field") not in ("server", "course")}
+                for el in standard_elements("ticket")
+            ],
         ],
     }
     profiles.insert(0, bar_station_prof)
 
-    # Unauthenticated call cannot save layouts; manager can
     assert c.put("/settings/print_layouts", json={"profiles": profiles, "logos": [logo]}).status_code == 401
     saved = c.put("/settings/print_layouts", json={"profiles": profiles, "logos": [logo]}, headers=mgr)
     assert saved.status_code == 200
 
-    # Preview endpoint renders the draft before or after saving
     prev = c.post(
         "/print/layouts/preview",
         json={"profile": bar_station_prof, "logos": [logo], "scenario": "bar"},
@@ -306,7 +468,6 @@ def test_profiles_route_different_bills_receipts_and_station_tickets_via_api():
     assert prev.json()["columns"] == 32
     assert any(s.get("text") == "BAR EXPRESS" for s in prev.json()["pages"][0])
 
-    # Sample print endpoint queues a job and writes to print log
     samp = c.post(
         "/print/layouts/sample",
         json={"profile": paid_receipt, "logos": [logo], "scenario": "paid", "printer": "takeout"},
@@ -315,7 +476,6 @@ def test_profiles_route_different_bills_receipts_and_station_tickets_via_api():
     assert samp.status_code == 202
     assert samp.json()["printed_at"]["id"] == "takeout"
 
-    # Real order: bar item uses `ticket-bar-station`, wok item uses `ticket-default`
     send(c, "order-layout-1", CHICKEN, BEER, table="9", server="Amy", guests=2, order_type="dine_in")
 
     log_entries = c.get("/print/log", headers=mgr).json()["prints"]
@@ -324,18 +484,16 @@ def test_profiles_route_different_bills_receipts_and_station_tickets_via_api():
     bar_paper = c.get(f"/print/log/paper?job={bar_entry['job_id']}", headers=mgr).json()["pages"][0]
     wok_paper = c.get(f"/print/log/paper?job={wok_entry['job_id']}", headers=mgr).json()["pages"][0]
 
-    assert any(s.get("text") == "BAR EXPRESS" for s in bar_paper)
-    assert not any("Server Amy" in str(s.get("text", "")) for s in bar_paper)
-    assert not any(s.get("text") == "BAR EXPRESS" for s in wok_paper)
-    assert any("Server Amy" in str(s.get("text", "")) for s in wok_paper)
+    assert any(s.get("text") == "BAR EXPRESS" for s in _all_steps(bar_paper))
+    assert not any("Server Amy" in str(s.get("text", "")) for s in _all_steps(bar_paper))
+    assert not any(s.get("text") == "BAR EXPRESS" for s in _all_steps(wok_paper))
+    assert any("Server Amy" in str(s.get("text", "")) for s in _all_steps(wok_paper))
 
-    # Print unpaid bill -> matches `bill-default` ("PLEASE PAY AT REGISTER")
     b1 = c.post("/orders/order-layout-1/bill", json={"printer": "takeout"}).json()
     b1_paper = c.get(f"/print/log/paper?job={b1['job_id']}", headers=mgr).json()["pages"][0]
     assert any(s.get("text") == "PLEASE PAY AT REGISTER" for s in b1_paper)
     assert not any(s.get("k") == "barcode" for s in b1_paper)
 
-    # Settle check in full -> printing bill now matches `bill-receipt` (with QR review barcode!)
     check_total = c.get("/orders/order-layout-1/check").json()["total"]
     pay_op = [
         {
@@ -348,7 +506,6 @@ def test_profiles_route_different_bills_receipts_and_station_tickets_via_api():
     b2_paper = c.get(f"/print/log/paper?job={b2['job_id']}", headers=mgr).json()["pages"][0]
     assert any(s.get("k") == "barcode" and "review.example/layout-1" in s.get("data", "") for s in b2_paper)
 
-    # Print log search finds the paid receipt by its QR barcode URL!
     searched = c.get("/print/log?q=review.example", headers=mgr).json()["prints"]
     assert any(e["job_id"] == b2["job_id"] for e in searched)
 
@@ -380,14 +537,12 @@ def test_delivery_address_qr_code_renders_maps_url_and_skips_non_delivery():
 
     assert c.put("/settings/print_layouts", json={"profiles": profiles, "logos": []}, headers=mgr).status_code == 200
 
-    # 1. Dine-in order on `bill-default` has no delivery address -> delivery QR code is skipped
     send(c, "order-dine", CHICKEN, table="4", server="Amy", guests=2, order_type="dine_in")
     dine_bill = c.post("/orders/order-dine/bill", json={"printer": "takeout"}).json()
     dine_steps = c.get(f"/print/log/paper?job={dine_bill['job_id']}", headers=mgr).json()["pages"][0]
     assert not any(s.get("k") == "barcode" for s in dine_steps)
     assert not any("Directions:" in str(s.get("text", "")) for s in dine_steps)
 
-    # 2. Delivery order -> delivery ticket, bill and bag labels all carry the Maps QR code!
     send(
         c,
         "order-dlv",
@@ -420,7 +575,7 @@ def test_delivery_address_qr_code_renders_maps_url_and_skips_non_delivery():
 
 def test_preview_and_sample_with_existing_ticket():
     """`GET /settings/print_layouts` lists recent tickets/orders, and `/print/layouts/preview` and
-    `/print/layouts/sample` render an existing order's real dishes, table/customer and address."""
+    `/print/layouts/sample` render an existing order's real dishes, table/customer, phone and address."""
     from .test_other_stations import BEER, CHICKEN, kitchen, send
 
     c = kitchen("wok1", "bar", "takeout")
@@ -435,6 +590,7 @@ def test_preview_and_sample_with_existing_ticket():
         channel="phone",
         handover="delivery",
         customer_name="Elena Rostova",
+        phone="617-555-0192",
         address="25 Beacon St, Boston, MA 02108",
         order_no=99,
     )
@@ -460,14 +616,13 @@ def test_preview_and_sample_with_existing_ticket():
         },
     )
 
-    # Preview real-table-15 as a kitchen ticket (and filtered to bar station)
     prev_ticket = c.post(
         "/print/layouts/preview",
         json={"profile": profiles["ticket-default"], "order_id": "real-table-15"},
         headers=mgr,
     )
     assert prev_ticket.status_code == 200
-    t_steps = prev_ticket.json()["pages"][0]
+    t_steps = _all_steps(prev_ticket.json()["pages"][0])
     assert any(s.get("text") == "CUSTOM PREVIEW FOR 15" for s in t_steps)
     assert any("Server Noah" in str(s.get("text", "")) for s in t_steps)
 
@@ -478,7 +633,6 @@ def test_preview_and_sample_with_existing_ticket():
     )
     assert prev_bar.status_code == 200
 
-    # Preview real-dlv-99 as a delivery bill with a Delivery address QR code
     dlv_bill_prof = profiles["bill-delivery"]
     dlv_bill_prof["elements"].append(
         {
@@ -498,12 +652,12 @@ def test_preview_and_sample_with_existing_ticket():
         headers=mgr,
     )
     assert prev_bill.status_code == 200
-    b_steps = prev_bill.json()["pages"][0]
-    assert any("Elena Rostova" in str(s.get("left", "")) for s in b_steps)
+    b_steps = _all_steps(prev_bill.json()["pages"][0])
+    assert any("Elena Rostova" in str(s.get("text", "")) for s in b_steps)
+    assert any("Phone 617-555-0192" == str(s.get("text", "")) for s in b_steps)
     assert any(s.get("k") == "barcode" and "25+Beacon+St" in str(s.get("data", "")) for s in b_steps)
     assert any(s.get("text") == "Deliver to 25 Beacon St, Boston, MA 02108" for s in b_steps)
 
-    # Unknown order returns 404
     missing = c.post(
         "/print/layouts/preview",
         json={"profile": profiles["ticket-default"], "order_id": "no-such-order"},
@@ -513,35 +667,41 @@ def test_preview_and_sample_with_existing_ticket():
 
 
 def test_every_field_style_and_option_across_all_document_types_works():
-    """Exhaustive audit of all 49 built-in fields across `ticket`, `bill`, `pack`, and `labels`, plus custom
-    `tip_guide` edge cases and `{total}`/`{subtotal}` placeholders on non-bill papers."""
+    """Exhaustive audit of all 85 atomic built-in fields across `ticket`, `bill`, `pack`, and `labels`,
+    verifying enabled/disabled, all 5 text sizes, bold, invert, alignment, rule styles, and every field option."""
     from dataclasses import replace as dc_replace
 
-    from pos.printing.layouts import (
-        ALIGNS,
-        FIELD_CATALOG,
-        RULE_STYLES,
-        TEXT_SIZES,
-        clean_profile,
-        is_standard_profile,
-        render_paper_with_profile,
-    )
+    from pos.printing.layouts import ALIGNS, RULE_STYLES, TEXT_SIZES
     from pos.printing.ticket import Money
 
     assert all(is_standard_profile(p) for p in default_profiles())
 
-    two_col_fields = {"ticket_meta", "order_info", "server_date", "items", "subtotal_tax", "total"}
+    two_col_fields = {"items", "subtotal", "discounts", "service_charges", "tax", "total", "payments"}
 
     def scenario_for(doc_type: str, fname: str) -> str | None:
         if doc_type == "ticket":
-            return "dine_in" if fname == "course" else "takeout"
+            if fname in ("table_name", "guest_count", "course"):
+                return "dine_in"
+            if fname in ("delivery_address", "customer_phone", "delivery_note"):
+                return "delivery"
+            return "takeout"
         if doc_type == "bill":
-            return "delivery" if fname == "delivery_info" else "unpaid"
+            if fname in (
+                "channel",
+                "delivery_banner",
+                "delivery_address",
+                "customer_phone",
+                "delivery_note",
+                "service_charges",
+            ):
+                return "delivery"
+            return "unpaid"
         return None
 
     def render_variant(doc_type: str, fname: str, target_paper, mutator) -> list[list[dict]]:
         els = standard_elements(doc_type)
-        target = next(e for e in els if e["field"] == fname)
+        target = _find_field_mut(els, fname)
+        target["enabled"] = True
         mutator(target)
         prof = clean_profile(
             {
@@ -569,8 +729,10 @@ def test_every_field_style_and_option_across_all_document_types_works():
         if "options" in el and "highlight_unpaid" in el["options"]:
             el["options"] = {**el["options"], "highlight_unpaid": False}
 
+    total_audited = 0
     for doc_type, specs in FIELD_CATALOG.items():
         for spec in specs:
+            total_audited += 1
             fname = spec["field"]
             scen = scenario_for(doc_type, fname)
             base_prof = {"id": f"{doc_type}-audit", "name": "Audit", "doc_type": doc_type}
@@ -621,7 +783,7 @@ def test_every_field_style_and_option_across_all_document_types_works():
             if fname not in two_col_fields:
                 align_paper = (
                     sample_for_profile(base_prof, scenario="paid")
-                    if (doc_type == "bill" and fname == "payments_due")
+                    if (doc_type == "bill" and fname == "amount_due")
                     else paper
                 )
                 by_align = [
@@ -633,15 +795,18 @@ def test_every_field_style_and_option_across_all_document_types_works():
                         al_b = ALIGNS[j]
                         assert by_align[i] != by_align[j], f"{doc_type}.{fname}: aligns {al_a} and {al_b} identical"
 
-            # 7. Every field sub-option (`show_seats`, `show_modifiers`, `show_notes`, etc.)
+            # 7. Every field sub-option (`show_seats`, `show_modifiers`, `show_label`, `all_orders`, etc.)
             opts_spec = spec.get("options") or {}
             for opt_key, opt_default in opts_spec.items():
                 if isinstance(opt_default, bool):
-                    opt_paper = (
-                        dc_replace(sample_for_profile(base_prof), money=Money("NOT PAID  $245.00", owing=True))
-                        if (doc_type == "pack" and opt_key == "highlight_unpaid")
-                        else paper
-                    )
+                    if doc_type == "pack" and opt_key == "highlight_unpaid":
+                        opt_paper = dc_replace(
+                            sample_for_profile(base_prof), money=Money("NOT PAID  $245.00", owing=True)
+                        )
+                    elif doc_type == "bill" and fname == "customer_phone" and opt_key == "all_orders":
+                        opt_paper = sample_for_profile(base_prof, scenario="unpaid")
+                    else:
+                        opt_paper = paper
                     opt_true = render_variant(
                         doc_type,
                         fname,
@@ -672,6 +837,8 @@ def test_every_field_style_and_option_across_all_document_types_works():
                             assert by_mod_sz[i] != by_mod_sz[j], (
                                 f"{doc_type}.{fname}: mod_size {TEXT_SIZES[i]} vs {TEXT_SIZES[j]} identical"
                             )
+
+    assert total_audited == 89
 
     # 8. `tip_guide` preserves 0 percentages (`[]`) and 6 percentages, and works on tickets/pack/labels too
     for dtype in ("ticket", "bill", "pack", "labels"):
@@ -718,18 +885,9 @@ def test_2d_grid_rows_validation_compositor_collapse_and_print_log_search():
     """2D `grid_row` elements validate 1..4 columns, share built-in field uniqueness, composite crisp 1-bit
     ESC/POS and StarPRNT rasters across all borders/alignments/cell inversions, collapse empty conditional
     columns, and remain searchable and reprintable in the print log."""
-    import pytest
-
     from pos.printing.escpos import GS
-    from pos.printing.layouts import (
-        GRID_BORDERS,
-        GRID_VALIGNS,
-        clean_profile,
-        is_standard_profile,
-        render_paper_with_profile,
-    )
+    from pos.printing.layouts import GRID_BORDERS, GRID_VALIGNS
     from pos.printing.log import Print, PrintLog, words_of
-    from pos.printing.script import reprinted
 
     from .test_other_stations import CHICKEN, kitchen, send
     from .test_printing import decode
@@ -794,9 +952,21 @@ def test_2d_grid_rows_validation_compositor_collapse_and_print_log_search():
         )
 
     # 2. Built-in fields inside a grid_row are NOT duplicated at the end as disabled fields
-    bill_std = standard_elements("bill")
-    in_grid_names = {"header", "order_info", "server_date", "subtotal_tax", "total", "payments_due"}
-    remaining_top = [e for e in bill_std if e["field"] not in in_grid_names]
+    bill_flat = {el["field"]: el for el in standard_field_elements("bill")}
+    in_grid_names = {
+        "restaurant_name",
+        "restaurant_details",
+        "table_order",
+        "guests_customer",
+        "server",
+        "subtotal",
+        "discounts",
+        "tax",
+        "total",
+        "payments",
+        "amount_due",
+    }
+    remaining_top = [e for fname, e in bill_flat.items() if fname not in in_grid_names]
     grid_bill = clean_profile(
         {
             "id": "bill-2d",
@@ -822,9 +992,11 @@ def test_2d_grid_rows_validation_compositor_collapse_and_print_log_search():
                             "id": "hdr-right",
                             "flex": 8,
                             "elements": [
-                                next(e for e in bill_std if e["field"] == "header"),
-                                next(e for e in bill_std if e["field"] == "order_info"),
-                                next(e for e in bill_std if e["field"] == "server_date"),
+                                bill_flat["restaurant_name"],
+                                bill_flat["restaurant_details"],
+                                bill_flat["table_order"],
+                                bill_flat["guests_customer"],
+                                bill_flat["server"],
                             ],
                         },
                     ],
@@ -854,9 +1026,12 @@ def test_2d_grid_rows_validation_compositor_collapse_and_print_log_search():
                             "id": "tot-col",
                             "flex": 7,
                             "elements": [
-                                next(e for e in bill_std if e["field"] == "subtotal_tax"),
-                                next(e for e in bill_std if e["field"] == "total"),
-                                next(e for e in bill_std if e["field"] == "payments_due"),
+                                bill_flat["subtotal"],
+                                bill_flat["discounts"],
+                                bill_flat["tax"],
+                                bill_flat["total"],
+                                bill_flat["payments"],
+                                bill_flat["amount_due"],
                             ],
                         },
                     ],
@@ -883,7 +1058,7 @@ def test_2d_grid_rows_validation_compositor_collapse_and_print_log_search():
     assert GS + b"v0\x00" in esc_bytes
     decoded_esc = decode(esc_bytes)
     assert len(decoded_esc.images) >= 2
-    assert all(img[0] == 576 and img[1] > 20 for img in decoded_esc.images)
+    assert all(img[0] == 576 and img[1] > 16 for img in decoded_esc.images)
     assert b"\x1b*rA" in star_bytes
     assert play(clean(script), Builder) == esc_bytes or len(play(clean(script), Builder)) > 200
     assert len(play(reprinted(script, "first printed 18:42"), StarBuilder)) > 200
@@ -929,8 +1104,9 @@ def test_2d_grid_rows_validation_compositor_collapse_and_print_log_search():
     lbl_esc = render_paper_with_profile(lbl_sample, four_col_58, dialect="escpos")
     assert all(img[0] == 384 for img in decode(lbl_esc).images)
 
-    # 4. `collapse_empty`: Delivery QR column collapses on non-delivery orders and stays on delivery orders
-    t_std = standard_elements("ticket")
+    # 4. `collapse_empty`: Delivery QR + `delivery_address` column collapses on dine-in and stays on delivery
+    t_flat = {el["field"]: el for el in standard_field_elements("ticket")}
+    t_flat["delivery_address"]["enabled"] = True
     dlv_grid_ticket = clean_profile(
         {
             "id": "ticket-dlv-grid",
@@ -947,19 +1123,24 @@ def test_2d_grid_rows_validation_compositor_collapse_and_print_log_search():
                             "flex": 4,
                             "elements": [
                                 {"id": "dqr", "kind": "barcode_2d", "data": "{maps_url}", "caption": "Map"},
+                                t_flat["delivery_address"],
                             ],
                         },
                         {
                             "id": "info-c",
                             "flex": 8,
                             "elements": [
-                                next(e for e in t_std if e["field"] == "station_header"),
-                                next(e for e in t_std if e["field"] == "server"),
+                                t_flat["station_header"],
+                                t_flat["server"],
                             ],
                         },
                     ],
                 },
-                *[e for e in t_std if e["field"] not in ("station_header", "server")],
+                *[
+                    e
+                    for fname, e in t_flat.items()
+                    if fname not in ("delivery_address", "station_header", "server")
+                ],
             ],
         },
         set(),
@@ -973,7 +1154,7 @@ def test_2d_grid_rows_validation_compositor_collapse_and_print_log_search():
         s for s in pages(render_paper_with_profile(dine_paper, dlv_grid_ticket, dialect=SCRIPT))[0] if s["k"] == "grid"
     )
     assert len(dlv_grid["cells"]) == 2
-    assert len(dine_grid["cells"]) == 1  # QR column collapsed automatically on dine-in
+    assert len(dine_grid["cells"]) == 1  # QR + delivery_address column collapsed automatically on dine-in
 
     no_collapse = copy.deepcopy(dlv_grid_ticket)
     no_collapse["elements"][0]["collapse_empty"] = False
@@ -983,8 +1164,7 @@ def test_2d_grid_rows_validation_compositor_collapse_and_print_log_search():
     assert len(dine_fixed["cells"]) == 2
     assert dine_fixed["cells"][0]["steps"] == []
 
-    # 5. Print log `words_of` indexes text, two-column amounts, and barcode URLs inside 2D grid cells, and
-    #    end-to-end hub printing + `/print/log?q=...` finds them!
+    # 5. Print log `words_of` indexes text, two-column amounts, and barcode URLs inside 2D grid cells
     entry = Print(job_id="j-2d", at_ms=1000, printer="p1", name="Front", address="10.0.0.1", sort="bill")
     indexed = words_of(entry, script)
     assert "Golden Dragon Kitchen" in indexed
@@ -1010,8 +1190,3 @@ def test_2d_grid_rows_validation_compositor_collapse_and_print_log_search():
     send(c, "grid-order-1", CHICKEN, table="21", server="Clara", order_type="dine_in")
     found_log = c.get("/print/log?q=Server+Clara", headers=mgr).json()
     assert len(found_log["prints"]) == 1
-
-
-
-
-

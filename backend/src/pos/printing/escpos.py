@@ -413,7 +413,7 @@ class Builder:
         for c, box_w in zip(cells, box_ws, strict=True):
             inv = bool(c.get("invert"))
             pad_x = max(6, eff_pad) if (framed or inv) else 0
-            pad_y = max(6, eff_pad) if (framed or inv) else max(0, eff_pad // 2)
+            pad_y = max(6, eff_pad) if (framed or inv) else 0
             inner_w = max(16, box_w - 2 * pad_x)
             cb = StarBuilder(dots=inner_w, font=self._font_path, chars_per_line=max(6, inner_w // 12))
             script_mod.play_steps(c.get("steps") or (), cb)

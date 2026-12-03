@@ -79,6 +79,13 @@ class Bill:
     order_no: int | None = None
     customer: str = ""
     address: str = field(default="", compare=False)
+    phone: str = field(default="", compare=False)
+    delivery_note: str = field(default="", compare=False)
+    channel: str = field(default="", compare=False)
+    guests: int | None = field(default=None, compare=False)
+    discounts: tuple[tuple[str, str], ...] = field(default=(), compare=False)
+    charges: tuple[tuple[str, str], ...] = field(default=(), compare=False)
+    taxes: tuple[tuple[str, str], ...] = field(default=(), compare=False)
 
 
 def _money(value: Any) -> Decimal:
@@ -144,20 +151,21 @@ def bill_for(
                 notes.append((f"{d['name']} -{_amount(d['amount'])}", 0))
         lines.append(BillLine(int(row.get("qty") or 1), str(row["name"]), _amount(row.get("total")), tuple(notes)))
 
-    sums = [("Subtotal", _amount(own.get("subtotal")))]
+    discount_rows: list[tuple[str, str]] = []
     for d in discounts:
         on = names.get(d.get("line_id"))
-        sums.append((f"{d['name']}, {on}" if on else str(d["name"]), f"-{_amount(d['amount'])}"))
-    for c in own.get("charges") or ():
-        sums.append((str(c["name"]), _amount(c.get("amount"))))
+        discount_rows.append((f"{d['name']}, {on}" if on else str(d["name"]), f"-{_amount(d['amount'])}"))
+    charge_rows = [(str(c["name"]), _amount(c.get("amount"))) for c in own.get("charges") or ()]
+    tax_rows: list[tuple[str, str]] = []
     exempt = check.get("tax_exempt")
     if isinstance(exempt, Mapping):
         # a check a manager marked exempt: no tax, and for whom, under which certificate
-        sums.append(("Tax exempt", _amount(own.get("tax"))))
-        sums.append((f"  {exempt.get('organisation') or ''}", ""))
-        sums.append((f"  Certificate {exempt.get('certificate') or ''}", ""))
+        tax_rows.append(("Tax exempt", _amount(own.get("tax"))))
+        tax_rows.append((f"  {exempt.get('organisation') or ''}", ""))
+        tax_rows.append((f"  Certificate {exempt.get('certificate') or ''}", ""))
     else:
-        sums.append((f"Sales tax {_rate(check.get('tax_rate_pct'))}%", _amount(own.get("tax"))))
+        tax_rows.append((f"Sales tax {_rate(check.get('tax_rate_pct'))}%", _amount(own.get("tax"))))
+    sums = [("Subtotal", _amount(own.get("subtotal"))), *discount_rows, *charge_rows, *tax_rows]
 
     total, paid_so_far = _money(owed.get("total")), _money(owed.get("paid"))
     paid = []
@@ -171,11 +179,12 @@ def bill_for(
 
     table = str(fields.get("table") or "")
     guests, number_of_day = fields.get("guests"), fields.get("order_no")
+    clean_guests = guests if isinstance(guests, int) and not isinstance(guests, bool) and guests > 0 else None
     channel = str(fields.get("channel") or "").replace("_", " ").capitalize()
     server = f"Server {fields['server']}" if fields.get("server") else ""
     if table:
         where = f"Table {table}"
-        detail = f"{guests} guest{'' if guests == 1 else 's'}" if isinstance(guests, int) and guests > 0 else ""
+        detail = f"{clean_guests} guest{'' if clean_guests == 1 else 's'}" if clean_guests else ""
         who = server
     elif is_tab(fields):  # a bar tab that has not sat down: called by the name on it
         where = "Bar tab"
@@ -202,11 +211,14 @@ def bill_for(
         detail = f"Check {part['check']}"
         on = "at this table" if table else "on this tab" if is_tab(fields) else "on this order"
         note = f"One of {len(parts)} checks {on}"
+    customer_phone = " ".join(str(fields.get("phone") or "").split())
     deliver: list[str] = []
     delivery_address = ""
+    delivery_note = ""
     if is_delivery(fields):
         said = [" ".join(str(fields.get(name) or "").split()) for name in ("address", "phone", "event_note")]
         delivery_address = said[0]
+        delivery_note = said[2]
         deliver = [said[0] or "No address was given", *([f"Phone {said[1]}"] if said[1] else []), *said[2:3]]
         deliver = [text for text in deliver if text]
     if is_delivery(fields):
@@ -246,6 +258,13 @@ def bill_for(
         order_no=number_of_day if isinstance(number_of_day, int) and not isinstance(number_of_day, bool) else None,
         customer=str(fields.get("customer_name") or ""),
         address=delivery_address,
+        phone=customer_phone,
+        delivery_note=delivery_note,
+        channel=channel,
+        guests=clean_guests,
+        discounts=tuple(discount_rows),
+        charges=tuple(charge_rows),
+        taxes=tuple(tax_rows),
     )
 
 
