@@ -42,24 +42,58 @@ class StarBuilder(Builder):
 
     # Everything printable becomes a strip ------------------------------------------------------------------
     def line(
-        self, text: str = "", *, bold: bool = False, big: bool = False, center: bool = False, invert: bool = False
+        self,
+        text: str = "",
+        *,
+        bold: bool = False,
+        big: bool = False,
+        center: bool = False,
+        invert: bool = False,
+        size: str | None = None,
+        align: str | None = None,
     ) -> Builder:
         if not text:
             return self.feed(1)
+        eff_size, eff_align = self._resolve_style(big=big, center=center, size=size, align=align)
         # a plain line is cut where an Epson would cut it, then every piece is drawn
-        width = max(1, self.chars // 2 if big else self.chars)
+        width = self._cols_for(eff_size)
         for part in wrapped(text, width) if is_plain(text) else (text,):
-            self.image_line(part, bold=bold, big=big, center=center, invert=invert)
+            self.image_line(
+                part,
+                bold=bold,
+                big=eff_size == "large",
+                center=eff_align == "center",
+                invert=invert,
+                size=eff_size,
+                align=eff_align,
+            )
         return self
 
-    def columns(self, left: str, right: str, *, bold: bool = False, big: bool = False, hang: str = "  ") -> Builder:
+    def columns(
+        self,
+        left: str,
+        right: str,
+        *,
+        bold: bool = False,
+        big: bool = False,
+        hang: str = "  ",
+        size: str | None = None,
+    ) -> Builder:
         """Left text at the left edge, right text flush right, drawn on one strip; a left too long for the
         line goes on below it."""
-        return self.image_columns(left, right, bold=bold, big=big, hang=hang)
+        return self.image_columns(left, right, bold=bold, big=big, hang=hang, size=size)
 
-    def rule(self) -> Builder:
+    def rule(self, *, style: str = "dashed") -> Builder:
+        if style == "double":
+            strip = Image.new("1", (self.dots, 10), 1)
+            draw = ImageDraw.Draw(strip)
+            draw.line((0, 3, self.dots, 3), fill=0, width=1)
+            draw.line((0, 7, self.dots, 7), fill=0, width=1)
+            return self.image(strip)
+        if style == "stars":
+            return self.line(("* " * (self.chars // 2)).rstrip())
         strip = Image.new("1", (self.dots, 8), 1)
-        ImageDraw.Draw(strip).line((0, 4, self.dots, 4), fill=0, width=2)
+        ImageDraw.Draw(strip).line((0, 4, self.dots, 4), fill=0, width=3 if style == "solid" else 2)
         return self.image(strip)
 
     def feed(self, lines: int = 1) -> Builder:

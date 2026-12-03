@@ -1,0 +1,1161 @@
+/// Customizable paper layouts and profiles (`GET/PUT /settings/print_layouts`): how kitchen tickets, guest
+/// bills, paid receipts, pack sheets and bag labels are laid out on paper.
+///
+/// Each [LayoutProfile] belongs to a document family (`ticket`, `bill`, `pack`, `labels`), chooses a roll
+/// width (`80mm` or `58mm`), states when it applies ([ProfileMatch]), and holds an ordered list of
+/// [LayoutElement]s: built-in fields that can be turned on or off, resized and rearranged, alongside added
+/// 2D barcodes (QR Code, PDF417, Data Matrix), monochrome logos, custom text, tip guides, dividers and
+/// spacers.
+library;
+
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+
+import 'print_log.dart';
+import 'printers.dart';
+
+const docTypeLabels = {'ticket': 'Tickets', 'bill': 'Bills & receipts', 'pack': 'Pack sheets', 'labels': 'Bag labels'};
+
+const docTypeSingular = {'ticket': 'Ticket', 'bill': 'Bill / receipt', 'pack': 'Pack sheet', 'labels': 'Bag label'};
+
+const textSizeLabels = {
+  'small': 'Small',
+  'normal': 'Normal',
+  'tall': 'Tall',
+  'large': 'Large',
+  'xlarge': 'Extra large',
+};
+
+const graphicSizeLabels = {'small': 'Small', 'medium': 'Medium', 'large': 'Large', 'full': 'Full width'};
+
+const symbologyLabels = {'qr': 'QR code', 'pdf417': 'PDF417', 'datamatrix': 'Data Matrix'};
+
+const ruleStyleLabels = {
+  'dashed': 'Dashed (---)',
+  'double': 'Double (===)',
+  'solid': 'Solid line',
+  'stars': 'Stars (* * *)',
+};
+
+const orderTypeLabels = {
+  'dine_in': 'Dine-in',
+  'takeout': 'To-go',
+  'delivery': 'Delivery',
+  'catering': 'Catering',
+  'tab': 'Bar tab',
+};
+
+const ticketKindLabels = {
+  'new': 'New send',
+  'modify': 'Change',
+  'void': 'Void',
+  'allergy': 'Allergy',
+  'moved': 'Moved table',
+  'bag': 'Bag utensils',
+  'bags': 'Bags changed',
+};
+
+@immutable
+class LayoutFieldSpec {
+  const LayoutFieldSpec({
+    required this.field,
+    required this.label,
+    required this.about,
+    this.size = 'normal',
+    this.bold = false,
+    this.align = 'left',
+    this.invert = false,
+    this.options = const {},
+  });
+
+  factory LayoutFieldSpec.fromJson(Map<String, dynamic> json) => LayoutFieldSpec(
+    field: json['field'] as String? ?? '',
+    label: json['label'] as String? ?? json['field'] as String? ?? '',
+    about: json['about'] as String? ?? '',
+    size: json['size'] as String? ?? 'normal',
+    bold: json['bold'] == true,
+    align: json['align'] as String? ?? 'left',
+    invert: json['invert'] == true,
+    options: (json['options'] as Map?)?.cast<String, dynamic>() ?? const {},
+  );
+
+  final String field;
+  final String label;
+  final String about;
+  final String size;
+  final bool bold;
+  final String align;
+  final bool invert;
+  final Map<String, dynamic> options;
+}
+
+@immutable
+class LayoutPlaceholder {
+  const LayoutPlaceholder({required this.token, required this.label, required this.about});
+
+  factory LayoutPlaceholder.fromJson(Map<String, dynamic> json) => LayoutPlaceholder(
+    token: json['token'] as String? ?? '',
+    label: json['label'] as String? ?? '',
+    about: json['about'] as String? ?? '',
+  );
+
+  final String token;
+  final String label;
+  final String about;
+}
+
+@immutable
+class LayoutCatalog {
+  const LayoutCatalog({this.fields = const {}, this.placeholders = const []});
+
+  factory LayoutCatalog.fromJson(Map<String, dynamic> json) {
+    final rawFields = (json['fields'] as Map?)?.cast<String, dynamic>() ?? const {};
+    return LayoutCatalog(
+      fields: {
+        for (final MapEntry(:key, :value) in rawFields.entries)
+          if (value is List)
+            key: [
+              for (final item in value)
+                if (item is Map) LayoutFieldSpec.fromJson(item.cast<String, dynamic>()),
+            ],
+      },
+      placeholders: [
+        for (final p in json['placeholders'] as List? ?? const [])
+          if (p is Map) LayoutPlaceholder.fromJson(p.cast<String, dynamic>()),
+      ],
+    );
+  }
+
+  final Map<String, List<LayoutFieldSpec>> fields;
+  final List<LayoutPlaceholder> placeholders;
+
+  LayoutFieldSpec? specOf(String docType, String field) => fields[docType]?.where((f) => f.field == field).firstOrNull;
+}
+
+/// One 1-bit monochrome logo stored on the hub (`1` = black ink, MSB-first row-padded bytes in [bitsB64]).
+@immutable
+class LayoutLogo {
+  const LayoutLogo({
+    required this.id,
+    required this.name,
+    required this.width,
+    required this.height,
+    required this.bitsB64,
+  });
+
+  factory LayoutLogo.fromJson(Map<String, dynamic> json) => LayoutLogo(
+    id: json['id'] as String? ?? '',
+    name: json['name'] as String? ?? 'Logo',
+    width: (json['width'] as num?)?.toInt() ?? 0,
+    height: (json['height'] as num?)?.toInt() ?? 0,
+    bitsB64: json['bits_b64'] as String? ?? '',
+  );
+
+  /// Generates a clean 1-bit thermal emblem banner directly in Dart from restaurant initials or a short name,
+  /// so a manager can add a crisp crest without needing an external image file.
+  factory LayoutLogo.emblem(String text, {String? id, bool inverted = false}) {
+    final clean = text.trim().toUpperCase();
+    final words = clean.isEmpty ? 'POS' : (clean.length > 14 ? clean.substring(0, 14) : clean);
+    const scale = 3;
+    const glyphW = 5;
+    const glyphH = 7;
+    const gap = 1;
+    final textCols = words.length * (glyphW + gap) - gap;
+    final width = math.max(96, (textCols * scale) + 32).clamp(64, 360);
+    const height = 52;
+    final rowBytes = (width + 7) >> 3;
+    final buf = Uint8List(rowBytes * height);
+
+    void setDot(int x, int y, bool on) {
+      if (x < 0 || x >= width || y < 0 || y >= height) return;
+      final idx = y * rowBytes + (x >> 3);
+      final mask = 0x80 >> (x & 7);
+      if (on) {
+        buf[idx] |= mask;
+      } else {
+        buf[idx] &= ~mask;
+      }
+    }
+
+    if (inverted) {
+      for (var y = 0; y < height; y++) {
+        for (var x = 0; x < width; x++) {
+          final corner =
+              (x < 3 && y < 3) ||
+              (x >= width - 3 && y < 3) ||
+              (x < 3 && y >= height - 3) ||
+              (x >= width - 3 && y >= height - 3);
+          if (!corner) setDot(x, y, true);
+        }
+      }
+      // Inner white hairline frame
+      for (var x = 4; x < width - 4; x++) {
+        setDot(x, 4, false);
+        setDot(x, height - 5, false);
+      }
+      for (var y = 4; y < height - 4; y++) {
+        setDot(4, y, false);
+        setDot(width - 5, y, false);
+      }
+    } else {
+      for (var x = 1; x < width - 1; x++) {
+        setDot(x, 1, true);
+        setDot(x, 2, true);
+        setDot(x, height - 2, true);
+        setDot(x, height - 3, true);
+      }
+      for (var y = 1; y < height - 1; y++) {
+        setDot(1, y, true);
+        setDot(2, y, true);
+        setDot(width - 2, y, true);
+        setDot(width - 3, y, true);
+      }
+      for (var x = 5; x < width - 5; x++) {
+        setDot(x, 5, true);
+        setDot(x, height - 6, true);
+      }
+    }
+
+    final startX = (width - textCols * scale) ~/ 2;
+    const startY = (height - glyphH * scale) ~/ 2;
+    final fg = !inverted;
+    for (var i = 0; i < words.length; i++) {
+      final rows = _glyph5x7(words[i]);
+      final gx = startX + i * (glyphW + gap) * scale;
+      for (var r = 0; r < glyphH; r++) {
+        final bits = rows[r];
+        for (var c = 0; c < glyphW; c++) {
+          if ((bits & (1 << (4 - c))) != 0) {
+            for (var dy = 0; dy < scale; dy++) {
+              for (var dx = 0; dx < scale; dx++) {
+                setDot(gx + c * scale + dx, startY + r * scale + dy, fg);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    return LayoutLogo(
+      id: id ?? 'logo-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}',
+      name: words,
+      width: width,
+      height: height,
+      bitsB64: base64Encode(buf),
+    );
+  }
+
+  final String id;
+  final String name;
+  final int width;
+  final int height;
+  final String bitsB64;
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'width': width, 'height': height, 'bits_b64': bitsB64};
+
+  @override
+  bool operator ==(Object other) =>
+      other is LayoutLogo &&
+      other.id == id &&
+      other.name == name &&
+      other.width == width &&
+      other.height == height &&
+      other.bitsB64 == bitsB64;
+
+  @override
+  int get hashCode => Object.hash(id, name, width, height, bitsB64);
+}
+
+/// One element on a paper profile: either a built-in `field` or a custom block (`logo`, `barcode_2d`,
+/// `custom_text`, `tip_guide`, `divider`, `spacer`).
+@immutable
+class LayoutElement {
+  const LayoutElement({
+    required this.id,
+    required this.kind,
+    this.enabled = true,
+    this.field = '',
+    this.size = 'normal',
+    this.bold = false,
+    this.invert = false,
+    this.align = 'left',
+    this.options = const {},
+    this.logoId = '',
+    this.symbology = 'qr',
+    this.data = '{order_id}',
+    this.caption = '',
+    this.text = '',
+    this.percents = const [18, 20, 25],
+    this.tipBase = 'before_tax',
+    this.tipLine = true,
+    this.signatureLine = false,
+    this.style = 'dashed',
+    this.lines = 1,
+  });
+
+  factory LayoutElement.fromJson(Map<String, dynamic> json) => LayoutElement(
+    id: json['id'] as String? ?? '',
+    kind: json['kind'] as String? ?? 'field',
+    enabled: json['enabled'] != false,
+    field: json['field'] as String? ?? '',
+    size: json['size'] as String? ?? 'normal',
+    bold: json['bold'] == true,
+    invert: json['invert'] == true,
+    align: json['align'] as String? ?? 'left',
+    options: (json['options'] as Map?)?.cast<String, dynamic>() ?? const {},
+    logoId: json['logo_id'] as String? ?? '',
+    symbology: json['symbology'] as String? ?? 'qr',
+    data: json['data'] as String? ?? '{order_id}',
+    caption: json['caption'] as String? ?? '',
+    text: json['text'] as String? ?? '',
+    percents: [
+      for (final p in json['percents'] as List? ?? const [18, 20, 25])
+        if (p is num) p.toInt(),
+    ],
+    tipBase: json['tip_base'] as String? ?? 'before_tax',
+    tipLine: json['tip_line'] != false,
+    signatureLine: json['signature_line'] == true,
+    style: json['style'] as String? ?? 'dashed',
+    lines: (json['lines'] as num?)?.toInt() ?? 1,
+  );
+
+  final String id;
+  final String kind;
+  final bool enabled;
+  final String field;
+  final String size;
+  final bool bold;
+  final bool invert;
+  final String align;
+  final Map<String, dynamic> options;
+  final String logoId;
+  final String symbology;
+  final String data;
+  final String caption;
+  final String text;
+  final List<int> percents;
+  final String tipBase;
+  final bool tipLine;
+  final bool signatureLine;
+  final String style;
+  final int lines;
+
+  bool get isField => kind == 'field';
+
+  LayoutElement copyWith({
+    bool? enabled,
+    String? size,
+    bool? bold,
+    bool? invert,
+    String? align,
+    Map<String, dynamic>? options,
+    String? logoId,
+    String? symbology,
+    String? data,
+    String? caption,
+    String? text,
+    List<int>? percents,
+    String? tipBase,
+    bool? tipLine,
+    bool? signatureLine,
+    String? style,
+    int? lines,
+  }) => LayoutElement(
+    id: id,
+    kind: kind,
+    enabled: enabled ?? this.enabled,
+    field: field,
+    size: size ?? this.size,
+    bold: bold ?? this.bold,
+    invert: invert ?? this.invert,
+    align: align ?? this.align,
+    options: options ?? this.options,
+    logoId: logoId ?? this.logoId,
+    symbology: symbology ?? this.symbology,
+    data: data ?? this.data,
+    caption: caption ?? this.caption,
+    text: text ?? this.text,
+    percents: percents ?? this.percents,
+    tipBase: tipBase ?? this.tipBase,
+    tipLine: tipLine ?? this.tipLine,
+    signatureLine: signatureLine ?? this.signatureLine,
+    style: style ?? this.style,
+    lines: lines ?? this.lines,
+  );
+
+  Map<String, dynamic> toJson() => switch (kind) {
+    'field' => {
+      'id': id,
+      'kind': 'field',
+      'field': field,
+      'enabled': enabled,
+      'size': size,
+      'bold': bold,
+      'invert': invert,
+      'align': align,
+      if (options.isNotEmpty) 'options': options,
+    },
+    'logo' => {'id': id, 'kind': 'logo', 'enabled': enabled, 'logo_id': logoId, 'size': size, 'align': align},
+    'barcode_2d' => {
+      'id': id,
+      'kind': 'barcode_2d',
+      'enabled': enabled,
+      'symbology': symbology,
+      'data': data,
+      'caption': caption,
+      'size': size,
+      'align': align,
+    },
+    'custom_text' => {
+      'id': id,
+      'kind': 'custom_text',
+      'enabled': enabled,
+      'text': text,
+      'size': size,
+      'bold': bold,
+      'invert': invert,
+      'align': align,
+    },
+    'tip_guide' => {
+      'id': id,
+      'kind': 'tip_guide',
+      'enabled': enabled,
+      'percents': percents,
+      'tip_base': tipBase,
+      'tip_line': tipLine,
+      'signature_line': signatureLine,
+      'size': size,
+      'align': align,
+    },
+    'divider' => {'id': id, 'kind': 'divider', 'enabled': enabled, 'style': style},
+    _ => {'id': id, 'kind': 'spacer', 'enabled': enabled, 'lines': lines},
+  };
+}
+
+/// When a conditional [LayoutProfile] applies instead of its document type's default profile.
+@immutable
+class ProfileMatch {
+  const ProfileMatch({
+    this.orderTypes = const [],
+    this.stations = const [],
+    this.ticketKinds = const [],
+    this.bagCopy,
+    this.paymentState = 'any',
+  });
+
+  factory ProfileMatch.fromJson(Map<String, dynamic> json) => ProfileMatch(
+    orderTypes: [for (final o in json['order_types'] as List? ?? const []) '$o'],
+    stations: [for (final s in json['stations'] as List? ?? const []) '$s'],
+    ticketKinds: [for (final k in json['ticket_kinds'] as List? ?? const []) '$k'],
+    bagCopy: json['bag_copy'] as bool?,
+    paymentState: json['payment_state'] as String? ?? 'any',
+  );
+
+  final List<String> orderTypes;
+  final List<String> stations;
+  final List<String> ticketKinds;
+  final bool? bagCopy;
+  final String paymentState;
+
+  ProfileMatch copyWith({
+    List<String>? orderTypes,
+    List<String>? stations,
+    List<String>? ticketKinds,
+    Object? bagCopy = _unset,
+    String? paymentState,
+  }) => ProfileMatch(
+    orderTypes: orderTypes ?? this.orderTypes,
+    stations: stations ?? this.stations,
+    ticketKinds: ticketKinds ?? this.ticketKinds,
+    bagCopy: identical(bagCopy, _unset) ? this.bagCopy : bagCopy as bool?,
+    paymentState: paymentState ?? this.paymentState,
+  );
+
+  static const _unset = Object();
+
+  String describe({required String docType, required bool isDefault, Map<String, String> stationNames = const {}}) {
+    if (isDefault) {
+      return switch (docType) {
+        'ticket' => 'Default for kitchen & station tickets',
+        'bill' => 'Default for guest bills & receipts',
+        'pack' => 'Default for catering & to-go pack sheets',
+        _ => 'Default for bag labels',
+      };
+    }
+    final parts = <String>[];
+    if (docType == 'bill' && paymentState != 'any') {
+      parts.add(paymentState == 'paid' ? 'Paid checks (receipts)' : 'Unpaid checks (bills)');
+    }
+    if (orderTypes.isNotEmpty) {
+      parts.add(orderTypes.map((o) => orderTypeLabels[o] ?? o).join(', '));
+    }
+    if (docType == 'ticket' && stations.isNotEmpty) {
+      parts.add('At ${stations.map((s) => stationNames[s] ?? s).join(', ')}');
+    }
+    if (docType == 'ticket' && bagCopy != null) {
+      parts.add(bagCopy! ? 'Takeout bag copy only' : 'Cooking stations only');
+    }
+    if (docType == 'ticket' && ticketKinds.isNotEmpty) {
+      parts.add(ticketKinds.map((k) => ticketKindLabels[k] ?? k).join(', '));
+    }
+    return parts.isEmpty ? 'Matches all ${docTypeLabels[docType]?.toLowerCase() ?? 'papers'}' : parts.join(' · ');
+  }
+
+  Map<String, dynamic> toJson() => {
+    'order_types': orderTypes,
+    'stations': stations,
+    'ticket_kinds': ticketKinds,
+    'bag_copy': bagCopy,
+    'payment_state': paymentState,
+  };
+}
+
+@immutable
+class LayoutProfile {
+  const LayoutProfile({
+    required this.id,
+    required this.name,
+    required this.docType,
+    this.enabled = true,
+    this.isDefault = false,
+    this.paperWidth = '80mm',
+    this.match = const ProfileMatch(),
+    this.elements = const [],
+  });
+
+  factory LayoutProfile.fromJson(Map<String, dynamic> json) => LayoutProfile(
+    id: json['id'] as String? ?? '',
+    name: json['name'] as String? ?? '',
+    docType: json['doc_type'] as String? ?? 'ticket',
+    enabled: json['enabled'] != false,
+    isDefault: json['is_default'] == true,
+    paperWidth: json['paper_width'] as String? ?? '80mm',
+    match: json['match'] is Map
+        ? ProfileMatch.fromJson((json['match'] as Map).cast<String, dynamic>())
+        : const ProfileMatch(),
+    elements: [
+      for (final el in json['elements'] as List? ?? const [])
+        if (el is Map) LayoutElement.fromJson(el.cast<String, dynamic>()),
+    ],
+  );
+
+  final String id;
+  final String name;
+  final String docType;
+  final bool enabled;
+  final bool isDefault;
+  final String paperWidth;
+  final ProfileMatch match;
+  final List<LayoutElement> elements;
+
+  LayoutProfile copyWith({
+    String? id,
+    String? name,
+    String? docType,
+    bool? enabled,
+    bool? isDefault,
+    String? paperWidth,
+    ProfileMatch? match,
+    List<LayoutElement>? elements,
+  }) => LayoutProfile(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    docType: docType ?? this.docType,
+    enabled: enabled ?? this.enabled,
+    isDefault: isDefault ?? this.isDefault,
+    paperWidth: paperWidth ?? this.paperWidth,
+    match: match ?? this.match,
+    elements: elements ?? this.elements,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'doc_type': docType,
+    'enabled': enabled,
+    'is_default': isDefault,
+    'paper_width': paperWidth,
+    'match': match.toJson(),
+    'elements': [for (final el in elements) el.toJson()],
+  };
+}
+
+@immutable
+class LayoutStation {
+  const LayoutStation({required this.code, required this.name});
+
+  factory LayoutStation.fromJson(Map<String, dynamic> json) =>
+      LayoutStation(code: json['code'] as String? ?? '', name: json['name'] as String? ?? '');
+
+  final String code;
+  final String name;
+}
+
+@immutable
+class PrintLayoutsSettings {
+  const PrintLayoutsSettings({
+    required this.profiles,
+    this.logos = const [],
+    this.printers = const [],
+    this.stations = const [],
+    this.catalog = const LayoutCatalog(),
+    this.defaults = const [],
+  });
+
+  factory PrintLayoutsSettings.fromJson(Map<String, dynamic> json) => PrintLayoutsSettings(
+    profiles: [
+      for (final p in json['profiles'] as List? ?? const [])
+        if (p is Map) LayoutProfile.fromJson(p.cast<String, dynamic>()),
+    ],
+    logos: [
+      for (final l in json['logos'] as List? ?? const [])
+        if (l is Map) LayoutLogo.fromJson(l.cast<String, dynamic>()),
+    ],
+    printers: [
+      for (final p in json['printers'] as List? ?? const [])
+        if (p is Map) BillPrinter.fromJson(p.cast<String, dynamic>()),
+    ],
+    stations: [
+      for (final s in json['stations'] as List? ?? const [])
+        if (s is Map) LayoutStation.fromJson(s.cast<String, dynamic>()),
+    ],
+    catalog: json['catalog'] is Map
+        ? LayoutCatalog.fromJson((json['catalog'] as Map).cast<String, dynamic>())
+        : const LayoutCatalog(),
+    defaults: [
+      for (final p in json['defaults'] as List? ?? const [])
+        if (p is Map) LayoutProfile.fromJson(p.cast<String, dynamic>()),
+    ],
+  );
+
+  final List<LayoutProfile> profiles;
+  final List<LayoutLogo> logos;
+  final List<BillPrinter> printers;
+  final List<LayoutStation> stations;
+  final LayoutCatalog catalog;
+  final List<LayoutProfile> defaults;
+
+  Map<String, String> get stationNames => {for (final s in stations) s.code: s.name};
+
+  /// How many profiles have custom edits compared to their document type's standard elements.
+  int get customizedCount {
+    final stdByType = {
+      for (final d in defaults)
+        if (d.isDefault) d.docType: jsonEncode([for (final e in d.elements) e.toJson()]),
+    };
+    var count = 0;
+    for (final p in profiles) {
+      final std = stdByType[p.docType];
+      final now = jsonEncode([for (final e in p.elements) e.toJson()]);
+      if (p.paperWidth != '80mm' || (std != null && std != now)) count++;
+    }
+    return count;
+  }
+}
+
+/// Deterministic fallback 2D matrix preview for offline/0-ms rendering before the hub's exact matrix arrives.
+PaperStep fallbackBarcodeStep(LayoutElement el, String resolvedData) {
+  final sym = el.symbology;
+  final cols = sym == 'pdf417' ? 52 : (sym == 'datamatrix' ? 18 : 21);
+  final rows = sym == 'pdf417' ? 8 : (sym == 'datamatrix' ? 18 : 21);
+  final rowBytes = (cols + 7) >> 3;
+  final buf = Uint8List(rowBytes * rows);
+
+  void mark(int r, int c) {
+    if (r < 0 || r >= rows || c < 0 || c >= cols) return;
+    buf[r * rowBytes + (c >> 3)] |= 0x80 >> (c & 7);
+  }
+
+  var hash = 2166136261;
+  for (final unit in resolvedData.codeUnits) {
+    hash = ((hash ^ unit) * 16777619) & 0x7fffffff;
+  }
+
+  if (sym == 'qr') {
+    void finder(int top, int left) {
+      for (var r = 0; r < 7; r++) {
+        for (var c = 0; c < 7; c++) {
+          if (r == 0 || r == 6 || c == 0 || c == 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4)) {
+            mark(top + r, left + c);
+          }
+        }
+      }
+    }
+
+    finder(0, 0);
+    finder(0, cols - 7);
+    finder(rows - 7, 0);
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        final inFinder = (r < 8 && c < 8) || (r < 8 && c >= cols - 8) || (r >= rows - 8 && c < 8);
+        if (!inFinder && ((hash + r * 31 + c * 17) % 3 == 0)) mark(r, c);
+      }
+    }
+  } else if (sym == 'datamatrix') {
+    for (var i = 0; i < cols; i++) {
+      mark(rows - 1, i);
+      mark(i, 0);
+      if (i.isEven) mark(0, i);
+      if (i.isOdd) mark(i, cols - 1);
+    }
+    for (var r = 1; r < rows - 1; r++) {
+      for (var c = 1; c < cols - 1; c++) {
+        if ((hash + r * 23 + c * 13) % 2 == 0) mark(r, c);
+      }
+    }
+  } else {
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < 6; c++) {
+        if (c < 4 || c.isEven) mark(r, c);
+        if (c < 4 || c.isOdd) mark(r, cols - 1 - c);
+      }
+      for (var c = 7; c < cols - 7; c++) {
+        if ((hash + r * 19 + c * 11) % 3 != 0) mark(r, c);
+      }
+    }
+  }
+
+  return PaperStep(
+    kind: 'barcode',
+    sym: sym,
+    text: resolvedData,
+    graphicSize: el.size,
+    align: el.align,
+    gridWidth: cols,
+    gridHeight: rows,
+    bits: base64Encode(buf),
+  );
+}
+
+/// Instant 0-ms preview builder in Dart so toggling switches, dragging rows, changing sizes or editing text
+/// redraws `PaperView` immediately without waiting on a round-trip.
+List<List<PaperStep>> buildInstantPreview(
+  LayoutProfile profile,
+  List<LayoutLogo> logos, {
+  String? scenario,
+  Map<String, PaperStep> cachedBarcodes = const {},
+}) {
+  final cols = profile.paperWidth == '58mm' ? 32 : 48;
+  final logosById = {for (final l in logos) l.id: l};
+  final otypes = profile.match.orderTypes;
+  final effScenario =
+      scenario ??
+      switch (profile.docType) {
+        'ticket' =>
+          otypes.contains('delivery')
+              ? 'delivery'
+              : otypes.contains('tab')
+              ? 'bar'
+              : (otypes.contains('takeout') || profile.match.bagCopy == true)
+              ? 'takeout'
+              : 'dine_in',
+        'bill' =>
+          otypes.contains('delivery')
+              ? 'delivery'
+              : profile.match.paymentState == 'paid'
+              ? 'paid'
+              : 'unpaid',
+        _ => 'default',
+      };
+
+  final ctx = <String, String>{
+    'order_id': '0193f2a7-sample42',
+    'short_id': 'sample42',
+    'order_no': effScenario == 'delivery' ? '88' : '42',
+    'ticket_no': '3412',
+    'table': effScenario == 'dine_in' || profile.docType == 'bill' ? '12' : '',
+    'customer': effScenario == 'delivery'
+        ? 'Marcus Chen'
+        : effScenario == 'bar'
+        ? 'Sam Rivera'
+        : 'Linda P.',
+    'server': 'Amy',
+    'station': effScenario == 'bar' ? 'Bar' : (effScenario == 'takeout' ? 'Takeout' : 'Wok 1'),
+    'total': '36.22',
+    'subtotal': '81.85',
+    'due': effScenario == 'paid' ? '0.00' : '16.22',
+    'date': '2026-12-02',
+    'time': '18:42',
+    'location': 'Golden Dragon Kitchen',
+  };
+
+  String interp(String tpl) => tpl.replaceAllMapped(RegExp(r'\{([a-z0-9_]+)\}'), (m) => ctx[m[1]] ?? m[0]!);
+
+  PaperStep ln(String text, {String size = 'normal', bool bold = false, bool invert = false, String align = 'left'}) =>
+      PaperStep(
+        kind: 'line',
+        text: text,
+        bold: bold,
+        big: size == 'large',
+        center: align == 'center',
+        invert: invert,
+        size: size == 'normal' || size == 'large' ? null : size,
+        align: align == 'right' ? 'right' : null,
+      );
+
+  PaperStep pair(String left, String right, {String size = 'normal', bool bold = false}) => PaperStep(
+    kind: 'cols',
+    text: left,
+    right: right,
+    bold: bold,
+    big: size == 'large',
+    size: size == 'normal' || size == 'large' ? null : size,
+  );
+
+  void addCustom(List<PaperStep> steps, LayoutElement el) {
+    switch (el.kind) {
+      case 'divider':
+        steps.add(PaperStep(kind: 'rule', ruleStyle: el.style));
+      case 'spacer':
+        steps.add(PaperStep(kind: 'feed', count: el.lines));
+      case 'custom_text':
+        if (el.text.trim().isEmpty) return;
+        for (final line in interp(el.text).split('\n')) {
+          steps.add(ln(line, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+        }
+      case 'barcode_2d':
+        final resolved = interp(el.data).trim();
+        final data = resolved.isEmpty ? '0193f2a7-sample42' : resolved;
+        final cached = cachedBarcodes['${el.symbology}:${el.size}:${el.align}:$data'];
+        steps.add(cached ?? fallbackBarcodeStep(el, data));
+        final cap = interp(el.caption).trim();
+        if (cap.isNotEmpty) steps.add(ln(cap, size: 'small', align: el.align));
+      case 'logo':
+        final logo = logosById[el.logoId] ?? logos.firstOrNull;
+        if (logo != null && logo.width > 0 && logo.height > 0 && logo.bitsB64.isNotEmpty) {
+          steps.add(
+            PaperStep(
+              kind: 'bitmap',
+              gridWidth: logo.width,
+              gridHeight: logo.height,
+              bits: logo.bitsB64,
+              graphicSize: el.size,
+              align: el.align,
+            ),
+          );
+        } else {
+          steps.add(ln('[LOGO — choose or create an image]', size: 'small', bold: true, align: el.align));
+        }
+      case 'tip_guide':
+        final base = el.tipBase == 'after_tax' ? 36.22 : 81.85;
+        if (el.percents.isNotEmpty) {
+          steps.add(ln('Suggested tip', size: el.size, bold: true, align: el.align));
+          steps.add(
+            ln(
+              [for (final p in el.percents) '$p%: \$${(base * p / 100).toStringAsFixed(2)}'].join('   '),
+              size: el.size,
+              align: el.align,
+            ),
+          );
+        }
+        if (el.tipLine) {
+          steps.add(const PaperStep(kind: 'feed'));
+          steps.add(pair('Tip:', '________________', size: el.size));
+          steps.add(pair('Total:', '________________', size: el.size, bold: true));
+        }
+        if (el.signatureLine) {
+          steps.add(const PaperStep(kind: 'feed'));
+          steps.add(pair('Sign:', '________________________', size: el.size));
+        }
+    }
+  }
+
+  List<PaperStep> startPage() => [if (cols != 48) PaperStep(kind: 'paper', columns: cols)];
+
+  if (profile.docType == 'labels') {
+    List<PaperStep> oneLabel(int bag, String bagTitle) {
+      final s = startPage();
+      for (final el in profile.elements) {
+        if (!el.enabled) continue;
+        if (!el.isField) {
+          addCustom(s, el);
+          continue;
+        }
+        switch (el.field) {
+          case 'order_customer':
+            s.add(ln('#42  LINDA P.', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          case 'bag_index':
+            s.add(ln('BAG $bag OF 2', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          case 'bag_name':
+            s.add(ln(bagTitle, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          case 'delivery_badge':
+            s.add(ln('DELIVERY', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          case 'promised_time':
+            s.add(ln('READY BY 19:05', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          case 'footer_stamp':
+            s.add(
+              ln('sample42  2026-12-02 18:42:00', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
+            );
+        }
+      }
+      return s;
+    }
+
+    return [oneLabel(1, 'HOT FOOD'), oneLabel(2, 'SUSHI & COLD')];
+  }
+
+  final steps = startPage();
+  for (final el in profile.elements) {
+    if (!el.enabled) continue;
+    if (!el.isField) {
+      addCustom(steps, el);
+      continue;
+    }
+    if (profile.docType == 'ticket') {
+      switch (el.field) {
+        case 'station_header':
+          final st = effScenario == 'bar' ? 'BAR' : (effScenario == 'takeout' ? 'TAKEOUT' : 'WOK 1');
+          steps.add(ln(st, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+        case 'ticket_meta':
+          final kind = effScenario == 'delivery'
+              ? 'delivery'
+              : effScenario == 'takeout'
+              ? 'takeout'
+              : 'dine in';
+          steps.add(pair('#3412  $kind', '18:42', size: el.size, bold: el.bold));
+        case 'order_banner':
+          if (effScenario == 'bar') {
+            steps.add(ln('TAB SAM RIVERA', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          } else if (effScenario == 'takeout' || effScenario == 'delivery') {
+            final who = effScenario == 'delivery' ? '#88  MARCUS CHEN' : '#42  LINDA P.';
+            steps.add(ln(who, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          }
+        case 'promised_time':
+          if (effScenario == 'takeout' || effScenario == 'delivery') {
+            steps.add(ln('READY BY 19:05', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          }
+        case 'payment_status':
+          if (effScenario == 'takeout') {
+            steps.add(ln('NOT PAID  \$38.45', size: el.size, bold: el.bold, invert: true, align: 'center'));
+          } else if (effScenario == 'delivery') {
+            steps.add(ln('PAID', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          }
+        case 'table_channel':
+          if (effScenario == 'dine_in') {
+            steps.add(ln('Table 12  4 guests', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          } else if (effScenario == 'delivery') {
+            steps.add(ln('Phone  DELIVERY', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          } else if (effScenario == 'takeout') {
+            steps.add(ln('Online', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          }
+        case 'server':
+          if (effScenario == 'dine_in' || effScenario == 'bar') {
+            steps.add(ln('Server Amy', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          }
+        case 'course':
+          if (effScenario == 'dine_in') {
+            steps.add(ln('Course: Entrees', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          }
+        case 'ticket_part':
+          if (effScenario != 'bar') {
+            steps.add(ln('Ticket 1 of 2', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          }
+        case 'also_at':
+          if (effScenario != 'bar') {
+            steps.add(ln('Also at: Sushi Bar', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          }
+        case 'top_rule' || 'bottom_rule':
+          steps.add(const PaperStep(kind: 'rule'));
+        case 'allergies':
+          if (effScenario != 'bar') {
+            steps.add(ln('ALLERGY', size: el.size, bold: true, invert: true, align: el.align));
+            steps.add(ln('Seat 1: Peanuts', bold: true));
+            steps.add(const PaperStep(kind: 'rule'));
+          }
+        case 'customer_note':
+          if (effScenario == 'takeout') {
+            steps.add(ln("CUSTOMER'S NOTE", bold: true, invert: true, align: 'center'));
+            steps.add(ln('Extra soy sauce on the side', size: el.size, bold: el.bold, align: el.align));
+            steps.add(const PaperStep(kind: 'rule'));
+          }
+        case 'dishes':
+          final showSeats = el.options['show_seats'] != false;
+          final showMods = el.options['show_modifiers'] != false;
+          final showNotes = el.options['show_notes'] != false;
+          final modSz = el.options['mod_size'] as String? ?? 'normal';
+          if (effScenario == 'bar') {
+            steps.add(ln('2 x Lychee Martini', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            if (showMods) steps.add(ln('    + Up', size: modSz));
+            steps.add(ln('1 x Sapporo Draft (20oz)', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          } else {
+            final s1 = showSeats && effScenario == 'dine_in' ? ' [s1]' : '';
+            final s2 = showSeats && effScenario == 'dine_in' ? ' [s2]' : '';
+            steps.add(
+              ln('2 x Kung Pao Chicken (Pt)$s1', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
+            );
+            if (showMods) steps.add(ln('    + no peanuts', size: modSz));
+            if (showNotes) steps.add(ln('    ** extra crispy **', size: modSz, bold: true));
+            steps.add(ln('1 x 左宗鸡 (Qt)$s2', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            if (showMods) steps.add(ln('    + 糙米', size: modSz));
+          }
+        case 'bag_items':
+          if (effScenario == 'takeout' || effScenario == 'delivery') {
+            steps.add(const PaperStep(kind: 'rule'));
+            steps.add(ln('ALSO IN THE BAG', bold: true));
+            steps.add(ln('2 x Chopsticks', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          }
+        case 'footer_stamp':
+          steps.add(
+            ln('sample42  2026-12-02 18:42:00', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
+          );
+      }
+    } else if (profile.docType == 'bill') {
+      switch (el.field) {
+        case 'header':
+          steps.add(ln('Golden Dragon Kitchen', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          steps.add(ln('142 Harbor Ave · (781) 555-0199', align: el.align));
+          steps.add(const PaperStep(kind: 'rule'));
+        case 'order_info':
+          final left = effScenario == 'delivery' ? 'Order #88  Marcus Chen' : 'Table 12  4 guests';
+          steps.add(pair(left, '6:42 PM', size: el.size, bold: el.bold));
+        case 'server_date':
+          final who = effScenario == 'delivery' ? 'Phone  Server Amy' : 'Server Amy';
+          steps.add(pair(who, 'Dec 2, 2026', size: el.size, bold: el.bold));
+        case 'split_note':
+          if (effScenario == 'unpaid') {
+            steps.add(ln('Check 1', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          }
+        case 'delivery_info':
+          if (effScenario == 'delivery') {
+            steps.add(const PaperStep(kind: 'rule'));
+            steps.add(ln('DELIVERY', size: 'large', bold: true));
+            steps.add(ln('74 Elm Street, Apt 3B', size: el.size, bold: el.bold, align: el.align));
+            steps.add(ln('Phone (781) 555-0148', size: el.size, bold: el.bold, align: el.align));
+          }
+        case 'items_rule' || 'totals_rule' || 'total_rule':
+          steps.add(const PaperStep(kind: 'rule'));
+        case 'items':
+          final showMods = el.options['show_modifiers'] != false;
+          final showDisc = el.options['show_discounts'] != false;
+          final modSz = el.options['mod_size'] as String? ?? 'normal';
+          steps.add(pair("1  General Gao's Chicken (Qt)", '25.95', size: el.size, bold: el.bold));
+          if (showMods) steps.add(ln('   Brown rice +1.00', size: modSz));
+          steps.add(pair('2  Hot & Sour Soup', '7.90', size: el.size, bold: el.bold));
+          steps.add(pair('1  Peking Duck', '48.00', size: el.size, bold: el.bold));
+          if (showDisc) steps.add(ln('   Manager comp -48.00', size: modSz));
+        case 'subtotal_tax':
+          steps.add(pair('Subtotal', '81.85', size: el.size, bold: el.bold));
+          steps.add(pair('Manager comp, Peking Duck', '-48.00', size: el.size, bold: el.bold));
+          steps.add(pair('Sales tax 7%', '2.37', size: el.size, bold: el.bold));
+        case 'total':
+          steps.add(pair('TOTAL', '\$36.22', size: el.size, bold: el.bold));
+        case 'payments_due':
+          if (effScenario == 'paid' || effScenario == 'delivery') {
+            steps.add(pair('Paid card', '-36.22'));
+            final paidSz = el.size == 'large' ? 'normal' : el.size;
+            steps.add(ln('PAID IN FULL', size: paidSz, bold: el.bold, invert: el.invert, align: 'center'));
+          } else {
+            steps.add(pair('Paid cash', '-20.00'));
+            steps.add(pair('DUE', '\$16.22', size: el.size, bold: el.bold));
+          }
+        case 'loyalty_points':
+          steps.add(const PaperStep(kind: 'rule'));
+          steps.add(
+            ln(
+              'You earned 36 points today · Balance: 240 pts',
+              size: el.size,
+              bold: el.bold,
+              invert: el.invert,
+              align: el.align,
+            ),
+          );
+        case 'footer':
+          steps.add(const PaperStep(kind: 'rule'));
+          steps.add(ln('Thank you!', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+        case 'footer_stamp':
+          steps.add(const PaperStep(kind: 'feed'));
+          steps.add(
+            ln('sample42  2026-12-02 18:42:00', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
+          );
+      }
+    } else if (profile.docType == 'pack') {
+      switch (el.field) {
+        case 'pack_header':
+          steps.add(ln('PACK SHEET', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+        case 'customer_banner':
+          steps.add(ln('#54  HARBOR TECH OFFICE', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+        case 'promised_handover':
+          steps.add(ln('FOR 12:00  SAT DEC 5', size: el.size, bold: el.bold, align: el.align));
+          steps.add(ln('DELIVERY', size: 'large', bold: true, align: el.align));
+          steps.add(ln('500 Atlantic Ave, Floor 4', size: el.size, bold: el.bold, align: el.align));
+        case 'contact_guests':
+          steps.add(ln('Catering  18 guests  (781) 555-0177', size: el.size, bold: el.bold, align: el.align));
+        case 'notes':
+          steps.add(ln('** Set up by reception before 11:45 **', size: el.size, bold: el.bold, align: el.align));
+        case 'payment_status':
+          steps.add(ln('PAID', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+        case 'allergies':
+          steps.add(const PaperStep(kind: 'rule'));
+          steps.add(ln('ALLERGY', size: el.size, bold: true, invert: true, align: el.align));
+          steps.add(ln('Bag 2: Tree nuts', bold: true));
+          steps.add(const PaperStep(kind: 'rule'));
+        case 'dishes':
+          steps.add(ln('[ ] 2 x House Lo Mein Tray', size: el.size, bold: el.bold));
+          steps.add(ln('[ ] 1 x General Gao Tray', size: el.size, bold: el.bold));
+          steps.add(const PaperStep(kind: 'rule'));
+        case 'bag_summary':
+          steps.add(ln('3 dishes to pack', bold: true));
+          steps.add(ln('ALSO IN THE BAG', bold: true));
+          steps.add(ln('20 x Plates & Napkins', size: el.size, bold: el.bold, align: el.align));
+          steps.add(const PaperStep(kind: 'rule'));
+        case 'signatures':
+          steps.add(const PaperStep(kind: 'feed'));
+          steps.add(ln('Packed by  ______________________________', size: el.size, bold: el.bold, align: el.align));
+          steps.add(const PaperStep(kind: 'feed'));
+          steps.add(ln('Checked by ______________________________', size: el.size, bold: el.bold, align: el.align));
+          steps.add(const PaperStep(kind: 'rule'));
+        case 'footer_stamp':
+          steps.add(
+            ln('sample42  2026-12-02 18:42:00', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
+          );
+      }
+    }
+  }
+  return [steps];
+}
+
+List<int> _glyph5x7(String ch) => switch (ch) {
+  'A' => const [0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+  'B' => const [0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E],
+  'C' => const [0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E],
+  'D' => const [0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C],
+  'E' => const [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F],
+  'F' => const [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10],
+  'G' => const [0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F],
+  'H' => const [0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+  'I' => const [0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E],
+  'J' => const [0x07, 0x02, 0x02, 0x02, 0x12, 0x12, 0x0C],
+  'K' => const [0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11],
+  'L' => const [0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F],
+  'M' => const [0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11],
+  'N' => const [0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11],
+  'O' => const [0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+  'P' => const [0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10],
+  'Q' => const [0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D],
+  'R' => const [0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11],
+  'S' => const [0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E],
+  'T' => const [0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04],
+  'U' => const [0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+  'V' => const [0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04],
+  'W' => const [0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11],
+  'X' => const [0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11],
+  'Y' => const [0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04],
+  'Z' => const [0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F],
+  '0' => const [0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E],
+  '1' => const [0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E],
+  '2' => const [0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F],
+  '3' => const [0x1F, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0E],
+  '4' => const [0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02],
+  '5' => const [0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E],
+  '6' => const [0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E],
+  '7' => const [0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08],
+  '8' => const [0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E],
+  '9' => const [0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C],
+  '&' => const [0x0C, 0x12, 0x14, 0x08, 0x15, 0x12, 0x0D],
+  '-' => const [0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00],
+  '+' => const [0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00],
+  ' ' => const [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+  _ => const [0x0E, 0x11, 0x02, 0x04, 0x04, 0x00, 0x04],
+};

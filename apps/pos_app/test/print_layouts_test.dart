@@ -1,0 +1,371 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pos_app/print_layouts.dart';
+import 'package:pos_app/screens/location_settings_screen.dart';
+import 'package:pos_app/screens/paper_view.dart';
+import 'package:pos_app/screens/print_layouts_screen.dart';
+import 'package:pos_app/screens/printers_screen.dart';
+
+import 'hub.dart';
+import 'ticket_words_test.dart' show show;
+
+Finder byKey(String name) => find.byKey(ValueKey(name));
+
+Future<Terminal> pumpLayouts(
+  WidgetTester tester, {
+  Size size = const Size(1100, 1400),
+  double textScale = 1.0,
+  String? initialDocType,
+  void Function(Hub hub)? arrange,
+}) async {
+  final t = await terminal(tester);
+  arrange?.call(t.hub);
+  tester.view.physicalSize = size;
+  await tester.pumpWidget(
+    MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
+      home: PrintLayoutsScreen(api: t.api, token: 'tok-admin', initialDocType: initialDocType),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return t;
+}
+
+void main() {
+  test('models, emblem generator and 0-ms preview handle fields, sizes, 58mm paper and custom blocks', () {
+    final settings = PrintLayoutsSettings.fromJson(Hub.defaultPrintLayouts());
+    expect(settings.profiles.length, 6);
+    expect(settings.customizedCount, 0);
+
+    final emblem = LayoutLogo.emblem('Golden Dragon', id: 'lg-1', inverted: true);
+    expect(emblem.id, 'lg-1');
+    expect(emblem.name, 'GOLDEN DRAGON');
+    expect(emblem.width, greaterThanOrEqualTo(96));
+    expect(emblem.height, 52);
+    expect(emblem.bitsB64, isNotEmpty);
+
+    final bill = settings.profiles.firstWhere((p) => p.id == 'bill-default');
+    final customBill = bill.copyWith(
+      paperWidth: '58mm',
+      elements: [
+        const LayoutElement(id: 'lg', kind: 'logo', logoId: 'lg-1', size: 'large', align: 'center'),
+        ...bill.elements,
+        const LayoutElement(
+          id: 'tip',
+          kind: 'tip_guide',
+          percents: [18, 20, 25],
+          tipBase: 'before_tax',
+          tipLine: true,
+          signatureLine: true,
+        ),
+        const LayoutElement(
+          id: 'qr',
+          kind: 'barcode_2d',
+          symbology: 'qr',
+          data: 'https://pay.example/{order_no}?due={due}',
+          caption: 'Pay #{order_no} ({due})',
+        ),
+        const LayoutElement(id: 'txt', kind: 'custom_text', text: 'Table {table} · Server {server}', size: 'small'),
+        const LayoutElement(id: 'div', kind: 'divider', style: 'double'),
+        const LayoutElement(id: 'sp', kind: 'spacer', lines: 2),
+      ],
+    );
+
+    final updated = PrintLayoutsSettings(
+      profiles: [for (final p in settings.profiles) p.id == bill.id ? customBill : p],
+      logos: [emblem],
+      defaults: settings.defaults,
+    );
+    expect(updated.customizedCount, 1);
+
+    final pages = buildInstantPreview(customBill, [emblem], scenario: 'unpaid');
+    expect(pages.length, 1);
+    final steps = pages.single;
+    expect(steps.first.kind, 'paper');
+    expect(steps.first.columns, 32);
+    expect(steps.any((s) => s.kind == 'bitmap' && s.bits == emblem.bitsB64), isTrue);
+    expect(steps.any((s) => s.kind == 'barcode' && s.text == 'https://pay.example/42?due=16.22'), isTrue);
+    expect(steps.any((s) => s.kind == 'line' && s.text == 'Pay #42 (16.22)'), isTrue);
+    expect(steps.any((s) => s.kind == 'line' && s.text == 'Table 12 · Server Amy'), isTrue);
+    expect(steps.any((s) => s.kind == 'cols' && s.text == 'Sign:'), isTrue);
+    expect(steps.any((s) => s.kind == 'rule' && s.ruleStyle == 'double'), isTrue);
+
+    final labelProfile = settings.profiles.firstWhere((p) => p.docType == 'labels');
+    final labelPages = buildInstantPreview(labelProfile, const []);
+    expect(labelPages.length, 2);
+  });
+
+  testWidgets('Location settings and Printers screen both open Ticket and bill layouts', (tester) async {
+    final t = await terminal(tester);
+    tester.view.physicalSize = const Size(1100, 1200);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocationSettingsScreen(api: t.api, token: 'tok-admin', device: 't1'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await show(tester, byKey('print-layouts'));
+    expect(find.text('Ticket and bill layouts'), findsOneWidget);
+    await tester.tap(byKey('print-layouts'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PrintLayoutsScreen), findsOneWidget);
+    expect(find.byKey(const ValueKey('layout-live-paper')), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PrintersScreen(api: t.api, token: 'tok-admin'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('printers-layouts'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PrintLayoutsScreen), findsOneWidget);
+  });
+
+  testWidgets('enables/disables fields, rearranges order, changes text and paper sizes, and saves', (tester) async {
+    final t = await pumpLayouts(tester);
+
+    // Select default Kitchen ticket profile
+    await tester.tap(byKey('profile:ticket-default'));
+    await tester.pumpAndSettle();
+
+    // Switch roll width to 58 mm (narrow)
+    await tester.tap(byKey('paper-width:58mm'));
+    await tester.pumpAndSettle();
+    expect(find.text('Live paper preview · 58 mm'), findsOneWidget);
+
+    // Disable Server name field
+    await show(tester, byKey('toggle:field:server'));
+    await tester.tap(byKey('toggle:field:server'));
+    await tester.pumpAndSettle();
+
+    // Move station_header down below ticket_meta
+    await show(tester, byKey('down:field:station_header'));
+    await tester.tap(byKey('down:field:station_header'));
+    await tester.pumpAndSettle();
+
+    // Expand Dishes field and set Extra large size, Center align, Inverted, and Large modifier size
+    await show(tester, byKey('element:field:dishes'));
+    await tester.tap(find.text('Dishes, choices & notes'));
+    await tester.pumpAndSettle();
+
+    await show(tester, byKey('size:field:dishes:xlarge'));
+    await tester.tap(byKey('size:field:dishes:xlarge'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(byKey('align:field:dishes:center'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(byKey('invert:field:dishes'));
+    await tester.pumpAndSettle();
+
+    await show(tester, byKey('mod-size:field:dishes:large'));
+    await tester.tap(byKey('mod-size:field:dishes:large'));
+    await tester.pumpAndSettle();
+
+    // Save changes via SaveBarScaffold
+    await tester.tap(byKey('layouts-save'));
+    await tester.pumpAndSettle();
+
+    expect(t.hub.printLayoutsAuth, 'Bearer tok-admin');
+    final savedProfiles = (t.hub.printLayouts!['profiles'] as List).cast<Map<String, dynamic>>();
+    final savedKitchen = LayoutProfile.fromJson(savedProfiles.firstWhere((p) => p['id'] == 'ticket-default'));
+    expect(savedKitchen.paperWidth, '58mm');
+    expect(savedKitchen.elements[0].field, 'ticket_meta');
+    expect(savedKitchen.elements[1].field, 'station_header');
+    expect(savedKitchen.elements.firstWhere((e) => e.field == 'server').enabled, isFalse);
+
+    final dishes = savedKitchen.elements.firstWhere((e) => e.field == 'dishes');
+    expect(dishes.size, 'xlarge');
+    expect(dishes.align, 'center');
+    expect(dishes.invert, isTrue);
+    expect(dishes.options['mod_size'], 'large');
+  });
+
+  testWidgets('adds 2D barcodes (QR, PDF417, Data Matrix), logos, custom text, tip guide, divider & spacer', (
+    tester,
+  ) async {
+    final t = await pumpLayouts(tester, size: const Size(1100, 2200), initialDocType: 'bill');
+
+    // Default Guest bill is selected when initialDocType == 'bill'
+    expect(find.text('Guest bill'), findsWidgets);
+
+    // 1. Add a 2D barcode and test QR -> PDF417 -> Data Matrix + custom template
+    await tester.tap(byKey('layout-element-add'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('add-kind:barcode_2d'));
+    await tester.pumpAndSettle();
+
+    final barcodeCard = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('sym:barcode_2d-'),
+    );
+    expect(barcodeCard, findsWidgets);
+    final bcId = (barcodeCard.evaluate().first.widget.key! as ValueKey<String>).value.split(':')[1];
+
+    await tester.tap(byKey('sym:$bcId:pdf417'));
+    await tester.pumpAndSettle();
+    expect(find.text('PDF417'), findsWidgets);
+
+    await tester.tap(byKey('sym:$bcId:datamatrix'));
+    await tester.pumpAndSettle();
+    expect(find.text('Data Matrix'), findsWidgets);
+
+    await tester.enterText(byKey('barcode-data:$bcId'), 'https://pay.pos.local/check/{order_no}');
+    await tester.enterText(byKey('barcode-caption:$bcId'), 'Scan check #{order_no}');
+    await tester.pumpAndSettle();
+
+    // 2. Add a monochrome emblem logo via LogoCreatorDialog
+    await tester.tap(byKey('layout-element-add'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('add-kind:logo'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add monochrome logo'), findsOneWidget);
+    await tester.enterText(byKey('logo-emblem-text'), 'DRAGON');
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('logo-emblem-invert'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('logo-confirm'));
+    await tester.pumpAndSettle();
+    expect(find.text('Logo · DRAGON'), findsOneWidget);
+
+    // 3. Add suggested tips & signature block
+    await tester.tap(byKey('layout-element-add'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('add-kind:tip_guide'));
+    await tester.pumpAndSettle();
+    expect(find.text('Suggested tips & signature'), findsOneWidget);
+
+    // 4. Add custom text
+    await tester.tap(byKey('layout-element-add'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('add-kind:custom_text'));
+    await tester.pumpAndSettle();
+
+    // 5. Add double divider and 3-line spacer
+    await tester.tap(byKey('layout-element-add'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('add-kind:divider'));
+    await tester.pumpAndSettle();
+    final divStyle = find.byWidgetPredicate(
+      (w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('rule-style:divider-') &&
+          (w.key! as ValueKey<String>).value.endsWith(':double'),
+    );
+    await show(tester, divStyle);
+    await tester.tap(divStyle);
+    await tester.pumpAndSettle();
+
+    await show(tester, byKey('layout-element-add'));
+    await tester.tap(byKey('layout-element-add'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('add-kind:spacer'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PaperView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Save and verify all custom elements & logo persist on the hub
+    await tester.tap(byKey('layouts-save'));
+    await tester.pumpAndSettle();
+
+    final savedLogos = (t.hub.printLayouts!['logos'] as List).cast<Map<String, dynamic>>();
+    expect(savedLogos.single['name'], 'DRAGON');
+
+    final savedProfiles = (t.hub.printLayouts!['profiles'] as List).cast<Map<String, dynamic>>();
+    final savedBill = LayoutProfile.fromJson(savedProfiles.firstWhere((p) => p['id'] == 'bill-default'));
+    final kinds = savedBill.elements.map((e) => e.kind).toSet();
+    expect(kinds, containsAll(['logo', 'field', 'barcode_2d', 'tip_guide', 'custom_text', 'divider', 'spacer']));
+
+    // Dismiss the save SnackBar, then print a sample of this profile at Bar printer (p2)
+    ScaffoldMessenger.of(tester.element(byKey('layout-sample'))).clearSnackBars();
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('layout-sample'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('sample-printer:p2'));
+    await tester.pumpAndSettle();
+
+    expect(t.hub.layoutSamples.length, 1);
+    expect(t.hub.layoutSamples.single['printer'], 'p2');
+    expect(find.text('Sample "Guest bill" is printing at Bar'), findsOneWidget);
+  });
+
+  testWidgets('creates, configures matching rules, duplicates, renames and deletes custom profiles', (tester) async {
+    final t = await pumpLayouts(tester, size: const Size(1100, 1600));
+
+    // Create a new custom ticket profile
+    await tester.tap(byKey('layout-profile-add'));
+    await tester.pumpAndSettle();
+    expect(find.text('New paper profile'), findsOneWidget);
+
+    await tester.enterText(byKey('new-profile-name'), 'Sushi rush ticket');
+    await tester.tap(byKey('new-profile-save'));
+    await tester.pumpAndSettle();
+
+    expect(byKey('profile:sushi-rush-ticket'), findsOneWidget);
+
+    // Configure matching rules: Delivery order type + Bar station
+    await tester.tap(byKey('match-order:delivery'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('match-station:bar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delivery · At Bar'), findsOneWidget);
+
+    // Rename via profile actions menu
+    await tester.tap(byKey('layout-profile-menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename profile…'));
+    await tester.pumpAndSettle();
+    await tester.enterText(byKey('rename-profile-input'), 'Bar delivery ticket');
+    await tester.tap(byKey('rename-profile-save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bar delivery ticket'), findsWidgets);
+
+    // Duplicate profile
+    await tester.tap(byKey('layout-profile-menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Duplicate profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bar delivery ticket (copy)'), findsWidgets);
+
+    // Delete the duplicate
+    await tester.tap(byKey('layout-profile-menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bar delivery ticket (copy)'), findsNothing);
+
+    // Save and confirm custom profile + matching rules are saved
+    await tester.tap(byKey('layouts-save'));
+    await tester.pumpAndSettle();
+    final saved = (t.hub.printLayouts!['profiles'] as List).cast<Map<String, dynamic>>();
+    final custom = LayoutProfile.fromJson(saved.firstWhere((p) => p['id'] == 'sushi-rush-ticket'));
+    expect(custom.name, 'Bar delivery ticket');
+    expect(custom.match.orderTypes, ['delivery']);
+    expect(custom.match.stations, ['bar']);
+  });
+
+  testWidgets('renders cleanly on a narrow phone with large text scale in both Edit and Preview modes', (tester) async {
+    await pumpLayouts(tester, size: const Size(360, 740), textScale: 1.25);
+    expect(tester.takeException(), isNull);
+
+    // Switch to Preview tab on narrow screen
+    await tester.tap(find.text('Preview'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('layout-live-paper')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Switch scenario to To-go bag
+    await tester.tap(byKey('scenario:takeout'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+}

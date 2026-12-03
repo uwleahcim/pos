@@ -1,0 +1,461 @@
+import 'dart:convert';
+
+import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../api.dart';
+import '../print_layouts.dart';
+import '../print_log.dart';
+import 'paper_view.dart';
+
+/// Dialog for creating a new paper profile, optionally starting from an existing profile's layout.
+class NewLayoutProfileDialog extends StatefulWidget {
+  const NewLayoutProfileDialog({super.key, required this.existing, required this.defaults});
+
+  final List<LayoutProfile> existing;
+  final List<LayoutProfile> defaults;
+
+  @override
+  State<NewLayoutProfileDialog> createState() => _NewLayoutProfileDialogState();
+}
+
+class _NewLayoutProfileDialogState extends State<NewLayoutProfileDialog> {
+  final _name = TextEditingController();
+  String _docType = 'ticket';
+  String? _cloneFromId;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  List<LayoutProfile> get _sameType => [
+    for (final p in widget.existing)
+      if (p.docType == _docType) p,
+  ];
+
+  void _create() {
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = 'Enter a name for the profile.');
+      return;
+    }
+    final taken = {for (final p in widget.existing) p.id};
+    var base = name.toLowerCase().replaceAll(RegExp('[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-+|-+$'), '');
+    if (base.isEmpty) base = '$_docType-custom';
+    var id = base;
+    var n = 2;
+    while (taken.contains(id)) {
+      id = '$base-$n';
+      n++;
+    }
+    final template =
+        widget.existing.where((p) => p.id == _cloneFromId && p.docType == _docType).firstOrNull ??
+        widget.defaults.where((p) => p.docType == _docType && p.isDefault).firstOrNull ??
+        widget.existing.where((p) => p.docType == _docType).firstOrNull;
+
+    final created = LayoutProfile(
+      id: id,
+      name: name,
+      docType: _docType,
+      enabled: true,
+      isDefault: false,
+      paperWidth: template?.paperWidth ?? '80mm',
+      match: const ProfileMatch(),
+      elements: [for (final el in template?.elements ?? const <LayoutElement>[]) el.copyWith()],
+    );
+    Navigator.of(context).pop(created);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final clones = _sameType;
+    return AlertDialog(
+      title: const Text('New paper profile'),
+      content: SizedBox(
+        width: 380,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DropdownButtonFormField<String>(
+                key: const ValueKey('new-profile-doctype'),
+                initialValue: _docType,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Paper type', border: OutlineInputBorder(), isDense: true),
+                items: [
+                  for (final MapEntry(:key, :value) in docTypeSingular.entries)
+                    DropdownMenuItem(value: key, child: Text(value)),
+                ],
+                onChanged: (next) {
+                  if (next == null) return;
+                  setState(() {
+                    _docType = next;
+                    _cloneFromId = null;
+                  });
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('new-profile-name'),
+                controller: _name,
+                autofocus: true,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  labelText: 'Profile name',
+                  hintText: switch (_docType) {
+                    'bill' => 'Patio receipt, Curbside bill…',
+                    'pack' => 'Large catering checklist…',
+                    'labels' => 'Driver QR bag slip…',
+                    _ => 'Sushi station ticket, Rush ticket…',
+                  },
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+                onSubmitted: (_) => _create(),
+              ),
+              if (clones.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String?>(
+                  key: const ValueKey('new-profile-clone'),
+                  initialValue: _cloneFromId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Start from layout',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('Standard fields')),
+                    for (final p in clones) DropdownMenuItem(value: p.id, child: Text(p.name)),
+                  ],
+                  onChanged: (val) => setState(() => _cloneFromId = val),
+                ),
+              ],
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(_error!, style: TextStyle(color: scheme.error)),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        FilledButton(key: const ValueKey('new-profile-save'), onPressed: _create, child: const Text('Create')),
+      ],
+    );
+  }
+}
+
+/// Sheet for picking a custom element (`barcode_2d`, `logo`, `custom_text`, `tip_guide`, `divider`, `spacer`)
+/// to add to the active profile.
+class AddLayoutElementDialog extends StatelessWidget {
+  const AddLayoutElementDialog({super.key, required this.docType});
+
+  final String docType;
+
+  static const _items = <(String, IconData, String, String)>[
+    (
+      'barcode_2d',
+      Icons.qr_code_2_outlined,
+      '2D barcode',
+      'QR code, PDF417 or Data Matrix with a link or order fields ({order_no}, {total})',
+    ),
+    (
+      'logo',
+      Icons.image_outlined,
+      'Logo or emblem',
+      'Upload a monochrome logo image or generate a crisp restaurant crest',
+    ),
+    (
+      'custom_text',
+      Icons.notes_outlined,
+      'Custom text',
+      'Notes, Wi-Fi password, policies or banners with {table}, {server} and more',
+    ),
+    (
+      'tip_guide',
+      Icons.percent_outlined,
+      'Suggested tips & signature',
+      'Calculated tip percentages (18%, 20%, 25%), tip/total lines and signature line',
+    ),
+    (
+      'divider',
+      Icons.horizontal_rule_outlined,
+      'Divider line',
+      'Dashed, double, solid or starred separator across the paper',
+    ),
+    ('spacer', Icons.expand_outlined, 'Blank space', '1 to 6 lines of blank paper feed between sections'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add to paper'),
+      contentPadding: const EdgeInsets.only(top: 8, bottom: 8),
+      content: SizedBox(
+        width: 400,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (kind, icon, title, subtitle) in _items)
+                ListTile(
+                  key: ValueKey('add-kind:$kind'),
+                  leading: Icon(icon),
+                  title: Text(title),
+                  subtitle: Text(subtitle),
+                  onTap: () => Navigator.of(context).pop(kind),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel'))],
+    );
+  }
+}
+
+/// Dialog for uploading a logo image (converted to 1-bit monochrome on the hub with shaded dither or crisp
+/// threshold) or generating a thermal emblem banner on the spot.
+class LogoCreatorDialog extends StatefulWidget {
+  const LogoCreatorDialog({super.key, required this.api, required this.token});
+
+  final PosApi api;
+  final String token;
+
+  @override
+  State<LogoCreatorDialog> createState() => _LogoCreatorDialogState();
+}
+
+class _LogoCreatorDialogState extends State<LogoCreatorDialog> {
+  final _title = TextEditingController(text: 'GOLDEN DRAGON');
+  bool _inverted = false;
+  bool _dither = true;
+  bool _busy = false;
+  String? _error;
+  String? _uploadedB64;
+  String _uploadedName = 'Uploaded logo';
+  LayoutLogo? _preview;
+
+  @override
+  void initState() {
+    super.initState();
+    _rebuildEmblem();
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
+
+  void _rebuildEmblem() {
+    if (_uploadedB64 != null) return;
+    setState(() {
+      _preview = LayoutLogo.emblem(_title.text, inverted: _inverted);
+      _error = null;
+    });
+  }
+
+  Future<void> _pickImage() async {
+    try {
+      final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 800, maxHeight: 600);
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      final baseName = picked.name.replaceAll(RegExp(r'\.[^.]+$'), '').trim();
+      setState(() {
+        _uploadedB64 = base64Encode(bytes);
+        _uploadedName = baseName.isEmpty ? 'Logo' : baseName;
+      });
+      await _encodeUploaded();
+    } catch (err) {
+      if (!mounted) return;
+      setState(() => _error = 'Could not read image from device: $err');
+    }
+  }
+
+  Future<void> _encodeUploaded() async {
+    final b64 = _uploadedB64;
+    if (b64 == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final encoded = await widget.api.encodeLayoutLogo(
+        widget.token,
+        name: _uploadedName,
+        imageB64: b64,
+        dither: _dither,
+      );
+      if (!mounted) return;
+      setState(() => _preview = encoded);
+    } on ApiException catch (err) {
+      if (!mounted) return;
+      setState(() => _error = err.detail?['message'] as String? ?? err.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final logo = _preview;
+    return AlertDialog(
+      title: const Text('Add monochrome logo'),
+      content: SizedBox(
+        width: 400,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              OutlinedButton.icon(
+                key: const ValueKey('logo-upload-file'),
+                onPressed: _busy ? null : _pickImage,
+                icon: const Icon(Icons.upload_file_outlined),
+                label: Text(_uploadedB64 == null ? 'Choose image file (PNG / JPEG)…' : 'Choose another image…'),
+              ),
+              const SizedBox(height: 12),
+              if (_uploadedB64 != null) ...[
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text('Shaded dithering'),
+                  subtitle: const Text('Off uses crisp black-and-white line art'),
+                  value: _dither,
+                  onChanged: _busy
+                      ? null
+                      : (on) {
+                          setState(() => _dither = on);
+                          _encodeUploaded();
+                        },
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () {
+                            setState(() => _uploadedB64 = null);
+                            _rebuildEmblem();
+                          },
+                    child: const Text('Use text emblem instead'),
+                  ),
+                ),
+              ] else ...[
+                TextField(
+                  key: const ValueKey('logo-emblem-text'),
+                  controller: _title,
+                  maxLength: 14,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'Or create emblem from initials / name',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                    counterText: '',
+                  ),
+                  onChanged: (_) => _rebuildEmblem(),
+                ),
+                const SizedBox(height: 6),
+                SwitchListTile(
+                  key: const ValueKey('logo-emblem-invert'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text('White letters on black badge'),
+                  value: _inverted,
+                  onChanged: (on) {
+                    setState(() => _inverted = on);
+                    _rebuildEmblem();
+                  },
+                ),
+              ],
+              if (logo != null) ...[
+                const SizedBox(height: 8),
+                PaperView(
+                  width: 280,
+                  pages: [
+                    [
+                      PaperStep(
+                        kind: 'bitmap',
+                        gridWidth: logo.width,
+                        gridHeight: logo.height,
+                        bits: logo.bitsB64,
+                        graphicSize: 'large',
+                        align: 'center',
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(_error!, style: TextStyle(color: scheme.error)),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        FilledButton(
+          key: const ValueKey('logo-confirm'),
+          onPressed: _busy || logo == null ? null : () => Navigator.of(context).pop(logo),
+          child: const Text('Use logo'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Dialog for renaming an existing paper profile.
+class RenameLayoutProfileDialog extends StatefulWidget {
+  const RenameLayoutProfileDialog({super.key, required this.initialName});
+
+  final String initialName;
+
+  @override
+  State<RenameLayoutProfileDialog> createState() => _RenameLayoutProfileDialogState();
+}
+
+class _RenameLayoutProfileDialogState extends State<RenameLayoutProfileDialog> {
+  late final TextEditingController _ctrl = TextEditingController(text: widget.initialName);
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Rename profile'),
+      content: TextField(
+        key: const ValueKey('rename-profile-input'),
+        controller: _ctrl,
+        autofocus: true,
+        decoration: const InputDecoration(labelText: 'Profile name', border: OutlineInputBorder(), isDense: true),
+        onSubmitted: (val) => Navigator.of(context).pop(val.trim()),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        FilledButton(
+          key: const ValueKey('rename-profile-save'),
+          onPressed: () => Navigator.of(context).pop(_ctrl.text.trim()),
+          child: const Text('Rename'),
+        ),
+      ],
+    );
+  }
+}

@@ -71,6 +71,13 @@ class Bill:
     foot: tuple[str, ...] = ()
     at: datetime = field(default_factory=localtime.now)
     reprinted_from: str | None = None  # the printer this bill was for, on the copy a fallback printer gets
+    order_type: str = ""  # dine_in | takeout | delivery | catering | tab
+    is_paid: bool = False  # settled in full (a paid receipt)
+    subtotal: str = ""  # food and drink before discounts/tax, for suggested tips
+    table: str = ""
+    server: str = ""
+    order_no: int | None = None
+    customer: str = ""
 
 
 def _money(value: Any) -> Decimal:
@@ -199,6 +206,18 @@ def bill_for(
         said = [" ".join(str(fields.get(name) or "").split()) for name in ("address", "phone", "event_note")]
         deliver = [said[0] or "No address was given", *([f"Phone {said[1]}"] if said[1] else []), *said[2:3]]
         deliver = [text for text in deliver if text]
+    if is_delivery(fields):
+        order_kind = "delivery"
+    elif is_tab(fields):
+        order_kind = "tab"
+    elif table:
+        order_kind = "dine_in"
+    elif str(fields.get("channel") or fields.get("order_type") or "") == "catering":
+        order_kind = "catering"
+    else:
+        order_kind = "takeout"
+    due_money = _money(owed.get("due"))
+    settled = due_money <= ZERO and (bool(paid) or total <= ZERO)
     return Bill(
         order_id=str(check.get("order_id") or ""),
         where=where,
@@ -216,6 +235,13 @@ def bill_for(
         points=tuple(points),
         foot=tuple(foot),
         at=at or localtime.now(),
+        order_type=order_kind,
+        is_paid=settled,
+        subtotal=_amount(own.get("subtotal")),
+        table=table,
+        server=str(fields.get("server") or ""),
+        order_no=number_of_day if isinstance(number_of_day, int) and not isinstance(number_of_day, bool) else None,
+        customer=str(fields.get("customer_name") or ""),
     )
 
 
@@ -302,5 +328,10 @@ SAMPLE = Bill(
     total="36.22",
     paid=(("Paid cash", "-20.00"),),
     due="16.22",
+    order_type="dine_in",
+    is_paid=False,
+    subtotal="81.85",
+    table="12",
+    server="Amy",
 )
 """What the bill settings' sample prints, under the texts being tried: every kind of row a real bill can have."""

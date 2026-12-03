@@ -14,6 +14,8 @@ import 'package:pos_app/outbox.dart';
 import 'package:pos_app/phone.dart';
 import 'package:pos_app/photos.dart';
 import 'package:pos_app/powers.dart';
+import 'package:pos_app/print_layouts.dart';
+import 'package:pos_app/print_log.dart';
 import 'package:pos_app/printers.dart' show PrinterConfig;
 import 'package:pos_app/queue_store.dart';
 import 'package:pos_app/screens/home_bar.dart';
@@ -4459,6 +4461,710 @@ class Hub {
   final billChecks = <int?>[];
   final billSamples = <Map<String, dynamic>>[];
 
+  Map<String, dynamic>? printLayouts = defaultPrintLayouts();
+  String? printLayoutsAuth;
+  String? refusePrintLayouts;
+  final layoutSamples = <Map<String, dynamic>>[];
+
+  static Map<String, dynamic> defaultPrintLayouts() {
+    List<Map<String, dynamic>> ticketEls() => [
+      {
+        'id': 'field:station_header',
+        'kind': 'field',
+        'field': 'station_header',
+        'enabled': true,
+        'size': 'large',
+        'bold': true,
+        'invert': false,
+        'align': 'center',
+      },
+      {
+        'id': 'field:ticket_meta',
+        'kind': 'field',
+        'field': 'ticket_meta',
+        'enabled': true,
+        'size': 'normal',
+        'bold': false,
+        'invert': false,
+        'align': 'left',
+      },
+      {
+        'id': 'field:order_banner',
+        'kind': 'field',
+        'field': 'order_banner',
+        'enabled': true,
+        'size': 'large',
+        'bold': true,
+        'invert': false,
+        'align': 'left',
+      },
+      {
+        'id': 'field:table_channel',
+        'kind': 'field',
+        'field': 'table_channel',
+        'enabled': true,
+        'size': 'normal',
+        'bold': true,
+        'invert': false,
+        'align': 'left',
+      },
+      {
+        'id': 'field:server',
+        'kind': 'field',
+        'field': 'server',
+        'enabled': true,
+        'size': 'normal',
+        'bold': false,
+        'invert': false,
+        'align': 'left',
+      },
+      {
+        'id': 'field:course',
+        'kind': 'field',
+        'field': 'course',
+        'enabled': true,
+        'size': 'normal',
+        'bold': false,
+        'invert': false,
+        'align': 'left',
+      },
+      {
+        'id': 'field:top_rule',
+        'kind': 'field',
+        'field': 'top_rule',
+        'enabled': true,
+        'size': 'normal',
+        'bold': false,
+        'invert': false,
+        'align': 'left',
+      },
+      {
+        'id': 'field:allergies',
+        'kind': 'field',
+        'field': 'allergies',
+        'enabled': true,
+        'size': 'large',
+        'bold': true,
+        'invert': false,
+        'align': 'center',
+      },
+      {
+        'id': 'field:dishes',
+        'kind': 'field',
+        'field': 'dishes',
+        'enabled': true,
+        'size': 'large',
+        'bold': false,
+        'invert': false,
+        'align': 'left',
+        'options': {'show_seats': true, 'show_modifiers': true, 'show_notes': true, 'mod_size': 'normal'},
+      },
+      {
+        'id': 'field:bottom_rule',
+        'kind': 'field',
+        'field': 'bottom_rule',
+        'enabled': true,
+        'size': 'normal',
+        'bold': false,
+        'invert': false,
+        'align': 'left',
+      },
+      {
+        'id': 'field:footer_stamp',
+        'kind': 'field',
+        'field': 'footer_stamp',
+        'enabled': true,
+        'size': 'normal',
+        'bold': false,
+        'invert': false,
+        'align': 'left',
+      },
+    ];
+    List<Map<String, dynamic>> billEls() => [
+      {
+        'id': 'field:header',
+        'kind': 'field',
+        'field': 'header',
+        'enabled': true,
+        'size': 'large',
+        'bold': true,
+        'invert': false,
+        'align': 'center',
+      },
+      {
+        'id': 'field:order_info',
+        'kind': 'field',
+        'field': 'order_info',
+        'enabled': true,
+        'size': 'normal',
+        'bold': true,
+        'invert': false,
+        'align': 'left',
+      },
+      {
+        'id': 'field:server_date',
+        'kind': 'field',
+        'field': 'server_date',
+        'enabled': true,
+        'size': 'normal',
+        'bold': false,
+        'invert': false,
+        'align': 'left',
+      },
+      {
+        'id': 'field:items_rule',
+        'kind': 'field',
+        'field': 'items_rule',
+        'enabled': true,
+        'size': 'normal',
+        'bold': false,
+        'invert': false,
+        'align': 'left',
+      },
+      {
+        'id': 'field:items',
+        'kind': 'field',
+        'field': 'items',
+        'enabled': true,
+        'size': 'normal',
+        'bold': false,
+        'invert': false,
+        'align': 'left',
+        'options': {'show_modifiers': true, 'show_discounts': true, 'mod_size': 'normal'},
+      },
+      {
+        'id': 'field:totals_rule',
+        'kind': 'field',
+        'field': 'totals_rule',
+        'enabled': true,
+        'size': 'normal',
+        'bold': false,
+        'invert': false,
+        'align': 'left',
+      },
+      {
+        'id': 'field:subtotal_tax',
+        'kind': 'field',
+        'field': 'subtotal_tax',
+        'enabled': true,
+        'size': 'normal',
+        'bold': false,
+        'invert': false,
+        'align': 'left',
+      },
+      {
+        'id': 'field:total_rule',
+        'kind': 'field',
+        'field': 'total_rule',
+        'enabled': true,
+        'size': 'normal',
+        'bold': false,
+        'invert': false,
+        'align': 'left',
+      },
+      {
+        'id': 'field:total',
+        'kind': 'field',
+        'field': 'total',
+        'enabled': true,
+        'size': 'large',
+        'bold': true,
+        'invert': false,
+        'align': 'left',
+      },
+      {
+        'id': 'field:payments_due',
+        'kind': 'field',
+        'field': 'payments_due',
+        'enabled': true,
+        'size': 'large',
+        'bold': true,
+        'invert': false,
+        'align': 'left',
+      },
+      {
+        'id': 'field:footer',
+        'kind': 'field',
+        'field': 'footer',
+        'enabled': true,
+        'size': 'normal',
+        'bold': false,
+        'invert': false,
+        'align': 'center',
+      },
+      {
+        'id': 'field:footer_stamp',
+        'kind': 'field',
+        'field': 'footer_stamp',
+        'enabled': true,
+        'size': 'normal',
+        'bold': false,
+        'invert': false,
+        'align': 'center',
+      },
+    ];
+    List<Map<String, dynamic>> defs() => [
+      {
+        'id': 'ticket-takeout',
+        'name': 'To-go & bag ticket',
+        'doc_type': 'ticket',
+        'enabled': true,
+        'is_default': false,
+        'paper_width': '80mm',
+        'match': {
+          'order_types': ['takeout', 'catering'],
+          'stations': <String>[],
+          'ticket_kinds': <String>[],
+          'bag_copy': true,
+          'payment_state': 'any',
+        },
+        'elements': ticketEls(),
+      },
+      {
+        'id': 'ticket-default',
+        'name': 'Kitchen ticket',
+        'doc_type': 'ticket',
+        'enabled': true,
+        'is_default': true,
+        'paper_width': '80mm',
+        'match': {
+          'order_types': <String>[],
+          'stations': <String>[],
+          'ticket_kinds': <String>[],
+          'bag_copy': null,
+          'payment_state': 'any',
+        },
+        'elements': ticketEls(),
+      },
+      {
+        'id': 'bill-receipt',
+        'name': 'Paid receipt',
+        'doc_type': 'bill',
+        'enabled': true,
+        'is_default': false,
+        'paper_width': '80mm',
+        'match': {
+          'order_types': <String>[],
+          'stations': <String>[],
+          'ticket_kinds': <String>[],
+          'bag_copy': null,
+          'payment_state': 'paid',
+        },
+        'elements': billEls(),
+      },
+      {
+        'id': 'bill-default',
+        'name': 'Guest bill',
+        'doc_type': 'bill',
+        'enabled': true,
+        'is_default': true,
+        'paper_width': '80mm',
+        'match': {
+          'order_types': <String>[],
+          'stations': <String>[],
+          'ticket_kinds': <String>[],
+          'bag_copy': null,
+          'payment_state': 'any',
+        },
+        'elements': billEls(),
+      },
+      {
+        'id': 'pack-default',
+        'name': 'Pack sheet',
+        'doc_type': 'pack',
+        'enabled': true,
+        'is_default': true,
+        'paper_width': '80mm',
+        'match': {
+          'order_types': <String>[],
+          'stations': <String>[],
+          'ticket_kinds': <String>[],
+          'bag_copy': null,
+          'payment_state': 'any',
+        },
+        'elements': [
+          {
+            'id': 'field:pack_header',
+            'kind': 'field',
+            'field': 'pack_header',
+            'enabled': true,
+            'size': 'large',
+            'bold': true,
+            'invert': false,
+            'align': 'center',
+          },
+          {
+            'id': 'field:customer_banner',
+            'kind': 'field',
+            'field': 'customer_banner',
+            'enabled': true,
+            'size': 'large',
+            'bold': true,
+            'invert': false,
+            'align': 'left',
+          },
+          {
+            'id': 'field:dishes',
+            'kind': 'field',
+            'field': 'dishes',
+            'enabled': true,
+            'size': 'large',
+            'bold': true,
+            'invert': false,
+            'align': 'left',
+          },
+          {
+            'id': 'field:signatures',
+            'kind': 'field',
+            'field': 'signatures',
+            'enabled': true,
+            'size': 'normal',
+            'bold': false,
+            'invert': false,
+            'align': 'left',
+          },
+        ],
+      },
+      {
+        'id': 'labels-default',
+        'name': 'Bag labels',
+        'doc_type': 'labels',
+        'enabled': true,
+        'is_default': true,
+        'paper_width': '80mm',
+        'match': {
+          'order_types': <String>[],
+          'stations': <String>[],
+          'ticket_kinds': <String>[],
+          'bag_copy': null,
+          'payment_state': 'any',
+        },
+        'elements': [
+          {
+            'id': 'field:order_customer',
+            'kind': 'field',
+            'field': 'order_customer',
+            'enabled': true,
+            'size': 'large',
+            'bold': true,
+            'invert': false,
+            'align': 'left',
+          },
+          {
+            'id': 'field:bag_index',
+            'kind': 'field',
+            'field': 'bag_index',
+            'enabled': true,
+            'size': 'large',
+            'bold': true,
+            'invert': true,
+            'align': 'center',
+          },
+        ],
+      },
+    ];
+    return {
+      'profiles': defs(),
+      'logos': <Map<String, dynamic>>[],
+      'printers': [
+        {'id': 'p1', 'name': 'Takeout'},
+        {'id': 'p2', 'name': 'Bar'},
+      ],
+      'stations': [
+        {'code': 'wok1', 'name': 'Wok 1'},
+        {'code': 'bar', 'name': 'Bar'},
+        {'code': 'takeout', 'name': 'Takeout'},
+      ],
+      'catalog': {
+        'fields': {
+          'ticket': [
+            {
+              'field': 'station_header',
+              'label': 'Station & ticket type',
+              'about': 'Station heading',
+              'size': 'large',
+              'bold': true,
+              'align': 'center',
+            },
+            {
+              'field': 'ticket_meta',
+              'label': 'Ticket number, type & time',
+              'about': '#3412  dine in  18:42',
+              'size': 'normal',
+              'bold': false,
+              'align': 'left',
+            },
+            {
+              'field': 'order_banner',
+              'label': 'Order # / customer / tab name',
+              'about': 'Order banner',
+              'size': 'large',
+              'bold': true,
+              'align': 'left',
+            },
+            {
+              'field': 'table_channel',
+              'label': 'Table & guests / channel',
+              'about': 'Table 12  4 guests',
+              'size': 'normal',
+              'bold': true,
+              'align': 'left',
+            },
+            {
+              'field': 'server',
+              'label': 'Server name',
+              'about': 'Server Amy',
+              'size': 'normal',
+              'bold': false,
+              'align': 'left',
+            },
+            {
+              'field': 'course',
+              'label': 'Course',
+              'about': 'Course: Entrees',
+              'size': 'normal',
+              'bold': false,
+              'align': 'left',
+            },
+            {
+              'field': 'top_rule',
+              'label': 'Header divider',
+              'about': 'Rule',
+              'size': 'normal',
+              'bold': false,
+              'align': 'left',
+            },
+            {
+              'field': 'allergies',
+              'label': 'Allergy alert block',
+              'about': 'Allergies',
+              'size': 'large',
+              'bold': true,
+              'align': 'center',
+            },
+            {
+              'field': 'dishes',
+              'label': 'Dishes, choices & notes',
+              'about': 'Dishes',
+              'size': 'large',
+              'bold': false,
+              'align': 'left',
+            },
+            {
+              'field': 'bottom_rule',
+              'label': 'Footer divider',
+              'about': 'Rule',
+              'size': 'normal',
+              'bold': false,
+              'align': 'left',
+            },
+            {
+              'field': 'footer_stamp',
+              'label': 'Order ID & timestamp',
+              'about': 'Stamp',
+              'size': 'normal',
+              'bold': false,
+              'align': 'left',
+            },
+          ],
+          'bill': [
+            {
+              'field': 'header',
+              'label': 'Restaurant heading',
+              'about': 'Name and address',
+              'size': 'large',
+              'bold': true,
+              'align': 'center',
+            },
+            {
+              'field': 'order_info',
+              'label': 'Table / order # & time',
+              'about': 'Table 12',
+              'size': 'normal',
+              'bold': true,
+              'align': 'left',
+            },
+            {
+              'field': 'server_date',
+              'label': 'Server / channel & date',
+              'about': 'Server Amy',
+              'size': 'normal',
+              'bold': false,
+              'align': 'left',
+            },
+            {
+              'field': 'items_rule',
+              'label': 'Top divider',
+              'about': 'Rule',
+              'size': 'normal',
+              'bold': false,
+              'align': 'left',
+            },
+            {
+              'field': 'items',
+              'label': 'Itemized dishes & prices',
+              'about': 'Dishes',
+              'size': 'normal',
+              'bold': false,
+              'align': 'left',
+            },
+            {
+              'field': 'totals_rule',
+              'label': 'Subtotal divider',
+              'about': 'Rule',
+              'size': 'normal',
+              'bold': false,
+              'align': 'left',
+            },
+            {
+              'field': 'subtotal_tax',
+              'label': 'Subtotal, discounts, charges & tax',
+              'about': 'Subtotal & tax',
+              'size': 'normal',
+              'bold': false,
+              'align': 'left',
+            },
+            {
+              'field': 'total_rule',
+              'label': 'Total divider',
+              'about': 'Rule',
+              'size': 'normal',
+              'bold': false,
+              'align': 'left',
+            },
+            {'field': 'total', 'label': 'Total', 'about': 'TOTAL', 'size': 'large', 'bold': true, 'align': 'left'},
+            {
+              'field': 'payments_due',
+              'label': 'Payments & amount due',
+              'about': 'Payments',
+              'size': 'large',
+              'bold': true,
+              'align': 'left',
+            },
+            {
+              'field': 'footer',
+              'label': 'Closing lines',
+              'about': 'Thank you!',
+              'size': 'normal',
+              'bold': false,
+              'align': 'center',
+            },
+            {
+              'field': 'footer_stamp',
+              'label': 'Order ID & timestamp',
+              'about': 'Stamp',
+              'size': 'normal',
+              'bold': false,
+              'align': 'center',
+            },
+          ],
+          'pack': [
+            {
+              'field': 'pack_header',
+              'label': 'Pack sheet heading',
+              'about': 'PACK SHEET',
+              'size': 'large',
+              'bold': true,
+              'align': 'center',
+            },
+            {
+              'field': 'customer_banner',
+              'label': 'Order # & customer',
+              'about': '#54 HARBOR TECH',
+              'size': 'large',
+              'bold': true,
+              'align': 'left',
+            },
+            {
+              'field': 'dishes',
+              'label': 'Packing checklist',
+              'about': 'Dishes',
+              'size': 'large',
+              'bold': true,
+              'align': 'left',
+            },
+            {
+              'field': 'signatures',
+              'label': 'Packed & checked lines',
+              'about': 'Signatures',
+              'size': 'normal',
+              'bold': false,
+              'align': 'left',
+            },
+          ],
+          'labels': [
+            {
+              'field': 'order_customer',
+              'label': 'Order # & customer',
+              'about': '#12 LINDA',
+              'size': 'large',
+              'bold': true,
+              'align': 'left',
+            },
+            {
+              'field': 'bag_index',
+              'label': 'Bag counter',
+              'about': 'BAG 1 OF 2',
+              'size': 'large',
+              'bold': true,
+              'align': 'center',
+            },
+          ],
+        },
+        'placeholders': [
+          {'token': '{order_no}', 'label': 'Order #', 'about': 'Order number'},
+          {'token': '{table}', 'label': 'Table', 'about': 'Table'},
+          {'token': '{total}', 'label': 'Total', 'about': 'Total'},
+          {'token': '{due}', 'label': 'Due', 'about': 'Due'},
+        ],
+      },
+      'defaults': defs(),
+    };
+  }
+
+  static Map<String, dynamic> _stepToJson(PaperStep step) => switch (step.kind) {
+    'paper' => {'k': 'paper', 'cols': step.columns},
+    'line' => {
+      'k': 'line',
+      'text': step.text,
+      if (step.bold) 'bold': true,
+      if (step.big) 'big': true,
+      if (step.center) 'center': true,
+      if (step.invert) 'invert': true,
+      if (step.size != null) 'size': step.size,
+      if (step.align != null) 'align': step.align,
+    },
+    'cols' => {
+      'k': 'cols',
+      'left': step.text,
+      'right': step.right,
+      if (step.bold) 'bold': true,
+      if (step.big) 'big': true,
+      if (step.size != null) 'size': step.size,
+    },
+    'rule' => {'k': 'rule', 'style': step.ruleStyle},
+    'feed' => {'k': 'feed', 'n': step.count},
+    'barcode' => {
+      'k': 'barcode',
+      'sym': step.sym,
+      'data': step.text,
+      'size': step.graphicSize,
+      if (step.align != null) 'align': step.align,
+      'w': step.gridWidth,
+      'h': step.gridHeight,
+      'bits': step.bits,
+    },
+    'bitmap' => {
+      'k': 'bitmap',
+      'size': step.graphicSize,
+      if (step.align != null) 'align': step.align,
+      'w': step.gridWidth,
+      'h': step.gridHeight,
+      'bits': step.bits,
+    },
+    _ => {'k': step.kind},
+  };
+
   /// The name of the printer a bill comes out of: the one asked for when it is there, else the location's.
   Map<String, dynamic> _billAt(String? asked) {
     final printers = (bill!['printers'] as List).cast<Map<String, dynamic>>();
@@ -6767,6 +7473,56 @@ class Hub {
           (p) => p['id'] == (tried['printer'] ?? bill!['usual']),
         );
         return json({'job_id': 'sample-${billSamples.length}', 'status': 'queued', 'printed_at': at}, 202);
+      case '/settings/print_layouts':
+        if (printLayouts == null) return json({'detail': 'Not Found'}, 404);
+        if (request.method == 'PUT') {
+          printLayoutsAuth = request.headers['authorization'];
+          if (refusePrintLayouts != null) {
+            return json({
+              'detail': {'error': 'bad_value', 'message': refusePrintLayouts},
+            }, 422);
+          }
+          final asked = jsonDecode(request.body) as Map<String, dynamic>;
+          printLayouts = {
+            ...printLayouts!,
+            'profiles': asked['profiles'] ?? printLayouts!['profiles'],
+            'logos': asked['logos'] ?? printLayouts!['logos'],
+          };
+        }
+        return json(printLayouts!);
+      case '/print/layouts/preview':
+        printLayoutsAuth = request.headers['authorization'];
+        final asked = jsonDecode(request.body) as Map<String, dynamic>;
+        final profile = LayoutProfile.fromJson((asked['profile'] as Map).cast<String, dynamic>());
+        final rawLogos = asked['logos'] as List? ?? (printLayouts?['logos'] as List? ?? const []);
+        final logos = [
+          for (final l in rawLogos)
+            if (l is Map) LayoutLogo.fromJson(l.cast<String, dynamic>()),
+        ];
+        final pages = buildInstantPreview(profile, logos, scenario: asked['scenario'] as String?);
+        return json({
+          'pages': [
+            for (final page in pages) [for (final step in page) _stepToJson(step)],
+          ],
+          'columns': profile.paperWidth == '58mm' ? 32 : 48,
+        });
+      case '/print/layouts/sample':
+        printLayoutsAuth = request.headers['authorization'];
+        final tried = jsonDecode(request.body) as Map<String, dynamic>;
+        layoutSamples.add(tried);
+        final list = ((printLayouts?['printers'] as List?) ?? const []).cast<Map<String, dynamic>>();
+        final at =
+            list.where((p) => p['id'] == tried['printer']).firstOrNull ??
+            (list.isNotEmpty ? list.first : const {'id': 'p1', 'name': 'Takeout'});
+        return json({'job_id': 'layout-sample-${layoutSamples.length}', 'status': 'queued', 'printed_at': at}, 202);
+      case '/print/layouts/logo':
+        printLayoutsAuth = request.headers['authorization'];
+        final asked = jsonDecode(request.body) as Map<String, dynamic>;
+        final logo = LayoutLogo.emblem(
+          (asked['name'] as String?) ?? 'Logo',
+          id: 'logo-up-${(printLayouts?['logos'] as List? ?? const []).length + 1}',
+        );
+        return json(logo.toJson());
       case '/settings/printers':
         if (request.method == 'PUT') {
           printersAuth = request.headers['authorization'];

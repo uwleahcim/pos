@@ -44,7 +44,7 @@ class ScriptBuilder(Builder):
     def __init__(self, *, dots: int = 576, font: str | None = None, chars_per_line: int | None = None) -> None:
         self.dots = dots
         self.chars = chars_per_line or (48 if dots >= 576 else 32)
-        self.steps: Page = []
+        self.steps: Page = [{"k": "paper", "cols": self.chars}] if self.chars != 48 else []
 
     def __bytes__(self) -> bytes:
         return json.dumps(self.steps, ensure_ascii=False, separators=(",", ":")).encode() + b"\n"
@@ -54,28 +54,84 @@ class ScriptBuilder(Builder):
         return {name: True for name, on in flags.items() if on}
 
     def line(
-        self, text: str = "", *, bold: bool = False, big: bool = False, center: bool = False, invert: bool = False
+        self,
+        text: str = "",
+        *,
+        bold: bool = False,
+        big: bool = False,
+        center: bool = False,
+        invert: bool = False,
+        size: str | None = None,
+        align: str | None = None,
     ) -> Builder:
-        self.steps.append({"k": "line", "text": text, **self._flags(bold=bold, big=big, center=center, invert=invert)})
+        eff_size, eff_align = self._resolve_style(big=big, center=center, size=size, align=align)
+        is_big = eff_size == "large"
+        is_center = eff_align == "center"
+        step: Step = {
+            "k": "line",
+            "text": text,
+            **self._flags(bold=bold, big=is_big, center=is_center, invert=invert),
+        }
+        if eff_size in ("small", "tall", "xlarge"):
+            step["size"] = eff_size
+        if eff_align == "right":
+            step["align"] = "right"
+        self.steps.append(step)
         return self
 
-    def columns(self, left: str, right: str, *, bold: bool = False, big: bool = False, hang: str = "  ") -> Builder:
-        step: Step = {"k": "cols", "left": left, "right": right, **self._flags(bold=bold, big=big)}
+    def columns(
+        self,
+        left: str,
+        right: str,
+        *,
+        bold: bool = False,
+        big: bool = False,
+        hang: str = "  ",
+        size: str | None = None,
+    ) -> Builder:
+        eff_size, _ = self._resolve_style(big=big, size=size)
+        is_big = eff_size == "large"
+        step: Step = {"k": "cols", "left": left, "right": right, **self._flags(bold=bold, big=is_big)}
+        if eff_size in ("small", "tall", "xlarge"):
+            step["size"] = eff_size
         if hang != "  ":
             step["hang"] = hang
         self.steps.append(step)
         return self
 
-    def rule(self) -> Builder:
-        self.steps.append({"k": "rule"})
+    def rule(self, *, style: str = "dashed") -> Builder:
+        step: Step = {"k": "rule"}
+        if style != "dashed":
+            step["style"] = style
+        self.steps.append(step)
         return self
 
     def feed(self, lines: int = 1) -> Builder:
         self.steps.append({"k": "feed", "n": max(0, min(lines, 255))})
         return self
 
+    def barcode_2d(
+        self, data: str, *, symbology: str = "qr", size: str = "medium", align: str = "center"
+    ) -> Builder:
+        from . import barcodes
+
+        w, h, bits = barcodes.encode_2d(symbology, data)
+        self.steps.append(
+            {"k": "barcode", "sym": symbology, "data": data, "size": size, "align": align, "w": w, "h": h, "bits": bits}
+        )
+        return self
+
+    def bitmap(
+        self, width: int, height: int, bits_b64: str, *, size: str = "medium", align: str = "center"
+    ) -> Builder:
+        if width > 0 and height > 0 and bits_b64:
+            self.steps.append(
+                {"k": "bitmap", "w": width, "h": height, "bits": bits_b64, "size": size, "align": align}
+            )
+        return self
+
     def image(self, img: Image.Image) -> Builder:
-        return self  # no paper draws a picture of its own; one that did would be left off the screen
+        return self
 
     def cut(self, *, feed: int = 4) -> Builder:
         self.steps.append({"k": "cut"})
@@ -98,7 +154,7 @@ def pages(written: bytes) -> Script:
 def clean(raw: Any) -> Script:
     """A script as it was kept, read back with nothing in it that `play` cannot take: pages that are lists
     of steps that are objects with a known `k`."""
-    kinds = {"line", "cols", "rule", "feed", "cut", "beep", "drawer"}
+    kinds = {"paper", "line", "cols", "rule", "feed", "cut", "beep", "drawer", "barcode", "bitmap"}
     out: Script = []
     for page in raw if isinstance(raw, list) else ():
         steps = [dict(s) for s in page if isinstance(s, dict) and s.get("k") in kinds] if isinstance(page, list) else []
@@ -110,18 +166,27 @@ def clean(raw: Any) -> Script:
 def play(script: Sequence[Page], make: Callable[[], Builder]) -> bytes:
     """The print job for a script: each page played on a builder of its own (`make` gives one for the
     printer's language), one after the other, as the paper's own renderer made them."""
+    from . import barcodes
+
     out = []
     for page in script:
         b = make()
         for step in page:
             kind = step.get("k")
-            if kind == "line":
+            if kind == "paper":
+                cols = int(step.get("cols") or 48)
+                if cols <= 32:
+                    b.dots = 384
+                    b.chars = 32
+            elif kind == "line":
                 b.line(
                     str(step.get("text", "")),
                     bold=bool(step.get("bold")),
                     big=bool(step.get("big")),
                     center=bool(step.get("center")),
                     invert=bool(step.get("invert")),
+                    size=step.get("size") if isinstance(step.get("size"), str) else None,
+                    align=step.get("align") if isinstance(step.get("align"), str) else None,
                 )
             elif kind == "cols":
                 b.columns(
@@ -130,11 +195,31 @@ def play(script: Sequence[Page], make: Callable[[], Builder]) -> bytes:
                     bold=bool(step.get("bold")),
                     big=bool(step.get("big")),
                     hang=str(step.get("hang", "  ")),
+                    size=step.get("size") if isinstance(step.get("size"), str) else None,
                 )
             elif kind == "rule":
-                b.rule()
+                b.rule(style=str(step.get("style") or "dashed"))
             elif kind == "feed":
                 b.feed(int(step.get("n", 1)))
+            elif kind == "barcode":
+                w = int(step.get("w") or 0)
+                h = int(step.get("h") or 0)
+                bits = str(step.get("bits") or "")
+                sym = str(step.get("sym") or "qr")
+                sz = str(step.get("size") or "medium")
+                al = str(step.get("align") or "center")
+                if w > 0 and h > 0 and bits:
+                    b.image(barcodes.barcode_image(w, h, bits, symbology=sym, size=sz, dots=b.dots, align=al))
+                elif step.get("data"):
+                    b.barcode_2d(str(step.get("data")), symbology=sym, size=sz, align=al)
+            elif kind == "bitmap":
+                b.bitmap(
+                    int(step.get("w") or 0),
+                    int(step.get("h") or 0),
+                    str(step.get("bits") or ""),
+                    size=str(step.get("size") or "medium"),
+                    align=str(step.get("align") or "center"),
+                )
             elif kind == "cut":
                 b.cut()
             elif kind == "beep":
@@ -146,10 +231,10 @@ def play(script: Sequence[Page], make: Callable[[], Builder]) -> bytes:
 
 
 def _headed(page: Page, added: Iterable[Step]) -> Page:
-    """The page with `added` at its top: under the beeps it starts with, which make no mark on the paper, and
-    under what a reprint already put there."""
+    """The page with `added` at its top: under the beeps or paper width it starts with, which make no mark on
+    the paper, and under what a reprint already put there."""
     start = 0
-    while start < len(page) and (page[start].get("k") == "beep" or page[start].get("re")):
+    while start < len(page) and (page[start].get("k") in ("beep", "paper") or page[start].get("re")):
         start += 1
     return [*page[:start], *({**step, "re": True} for step in added), *page[start:]]
 

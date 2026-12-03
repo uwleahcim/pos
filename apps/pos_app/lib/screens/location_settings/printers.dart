@@ -7,6 +7,7 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
   PrinterSettings? _printers; // the kitchen printers as the hub has them; null until it answers (an older hub)
   StationList? _stations; // the stations the menu prints at, with the ones missing a printer
   BillSettings? _bill; // the guest's bill as the hub has it; null from an older hub, which prints none
+  PrintLayoutsSettings? _printLayouts; // customizable ticket and bill profiles; null from an older hub
   TicketSkips? _ticketSkips; // the stations each screen prints no ticket at; null from an older hub
 
   Future<void> _loadPrinters() async {
@@ -34,11 +35,35 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
       // nothing answered about the bill: the card shows no row for it
     }
     try {
+      final layouts = await widget.api.printLayouts();
+      if (mounted) setState(() => _printLayouts = layouts);
+    } on ApiException {
+      // nothing answered about paper layouts: the card shows no row for them
+    }
+    try {
       final skips = await widget.api.ticketSkips();
       if (mounted) setState(() => _ticketSkips = skips);
     } on ApiException {
       // nothing answered about the screens that skip a station: the card shows no row for them
     }
+  }
+
+  String get _printLayoutsLine {
+    final layouts = _printLayouts!;
+    final total = layouts.profiles.length;
+    final edited = layouts.customizedCount;
+    final base = '$total ${total == 1 ? 'profile' : 'profiles'} for tickets, bills, receipts and labels';
+    return edited == 0 ? base : '$base · $edited customized';
+  }
+
+  Future<void> _openPrintLayouts() async {
+    final lit = _lit;
+    await Navigator.of(context).push(
+      PosPageRoute(
+        builder: (_) => lit(PrintLayoutsScreen(api: widget.api, token: widget.token)),
+      ),
+    );
+    if (mounted) await _loadPrinters();
   }
 
   /// One line on the bill: where it prints and what heads it.
@@ -130,6 +155,17 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
             trailing: const Icon(Icons.chevron_right),
             onTap: _openPrinters,
           ),
+          if (_printLayouts != null) ...[
+            const Divider(height: 1),
+            ListTile(
+              key: const ValueKey('print-layouts'),
+              leading: const Icon(Icons.dashboard_customize_outlined),
+              title: const Text('Ticket and bill layouts'),
+              subtitle: Text(_printLayoutsLine),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _openPrintLayouts,
+            ),
+          ],
           if (_bill != null) ...[
             const Divider(height: 1),
             ListTile(

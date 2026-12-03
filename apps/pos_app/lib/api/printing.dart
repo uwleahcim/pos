@@ -210,6 +210,100 @@ mixin _PrintingApi on PosTransport {
     );
     return PrintEntry.fromJson(((answer['print'] as Map?) ?? const <String, dynamic>{}).cast<String, dynamic>());
   }
+
+  /// The location's ticket, bill, receipt, pack sheet and bag label profiles and logos; null from a hub
+  /// older than customizable paper layouts.
+  Future<PrintLayoutsSettings?> printLayouts() async {
+    try {
+      return PrintLayoutsSettings.fromJson(await _get('/settings/print_layouts'));
+    } on ApiException catch (err) {
+      if (err.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// A manager saves the customizable paper profiles and monochrome logos for the location.
+  Future<PrintLayoutsSettings> savePrintLayouts(
+    String token, {
+    required List<LayoutProfile> profiles,
+    required List<LayoutLogo> logos,
+  }) async => PrintLayoutsSettings.fromJson(
+    await _withFailover(
+      (base) => _client.put(
+        Uri.parse('$base/settings/print_layouts'),
+        headers: {'content-type': 'application/json', ..._bearer(token)},
+        body: jsonEncode({
+          'profiles': [for (final p in profiles) p.toJson()],
+          'logos': [for (final l in logos) l.toJson()],
+        }),
+      ),
+    ),
+  );
+
+  /// Converts an uploaded PNG/JPEG/WebP image into a 1-bit monochrome thermal bitmap on the hub.
+  Future<LayoutLogo> encodeLayoutLogo(
+    String token, {
+    required String name,
+    required String imageB64,
+    bool dither = true,
+    int threshold = 160,
+  }) async => LayoutLogo.fromJson(
+    await _post(
+      '/print/layouts/logo',
+      {'name': name, 'image_b64': imageB64, 'dither': dither, 'threshold': threshold},
+      headers: _bearer(token),
+      timeout: const Duration(seconds: 12),
+    ),
+  );
+
+  /// Renders a sample paper under a draft [profile] on the hub (with exact 2D barcode matrices).
+  Future<List<List<PaperStep>>> previewPrintLayout(
+    String token, {
+    required LayoutProfile profile,
+    List<LayoutLogo>? logos,
+    String? scenario,
+  }) async {
+    final json = await _post(
+      '/print/layouts/preview',
+      {
+        'profile': profile.toJson(),
+        if (logos != null) 'logos': [for (final l in logos) l.toJson()],
+        'scenario': ?scenario,
+      },
+      headers: _bearer(token),
+      timeout: const Duration(seconds: 6),
+    );
+    return [
+      for (final page in json['pages'] as List? ?? const [])
+        if (page is List)
+          [
+            for (final step in page)
+              if (step is Map) PaperStep.fromJson(step.cast<String, dynamic>()),
+          ],
+    ];
+  }
+
+  /// Prints a sample of a draft [profile] on a printer before anything is saved. Returns the printer's name.
+  Future<String> printLayoutSample(
+    String token, {
+    required LayoutProfile profile,
+    List<LayoutLogo>? logos,
+    String? scenario,
+    String? printer,
+  }) async => _printedAt(
+    await _post(
+      '/print/layouts/sample',
+      {
+        'profile': profile.toJson(),
+        if (logos != null) 'logos': [for (final l in logos) l.toJson()],
+        'scenario': ?scenario,
+        'printer': ?printer,
+      },
+      headers: _bearer(token),
+      timeout: const Duration(seconds: 6),
+      once: true,
+    ),
+  );
 }
 
 /// The printer the hub says a print went to, by its name.
