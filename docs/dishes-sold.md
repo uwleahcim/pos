@@ -10,11 +10,13 @@ days came to; this says what was sold in them.
 
 ## Opening it
 
-Either way:
+Any of these:
 
 - Orders screen › **Location** (manager PIN) › **Dishes sold**, under Sales.
 - From **Sales**, under By category: **Each dish of these days, best to worst**. It opens on the days Sales
   was reading.
+- From **Today**, on the Food cost card: **Categories by food cost**. It opens on the seven days that card
+  reads, with the list of categories open by food cost (`food-cost-aim.md`, "On Today").
 
 The days are picked as in Sales: **7 days** (what it opens on from Location: the seven whole days just gone),
 **4 weeks**, **Today**, **Yesterday**, and **Other days** for a calendar, one day or up to 92. A day is a day

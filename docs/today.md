@@ -2,7 +2,9 @@
 
 The night as it stands, on one screen made for a phone: what was sold so far and whether that is ahead of
 or behind the same day last week at this time, the checks still open, what came off, who is on the clock,
-what is sold out, the kitchen's quote, and the night hour by hour. It reads again by itself.
+what is sold out, the kitchen's quote, and the night hour by hour. It reads again by itself. Where you
+aim for a food cost, it also says the food cost of the seven days before and which categories are over
+their number (since 2 December 2026).
 
 Since 17 November 2026 (the Toast comparison, row 10: the owner's phone view). It is a screen of the same
 app, so it works on any phone, tablet or Mac the POS runs on. Where it works from is under "Where it
@@ -50,6 +52,22 @@ check opens its history, for whoever may read a check's history (`check-history.
 **Came off the checks**: the voids, the comps and discounts, what was taken off before sending, and checks
 voided whole, each with what it came to. **Voids and comps report** lists each one, with who and why.
 
+**Food cost**, where you aim for one (`food-cost-aim.md`) and the dishes sold have costs typed: the food
+cost of **the seven whole days before today**, the same days the button **7 days** reads in Dishes sold.
+
+- The figure at the top right: "32.6%", the food cost of every dish sold in those days that has a cost.
+- Under it the days, and your number where the whole menu goes by one: "The 7 days up to yesterday · you
+  aim for 30%". Where a category has a number of its own, no one number is named there.
+- Then the categories that are over the number they are held to, in amber, the furthest over first:
+  "2 categories are over their number: Appetizers by $142.55 · Beer by $26.40". Three are named at the
+  most, and "and 2 more" counts the rest. With none over: "No category is over its number."
+- **Categories by food cost** opens Dishes sold on those very days with the list of categories open, by
+  food cost, where each category over its number names the dishes that put it there.
+- Those days are over, so the card does not change while the night goes on. Today's own dishes are in it
+  from tomorrow.
+- The card is there only when there is something to say: a number to aim for (yours, or one category's)
+  and a cost typed for something that sold in those days. With neither, Today is as it was.
+
 **On the clock**, where the location uses the time clock (`time-clock.md`): who is on now, the hours
 worked today, and the net sales for each hour worked, with the same figure for the whole of that day last
 week under it.
@@ -89,6 +107,7 @@ location, which is not built yet (`architecture.html`).
 | --- | --- |
 | Opening Today, and every figure on it | See the reports |
 | The day in full, Sales by day, Voids and comps report | See the reports (the same PIN) |
+| The food cost, and Categories by food cost | See the reports (the same PIN) |
 | A tap on an open check | Read a check's history |
 | Kitchen is busy | Set the kitchen rush |
 | Bring back, No number, 86 a dish | Nothing more: anyone at an order screen can 86 a dish |
@@ -108,12 +127,17 @@ shown and not allowed changes nothing.
   out of both as well.
 - Net sales and the pace are not the same figure: net sales is after comps and discounts, the pace before.
   The line under the pace names its own figures so that the two are not confused.
+- The food cost is of the seven days before today and not of tonight: one evening's dishes are too few to
+  hold against a number, and a figure that moved with every dish rung would tell you nothing. It is
+  arithmetic on the costs you typed, not what the suppliers were paid, and not accounting advice.
 
 ## Not built
 
 - **Alerts** on the phone for a large void, a large comp or a drawer that is short. The push relay is
   built and waits for its own setup (`push-relay.md`); alerts come after it.
 - **Reading it away from the restaurant with no VPN**: that needs the cloud copy of the location.
+- **Tonight's own food cost**, a food cost for other days than the seven before, and what it was the week
+  before that: Dishes sold reads any days and holds them beside the days before.
 - **Labour cost in dollars.** The POS knows the hours worked and not what anyone is paid, so it shows net
   sales for each hour worked.
 - A setting that opens a device on Today, and a PIN that lasts longer than the hour.
@@ -134,10 +158,22 @@ shown and not allowed changes nothing.
   `{count, total, due}` over `day.open` and `day.earlier`; `pace` is `{now, before, before_ms}`. One call
   reads the week's orders once: `orders_between`, `report_for` and `clock_part` in `api/day.py` and
   `api/sales.py` are the pieces the three reports share.
+- The food cost (`food_cost` of the same answer, only where there is something to say): the route reads
+  the numbers (`food_cost_aims`) and, where there is any, runs `dishes_report` over the seven whole days
+  before today (`WEEK`) on the sales it has already read for the week, and `food_cost_of` in
+  `pos/orders/dishes.py` says it in a few words: `{first, last, cost_percent, aim_percent?, held,
+  over_count, over: [{menu, code, name, over_by}], over_more?}`. `over` is in the order of each
+  category's `whole.place` and holds `OVER_NAMED` (3) at the most. Every figure is that report's own, so
+  the card and the list by food cost cannot disagree. With no number the dishes are not added up and the
+  answer has no such key; nothing is remembered between readings (a week of 420 checks adds about 20 ms
+  to a reading of about 50). In the app: `WeekFoodCost`, `weekFoodCostWords` and `overCategoriesWords`
+  (`lib/today.dart`), the card `today-food-cost` (`_foodCost`), and `DishesScreen.categoriesByCost`,
+  which opens the list of categories by food cost once the days are read.
 - App: `lib/today.dart` (`TodayReport`, `paceWords`, `sinceWords`), `lib/screens/today_screen.dart`
   (`TodayScreen`: one `Paced` reader with a gap of 20 seconds, a 30-second timer, and the change feed of
   `live.dart`), `lib/screens/dish_finder.dart` (`DishFinderDialog`, on `MenuSearch`), `PosApi.today`. The
   bars are `pairedBars` in `lib/screens/span_report.dart`, shared with Sales. The way in is `_today` in
   `lib/screens/orders/ways_out.dart` and the row `today` in `lib/screens/location_settings/view.dart`.
 - Tests: `backend/tests/orders/test_today.py`, `backend/tests/test_powers.py` (the door),
-  `apps/pos_app/test/today_test.dart`.
+  `apps/pos_app/test/today_test.dart`; for the food cost, the part "what Today says of it" of
+  `backend/tests/orders/test_food_cost_aim.py` and `apps/pos_app/test/today_food_cost_test.dart`.

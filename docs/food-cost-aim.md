@@ -9,7 +9,7 @@ Since 1 December 2026 (the Toast comparison). It builds on the costs typed in th
 (`cost-per-dish.md`) and on Dishes sold (`dishes-sold.md`). A number of a category's own followed
 it (see "A category's own"), and on 2 December a category held as a whole (see "A category as a whole"),
 with what it was in the days before (see "Beside the days before") and the dishes that put it over (see
-"The dishes that put a category over").
+"The dishes that put a category over"). Today says it for the seven days before (see "On Today").
 
 ## Setting it
 
@@ -233,6 +233,30 @@ in the list by food cost a category that is over its number says so on one more 
 - The money stays with its "by": "by $71.80" is written whole on the line, or whole on the next, and no
   line begins with a dot.
 
+## On Today
+
+The list by food cost is five taps from the orders screen. Today (`today.md`) is the screen you open
+first, so it says the same thing in three lines, for **the seven whole days before today**:
+
+| On the card | What it says |
+| --- | --- |
+| Food cost · 32.6% | the food cost of every dish sold in those days that has a cost |
+| The 7 days up to yesterday · you aim for 30% | the days, and your number where the whole menu goes by one |
+| 2 categories are over their number: Appetizers by $142.55 · Beer by $26.40 | the categories over, in amber, the furthest over first |
+
+- **The same figures as the list.** The hub reads them from the same report as Dishes sold for those
+  days: the food cost at the top of that list, each category's "over by", and the order of the list.
+- **Three categories named at the most**, and "and 2 more" counts the rest. With none over it says "No
+  category is over its number."
+- **Categories by food cost** opens Dishes sold on those very days, with the list of categories open by
+  food cost. There each category over its number names its dishes. Put the list away and you are in
+  Dishes sold for those days; the arrow at the top goes back to Today.
+- **The seven days before, not tonight.** They are the days **7 days** reads in Dishes sold, and they are
+  over: the card says the same all night, and today's dishes are in it from tomorrow.
+- **Only where there is something to say**: a number to aim for, yours or one category's, and a cost
+  typed for something that sold in those days. Otherwise Today has no such card and is as it was.
+- Whoever may see the reports sees it, as in Dishes sold. No ordering screen is told anything of it.
+
 ## Good to know
 
 - **Nothing changes by itself.** No price moves, no dish is taken off, nothing is hidden. It is a mark and
@@ -254,12 +278,14 @@ in the list by food cost a category that is over its number says so on one more 
 
 - A number for one dish by itself. A category has one, or goes by the one above it.
 - A number for a station, a menu or a time of day.
-- A category as a whole in Sales, on Today, on the page of every cost or on paper: it is in Dishes sold.
+- A category as a whole in Sales, on the page of every cost or on paper: it is in Dishes sold, and Today
+  names the ones over in the seven days before.
 - A category that stands over others held for everything under it together: each is held for its own
   dishes.
 - All the dishes together held against the one number, with a place in that list: the top of Dishes sold
   says their food cost beside it.
-- The aim in Sales or on Today: the days there are not held against it.
+- The aim in Sales: the days there are not held against it. Today holds the seven days before against
+  it, and not tonight or any other days.
 - The list of categories put in order by how far each rose, and whether a category was over its number in
   the days before: the line says what it was, and the number is beside it.
 - More than three dishes named under a category, the dishes within the number with what they give back,
@@ -384,6 +410,20 @@ A category as a whole:
 - An answer without `whole` (a hub from before it) reads as it did: no count, no second order.
 - Tests: the part "a category's dishes together" of the hub file, and
   `apps/pos_app/test/category_food_cost_test.dart`.
+
+On Today:
+
+- Hub: `food_cost_of(report)` and `OVER_NAMED` in `pos/orders/dishes.py`, and `food_cost` in
+  `pos/api/today.py` (`WEEK`): `GET /reports/today` says `food_cost` where a number is aimed for and a
+  category was held in the seven whole days before today. It is a reading of `dishes_report` for those
+  days, on the sales Today has already read. **No route, no setting, no model and no migration.**
+- App: `WeekFoodCost`, `OverCategory`, `weekFoodCostWords`, `overCategoriesWords` (`lib/today.dart`); the
+  card `today-food-cost` with `today-food-cost-days`, `today-food-cost-over` and the button
+  `today-food-cost-list` (`lib/screens/today_screen.dart`); `DishesScreen.categoriesByCost`
+  (`lib/screens/dishes_screen.dart`).
+- An answer without `food_cost` (a hub from before it, or nothing to say) has no card.
+- Tests: the part "what Today says of it" of the hub file, and
+  `apps/pos_app/test/today_food_cost_test.dart`.
 
 ## To install
 

@@ -29,6 +29,7 @@ class DishesScreen extends StatefulWidget {
     this.choice = SalesChoice.week,
     this.other,
     this.measure = DishMeasure.count,
+    this.categoriesByCost = false,
   });
 
   final PosApi api;
@@ -46,6 +47,10 @@ class DishesScreen extends StatefulWidget {
 
   /// What the list opens measured by: what each dish leaves after its cost, when it is opened from there.
   final DishMeasure measure;
+
+  /// Opened from the food cost on Today: once the days are read, the list of categories opens by itself, by
+  /// food cost, where the hub held any category as a whole. Once only: read again, the screen stays as it is.
+  final bool categoriesByCost;
 
   @override
   State<DishesScreen> createState() => _DishesScreenState();
@@ -76,6 +81,9 @@ class _DishesScreenState extends State<DishesScreen> {
   /// Whether the list of categories was asked to stand by food cost, the furthest over its number first. It
   /// does only where the hub held a category as a whole ([DishesReport.holdsWholes]).
   bool _wantsByCost = false;
+
+  /// Whether the list of categories is still to open by itself ([DishesScreen.categoriesByCost]).
+  late bool _opensCategories = widget.categoriesByCost;
 
   /// The category shown ([DishCategory.id]); null for all the menu.
   String? _category;
@@ -126,6 +134,16 @@ class _DishesScreenState extends State<DishesScreen> {
         // a category the menu no longer has cannot be the one shown
         if (report.categories.every((category) => category.id != _category)) _category = null;
       });
+      if (_opensCategories) {
+        // what the tap on Today asked for: the categories by food cost, over the list these days brought
+        _opensCategories = false;
+        if (report.holdsWholes) {
+          _wantsByCost = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && identical(_report, report)) _pickCategory(report);
+          });
+        }
+      }
     } on ApiException catch (err) {
       if (!mounted || ask != _asked) return;
       setState(() => _error = reportError(err, 'the list of dishes sold'));
