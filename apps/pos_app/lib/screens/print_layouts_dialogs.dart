@@ -153,14 +153,21 @@ class _NewLayoutProfileDialogState extends State<NewLayoutProfileDialog> {
   }
 }
 
-/// Sheet for picking a custom element (`barcode_2d`, `logo`, `custom_text`, `tip_guide`, `divider`, `spacer`)
-/// to add to the active profile.
+/// Sheet for picking a custom element (`grid_row`, `barcode_2d`, `logo`, `custom_text`, `tip_guide`,
+/// `divider`, `spacer`) to add to the active profile.
 class AddLayoutElementDialog extends StatelessWidget {
-  const AddLayoutElementDialog({super.key, required this.docType});
+  const AddLayoutElementDialog({super.key, required this.docType, this.allowGridRow = true});
 
   final String docType;
+  final bool allowGridRow;
 
   static const _items = <(String, IconData, String, String)>[
+    (
+      'grid_row',
+      Icons.view_column_outlined,
+      '2D side-by-side grid row',
+      'Place 2 to 4 fields, QR codes or logos side by side with resizable columns and borders',
+    ),
     (
       'barcode_delivery',
       Icons.pin_drop_outlined,
@@ -212,13 +219,79 @@ class AddLayoutElementDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               for (final (kind, icon, title, subtitle) in _items)
-                ListTile(
-                  key: ValueKey('add-kind:$kind'),
-                  leading: Icon(icon),
-                  title: Text(title),
-                  subtitle: Text(subtitle),
-                  onTap: () => Navigator.of(context).pop(kind),
+                if (allowGridRow || kind != 'grid_row')
+                  ListTile(
+                    key: ValueKey('add-kind:$kind'),
+                    leading: Icon(icon),
+                    title: Text(title),
+                    subtitle: Text(subtitle),
+                    onTap: () => Navigator.of(context).pop(kind),
+                  ),
+            ],
+          ),
+        ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel'))],
+    );
+  }
+}
+
+/// Dialog for moving an existing full-width element or creating a new custom element directly inside a
+/// specific column of a 2D `grid_row`. Returns `'move:<elementId>'` or `'new:<kind>'`.
+class PickColumnElementDialog extends StatelessWidget {
+  const PickColumnElementDialog({super.key, required this.movableElements, required this.titleOf});
+
+  final List<LayoutElement> movableElements;
+  final String Function(LayoutElement el) titleOf;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return AlertDialog(
+      title: const Text('Place in column'),
+      contentPadding: const EdgeInsets.only(top: 8, bottom: 8),
+      content: SizedBox(
+        width: 400,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                child: Text(
+                  'New element in this column',
+                  style: theme.textTheme.labelMedium?.copyWith(color: scheme.primary),
                 ),
+              ),
+              for (final (kind, icon, title, _) in AddLayoutElementDialog._items)
+                if (kind != 'grid_row')
+                  ListTile(
+                    key: ValueKey('col-new:$kind'),
+                    dense: true,
+                    leading: Icon(icon, size: 20),
+                    title: Text(title),
+                    onTap: () => Navigator.of(context).pop('new:$kind'),
+                  ),
+              if (movableElements.isNotEmpty) ...[
+                const Divider(height: 12),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  child: Text(
+                    'Move an existing field into this column',
+                    style: theme.textTheme.labelMedium?.copyWith(color: scheme.primary),
+                  ),
+                ),
+                for (final el in movableElements)
+                  ListTile(
+                    key: ValueKey('col-move:${el.id}'),
+                    dense: true,
+                    leading: const Icon(Icons.drive_file_move_outline, size: 20),
+                    title: Text(titleOf(el)),
+                    onTap: () => Navigator.of(context).pop('move:${el.id}'),
+                  ),
+              ],
             ],
           ),
         ),

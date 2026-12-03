@@ -160,23 +160,25 @@ class _Sheet extends StatelessWidget {
     );
   }
 
-  Widget _line(PaperStep step) {
+  Widget _line(PaperStep step, {bool parentInverted = false}) {
+    final effInvert = step.invert ^ parentInverted;
     final words = _maybeTall(
       step,
       _words(
         step.text.isEmpty ? ' ' : step.text,
-        _style(step, inverted: step.invert),
+        _style(step, inverted: effInvert),
         find?.on(step.text) ?? const [],
         align: _textAlign(step),
       ),
     );
     if (!step.invert) return SizedBox(width: double.infinity, child: words);
-    return Container(width: double.infinity, color: PaperView.ink, child: words);
+    return Container(width: double.infinity, color: parentInverted ? PaperView.paper : PaperView.ink, child: words);
   }
 
-  Widget _columns(PaperStep step, int cols) {
+  Widget _columns(PaperStep step, int cols, {bool parentInverted = false}) {
     final (left, right) = find?.across(step.text, step.right) ?? const (<TextRange>[], <TextRange>[]);
-    final style = _style(step, inverted: step.invert);
+    final effInvert = step.invert ^ parentInverted;
+    final style = _style(step, inverted: effInvert);
     final row = _maybeTall(
       step,
       Row(
@@ -192,10 +194,10 @@ class _Sheet extends StatelessWidget {
       ),
     );
     if (!step.invert) return row;
-    return Container(width: double.infinity, color: PaperView.ink, child: row);
+    return Container(width: double.infinity, color: parentInverted ? PaperView.paper : PaperView.ink, child: row);
   }
 
-  Widget _graphic(PaperStep step, double innerWidth) {
+  Widget _graphic(PaperStep step, double innerWidth, {bool parentInverted = false}) {
     if (step.gridWidth <= 0 || step.gridHeight <= 0 || step.bits.isEmpty) return const SizedBox.shrink();
     Uint8List raw;
     try {
@@ -204,13 +206,14 @@ class _Sheet extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final isBarcode = step.kind == 'barcode';
+    final narrow = innerWidth < 190;
     final frac = switch (step.graphicSize) {
-      'small' => isBarcode ? 0.34 : 0.35,
-      'large' => isBarcode ? 0.68 : 0.80,
+      'small' => isBarcode ? (narrow ? 0.55 : 0.34) : 0.35,
+      'large' => isBarcode ? (narrow ? 0.96 : 0.68) : 0.80,
       'full' => 1.0,
-      _ => isBarcode ? 0.48 : 0.55,
+      _ => isBarcode ? (narrow ? 0.80 : 0.48) : 0.55,
     };
-    final targetW = (innerWidth * frac).clamp(36.0, innerWidth);
+    final targetW = (innerWidth * frac).clamp(32.0, innerWidth);
     final aspect = step.sym == 'pdf417' && isBarcode
         ? (step.gridHeight * 3.0) / math.max(1, step.gridWidth)
         : step.gridHeight / math.max(1, step.gridWidth);
@@ -228,11 +231,144 @@ class _Sheet extends StatelessWidget {
           width: targetW,
           height: targetH,
           child: CustomPaint(
-            painter: _MonoGridPainter(bytes: raw, cols: step.gridWidth, rows: step.gridHeight),
+            painter: _MonoGridPainter(
+              bytes: raw,
+              cols: step.gridWidth,
+              rows: step.gridHeight,
+              inkColor: parentInverted ? PaperView.paper : PaperView.ink,
+            ),
           ),
         ),
       ),
     );
+  }
+
+  Widget _grid(PaperStep step, int pageCols, double innerWidth, double rowHeight) {
+    if (step.cells.isEmpty) return const SizedBox.shrink();
+    final totalFlex = step.cells.fold<int>(0, (sum, c) => sum + c.flex.clamp(1, 12)).clamp(1, 96);
+    final framed = step.border == 'box' || step.border == 'grid';
+    final topBottom = framed || step.border == 'top_bottom';
+    final anyInverted = step.cells.any((c) => c.invert);
+    final pxPerDot = innerWidth / math.max(1, pageCols * 12);
+    final gapPx = (step.gap * pxPerDot).clamp(0.0, 24.0);
+    final mainAxis = switch (step.valign) {
+      'center' => MainAxisAlignment.center,
+      'bottom' => MainAxisAlignment.end,
+      _ => MainAxisAlignment.start,
+    };
+
+    final rowChildren = <Widget>[];
+    for (final (i, cell) in step.cells.indexed) {
+      final fl = cell.flex.clamp(1, 12);
+      final padX = (framed || cell.invert) ? (math.max(6, step.padding) * pxPerDot).clamp(4.0, 14.0) : 0.0;
+      final padY = (framed || cell.invert)
+          ? (math.max(6, step.padding) * pxPerDot).clamp(4.0, 12.0)
+          : (step.padding * 0.5 * pxPerDot).clamp(0.0, 6.0);
+      final approxBoxW = innerWidth * (fl / totalFlex);
+      final cellInnerW = math.max(28.0, approxBoxW - 2 * padX);
+      final cellCols = math.max(6, (pageCols * fl) ~/ totalFlex);
+      final subWidgets = _buildStepWidgets(
+        cell.steps,
+        cols: cellCols,
+        innerWidth: cellInnerW,
+        rowHeight: rowHeight,
+        parentInverted: cell.invert,
+      );
+      rowChildren.add(
+        Expanded(
+          flex: fl,
+          child: Container(
+            color: cell.invert ? PaperView.ink : null,
+            padding: EdgeInsets.symmetric(horizontal: padX, vertical: padY),
+            child: Column(
+              mainAxisAlignment: mainAxis,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: subWidgets,
+            ),
+          ),
+        ),
+      );
+      if (i < step.cells.length - 1) {
+        if (step.border == 'grid') {
+          rowChildren.add(Container(width: 1.4, color: PaperView.ink));
+        } else {
+          rowChildren.add(SizedBox(width: gapPx));
+        }
+      }
+    }
+
+    const borderSide = BorderSide(color: PaperView.ink, width: 1.4);
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: (topBottom || anyInverted) ? 2.0 : 0.0),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            top: topBottom ? borderSide : BorderSide.none,
+            bottom: topBottom ? borderSide : BorderSide.none,
+            left: framed ? borderSide : BorderSide.none,
+            right: framed ? borderSide : BorderSide.none,
+          ),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: framed ? 1.4 : 0, vertical: topBottom ? 1.4 : 0),
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: rowChildren),
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildStepWidgets(
+    List<PaperStep> stepList, {
+    required int cols,
+    required double innerWidth,
+    required double rowHeight,
+    bool parentInverted = false,
+  }) {
+    final out = <Widget>[];
+    for (final step in stepList) {
+      switch (step.kind) {
+        case 'line':
+          out.add(_line(step, parentInverted: parentInverted));
+        case 'cols':
+          out.add(_columns(step, cols, parentInverted: parentInverted));
+        case 'rule':
+          if (step.ruleStyle == 'stars') {
+            out.add(
+              _words(
+                List.filled(math.max(4, cols ~/ 2), '*').join(' '),
+                _style(const PaperStep(kind: 'line'), inverted: parentInverted),
+                const [],
+                align: TextAlign.center,
+              ),
+            );
+          } else {
+            out.add(
+              SizedBox(
+                height: rowHeight,
+                width: double.infinity,
+                child: CustomPaint(
+                  painter: _Dashes(
+                    letter,
+                    style: step.ruleStyle,
+                    inkColor: parentInverted ? PaperView.paper : PaperView.ink,
+                  ),
+                ),
+              ),
+            );
+          }
+        case 'feed':
+          out.add(SizedBox(height: rowHeight * step.count.clamp(0, 6)));
+        case 'barcode' || 'bitmap':
+          out.add(_graphic(step, innerWidth, parentInverted: parentInverted));
+        case 'grid':
+          if (!parentInverted) {
+            out.add(_grid(step, cols, innerWidth, rowHeight));
+          }
+      }
+    }
+    return out;
   }
 
   @override
@@ -243,39 +379,7 @@ class _Sheet extends StatelessWidget {
         : fullWidth;
     final innerWidth = math.max(80.0, sheetWidth - 2 * PaperView._margin);
     final row = letter / PaperView._advance * 1.25; // the height of one ordinary line
-    final rows = <Widget>[];
-    for (final step in steps) {
-      switch (step.kind) {
-        case 'line':
-          rows.add(_line(step));
-        case 'cols':
-          rows.add(_columns(step, cols));
-        case 'rule':
-          if (step.ruleStyle == 'stars') {
-            rows.add(
-              _words(
-                List.filled(math.max(4, cols ~/ 2), '*').join(' '),
-                _style(const PaperStep(kind: 'line')),
-                const [],
-                align: TextAlign.center,
-              ),
-            );
-          } else {
-            rows.add(
-              SizedBox(
-                height: row,
-                width: double.infinity,
-                child: CustomPaint(painter: _Dashes(letter, style: step.ruleStyle)),
-              ),
-            );
-          }
-        case 'feed':
-          rows.add(SizedBox(height: row * step.count.clamp(0, 6)));
-        case 'barcode' || 'bitmap':
-          rows.add(_graphic(step, innerWidth));
-      }
-      // a cut ends the paper, and a beep, a paper width and a drawer pulse leave no mark on it
-    }
+    final rows = _buildStepWidgets(steps, cols: cols, innerWidth: innerWidth, rowHeight: row);
     return Center(
       child: SizedBox(
         width: sheetWidth,
@@ -299,17 +403,18 @@ class _Sheet extends StatelessWidget {
 
 /// Paints a packed 1-bit raster (`1` = black ink, MSB first, rows padded to whole bytes) onto thermal paper.
 class _MonoGridPainter extends CustomPainter {
-  const _MonoGridPainter({required this.bytes, required this.cols, required this.rows});
+  const _MonoGridPainter({required this.bytes, required this.cols, required this.rows, this.inkColor = PaperView.ink});
 
   final Uint8List bytes;
   final int cols;
   final int rows;
+  final Color inkColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (cols <= 0 || rows <= 0 || bytes.isEmpty) return;
     final paint = Paint()
-      ..color = PaperView.ink
+      ..color = inkColor
       ..style = PaintingStyle.fill
       ..isAntiAlias = false;
     final rowBytes = (cols + 7) >> 3;
@@ -338,20 +443,22 @@ class _MonoGridPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_MonoGridPainter old) => old.cols != cols || old.rows != rows || !listEquals(old.bytes, bytes);
+  bool shouldRepaint(_MonoGridPainter old) =>
+      old.cols != cols || old.rows != rows || old.inkColor != inkColor || !listEquals(old.bytes, bytes);
 }
 
 /// A printed rule across the paper: dashed, double or solid.
 class _Dashes extends CustomPainter {
-  const _Dashes(this.letter, {this.style = 'dashed'});
+  const _Dashes(this.letter, {this.style = 'dashed', this.inkColor = PaperView.ink});
 
   final double letter;
   final String style;
+  final Color inkColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     final stroke = Paint()
-      ..color = PaperView.ink
+      ..color = inkColor
       ..strokeWidth = style == 'solid' ? 1.6 : 1;
     final y = size.height / 2;
     if (style == 'solid') {
@@ -369,7 +476,7 @@ class _Dashes extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Dashes old) => old.letter != letter || old.style != style;
+  bool shouldRepaint(_Dashes old) => old.letter != letter || old.style != style || old.inkColor != inkColor;
 }
 
 /// The paper's outline: straight at the top and the sides, and the teeth of the printer's cutter along the

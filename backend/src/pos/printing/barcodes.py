@@ -171,8 +171,12 @@ def barcode_image(
 ) -> Image.Image:
     """Turns a packed 2D barcode matrix into a crisp thermal raster strip with quiet zone."""
     base = unpack_to_pil(width, height, bits_b64)
-    scale_map = {"small": 0.30, "medium": 0.45, "large": 0.65}
-    wanted = int(dots * scale_map.get(size, 0.45))
+    scale_map = (
+        {"small": 0.55, "medium": 0.80, "large": 0.96}
+        if dots < 320
+        else {"small": 0.30, "medium": 0.45, "large": 0.65}
+    )
+    wanted = int(dots * scale_map.get(size, 0.80 if dots < 320 else 0.45))
     quiet = 4 if symbology == "qr" else 2
     total_cols = max(1, width + quiet * 2)
     mod_w = max(2, min(12, wanted // total_cols))

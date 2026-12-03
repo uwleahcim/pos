@@ -195,8 +195,28 @@ class PrintEntry {
   static String _tries(int count) => count == 1 ? '1 failed try' : '$count failed tries';
 }
 
-/// One step of a paper as the hub wrote it down: a line of text, two columns, a rule, a feed, a 2D barcode,
-/// a 1-bit logo, a paper width or a cut. A beep and a drawer pulse are steps too; they leave no mark on it.
+/// One column inside a 2D `grid` step on thermal paper.
+@immutable
+class PaperGridCell {
+  const PaperGridCell({this.flex = 6, this.invert = false, this.steps = const []});
+
+  factory PaperGridCell.fromJson(Map<String, dynamic> json) => PaperGridCell(
+    flex: ((json['flex'] as num?)?.toInt() ?? 6).clamp(1, 12),
+    invert: json['invert'] == true,
+    steps: [
+      for (final s in json['steps'] as List? ?? const [])
+        if (s is Map) PaperStep.fromJson(s.cast<String, dynamic>()),
+    ],
+  );
+
+  final int flex;
+  final bool invert;
+  final List<PaperStep> steps;
+}
+
+/// One step of a paper as the hub wrote it down: a line of text, two columns, a 2D multi-column grid, a rule,
+/// a feed, a 2D barcode, a 1-bit logo, a paper width or a cut. A beep and a drawer pulse are steps too; they
+/// leave no mark on it.
 @immutable
 class PaperStep {
   const PaperStep({
@@ -217,6 +237,11 @@ class PaperStep {
     this.gridHeight = 0,
     this.graphicSize = 'medium',
     this.columns = 48,
+    this.cells = const [],
+    this.border = 'none',
+    this.valign = 'top',
+    this.gap = 16,
+    this.padding = 6,
   });
 
   factory PaperStep.fromJson(Map<String, dynamic> json) {
@@ -239,10 +264,20 @@ class PaperStep {
       gridHeight: (json['h'] as num?)?.toInt() ?? 0,
       graphicSize: json['size'] as String? ?? 'medium',
       columns: (json['cols'] as num?)?.toInt() ?? 48,
+      cells: kind == 'grid'
+          ? [
+              for (final c in json['cells'] as List? ?? const [])
+                if (c is Map) PaperGridCell.fromJson(c.cast<String, dynamic>()),
+            ]
+          : const [],
+      border: json['border'] as String? ?? 'none',
+      valign: json['valign'] as String? ?? 'top',
+      gap: ((json['gap'] as num?)?.toInt() ?? 16).clamp(0, 32),
+      padding: ((json['padding'] as num?)?.toInt() ?? 6).clamp(0, 16),
     );
   }
 
-  /// `paper`, `line`, `cols`, `rule`, `feed`, `barcode`, `bitmap`, `cut`, `beep` or `drawer`.
+  /// `paper`, `line`, `cols`, `grid`, `rule`, `feed`, `barcode`, `bitmap`, `cut`, `beep` or `drawer`.
   final String kind;
 
   /// A line's words, or the left of two columns, or a barcode's encoded data; [right] is the right column.
@@ -280,6 +315,13 @@ class PaperStep {
 
   /// Columns per normal line on a `paper` step (`32` for 58 mm, `48` for 80 mm).
   final int columns;
+
+  /// Columns of a 2D `grid` step, plus border/alignment/spacing settings.
+  final List<PaperGridCell> cells;
+  final String border;
+  final String valign;
+  final int gap;
+  final int padding;
 
   String get effectiveSize => switch (size) {
     'small' || 'normal' || 'tall' || 'large' || 'xlarge' => size!,

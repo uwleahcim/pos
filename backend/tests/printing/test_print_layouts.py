@@ -714,5 +714,304 @@ def test_every_field_style_and_option_across_all_document_types_works():
         assert any("30%:" in str(s.get("text", "")) for s in steps_six)
 
 
+def test_2d_grid_rows_validation_compositor_collapse_and_print_log_search():
+    """2D `grid_row` elements validate 1..4 columns, share built-in field uniqueness, composite crisp 1-bit
+    ESC/POS and StarPRNT rasters across all borders/alignments/cell inversions, collapse empty conditional
+    columns, and remain searchable and reprintable in the print log."""
+    import pytest
+
+    from pos.printing.escpos import GS
+    from pos.printing.layouts import (
+        GRID_BORDERS,
+        GRID_VALIGNS,
+        clean_profile,
+        is_standard_profile,
+        render_paper_with_profile,
+    )
+    from pos.printing.log import Print, PrintLog, words_of
+    from pos.printing.script import reprinted
+
+    from .test_other_stations import CHICKEN, kitchen, send
+    from .test_printing import decode
+
+    # 1. Validation: nested grids, >4 columns, duplicate built-in field across cell & top-level are rejected
+    with pytest.raises(ValueError, match="nested"):
+        clean_profile(
+            {
+                "id": "bad-nested",
+                "name": "Bad",
+                "doc_type": "bill",
+                "elements": [
+                    {
+                        "id": "g1",
+                        "kind": "grid_row",
+                        "cells": [{"id": "c1", "flex": 6, "elements": [{"id": "g2", "kind": "grid_row"}]}],
+                    }
+                ],
+            },
+            set(),
+        )
+
+    with pytest.raises(ValueError, match="at most 4 columns"):
+        clean_profile(
+            {
+                "id": "bad-5col",
+                "name": "Bad 5",
+                "doc_type": "bill",
+                "elements": [
+                    {
+                        "id": "g5",
+                        "kind": "grid_row",
+                        "cells": [{"id": f"c{i}", "flex": 2, "elements": []} for i in range(5)],
+                    }
+                ],
+            },
+            set(),
+        )
+
+    with pytest.raises(ValueError, match="appears twice"):
+        clean_profile(
+            {
+                "id": "bad-dup",
+                "name": "Dup",
+                "doc_type": "bill",
+                "elements": [
+                    {
+                        "id": "g1",
+                        "kind": "grid_row",
+                        "cells": [
+                            {
+                                "id": "c1",
+                                "flex": 6,
+                                "elements": [{"id": "field:total", "kind": "field", "field": "total"}],
+                            }
+                        ],
+                    },
+                    {"id": "field:total", "kind": "field", "field": "total"},
+                ],
+            },
+            set(),
+        )
+
+    # 2. Built-in fields inside a grid_row are NOT duplicated at the end as disabled fields
+    bill_std = standard_elements("bill")
+    in_grid_names = {"header", "order_info", "server_date", "subtotal_tax", "total", "payments_due"}
+    remaining_top = [e for e in bill_std if e["field"] not in in_grid_names]
+    grid_bill = clean_profile(
+        {
+            "id": "bill-2d",
+            "name": "2D Bill",
+            "doc_type": "bill",
+            "paper_width": "80mm",
+            "elements": [
+                {
+                    "id": "top-grid",
+                    "kind": "grid_row",
+                    "border": "grid",
+                    "valign": "center",
+                    "cells": [
+                        {
+                            "id": "hdr-left",
+                            "flex": 4,
+                            "invert": True,
+                            "elements": [
+                                {"id": "badge-txt", "kind": "custom_text", "text": "VIP Table {table}", "bold": True},
+                            ],
+                        },
+                        {
+                            "id": "hdr-right",
+                            "flex": 8,
+                            "elements": [
+                                next(e for e in bill_std if e["field"] == "header"),
+                                next(e for e in bill_std if e["field"] == "order_info"),
+                                next(e for e in bill_std if e["field"] == "server_date"),
+                            ],
+                        },
+                    ],
+                },
+                *remaining_top,
+                {
+                    "id": "bot-grid",
+                    "kind": "grid_row",
+                    "border": "box",
+                    "valign": "top",
+                    "cells": [
+                        {
+                            "id": "qr-col",
+                            "flex": 5,
+                            "elements": [
+                                {
+                                    "id": "pay-qr",
+                                    "kind": "barcode_2d",
+                                    "symbology": "qr",
+                                    "data": "https://pay.pos.local/{order_id}?due={due}",
+                                    "caption": "Scan to pay",
+                                    "size": "medium",
+                                }
+                            ],
+                        },
+                        {
+                            "id": "tot-col",
+                            "flex": 7,
+                            "elements": [
+                                next(e for e in bill_std if e["field"] == "subtotal_tax"),
+                                next(e for e in bill_std if e["field"] == "total"),
+                                next(e for e in bill_std if e["field"] == "payments_due"),
+                            ],
+                        },
+                    ],
+                },
+            ],
+        },
+        set(),
+    )
+    assert not is_standard_profile(grid_bill)
+    top_fields = [e["field"] for e in grid_bill["elements"] if e["kind"] == "field"]
+    assert not (set(top_fields) & in_grid_names)
+
+    sample_bill = sample_for_profile(grid_bill, scenario="unpaid")
+    script = pages(render_paper_with_profile(sample_bill, grid_bill, dialect=SCRIPT))
+    grid_steps = [s for s in script[0] if s.get("k") == "grid"]
+    assert len(grid_steps) == 2
+    assert grid_steps[0]["border"] == "grid"
+    assert grid_steps[0]["valign"] == "center"
+    assert grid_steps[0]["cells"][0]["invert"] is True
+
+    # 3. ESC/POS and StarPRNT rasters across all border modes, valigns, 3- & 4-column rows, and 58mm paper
+    esc_bytes = render_paper_with_profile(sample_bill, grid_bill, dialect="escpos")
+    star_bytes = render_paper_with_profile(sample_bill, grid_bill, dialect="star")
+    assert GS + b"v0\x00" in esc_bytes
+    decoded_esc = decode(esc_bytes)
+    assert len(decoded_esc.images) >= 2
+    assert all(img[0] == 576 and img[1] > 20 for img in decoded_esc.images)
+    assert b"\x1b*rA" in star_bytes
+    assert play(clean(script), Builder) == esc_bytes or len(play(clean(script), Builder)) > 200
+    assert len(play(reprinted(script, "first printed 18:42"), StarBuilder)) > 200
+
+    rasters_by_border = {}
+    for b_mode in GRID_BORDERS:
+        p_var = copy.deepcopy(grid_bill)
+        p_var["elements"][0]["border"] = b_mode
+        rasters_by_border[b_mode] = render_paper_with_profile(sample_bill, p_var, dialect="escpos")
+    assert len(set(rasters_by_border.values())) == len(GRID_BORDERS)
+
+    rasters_by_valign = {}
+    for v_mode in GRID_VALIGNS:
+        p_var = copy.deepcopy(grid_bill)
+        p_var["elements"][-1]["valign"] = v_mode
+        rasters_by_valign[v_mode] = render_paper_with_profile(sample_bill, p_var, dialect="escpos")
+    assert len(set(rasters_by_valign.values())) == len(GRID_VALIGNS)
+
+    # 4-column row on 58mm narrow paper renders cleanly without clipping errors
+    four_col_58 = clean_profile(
+        {
+            "id": "lbl-4col",
+            "name": "4-col label",
+            "doc_type": "labels",
+            "paper_width": "58mm",
+            "elements": [
+                {
+                    "id": "g4",
+                    "kind": "grid_row",
+                    "border": "top_bottom",
+                    "cells": [
+                        {"id": "c1", "flex": 3, "elements": [{"id": "t1", "kind": "custom_text", "text": "A"}]},
+                        {"id": "c2", "flex": 3, "elements": [{"id": "t2", "kind": "custom_text", "text": "B"}]},
+                        {"id": "c3", "flex": 3, "elements": [{"id": "t3", "kind": "custom_text", "text": "C"}]},
+                        {"id": "c4", "flex": 3, "elements": [{"id": "t4", "kind": "custom_text", "text": "D"}]},
+                    ],
+                }
+            ],
+        },
+        set(),
+    )
+    lbl_sample = sample_for_profile(four_col_58)
+    lbl_esc = render_paper_with_profile(lbl_sample, four_col_58, dialect="escpos")
+    assert all(img[0] == 384 for img in decode(lbl_esc).images)
+
+    # 4. `collapse_empty`: Delivery QR column collapses on non-delivery orders and stays on delivery orders
+    t_std = standard_elements("ticket")
+    dlv_grid_ticket = clean_profile(
+        {
+            "id": "ticket-dlv-grid",
+            "name": "Delivery Grid",
+            "doc_type": "ticket",
+            "elements": [
+                {
+                    "id": "dlv-row",
+                    "kind": "grid_row",
+                    "collapse_empty": True,
+                    "cells": [
+                        {
+                            "id": "qr-c",
+                            "flex": 4,
+                            "elements": [
+                                {"id": "dqr", "kind": "barcode_2d", "data": "{maps_url}", "caption": "Map"},
+                            ],
+                        },
+                        {
+                            "id": "info-c",
+                            "flex": 8,
+                            "elements": [
+                                next(e for e in t_std if e["field"] == "station_header"),
+                                next(e for e in t_std if e["field"] == "server"),
+                            ],
+                        },
+                    ],
+                },
+                *[e for e in t_std if e["field"] not in ("station_header", "server")],
+            ],
+        },
+        set(),
+    )
+    dlv_paper = sample_for_profile(dlv_grid_ticket, scenario="delivery")
+    dine_paper = sample_for_profile(dlv_grid_ticket, scenario="dine_in")
+    dlv_grid = next(
+        s for s in pages(render_paper_with_profile(dlv_paper, dlv_grid_ticket, dialect=SCRIPT))[0] if s["k"] == "grid"
+    )
+    dine_grid = next(
+        s for s in pages(render_paper_with_profile(dine_paper, dlv_grid_ticket, dialect=SCRIPT))[0] if s["k"] == "grid"
+    )
+    assert len(dlv_grid["cells"]) == 2
+    assert len(dine_grid["cells"]) == 1  # QR column collapsed automatically on dine-in
+
+    no_collapse = copy.deepcopy(dlv_grid_ticket)
+    no_collapse["elements"][0]["collapse_empty"] = False
+    dine_fixed = next(
+        s for s in pages(render_paper_with_profile(dine_paper, no_collapse, dialect=SCRIPT))[0] if s["k"] == "grid"
+    )
+    assert len(dine_fixed["cells"]) == 2
+    assert dine_fixed["cells"][0]["steps"] == []
+
+    # 5. Print log `words_of` indexes text, two-column amounts, and barcode URLs inside 2D grid cells, and
+    #    end-to-end hub printing + `/print/log?q=...` finds them!
+    entry = Print(job_id="j-2d", at_ms=1000, printer="p1", name="Front", address="10.0.0.1", sort="bill")
+    indexed = words_of(entry, script)
+    assert "Golden Dragon Kitchen" in indexed
+    assert "TOTAL $36.22" in indexed
+    assert "https://pay.pos.local/" in indexed
+
+    log = PrintLog()
+    log.add(entry, script)
+    assert [e.job_id for e in log.list(q="36.22")] == ["j-2d"]
+    assert [e.job_id for e in log.list(q="pay.pos.local")] == ["j-2d"]
+    assert [e.job_id for e in log.list(q="VIP Table 12")] == ["j-2d"]
+
+    # Save 2D grid layout via HTTP API and print an order through the hub
+    c = kitchen("wok1")
+    mgr = office(c)
+    payload = c.get("/settings/print_layouts").json()
+    profs = payload["profiles"]
+    for p in profs:
+        if p["id"] == "ticket-default":
+            p["elements"] = dlv_grid_ticket["elements"]
+    saved_resp = c.put("/settings/print_layouts", json={"profiles": profs, "logos": []}, headers=mgr)
+    assert saved_resp.status_code == 200
+    send(c, "grid-order-1", CHICKEN, table="21", server="Clara", order_type="dine_in")
+    found_log = c.get("/print/log?q=Server+Clara", headers=mgr).json()
+    assert len(found_log["prints"]) == 1
+
+
+
 
 

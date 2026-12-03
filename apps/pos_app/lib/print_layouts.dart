@@ -46,6 +46,10 @@ const ruleStyleLabels = {
   'stars': 'Stars (* * *)',
 };
 
+const gridBorderLabels = {'none': 'No border', 'box': 'Outer box', 'grid': 'Full grid', 'top_bottom': 'Top & bottom'};
+
+const gridValignLabels = {'top': 'Top', 'center': 'Middle', 'bottom': 'Bottom'};
+
 const orderTypeLabels = {
   'dine_in': 'Dine-in',
   'takeout': 'To-go',
@@ -275,8 +279,43 @@ class LayoutLogo {
   int get hashCode => Object.hash(id, name, width, height, bitsB64);
 }
 
-/// One element on a paper profile: either a built-in `field` or a custom block (`logo`, `barcode_2d`,
-/// `custom_text`, `tip_guide`, `divider`, `spacer`).
+/// One column inside a 2D `grid_row` element on a [LayoutProfile].
+@immutable
+class LayoutGridCell {
+  const LayoutGridCell({required this.id, this.flex = 6, this.invert = false, this.elements = const []});
+
+  factory LayoutGridCell.fromJson(Map<String, dynamic> json) => LayoutGridCell(
+    id: json['id'] as String? ?? '',
+    flex: ((json['flex'] as num?)?.toInt() ?? 6).clamp(1, 12),
+    invert: json['invert'] == true,
+    elements: [
+      for (final sub in json['elements'] as List? ?? const [])
+        if (sub is Map) LayoutElement.fromJson(sub.cast<String, dynamic>()),
+    ],
+  );
+
+  final String id;
+  final int flex;
+  final bool invert;
+  final List<LayoutElement> elements;
+
+  LayoutGridCell copyWith({String? id, int? flex, bool? invert, List<LayoutElement>? elements}) => LayoutGridCell(
+    id: id ?? this.id,
+    flex: flex ?? this.flex,
+    invert: invert ?? this.invert,
+    elements: elements ?? [for (final el in this.elements) el.copyWith()],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'flex': flex,
+    'invert': invert,
+    'elements': [for (final el in elements) el.toJson()],
+  };
+}
+
+/// One element on a paper profile: a built-in `field`, a 2D multi-column `grid_row`, or a custom block
+/// (`logo`, `barcode_2d`, `custom_text`, `tip_guide`, `divider`, `spacer`).
 @immutable
 class LayoutElement {
   const LayoutElement({
@@ -300,6 +339,12 @@ class LayoutElement {
     this.signatureLine = false,
     this.style = 'dashed',
     this.lines = 1,
+    this.border = 'none',
+    this.valign = 'top',
+    this.gap = 16,
+    this.padding = 6,
+    this.collapseEmpty = true,
+    this.cells = const [],
   });
 
   factory LayoutElement.fromJson(Map<String, dynamic> json) => LayoutElement(
@@ -326,6 +371,15 @@ class LayoutElement {
     signatureLine: json['signature_line'] == true,
     style: json['style'] as String? ?? 'dashed',
     lines: (json['lines'] as num?)?.toInt() ?? 1,
+    border: json['border'] as String? ?? 'none',
+    valign: json['valign'] as String? ?? 'top',
+    gap: ((json['gap'] as num?)?.toInt() ?? 16).clamp(0, 32),
+    padding: ((json['padding'] as num?)?.toInt() ?? 6).clamp(0, 16),
+    collapseEmpty: json['collapse_empty'] != false,
+    cells: [
+      for (final c in json['cells'] as List? ?? const [])
+        if (c is Map) LayoutGridCell.fromJson(c.cast<String, dynamic>()),
+    ],
   );
 
   final String id;
@@ -348,8 +402,15 @@ class LayoutElement {
   final bool signatureLine;
   final String style;
   final int lines;
+  final String border;
+  final String valign;
+  final int gap;
+  final int padding;
+  final bool collapseEmpty;
+  final List<LayoutGridCell> cells;
 
   bool get isField => kind == 'field';
+  bool get isGrid => kind == 'grid_row';
 
   /// Whether this 2D barcode encodes or links to a delivery order's street address.
   bool get usesDeliveryAddress =>
@@ -384,6 +445,12 @@ class LayoutElement {
     bool? signatureLine,
     String? style,
     int? lines,
+    String? border,
+    String? valign,
+    int? gap,
+    int? padding,
+    bool? collapseEmpty,
+    List<LayoutGridCell>? cells,
   }) => LayoutElement(
     id: id,
     kind: kind,
@@ -405,9 +472,26 @@ class LayoutElement {
     signatureLine: signatureLine ?? this.signatureLine,
     style: style ?? this.style,
     lines: lines ?? this.lines,
+    border: border ?? this.border,
+    valign: valign ?? this.valign,
+    gap: gap ?? this.gap,
+    padding: padding ?? this.padding,
+    collapseEmpty: collapseEmpty ?? this.collapseEmpty,
+    cells: cells ?? [for (final c in this.cells) c.copyWith()],
   );
 
   Map<String, dynamic> toJson() => switch (kind) {
+    'grid_row' => {
+      'id': id,
+      'kind': 'grid_row',
+      'enabled': enabled,
+      'border': border,
+      'valign': valign,
+      'gap': gap,
+      'padding': padding,
+      'collapse_empty': collapseEmpty,
+      'cells': [for (final c in cells) c.toJson()],
+    },
     'field' => {
       'id': id,
       'kind': 'field',
@@ -534,6 +618,18 @@ class ProfileMatch {
   };
 }
 
+int _idCounter = 0;
+String _nextGridUid(String prefix) =>
+    '$prefix-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${(++_idCounter).toRadixString(36)}';
+
+List<LayoutGridCell> _balancedFlex(List<LayoutGridCell> cells) {
+  if (cells.isEmpty) return cells;
+  final n = cells.length;
+  final base = (12 ~/ n).clamp(1, 12);
+  final rem = 12 - base * n;
+  return [for (final (i, c) in cells.indexed) c.copyWith(flex: i == n - 1 ? base + rem : base)];
+}
+
 @immutable
 class LayoutProfile {
   const LayoutProfile({
@@ -571,6 +667,351 @@ class LayoutProfile {
   final String paperWidth;
   final ProfileMatch match;
   final List<LayoutElement> elements;
+
+  /// Finds any element by [elementId], whether top-level or nested inside a `grid_row` cell.
+  LayoutElement? findElement(String elementId) {
+    for (final el in elements) {
+      if (el.id == elementId) return el;
+      if (el.isGrid) {
+        for (final cell in el.cells) {
+          for (final sub in cell.elements) {
+            if (sub.id == elementId) return sub;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Updates an element by [elementId] anywhere in the profile (top-level or inside a grid cell).
+  LayoutProfile updateElementById(String elementId, LayoutElement Function(LayoutElement current) edit) {
+    var changed = false;
+    final next = <LayoutElement>[];
+    for (final el in elements) {
+      if (el.id == elementId) {
+        next.add(edit(el));
+        changed = true;
+      } else if (el.isGrid) {
+        var cellChanged = false;
+        final nextCells = <LayoutGridCell>[];
+        for (final cell in el.cells) {
+          final subNext = <LayoutElement>[];
+          for (final sub in cell.elements) {
+            if (sub.id == elementId) {
+              subNext.add(edit(sub));
+              cellChanged = true;
+              changed = true;
+            } else {
+              subNext.add(sub);
+            }
+          }
+          nextCells.add(cellChanged ? cell.copyWith(elements: subNext) : cell);
+        }
+        next.add(cellChanged ? el.copyWith(cells: nextCells) : el);
+      } else {
+        next.add(el);
+      }
+    }
+    return changed ? copyWith(elements: next) : this;
+  }
+
+  /// Removes a non-field custom element anywhere in the profile. Removing a `grid_row` unwraps any built-in
+  /// fields inside it back to full-width rows so built-in fields are never lost.
+  LayoutProfile removeCustomElement(String elementId) {
+    final next = <LayoutElement>[];
+    for (final el in elements) {
+      if (el.id == elementId) {
+        if (el.isField) {
+          next.add(el);
+        } else if (el.isGrid) {
+          for (final c in el.cells) {
+            for (final sub in c.elements) {
+              if (sub.isField) next.add(sub);
+            }
+          }
+        }
+      } else if (el.isGrid) {
+        final nextCells = [
+          for (final c in el.cells)
+            c.copyWith(
+              elements: [
+                for (final sub in c.elements)
+                  if (sub.id != elementId || sub.isField) sub,
+              ],
+            ),
+        ];
+        next.add(el.copyWith(cells: nextCells));
+      } else {
+        next.add(el);
+      }
+    }
+    return copyWith(elements: next);
+  }
+
+  /// Extracts a movable leaf element (non-grid) by [elementId], cleaning up any 2-column grid that was left
+  /// with a single unstyled column after its partner was dragged out.
+  (LayoutElement?, List<LayoutElement>) _extractLeaf(String elementId, {String? preserveGridId}) {
+    LayoutElement? picked;
+    final remaining = <LayoutElement>[];
+    for (final el in elements) {
+      if (el.id == elementId) {
+        if (el.isGrid) return (null, elements);
+        picked = el;
+        continue;
+      }
+      if (el.isGrid) {
+        var foundHere = false;
+        final keptCells = <LayoutGridCell>[];
+        for (final c in el.cells) {
+          final subKept = <LayoutElement>[];
+          for (final sub in c.elements) {
+            if (sub.id == elementId) {
+              picked = sub;
+              foundHere = true;
+            } else {
+              subKept.add(sub);
+            }
+          }
+          if (subKept.isNotEmpty || !foundHere || el.id == preserveGridId) {
+            keptCells.add(c.copyWith(elements: subKept));
+          }
+        }
+        if (!foundHere) {
+          remaining.add(el);
+        } else if (el.id == preserveGridId) {
+          final nonEmpty = [
+            for (final c in keptCells)
+              if (c.elements.isNotEmpty || c.invert) c,
+          ];
+          remaining.add(el.copyWith(cells: nonEmpty.isEmpty ? keptCells : nonEmpty));
+        } else {
+          final nonEmpty = [
+            for (final c in keptCells)
+              if (c.elements.isNotEmpty || c.invert) c,
+          ];
+          if (nonEmpty.isEmpty) {
+            // Grid became completely empty when its last item was dragged elsewhere: drop empty shell.
+          } else if (nonEmpty.length == 1 && el.border == 'none' && !nonEmpty.first.invert) {
+            // Unwrap single remaining unstyled column back to normal full-width rows.
+            remaining.addAll(nonEmpty.first.elements);
+          } else {
+            remaining.add(el.copyWith(cells: _balancedFlex(nonEmpty)));
+          }
+        }
+      } else {
+        remaining.add(el);
+      }
+    }
+    return (picked, remaining);
+  }
+
+  /// Places [draggedId] side-by-side (left when [placeBefore] is true, right when false) beside
+  /// [targetId], creating a 2-column `grid_row` or adding a column (up to 4) to an existing `grid_row`.
+  LayoutProfile placeSideBySide(String draggedId, String targetId, {required bool placeBefore}) {
+    if (draggedId == targetId) return this;
+    final targetCheck = findElement(targetId);
+    if (targetCheck != null && targetCheck.isGrid && targetCheck.cells.length >= 4) return this;
+    // Check if targetId is inside a grid_row that already has 4 columns.
+    String? targetGridId;
+    for (final el in elements) {
+      if (el.isGrid) {
+        if (el.id == targetId) targetGridId = el.id;
+        for (final c in el.cells) {
+          if (c.elements.any((s) => s.id == targetId)) targetGridId = el.id;
+        }
+      }
+    }
+    final (dragged, rest) = _extractLeaf(draggedId, preserveGridId: targetGridId);
+    if (dragged == null) return this;
+
+    final next = <LayoutElement>[];
+    var placed = false;
+    for (final el in rest) {
+      if (!placed && el.id == targetId) {
+        if (el.isGrid) {
+          final nonEmpty = [
+            for (final c in el.cells)
+              if (c.elements.isNotEmpty || c.invert) c,
+          ];
+          final baseCells = nonEmpty.isEmpty ? el.cells : nonEmpty;
+          if (baseCells.length >= 4) {
+            next.add(el);
+            continue;
+          }
+          final newCell = LayoutGridCell(id: _nextGridUid('cell'), flex: 6, elements: [dragged]);
+          final merged = placeBefore ? [newCell, ...baseCells] : [...baseCells, newCell];
+          next.add(el.copyWith(cells: _balancedFlex(merged)));
+          placed = true;
+        } else {
+          final c1 = LayoutGridCell(id: _nextGridUid('cell'), flex: 6, elements: [placeBefore ? dragged : el]);
+          final c2 = LayoutGridCell(id: _nextGridUid('cell'), flex: 6, elements: [placeBefore ? el : dragged]);
+          next.add(LayoutElement(id: _nextGridUid('grid'), kind: 'grid_row', cells: [c1, c2]));
+          placed = true;
+        }
+      } else if (!placed && el.isGrid && el.cells.any((c) => c.elements.any((s) => s.id == targetId))) {
+        final baseCells = [
+          for (final c in el.cells)
+            if (c.elements.isNotEmpty || c.invert) c,
+        ];
+        if (baseCells.length >= 4) {
+          next.add(el);
+          continue;
+        }
+        final cellIdx = baseCells.indexWhere((c) => c.elements.any((s) => s.id == targetId));
+        final insertIdx = placeBefore ? math.max(0, cellIdx) : math.min(baseCells.length, cellIdx + 1);
+        final newCell = LayoutGridCell(id: _nextGridUid('cell'), flex: 6, elements: [dragged]);
+        final merged = [...baseCells]..insert(insertIdx, newCell);
+        next.add(el.copyWith(cells: _balancedFlex(merged)));
+        placed = true;
+      } else {
+        next.add(el);
+      }
+    }
+    return placed ? copyWith(elements: next) : this;
+  }
+
+  /// Stacks [draggedId] vertically inside [cellId] of [gridId] (at [insertAt] or at the bottom of the cell).
+  LayoutProfile stackInCell(String draggedId, String gridId, String cellId, {int? insertAt}) {
+    final (dragged, rest) = _extractLeaf(draggedId, preserveGridId: gridId);
+    if (dragged == null) return this;
+    var placed = false;
+    final next = <LayoutElement>[];
+    for (final el in rest) {
+      if (el.id == gridId && el.isGrid) {
+        final nextCells = <LayoutGridCell>[];
+        for (final c in el.cells) {
+          if (c.id == cellId) {
+            final list = [...c.elements];
+            final idx = insertAt == null ? list.length : insertAt.clamp(0, list.length);
+            list.insert(idx, dragged);
+            nextCells.add(c.copyWith(elements: list));
+            placed = true;
+          } else {
+            nextCells.add(c);
+          }
+        }
+        next.add(el.copyWith(cells: nextCells));
+      } else {
+        next.add(el);
+      }
+    }
+    return placed ? copyWith(elements: next) : this;
+  }
+
+  /// Reorders an element within a cell (`delta` is `-1` for up, `+1` for down).
+  LayoutProfile moveInCell(String gridId, String cellId, int from, int to) {
+    final next = <LayoutElement>[];
+    for (final el in elements) {
+      if (el.id == gridId && el.isGrid) {
+        final nextCells = <LayoutGridCell>[];
+        for (final c in el.cells) {
+          if (c.id == cellId && from >= 0 && from < c.elements.length && to >= 0 && to < c.elements.length) {
+            final list = [...c.elements];
+            final item = list.removeAt(from);
+            list.insert(to, item);
+            nextCells.add(c.copyWith(elements: list));
+          } else {
+            nextCells.add(c);
+          }
+        }
+        next.add(el.copyWith(cells: nextCells));
+      } else {
+        next.add(el);
+      }
+    }
+    return copyWith(elements: next);
+  }
+
+  /// Moves any element (either top-level, including a whole `grid_row`, or nested inside a cell) to a
+  /// full-width top-level row before `beforeRowId` (or at the end when `beforeRowId` is null).
+  LayoutProfile moveToFullWidthRow(String draggedId, {String? beforeRowId}) {
+    if (draggedId == beforeRowId) return this;
+    final topIdx = elements.indexWhere((e) => e.id == draggedId);
+    if (topIdx >= 0 && elements[topIdx].isGrid) {
+      final list = [...elements];
+      final row = list.removeAt(topIdx);
+      final targetIdx = beforeRowId == null ? list.length : list.indexWhere((e) => e.id == beforeRowId);
+      list.insert(targetIdx < 0 ? list.length : targetIdx, row);
+      return copyWith(elements: list);
+    }
+    final (dragged, rest) = _extractLeaf(draggedId);
+    if (dragged == null) return this;
+    final list = [...rest];
+    final targetIdx = beforeRowId == null ? list.length : list.indexWhere((e) => e.id == beforeRowId);
+    list.insert(targetIdx < 0 ? list.length : targetIdx, dragged);
+    return copyWith(elements: list);
+  }
+
+  /// Unsplits [gridId], placing all elements from its columns back as sequential full-width rows.
+  LayoutProfile unsplitGridRow(String gridId) {
+    final next = <LayoutElement>[];
+    for (final el in elements) {
+      if (el.id == gridId && el.isGrid) {
+        for (final c in el.cells) {
+          next.addAll(c.elements);
+        }
+      } else {
+        next.add(el);
+      }
+    }
+    return copyWith(elements: next);
+  }
+
+  /// Adds an empty column to [gridId] (up to 4 columns) and balances column widths.
+  LayoutProfile addGridColumn(String gridId) {
+    return updateElementById(gridId, (el) {
+      if (!el.isGrid || el.cells.length >= 4) return el;
+      final added = LayoutGridCell(id: _nextGridUid('cell'), flex: 4);
+      return el.copyWith(cells: _balancedFlex([...el.cells, added]));
+    });
+  }
+
+  /// Removes column [cellId] from [gridId], keeping any elements inside it as full-width rows right below.
+  LayoutProfile removeGridColumn(String gridId, String cellId) {
+    final next = <LayoutElement>[];
+    for (final el in elements) {
+      if (el.id == gridId && el.isGrid) {
+        final rescued = <LayoutElement>[];
+        final kept = <LayoutGridCell>[];
+        for (final c in el.cells) {
+          if (c.id == cellId) {
+            rescued.addAll(c.elements);
+          } else {
+            kept.add(c);
+          }
+        }
+        if (kept.length >= 2) {
+          next.add(el.copyWith(cells: _balancedFlex(kept)));
+        } else if (kept.length == 1) {
+          next.addAll(kept.first.elements);
+        }
+        next.addAll(rescued);
+      } else {
+        next.add(el);
+      }
+    }
+    return copyWith(elements: next);
+  }
+
+  /// Updates the `flex` weights of two adjacent columns (`leftCellIndex` and `leftCellIndex + 1`).
+  LayoutProfile resizeGridColumns(String gridId, int leftCellIndex, int leftFlex, int rightFlex) {
+    return updateElementById(gridId, (el) {
+      if (!el.isGrid || leftCellIndex < 0 || leftCellIndex + 1 >= el.cells.length) return el;
+      final list = [...el.cells];
+      list[leftCellIndex] = list[leftCellIndex].copyWith(flex: leftFlex.clamp(1, 11));
+      list[leftCellIndex + 1] = list[leftCellIndex + 1].copyWith(flex: rightFlex.clamp(1, 11));
+      return el.copyWith(cells: list);
+    });
+  }
+
+  /// Applies a width ratio preset (`flexes`, e.g. `[4, 8]` for 33% / 67%) to [gridId].
+  LayoutProfile applyGridFlexPreset(String gridId, List<int> flexes) {
+    return updateElementById(gridId, (el) {
+      if (!el.isGrid || el.cells.isEmpty) return el;
+      if (flexes.length != el.cells.length) return el.copyWith(cells: _balancedFlex(el.cells));
+      return el.copyWith(cells: [for (final (i, c) in el.cells.indexed) c.copyWith(flex: flexes[i].clamp(1, 12))]);
+    });
+  }
 
   LayoutProfile copyWith({
     String? id,
@@ -961,14 +1402,48 @@ List<List<PaperStep>> buildInstantPreview(
 
   List<PaperStep> startPage() => [if (cols != 48) PaperStep(kind: 'paper', columns: cols)];
 
+  void emitElements(
+    List<PaperStep> out,
+    List<LayoutElement> elements,
+    void Function(List<PaperStep> steps, LayoutElement el) emitOne,
+  ) {
+    for (final el in elements) {
+      if (!el.enabled) continue;
+      if (el.isGrid) {
+        final cells = <PaperGridCell>[];
+        for (final cell in el.cells) {
+          final cellSteps = <PaperStep>[];
+          for (final sub in cell.elements) {
+            if (sub.enabled) emitOne(cellSteps, sub);
+          }
+          if (cellSteps.isEmpty && el.collapseEmpty) continue;
+          cells.add(PaperGridCell(flex: cell.flex, invert: cell.invert, steps: cellSteps));
+        }
+        if (cells.any((c) => c.steps.isNotEmpty)) {
+          out.add(
+            PaperStep(
+              kind: 'grid',
+              border: el.border,
+              valign: el.valign,
+              gap: el.gap,
+              padding: el.padding,
+              cells: cells,
+            ),
+          );
+        }
+      } else {
+        emitOne(out, el);
+      }
+    }
+  }
+
   if (profile.docType == 'labels') {
     List<PaperStep> oneLabel(int bag, String bagTitle) {
-      final s = startPage();
-      for (final el in profile.elements) {
-        if (!el.enabled) continue;
+      final page = startPage();
+      emitElements(page, profile.elements, (s, el) {
         if (!el.isField) {
           addCustom(s, el);
-          continue;
+          return;
         }
         switch (el.field) {
           case 'order_customer':
@@ -986,19 +1461,17 @@ List<List<PaperStep>> buildInstantPreview(
               ln('sample42  2026-12-02 18:42:00', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
             );
         }
-      }
-      return s;
+      });
+      return page;
     }
 
     return [oneLabel(1, 'HOT FOOD'), oneLabel(2, 'SUSHI & COLD')];
   }
 
-  final steps = startPage();
-  for (final el in profile.elements) {
-    if (!el.enabled) continue;
+  void emitDocElement(List<PaperStep> steps, LayoutElement el) {
     if (!el.isField) {
       addCustom(steps, el);
-      continue;
+      return;
     }
     if (profile.docType == 'ticket') {
       switch (el.field) {
@@ -1371,7 +1844,10 @@ List<List<PaperStep>> buildInstantPreview(
       }
     }
   }
-  return [steps];
+
+  final pageSteps = startPage();
+  emitElements(pageSteps, profile.elements, emitDocElement);
+  return [pageSteps];
 }
 
 List<int> _glyph5x7(String ch) => switch (ch) {
