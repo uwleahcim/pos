@@ -7491,7 +7491,36 @@ class Hub {
             'logos': asked['logos'] ?? printLayouts!['logos'],
           };
         }
-        return json(printLayouts!);
+        final autoTickets = [
+          for (final o in orders)
+            if ((o['lines'] as Map?)?.isNotEmpty == true)
+              () {
+                final f = (o['fields'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
+                final ls = ((o['lines'] as Map).values).cast<Map<String, dynamic>>().toList();
+                final tbl = (f['table'] ?? '').toString();
+                final cust = (f['customer_name'] ?? '').toString();
+                final no = f['order_no'];
+                final dlv = f['handover'] == 'delivery' || f['order_type'] == 'delivery';
+                final otype = dlv ? 'delivery' : (tbl.isNotEmpty ? 'dine_in' : 'takeout');
+                final title = tbl.isNotEmpty
+                    ? 'Table $tbl${f['guests'] != null ? ' (${f['guests']} guests)' : ''}'
+                    : '${no != null ? '#$no ' : ''}$cust'.trim();
+                final stations = <String>{
+                  for (final l in ls)
+                    if (l['station'] is String && (l['station'] as String).isNotEmpty) l['station'] as String,
+                }.toList();
+                return {
+                  'order_id': o['order_id'],
+                  'title': title.isEmpty ? 'Order' : title,
+                  'subtitle':
+                      '${dlv ? 'Delivery' : (tbl.isNotEmpty ? 'Dine-in' : 'To-go')} · ${ls.map((l) => l['item']).join(', ')}',
+                  'order_type': otype,
+                  'status': o['status'] ?? 'open',
+                  'stations': stations,
+                };
+              }(),
+        ];
+        return json({...printLayouts!, 'existing_tickets': printLayouts!['existing_tickets'] ?? autoTickets});
       case '/print/layouts/preview':
         printLayoutsAuth = request.headers['authorization'];
         final asked = jsonDecode(request.body) as Map<String, dynamic>;
@@ -7501,6 +7530,81 @@ class Hub {
           for (final l in rawLogos)
             if (l is Map) LayoutLogo.fromJson(l.cast<String, dynamic>()),
         ];
+        final orderId = asked['order_id'] as String?;
+        if (orderId != null && orderId.isNotEmpty) {
+          final order = orders.where((o) => o['order_id'] == orderId).firstOrNull;
+          if (order == null) return json({'detail': 'no such order'}, 404);
+          final f = (order['fields'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
+          final stationFilter = asked['station'] as String?;
+          final allLines = ((order['lines'] as Map?)?.values ?? const []).cast<Map<String, dynamic>>().toList();
+          final chosenLines = stationFilter == null
+              ? allLines
+              : allLines.where((l) => l['station'] == stationFilter).toList();
+          final tbl = (f['table'] ?? '').toString();
+          final cust = (f['customer_name'] ?? '').toString();
+          final srv = (f['server'] ?? '').toString();
+          final addr = (f['address'] ?? '').toString();
+          final encAddr = addr.isEmpty ? '' : Uri.encodeQueryComponent(addr);
+          final ctx = <String, String>{
+            'order_id': orderId,
+            'short_id': orderId.length > 8 ? orderId.substring(orderId.length - 8) : orderId,
+            'order_no': '${f['order_no'] ?? ''}',
+            'ticket_no': '1',
+            'table': tbl,
+            'customer': cust,
+            'server': srv,
+            'station': stationFilter ?? 'Kitchen',
+            'total': '42.00',
+            'subtotal': '39.00',
+            'due': '42.00',
+            'address': addr,
+            'address_url': encAddr,
+            'maps_url': addr.isEmpty ? '' : 'https://maps.google.com/?q=$encAddr',
+          };
+          String interp(String s) => s.replaceAllMapped(RegExp(r'\{([a-z0-9_]+)\}'), (m) => ctx[m[1]] ?? m[0]!);
+          final cols = profile.paperWidth == '58mm' ? 32 : 48;
+          final steps = <Map<String, dynamic>>[
+            if (cols != 48) {'k': 'paper', 'cols': cols},
+          ];
+          for (final el in profile.elements) {
+            if (!el.enabled) continue;
+            if (el.kind == 'custom_text') {
+              final txt = interp(el.text).trim();
+              if (txt.isNotEmpty) steps.add({'k': 'line', 'text': txt, 'size': el.size, 'align': el.align});
+            } else if (el.kind == 'barcode_2d') {
+              if (el.usesDeliveryAddress && addr.isEmpty) continue;
+              final d = interp(el.data);
+              steps.add(_stepToJson(fallbackBarcodeStep(el, d)));
+              final cap = interp(el.caption).trim();
+              if (cap.isNotEmpty) steps.add({'k': 'line', 'text': cap, 'size': 'small', 'align': el.align});
+            } else if (el.isField) {
+              switch (el.field) {
+                case 'station_header':
+                  steps.add({
+                    'k': 'line',
+                    'text': (stationFilter ?? 'KITCHEN').toUpperCase(),
+                    'big': true,
+                    'bold': true,
+                    'center': true,
+                  });
+                case 'table_channel' || 'order_info':
+                  if (tbl.isNotEmpty) steps.add({'k': 'line', 'text': 'Table $tbl', 'bold': true});
+                case 'order_banner' || 'order_customer' || 'customer_banner':
+                  if (cust.isNotEmpty) steps.add({'k': 'line', 'text': cust.toUpperCase(), 'big': true, 'bold': true});
+                case 'server' || 'server_date':
+                  if (srv.isNotEmpty) steps.add({'k': 'line', 'text': 'Server $srv'});
+                case 'dishes' || 'items':
+                  for (final ln in (chosenLines.isEmpty ? allLines : chosenLines)) {
+                    steps.add({'k': 'line', 'text': '${ln['qty'] ?? 1} x ${ln['item']}', 'size': el.size});
+                  }
+              }
+            }
+          }
+          return json({
+            'pages': [steps],
+            'columns': cols,
+          });
+        }
         final pages = buildInstantPreview(profile, logos, scenario: asked['scenario'] as String?);
         return json({
           'pages': [

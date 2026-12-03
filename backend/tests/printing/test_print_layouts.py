@@ -417,3 +417,98 @@ def test_delivery_address_qr_code_renders_maps_url_and_skips_non_delivery():
     assert len(lbl_pages) == 2
     assert any(s.get("k") == "barcode" and s.get("data") == expected_url for s in lbl_pages[0])
 
+
+def test_preview_and_sample_with_existing_ticket():
+    """`GET /settings/print_layouts` lists recent tickets/orders, and `/print/layouts/preview` and
+    `/print/layouts/sample` render an existing order's real dishes, table/customer and address."""
+    from .test_other_stations import BEER, CHICKEN, kitchen, send
+
+    c = kitchen("wok1", "bar", "takeout")
+    mgr = office(c)
+
+    send(c, "real-table-15", CHICKEN, BEER, table="15", server="Noah", guests=3, order_type="dine_in")
+    send(
+        c,
+        "real-dlv-99",
+        CHICKEN,
+        order_type="takeout",
+        channel="phone",
+        handover="delivery",
+        customer_name="Elena Rostova",
+        address="25 Beacon St, Boston, MA 02108",
+        order_no=99,
+    )
+
+    payload_json = c.get("/settings/print_layouts").json()
+    existing = payload_json["existing_tickets"]
+    ids = {e["order_id"]: e for e in existing}
+    assert "real-table-15" in ids and "real-dlv-99" in ids
+    assert ids["real-table-15"]["title"] == "Table 15 (3 guests)"
+    assert ids["real-dlv-99"]["order_type"] == "delivery"
+
+    profiles = {p["id"]: copy.deepcopy(p) for p in payload_json["profiles"]}
+    profiles["ticket-default"]["elements"].insert(
+        0,
+        {
+            "id": "hdr-note",
+            "kind": "custom_text",
+            "enabled": True,
+            "text": "CUSTOM PREVIEW FOR {table}",
+            "size": "large",
+            "bold": True,
+            "align": "center",
+        },
+    )
+
+    # Preview real-table-15 as a kitchen ticket (and filtered to bar station)
+    prev_ticket = c.post(
+        "/print/layouts/preview",
+        json={"profile": profiles["ticket-default"], "order_id": "real-table-15"},
+        headers=mgr,
+    )
+    assert prev_ticket.status_code == 200
+    t_steps = prev_ticket.json()["pages"][0]
+    assert any(s.get("text") == "CUSTOM PREVIEW FOR 15" for s in t_steps)
+    assert any("Server Noah" in str(s.get("text", "")) for s in t_steps)
+
+    prev_bar = c.post(
+        "/print/layouts/preview",
+        json={"profile": profiles["ticket-default"], "order_id": "real-table-15", "station": "bar"},
+        headers=mgr,
+    )
+    assert prev_bar.status_code == 200
+
+    # Preview real-dlv-99 as a delivery bill with a Delivery address QR code
+    dlv_bill_prof = profiles["bill-delivery"]
+    dlv_bill_prof["elements"].append(
+        {
+            "id": "qr-addr",
+            "kind": "barcode_2d",
+            "enabled": True,
+            "symbology": "qr",
+            "data": "{maps_url}",
+            "caption": "Deliver to {address}",
+            "size": "medium",
+            "align": "center",
+        }
+    )
+    prev_bill = c.post(
+        "/print/layouts/preview",
+        json={"profile": dlv_bill_prof, "order_id": "real-dlv-99"},
+        headers=mgr,
+    )
+    assert prev_bill.status_code == 200
+    b_steps = prev_bill.json()["pages"][0]
+    assert any("Elena Rostova" in str(s.get("left", "")) for s in b_steps)
+    assert any(s.get("k") == "barcode" and "25+Beacon+St" in str(s.get("data", "")) for s in b_steps)
+    assert any(s.get("text") == "Deliver to 25 Beacon St, Boston, MA 02108" for s in b_steps)
+
+    # Unknown order returns 404
+    missing = c.post(
+        "/print/layouts/preview",
+        json={"profile": profiles["ticket-default"], "order_id": "no-such-order"},
+        headers=mgr,
+    )
+    assert missing.status_code == 404
+
+

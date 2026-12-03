@@ -616,12 +616,41 @@ class LayoutStation {
 }
 
 @immutable
+class ExistingTicketSummary {
+  const ExistingTicketSummary({
+    required this.orderId,
+    required this.title,
+    this.subtitle = '',
+    this.orderType = 'dine_in',
+    this.status = 'open',
+    this.stations = const [],
+  });
+
+  factory ExistingTicketSummary.fromJson(Map<String, dynamic> json) => ExistingTicketSummary(
+    orderId: json['order_id'] as String? ?? '',
+    title: json['title'] as String? ?? '',
+    subtitle: json['subtitle'] as String? ?? '',
+    orderType: json['order_type'] as String? ?? 'dine_in',
+    status: json['status'] as String? ?? 'open',
+    stations: [for (final s in json['stations'] as List? ?? const []) '$s'],
+  );
+
+  final String orderId;
+  final String title;
+  final String subtitle;
+  final String orderType;
+  final String status;
+  final List<String> stations;
+}
+
+@immutable
 class PrintLayoutsSettings {
   const PrintLayoutsSettings({
     required this.profiles,
     this.logos = const [],
     this.printers = const [],
     this.stations = const [],
+    this.existingTickets = const [],
     this.catalog = const LayoutCatalog(),
     this.defaults = const [],
   });
@@ -643,6 +672,10 @@ class PrintLayoutsSettings {
       for (final s in json['stations'] as List? ?? const [])
         if (s is Map) LayoutStation.fromJson(s.cast<String, dynamic>()),
     ],
+    existingTickets: [
+      for (final t in json['existing_tickets'] as List? ?? const [])
+        if (t is Map) ExistingTicketSummary.fromJson(t.cast<String, dynamic>()),
+    ],
     catalog: json['catalog'] is Map
         ? LayoutCatalog.fromJson((json['catalog'] as Map).cast<String, dynamic>())
         : const LayoutCatalog(),
@@ -656,6 +689,7 @@ class PrintLayoutsSettings {
   final List<LayoutLogo> logos;
   final List<BillPrinter> printers;
   final List<LayoutStation> stations;
+  final List<ExistingTicketSummary> existingTickets;
   final LayoutCatalog catalog;
   final List<LayoutProfile> defaults;
 

@@ -36,6 +36,8 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
   String? _selectedProfileId;
   String? _expandedElementId;
   String? _scenario;
+  ExistingTicketSummary? _selectedTicket;
+  String? _selectedTicketStation;
   bool _mobilePreview = false;
 
   bool _saving = false;
@@ -123,7 +125,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     setState(() {
       _profiles = [..._profiles]..[idx] = next;
       _problems = const [];
-      _hubPreviewPages = null;
+      if (_selectedTicket == null) _hubPreviewPages = null;
     });
     _scheduleHubPreview();
   }
@@ -158,23 +160,32 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     _updateActiveProfile(profile.copyWith(elements: next));
   }
 
-  void _scheduleHubPreview() {
+  String _previewRequestKey(LayoutProfile profile) => jsonEncode({
+    'p': profile.toJson(),
+    'l': [for (final l in _logos) l.toJson()],
+    's': _scenario,
+    'o': _selectedTicket?.orderId,
+    'st': _selectedTicketStation,
+  });
+
+  void _scheduleHubPreview({bool immediate = false}) {
     _previewDebounce?.cancel();
     final profile = _activeProfile;
     if (profile == null) return;
-    final reqKey = jsonEncode({
-      'p': profile.toJson(),
-      'l': [for (final l in _logos) l.toJson()],
-      's': _scenario,
-    });
-    _previewDebounce = Timer(const Duration(milliseconds: 180), () async {
+    final reqKey = _previewRequestKey(profile);
+    final chosenOrderId = _selectedTicket?.orderId;
+    final chosenStation = profile.docType == 'ticket' ? _selectedTicketStation : null;
+    final delay = immediate ? Duration.zero : Duration(milliseconds: chosenOrderId != null ? 50 : 180);
+    _previewDebounce = Timer(delay, () async {
       if (!mounted) return;
       try {
         final pages = await widget.api.previewPrintLayout(
           widget.token,
           profile: profile,
           logos: _logos,
-          scenario: _scenario,
+          scenario: chosenOrderId == null ? _scenario : null,
+          orderId: chosenOrderId,
+          station: chosenStation,
         );
         if (!mounted) return;
         setState(() {
@@ -195,13 +206,41 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
   }
 
   List<List<PaperStep>> _currentPreviewPages(LayoutProfile profile) {
-    final reqKey = jsonEncode({
-      'p': profile.toJson(),
-      'l': [for (final l in _logos) l.toJson()],
-      's': _scenario,
-    });
-    if (_hubPreviewPages != null && _hubPreviewKey == reqKey) return _hubPreviewPages!;
+    final reqKey = _previewRequestKey(profile);
+    if (_hubPreviewPages != null && (_hubPreviewKey == reqKey || _selectedTicket != null)) {
+      return _hubPreviewPages!;
+    }
     return buildInstantPreview(profile, _logos, scenario: _scenario, cachedBarcodes: _barcodeCache);
+  }
+
+  Future<void> _pickExistingTicket() async {
+    final loaded = _loaded;
+    if (loaded == null) return;
+    final picked = await showDialog<ExistingTicketSummary>(
+      context: context,
+      builder: (_) => PickExistingTicketDialog(
+        api: widget.api,
+        initialTickets: loaded.existingTickets,
+        selectedOrderId: _selectedTicket?.orderId,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _selectedTicket = picked;
+      _selectedTicketStation = null;
+      _scenario = null;
+      _hubPreviewPages = null;
+    });
+    _scheduleHubPreview(immediate: true);
+  }
+
+  void _clearExistingTicket() {
+    setState(() {
+      _selectedTicket = null;
+      _selectedTicketStation = null;
+      _hubPreviewPages = null;
+    });
+    _scheduleHubPreview();
   }
 
   Future<void> _save() async {
@@ -258,11 +297,14 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
 
     setState(() => _sampling = true);
     try {
+      final chosenOrderId = _selectedTicket?.orderId;
       final at = await widget.api.printLayoutSample(
         widget.token,
         profile: profile,
         logos: _logos,
-        scenario: _scenario,
+        scenario: chosenOrderId == null ? _scenario : null,
+        orderId: chosenOrderId,
+        station: profile.docType == 'ticket' ? _selectedTicketStation : null,
         printer: chosenPrinter,
       );
       if (!mounted) return;
@@ -1438,6 +1480,8 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final pages = _currentPreviewPages(profile);
+    final picked = _selectedTicket;
+    final stationNames = _loaded?.stationNames ?? const <String, String>{};
     final scenarios = switch (profile.docType) {
       'ticket' => const [
         ('dine_in', 'Dine-in'),
@@ -1463,21 +1507,73 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                   'Live paper preview · ${profile.paperWidth == '58mm' ? '58 mm' : '80 mm'}',
                   style: theme.textTheme.labelLarge,
                 ),
-                if (scenarios.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final (code, label) in scenarios)
+                      ChoiceChip(
+                        key: ValueKey('scenario:$code'),
+                        visualDensity: VisualDensity.compact,
+                        label: Text(label),
+                        selected: picked == null && _scenario == code,
+                        onSelected: (sel) {
+                          setState(() {
+                            _selectedTicket = null;
+                            _selectedTicketStation = null;
+                            _hubPreviewPages = null;
+                            _scenario = sel ? code : null;
+                          });
+                          _scheduleHubPreview();
+                        },
+                      ),
+                    if (picked == null)
+                      ActionChip(
+                        key: const ValueKey('preview-existing-ticket'),
+                        visualDensity: VisualDensity.compact,
+                        avatar: const Icon(Icons.receipt_outlined, size: 16),
+                        label: const Text('Existing ticket…'),
+                        onPressed: _pickExistingTicket,
+                      )
+                    else
+                      InputChip(
+                        key: const ValueKey('preview-existing-ticket'),
+                        visualDensity: VisualDensity.compact,
+                        selected: true,
+                        avatar: const Icon(Icons.receipt_outlined, size: 16),
+                        label: Text('Ticket: ${picked.title}'),
+                        deleteButtonTooltipMessage: 'Back to sample paper',
+                        onPressed: _pickExistingTicket,
+                        onDeleted: _clearExistingTicket,
+                      ),
+                  ],
+                ),
+                if (picked != null && profile.docType == 'ticket' && picked.stations.length > 1) ...[
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 6,
                     runSpacing: 6,
                     children: [
-                      for (final (code, label) in scenarios)
+                      ChoiceChip(
+                        key: const ValueKey('preview-station:all'),
+                        visualDensity: VisualDensity.compact,
+                        label: const Text('All stations'),
+                        selected: _selectedTicketStation == null,
+                        onSelected: (_) {
+                          setState(() => _selectedTicketStation = null);
+                          _scheduleHubPreview(immediate: true);
+                        },
+                      ),
+                      for (final st in picked.stations)
                         ChoiceChip(
-                          key: ValueKey('scenario:$code'),
+                          key: ValueKey('preview-station:$st'),
                           visualDensity: VisualDensity.compact,
-                          label: Text(label),
-                          selected: _scenario == code,
-                          onSelected: (sel) {
-                            setState(() => _scenario = sel ? code : null);
-                            _scheduleHubPreview();
+                          label: Text(stationNames[st] ?? st),
+                          selected: _selectedTicketStation == st,
+                          onSelected: (_) {
+                            setState(() => _selectedTicketStation = st);
+                            _scheduleHubPreview(immediate: true);
                           },
                         ),
                     ],

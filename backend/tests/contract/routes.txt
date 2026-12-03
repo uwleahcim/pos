@@ -119,8 +119,8 @@ POST   /print/jobs/claim  200  claim_job  482d2fe69b61
 POST   /print/jobs/{job_id}/done  200  job_done  9cec5a84fe1b
 POST   /print/jobs/{job_id}/failed  200  job_failed  4c21eac8d175
 POST   /print/layouts/logo  200  encode_layout_logo  b7ee0d446c7a
-POST   /print/layouts/preview  200  preview_print_layout  4e8660bb4b1a
-POST   /print/layouts/sample  202  sample_print_layout  a9ffaa164b61
+POST   /print/layouts/preview  200  preview_print_layout  6ffb990f66ea
+POST   /print/layouts/sample  202  sample_print_layout  36006791ea09
 GET    /print/log  200  read_print_log  f616462e2044
 GET    /print/log/paper  200  read_paper  4cdf9772cb37
 POST   /print/log/reprint  202  reprint  9a6b5734009e

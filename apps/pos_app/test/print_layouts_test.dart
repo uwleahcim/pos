@@ -462,4 +462,84 @@ void main() {
       lessThan(kitchen.elements.indexWhere((e) => e.field == 'footer_stamp')),
     );
   });
+
+  testWidgets('previews and sample-prints layouts using an existing ticket from the hub', (tester) async {
+    final t = await pumpLayouts(
+      tester,
+      size: const Size(1100, 1800),
+      arrange: (hub) {
+        hub.orders.addAll([
+          {
+            'order_id': 'tbl-15',
+            'status': 'open',
+            'fields': {'table': '15', 'guests': 3, 'server': 'Noah', 'order_type': 'dine_in'},
+            'lines': {
+              'L1': {'item': 'Crispy Duck', 'qty': 1, 'station': 'wok1'},
+              'L2': {'item': 'Yuzu Spritz', 'qty': 2, 'station': 'bar'},
+            },
+          },
+          {
+            'order_id': 'dlv-99',
+            'status': 'open',
+            'fields': {
+              'order_no': 99,
+              'customer_name': 'Elena Rostova',
+              'order_type': 'takeout',
+              'handover': 'delivery',
+              'address': '25 Beacon St, Boston, MA 02108',
+            },
+            'lines': {
+              'L1': {'item': 'Spicy Dan Dan Noodles', 'qty': 1, 'station': 'wok1'},
+            },
+          },
+        ]);
+      },
+    );
+
+    await tester.tap(byKey('profile:ticket-default'));
+    await tester.pumpAndSettle();
+
+    // Open Existing ticket dialog and search for Table 15
+    await tester.tap(byKey('preview-existing-ticket'));
+    await tester.pumpAndSettle();
+    expect(find.text('Preview with existing ticket'), findsOneWidget);
+
+    await tester.enterText(byKey('existing-ticket-search'), 'Crispy');
+    await tester.pumpAndSettle();
+    expect(byKey('existing-ticket:tbl-15'), findsOneWidget);
+    expect(byKey('existing-ticket:dlv-99'), findsNothing);
+
+    await tester.tap(byKey('existing-ticket:tbl-15'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ticket: Table 15 (3 guests)'), findsOneWidget);
+    expect(find.text('1 x Crispy Duck'), findsOneWidget);
+    expect(find.text('2 x Yuzu Spritz'), findsOneWidget);
+
+    // Filter preview to Bar station only
+    await tester.tap(byKey('preview-station:bar'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 x Yuzu Spritz'), findsOneWidget);
+    expect(find.text('1 x Crispy Duck'), findsNothing);
+
+    // Switch to existing delivery ticket #99 Elena Rostova and add Delivery address QR code
+    await tester.tap(byKey('preview-existing-ticket'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('existing-ticket:dlv-99'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 x Spicy Dan Dan Noodles'), findsOneWidget);
+
+    await tester.tap(byKey('layout-element-add'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('add-kind:barcode_delivery'));
+    await tester.pumpAndSettle();
+    expect(find.text('Directions: 25 Beacon St, Boston, MA 02108'), findsOneWidget);
+
+    // Print sample and verify order_id is sent to the hub
+    await tester.tap(byKey('layout-sample'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('sample-printer:p1'));
+    await tester.pumpAndSettle();
+    expect(t.hub.layoutSamples.single['order_id'], 'dlv-99');
+  });
 }
