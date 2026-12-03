@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
         working-directory: backend
@@ -62,15 +62,42 @@ jobs:
           uv venv --python 3.12 .venv
           uv pip install --python .venv/bin/python --require-hashes -r requirements-dev.lock
           uv pip install --python .venv/bin/python --no-deps --no-build-isolation -e .
+      # Cache the ~77 MB of apt .deb archives (mostly ffmpeg's codecs) keyed by the runner image version, so
+      # parallel shards do not hammer azure.archive.ubuntu.com (which throttled individual shards for 3-11+ min).
+      - name: System package cache key
+        id: apt-key
+        run: |
+          img="${ImageVersion:-$(. /etc/os-release && echo "$VERSION_ID")}"
+          echo "key=apt-v1-$(uname -m)-${img}-fonts-wqy-zenhei-sox-lame-ffmpeg-poppler-utils" >> "$GITHUB_OUTPUT"
+      - name: Cache system packages
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: /tmp/apt-cache
+          key: ${{ steps.apt-key.outputs.key }}
       - name: System packages (Chinese font for ticket rendering; sox & lame for tests/phones/test_recordings.py; ffmpeg & poppler for tests/test_text_media.py)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-wqy-zenhei sox lame ffmpeg poppler-utils
+        run: |
+          apt_opts=(-o Acquire::Retries=5 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
+          if ls /tmp/apt-cache/*.deb >/dev/null 2>&1; then
+            sudo DEBIAN_FRONTEND=noninteractive dpkg -i /tmp/apt-cache/*.deb || {
+              sudo apt-get "${apt_opts[@]}" update
+              sudo DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" -f install -y --no-install-recommends
+            }
+          else
+            mkdir -p /tmp/apt-cache/partial
+            sudo apt-get "${apt_opts[@]}" update
+            sudo DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" \
+              -o APT::Keep-Downloaded-Packages=true \
+              -o dir::cache::archives=/tmp/apt-cache \
+              install -y --no-install-recommends fonts-wqy-zenhei sox lame ffmpeg poppler-utils
+            sudo rm -rf /tmp/apt-cache/partial /tmp/apt-cache/lock
+          fi
       - name: Lint
         if: matrix.shard == 1
         run: .venv/bin/ruff check .
-      - name: Test (shard ${{ matrix.shard }}/6)
+      - name: Test (shard ${{ matrix.shard }}/8)
         env:
           SHARD: ${{ matrix.shard }}
-          SHARDS: 6
+          SHARDS: 8
         run: |
           .venv/bin/python - <<'PY'
           import os, pathlib, subprocess, sys
