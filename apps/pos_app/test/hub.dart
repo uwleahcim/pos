@@ -1545,6 +1545,26 @@ class Hub {
   final guestKeeps = <(String, Map<String, dynamic>)>[];
   String guestKeeper = 'Mike';
 
+  /// What a manager typed about a guest themselves (docs/guest-list.md, "A guest's name, e-mail and
+  /// address"), by the number and by what it is ("name", "email", "address"), each as the real hub says
+  /// it: `said`, `by`, `at_ms`. A hub whose list says `name_max` keeps it ([typing] makes one of a list):
+  /// the `details` sent with a guest are kept here, each that is not as it was typed before, an e-mail
+  /// address that is none and a text that looks like a card number are refused (422) and keep nothing, the
+  /// guest's name in the list is the one typed, a guest read closely says `email`, `address` and `typed`,
+  /// a number of no guest that is typed in gets a row among the `tagged` with `typed`, and one nothing
+  /// typed stands about any more, with no tag, leaves it. The answer then has `guest` too, as the real one.
+  final guestTyped = <String, Map<String, Map<String, dynamic>>>{};
+
+  /// The guest list of [answer] as a hub answers it that keeps what is typed about a guest.
+  static Map<String, dynamic> typing(Map<String, dynamic> answer) => {
+    ...answer,
+    'name_max': 60,
+    'email_max': 254,
+    'address_max': 200,
+  };
+
+  bool get _types => guests?['name_max'] is num;
+
   /// The name each number was tagged by (the `name` sent with its tags), kept while it carries a tag, as
   /// the real hub does. A hub whose list says `tagged` (the numbers that carry a tag and have no order in
   /// the year) keeps that list too: a number of no guest that is given a tag gets a row there under its
@@ -1885,6 +1905,24 @@ class Hub {
         'detail': {'error': refuseKeep == 422 ? 'bad_value' : 'sign_in', 'message': keepRefusal},
       }, refuseKeep!);
     }
+    // what was typed about the guest themselves is looked at before anything is kept
+    final details = <String, String>{};
+    if (sent['details'] case final Map typedNow when _types) {
+      http.Response no(String words) => json({
+        'detail': {'error': 'bad_value', 'message': words},
+      }, 422);
+      for (final MapEntry(:key, :value) in typedNow.entries) {
+        if (value is! String) continue;
+        final words = value.trim().replaceAll(RegExp(r'\s+'), ' ');
+        if (RegExp(r'(?:\d[ -]?){13,19}').hasMatch(words)) {
+          return no('That looks like a payment card number. The POS keeps none: take it out.');
+        }
+        if (key == 'email' && words.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(words)) {
+          return no('That is not an e-mail address.');
+        }
+        details['$key'] = words;
+      }
+    }
     final ordered = (guests?['guests'] as List? ?? const []).cast<Map<String, dynamic>>();
     final others = guests?['tagged'] is List ? (guests!['tagged'] as List).cast<Map<String, dynamic>>() : null;
     final old = guests?['before'] is List ? (guests!['before'] as List).cast<Map<String, dynamic>>() : null;
@@ -1948,13 +1986,24 @@ class Hub {
         );
       }
     }
+    // what was typed, each thing that is not as it was typed before, with who typed it and when
+    final typed = guestTyped[phone] ?? <String, Map<String, dynamic>>{};
+    for (final MapEntry(key: what, value: words) in details.entries) {
+      if (typed[what]?['said'] == words) continue;
+      typed[what] = {'said': words, 'by': guestKeeper, 'at_ms': clockNow};
+    }
+    if (typed.isNotEmpty) guestTyped[phone] = typed;
+    final stands = typed.values.any((one) => (one['said'] as String).isNotEmpty);
+    final typedName = typed['name']?['said'] as String?;
     if (others != null && ordered.every((row) => row['phone'] != phone)) {
-      others.removeWhere((row) => row['phone'] == phone && tags.isEmpty);
+      // a number is among these for a tag it carries, or for what was typed about it
+      others.removeWhere((row) => row['phone'] == phone && tags.isEmpty && !stands);
       final mine = others.where((row) => row['phone'] == phone).firstOrNull;
+      final lean = old?.where((row) => row['phone'] == phone).firstOrNull;
       if (mine != null) {
-        mine['name'] = tagNames[phone] ?? beforeNames[phone] ?? '';
-      } else if (tags.isNotEmpty) {
-        others.add(taggedRow(phone, tagNames[phone] ?? '', tags, note: note));
+        mine['name'] = typedName ?? tagNames[phone] ?? beforeNames[phone] ?? '';
+      } else if (tags.isNotEmpty || (stands && lean == null)) {
+        others.add(taggedRow(phone, typedName ?? tagNames[phone] ?? '', tags, note: note));
       }
       others.sort((a, b) {
         final one = a['name'] as String, other = b['name'] as String;
@@ -1973,7 +2022,42 @@ class Hub {
         detail[name] = answer[name];
       }
     }
-    return json(answer);
+    if (!_types || !sent.containsKey('details')) return json(answer);
+    // What the list says of the guest now, and how they are reached: their row wherever it stands, with
+    // the name that was typed, and said to be typed while something typed stands.
+    final now = [...ordered, ...?others, ...?old].where((row) => row['phone'] == phone).firstOrNull;
+    if (now == null) {
+      guestDetails.remove(phone);
+      return json({...answer, 'guest': null, 'email': '', 'address': '', 'typed': typed});
+    }
+    final closely = guestDetails.putIfAbsent(
+      phone,
+      () => {
+        'guest': now,
+        'note_by': answer['note_by'],
+        'note_ms': answer['note_ms'],
+        'tags_by': answer['tags_by'],
+        'tags_ms': answer['tags_ms'],
+        'latest': <Map<String, dynamic>>[],
+      },
+    );
+    final whole = closely['guest'] as Map<String, dynamic>;
+    for (final row in {now, whole}) {
+      if (typedName != null && typedName.isEmpty && !identical(row, whole)) {
+        row.remove('name'); // a lean row leaves out what says nothing
+      } else if (typedName != null) {
+        row['name'] = typedName;
+      }
+      if (stands) {
+        row['typed'] = true;
+      } else {
+        row.remove('typed');
+      }
+    }
+    closely['email'] = typed['email']?['said'] ?? closely['email'] ?? '';
+    closely['address'] = typed['address']?['said'] ?? closely['address'] ?? '';
+    closely['typed'] = typed;
+    return json({...answer, 'guest': whole, 'email': closely['email'], 'address': closely['address'], 'typed': typed});
   }
 
   /// Notes for the shift (docs/shift-notes.md). [shiftNotes] are the notes that are up, the newest first,
@@ -6076,6 +6160,8 @@ class Hub {
           'detail': {'error': 'no_guest', 'message': 'No visit from this number in the last year.'},
         }, 404);
       }
+      // a hub that keeps what is typed about a guest says how they are reached, and what of it was typed
+      if (_types) return json({'email': '', 'address': '', 'typed': guestTyped[phone] ?? const {}, ...detail});
       return json(detail);
     }
     if (path == '/reports/dishes') {

@@ -12,12 +12,20 @@
   a tag and has no visit in the year (tagged from a reservation or the waitlist before its first order, or
   a guest of long ago), apart from `guests` and counted in none of the figures: rows of the same shape
   with `visits` 0, `spent` "0.00", no `last`, `first` or `per_visit`, under the `name` the number was
-  tagged by, by that name. An app that does not know `tagged` shows the list as before.
+  tagged by, by that name. An app that does not know `tagged` shows the list as before. A number a
+  manager typed in by hand that never ordered, carries no tag and is on no list from before is a row of
+  `tagged` too, with no tag. A row whose number has something typed about it that stands says `typed`
+  true (`pos.guest_details`), and is called by the name typed. `name_max`, `email_max` and `address_max`
+  are what a name, an e-mail address and an address typed by hand are held to; a hub from before them
+  says none, and keeps none.
 - `GET /reports/guests/{phone}` (manager token): one guest read closely: `guest` (the same row with more
   favourites), `latest` (their latest visits, each with its day, kind, net and dishes), who wrote the note
   and when (`note_by`, `note_ms`) and who last put the tags on (`tags_by`, `tags_ms`). A number of `tagged`
   is read the same way, with no visit in `latest`. 404 `no_guest` for a number with no visit in the year
-  that carries no tag.
+  that carries no tag. It says the guest's `email` and `address` too, as whoever takes their order is told
+  them (`pos.customers.customer_card`), and under `typed` which of the name, the e-mail address and the
+  address a manager typed by hand (`name`, `email`, `address`: each with what was `said`, `by` whom and
+  `at_ms`; one that nobody typed is not there, and one whose box was emptied says nothing).
 - `GET /reports/guests/tags` (manager token), with `?phone=` or without: what the box that tags a guest
   needs and no more, for a screen that has not read the list (a reservation, a party on the waitlist:
   docs/guest-list.md, "From a reservation or the waitlist"). `tags` is every tag there is to offer, each
@@ -48,6 +56,14 @@
   with the tags of a number that carries one, tidied to one line of `NAME_MAX` letters, so the list can
   call a number that never ordered something; left out, the name the number had stays, and a number with
   no tag keeps none. 422 `bad_value` for a number that is none, a tag too long or too many of them.
+  `details` `{name, email, address}` is what a manager types about the guest by hand
+  (`pos.guest_details`): each left out stays as it is, and each sent is kept as it was typed, an empty one
+  too. What was typed stands over what the orders say; an empty one takes what was known until then with
+  it. A number nobody ordered from is typed in this way, and is a guest of the list from then on. The
+  answer then says the guest's row as the list has it now (`guest`; null where the number is no guest of
+  the list), their `email` and `address`, and `typed`, as the call that reads one guest does. 422
+  `bad_value`, in a sentence, for an e-mail address that is none and for a text that looks like a payment
+  card number: the hub keeps none.
 - `GET /orders/{order_id}/tags` (no token): the `tags` of the guests who were seated on this check, and
   nothing else about them: what the screen with a table's check open shows the server (docs/guest-list.md,
   "At the table"). They are found through the reservation or the waitlist party the host sat down on the
@@ -208,8 +224,9 @@
 
 Reading changes nothing and nothing is written down. What each order comes to as a visit is remembered in
 memory while its log stays as it was (`pos.orders.guests.VisitMemo`): the first reading after the hub
-starts takes some seconds for a year of orders, the next ones do not. The write keeps a note and tags and
-nothing else: no order, no sale and no figure of the list moves by it. When the tags changed, the screens
+starts takes some seconds for a year of orders, the next ones do not. The write keeps a note, tags and what
+was typed of a name, an e-mail address and an address, and nothing else: no order, no sale and no figure of
+the list moves by it. When the tags changed, the screens
 with the reservation book or the waitlist open are told to read again (the change feed's `reservations`
 and `waitlist`), since both show a guest's tags; the feed says that something changed, never what.
 """
@@ -229,8 +246,10 @@ from pydantic import BaseModel, Field, StrictInt
 from .. import localtime
 from ..check_guests import CheckGuest, guest_of
 from ..check_guests import ReadOnlyError as GuestsReadOnly
-from ..customers import SHORTEST, clean_note
+from ..customers import SHORTEST, clean_note, customer_card
 from ..customers import ReadOnlyError as NotesReadOnly
+from ..guest_details import ReadOnlyError as DetailsReadOnly
+from ..guest_details import clean as clean_detail
 from ..guest_tags import TAG_MAX, TAGS_MOST, clean_name, clean_tags, offered, tags_together
 from ..guest_tags import ReadOnlyError as TagsReadOnly
 from ..identity.staff import Locked
@@ -552,14 +571,26 @@ class HandPointsIn(BaseModel):
     id: str | None = Field(None, max_length=80)
 
 
+class DetailsIn(BaseModel):
+    """What a manager types about a guest by hand: their name, their e-mail address and their address. One
+    left out stays as it is; one sent is kept as it was typed, an empty one too (`pos.guest_details`)."""
+
+    name: str | None = Field(None, max_length=400)
+    email: str | None = Field(None, max_length=400)
+    address: str | None = Field(None, max_length=400)
+
+
 class GuestIn(BaseModel):
     """What the restaurant keeps about a guest, written from the guest list: the note and the tags. One left
     out stays as it is; an empty one is taken off. `name` is what the guest is called where they are tagged
-    (their reservation, their party): kept only with the tags of a number that carries one."""
+    (their reservation, their party): kept only with the tags of a number that carries one. `details` is
+    what a manager types about the guest themselves: the name they go by, their e-mail address and their
+    address."""
 
     note: str | None = Field(None, max_length=400)
     tags: list[str] | None = Field(None, max_length=50)
     name: str | None = Field(None, max_length=200)
+    details: DetailsIn | None = None
 
 
 def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
@@ -953,6 +984,8 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             seen=seen,
             # the customers the restaurant had before this POS are guests of the same list
             before=app.state.customers_before.everybody(),
+            # and so is a number a manager typed in by hand; what they typed of a guest's name stands
+            typed=app.state.guest_details.everybody(),
         )
 
     def by_hand_since(now_ms: int) -> list[PointChange]:
@@ -1091,6 +1124,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         mine = app.state.check_guests.of_phone(digits) if digits else []
         seated = app.state.check_guests.on({guest.order_id for guest in mine}) if mine else []
         held = rules()
+        typed = app.state.guest_details.of(digits) if digits else {}
         report = guest_report(
             digits,
             everybody(entries, seated, now_ms),
@@ -1104,10 +1138,29 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             changes=app.state.point_changes.of_phone(digits) if digits else (),
             seen=seen_of(digits, entries, mine, held, window(now_ms)[1]),
             before=app.state.customers_before.of(digits) if digits else None,
+            typed=typed,
         )
         if report is None:
             raise HTTPException(404, {"error": "no_guest", "message": "No visit from this number in the last year."})
-        return report
+        return {**report, **reached(digits, typed)}
+
+    def reached(digits: str, typed: Mapping[str, Any]) -> dict[str, Any]:
+        """How the guest at this number is reached, as whoever takes their order is told it
+        (`pos.customers.customer_card`): their `email` and their `address`; and under `typed` which of
+        their name, their e-mail address and their address a manager typed by hand, with who and when."""
+        card = customer_card(
+            app.state.store,
+            app.state.customers,
+            digits,
+            total=lambda state: "",  # nobody reads the orders' sums here
+            before=app.state.customers_before,
+            details=app.state.guest_details,
+        )
+        return {
+            "email": card["email"],
+            "address": card["address"],
+            "typed": {what: one.as_json() for what, one in typed.items()},
+        }
 
     # Before `/reports/guests/{phone}`, which would take "points" for a number.
     @app.get("/reports/guests/points")
@@ -1209,7 +1262,10 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
     @app.put("/reports/guests/{phone}")
     def write_guest(phone: str, body: GuestIn, authorization: str | None = Header(None)) -> dict[str, Any]:
         """Whoever may read the guest list keeps the note and the tags of the guest at this number: either
-        or both, and only what is not as it was is written, so each keeps who wrote it last."""
+        or both, and only what is not as it was is written, so each keeps who wrote it last. Under
+        `details`, what they typed about the guest themselves: the `name`, the `email` and the `address`,
+        each that is sent (an empty one empties its box; `pos.guest_details`). The answer then says how the
+        guest is reached now and what the list says of them, beside the note and the tags."""
         grant = manager(authorization)
         digits = phone_digits(phone)
         if len(digits) < SHORTEST:
@@ -1223,8 +1279,23 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from err
         note = None if body.note is None else clean_note(body.note)
         name = clean_name(body.name)
+        details = app.state.guest_details
+        try:
+            # what was typed about the guest themselves, each thing that was sent
+            said = {
+                what: clean_detail(what, text)
+                for what, text in (body.details.model_dump() if body.details is not None else {}).items()
+                if text is not None
+            }
+        except ValueError as err:
+            raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from err
         now_ms = app.state.store.now_ms()
         try:
+            was = details.of(digits) if said else {}
+            # only what is not as it was typed before: each thing keeps who typed it last
+            said = {what: text for what, text in said.items() if what not in was or was[what].said != text}
+            if said:
+                details.put(digits, said, by=grant.name, at_ms=now_ms)
             if tags is not None and tags != (kept_tags.get(digits) or {}).get("tags", []):
                 kept_tags.put(digits, tags, by=grant.name, at_ms=now_ms, name=name)
                 # The book and the waitlist show a number's tags on its reservation and its party: the
@@ -1236,11 +1307,11 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
                 kept_tags.rename(digits, name)
             if note is not None and note != (notes.get(digits) or {}).get("note", ""):
                 notes.put(digits, note, by=grant.name, at_ms=now_ms)
-        except (NotesReadOnly, TagsReadOnly) as err:
+        except (NotesReadOnly, TagsReadOnly, DetailsReadOnly) as err:
             # A standby hub: the terminal moves to the next address, as for an order.
             raise HTTPException(503, {"error": "read_only"}) from err
         about, carried = notes.get(digits) or {}, kept_tags.get(digits) or {}
-        return {
+        kept = {
             "phone": digits,
             "note": str(about.get("note") or ""),
             "note_by": str(about.get("by") or ""),
@@ -1249,6 +1320,21 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             "tags_by": str(carried.get("by") or ""),
             "tags_ms": carried.get("at_ms") if carried.get("tags") else None,
         }
+        if body.details is None:
+            return kept  # the note and the tags alone, as a screen from before the details asks
+        # What the list says of the guest now: what was typed may have named them, and may have made a
+        # guest of a number that was none. It is read after the write, which stands whatever the reading
+        # comes to: `guest` is nothing where the list has nobody at this number (nothing typed stands, and
+        # the number is in the list for nothing else), and is left out where the reading failed, so the
+        # screen keeps the guest it has and reads the list again for the rest.
+        answer = {**kept, **reached(digits, details.of(digits))}
+        try:
+            answer["guest"] = closely(digits, app.state.store.now_ms())["guest"]
+        except HTTPException:
+            answer["guest"] = None
+        except Exception:  # noqa: BLE001 - it is kept
+            _log.exception("a guest was kept and could not be read again")
+        return answer
 
     @app.get("/orders/{order_id}/tags")
     def read_table_tags(order_id: str) -> dict[str, Any]:

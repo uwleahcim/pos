@@ -174,6 +174,7 @@ table by table, column by column, constraint by constraint and index by index.
 | 2, what an option costs | `modifier_option.cost`, money that may be empty; no row is rewritten | `cost-per-dish.md`, "What an option costs" |
 | 3, failover stores | The tables `print_job`, `event_photo` and `order_number`, empty; no table that was there is touched | `hub-operations.md`, "What a restart keeps" and "Event photos"; below |
 | 4, customers from before | The table `customer_before`, empty; no table that was there is touched | `customer-list.md` |
+| 5, guest details by hand | The table `guest_detail`, empty; no table that was there is touched | `guest-list.md`, "A guest's name, e-mail and address" |
 
 ### Step 3, the failover stores
 
@@ -216,6 +217,16 @@ restaurant had before this POS, a row a phone number, loaded from a sheet at the
 stores. The table is empty until `hubctl customers import ... --apply` is run; a hub that never loads a
 list is as it was. The days are `date`s of the restaurant's calendar (a sheet says a day, not a moment),
 and `loaded_ms` is the wall clock's, like every moment written since step 3.
+
+### Step 5, a guest's details typed by hand
+
+`m005_guest_details_by_hand.py` (December 2026) is one table, `guest_detail`: what a manager typed about a
+guest in the guest list, a row for each thing (`name`, `email`, `address`) of a phone number, with who
+typed it and when (`guest-list.md`, "A guest's name, e-mail and address"). Store:
+`pos.guest_details.PgGuestDetails`. Fifty-five tables, twenty-nine stores. The table is empty until
+somebody saves a guest's name, e-mail or address in the guest list; a hub where nobody does is as it was.
+`updated_ms` is the clock the orders go by (`store.now_ms()`), since what was typed is weighed against
+when an order was opened.
 
 ## Writing a migration
 

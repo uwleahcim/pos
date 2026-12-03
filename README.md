@@ -190,7 +190,10 @@ merges after any disconnect.
   and a star for a tagged guest; a party goes with its dishes when two tables are made one check; every
   guest of a check has the visit, a seated party that left a number too, and the check's money counts for
   the one who pays, said with a tap on a name on the check, or afterwards from the guest list where nobody tapped; a walk-in's number is typed on the check of their table or their bar tab, and they are a guest of the list and earn points too; a guest who only booked a table is tagged from the reservation or the waitlist with a
-  manager's PIN, and is in the list from then on, before their first order; for a manager):
+  manager's PIN, and is in the list from then on, before their first order; a guest's name, e-mail and
+  address are put right in the list, where what is typed stands over what the orders say, a guest is
+  added by hand with a number and a name, the list stands by name too, and it has a button of its own
+  in More; for a manager):
   `docs/guest-list.md`
 - Points (the guest who pays a check earns points on it, so many a dollar of what it came to before tax,
   less comps and discounts, once the check is closed; the rate, what earns and how long points last are

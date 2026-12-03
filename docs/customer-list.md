@@ -23,7 +23,9 @@ their line in the guest list (`guest-list.md`).
   line as any guest, with both counted.
 
 What somebody says on an order here is newer than the list and wins: a customer who gives another name or
-another address is that from then on, as with every customer.
+another address is that from then on, as with every customer. And what a manager types for a guest in the
+guest list (**Edit guest**: `guest-list.md`, "A guest's name, e-mail and address") stands over both. It is
+kept apart from the list: loading the sheet again, or taking the list off, changes nothing that was typed.
 
 ## The sheet
 
@@ -120,7 +122,8 @@ here in the 12 months and no tag are out of it again, and nobody else is touched
   ...}`, each moment noon of that day on the restaurant's clock, null where the list does not say; `before`
   is null for a number the list does not have. `orders`, `first_ms` and `last_ms` of the answer itself stay
   the orders taken here, so a screen from before this reads what it always read. `known` is true for a
-  number of the list, and `name`, `email` and `address` are the list's where no order here has one.
+  number of the list, and `name`, `email` and `address` are the list's where no order here has one (and
+  what a manager typed in the guest list, where they typed one: `pos/guest_details.py`).
 - `GET /reports/guests` lists them (`guest-list.md`, "For developers"): `before` is every number of the
   list with no visit in the year and no tag, and each row of a number of the list says `orders_before`,
   `last_before` and `since_known`. The API reads the whole table once and keeps it until the table says it

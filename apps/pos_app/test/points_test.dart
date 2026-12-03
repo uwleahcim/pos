@@ -580,14 +580,22 @@ void main() {
       }
     });
 
-    testWidgets('on a small phone the four orders fit, and the points stand under the guest', (tester) async {
+    testWidgets('on a small phone the orders stand on one line, and the points stand under the guest', (tester) async {
       await pumpPoints(tester, size: const Size(320, 640));
       expect(tester.takeException(), isNull);
+      // Four fit; with points there are five, the last by name (test/guest_details_test.dart). In the
+      // letters the tests are drawn in, twice as wide as the app's, the line runs on sideways for those:
+      // each is whole, on one line, and reached like the others.
       for (final sort in GuestSort.values) {
+        expect(tester.getSize(key('guests-by:${sort.name}')).height, lessThan(30), reason: sort.name);
+      }
+      for (final sort in [GuestSort.spent, GuestSort.visits]) {
         final label = tester.getRect(key('guests-by:${sort.name}'));
         expect(label.left >= 0 && label.right <= 320, isTrue, reason: sort.name);
       }
       await guests.tapKey(tester, 'guests-by:points');
+      final label = tester.getRect(key('guests-by:points'));
+      expect(label.left >= 0 && label.right <= 320, isTrue);
       // the guest with the most points is the first under the head of the list
       await guests.tapKey(tester, 'guest-row:$linda');
       expect(row(tester, 'guest-row:$linda').first, '1');

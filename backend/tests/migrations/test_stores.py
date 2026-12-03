@@ -44,6 +44,7 @@ STORES = {
     "PgPushDevices": "pos.push.devices",
     "PgCustomerNotes": "pos.customers",
     "PgCustomersBefore": "pos.customers_before",
+    "PgGuestDetails": "pos.guest_details",
     "PgCheckGuests": "pos.check_guests",
     "PgNoteStore": "pos.notes",
     "PgHeldTickets": "pos.printing.held",
@@ -82,7 +83,7 @@ def test_these_are_all_the_stores_there_are():
         if "db.pool(" in path.read_text() and path.name != "db.py"
     }
     assert holders == set(STORES.values())
-    assert len(STORES) == 28
+    assert len(STORES) == 29
 
 
 @pytest.mark.parametrize("name", sorted(STORES))
@@ -248,6 +249,10 @@ def _points(store: Any) -> None:
     store.put(PointChange("c1", "7815550101", 5, "birthday", "Mike", "s3", T0))
 
 
+def _detail(store: Any) -> None:
+    store.put("7815550101", {"name": "Ana Novak", "email": ""}, by="Mike", at_ms=T0)
+
+
 LACKING = {
     # what is written: (the store, what an older primary's database lacks, the write)
     "a guest of a check, no table": ("PgCheckGuests", "DROP TABLE check_guest", _guest),
@@ -260,6 +265,8 @@ LACKING = {
     "a guest's tags, no name column": ("PgGuestTags", "ALTER TABLE guest_tag DROP COLUMN name", _tag),
     "a guest's name, no name column": ("PgGuestTags", "ALTER TABLE guest_tag DROP COLUMN name", _name),
     "points by hand, no table": ("PgPointChanges", "DROP TABLE point_change", _points),
+    # (no database from before the migrations has this table: there is nothing to take away)
+    "a guest's name typed by hand, no table": ("PgGuestDetails", "SELECT 1", _detail),
 }
 
 DOORS = [

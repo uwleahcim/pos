@@ -54,7 +54,8 @@ def add_customers(app: FastAPI) -> None:
         `first_due` is the bonus for a first visit a check of today would earn a number that is new (0 for
         none); a number is never due both. `before` is what the restaurant knew of them before this POS,
         where its list has the number (docs/customer-list.md): `orders`, `first_ms`, `last_ms`; null for a
-        number the list does not have."""
+        number the list does not have. The `name`, the `email` and the `address` are what a manager typed
+        of them in the guest list where they typed one (`pos.guest_details`), whatever an order says."""
         store: OpStore | PgOpStore = app.state.store
         card = customer_card(
             store,
@@ -63,6 +64,8 @@ def add_customers(app: FastAPI) -> None:
             total=lambda state: check_for(state, app.state.taxes, app.state.pricing)["total"],
             tags=app.state.guest_tags,
             before=app.state.customers_before,
+            # what a manager typed of their name, e-mail address and address stands (`pos.guest_details`)
+            details=app.state.guest_details,
         )
         # how many points they have, where the owner set a rate (docs/points.md); null where none was ever set
         try:

@@ -46,6 +46,7 @@ import 'deliveries_screen.dart';
 import 'display_dialog.dart';
 import 'driver_picker.dart';
 import 'floor_view.dart';
+import 'guests_screen.dart';
 import 'hand_over.dart';
 import 'home_bar.dart';
 import 'location_settings_screen.dart';

@@ -64,6 +64,7 @@ from ..customers import CustomerNotes, customer_card, default_notes
 from ..customers_before import CustomersBefore, default_before
 from ..devices import DevicesSeen
 from ..floor import FloorPlan, load_floor
+from ..guest_details import GuestDetails, default_guest_details
 from ..guest_display import Showing
 from ..guest_tags import GuestTags, default_guest_tags
 from ..identity.faces import FaceEngine, FaceSignIn, default_face_store
@@ -305,6 +306,7 @@ def create_app(
     customers: CustomerNotes | None = None,
     customers_before: CustomersBefore | None = None,
     guest_tags: GuestTags | None = None,
+    guest_details: GuestDetails | None = None,
     check_guests: CheckGuests | None = None,
     point_changes: PointChanges | None = None,
     clock: TimeClock | None = None,
@@ -541,6 +543,7 @@ def create_app(
                     digits,
                     total=lambda state: "",
                     before=app.state.customers_before,
+                    details=app.state.guest_details,
                 )["name"]
             ),
             on_change=lambda: app.state.feed.changed("texts"),
@@ -599,6 +602,8 @@ def create_app(
     app.state.customers_before = customers_before if customers_before is not None else default_before()
     # The tags a manager puts on a guest, by phone number too (docs/guest-list.md).
     app.state.guest_tags = guest_tags if guest_tags is not None else default_guest_tags()
+    # What a manager typed about a guest in the guest list: their name, e-mail address and address.
+    app.state.guest_details = guest_details if guest_details is not None else default_guest_details()
     # Who sat on which check, by phone number: what the guest list counts a seated party's visit from.
     app.state.check_guests = check_guests if check_guests is not None else default_check_guests()
     # The points a manager gave a guest or took away by hand, with why (docs/points.md, "By hand").

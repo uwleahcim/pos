@@ -61,8 +61,11 @@ there only where the thing is in use and the person signed in may open it, as th
 | --- | --- |
 | **Guests & orders** | Waitlist, Reservations, Orders ahead, Deliveries, Online orders, Texts, Kitchen rush |
 | **Shift** | Time clock, Notes, Contests, Waste |
-| **Manager** | Today, Location, Menu editor |
+| **Manager** | Today, Guests, Location, Menu editor |
 | **This device** | Closed checks, Display, Settings |
+
+**Guests** (since 3 December 2026) opens the guest list after a manager's PIN, for whoever may see it
+(`guest-list.md`). It is the same list as Location › Guests, one tap nearer.
 
 Some tiles say what is going on behind them:
 

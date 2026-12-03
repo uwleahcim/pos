@@ -39,7 +39,12 @@ class AddressFields extends StatefulWidget {
     this.onChosen,
     this.onLeft,
     this.wait = const Duration(milliseconds: 300),
+    this.label = 'Deliver to',
   });
+
+  /// What the first box is called: "Deliver to" on an order, and "Address" where the address is a guest's
+  /// own and nothing is being delivered (the guest list).
+  final String label;
 
   /// The address on one line, as the order carries it: the form's own box, which these boxes keep.
   final TextEditingController address;
@@ -371,10 +376,10 @@ class _AddressFieldsState extends State<AddressFields> {
             source: widget.source,
             wait: widget.wait,
             inputFormatters: [_room((now, text) => now.copyWith(street: text))],
-            decoration: const InputDecoration(
-              labelText: 'Deliver to',
+            decoration: InputDecoration(
+              labelText: widget.label,
               hintText: 'Number and street',
-              prefixIcon: Icon(Icons.place_outlined),
+              prefixIcon: const Icon(Icons.place_outlined),
               counterText: '',
             ),
             onChanged: _typed,

@@ -80,7 +80,7 @@ const powerGroups = [
     Power(
       'guests',
       'See the guest list',
-      'Phone customers: their numbers, visits and what they spent. They tag a guest, write the note and say '
+      'Phone customers: their numbers, visits and what they spent. They edit, add and tag a guest and say '
           'who paid a check.',
     ),
     Power('time_clock', 'See and correct the hours', "Everyone's hours, and corrections to a shift."),

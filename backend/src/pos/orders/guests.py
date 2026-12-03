@@ -52,6 +52,11 @@ visit, no money and no place in any total. The three lists stay what they are, l
 nothing the old list says makes a regular or a guest who stopped coming. It makes nobody new who is not:
 a customer of years is not new on the day of their first order here.
 
+What a manager typed about a number in the guest list stands over all of that (`pos.guest_details`,
+`typed_too`): the name typed there is the guest's name on every row, and a number that was typed in with one
+and never ordered is listed with the tagged ones (`tagged`), a guest's row with no visit, for as long as
+something typed about it stands.
+
 Where the owner set a rate, the guest who pays a check earns points on it (`pos.orders.points`,
 docs/points.md): each guest's row says how many they have (`points`), the list what they all have, and a
 guest read closely what each visit earned, or why it earned nothing, and which of their points stop
@@ -93,6 +98,7 @@ from .. import localtime
 from ..check_guests import CheckGuest
 from ..customers import NOTE_MAX, SHORTEST
 from ..customers_before import Before
+from ..guest_details import ADDRESS_MAX, EMAIL_MAX, NAME, NAME_MAX, Typed, says
 from ..guest_tags import TAG_MAX, TAGS_MOST, offered
 from ..menu.defs import Definitions
 from ..sync.oplog import OrderEntry, OrderState, phone_digits, promised_ms
@@ -584,6 +590,29 @@ def with_before(row: dict[str, Any], listed: Before | None, today: date) -> dict
     return folded
 
 
+def typed_too(row: dict[str, Any], typed: Mapping[str, Typed] | None, visits: Iterable[Visit] = ()) -> dict[str, Any]:
+    """A guest's row with what a manager typed about the number in the guest list (`pos.guest_details`); the
+    row as it is for a number nobody typed anything about. `visits` are the guest's visits of the list.
+
+    - `name`: the name typed, where one stands. Where the name's box was emptied, the name on their latest
+      visit opened since that moment and no other: what was known until then is not said any more
+      (`pos.guest_details.stands`).
+    - `typed` is true where something typed stands (`says`): a name, an e-mail address or an address. Such
+      a number is a guest of the list whether it ever ordered or not. A row that does not say it has
+      nothing typed."""
+    if not typed:
+        return row
+    name = typed.get(NAME)
+    if name is not None:
+        since = sorted(
+            (visit for visit in visits if visit.opened_ms > name.at_ms),
+            key=lambda visit: (visit.day, visit.opened_ms, visit.order_id),
+            reverse=True,
+        )
+        row = {**row, "name": name.said or _called(since)}
+    return {**row, "typed": True} if says(typed) else row
+
+
 _SAYS_NOTHING = {
     **{key: value for key, value in _tagged_row("", "", None, "", ()).items() if key != "phone"},
     "since_known": True,
@@ -664,6 +693,10 @@ def _about(first: date, today: date, now_ms: int, rules: Points | None = None) -
         "note_max": NOTE_MAX,
         "tag_max": TAG_MAX,
         "tags_most": TAGS_MOST,
+        # and a guest's name, e-mail address and address, typed by hand (`pos.guest_details`)
+        "name_max": NAME_MAX,
+        "email_max": EMAIL_MAX,
+        "address_max": ADDRESS_MAX,
     }
 
 
@@ -680,6 +713,7 @@ def guests_report(
     changes: Iterable[Any] = (),
     seen: Mapping[str, Seen] | None = None,
     before: Mapping[str, Before] | None = None,
+    typed: Mapping[str, Mapping[str, Typed]] | None = None,
 ) -> dict[str, Any]:
     """The guest list as it stands at `now_ms`: every number with a visit in the days of `window`, the one
     that spent most first. `visits` are at least the visits of those days, `entries` every order that
@@ -702,10 +736,16 @@ def guests_report(
     `before` is the list of the customers from before this POS (`pos.customers_before`), by number: each
     row of a number it has says what it knows (`with_before`), and `before` in the answer is every number
     of it with no visit in those days and no tag, the one that ordered last before this POS first: a
-    guest's row with no visit, lean (`_lean`), in no total but the points and the bonuses that wait."""
+    guest's row with no visit, lean (`_lean`), in no total but the points and the bonuses that wait.
+
+    `typed` is what a manager typed about each number in the guest list (`pos.guest_details`): each row of
+    a number it has says it (`typed_too`), and a number of it that something typed stands for, with no
+    visit in those days, no tag and no place on the list from before, is among the `tagged`: typed in by
+    hand, and a guest's row with no visit like theirs."""
     first, today = window(now_ms)
     ever = _ever(entries)
     old = before or {}
+    hand = typed or {}
     carried = tags or {}
     called = names or {}
     waiting: dict[str, Decimal] = {}
@@ -713,23 +753,27 @@ def guests_report(
     for change in _by_hand(changes, first, today):
         by_hand.setdefault(change.phone, []).append(change)
     rows = [
-        with_before(
-            _row(
-                phone,
-                guest,
-                ever.get(phone),
-                notes.get(phone, ""),
-                carried.get(phone, ()),
-                defs=defs,
-                today=today,
-                favourites=FAVOURITES,
-                rules=points,
-                changes=by_hand.get(phone, ()),
-                # a number that is on no check anybody saw is new: nothing of an earlier day stands against it
-                seen=seen.get(phone, ()) if seen is not None else None,
+        typed_too(
+            with_before(
+                _row(
+                    phone,
+                    guest,
+                    ever.get(phone),
+                    notes.get(phone, ""),
+                    carried.get(phone, ()),
+                    defs=defs,
+                    today=today,
+                    favourites=FAVOURITES,
+                    rules=points,
+                    changes=by_hand.get(phone, ()),
+                    # a number that is on no check anybody saw is new: nothing of an earlier day stands against it
+                    seen=seen.get(phone, ()) if seen is not None else None,
+                ),
+                old.get(phone),
+                today,
             ),
-            old.get(phone),
-            today,
+            hand.get(phone),
+            guest.visits,
         )
         for phone, guest in _gather(visits, first, today, waiting).items()
     ]
@@ -738,23 +782,33 @@ def guests_report(
     count = sum(row["visits"] for row in rows)
     paid = sum(row["paid"] for row in rows)
     listed = {row["phone"] for row in rows}
+    # the numbers with no visit in those days that carry a tag, and the ones somebody typed in by hand that
+    # carry none and are not on the list from before
+    apart = {phone: words for phone, words in carried.items() if words and phone not in listed}
+    for phone, kept in hand.items():
+        if says(kept) and phone not in listed and phone not in apart and phone not in old:
+            apart[phone] = ()
     others = [
-        with_before(
-            _tagged_row(
-                phone,
-                called.get(phone, ""),
-                ever.get(phone),
-                notes.get(phone, ""),
-                words,
-                tally((), points, today, by_hand.get(phone, ())).points if points is not None else 0,
-                # they were here before the year, if ever: away long enough, the bonus waits for them too
-                back_waiting(points, today, seen.get(phone, ())) if points is not None and seen is not None else None,
+        typed_too(
+            with_before(
+                _tagged_row(
+                    phone,
+                    called.get(phone, ""),
+                    ever.get(phone),
+                    notes.get(phone, ""),
+                    words,
+                    tally((), points, today, by_hand.get(phone, ())).points if points is not None else 0,
+                    # they were here before the year, if ever: away long enough, the bonus waits for them too
+                    back_waiting(points, today, seen.get(phone, ()))
+                    if points is not None and seen is not None
+                    else None,
+                ),
+                old.get(phone),
+                today,
             ),
-            old.get(phone),
-            today,
+            hand.get(phone),
         )
-        for phone, words in carried.items()
-        if words and phone not in listed
+        for phone, words in apart.items()
     ]
     others.sort(key=lambda row: (not row["name"], row["name"].casefold(), row["phone"]))
     # The customers from before this POS who have no visit in those days and carry no tag. Thousands, and of
@@ -768,24 +822,31 @@ def guests_report(
         return noons[day]
 
     def more_than_the_list(phone: str) -> bool:
-        return phone in ever or phone in notes or phone in by_hand or (seen is not None and phone in seen)
+        return (
+            phone in ever or phone in notes or phone in by_hand or phone in hand or (seen is not None and phone in seen)
+        )
 
     known = [
         _lean(
-            with_before(
-                _tagged_row(
-                    phone,
-                    "",
-                    ever.get(phone),
-                    notes.get(phone, ""),
-                    (),
-                    tally((), points, today, by_hand[phone]).points if points is not None and phone in by_hand else 0,
-                    back_waiting(points, today, seen[phone])
-                    if points is not None and seen is not None and phone in seen
-                    else None,
+            typed_too(
+                with_before(
+                    _tagged_row(
+                        phone,
+                        "",
+                        ever.get(phone),
+                        notes.get(phone, ""),
+                        (),
+                        tally((), points, today, by_hand[phone]).points
+                        if points is not None and phone in by_hand
+                        else 0,
+                        back_waiting(points, today, seen[phone])
+                        if points is not None and seen is not None and phone in seen
+                        else None,
+                    ),
+                    one,
+                    today,
                 ),
-                one,
-                today,
+                hand.get(phone),
             )
         )
         if more_than_the_list(phone)
@@ -840,6 +901,7 @@ def guest_report(
     changes: Iterable[Any] = (),
     seen: Seen | None = None,
     before: Before | None = None,
+    typed: Mapping[str, Typed] | None = None,
 ) -> dict[str, Any] | None:
     """One guest read closely: the row of the list with more favourite dishes, their latest visits (each
     with its dishes), who wrote the note about them and when, and who last put their tags on (`tags` is
@@ -860,12 +922,14 @@ def guest_report(
     the guest's row says the bonus that waits for them today, where they are away now (`back_waits`).
     `before` is what the list of the customers from before this POS has of the number
     (`pos.customers_before`): the row says it (`with_before`), and a number of that list is read with no
-    visit and no tag too."""
+    visit and no tag too. `typed` is what a manager typed about the number in the guest list
+    (`pos.guest_details`): the row says it (`typed_too`), and a number that something typed stands for is
+    read with no visit, no tag and no place on that list as well."""
     first, today = window(now_ms)
     guest = _gather((visit for visit in visits if visit.phone == phone), first, today).get(phone)
     words = list((tags or {}).get("tags") or ())
     about = str((note or {}).get("note") or "")
-    if guest is None and not words and before is None:
+    if guest is None and not words and before is None and not says(typed):
         return None
     made = _by_hand((change for change in changes if change.phone == phone), first, today)
     if guest is None:
@@ -888,7 +952,7 @@ def guest_report(
             seen=seen,
         )
         latest = sorted(guest.visits, key=lambda visit: (visit.day, visit.opened_ms, visit.order_id), reverse=True)
-    row = with_before(row, before, today)
+    row = typed_too(with_before(row, before, today), typed, guest.visits if guest is not None else ())
     earned = {visit.order_id: points.earned(visit, today) for visit in latest[:LATEST]} if points is not None else {}
     ahead = guest.ahead if guest is not None else []
     # the visit their bonus for a first visit went with, while its points still count

@@ -303,8 +303,9 @@ void main() {
       final same = [one('beth', '3'), one('Adam', '2'), one('Carl', '1', day: 9), one('Dora', '4', visits: 3)];
       expect([for (final guest in sortedGuests(same, GuestSort.spent)) guest.name], ['Dora', 'Carl', 'Adam', 'beth']);
       expect([for (final guest in sortedGuests(same, GuestSort.latest)) guest.name], ['Carl', 'Dora', 'Adam', 'beth']);
-      // by points too, where the list says points (docs/points.md, test/points_test.dart)
-      expect(GuestSort.values.map((sort) => sort.words), ['Spent', 'Visits', 'Latest', 'Points']);
+      // by points too, where the list says points (docs/points.md, test/points_test.dart), and by name
+      // (test/guest_details_test.dart)
+      expect(GuestSort.values.map((sort) => sort.words), ['Spent', 'Visits', 'Latest', 'Points', 'Name']);
     });
 
     test('a guest is found by the words of their name, or by digits of their number', () {
@@ -688,6 +689,10 @@ void main() {
       expect(offset(), 0);
       // far down a long list the rows are still numbered and named
       await tester.tap(find.byKey(const ValueKey('guests:all')));
+      await tester.pumpAndSettle();
+      // (in the letters the tests are drawn in the orders are wider than this phone, and their line was
+      // moved along to "Latest": it is moved back, as a thumb would)
+      await tester.ensureVisible(find.byKey(const ValueKey('guests-by:spent')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('guests-by:spent')));
       await tester.pumpAndSettle();

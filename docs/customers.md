@@ -8,7 +8,9 @@ plans for later, pulled forward because the phones are built in.
 **What it is not.** Nothing about a customer is typed in for its own sake: no customer list to keep up, no
 form to fill. (The customers the restaurant had before this POS can be loaded once, from a sheet, at the
 hub's terminal: `customer-list.md`. They then show here like anybody, and in the guest list, with nothing
-to keep up.) There are no saved addresses (nothing delivers yet), no points, no messages to customers, and
+to keep up. And since 3 December 2026 a manager can put a guest's name, e-mail and address right in the
+guest list, or add a guest there: `guest-list.md`, "A guest's name, e-mail and address". Nothing has to
+be.) There are no saved addresses (nothing delivers yet), no points, no messages to customers, and
 the phone system is untouched: the caller's name on the ringing strip is still the phone company's (the
 tags a manager put on the caller show under it, since 23 November 2026: "Who sees it"). A customer is a
 phone number that has ordered; a walk-in who gives no number is nobody to remember.
@@ -26,6 +28,9 @@ typed into it (it waits for the typing to pause). Numbers match by their digits:
 
 - **The name** from their latest order that has one fills the name box, unless a name was typed there.
   It replaces the phone company's caller-ID name ("WIRELESS CALLER"), which is rarely the person.
+  Where a manager typed the guest's name in the guest list, that name stands, whatever the orders say
+  (`guest-list.md`, "A guest's name, e-mail and address"). The same goes for their e-mail and their
+  address.
 - **One line on how well the restaurant knows them**: `12 orders since Mar 2025, the last on 3 Nov`, or
   `No orders from this number yet`. A voided order does not count; one opened and left empty does.
   A table's check or a bar tab with their number typed on it counts too (`guest-list.md`, "A walk-in's
@@ -42,7 +47,9 @@ typed into it (it waits for the typing to pause). Numbers match by their digits:
   and **Same again**.
 - **Where their last delivery went.** When the order is a delivery, the address of the latest order that
   was brought to them is already in the address box, with what was said for the driver then
-  (`delivery.md`). It is read off that order, like the name: no address book is kept.
+  (`delivery.md`). It is read off that order, like the name: no address book is kept. An address a
+  manager typed for the guest in the guest list is offered in its place; what was said for the driver
+  comes along only where it was said of that same address.
 
 Picking up a call still opens the order the number placed earlier **today** when there is one (a customer
 calling back about their order lands on it); the form with the customer on it opens when there is none.
@@ -134,6 +141,9 @@ time. The customer, the note and Same again need a hub, since the past orders ar
   as well (`orders`, `first_ms`, `last_ms`: what the list counts, apart from the orders taken here),
   `known` is true, and `name`, `email` and `address` are the list's where no order here has one. `before`
   is null for every other number.
+  What a manager typed of the three in the guest list stands over both (`pos/guest_details.py`, `stands`;
+  `customer_card(..., details=)`), an emptied one is said only by an order opened since, and a number with
+  something typed that stands is `known`.
 - `PUT /customers/{phone}` with `note` and `by` keeps the note (on one line, cut to 120 characters).
 - `GET /orders/{id}/again` answers `lines` (each with `item`, `qty`, `note`, `request`, `unit_price`, `was`)
   and `missing` (each with `item`, `qty`, `why`). It adds nothing: the terminal appends an `add_line` for
