@@ -55,6 +55,8 @@ class PackSheet:
     # The order leaves in bags somebody put dishes in: what they are called, (number, name) for each that was
     # given a name; empty when none was, None for an order in no bags. A dish's `seat` is then its bag.
     bags: tuple[tuple[int, str], ...] | None = None
+    total: str = field(default="", compare=False)
+    subtotal: str = field(default="", compare=False)
 
 
 def _many(count: int, one: str, many: str | None = None) -> str:

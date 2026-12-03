@@ -351,3 +351,368 @@ def test_profiles_route_different_bills_receipts_and_station_tickets_via_api():
     # Print log search finds the paid receipt by its QR barcode URL!
     searched = c.get("/print/log?q=review.example", headers=mgr).json()["prints"]
     assert any(e["job_id"] == b2["job_id"] for e in searched)
+
+
+def test_delivery_address_qr_code_renders_maps_url_and_skips_non_delivery():
+    """A QR code configured with `{maps_url}` and `{address}` encodes a Maps URL on delivery tickets,
+    bills, pack sheets and bag labels, and is cleanly omitted when an order has no delivery address."""
+    from .test_other_stations import CHICKEN, kitchen, send
+
+    c = kitchen("wok1", "bar", "takeout")
+    mgr = office(c)
+    initial = c.get("/settings/print_layouts").json()
+    profiles = copy.deepcopy(initial["profiles"])
+
+    address_qr = {
+        "id": "dlv-qr",
+        "kind": "barcode_2d",
+        "enabled": True,
+        "symbology": "qr",
+        "data": "{maps_url}",
+        "caption": "Directions: {address}",
+        "size": "medium",
+        "align": "center",
+    }
+    for pid in ("ticket-delivery", "bill-default", "labels-default"):
+        prof = next(p for p in profiles if p["id"] == pid)
+        prof["elements"].append(copy.deepcopy(address_qr))
+    next(p for p in profiles if p["id"] == "bill-delivery")["enabled"] = False
+
+    assert c.put("/settings/print_layouts", json={"profiles": profiles, "logos": []}, headers=mgr).status_code == 200
+
+    # 1. Dine-in order on `bill-default` has no delivery address -> delivery QR code is skipped
+    send(c, "order-dine", CHICKEN, table="4", server="Amy", guests=2, order_type="dine_in")
+    dine_bill = c.post("/orders/order-dine/bill", json={"printer": "takeout"}).json()
+    dine_steps = c.get(f"/print/log/paper?job={dine_bill['job_id']}", headers=mgr).json()["pages"][0]
+    assert not any(s.get("k") == "barcode" for s in dine_steps)
+    assert not any("Directions:" in str(s.get("text", "")) for s in dine_steps)
+
+    # 2. Delivery order -> delivery ticket, bill and bag labels all carry the Maps QR code!
+    send(
+        c,
+        "order-dlv",
+        CHICKEN,
+        order_type="takeout",
+        channel="phone",
+        handover="delivery",
+        customer_name="Marcus Chen",
+        address="74 Elm Street, Apt 3B, Winchester, MA 01890",
+        order_no=88,
+    )
+    expected_url = "https://maps.google.com/?q=74+Elm+Street%2C+Apt+3B%2C+Winchester%2C+MA+01890"
+
+    prints = c.get("/print/log", headers=mgr).json()["prints"]
+    dlv_ticket = next(e for e in prints if e["order_id"] == "order-dlv" and e["sort"] == "ticket")
+    ticket_steps = c.get(f"/print/log/paper?job={dlv_ticket['job_id']}", headers=mgr).json()["pages"][0]
+    assert any(s.get("k") == "barcode" and s.get("data") == expected_url for s in ticket_steps)
+    assert any(s.get("text") == "Directions: 74 Elm Street, Apt 3B, Winchester, MA 01890" for s in ticket_steps)
+
+    dlv_bill = c.post("/orders/order-dlv/bill", json={"printer": "takeout"}).json()
+    bill_steps = c.get(f"/print/log/paper?job={dlv_bill['job_id']}", headers=mgr).json()["pages"][0]
+    assert any(s.get("k") == "barcode" and s.get("data") == expected_url for s in bill_steps)
+
+    lbl_res = c.post("/orders/order-dlv/bag-labels", json={"bags": 2, "printer": "takeout"})
+    assert lbl_res.status_code == 202
+    lbl_pages = c.get(f"/print/log/paper?job={lbl_res.json()['job_id']}", headers=mgr).json()["pages"]
+    assert len(lbl_pages) == 2
+    assert any(s.get("k") == "barcode" and s.get("data") == expected_url for s in lbl_pages[0])
+
+
+def test_preview_and_sample_with_existing_ticket():
+    """`GET /settings/print_layouts` lists recent tickets/orders, and `/print/layouts/preview` and
+    `/print/layouts/sample` render an existing order's real dishes, table/customer and address."""
+    from .test_other_stations import BEER, CHICKEN, kitchen, send
+
+    c = kitchen("wok1", "bar", "takeout")
+    mgr = office(c)
+
+    send(c, "real-table-15", CHICKEN, BEER, table="15", server="Noah", guests=3, order_type="dine_in")
+    send(
+        c,
+        "real-dlv-99",
+        CHICKEN,
+        order_type="takeout",
+        channel="phone",
+        handover="delivery",
+        customer_name="Elena Rostova",
+        address="25 Beacon St, Boston, MA 02108",
+        order_no=99,
+    )
+
+    payload_json = c.get("/settings/print_layouts").json()
+    existing = payload_json["existing_tickets"]
+    ids = {e["order_id"]: e for e in existing}
+    assert "real-table-15" in ids and "real-dlv-99" in ids
+    assert ids["real-table-15"]["title"] == "Table 15 (3 guests)"
+    assert ids["real-dlv-99"]["order_type"] == "delivery"
+
+    profiles = {p["id"]: copy.deepcopy(p) for p in payload_json["profiles"]}
+    profiles["ticket-default"]["elements"].insert(
+        0,
+        {
+            "id": "hdr-note",
+            "kind": "custom_text",
+            "enabled": True,
+            "text": "CUSTOM PREVIEW FOR {table}",
+            "size": "large",
+            "bold": True,
+            "align": "center",
+        },
+    )
+
+    # Preview real-table-15 as a kitchen ticket (and filtered to bar station)
+    prev_ticket = c.post(
+        "/print/layouts/preview",
+        json={"profile": profiles["ticket-default"], "order_id": "real-table-15"},
+        headers=mgr,
+    )
+    assert prev_ticket.status_code == 200
+    t_steps = prev_ticket.json()["pages"][0]
+    assert any(s.get("text") == "CUSTOM PREVIEW FOR 15" for s in t_steps)
+    assert any("Server Noah" in str(s.get("text", "")) for s in t_steps)
+
+    prev_bar = c.post(
+        "/print/layouts/preview",
+        json={"profile": profiles["ticket-default"], "order_id": "real-table-15", "station": "bar"},
+        headers=mgr,
+    )
+    assert prev_bar.status_code == 200
+
+    # Preview real-dlv-99 as a delivery bill with a Delivery address QR code
+    dlv_bill_prof = profiles["bill-delivery"]
+    dlv_bill_prof["elements"].append(
+        {
+            "id": "qr-addr",
+            "kind": "barcode_2d",
+            "enabled": True,
+            "symbology": "qr",
+            "data": "{maps_url}",
+            "caption": "Deliver to {address}",
+            "size": "medium",
+            "align": "center",
+        }
+    )
+    prev_bill = c.post(
+        "/print/layouts/preview",
+        json={"profile": dlv_bill_prof, "order_id": "real-dlv-99"},
+        headers=mgr,
+    )
+    assert prev_bill.status_code == 200
+    b_steps = prev_bill.json()["pages"][0]
+    assert any("Elena Rostova" in str(s.get("left", "")) for s in b_steps)
+    assert any(s.get("k") == "barcode" and "25+Beacon+St" in str(s.get("data", "")) for s in b_steps)
+    assert any(s.get("text") == "Deliver to 25 Beacon St, Boston, MA 02108" for s in b_steps)
+
+    # Unknown order returns 404
+    missing = c.post(
+        "/print/layouts/preview",
+        json={"profile": profiles["ticket-default"], "order_id": "no-such-order"},
+        headers=mgr,
+    )
+    assert missing.status_code == 404
+
+
+def test_every_field_style_and_option_across_all_document_types_works():
+    """Exhaustive audit of all 49 built-in fields across `ticket`, `bill`, `pack`, and `labels`, plus custom
+    `tip_guide` edge cases and `{total}`/`{subtotal}` placeholders on non-bill papers."""
+    from dataclasses import replace as dc_replace
+
+    from pos.printing.layouts import (
+        ALIGNS,
+        FIELD_CATALOG,
+        RULE_STYLES,
+        TEXT_SIZES,
+        clean_profile,
+        is_standard_profile,
+        render_paper_with_profile,
+    )
+    from pos.printing.ticket import Money
+
+    assert all(is_standard_profile(p) for p in default_profiles())
+
+    two_col_fields = {"ticket_meta", "order_info", "server_date", "items", "subtotal_tax", "total"}
+
+    def scenario_for(doc_type: str, fname: str) -> str | None:
+        if doc_type == "ticket":
+            return "dine_in" if fname == "course" else "takeout"
+        if doc_type == "bill":
+            return "delivery" if fname == "delivery_info" else "unpaid"
+        return None
+
+    def render_variant(doc_type: str, fname: str, target_paper, mutator) -> list[list[dict]]:
+        els = standard_elements(doc_type)
+        target = next(e for e in els if e["field"] == fname)
+        mutator(target)
+        prof = clean_profile(
+            {
+                "id": f"{doc_type}-test",
+                "name": "Test",
+                "doc_type": doc_type,
+                "paper_width": "80mm",
+                "elements": [*els, {"id": "sp-sentinel", "kind": "spacer", "lines": 1}],
+            },
+            set(),
+        )
+        raw = render_paper_with_profile(target_paper, prof, dialect=SCRIPT)
+        script = pages(raw)
+        assert play(clean(script), Builder)
+        assert play(clean(script), StarBuilder)
+        return script
+
+    def set_inv(el: dict, val: bool) -> None:
+        el["invert"] = val
+        if "options" in el and "highlight_unpaid" in el["options"]:
+            el["options"] = {**el["options"], "highlight_unpaid": False}
+
+    def set_align(el: dict, val: str) -> None:
+        el["align"] = val
+        if "options" in el and "highlight_unpaid" in el["options"]:
+            el["options"] = {**el["options"], "highlight_unpaid": False}
+
+    for doc_type, specs in FIELD_CATALOG.items():
+        for spec in specs:
+            fname = spec["field"]
+            scen = scenario_for(doc_type, fname)
+            base_prof = {"id": f"{doc_type}-audit", "name": "Audit", "doc_type": doc_type}
+            paper = sample_for_profile(base_prof, scenario=scen)
+
+            # 1. Enabled vs disabled
+            on_script = render_variant(doc_type, fname, paper, lambda e: e.update(enabled=True))
+            off_script = render_variant(doc_type, fname, paper, lambda e: e.update(enabled=False))
+            assert on_script != off_script, f"{doc_type}.{fname}: disabling field had no effect"
+
+            # 2. Built-in rule fields: all 4 rule styles produce distinct scripts
+            if fname.endswith("_rule"):
+                by_style = [
+                    render_variant(
+                        doc_type,
+                        fname,
+                        paper,
+                        lambda e, st=st: e.update(options={**(e.get("options") or {}), "style": st}),
+                    )
+                    for st in RULE_STYLES
+                ]
+                for i in range(len(by_style)):
+                    for j in range(i + 1, len(by_style)):
+                        assert by_style[i] != by_style[j], f"{doc_type}.{fname}: rule styles {i} and {j} identical"
+                continue
+
+            # 3. All 5 text sizes produce 5 distinct scripts
+            by_size = [
+                render_variant(doc_type, fname, paper, lambda e, sz=sz: e.update(size=sz))
+                for sz in TEXT_SIZES
+            ]
+            for i, sz_a in enumerate(TEXT_SIZES):
+                for j in range(i + 1, len(TEXT_SIZES)):
+                    sz_b = TEXT_SIZES[j]
+                    assert by_size[i] != by_size[j], f"{doc_type}.{fname}: sizes {sz_a} and {sz_b} produced same output"
+
+            # 4. Bold True vs False
+            bold_on = render_variant(doc_type, fname, paper, lambda e: e.update(bold=True))
+            bold_off = render_variant(doc_type, fname, paper, lambda e: e.update(bold=False))
+            assert bold_on != bold_off, f"{doc_type}.{fname}: toggling bold had no effect"
+
+            # 5. Invert True vs False
+            inv_on = render_variant(doc_type, fname, paper, lambda e: set_inv(e, True))
+            inv_off = render_variant(doc_type, fname, paper, lambda e: set_inv(e, False))
+            assert inv_on != inv_off, f"{doc_type}.{fname}: toggling invert had no effect"
+
+            # 6. Align left / center / right for non-two-column fields
+            if fname not in two_col_fields:
+                align_paper = (
+                    sample_for_profile(base_prof, scenario="paid")
+                    if (doc_type == "bill" and fname == "payments_due")
+                    else paper
+                )
+                by_align = [
+                    render_variant(doc_type, fname, align_paper, lambda e, al=al: set_align(e, al))
+                    for al in ALIGNS
+                ]
+                for i, al_a in enumerate(ALIGNS):
+                    for j in range(i + 1, len(ALIGNS)):
+                        al_b = ALIGNS[j]
+                        assert by_align[i] != by_align[j], f"{doc_type}.{fname}: aligns {al_a} and {al_b} identical"
+
+            # 7. Every field sub-option (`show_seats`, `show_modifiers`, `show_notes`, etc.)
+            opts_spec = spec.get("options") or {}
+            for opt_key, opt_default in opts_spec.items():
+                if isinstance(opt_default, bool):
+                    opt_paper = (
+                        dc_replace(sample_for_profile(base_prof), money=Money("NOT PAID  $245.00", owing=True))
+                        if (doc_type == "pack" and opt_key == "highlight_unpaid")
+                        else paper
+                    )
+                    opt_true = render_variant(
+                        doc_type,
+                        fname,
+                        opt_paper,
+                        lambda e, k=opt_key: e.update(options={**e["options"], k: True}),
+                    )
+                    opt_false = render_variant(
+                        doc_type,
+                        fname,
+                        opt_paper,
+                        lambda e, k=opt_key: e.update(options={**e["options"], k: False}),
+                    )
+                    assert opt_true != opt_false, (
+                        f"{doc_type}.{fname}: option {opt_key} True vs False had no effect"
+                    )
+                elif opt_key == "mod_size":
+                    by_mod_sz = [
+                        render_variant(
+                            doc_type,
+                            fname,
+                            paper,
+                            lambda e, msz=msz: e.update(options={**e["options"], "mod_size": msz}),
+                        )
+                        for msz in TEXT_SIZES
+                    ]
+                    for i in range(len(TEXT_SIZES)):
+                        for j in range(i + 1, len(TEXT_SIZES)):
+                            assert by_mod_sz[i] != by_mod_sz[j], (
+                                f"{doc_type}.{fname}: mod_size {TEXT_SIZES[i]} vs {TEXT_SIZES[j]} identical"
+                            )
+
+    # 8. `tip_guide` preserves 0 percentages (`[]`) and 6 percentages, and works on tickets/pack/labels too
+    for dtype in ("ticket", "bill", "pack", "labels"):
+        prof_zero = clean_profile(
+            {
+                "id": f"{dtype}-tip0",
+                "name": "Tip 0",
+                "doc_type": dtype,
+                "elements": [
+                    *standard_elements(dtype),
+                    {"id": "tg0", "kind": "tip_guide", "percents": [], "tip_line": True, "signature_line": True},
+                    {"id": "ct1", "kind": "custom_text", "text": "Total=${total} Sub=${subtotal}"},
+                ],
+            },
+            set(),
+        )
+        assert prof_zero["elements"][-2]["percents"] == []
+        p_sample = sample_for_profile(prof_zero)
+        steps_zero = pages(render_paper_with_profile(p_sample, prof_zero, dialect=SCRIPT))[0]
+        assert not any("Suggested tip" in str(s.get("text", "")) for s in steps_zero)
+        assert any(s.get("left") == "Tip:" for s in steps_zero)
+        assert any(s.get("left") == "Sign:" for s in steps_zero)
+        assert any("Total=$" in str(s.get("text", "")) and "Total=$ " not in str(s.get("text", "")) for s in steps_zero)
+
+        prof_six = clean_profile(
+            {
+                "id": f"{dtype}-tip6",
+                "name": "Tip 6",
+                "doc_type": dtype,
+                "elements": [
+                    *standard_elements(dtype),
+                    {"id": "tg6", "kind": "tip_guide", "percents": [15, 18, 20, 22, 25, 30]},
+                ],
+            },
+            set(),
+        )
+        assert prof_six["elements"][-1]["percents"] == [15, 18, 20, 22, 25, 30]
+        steps_six = pages(render_paper_with_profile(p_sample, prof_six, dialect=SCRIPT))[0]
+        assert any("Suggested tip" in str(s.get("text", "")) for s in steps_six)
+        assert any("30%:" in str(s.get("text", "")) for s in steps_six)
+
+
+
+

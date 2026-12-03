@@ -36,6 +36,8 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
   String? _selectedProfileId;
   String? _expandedElementId;
   String? _scenario;
+  ExistingTicketSummary? _selectedTicket;
+  String? _selectedTicketStation;
   bool _mobilePreview = false;
 
   bool _saving = false;
@@ -123,7 +125,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     setState(() {
       _profiles = [..._profiles]..[idx] = next;
       _problems = const [];
-      _hubPreviewPages = null;
+      if (_selectedTicket == null) _hubPreviewPages = null;
     });
     _scheduleHubPreview();
   }
@@ -158,23 +160,32 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     _updateActiveProfile(profile.copyWith(elements: next));
   }
 
-  void _scheduleHubPreview() {
+  String _previewRequestKey(LayoutProfile profile) => jsonEncode({
+    'p': profile.toJson(),
+    'l': [for (final l in _logos) l.toJson()],
+    's': _scenario,
+    'o': _selectedTicket?.orderId,
+    'st': _selectedTicketStation,
+  });
+
+  void _scheduleHubPreview({bool immediate = false}) {
     _previewDebounce?.cancel();
     final profile = _activeProfile;
     if (profile == null) return;
-    final reqKey = jsonEncode({
-      'p': profile.toJson(),
-      'l': [for (final l in _logos) l.toJson()],
-      's': _scenario,
-    });
-    _previewDebounce = Timer(const Duration(milliseconds: 180), () async {
+    final reqKey = _previewRequestKey(profile);
+    final chosenOrderId = _selectedTicket?.orderId;
+    final chosenStation = profile.docType == 'ticket' ? _selectedTicketStation : null;
+    final delay = immediate ? Duration.zero : Duration(milliseconds: chosenOrderId != null ? 50 : 180);
+    _previewDebounce = Timer(delay, () async {
       if (!mounted) return;
       try {
         final pages = await widget.api.previewPrintLayout(
           widget.token,
           profile: profile,
           logos: _logos,
-          scenario: _scenario,
+          scenario: chosenOrderId == null ? _scenario : null,
+          orderId: chosenOrderId,
+          station: chosenStation,
         );
         if (!mounted) return;
         setState(() {
@@ -195,13 +206,41 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
   }
 
   List<List<PaperStep>> _currentPreviewPages(LayoutProfile profile) {
-    final reqKey = jsonEncode({
-      'p': profile.toJson(),
-      'l': [for (final l in _logos) l.toJson()],
-      's': _scenario,
-    });
-    if (_hubPreviewPages != null && _hubPreviewKey == reqKey) return _hubPreviewPages!;
+    final reqKey = _previewRequestKey(profile);
+    if (_hubPreviewPages != null && (_hubPreviewKey == reqKey || _selectedTicket != null)) {
+      return _hubPreviewPages!;
+    }
     return buildInstantPreview(profile, _logos, scenario: _scenario, cachedBarcodes: _barcodeCache);
+  }
+
+  Future<void> _pickExistingTicket() async {
+    final loaded = _loaded;
+    if (loaded == null) return;
+    final picked = await showDialog<ExistingTicketSummary>(
+      context: context,
+      builder: (_) => PickExistingTicketDialog(
+        api: widget.api,
+        initialTickets: loaded.existingTickets,
+        selectedOrderId: _selectedTicket?.orderId,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _selectedTicket = picked;
+      _selectedTicketStation = null;
+      _scenario = null;
+      _hubPreviewPages = null;
+    });
+    _scheduleHubPreview(immediate: true);
+  }
+
+  void _clearExistingTicket() {
+    setState(() {
+      _selectedTicket = null;
+      _selectedTicketStation = null;
+      _hubPreviewPages = null;
+    });
+    _scheduleHubPreview();
   }
 
   Future<void> _save() async {
@@ -258,11 +297,14 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
 
     setState(() => _sampling = true);
     try {
+      final chosenOrderId = _selectedTicket?.orderId;
       final at = await widget.api.printLayoutSample(
         widget.token,
         profile: profile,
         logos: _logos,
-        scenario: _scenario,
+        scenario: chosenOrderId == null ? _scenario : null,
+        orderId: chosenOrderId,
+        station: profile.docType == 'ticket' ? _selectedTicketStation : null,
         printer: chosenPrinter,
       );
       if (!mounted) return;
@@ -388,7 +430,8 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     );
     if (kind == null || !mounted) return;
 
-    final uid = '$kind-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+    final actualKind = kind == 'barcode_delivery' ? 'barcode_2d' : kind;
+    final uid = '$actualKind-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
     LayoutElement added;
     if (kind == 'logo') {
       var logo = _logos.firstOrNull;
@@ -397,6 +440,20 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
         if (logo == null || !mounted) return;
       }
       added = LayoutElement(id: uid, kind: 'logo', logoId: logo.id, size: 'medium', align: 'center');
+    } else if (kind == 'barcode_delivery' ||
+        (kind == 'barcode_2d' && (profile.match.orderTypes.contains('delivery') || _scenario == 'delivery'))) {
+      added = LayoutElement(
+        id: uid,
+        kind: 'barcode_2d',
+        symbology: 'qr',
+        data: '{maps_url}',
+        caption: 'Directions: {address}',
+        size: 'medium',
+        align: 'center',
+      );
+      if (profile.docType == 'ticket' || profile.docType == 'bill') {
+        _scenario = 'delivery';
+      }
     } else if (kind == 'barcode_2d') {
       final defaultData = profile.docType == 'bill' ? 'https://pay.pos.local/{order_id}?due={due}' : 'ORD:{order_id}';
       final defaultCap = profile.docType == 'bill' ? 'Scan for order {short_id}' : 'Order #{order_no}';
@@ -566,170 +623,184 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     final scheme = theme.colorScheme;
     final visible = _visibleProfiles;
 
-    return ListView(
+    return ReorderableListView.builder(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
-      children: [
-        // 1. Document family filter & profile chips
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final (code, label) in const [
-              ('all', 'All'),
-              ('ticket', 'Tickets'),
-              ('bill', 'Bills & receipts'),
-              ('other', 'Pack & labels'),
-            ])
-              ChoiceChip(
-                key: ValueKey('family:$code'),
-                label: Text(label),
-                selected: _familyFilter == code,
-                onSelected: (_) => setState(() {
-                  _familyFilter = code;
-                  final nextVisible = _visibleProfiles;
-                  if (!nextVisible.any((p) => p.id == _selectedProfileId) && nextVisible.isNotEmpty) {
-                    _selectedProfileId = nextVisible.first.id;
-                    _scenario = null;
-                    _expandedElementId = null;
+      buildDefaultDragHandles: false,
+      proxyDecorator: (child, index, animation) => AnimatedBuilder(
+        animation: animation,
+        builder: (context, child) => Material(
+          type: MaterialType.transparency,
+          elevation: 6 * Curves.easeInOut.transform(animation.value),
+          borderRadius: BorderRadius.circular(12),
+          child: child,
+        ),
+        child: child,
+      ),
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 1. Document family filter & profile chips
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final (code, label) in const [
+                ('all', 'All'),
+                ('ticket', 'Tickets'),
+                ('bill', 'Bills & receipts'),
+                ('other', 'Pack & labels'),
+              ])
+                ChoiceChip(
+                  key: ValueKey('family:$code'),
+                  label: Text(label),
+                  selected: _familyFilter == code,
+                  onSelected: (_) => setState(() {
+                    _familyFilter = code;
+                    final nextVisible = _visibleProfiles;
+                    if (!nextVisible.any((p) => p.id == _selectedProfileId) && nextVisible.isNotEmpty) {
+                      _selectedProfileId = nextVisible.first.id;
+                      _scenario = null;
+                      _expandedElementId = null;
+                      _scheduleHubPreview();
+                    }
+                  }),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final p in visible)
+                ChoiceChip(
+                  key: ValueKey('profile:${p.id}'),
+                  avatar: Icon(switch (p.docType) {
+                    'bill' => Icons.receipt_long_outlined,
+                    'pack' => Icons.checklist_outlined,
+                    'labels' => Icons.label_outline,
+                    _ => Icons.restaurant_menu_outlined,
+                  }, size: 16),
+                  label: Text(p.name),
+                  selected: p.id == profile.id,
+                  onSelected: (_) {
+                    setState(() {
+                      _selectedProfileId = p.id;
+                      _scenario = null;
+                      _expandedElementId = null;
+                    });
                     _scheduleHubPreview();
-                  }
-                }),
+                  },
+                ),
+              ActionChip(
+                key: const ValueKey('layout-profile-add'),
+                avatar: const Icon(Icons.add, size: 18),
+                label: const Text('New profile'),
+                onPressed: _addProfile,
               ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            for (final p in visible)
-              ChoiceChip(
-                key: ValueKey('profile:${p.id}'),
-                avatar: Icon(switch (p.docType) {
-                  'bill' => Icons.receipt_long_outlined,
-                  'pack' => Icons.checklist_outlined,
-                  'labels' => Icons.label_outline,
-                  _ => Icons.restaurant_menu_outlined,
-                }, size: 16),
-                label: Text(p.name),
-                selected: p.id == profile.id,
-                onSelected: (_) {
-                  setState(() {
-                    _selectedProfileId = p.id;
-                    _scenario = null;
-                    _expandedElementId = null;
-                  });
-                  _scheduleHubPreview();
-                },
-              ),
-            ActionChip(
-              key: const ValueKey('layout-profile-add'),
-              avatar: const Icon(Icons.add, size: 18),
-              label: const Text('New profile'),
-              onPressed: _addProfile,
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
+            ],
+          ),
+          const SizedBox(height: 12),
 
-        // 2. Active profile configuration card
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(profile.name, style: theme.textTheme.titleMedium),
-                          const SizedBox(height: 2),
-                          Text(
-                            profile.match.describe(
-                              docType: profile.docType,
-                              isDefault: profile.isDefault,
-                              stationNames: loaded.stationNames,
+          // 2. Active profile configuration card
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(profile.name, style: theme.textTheme.titleMedium),
+                            const SizedBox(height: 2),
+                            Text(
+                              profile.match.describe(
+                                docType: profile.docType,
+                                isDefault: profile.isDefault,
+                                stationNames: loaded.stationNames,
+                              ),
+                              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                             ),
-                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    if (!profile.isDefault)
-                      Switch(
-                        key: const ValueKey('profile-enabled'),
-                        value: profile.enabled,
-                        onChanged: (on) => _updateActiveProfile(profile.copyWith(enabled: on)),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text('Paper width', style: theme.textTheme.labelLarge),
-                const SizedBox(height: 6),
-                Wrap(
-                  key: const ValueKey('layout-paper-width'),
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    ChoiceChip(
-                      key: const ValueKey('paper-width:80mm'),
-                      label: const Text('80 mm (standard)'),
-                      selected: profile.paperWidth == '80mm',
-                      onSelected: (_) => _updateActiveProfile(profile.copyWith(paperWidth: '80mm')),
-                    ),
-                    ChoiceChip(
-                      key: const ValueKey('paper-width:58mm'),
-                      label: const Text('58 mm (narrow)'),
-                      selected: profile.paperWidth == '58mm',
-                      onSelected: (_) => _updateActiveProfile(profile.copyWith(paperWidth: '58mm')),
-                    ),
-                  ],
-                ),
-                if (!profile.isDefault && (profile.docType == 'ticket' || profile.docType == 'bill')) ...[
+                      if (!profile.isDefault)
+                        Switch(
+                          key: const ValueKey('profile-enabled'),
+                          value: profile.enabled,
+                          onChanged: (on) => _updateActiveProfile(profile.copyWith(enabled: on)),
+                        ),
+                    ],
+                  ),
                   const SizedBox(height: 12),
-                  _matchRulesEditor(context, loaded, profile),
+                  Text('Paper width', style: theme.textTheme.labelLarge),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    key: const ValueKey('layout-paper-width'),
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      ChoiceChip(
+                        key: const ValueKey('paper-width:80mm'),
+                        label: const Text('80 mm (standard)'),
+                        selected: profile.paperWidth == '80mm',
+                        onSelected: (_) => _updateActiveProfile(profile.copyWith(paperWidth: '80mm')),
+                      ),
+                      ChoiceChip(
+                        key: const ValueKey('paper-width:58mm'),
+                        label: const Text('58 mm (narrow)'),
+                        selected: profile.paperWidth == '58mm',
+                        onSelected: (_) => _updateActiveProfile(profile.copyWith(paperWidth: '58mm')),
+                      ),
+                    ],
+                  ),
+                  if (!profile.isDefault && (profile.docType == 'ticket' || profile.docType == 'bill')) ...[
+                    const SizedBox(height: 12),
+                    _matchRulesEditor(context, loaded, profile),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 14),
+          const SizedBox(height: 14),
 
-        // 3. Fields and custom elements header + Add element button
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Fields & elements', style: theme.textTheme.titleMedium),
-                Text(
-                  'Turn fields on or off, move them up or down, or tap one to change its size and style.',
-                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ],
-            ),
-            FilledButton.tonalIcon(
-              key: const ValueKey('layout-element-add'),
-              onPressed: _addElement,
-              icon: const Icon(Icons.add),
-              label: const Text('Add element'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-
-        // 4. Ordered element cards
-        for (final (idx, el) in profile.elements.indexed)
-          _elementCard(context, loaded, profile, el, idx, profile.elements.length),
-      ],
+          // 3. Fields and custom elements header + Add element button
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Fields & elements', style: theme.textTheme.titleMedium),
+                  Text(
+                    'Drag by the handle to reorder, turn fields on or off, or tap one to change its size and style.',
+                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+              FilledButton.tonalIcon(
+                key: const ValueKey('layout-element-add'),
+                onPressed: _addElement,
+                icon: const Icon(Icons.add),
+                label: const Text('Add element'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+      itemCount: profile.elements.length,
+      onReorderItem: _moveElement,
+      itemBuilder: (context, idx) =>
+          _elementCard(context, loaded, profile, profile.elements[idx], idx, profile.elements.length),
     );
   }
 
@@ -831,9 +902,78 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
               ],
             ),
           ],
+          const SizedBox(height: 10),
+          Text('Ticket kinds (none ticked = all)', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final MapEntry(:key, :value) in ticketKindLabels.entries)
+                FilterChip(
+                  key: ValueKey('match-kind:$key'),
+                  label: Text(value),
+                  selected: match.ticketKinds.contains(key),
+                  onSelected: (on) {
+                    final next = [
+                      for (final k in ticketKindLabels.keys)
+                        if (k == key ? on : match.ticketKinds.contains(k)) k,
+                    ];
+                    _updateActiveProfile(profile.copyWith(match: match.copyWith(ticketKinds: next)));
+                  },
+                ),
+            ],
+          ),
         ],
       ],
     );
+  }
+
+  static const _twoColumnFields = {'ticket_meta', 'order_info', 'server_date', 'items', 'subtotal_tax', 'total'};
+
+  String _effectiveScenario(LayoutProfile profile) {
+    if (_scenario != null) return _scenario!;
+    final otypes = profile.match.orderTypes;
+    return switch (profile.docType) {
+      'ticket' =>
+        otypes.contains('delivery')
+            ? 'delivery'
+            : otypes.contains('tab')
+            ? 'bar'
+            : (otypes.contains('takeout') || profile.match.bagCopy == true)
+            ? 'takeout'
+            : 'dine_in',
+      'bill' =>
+        otypes.contains('delivery')
+            ? 'delivery'
+            : profile.match.paymentState == 'paid'
+            ? 'paid'
+            : 'unpaid',
+      _ => 'default',
+    };
+  }
+
+  void _ensureElementScenario(LayoutProfile profile, LayoutElement el) {
+    if (_selectedTicket != null || !el.isField) return;
+    final cur = _effectiveScenario(profile);
+    String? needed;
+    if (profile.docType == 'bill' && el.field == 'delivery_info' && cur != 'delivery') {
+      needed = 'delivery';
+    } else if (profile.docType == 'ticket') {
+      switch (el.field) {
+        case 'order_banner':
+          if (cur == 'dine_in') needed = 'takeout';
+        case 'promised_time' || 'payment_status' || 'bag_items':
+          if (cur != 'takeout' && cur != 'delivery') needed = 'takeout';
+        case 'course':
+          if (cur != 'dine_in') needed = 'dine_in';
+      }
+    }
+    if (needed != null && needed != _scenario) {
+      _scenario = needed;
+      _hubPreviewPages = null;
+      _scheduleHubPreview();
+    }
   }
 
   String _elementTitle(PrintLayoutsSettings loaded, String docType, LayoutElement el) {
@@ -841,7 +981,10 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
       return loaded.catalog.specOf(docType, el.field)?.label ?? el.field;
     }
     return switch (el.kind) {
-      'barcode_2d' => symbologyLabels[el.symbology] ?? '2D barcode',
+      'barcode_2d' => () {
+        final fmt = symbologyLabels[el.symbology] ?? '2D barcode';
+        return el.usesDeliveryAddress ? '$fmt · Delivery address' : fmt;
+      }(),
       'logo' => () {
         final found = _logos.where((l) => l.id == el.logoId).firstOrNull ?? _logos.firstOrNull;
         return found == null ? 'Logo' : 'Logo · ${found.name}';
@@ -859,28 +1002,33 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     if (el.kind == 'spacer') return '${el.lines} blank ${el.lines == 1 ? 'line' : 'lines'}';
     if (el.kind == 'logo') return '${graphicSizeLabels[el.size] ?? el.size} · ${el.align}';
     if (el.kind == 'barcode_2d') {
-      return '${graphicSizeLabels[el.size] ?? el.size} · ${el.data}';
+      final sz = graphicSizeLabels[el.size] ?? el.size;
+      return el.usesDeliveryAddress ? '$sz · Opens delivery address in Maps' : '$sz · ${el.data}';
     }
     if (el.kind == 'custom_text') {
       final first = el.text.split('\n').first.trim();
       return '${textSizeLabels[el.size] ?? el.size}${el.bold ? ' · Bold' : ''}${first.isEmpty ? '' : ' · "$first"'}';
     }
     if (el.kind == 'tip_guide') {
-      return '${el.percents.map((p) => '$p%').join(' / ')} · ${el.tipBase == 'after_tax' ? 'after tax' : 'before tax'}';
+      final pcts = el.percents.isEmpty ? 'Blank tip lines' : el.percents.map((p) => '$p%').join(' / ');
+      return '$pcts · ${el.tipBase == 'after_tax' ? 'after tax' : 'before tax'}';
     }
-    final spec = loaded.catalog.specOf(docType, el.field);
-    if (el.field.endsWith('_rule')) return spec?.about ?? 'Rule';
+    if (el.field.endsWith('_rule')) {
+      final st = el.options['style'] as String? ?? 'dashed';
+      return ruleStyleLabels[st] ?? st;
+    }
+    final showAlign = !_twoColumnFields.contains(el.field);
     final parts = <String>[
       textSizeLabels[el.size] ?? el.size,
       if (el.bold) 'Bold',
       if (el.invert) 'Inverted',
-      if (el.align != 'left') el.align,
+      if (showAlign && el.align != 'left') el.align,
     ];
     return parts.join(' · ');
   }
 
   IconData _elementIcon(LayoutElement el) => switch (el.kind) {
-    'barcode_2d' => Icons.qr_code_2_outlined,
+    'barcode_2d' => el.usesDeliveryAddress ? Icons.pin_drop_outlined : Icons.qr_code_2_outlined,
     'logo' => Icons.image_outlined,
     'custom_text' => Icons.notes_outlined,
     'tip_guide' => Icons.percent_outlined,
@@ -900,8 +1048,6 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final open = _expandedElementId == el.id;
-    final isRuleField = el.isField && el.field.endsWith('_rule');
-    final canConfigure = !isRuleField;
 
     return Card(
       key: ValueKey('element:${el.id}'),
@@ -910,33 +1056,52 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           InkWell(
-            onTap: canConfigure ? () => setState(() => _expandedElementId = open ? null : el.id) : null,
+            onTap: () => setState(() {
+              final opening = !open;
+              _expandedElementId = opening ? el.id : null;
+              if (opening) _ensureElementScenario(profile, el);
+            }),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
               child: Row(
                 children: [
+                  ReorderableDragStartListener(
+                    index: index,
+                    enabled: total > 1,
+                    child: MouseRegion(
+                      cursor: total > 1 ? SystemMouseCursors.grab : SystemMouseCursors.basic,
+                      child: Tooltip(
+                        message: 'Drag to reorder',
+                        child: Padding(
+                          key: ValueKey('drag:${el.id}'),
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+                          child: Icon(Icons.drag_indicator, size: 20, color: scheme.onSurfaceVariant),
+                        ),
+                      ),
+                    ),
+                  ),
                   Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       SizedBox(
-                        width: 28,
-                        height: 24,
+                        width: 24,
+                        height: 22,
                         child: IconButton(
                           key: ValueKey('up:${el.id}'),
                           padding: EdgeInsets.zero,
-                          iconSize: 18,
+                          iconSize: 17,
                           tooltip: 'Move up',
                           onPressed: index > 0 ? () => _moveElement(index, index - 1) : null,
                           icon: const Icon(Icons.keyboard_arrow_up),
                         ),
                       ),
                       SizedBox(
-                        width: 28,
-                        height: 24,
+                        width: 24,
+                        height: 22,
                         child: IconButton(
                           key: ValueKey('down:${el.id}'),
                           padding: EdgeInsets.zero,
-                          iconSize: 18,
+                          iconSize: 17,
                           tooltip: 'Move down',
                           onPressed: index < total - 1 ? () => _moveElement(index, index + 1) : null,
                           icon: const Icon(Icons.keyboard_arrow_down),
@@ -944,27 +1109,37 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(width: 6),
-                  Icon(_elementIcon(el), size: 20, color: el.enabled ? scheme.primary : scheme.outline),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 4),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _elementTitle(loaded, profile.docType, el),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: el.enabled ? null : scheme.outline,
+                    child: ReorderableDelayedDragStartListener(
+                      index: index,
+                      enabled: total > 1,
+                      child: Row(
+                        children: [
+                          Icon(_elementIcon(el), size: 20, color: el.enabled ? scheme.primary : scheme.outline),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _elementTitle(loaded, profile.docType, el),
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: el.enabled ? null : scheme.outline,
+                                  ),
+                                ),
+                                Text(
+                                  _elementSubtitle(loaded, profile.docType, el),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        Text(
-                          _elementSubtitle(loaded, profile.docType, el),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   if (!el.isField)
@@ -975,18 +1150,20 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                       onPressed: () => _removeElement(el.id),
                       icon: const Icon(Icons.delete_outline),
                     ),
-                  if (canConfigure)
-                    Icon(open ? Icons.expand_less : Icons.expand_more, size: 20, color: scheme.onSurfaceVariant),
+                  Icon(open ? Icons.expand_less : Icons.expand_more, size: 20, color: scheme.onSurfaceVariant),
                   Switch(
                     key: ValueKey('toggle:${el.id}'),
                     value: el.enabled,
-                    onChanged: (on) => _updateElement(el.id, (cur) => cur.copyWith(enabled: on)),
+                    onChanged: (on) {
+                      if (on) _ensureElementScenario(profile, el);
+                      _updateElement(el.id, (cur) => cur.copyWith(enabled: on));
+                    },
                   ),
                 ],
               ),
             ),
           ),
-          if (open && canConfigure) ...[
+          if (open) ...[
             const Divider(height: 1),
             Padding(padding: const EdgeInsets.all(12), child: _elementInspector(context, loaded, profile, el)),
           ],
@@ -999,19 +1176,33 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final spec = el.isField ? loaded.catalog.specOf(profile.docType, el.field) : null;
+    final isRuleField = el.isField && el.field.endsWith('_rule');
 
-    if (el.kind == 'divider') {
-      return Wrap(
-        spacing: 6,
-        runSpacing: 6,
+    if (el.kind == 'divider' || isRuleField) {
+      final curStyle = isRuleField ? (el.options['style'] as String? ?? 'dashed') : el.style;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final MapEntry(:key, :value) in ruleStyleLabels.entries)
-            ChoiceChip(
-              key: ValueKey('rule-style:${el.id}:$key'),
-              label: Text(value),
-              selected: el.style == key,
-              onSelected: (_) => _updateElement(el.id, (c) => c.copyWith(style: key)),
-            ),
+          if (spec != null && spec.about.isNotEmpty) ...[
+            Text(spec.about, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+            const SizedBox(height: 8),
+          ],
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final MapEntry(:key, :value) in ruleStyleLabels.entries)
+                ChoiceChip(
+                  key: ValueKey('rule-style:${el.id}:$key'),
+                  label: Text(value),
+                  selected: curStyle == key,
+                  onSelected: (_) => _updateElement(
+                    el.id,
+                    (c) => isRuleField ? c.copyWith(options: {...c.options, 'style': key}) : c.copyWith(style: key),
+                  ),
+                ),
+            ],
+          ),
         ],
       );
     }
@@ -1033,6 +1224,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     }
 
     final isGraphic = el.kind == 'logo' || el.kind == 'barcode_2d';
+    final showAlign = !(el.isField && _twoColumnFields.contains(el.field));
     final sizeChoices = isGraphic
         ? {
             for (final MapEntry(:key, :value) in graphicSizeLabels.entries)
@@ -1063,19 +1255,20 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
           ],
         ),
         const SizedBox(height: 10),
-        Text('Alignment & style', style: theme.textTheme.labelLarge),
+        Text(showAlign ? 'Alignment & style' : 'Style', style: theme.textTheme.labelLarge),
         const SizedBox(height: 6),
         Wrap(
           spacing: 6,
           runSpacing: 6,
           children: [
-            for (final (al, label) in const [('left', 'Left'), ('center', 'Center'), ('right', 'Right')])
-              ChoiceChip(
-                key: ValueKey('align:${el.id}:$al'),
-                label: Text(label),
-                selected: el.align == al,
-                onSelected: (_) => _updateElement(el.id, (c) => c.copyWith(align: al)),
-              ),
+            if (showAlign)
+              for (final (al, label) in const [('left', 'Left'), ('center', 'Center'), ('right', 'Right')])
+                ChoiceChip(
+                  key: ValueKey('align:${el.id}:$al'),
+                  label: Text(label),
+                  selected: el.align == al,
+                  onSelected: (_) => _updateElement(el.id, (c) => c.copyWith(align: al)),
+                ),
             if (!isGraphic && el.kind != 'tip_guide') ...[
               FilterChip(
                 key: ValueKey('bold:${el.id}'),
@@ -1132,6 +1325,14 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                   onSelected: (on) =>
                       _updateElement(el.id, (c) => c.copyWith(options: {...c.options, 'show_discounts': on})),
                 ),
+              if (el.options.containsKey('highlight_unpaid'))
+                FilterChip(
+                  key: ValueKey('opt:${el.id}:highlight_unpaid'),
+                  label: const Text('Highlight unpaid balance'),
+                  selected: el.options['highlight_unpaid'] != false,
+                  onSelected: (on) =>
+                      _updateElement(el.id, (c) => c.copyWith(options: {...c.options, 'highlight_unpaid': on})),
+                ),
             ],
           ),
           if (el.options.containsKey('mod_size')) ...[
@@ -1142,7 +1343,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
               spacing: 6,
               runSpacing: 6,
               children: [
-                for (final sz in const ['small', 'normal', 'tall', 'large'])
+                for (final sz in textSizeLabels.keys)
                   ChoiceChip(
                     key: ValueKey('mod-size:${el.id}:$sz'),
                     label: Text(textSizeLabels[sz]!),
@@ -1158,6 +1359,29 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
         // 2D Barcode controls
         if (el.kind == 'barcode_2d') ...[
           const SizedBox(height: 12),
+          Text('QR / barcode option', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final MapEntry(:key, :value) in barcodePresetLabels.entries)
+                ChoiceChip(
+                  key: ValueKey('barcode-preset:${el.id}:$key'),
+                  label: Text(value),
+                  selected: el.barcodePreset == key,
+                  onSelected: (_) => _applyBarcodePreset(profile, el, key),
+                ),
+            ],
+          ),
+          if (el.usesDeliveryAddress) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Opens the customer’s delivery address in Maps when scanned (automatically skipped on non-delivery orders).',
+              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ],
+          const SizedBox(height: 10),
           Text('Barcode format', style: theme.textTheme.labelLarge),
           const SizedBox(height: 6),
           Wrap(
@@ -1174,12 +1398,12 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          TextFormField(
-            key: ValueKey('barcode-data:${el.id}'),
-            initialValue: el.data,
+          _SyncedTextField(
+            fieldKey: ValueKey('barcode-data:${el.id}'),
+            value: el.data,
             decoration: const InputDecoration(
               labelText: 'Barcode URL or content',
-              hintText: 'https://pay.example/{order_id}?due={due}',
+              hintText: '{maps_url} or https://pay.example/{order_id}?due={due}',
               border: OutlineInputBorder(),
               isDense: true,
             ),
@@ -1188,12 +1412,12 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
           const SizedBox(height: 8),
           _placeholderChips(loaded, (tok) => _updateElement(el.id, (c) => c.copyWith(data: '${c.data}$tok'))),
           const SizedBox(height: 10),
-          TextFormField(
-            key: ValueKey('barcode-caption:${el.id}'),
-            initialValue: el.caption,
+          _SyncedTextField(
+            fieldKey: ValueKey('barcode-caption:${el.id}'),
+            value: el.caption,
             decoration: const InputDecoration(
               labelText: 'Caption under barcode (optional)',
-              hintText: 'Scan to pay {due}',
+              hintText: 'Directions: {address}',
               border: OutlineInputBorder(),
               isDense: true,
             ),
@@ -1235,9 +1459,9 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
         // Custom text controls
         if (el.kind == 'custom_text') ...[
           const SizedBox(height: 12),
-          TextFormField(
-            key: ValueKey('custom-text:${el.id}'),
-            initialValue: el.text,
+          _SyncedTextField(
+            fieldKey: ValueKey('custom-text:${el.id}'),
+            value: el.text,
             minLines: 2,
             maxLines: 5,
             decoration: const InputDecoration(labelText: 'Printed lines', border: OutlineInputBorder(), isDense: true),
@@ -1266,9 +1490,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                       for (final p in const [15, 18, 20, 22, 25, 30])
                         if (p == pct ? on : el.percents.contains(p)) p,
                     ];
-                    if (next.length <= 4) {
-                      _updateElement(el.id, (c) => c.copyWith(percents: next));
-                    }
+                    _updateElement(el.id, (c) => c.copyWith(percents: next));
                   },
                 ),
             ],
@@ -1305,8 +1527,31 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     );
   }
 
+  void _applyBarcodePreset(LayoutProfile profile, LayoutElement el, String preset) {
+    switch (preset) {
+      case 'delivery_address':
+        if (profile.docType == 'ticket' || profile.docType == 'bill') {
+          _scenario = 'delivery';
+        }
+        _updateElement(el.id, (c) => c.copyWith(data: '{maps_url}', caption: 'Directions: {address}'));
+      case 'pay_check':
+        _updateElement(
+          el.id,
+          (c) => c.copyWith(data: 'https://pay.pos.local/{order_id}?due={due}', caption: 'Scan for order {short_id}'),
+        );
+      case 'order_lookup':
+        _updateElement(el.id, (c) => c.copyWith(data: 'ORD:{order_id}', caption: 'Order #{order_no}'));
+      case 'custom':
+        if (el.barcodePreset != 'custom') {
+          _updateElement(el.id, (c) => c.copyWith(data: 'https://', caption: ''));
+        }
+    }
+  }
+
   Widget _placeholderChips(PrintLayoutsSettings loaded, void Function(String token) onInsert) {
     const fallback = [
+      LayoutPlaceholder(token: '{address}', label: 'Delivery address', about: ''),
+      LayoutPlaceholder(token: '{maps_url}', label: 'Delivery Maps link', about: ''),
       LayoutPlaceholder(token: '{order_no}', label: 'Order #', about: ''),
       LayoutPlaceholder(token: '{table}', label: 'Table', about: ''),
       LayoutPlaceholder(token: '{customer}', label: 'Customer', about: ''),
@@ -1314,7 +1559,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
       LayoutPlaceholder(token: '{due}', label: 'Due', about: ''),
       LayoutPlaceholder(token: '{short_id}', label: 'Short ID', about: ''),
     ];
-    final items = loaded.catalog.placeholders.isNotEmpty ? loaded.catalog.placeholders.take(8) : fallback;
+    final items = loaded.catalog.placeholders.isNotEmpty ? loaded.catalog.placeholders : fallback;
     return Wrap(
       spacing: 6,
       runSpacing: 4,
@@ -1334,6 +1579,8 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final pages = _currentPreviewPages(profile);
+    final picked = _selectedTicket;
+    final stationNames = _loaded?.stationNames ?? const <String, String>{};
     final scenarios = switch (profile.docType) {
       'ticket' => const [
         ('dine_in', 'Dine-in'),
@@ -1359,21 +1606,73 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                   'Live paper preview · ${profile.paperWidth == '58mm' ? '58 mm' : '80 mm'}',
                   style: theme.textTheme.labelLarge,
                 ),
-                if (scenarios.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final (code, label) in scenarios)
+                      ChoiceChip(
+                        key: ValueKey('scenario:$code'),
+                        visualDensity: VisualDensity.compact,
+                        label: Text(label),
+                        selected: picked == null && _scenario == code,
+                        onSelected: (sel) {
+                          setState(() {
+                            _selectedTicket = null;
+                            _selectedTicketStation = null;
+                            _hubPreviewPages = null;
+                            _scenario = sel ? code : null;
+                          });
+                          _scheduleHubPreview();
+                        },
+                      ),
+                    if (picked == null)
+                      ActionChip(
+                        key: const ValueKey('preview-existing-ticket'),
+                        visualDensity: VisualDensity.compact,
+                        avatar: const Icon(Icons.receipt_outlined, size: 16),
+                        label: const Text('Existing ticket…'),
+                        onPressed: _pickExistingTicket,
+                      )
+                    else
+                      InputChip(
+                        key: const ValueKey('preview-existing-ticket'),
+                        visualDensity: VisualDensity.compact,
+                        selected: true,
+                        avatar: const Icon(Icons.receipt_outlined, size: 16),
+                        label: Text('Ticket: ${picked.title}'),
+                        deleteButtonTooltipMessage: 'Back to sample paper',
+                        onPressed: _pickExistingTicket,
+                        onDeleted: _clearExistingTicket,
+                      ),
+                  ],
+                ),
+                if (picked != null && profile.docType == 'ticket' && picked.stations.length > 1) ...[
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 6,
                     runSpacing: 6,
                     children: [
-                      for (final (code, label) in scenarios)
+                      ChoiceChip(
+                        key: const ValueKey('preview-station:all'),
+                        visualDensity: VisualDensity.compact,
+                        label: const Text('All stations'),
+                        selected: _selectedTicketStation == null,
+                        onSelected: (_) {
+                          setState(() => _selectedTicketStation = null);
+                          _scheduleHubPreview(immediate: true);
+                        },
+                      ),
+                      for (final st in picked.stations)
                         ChoiceChip(
-                          key: ValueKey('scenario:$code'),
+                          key: ValueKey('preview-station:$st'),
                           visualDensity: VisualDensity.compact,
-                          label: Text(label),
-                          selected: _scenario == code,
-                          onSelected: (sel) {
-                            setState(() => _scenario = sel ? code : null);
-                            _scheduleHubPreview();
+                          label: Text(stationNames[st] ?? st),
+                          selected: _selectedTicketStation == st,
+                          onSelected: (_) {
+                            setState(() => _selectedTicketStation = st);
+                            _scheduleHubPreview(immediate: true);
                           },
                         ),
                     ],
@@ -1393,6 +1692,60 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _SyncedTextField extends StatefulWidget {
+  const _SyncedTextField({
+    required this.fieldKey,
+    required this.value,
+    required this.decoration,
+    required this.onChanged,
+    this.minLines = 1,
+    this.maxLines = 1,
+  });
+
+  final Key fieldKey;
+  final String value;
+  final InputDecoration decoration;
+  final ValueChanged<String> onChanged;
+  final int minLines;
+  final int maxLines;
+
+  @override
+  State<_SyncedTextField> createState() => _SyncedTextFieldState();
+}
+
+class _SyncedTextFieldState extends State<_SyncedTextField> {
+  late final TextEditingController _ctrl = TextEditingController(text: widget.value);
+
+  @override
+  void didUpdateWidget(covariant _SyncedTextField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value != _ctrl.text) {
+      _ctrl.value = TextEditingValue(
+        text: widget.value,
+        selection: TextSelection.collapsed(offset: widget.value.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      key: widget.fieldKey,
+      controller: _ctrl,
+      minLines: widget.minLines,
+      maxLines: widget.maxLines,
+      decoration: widget.decoration,
+      onChanged: widget.onChanged,
     );
   }
 }

@@ -162,10 +162,16 @@ class AddLayoutElementDialog extends StatelessWidget {
 
   static const _items = <(String, IconData, String, String)>[
     (
+      'barcode_delivery',
+      Icons.pin_drop_outlined,
+      'Delivery address QR code',
+      'Driver scans to open the customer’s delivery address in Maps (skipped on non-delivery orders)',
+    ),
+    (
       'barcode_2d',
       Icons.qr_code_2_outlined,
-      '2D barcode',
-      'QR code, PDF417 or Data Matrix with a link or order fields ({order_no}, {total})',
+      '2D barcode / QR code',
+      'QR code, PDF417 or Data Matrix: delivery address, check payment link, order # or custom URL',
     ),
     (
       'logo',
@@ -456,6 +462,151 @@ class _RenameLayoutProfileDialogState extends State<RenameLayoutProfileDialog> {
           child: const Text('Rename'),
         ),
       ],
+    );
+  }
+}
+
+/// Dialog for picking a real open or recent ticket/order on the hub to render in the live preview pane.
+class PickExistingTicketDialog extends StatefulWidget {
+  const PickExistingTicketDialog({super.key, required this.api, required this.initialTickets, this.selectedOrderId});
+
+  final PosApi api;
+  final List<ExistingTicketSummary> initialTickets;
+  final String? selectedOrderId;
+
+  @override
+  State<PickExistingTicketDialog> createState() => _PickExistingTicketDialogState();
+}
+
+class _PickExistingTicketDialogState extends State<PickExistingTicketDialog> {
+  final _search = TextEditingController();
+  late List<ExistingTicketSummary> _tickets = widget.initialTickets;
+  bool _refreshing = false;
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _refreshing = true);
+    try {
+      final fresh = await widget.api.printLayouts();
+      if (!mounted || fresh == null) return;
+      setState(() => _tickets = fresh.existingTickets);
+    } on ApiException {
+      // Keep initial list if offline.
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  List<ExistingTicketSummary> get _filtered {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return _tickets;
+    return [
+      for (final item in _tickets)
+        if (item.title.toLowerCase().contains(q) ||
+            item.subtitle.toLowerCase().contains(q) ||
+            item.orderId.toLowerCase().contains(q))
+          item,
+    ];
+  }
+
+  IconData _iconFor(String orderType) => switch (orderType) {
+    'delivery' => Icons.delivery_dining_outlined,
+    'takeout' => Icons.shopping_bag_outlined,
+    'catering' => Icons.inventory_2_outlined,
+    'tab' => Icons.local_bar_outlined,
+    _ => Icons.table_restaurant_outlined,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final items = _filtered;
+
+    return AlertDialog(
+      title: const Text('Preview with existing ticket'),
+      content: SizedBox(
+        width: 440,
+        height: 400,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              key: const ValueKey('existing-ticket-search'),
+              controller: _search,
+              decoration: InputDecoration(
+                hintText: 'Search table, order #, guest or dish…',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _search.clear();
+                          setState(() => _query = '');
+                        },
+                      ),
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+              onChanged: (val) => setState(() => _query = val),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: _tickets.isEmpty
+                  ? Center(
+                      child: _refreshing
+                          ? const CircularProgressIndicator()
+                          : Text(
+                              'No open or recent tickets with dishes are on the hub yet.',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                    )
+                  : items.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No tickets match "$_query".',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: items.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (context, i) {
+                        final item = items[i];
+                        final chosen = item.orderId == widget.selectedOrderId;
+                        return ListTile(
+                          key: ValueKey('existing-ticket:${item.orderId}'),
+                          dense: true,
+                          selected: chosen,
+                          leading: Icon(_iconFor(item.orderType)),
+                          title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                          subtitle: Text(item.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+                          trailing: chosen ? Icon(Icons.check, color: scheme.primary) : null,
+                          onTap: () => Navigator.of(context).pop(item),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel'))],
     );
   }
 }

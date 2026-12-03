@@ -368,4 +368,282 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('QR code offers Delivery address (Maps) option and skips non-delivery previews', (tester) async {
+    final t = await pumpLayouts(tester, size: const Size(1100, 1800));
+    await tester.tap(byKey('profile:ticket-default'));
+    await tester.pumpAndSettle();
+
+    // Add a regular 2D barcode on Kitchen ticket (starts as Order lookup)
+    await tester.tap(byKey('layout-element-add'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('add-kind:barcode_2d'));
+    await tester.pumpAndSettle();
+
+    final presetFinder = find.byWidgetPredicate(
+      (w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('barcode-preset:barcode_2d-') &&
+          (w.key! as ValueKey<String>).value.endsWith(':delivery_address'),
+    );
+    expect(presetFinder, findsOneWidget);
+
+    // Switch QR code option to Delivery address (Maps)
+    await show(tester, presetFinder);
+    await tester.tap(presetFinder);
+    await tester.pumpAndSettle();
+
+    expect(find.text('QR code · Delivery address'), findsOneWidget);
+    // Preview automatically switches to Delivery and shows the street address under the QR code
+    expect(find.text('Directions: 74 Elm Street, Apt 3B, Winchester, MA 01890'), findsOneWidget);
+
+    // Switching preview scenario to Dine-in hides the delivery-only QR code
+    await tester.tap(byKey('scenario:dine_in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Directions: 74 Elm Street, Apt 3B, Winchester, MA 01890'), findsNothing);
+
+    // Save and verify `{maps_url}` + `Directions: {address}` are persisted
+    await tester.tap(byKey('layouts-save'));
+    await tester.pumpAndSettle();
+    final saved = (t.hub.printLayouts!['profiles'] as List).cast<Map<String, dynamic>>();
+    final kitchen = LayoutProfile.fromJson(saved.firstWhere((p) => p['id'] == 'ticket-default'));
+    final qr = kitchen.elements.firstWhere((e) => e.kind == 'barcode_2d');
+    expect(qr.data, '{maps_url}');
+    expect(qr.caption, 'Directions: {address}');
+    expect(qr.barcodePreset, 'delivery_address');
+  });
+
+  testWidgets('dragging fields and added elements by their handles rearranges the print order', (tester) async {
+    final t = await pumpLayouts(tester, size: const Size(1100, 1800));
+    await tester.tap(byKey('profile:ticket-default'));
+    await tester.pumpAndSettle();
+
+    // Initially station_header is above order_banner
+    expect(
+      tester.getTopLeft(byKey('element:field:station_header')).dy,
+      lessThan(tester.getTopLeft(byKey('element:field:order_banner')).dy),
+    );
+
+    // Drag order_banner upward above station_header by its handle
+    await tester.drag(byKey('drag:field:order_banner'), const Offset(0, -220));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getTopLeft(byKey('element:field:order_banner')).dy,
+      lessThan(tester.getTopLeft(byKey('element:field:station_header')).dy),
+    );
+
+    // Add a divider element at the bottom, then drag it upward above footer_stamp
+    await tester.tap(byKey('layout-element-add'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('add-kind:divider'));
+    await tester.pumpAndSettle();
+
+    final divHandle = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('drag:divider-'),
+    );
+    final divId = (divHandle.evaluate().single.widget.key! as ValueKey<String>).value.substring(5);
+
+    await tester.drag(divHandle, const Offset(0, -180));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(byKey('element:$divId')).dy,
+      lessThan(tester.getTopLeft(byKey('element:field:footer_stamp')).dy),
+    );
+
+    // Save and verify the dragged order is persisted
+    await tester.tap(byKey('layouts-save'));
+    await tester.pumpAndSettle();
+    final saved = (t.hub.printLayouts!['profiles'] as List).cast<Map<String, dynamic>>();
+    final kitchen = LayoutProfile.fromJson(saved.firstWhere((p) => p['id'] == 'ticket-default'));
+    expect(kitchen.elements.first.field, 'order_banner');
+    expect(
+      kitchen.elements.indexWhere((e) => e.id == divId),
+      lessThan(kitchen.elements.indexWhere((e) => e.field == 'footer_stamp')),
+    );
+  });
+
+  testWidgets('previews and sample-prints layouts using an existing ticket from the hub', (tester) async {
+    final t = await pumpLayouts(
+      tester,
+      size: const Size(1100, 1800),
+      arrange: (hub) {
+        hub.orders.addAll([
+          {
+            'order_id': 'tbl-15',
+            'status': 'open',
+            'fields': {'table': '15', 'guests': 3, 'server': 'Noah', 'order_type': 'dine_in'},
+            'lines': {
+              'L1': {'item': 'Crispy Duck', 'qty': 1, 'station': 'wok1'},
+              'L2': {'item': 'Yuzu Spritz', 'qty': 2, 'station': 'bar'},
+            },
+          },
+          {
+            'order_id': 'dlv-99',
+            'status': 'open',
+            'fields': {
+              'order_no': 99,
+              'customer_name': 'Elena Rostova',
+              'order_type': 'takeout',
+              'handover': 'delivery',
+              'address': '25 Beacon St, Boston, MA 02108',
+            },
+            'lines': {
+              'L1': {'item': 'Spicy Dan Dan Noodles', 'qty': 1, 'station': 'wok1'},
+            },
+          },
+        ]);
+      },
+    );
+
+    await tester.tap(byKey('profile:ticket-default'));
+    await tester.pumpAndSettle();
+
+    // Open Existing ticket dialog and search for Table 15
+    await tester.tap(byKey('preview-existing-ticket'));
+    await tester.pumpAndSettle();
+    expect(find.text('Preview with existing ticket'), findsOneWidget);
+
+    await tester.enterText(byKey('existing-ticket-search'), 'Crispy');
+    await tester.pumpAndSettle();
+    expect(byKey('existing-ticket:tbl-15'), findsOneWidget);
+    expect(byKey('existing-ticket:dlv-99'), findsNothing);
+
+    await tester.tap(byKey('existing-ticket:tbl-15'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ticket: Table 15 (3 guests)'), findsOneWidget);
+    expect(find.text('1 x Crispy Duck'), findsOneWidget);
+    expect(find.text('2 x Yuzu Spritz'), findsOneWidget);
+
+    // Filter preview to Bar station only
+    await tester.tap(byKey('preview-station:bar'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 x Yuzu Spritz'), findsOneWidget);
+    expect(find.text('1 x Crispy Duck'), findsNothing);
+
+    // Switch to existing delivery ticket #99 Elena Rostova and add Delivery address QR code
+    await tester.tap(byKey('preview-existing-ticket'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('existing-ticket:dlv-99'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 x Spicy Dan Dan Noodles'), findsOneWidget);
+
+    await tester.tap(byKey('layout-element-add'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('add-kind:barcode_delivery'));
+    await tester.pumpAndSettle();
+    expect(find.text('Directions: 25 Beacon St, Boston, MA 02108'), findsOneWidget);
+
+    // Print sample and verify order_id is sent to the hub
+    await tester.tap(byKey('layout-sample'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('sample-printer:p1'));
+    await tester.pumpAndSettle();
+    expect(t.hub.layoutSamples.single['order_id'], 'dlv-99');
+  });
+
+  testWidgets(
+    'every field option works: built-in divider styles, two-column invert, bag/pack options, 0-or-6 tip percents, ticket kinds & scenario auto-switch',
+    (tester) async {
+      final t = await pumpLayouts(tester, size: const Size(1100, 3200));
+
+      // 1. Default first profile is To-go & bag ticket: [BAG 1] and kitchen note are shown; toggling show_seats hides [BAG 1]
+      expect(find.textContaining('[BAG 1]'), findsOneWidget);
+      expect(find.textContaining('** cut in 8 **'), findsOneWidget);
+
+      await show(tester, byKey('element:field:dishes'));
+      await tester.tap(find.text('Dishes, choices & notes'));
+      await tester.pumpAndSettle();
+
+      await show(tester, byKey('opt:field:dishes:show_seats'));
+      await tester.tap(byKey('opt:field:dishes:show_seats'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('[BAG 1]'), findsNothing);
+
+      // Extra-large modifier size option is offered and selectable
+      await show(tester, byKey('mod-size:field:dishes:xlarge'));
+      await tester.tap(byKey('mod-size:field:dishes:xlarge'));
+      await tester.pumpAndSettle();
+
+      // 2. Built-in divider field (`top_rule`) expands and switches to Stars (* * *)
+      await show(tester, byKey('element:field:top_rule'));
+      await tester.tap(find.text('Header divider'));
+      await tester.pumpAndSettle();
+      await show(tester, byKey('rule-style:field:top_rule:stars'));
+      await tester.tap(byKey('rule-style:field:top_rule:stars'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('* * *'), findsWidgets);
+
+      // 3. Two-column field (`ticket_meta`) hides meaningless Left/Center/Right chips, and White on black works
+      await show(tester, byKey('element:field:ticket_meta'));
+      await tester.tap(find.text('Ticket number, type & time'));
+      await tester.pumpAndSettle();
+      expect(byKey('align:field:ticket_meta:center'), findsNothing);
+      await show(tester, byKey('invert:field:ticket_meta'));
+      await tester.tap(byKey('invert:field:ticket_meta'));
+      await tester.pumpAndSettle();
+
+      // 4. Ticket kinds matching chips (`void`, `allergy`) work on conditional ticket profile
+      await show(tester, byKey('match-kind:void'));
+      await tester.tap(byKey('match-kind:void'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Void'), findsWidgets);
+
+      // 5. Switch to Guest bill: expanding `Delivery address & phone` auto-switches scenario to Delivery bill
+      await show(tester, byKey('profile:bill-default'));
+      await tester.tap(byKey('profile:bill-default'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('74 Elm Street'), findsNothing);
+
+      await show(tester, byKey('element:field:delivery_info'));
+      await tester.tap(find.text('Delivery address & phone'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('74 Elm Street'), findsOneWidget);
+
+      // 6. Add tip_guide: uncheck all percentages (0 percents -> Blank tip lines), then enable all 6 percentages
+      await show(tester, byKey('layout-element-add'));
+      await tester.tap(byKey('layout-element-add'));
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('add-kind:tip_guide'));
+      await tester.pumpAndSettle();
+
+      final tipPct18 = find.byWidgetPredicate(
+        (w) =>
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith('tip-pct:tip_guide-') &&
+            (w.key! as ValueKey<String>).value.endsWith(':18'),
+      );
+      final tipId = (tipPct18.evaluate().single.widget.key! as ValueKey<String>).value.split(':')[1];
+
+      for (final pct in const [18, 20, 25]) {
+        await show(tester, byKey('tip-pct:$tipId:$pct'));
+        await tester.tap(byKey('tip-pct:$tipId:$pct'));
+        await tester.pumpAndSettle();
+      }
+      expect(find.textContaining('Blank tip lines'), findsOneWidget);
+      expect(find.text('Suggested tip'), findsNothing);
+
+      // Select all 6 percentages (15, 18, 20, 22, 25, 30)
+      for (final pct in const [15, 18, 20, 22, 25, 30]) {
+        await show(tester, byKey('tip-pct:$tipId:$pct'));
+        await tester.tap(byKey('tip-pct:$tipId:$pct'));
+        await tester.pumpAndSettle();
+      }
+      expect(find.textContaining('30%:'), findsOneWidget);
+
+      // 7. Save and verify everything persisted cleanly
+      await tester.tap(byKey('layouts-save'));
+      await tester.pumpAndSettle();
+      final savedProfiles = (t.hub.printLayouts!['profiles'] as List).cast<Map<String, dynamic>>();
+      final savedTakeout = LayoutProfile.fromJson(savedProfiles.firstWhere((p) => p['id'] == 'ticket-takeout'));
+      expect(savedTakeout.match.ticketKinds, ['void']);
+      expect(savedTakeout.elements.firstWhere((e) => e.field == 'top_rule').options['style'], 'stars');
+      expect(savedTakeout.elements.firstWhere((e) => e.field == 'ticket_meta').invert, isTrue);
+      expect(savedTakeout.elements.firstWhere((e) => e.field == 'dishes').options['mod_size'], 'xlarge');
+
+      final savedBill = LayoutProfile.fromJson(savedProfiles.firstWhere((p) => p['id'] == 'bill-default'));
+      expect(savedBill.elements.firstWhere((e) => e.kind == 'tip_guide').percents, [15, 18, 20, 22, 25, 30]);
+    },
+  );
 }

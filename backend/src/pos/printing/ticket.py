@@ -118,6 +118,9 @@ class Ticket:
     # so each can go with its bag. (which of these tickets it is, how many they are): "Ticket 2 of 3, one for
     # each bag" under the bag's bar. Its `lines` are that bag's alone.
     one_bag: tuple[int, int] | None = None
+    address: str = field(default="", compare=False)
+    total: str = field(default="", compare=False)
+    subtotal: str = field(default="", compare=False)
 
 
 TEST_WORDS = ("TEST ORDER", "DO NOT MAKE")

@@ -523,6 +523,7 @@ def ticket_for(
         store=online_store(state)[0],
         test=online_store(state)[1],
         bags=bags_on_paper(state, [*(voided or ()), *sent]),
+        address=" ".join(str(fields.get("address") or "").split()) if is_delivery(fields) else "",
     )
 
 
@@ -1176,6 +1177,7 @@ class PrintService:
         unsent = [line for line in lines if line.fired_at is None and not line.arrived_sent]
         fields = state.fields
         guests = fields.get("event_guests")
+        total, subtotal = self.totals_of(state)
         return PackSheet(
             order_id=state.order_id,
             lines=tuple(_ticket_lines(sent, reads, void=False, allergies=by_seat)),
@@ -1198,6 +1200,8 @@ class PrintService:
             store=online_store(state)[0],
             test=online_store(state)[1],
             bags=bags_on_paper(state),
+            total=total,
+            subtotal=subtotal,
         )
 
     def print_pack(
@@ -1222,6 +1226,7 @@ class PrintService:
         fields = state.fields
         held = bags_of(state)
         each = bool(held) and bags == held[-1]  # a label for each bag the dishes were put in
+        total, subtotal = self.totals_of(state)
         return BagLabels(
             order_id=state.order_id,
             bags=bags,
@@ -1231,6 +1236,9 @@ class PrintService:
             promised=_local(fields.get("promised_at")),
             at=self._at(),
             names=tuple(sorted(bag_names(fields).items())) if each else (),
+            address=" ".join(str(fields.get("address") or "").split()) if is_delivery(fields) else "",
+            total=total,
+            subtotal=subtotal,
         )
 
     def print_labels(
@@ -1301,6 +1309,7 @@ class PrintService:
         allergens = self.allergen_names()
         words = self.ticket_words() if kind is None else {}  # a notice is no send: nothing new is cooking
         money = self.money(state) if kind is None else None
+        total, subtotal = self.totals_of(state) if kind is None else ("", "")
         bag = self.bag(state) if kind is None else None
         made: list[tuple[Printer, Takes, Ticket, tuple[str, ...], bool]] = []
         cooked_at = [k.get("station") for line in (*voided, *sent) for k in (line.priced or {}).get("kitchen") or ()]
@@ -1321,7 +1330,7 @@ class PrintService:
             )
             if ticket is None:
                 continue
-            ticket = replace(ticket, at=printed_at)
+            ticket = replace(ticket, at=printed_at, total=total, subtotal=subtotal)
             if ticket.course in courses:
                 ticket = replace(ticket, course=courses[ticket.course])
             # The copy the bags are packed from, and the ticket of a station that packs dishes together itself
@@ -1500,6 +1509,20 @@ class PrintService:
         if self.check_of is None or not is_to_go(state) or not self.ticket_words().get("paid"):
             return None
         return money_words(self.check_of(state))
+
+    def totals_of(self, state: OrderState) -> tuple[str, str]:
+        """`(total, subtotal)` without `$` (matching `Bill.total`) when `check_of` is wired in and priced."""
+        if self.check_of is None:
+            return "", ""
+        try:
+            chk = self.check_of(state)
+            if chk.get("unpriced"):
+                return "", ""
+            total = f"{Decimal(str(chk['total'])):,.2f}" if "total" in chk else ""
+            subtotal = f"{Decimal(str(chk['subtotal'])):,.2f}" if "subtotal" in chk else ""
+            return total, subtotal
+        except Exception:  # noqa: BLE001
+            return "", ""
 
     def cooking(self, printer: Printer, takes: Takes, lines: Iterable[Line]) -> tuple[str, ...]:
         """The stations these lines are cooked at on this printer's ticket, by name, in the order they stand on

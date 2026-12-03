@@ -256,12 +256,14 @@ mixin _PrintingApi on PosTransport {
     ),
   );
 
-  /// Renders a sample paper under a draft [profile] on the hub (with exact 2D barcode matrices).
+  /// Renders a sample paper or an existing ticket ([orderId]) under a draft [profile] on the hub.
   Future<List<List<PaperStep>>> previewPrintLayout(
     String token, {
     required LayoutProfile profile,
     List<LayoutLogo>? logos,
     String? scenario,
+    String? orderId,
+    String? station,
   }) async {
     final json = await _post(
       '/print/layouts/preview',
@@ -269,6 +271,8 @@ mixin _PrintingApi on PosTransport {
         'profile': profile.toJson(),
         if (logos != null) 'logos': [for (final l in logos) l.toJson()],
         'scenario': ?scenario,
+        'order_id': ?orderId,
+        'station': ?station,
       },
       headers: _bearer(token),
       timeout: const Duration(seconds: 6),
@@ -283,12 +287,14 @@ mixin _PrintingApi on PosTransport {
     ];
   }
 
-  /// Prints a sample of a draft [profile] on a printer before anything is saved. Returns the printer's name.
+  /// Prints a sample (or existing ticket [orderId]) under a draft [profile] before anything is saved.
   Future<String> printLayoutSample(
     String token, {
     required LayoutProfile profile,
     List<LayoutLogo>? logos,
     String? scenario,
+    String? orderId,
+    String? station,
     String? printer,
   }) async => _printedAt(
     await _post(
@@ -297,6 +303,8 @@ mixin _PrintingApi on PosTransport {
         'profile': profile.toJson(),
         if (logos != null) 'logos': [for (final l in logos) l.toJson()],
         'scenario': ?scenario,
+        'order_id': ?orderId,
+        'station': ?station,
         'printer': ?printer,
       },
       headers: _bearer(token),

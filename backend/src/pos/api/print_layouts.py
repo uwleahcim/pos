@@ -21,8 +21,12 @@ from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from ..menu.service import MenuService
+from ..orders.bags import bags_of
+from ..orders.check import check_for
 from ..printing import barcodes
 from ..printing.barcodes import LOGO_MAX_HEIGHT, LOGO_MAX_WIDTH
+from ..printing.bill import bill_for
+from ..printing.labels import BagLabels
 from ..printing.layouts import (
     catalog_json,
     clean_logo_entry,
@@ -32,10 +36,12 @@ from ..printing.layouts import (
     render_paper_with_profile,
     sample_for_profile,
 )
+from ..printing.pack import PackSheet
 from ..printing.script import pages
-from ..printing.service import Printer, PrintService
+from ..printing.service import Printer, PrintService, ticket_for
 from ..printing.ticket import SCRIPT
 from ..settings import SettingStore
+from ..sync.oplog import OrderState, is_delivery, is_tab, is_to_go
 from .auth import manager_from
 from .bills import bill_head
 from .printing import job_out
@@ -60,13 +66,103 @@ class PreviewLayoutIn(BaseModel):
     profile: dict[str, Any]
     logos: list[dict[str, Any]] | None = None
     scenario: str | None = Field(None, max_length=32)
+    order_id: str | None = Field(None, max_length=128)
+    station: str | None = Field(None, max_length=64)
 
 
 class SampleLayoutIn(BaseModel):
     profile: dict[str, Any]
     logos: list[dict[str, Any]] | None = None
     scenario: str | None = Field(None, max_length=32)
+    order_id: str | None = Field(None, max_length=128)
+    station: str | None = Field(None, max_length=64)
     printer: str | None = Field(None, max_length=64)
+
+
+def _order_kind_of(state: OrderState) -> str:
+    fields = state.fields
+    if is_delivery(fields):
+        return "delivery"
+    if is_tab(fields):
+        return "tab"
+    if fields.get("table"):
+        return "dine_in"
+    if str(fields.get("channel") or fields.get("order_type") or "") == "catering":
+        return "catering"
+    return "takeout"
+
+
+_KIND_WORDS = {
+    "dine_in": "Dine-in",
+    "takeout": "To-go",
+    "delivery": "Delivery",
+    "catering": "Catering",
+    "tab": "Bar tab",
+}
+
+
+def _line_name(line: Any) -> str:
+    priced = line.priced if isinstance(getattr(line, "priced", None), dict) else {}
+    return str(priced.get("name") or getattr(line, "item", "") or "").strip()
+
+
+def _line_stations(line: Any) -> list[str]:
+    priced = line.priced if isinstance(getattr(line, "priced", None), dict) else {}
+    kitchen = priced.get("kitchen") or ()
+    out: list[str] = []
+    for k in kitchen:
+        st = k.get("station") if isinstance(k, dict) else None
+        if isinstance(st, str) and st and st not in out:
+            out.append(st)
+    return out
+
+
+def _existing_ticket_summary(state: OrderState) -> dict[str, Any] | None:
+    ordered = state.ordered_lines()
+    active = [ln for ln in ordered if ln.active]
+    lines = active or ordered
+    if not lines or state.status == "void":
+        return None
+    fields = state.fields
+    kind = _order_kind_of(state)
+    table = str(fields.get("table") or "").strip()
+    customer = " ".join(str(fields.get("customer_name") or "").split())
+    order_no = fields.get("order_no") if isinstance(fields.get("order_no"), int) else None
+    guests = fields.get("guests") if isinstance(fields.get("guests"), int) else None
+
+    if state.is_tab:
+        title = f"Tab {customer}".strip() if customer else "Bar tab"
+    elif table:
+        title = f"Table {table}" + (f" ({guests} guests)" if guests and guests > 0 else "")
+    else:
+        num = f"#{order_no}" if order_no is not None else ""
+        title = " ".join(p for p in (num, customer) if p) or "To-go order"
+
+    qty = sum(ln.qty for ln in lines)
+    names = [n for n in (_line_name(ln) for ln in lines) if n]
+    dish_preview = ", ".join(names[:2])
+    if len(names) > 2:
+        dish_preview = f"{dish_preview} +{len(names) - 2}"
+    parts = [
+        _KIND_WORDS.get(kind, "Order"),
+        f"{qty} {'dish' if qty == 1 else 'dishes'}",
+    ]
+    if dish_preview:
+        parts.append(dish_preview)
+    if kind == "delivery" and fields.get("address"):
+        parts.append(" ".join(str(fields["address"]).split()))
+    elif fields.get("server"):
+        parts.append(f"Server {fields['server']}")
+
+    stations = list(dict.fromkeys(st for ln in lines for st in _line_stations(ln)))
+    return {
+        "order_id": state.order_id,
+        "title": title,
+        "subtitle": " · ".join(parts),
+        "order_type": kind,
+        "status": state.status,
+        "stations": stations,
+    }
 
 
 def add_print_layouts(app: FastAPI) -> None:
@@ -85,6 +181,31 @@ def add_print_layouts(app: FastAPI) -> None:
             for code, st in defs.stations.items()
         ]
 
+    def existing_tickets_out() -> list[dict[str, Any]]:
+        store = getattr(app.state, "store", None)
+        if store is None:
+            return []
+        try:
+            entries = {e.order_id: e for e in store.index(status="open")}
+            since = store.now_ms() - 72 * 3_600_000
+            for e in store.index(active_since=since):
+                entries.setdefault(e.order_id, e)
+            states = sorted(
+                store.views(list(entries.values())),
+                key=lambda s: (s.status == "open", s.last or ""),
+                reverse=True,
+            )
+        except Exception:  # noqa: BLE001
+            return []
+        out: list[dict[str, Any]] = []
+        for state in states:
+            summary = _existing_ticket_summary(state)
+            if summary is not None:
+                out.append(summary)
+                if len(out) >= 40:
+                    break
+        return out
+
     def layouts_payload() -> dict[str, Any]:
         printing: PrintService = app.state.printing
         saved = app.state.settings.get("print_layouts")
@@ -93,6 +214,7 @@ def add_print_layouts(app: FastAPI) -> None:
             "logos": saved["logos"],
             "printers": [printer_out(p) for p in printing.printers],
             "stations": stations_out(),
+            "existing_tickets": existing_tickets_out(),
             "catalog": catalog_json(),
             "defaults": default_profiles(),
         }
@@ -108,7 +230,111 @@ def add_print_layouts(app: FastAPI) -> None:
         except ValueError as err:
             raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from err
 
-    def sample_paper_for(profile: dict[str, Any], scenario: str | None):
+    def existing_paper_for(profile: dict[str, Any], order_id: str, station: str | None):
+        store = app.state.store
+        state = store.view(order_id)
+        if state is None or not state.lines:
+            raise HTTPException(404, {"error": "no_such_order", "message": "That ticket or order is no longer here."})
+        printing: PrintService = app.state.printing
+        dtype = profile["doc_type"]
+        check = check_for(state, app.state.taxes, app.state.pricing)
+        if dtype == "bill":
+            bill_setting = app.state.settings.get("bill")
+            head = bill_head(app, bill_setting)
+            foot = tuple(bill_setting["footer"])
+            try:
+                points = app.state.bill_points(state, check)
+            except Exception:  # noqa: BLE001
+                points = ()
+            return bill_for(check, state.fields, head=head, foot=foot, points=points)
+
+        from dataclasses import replace
+        from decimal import Decimal
+
+        def _fmt_amt(key: str) -> str:
+            if check.get("unpriced") or key not in check:
+                return ""
+            try:
+                return f"{Decimal(str(check[key])):,.2f}"
+            except Exception:  # noqa: BLE001
+                return ""
+
+        total_str, subtotal_str = _fmt_amt("total"), _fmt_amt("subtotal")
+        if dtype == "pack":
+            sheet = printing.pack_sheet(state)
+            if sheet is not None:
+                return replace(sheet, total=total_str, subtotal=subtotal_str)
+            ordered = [ln for ln in state.ordered_lines() if ln.active] or state.ordered_lines()
+            t = ticket_for(state, ordered, station="Pack", ticket_no=1, allergens=printing.allergen_names())
+            table = str(state.fields.get("table") or "").strip()
+            who = str(state.fields.get("customer_name") or "") or (f"Table {table}" if table else "Order")
+            return PackSheet(
+                order_id=state.order_id,
+                lines=t.lines if t is not None else (),
+                count=sum(ln.qty for ln in ordered),
+                customer=who,
+                allergies=t.allergies if t is not None else (),
+                money=printing.money(state),
+                total=total_str,
+                subtotal=subtotal_str,
+            )
+        if dtype == "labels":
+            held = bags_of(state)
+            lbl = printing.bag_labels(state, max(held[-1] if held else 1, 1))
+            if lbl is not None:
+                return replace(lbl, total=total_str, subtotal=subtotal_str)
+            table = str(state.fields.get("table") or "").strip()
+            who = str(state.fields.get("customer_name") or "") or (f"Table {table}" if table else "Order")
+            return BagLabels(order_id=state.order_id, bags=1, customer=who, total=total_str, subtotal=subtotal_str)
+
+        ordered = state.ordered_lines()
+        active = [ln for ln in ordered if ln.active]
+        voided = [ln for ln in ordered if not ln.active] if not active else []
+        station_names = {s["code"]: s["name"] for s in stations_out()}
+        wanted_stations: list[str] = []
+        if station:
+            wanted_stations = [station]
+        elif (profile.get("match") or {}).get("stations"):
+            wanted_stations = list(profile["match"]["stations"])
+
+        routes = None
+        all_stations = {st for ln in (active or voided) for st in _line_stations(ln)}
+        if wanted_stations and (set(wanted_stations) & all_stations):
+            wanted_set = set(wanted_stations)
+            routes = lambda st: st in wanted_set  # noqa: E731
+            station_head = " + ".join(station_names.get(code, code) for code in wanted_stations)
+        elif is_to_go(state.fields) and (profile.get("match") or {}).get("bag_copy") is True:
+            takeout_code = printing.takeout_station() or "takeout"
+            station_head = station_names.get(takeout_code, "Takeout")
+        else:
+            first_code = next((st for ln in (active or voided) for st in _line_stations(ln)), "")
+            station_head = station_names.get(first_code, first_code or "Kitchen")
+
+        built = ticket_for(
+            state,
+            active,
+            voided,
+            station=station_head,
+            ticket_no=1,
+            routes=routes,
+            allergens=printing.allergen_names(),
+        )
+        if built is None:
+            raise HTTPException(404, {"error": "no_such_order", "message": "That ticket has no dishes to preview."})
+        built = replace(built, total=total_str, subtotal=subtotal_str)
+        if is_to_go(state.fields):
+            built = replace(built, money=printing.money(state), bag=printing.bag(state))
+        return built
+
+    def paper_for_request(
+        profile: dict[str, Any],
+        *,
+        scenario: str | None,
+        order_id: str | None,
+        station: str | None,
+    ):
+        if order_id and order_id.strip():
+            return existing_paper_for(profile, order_id.strip(), station.strip() if station else None)
         bill_setting = app.state.settings.get("bill")
         head = bill_head(app, bill_setting)
         foot = tuple(bill_setting["footer"])
@@ -121,7 +347,7 @@ def add_print_layouts(app: FastAPI) -> None:
     @app.get("/settings/print_layouts")
     def read_print_layouts() -> dict[str, Any]:
         """The location's ticket, bill, receipt, pack sheet and bag label profiles, with the logos, printers,
-        stations, field catalog and factory defaults."""
+        stations, recent existing tickets/orders, field catalog and factory defaults."""
         return layouts_payload()
 
     @app.put("/settings/print_layouts")
@@ -166,18 +392,23 @@ def add_print_layouts(app: FastAPI) -> None:
 
     @app.post("/print/layouts/preview")
     def preview_print_layout(body: PreviewLayoutIn, authorization: str | None = Header(None)) -> dict[str, Any]:
-        """Renders a sample paper under the draft profile as `Script` pages for `PaperView`."""
+        """Renders a sample paper or an existing ticket/order under the draft profile as `Script` pages."""
         manager_from(app.state.tokens, authorization)
         profile, logos = checked_draft(body.profile, body.logos)
-        sample = sample_paper_for(profile, body.scenario)
+        paper = paper_for_request(
+            profile,
+            scenario=body.scenario,
+            order_id=body.order_id,
+            station=body.station,
+        )
         loc = str(getattr(app.state, "location", "") or "")
-        written = render_paper_with_profile(sample, profile, logos=logos, dialect=SCRIPT, location=loc)
+        written = render_paper_with_profile(paper, profile, logos=logos, dialect=SCRIPT, location=loc)
         cols = 32 if profile.get("paper_width") == "58mm" else 48
         return {"pages": pages(written), "columns": cols}
 
     @app.post("/print/layouts/sample", status_code=202)
     def sample_print_layout(body: SampleLayoutIn, authorization: str | None = Header(None)) -> dict[str, Any]:
-        """Prints a sample of the draft profile on a printer before anything is saved."""
+        """Prints a sample (or existing ticket/order) under the draft profile before anything is saved."""
         manager_from(app.state.tokens, authorization)
         printing: PrintService = app.state.printing
         profile, logos = checked_draft(body.profile, body.logos)
@@ -195,9 +426,14 @@ def add_print_layouts(app: FastAPI) -> None:
                 printer = printing.printers[0] if printing.printers else None
         if printer is None:
             raise HTTPException(409, {"error": "no_printer", "message": "No printer is set up for this location."})
-        sample = sample_paper_for(profile, body.scenario)
+        paper = paper_for_request(
+            profile,
+            scenario=body.scenario,
+            order_id=body.order_id,
+            station=body.station,
+        )
         job = printing.queue(
-            sample,
+            paper,
             printer,
             title=f"Sample · {profile['name']}",
             profile=profile,

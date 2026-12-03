@@ -32,6 +32,13 @@ const graphicSizeLabels = {'small': 'Small', 'medium': 'Medium', 'large': 'Large
 
 const symbologyLabels = {'qr': 'QR code', 'pdf417': 'PDF417', 'datamatrix': 'Data Matrix'};
 
+const barcodePresetLabels = {
+  'delivery_address': 'Delivery address (Maps)',
+  'pay_check': 'Pay / check link',
+  'order_lookup': 'Order lookup',
+  'custom': 'Custom',
+};
+
 const ruleStyleLabels = {
   'dashed': 'Dashed (---)',
   'double': 'Double (===)',
@@ -344,6 +351,21 @@ class LayoutElement {
 
   bool get isField => kind == 'field';
 
+  /// Whether this 2D barcode encodes or links to a delivery order's street address.
+  bool get usesDeliveryAddress =>
+      data.contains('{address}') || data.contains('{address_url}') || data.contains('{maps_url}');
+
+  /// Which preset option this 2D barcode matches (`delivery_address`, `pay_check`, `order_lookup` or `custom`).
+  String get barcodePreset {
+    final trimmed = data.trim();
+    if (trimmed == '{maps_url}' || trimmed == 'https://maps.google.com/?q={address_url}' || trimmed == '{address}') {
+      return 'delivery_address';
+    }
+    if (trimmed == 'https://pay.pos.local/{order_id}?due={due}') return 'pay_check';
+    if (trimmed == 'ORD:{order_id}') return 'order_lookup';
+    return 'custom';
+  }
+
   LayoutElement copyWith({
     bool? enabled,
     String? size,
@@ -594,12 +616,41 @@ class LayoutStation {
 }
 
 @immutable
+class ExistingTicketSummary {
+  const ExistingTicketSummary({
+    required this.orderId,
+    required this.title,
+    this.subtitle = '',
+    this.orderType = 'dine_in',
+    this.status = 'open',
+    this.stations = const [],
+  });
+
+  factory ExistingTicketSummary.fromJson(Map<String, dynamic> json) => ExistingTicketSummary(
+    orderId: json['order_id'] as String? ?? '',
+    title: json['title'] as String? ?? '',
+    subtitle: json['subtitle'] as String? ?? '',
+    orderType: json['order_type'] as String? ?? 'dine_in',
+    status: json['status'] as String? ?? 'open',
+    stations: [for (final s in json['stations'] as List? ?? const []) '$s'],
+  );
+
+  final String orderId;
+  final String title;
+  final String subtitle;
+  final String orderType;
+  final String status;
+  final List<String> stations;
+}
+
+@immutable
 class PrintLayoutsSettings {
   const PrintLayoutsSettings({
     required this.profiles,
     this.logos = const [],
     this.printers = const [],
     this.stations = const [],
+    this.existingTickets = const [],
     this.catalog = const LayoutCatalog(),
     this.defaults = const [],
   });
@@ -621,6 +672,10 @@ class PrintLayoutsSettings {
       for (final s in json['stations'] as List? ?? const [])
         if (s is Map) LayoutStation.fromJson(s.cast<String, dynamic>()),
     ],
+    existingTickets: [
+      for (final t in json['existing_tickets'] as List? ?? const [])
+        if (t is Map) ExistingTicketSummary.fromJson(t.cast<String, dynamic>()),
+    ],
     catalog: json['catalog'] is Map
         ? LayoutCatalog.fromJson((json['catalog'] as Map).cast<String, dynamic>())
         : const LayoutCatalog(),
@@ -634,6 +689,7 @@ class PrintLayoutsSettings {
   final List<LayoutLogo> logos;
   final List<BillPrinter> printers;
   final List<LayoutStation> stations;
+  final List<ExistingTicketSummary> existingTickets;
   final LayoutCatalog catalog;
   final List<LayoutProfile> defaults;
 
@@ -760,25 +816,62 @@ List<List<PaperStep>> buildInstantPreview(
         _ => 'default',
       };
 
+  final sampleAddress = switch (profile.docType) {
+    'pack' => '500 Atlantic Ave, Floor 4, Boston, MA 02210',
+    'labels' => '74 Elm Street, Apt 3B, Winchester, MA 01890',
+    _ => effScenario == 'delivery' ? '74 Elm Street, Apt 3B, Winchester, MA 01890' : '',
+  };
+  final encodedAddress = sampleAddress.isEmpty ? '' : Uri.encodeQueryComponent(sampleAddress);
+
+  final sampleTotal = switch (profile.docType) {
+    'pack' => '245.00',
+    'bill' => '36.22',
+    'labels' => '38.45',
+    _ => switch (effScenario) {
+      'delivery' => '44.80',
+      'bar' => '34.00',
+      'dine_in' => '62.50',
+      _ => '38.45',
+    },
+  };
+  final sampleSubtotal = switch (profile.docType) {
+    'pack' => '228.97',
+    'bill' => '81.85',
+    'labels' => '35.93',
+    _ => switch (effScenario) {
+      'delivery' => '41.87',
+      'bar' => '31.78',
+      'dine_in' => '58.41',
+      _ => '35.93',
+    },
+  };
+
   final ctx = <String, String>{
     'order_id': '0193f2a7-sample42',
     'short_id': 'sample42',
-    'order_no': effScenario == 'delivery' ? '88' : '42',
+    'order_no': profile.docType == 'pack' ? '54' : (effScenario == 'delivery' ? '88' : '42'),
     'ticket_no': '3412',
     'table': effScenario == 'dine_in' || profile.docType == 'bill' ? '12' : '',
-    'customer': effScenario == 'delivery'
+    'customer': profile.docType == 'pack'
+        ? 'Harbor Tech Office'
+        : effScenario == 'delivery'
         ? 'Marcus Chen'
         : effScenario == 'bar'
         ? 'Sam Rivera'
         : 'Linda P.',
-    'server': 'Amy',
+    'server': effScenario == 'bar' ? 'Jordan' : 'Amy',
     'station': effScenario == 'bar' ? 'Bar' : (effScenario == 'takeout' ? 'Takeout' : 'Wok 1'),
-    'total': '36.22',
-    'subtotal': '81.85',
-    'due': effScenario == 'paid' ? '0.00' : '16.22',
+    'total': sampleTotal,
+    'subtotal': sampleSubtotal,
+    'due': effScenario == 'paid' || effScenario == 'delivery'
+        ? '0.00'
+        : (profile.docType == 'bill' ? '16.22' : '38.45'),
     'date': '2026-12-02',
     'time': '18:42',
     'location': 'Golden Dragon Kitchen',
+    'address': sampleAddress,
+    'address_url': encodedAddress,
+    'maps_url': sampleAddress.isEmpty ? '' : 'https://maps.google.com/?q=$encodedAddress',
   };
 
   String interp(String tpl) => tpl.replaceAllMapped(RegExp(r'\{([a-z0-9_]+)\}'), (m) => ctx[m[1]] ?? m[0]!);
@@ -795,14 +888,16 @@ List<List<PaperStep>> buildInstantPreview(
         align: align == 'right' ? 'right' : null,
       );
 
-  PaperStep pair(String left, String right, {String size = 'normal', bool bold = false}) => PaperStep(
-    kind: 'cols',
-    text: left,
-    right: right,
-    bold: bold,
-    big: size == 'large',
-    size: size == 'normal' || size == 'large' ? null : size,
-  );
+  PaperStep pair(String left, String right, {String size = 'normal', bool bold = false, bool invert = false}) =>
+      PaperStep(
+        kind: 'cols',
+        text: left,
+        right: right,
+        bold: bold,
+        big: size == 'large',
+        invert: invert,
+        size: size == 'normal' || size == 'large' ? null : size,
+      );
 
   void addCustom(List<PaperStep> steps, LayoutElement el) {
     switch (el.kind) {
@@ -811,11 +906,13 @@ List<List<PaperStep>> buildInstantPreview(
       case 'spacer':
         steps.add(PaperStep(kind: 'feed', count: el.lines));
       case 'custom_text':
-        if (el.text.trim().isEmpty) return;
-        for (final line in interp(el.text).split('\n')) {
+        final rendered = interp(el.text);
+        if (rendered.trim().isEmpty) return;
+        for (final line in rendered.split('\n')) {
           steps.add(ln(line, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         }
       case 'barcode_2d':
+        if (el.usesDeliveryAddress && sampleAddress.isEmpty) return;
         final resolved = interp(el.data).trim();
         final data = resolved.isEmpty ? '0193f2a7-sample42' : resolved;
         final cached = cachedBarcodes['${el.symbology}:${el.size}:${el.align}:$data'];
@@ -839,8 +936,8 @@ List<List<PaperStep>> buildInstantPreview(
           steps.add(ln('[LOGO — choose or create an image]', size: 'small', bold: true, align: el.align));
         }
       case 'tip_guide':
-        final base = el.tipBase == 'after_tax' ? 36.22 : 81.85;
-        if (el.percents.isNotEmpty) {
+        final base = double.tryParse(el.tipBase == 'after_tax' ? sampleTotal : sampleSubtotal) ?? 36.22;
+        if (el.percents.isNotEmpty && base > 0) {
           steps.add(ln('Suggested tip', size: el.size, bold: true, align: el.align));
           steps.add(
             ln(
@@ -914,7 +1011,14 @@ List<List<PaperStep>> buildInstantPreview(
               : effScenario == 'takeout'
               ? 'takeout'
               : 'dine in';
-          steps.add(pair('#3412  $kind', '18:42', size: el.size, bold: el.bold));
+          final tno = effScenario == 'takeout'
+              ? 148
+              : effScenario == 'delivery'
+              ? 149
+              : effScenario == 'bar'
+              ? 150
+              : 3412;
+          steps.add(pair('#$tno  $kind', '18:42', size: el.size, bold: el.bold, invert: el.invert));
         case 'order_banner':
           if (effScenario == 'bar') {
             steps.add(ln('TAB SAM RIVERA', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
@@ -927,8 +1031,11 @@ List<List<PaperStep>> buildInstantPreview(
             steps.add(ln('READY BY 19:05', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
           }
         case 'payment_status':
+          final hi = el.options['highlight_unpaid'] != false;
           if (effScenario == 'takeout') {
-            steps.add(ln('NOT PAID  \$38.45', size: el.size, bold: el.bold, invert: true, align: 'center'));
+            final effInv = el.invert || hi;
+            final effAl = (hi && el.align == 'left') ? 'center' : el.align;
+            steps.add(ln('NOT PAID  \$38.45', size: el.size, bold: el.bold, invert: effInv, align: effAl));
           } else if (effScenario == 'delivery') {
             steps.add(ln('PAID', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
           }
@@ -941,60 +1048,126 @@ List<List<PaperStep>> buildInstantPreview(
             steps.add(ln('Online', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
           }
         case 'server':
-          if (effScenario == 'dine_in' || effScenario == 'bar') {
-            steps.add(ln('Server Amy', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
-          }
+          final srv = effScenario == 'bar' ? 'Jordan' : 'Amy';
+          steps.add(ln('Server $srv', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'course':
           if (effScenario == 'dine_in') {
             steps.add(ln('Course: Entrees', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
           }
         case 'ticket_part':
-          if (effScenario != 'bar') {
-            steps.add(ln('Ticket 1 of 2', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
-          }
+          steps.add(ln('Ticket 1 of 2', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'also_at':
-          if (effScenario != 'bar') {
-            steps.add(ln('Also at: Sushi Bar', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
-          }
+          final others = switch (effScenario) {
+            'takeout' => 'Wok 1, Sushi Bar',
+            'delivery' => 'Fryer',
+            'bar' => 'Kitchen',
+            _ => 'Sushi Bar',
+          };
+          steps.add(ln('Also at: $others', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'top_rule' || 'bottom_rule':
-          steps.add(const PaperStep(kind: 'rule'));
+          steps.add(PaperStep(kind: 'rule', ruleStyle: el.options['style'] as String? ?? 'dashed'));
         case 'allergies':
-          if (effScenario != 'bar') {
-            steps.add(ln('ALLERGY', size: el.size, bold: true, invert: true, align: el.align));
-            steps.add(ln('Seat 1: Peanuts', bold: true));
-            steps.add(const PaperStep(kind: 'rule'));
-          }
+          final told = switch (effScenario) {
+            'takeout' => 'Order: Peanuts',
+            'delivery' => 'Order: Sesame',
+            'bar' => 'Tab: Citrus',
+            _ => 'Seat 1: Peanuts',
+          };
+          final toldAl = el.align == 'center' ? 'left' : el.align;
+          steps.add(ln('ALLERGY', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          steps.add(ln(told, bold: el.bold, align: toldAl));
+          steps.add(const PaperStep(kind: 'rule'));
         case 'customer_note':
-          if (effScenario == 'takeout') {
-            steps.add(ln("CUSTOMER'S NOTE", bold: true, invert: true, align: 'center'));
-            steps.add(ln('Extra soy sauce on the side', size: el.size, bold: el.bold, align: el.align));
-            steps.add(const PaperStep(kind: 'rule'));
-          }
+          final note = switch (effScenario) {
+            'takeout' => 'Please pack extra soy sauce on the side',
+            'delivery' => 'Ring side buzzer, leave on porch',
+            'bar' => 'Coaster on the side',
+            _ => 'Celebrating anniversary',
+          };
+          steps.add(ln("CUSTOMER'S NOTE", bold: true, invert: true, align: 'center'));
+          steps.add(ln(note, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          steps.add(const PaperStep(kind: 'rule'));
         case 'dishes':
           final showSeats = el.options['show_seats'] != false;
           final showMods = el.options['show_modifiers'] != false;
           final showNotes = el.options['show_notes'] != false;
           final modSz = el.options['mod_size'] as String? ?? 'normal';
+          final bagged = effScenario == 'takeout' || effScenario == 'delivery';
+          String tag(int n) => !showSeats ? '' : (bagged ? ' [BAG $n]' : ' [s$n]');
           if (effScenario == 'bar') {
-            steps.add(ln('2 x Lychee Martini', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
-            if (showMods) steps.add(ln('    + Up', size: modSz));
-            steps.add(ln('1 x Sapporo Draft (20oz)', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
-          } else {
-            final s1 = showSeats && effScenario == 'dine_in' ? ' [s1]' : '';
-            final s2 = showSeats && effScenario == 'dine_in' ? ' [s2]' : '';
             steps.add(
-              ln('2 x Kung Pao Chicken (Pt)$s1', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
+              ln('2 x Lychee Martini${tag(1)}', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
             );
-            if (showMods) steps.add(ln('    + no peanuts', size: modSz));
-            if (showNotes) steps.add(ln('    ** extra crispy **', size: modSz, bold: true));
-            steps.add(ln('1 x 左宗鸡 (Qt)$s2', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
-            if (showMods) steps.add(ln('    + 糙米', size: modSz));
+            if (showMods) steps.add(ln('    + Up', size: modSz, invert: el.invert, align: el.align));
+            steps.add(
+              ln('1 x Sapporo Draft (20oz)${tag(2)}', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
+            );
+            if (showNotes) {
+              steps.add(ln('    ** chilled glass **', size: modSz, bold: true, invert: el.invert, align: el.align));
+            }
+          } else if (effScenario == 'takeout') {
+            steps.add(
+              ln(
+                "1 x General Gao's Chicken (Qt)${tag(1)}",
+                size: el.size,
+                bold: el.bold,
+                invert: el.invert,
+                align: el.align,
+              ),
+            );
+            if (showMods) {
+              steps.add(ln('    + Brown rice', size: modSz, invert: el.invert, align: el.align));
+              steps.add(ln('    + Extra spicy', size: modSz, invert: el.invert, align: el.align));
+            }
+            steps.add(
+              ln('2 x Spicy Tuna Roll${tag(2)}', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
+            );
+            if (showMods) steps.add(ln('    + No sesame', size: modSz, invert: el.invert, align: el.align));
+            if (showNotes) {
+              steps.add(ln('    ** cut in 8 **', size: modSz, bold: true, invert: el.invert, align: el.align));
+            }
+          } else if (effScenario == 'delivery') {
+            steps.add(
+              ln('1 x Beef Lo Mein (Qt)${tag(1)}', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
+            );
+            if (showMods) steps.add(ln('    + Less oil', size: modSz, invert: el.invert, align: el.align));
+            steps.add(
+              ln('2 x Scallion Pancakes${tag(1)}', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
+            );
+            if (showMods) steps.add(ln('    + Extra ginger soy', size: modSz, invert: el.invert, align: el.align));
+            if (showNotes) {
+              steps.add(ln('    ** extra crispy **', size: modSz, bold: true, invert: el.invert, align: el.align));
+            }
+          } else {
+            steps.add(ln('1 x 左宗鸡 (Qt)${tag(2)}', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            if (showMods) {
+              steps.add(ln('    + 加辣', size: modSz, invert: el.invert, align: el.align));
+              steps.add(ln('    + 糙米', size: modSz, invert: el.invert, align: el.align));
+            }
+            steps.add(
+              ln(
+                '2 x Kung Pao Chicken (Pt)${tag(1)}',
+                size: el.size,
+                bold: el.bold,
+                invert: el.invert,
+                align: el.align,
+              ),
+            );
+            if (showMods) steps.add(ln('    + no peanuts', size: modSz, invert: el.invert, align: el.align));
+            if (showNotes) {
+              steps.add(ln('    ** allergy: peanut **', size: modSz, bold: true, invert: el.invert, align: el.align));
+            }
           }
         case 'bag_items':
           if (effScenario == 'takeout' || effScenario == 'delivery') {
             steps.add(const PaperStep(kind: 'rule'));
-            steps.add(ln('ALSO IN THE BAG', bold: true));
-            steps.add(ln('2 x Chopsticks', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            steps.add(ln('ALSO IN THE BAG', bold: true, align: el.align));
+            final items = effScenario == 'delivery'
+                ? const ['3 x Chopsticks', 'Forks']
+                : const ['2 x Chopsticks', 'Napkins'];
+            for (final item in items) {
+              steps.add(ln(item, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            }
           }
         case 'footer_stamp':
           steps.add(
@@ -1009,46 +1182,55 @@ List<List<PaperStep>> buildInstantPreview(
           steps.add(const PaperStep(kind: 'rule'));
         case 'order_info':
           final left = effScenario == 'delivery' ? 'Order #88  Marcus Chen' : 'Table 12  4 guests';
-          steps.add(pair(left, '6:42 PM', size: el.size, bold: el.bold));
+          steps.add(pair(left, '6:42 PM', size: el.size, bold: el.bold, invert: el.invert));
         case 'server_date':
           final who = effScenario == 'delivery' ? 'Phone  Server Amy' : 'Server Amy';
-          steps.add(pair(who, 'Dec 2, 2026', size: el.size, bold: el.bold));
+          steps.add(pair(who, 'Dec 2, 2026', size: el.size, bold: el.bold, invert: el.invert));
         case 'split_note':
-          if (effScenario == 'unpaid') {
-            steps.add(ln('Check 1', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
-          }
+          final note = effScenario == 'delivery' ? 'Check 1 of 1' : 'Check 1 of 2';
+          steps.add(ln(note, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'delivery_info':
           if (effScenario == 'delivery') {
             steps.add(const PaperStep(kind: 'rule'));
-            steps.add(ln('DELIVERY', size: 'large', bold: true));
-            steps.add(ln('74 Elm Street, Apt 3B', size: el.size, bold: el.bold, align: el.align));
-            steps.add(ln('Phone (781) 555-0148', size: el.size, bold: el.bold, align: el.align));
+            steps.add(ln('DELIVERY', size: 'large', bold: true, invert: el.invert, align: el.align));
+            steps.add(
+              ln(
+                '74 Elm Street, Apt 3B, Winchester, MA 01890',
+                size: el.size,
+                bold: el.bold,
+                invert: el.invert,
+                align: el.align,
+              ),
+            );
+            steps.add(ln('Phone (781) 555-0148', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            steps.add(ln('Ring side buzzer', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
           }
         case 'items_rule' || 'totals_rule' || 'total_rule':
-          steps.add(const PaperStep(kind: 'rule'));
+          steps.add(PaperStep(kind: 'rule', ruleStyle: el.options['style'] as String? ?? 'dashed'));
         case 'items':
           final showMods = el.options['show_modifiers'] != false;
           final showDisc = el.options['show_discounts'] != false;
           final modSz = el.options['mod_size'] as String? ?? 'normal';
-          steps.add(pair("1  General Gao's Chicken (Qt)", '25.95', size: el.size, bold: el.bold));
-          if (showMods) steps.add(ln('   Brown rice +1.00', size: modSz));
-          steps.add(pair('2  Hot & Sour Soup', '7.90', size: el.size, bold: el.bold));
-          steps.add(pair('1  Peking Duck', '48.00', size: el.size, bold: el.bold));
-          if (showDisc) steps.add(ln('   Manager comp -48.00', size: modSz));
+          steps.add(pair("1  General Gao's Chicken (Qt)", '25.95', size: el.size, bold: el.bold, invert: el.invert));
+          if (showMods) steps.add(ln('   Brown rice +1.00', size: modSz, invert: el.invert));
+          steps.add(pair('2  Hot & Sour Soup', '7.90', size: el.size, bold: el.bold, invert: el.invert));
+          steps.add(pair('1  Peking Duck', '48.00', size: el.size, bold: el.bold, invert: el.invert));
+          if (showDisc) steps.add(ln('   Manager comp -48.00', size: modSz, invert: el.invert));
         case 'subtotal_tax':
-          steps.add(pair('Subtotal', '81.85', size: el.size, bold: el.bold));
-          steps.add(pair('Manager comp, Peking Duck', '-48.00', size: el.size, bold: el.bold));
-          steps.add(pair('Sales tax 7%', '2.37', size: el.size, bold: el.bold));
+          steps.add(pair('Subtotal', '81.85', size: el.size, bold: el.bold, invert: el.invert));
+          steps.add(pair('Manager comp, Peking Duck', '-48.00', size: el.size, bold: el.bold, invert: el.invert));
+          steps.add(pair('Sales tax 7%', '2.37', size: el.size, bold: el.bold, invert: el.invert));
         case 'total':
-          steps.add(pair('TOTAL', '\$36.22', size: el.size, bold: el.bold));
+          steps.add(pair('TOTAL', '\$36.22', size: el.size, bold: el.bold, invert: el.invert));
         case 'payments_due':
+          final paidRowSz = el.size == 'large' ? 'normal' : el.size;
           if (effScenario == 'paid' || effScenario == 'delivery') {
-            steps.add(pair('Paid card', '-36.22'));
-            final paidSz = el.size == 'large' ? 'normal' : el.size;
-            steps.add(ln('PAID IN FULL', size: paidSz, bold: el.bold, invert: el.invert, align: 'center'));
+            final label = effScenario == 'delivery' ? 'Paid online' : 'Paid card';
+            steps.add(pair(label, '-36.22', size: paidRowSz, invert: el.invert));
+            steps.add(ln('PAID IN FULL', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
           } else {
-            steps.add(pair('Paid cash', '-20.00'));
-            steps.add(pair('DUE', '\$16.22', size: el.size, bold: el.bold));
+            steps.add(pair('Paid cash', '-20.00', size: paidRowSz, invert: el.invert));
+            steps.add(pair('DUE', '\$16.22', size: el.size, bold: el.bold, invert: el.invert));
           }
         case 'loyalty_points':
           steps.add(const PaperStep(kind: 'rule'));
@@ -1077,34 +1259,110 @@ List<List<PaperStep>> buildInstantPreview(
         case 'customer_banner':
           steps.add(ln('#54  HARBOR TECH OFFICE', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'promised_handover':
-          steps.add(ln('FOR 12:00  SAT DEC 5', size: el.size, bold: el.bold, align: el.align));
-          steps.add(ln('DELIVERY', size: 'large', bold: true, align: el.align));
-          steps.add(ln('500 Atlantic Ave, Floor 4', size: el.size, bold: el.bold, align: el.align));
+          steps.add(ln('FOR 12:00  SAT DEC 5', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          steps.add(ln('DELIVERY', size: 'large', bold: true, invert: el.invert, align: el.align));
+          steps.add(
+            ln(
+              '500 Atlantic Ave, Floor 4, Boston, MA 02210',
+              size: el.size,
+              bold: el.bold,
+              invert: el.invert,
+              align: el.align,
+            ),
+          );
         case 'contact_guests':
-          steps.add(ln('Catering  18 guests  (781) 555-0177', size: el.size, bold: el.bold, align: el.align));
+          steps.add(
+            ln('Catering  18 guests  (781) 555-0177', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
+          );
         case 'notes':
-          steps.add(ln('** Set up by reception before 11:45 **', size: el.size, bold: el.bold, align: el.align));
+          steps.add(
+            ln(
+              '** Set up by reception before 11:45 **',
+              size: el.size,
+              bold: el.bold,
+              invert: el.invert,
+              align: el.align,
+            ),
+          );
+          steps.add(ln("CUSTOMER'S NOTE", bold: true, invert: true, align: 'center'));
+          steps.add(
+            ln('Call upon arrival at reception', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
+          );
         case 'payment_status':
           steps.add(ln('PAID', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'allergies':
+          final toldAl = el.align == 'center' ? 'left' : el.align;
           steps.add(const PaperStep(kind: 'rule'));
-          steps.add(ln('ALLERGY', size: el.size, bold: true, invert: true, align: el.align));
-          steps.add(ln('Bag 2: Tree nuts', bold: true));
+          steps.add(ln('ALLERGY', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          steps.add(ln('Bag 2: Tree nuts', bold: el.bold, align: toldAl));
           steps.add(const PaperStep(kind: 'rule'));
         case 'dishes':
-          steps.add(ln('[ ] 2 x House Lo Mein Tray', size: el.size, bold: el.bold));
-          steps.add(ln('[ ] 1 x General Gao Tray', size: el.size, bold: el.bold));
+          final showSeats = el.options['show_seats'] != false;
+          final showMods = el.options['show_modifiers'] != false;
+          final showNotes = el.options['show_notes'] != false;
+          final modSz = el.options['mod_size'] as String? ?? 'normal';
+          String ptag(int n) => showSeats ? ' [s$n]' : '';
+          steps.add(
+            ln(
+              '[ ] 2 x House Lo Mein Tray${ptag(1)}',
+              size: el.size,
+              bold: el.bold,
+              invert: el.invert,
+              align: el.align,
+            ),
+          );
+          if (showMods) steps.add(ln('        + Vegetable', size: modSz, invert: el.invert, align: el.align));
+          steps.add(
+            ln(
+              "[ ] 1 x General Gao's Chicken Tray${ptag(1)}",
+              size: el.size,
+              bold: el.bold,
+              invert: el.invert,
+              align: el.align,
+            ),
+          );
+          if (showMods) steps.add(ln('        + Sauce on side', size: modSz, invert: el.invert, align: el.align));
+          if (showNotes) {
+            steps.add(
+              ln('        ** extra serving spoon **', size: modSz, bold: true, invert: el.invert, align: el.align),
+            );
+          }
+          steps.add(
+            ln(
+              '[ ] 2 x Cucumber Salad Tray${ptag(2)}',
+              size: el.size,
+              bold: el.bold,
+              invert: el.invert,
+              align: el.align,
+            ),
+          );
           steps.add(const PaperStep(kind: 'rule'));
         case 'bag_summary':
-          steps.add(ln('3 dishes to pack', bold: true));
-          steps.add(ln('ALSO IN THE BAG', bold: true));
-          steps.add(ln('20 x Plates & Napkins', size: el.size, bold: el.bold, align: el.align));
+          steps.add(ln('3 dishes to pack', bold: true, invert: el.invert, align: el.align));
+          steps.add(ln('ALSO IN THE BAG', bold: true, align: el.align));
+          steps.add(ln('20 x Plates & Napkins', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
           steps.add(const PaperStep(kind: 'rule'));
         case 'signatures':
           steps.add(const PaperStep(kind: 'feed'));
-          steps.add(ln('Packed by  ______________________________', size: el.size, bold: el.bold, align: el.align));
+          steps.add(
+            ln(
+              'Packed by  ______________________________',
+              size: el.size,
+              bold: el.bold,
+              invert: el.invert,
+              align: el.align,
+            ),
+          );
           steps.add(const PaperStep(kind: 'feed'));
-          steps.add(ln('Checked by ______________________________', size: el.size, bold: el.bold, align: el.align));
+          steps.add(
+            ln(
+              'Checked by ______________________________',
+              size: el.size,
+              bold: el.bold,
+              invert: el.invert,
+              align: el.align,
+            ),
+          );
           steps.add(const PaperStep(kind: 'rule'));
         case 'footer_stamp':
           steps.add(

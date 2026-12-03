@@ -205,6 +205,7 @@ class Builder:
         *,
         bold: bool = False,
         big: bool = False,
+        invert: bool = False,
         hang: str = "  ",
         size: str | None = None,
     ) -> Builder:
@@ -213,7 +214,9 @@ class Builder:
         first (a long dish on a bill keeps its price in the column)."""
         eff_size, _ = self._resolve_style(big=big, size=size)
         if not (is_plain(left) and is_plain(right)):
-            return self.image_columns(left, right, bold=bold, big=eff_size == "large", hang=hang, size=eff_size)
+            return self.image_columns(
+                left, right, bold=bold, big=eff_size == "large", invert=invert, hang=hang, size=eff_size
+            )
         width = self._cols_for(eff_size)
         room = width - len(right) - 1
         tail = ""
@@ -223,9 +226,10 @@ class Builder:
             f"{left}{' ' * max(1, width - len(right) - len(left))}{right}",
             bold=bold,
             big=eff_size == "large",
+            invert=invert,
             size=size,
         )
-        return self.line(hang + tail, bold=bold, big=eff_size == "large", size=size) if tail else self
+        return self.line(hang + tail, bold=bold, big=eff_size == "large", invert=invert, size=size) if tail else self
 
     def rule(self, *, style: str = "dashed") -> Builder:
         if style == "double":
@@ -323,6 +327,7 @@ class Builder:
         *,
         bold: bool = False,
         big: bool = False,
+        invert: bool = False,
         hang: str = "  ",
         size: str | None = None,
     ) -> Builder:
@@ -333,7 +338,8 @@ class Builder:
         font = self._load_font(px)
         stroke = 1 if bold else 0
         strip_h = px + 10 if px >= 48 else px + 6
-        strip = Image.new("1", (self.dots, strip_h), 1)
+        paper, ink = (0, 1) if invert else (1, 0)
+        strip = Image.new("1", (self.dots, strip_h), paper)
         draw = ImageDraw.Draw(strip)
 
         def wide(text: str) -> int:
@@ -341,12 +347,12 @@ class Builder:
             return box[2] - box[0]
 
         left, tail = fit(left, wide, max(self.dots - wide(right) - 4 - px // 2, px))
-        draw.text((2, 3), left, font=font, fill=0, stroke_width=stroke)
-        draw.text((self.dots - wide(right) - 2, 3), right, font=font, fill=0, stroke_width=stroke)
+        draw.text((2, 3), left, font=font, fill=ink, stroke_width=stroke)
+        draw.text((self.dots - wide(right) - 2, 3), right, font=font, fill=ink, stroke_width=stroke)
         if eff_size == "tall":
             strip = strip.resize((self.dots, max(1, round(strip_h * 1.65))), Image.Resampling.NEAREST)
         self.image(strip)
-        return self.line(hang + tail, bold=bold, big=eff_size == "large", size=size) if tail else self
+        return self.line(hang + tail, bold=bold, big=eff_size == "large", invert=invert, size=size) if tail else self
 
     def image(self, img: Image.Image) -> Builder:
         """One bit per dot, 1 = black, rows padded to whole bytes, width capped at the paper."""

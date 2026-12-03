@@ -86,12 +86,18 @@ class ScriptBuilder(Builder):
         *,
         bold: bool = False,
         big: bool = False,
+        invert: bool = False,
         hang: str = "  ",
         size: str | None = None,
     ) -> Builder:
         eff_size, _ = self._resolve_style(big=big, size=size)
         is_big = eff_size == "large"
-        step: Step = {"k": "cols", "left": left, "right": right, **self._flags(bold=bold, big=is_big)}
+        step: Step = {
+            "k": "cols",
+            "left": left,
+            "right": right,
+            **self._flags(bold=bold, big=is_big, invert=invert),
+        }
         if eff_size in ("small", "tall", "xlarge"):
             step["size"] = eff_size
         if hang != "  ":
@@ -194,6 +200,7 @@ def play(script: Sequence[Page], make: Callable[[], Builder]) -> bytes:
                     str(step.get("right", "")),
                     bold=bool(step.get("bold")),
                     big=bool(step.get("big")),
+                    invert=bool(step.get("invert")),
                     hang=str(step.get("hang", "  ")),
                     size=step.get("size") if isinstance(step.get("size"), str) else None,
                 )

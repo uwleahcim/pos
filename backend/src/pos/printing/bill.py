@@ -78,6 +78,7 @@ class Bill:
     server: str = ""
     order_no: int | None = None
     customer: str = ""
+    address: str = field(default="", compare=False)
 
 
 def _money(value: Any) -> Decimal:
@@ -202,8 +203,10 @@ def bill_for(
         on = "at this table" if table else "on this tab" if is_tab(fields) else "on this order"
         note = f"One of {len(parts)} checks {on}"
     deliver: list[str] = []
+    delivery_address = ""
     if is_delivery(fields):
         said = [" ".join(str(fields.get(name) or "").split()) for name in ("address", "phone", "event_note")]
+        delivery_address = said[0]
         deliver = [said[0] or "No address was given", *([f"Phone {said[1]}"] if said[1] else []), *said[2:3]]
         deliver = [text for text in deliver if text]
     if is_delivery(fields):
@@ -242,6 +245,7 @@ def bill_for(
         server=str(fields.get("server") or ""),
         order_no=number_of_day if isinstance(number_of_day, int) and not isinstance(number_of_day, bool) else None,
         customer=str(fields.get("customer_name") or ""),
+        address=delivery_address,
     )
 
 

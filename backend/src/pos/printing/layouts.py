@@ -26,6 +26,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
+from urllib.parse import quote_plus
 
 from .. import localtime
 from ..orders.bags import bag_title, by_bag
@@ -54,6 +55,9 @@ MAX_LOGO_B64 = 32_000
 MAX_TEXT_LEN = 512
 
 PLACEHOLDERS: tuple[dict[str, str], ...] = (
+    {"token": "{address}", "label": "Delivery address", "about": "Customer street address on a delivery order"},
+    {"token": "{maps_url}", "label": "Delivery Maps link", "about": "Maps URL opening the delivery address"},
+    {"token": "{address_url}", "label": "URL-encoded address", "about": "Delivery address encoded for map links"},
     {"token": "{order_no}", "label": "Order #", "about": "Shelf number on a to-go order (42)"},
     {"token": "{table}", "label": "Table", "about": "Table name on a dine-in check (12)"},
     {"token": "{customer}", "label": "Customer", "about": "Customer or bar tab name"},
@@ -113,6 +117,7 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "size": "large",
             "bold": True,
             "align": "left",
+            "options": {"highlight_unpaid": True},
         },
         {
             "field": "table_channel",
@@ -161,6 +166,7 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "size": "normal",
             "bold": False,
             "align": "left",
+            "options": {"style": "dashed"},
         },
         {
             "field": "allergies",
@@ -168,6 +174,7 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "about": "ALLERGY banner and table/seat allergens",
             "size": "large",
             "bold": True,
+            "invert": True,
             "align": "center",
         },
         {
@@ -202,6 +209,7 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "size": "normal",
             "bold": False,
             "align": "left",
+            "options": {"style": "dashed"},
         },
         {
             "field": "footer_stamp",
@@ -260,6 +268,7 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "size": "normal",
             "bold": False,
             "align": "left",
+            "options": {"style": "dashed"},
         },
         {
             "field": "items",
@@ -277,6 +286,7 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "size": "normal",
             "bold": False,
             "align": "left",
+            "options": {"style": "dashed"},
         },
         {
             "field": "subtotal_tax",
@@ -293,6 +303,7 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "size": "normal",
             "bold": False,
             "align": "left",
+            "options": {"style": "dashed"},
         },
         {
             "field": "total",
@@ -308,7 +319,7 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "about": "Paid cash/card, change, DUE or PAID IN FULL",
             "size": "large",
             "bold": True,
-            "align": "left",
+            "align": "center",
         },
         {
             "field": "loyalty_points",
@@ -383,6 +394,7 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "size": "large",
             "bold": True,
             "align": "left",
+            "options": {"highlight_unpaid": True},
         },
         {
             "field": "allergies",
@@ -390,6 +402,7 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "about": "ALLERGY banner and listed allergens",
             "size": "large",
             "bold": True,
+            "invert": True,
             "align": "center",
         },
         {
@@ -399,7 +412,7 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
             "size": "large",
             "bold": False,
             "align": "left",
-            "options": {"show_modifiers": True, "show_notes": True, "mod_size": "normal"},
+            "options": {"show_seats": True, "show_modifiers": True, "show_notes": True, "mod_size": "normal"},
         },
         {
             "field": "bag_summary",
@@ -668,6 +681,9 @@ def _clean_field_options(spec: Mapping[str, Any], raw: Any) -> dict[str, Any]:
         elif k == "mod_size":
             val = str(given.get(k) or dv)
             out[k] = val if val in TEXT_SIZES else dv
+        elif k == "style":
+            val = str(given.get(k) or dv)
+            out[k] = val if val in RULE_STYLES else dv
         else:
             out[k] = dv
     return out
@@ -780,7 +796,7 @@ def clean_element(raw: Any, doc_type: str, seen_ids: set[str], seen_fields: set[
         raw_pcts = raw.get("percents")
         if isinstance(raw_pcts, list | tuple):
             pcts = []
-            for p in raw_pcts[:4]:
+            for p in raw_pcts[:6]:
                 if isinstance(p, bool) or not isinstance(p, int) or not (1 <= p <= 100):
                     raise ValueError("tip percentages must be whole numbers between 1 and 100")
                 if p not in pcts:
@@ -794,7 +810,7 @@ def clean_element(raw: Any, doc_type: str, seen_ids: set[str], seen_fields: set[
             "id": eid,
             "kind": "tip_guide",
             "enabled": enabled,
-            "percents": pcts or [18, 20, 25],
+            "percents": pcts,
             "tip_base": tip_base,
             "tip_line": bool(raw.get("tip_line", True)),
             "signature_line": bool(raw.get("signature_line", False)),
@@ -1032,6 +1048,7 @@ def _dec(text: str | None) -> Decimal:
 def context_of(paper: Ticket | Bill | PackSheet | BagLabels, *, location: str = "") -> dict[str, str]:
     at = paper.at
     order_id = paper.order_id
+    address = ""
     base = {
         "order_id": order_id,
         "short_id": order_id[-8:],
@@ -1047,11 +1064,16 @@ def context_of(paper: Ticket | Bill | PackSheet | BagLabels, *, location: str = 
         "total": "",
         "subtotal": "",
         "due": "",
+        "address": "",
+        "address_url": "",
+        "maps_url": "",
     }
     if isinstance(paper, Ticket):
         due = ""
         if paper.money and paper.money.owing:
             due = paper.money.words.replace("NOT PAID", "").strip().lstrip("$")
+        address = paper.address.strip()
+        tot = paper.total or due
         base.update(
             {
                 "order_no": str(paper.order_no) if paper.order_no is not None else "",
@@ -1060,10 +1082,16 @@ def context_of(paper: Ticket | Bill | PackSheet | BagLabels, *, location: str = 
                 "customer": paper.customer,
                 "server": paper.server,
                 "station": paper.station,
+                "total": tot,
+                "subtotal": paper.subtotal or tot,
                 "due": due,
             }
         )
     elif isinstance(paper, Bill):
+        fallback_addr = (
+            paper.deliver[0] if paper.deliver and paper.deliver[0] != "No address was given" else ""
+        )
+        address = (paper.address or fallback_addr).strip()
         base.update(
             {
                 "order_no": str(paper.order_no) if paper.order_no is not None else "",
@@ -1076,19 +1104,35 @@ def context_of(paper: Ticket | Bill | PackSheet | BagLabels, *, location: str = 
             }
         )
     elif isinstance(paper, PackSheet):
+        due = ""
+        if paper.money and paper.money.owing:
+            due = paper.money.words.replace("NOT PAID", "").strip().lstrip("$")
+        address = paper.address.strip()
+        tot = paper.total or due
         base.update(
             {
                 "order_no": str(paper.order_no) if paper.order_no is not None else "",
                 "customer": paper.customer,
+                "total": tot,
+                "subtotal": paper.subtotal or tot,
+                "due": due,
             }
         )
     elif isinstance(paper, BagLabels):
+        address = paper.address.strip()
         base.update(
             {
                 "order_no": str(paper.order_no) if paper.order_no is not None else "",
                 "customer": paper.customer,
+                "total": paper.total,
+                "subtotal": paper.subtotal or paper.total,
             }
         )
+    if address:
+        encoded = quote_plus(address)
+        base["address"] = address
+        base["address_url"] = encoded
+        base["maps_url"] = f"https://maps.google.com/?q={encoded}"
     return base
 
 
@@ -1098,6 +1142,9 @@ def interpolate(template: str, ctx: Mapping[str, str]) -> str:
         return ctx[key] if key in ctx else match.group(0)
 
     return re.sub(r"\{([a-z0-9_]+)\}", sub, template)
+
+
+_ADDRESS_TOKENS = ("{address}", "{address_url}", "{maps_url}")
 
 
 def _render_custom_element(
@@ -1113,16 +1160,20 @@ def _render_custom_element(
         b.feed(int(el.get("lines") or 1))
     elif kind == "custom_text":
         raw = str(el.get("text") or "")
-        if not raw.strip():
+        rendered = interpolate(raw, ctx)
+        if not rendered.strip():
             return
         size = str(el.get("size") or "normal")
         bold = bool(el.get("bold"))
         invert = bool(el.get("invert"))
         align = str(el.get("align") or "center")
-        for line in interpolate(raw, ctx).split("\n"):
+        for line in rendered.split("\n"):
             b.line(line, bold=bold, invert=invert, size=size, align=align)
     elif kind == "barcode_2d":
-        data = interpolate(str(el.get("data") or ""), ctx).strip() or ctx.get("order_id") or "POS"
+        raw_data = str(el.get("data") or "")
+        if any(tok in raw_data for tok in _ADDRESS_TOKENS) and not ctx.get("address"):
+            return
+        data = interpolate(raw_data, ctx).strip() or ctx.get("order_id") or "POS"
         sym = str(el.get("symbology") or "qr")
         size = str(el.get("size") or "medium")
         align = str(el.get("align") or "center")
@@ -1146,7 +1197,8 @@ def _render_custom_element(
         base_amt = _dec(ctx.get(base_key) or ctx.get("total"))
         size = str(el.get("size") or "normal")
         align = str(el.get("align") or "center")
-        pcts = [int(p) for p in (el.get("percents") or (18, 20, 25))]
+        raw_pcts = el.get("percents")
+        pcts = [int(p) for p in raw_pcts] if isinstance(raw_pcts, list | tuple) else [18, 20, 25]
         if base_amt > ZERO and pcts:
             parts = [f"{p}%: ${(base_amt * Decimal(p) / Decimal(100)):,.2f}" for p in pcts]
             b.line("Suggested tip", bold=True, align=align, size=size)
@@ -1242,7 +1294,13 @@ def render_ticket_layout(
                     invert=True,
                 )
                 reprinted_drawn = True
-            b.columns(f"#{ticket.ticket_no}  {ticket.order_type}", ticket.at.strftime("%H:%M"), bold=bold, size=sz)
+            b.columns(
+                f"#{ticket.ticket_no}  {ticket.order_type}",
+                ticket.at.strftime("%H:%M"),
+                bold=bold,
+                invert=inv,
+                size=sz,
+            )
         elif fname == "order_banner":
             if ticket.test:
                 for said in TEST_WORDS:
@@ -1262,16 +1320,18 @@ def render_ticket_layout(
                 b.line(f"READY BY {ticket.promised:%H:%M}{day.upper()}", bold=bold, invert=inv, size=sz, align=al)
         elif fname == "payment_status":
             if ticket.money is not None:
-                owing_align = "center" if ticket.money.owing else al
+                hi = opts.get("highlight_unpaid", True) is not False
+                eff_inv = inv or (ticket.money.owing and hi)
+                eff_al = "center" if (ticket.money.owing and hi and al == "left") else al
                 b.line(
                     ticket.money.words,
                     bold=bold,
-                    invert=ticket.money.owing or inv,
+                    invert=eff_inv,
                     size=sz,
-                    align=owing_align,
+                    align=eff_al,
                 )
                 if ticket.money.detail:
-                    b.line(ticket.money.detail, bold=True)
+                    b.line(ticket.money.detail, bold=bold, invert=inv, align=al)
         elif fname == "table_channel":
             if ticket.table:
                 guests = f"  {ticket.guests} guests" if ticket.guests else ""
@@ -1301,23 +1361,24 @@ def render_ticket_layout(
             if ticket.also_at:
                 b.line(f"Also at: {', '.join(ticket.also_at)}", bold=bold, invert=inv, size=sz, align=al)
         elif fname in ("top_rule", "bottom_rule"):
-            b.rule()
+            b.rule(style=str(opts.get("style") or "dashed"))
         elif fname == "allergies":
+            told_al = "left" if al == "center" else al
             if ticket.allergies:
-                b.line("ALLERGY", bold=True, invert=True, size=sz, align=al)
+                b.line("ALLERGY", bold=bold, invert=inv, size=sz, align=al)
                 for told in ticket.allergies:
-                    b.line(told, bold=True)
+                    b.line(told, bold=bold, align=told_al)
             elif ticket.kind == "allergy":
-                b.line("NO ALLERGY NOW", bold=True, invert=True, size=sz, align=al)
-                b.line("The allergy told before was taken off.", bold=True)
+                b.line("NO ALLERGY NOW", bold=bold, invert=inv, size=sz, align=al)
+                b.line("The allergy told before was taken off.", bold=bold, align=told_al)
             if ticket.kind == "allergy":
-                b.line("For the dishes you already have:")
+                b.line("For the dishes you already have:", align=told_al)
             if ticket.allergies or ticket.kind == "allergy":
                 b.rule()
         elif fname == "customer_note":
             if ticket.note and ticket.kind in NOTED:
                 b.line("CUSTOMER'S NOTE", bold=True, center=True, invert=True)
-                b.line(ticket.note, bold=bold, size=sz, align=al)
+                b.line(ticket.note, bold=bold, invert=inv, size=sz, align=al)
                 b.rule()
         elif fname == "dishes":
             if ticket.kind == "moved":
@@ -1362,20 +1423,20 @@ def render_ticket_layout(
                     align=al,
                 )
                 if line.header:
-                    b.line(f"    with {line.header}", invert=line_inv, size=mod_sz)
+                    b.line(f"    with {line.header}", invert=line_inv, size=mod_sz, align=al)
                 if show_mods:
                     for i, mod in enumerate(line.modifiers):
                         depth = line.depths[i] if i < len(line.depths) else 0
-                        b.line(f"{'    ' * (depth + 1)}+ {mod}", invert=line_inv, size=mod_sz)
+                        b.line(f"{'    ' * (depth + 1)}+ {mod}", invert=line_inv, size=mod_sz, align=al)
                 if show_notes and line.note:
-                    b.line(f"    ** {line.note} **", bold=True, invert=line_inv, size=mod_sz)
+                    b.line(f"    ** {line.note} **", bold=True, invert=line_inv, size=mod_sz, align=al)
                 if line.allergy:
-                    b.line(f"    ** ALLERGY: {line.allergy} **", bold=True, invert=line_inv, size=mod_sz)
+                    b.line(f"    ** ALLERGY: {line.allergy} **", bold=True, invert=line_inv, size=mod_sz, align=al)
         elif fname == "bag_items":
             if ticket.bag is not None:
                 if ticket.lines:
                     b.rule()
-                b.line("NOW IN THE BAG" if ticket.kind == "bag" else "ALSO IN THE BAG", bold=True)
+                b.line("NOW IN THE BAG" if ticket.kind == "bag" else "ALSO IN THE BAG", bold=True, align=al)
                 for words in ticket.bag or ("NOTHING",):
                     b.line(words, bold=bold, invert=inv, size=sz, align=al)
         elif fname == "footer_stamp":
@@ -1440,52 +1501,68 @@ def render_bill_layout(
                 "  ".join(part for part in (bill.where, bill.detail) if part),
                 _clock(bill.at),
                 bold=bold,
+                invert=inv,
                 size=sz,
             )
         elif fname == "server_date":
-            b.columns(bill.who, _day(bill.at), bold=bold, size=sz)
+            b.columns(bill.who, _day(bill.at), bold=bold, invert=inv, size=sz)
         elif fname == "split_note":
             if bill.note:
                 b.line(bill.note, bold=bold, invert=inv, size=sz, align=al)
         elif fname == "delivery_info":
             if bill.deliver:
                 b.rule()
-                b.line("DELIVERY", big=True, bold=True)
+                b.line("DELIVERY", big=True, bold=True, invert=inv, align=al)
                 for text in bill.deliver:
                     b.line(text, bold=bold, invert=inv, size=sz, align=al)
         elif fname in ("items_rule", "totals_rule", "total_rule"):
-            b.rule()
+            b.rule(style=str(opts.get("style") or "dashed"))
         elif fname == "items":
             show_mods = opts.get("show_modifiers", True) is not False
             show_disc = opts.get("show_discounts", True) is not False
             mod_sz = str(opts.get("mod_size") or "normal")
             for line in bill.lines:
-                b.columns(f"{line.qty} ".ljust(3) + line.name, line.amount, hang="   ", bold=bold, size=sz)
+                b.columns(
+                    f"{line.qty} ".ljust(3) + line.name,
+                    line.amount,
+                    hang="   ",
+                    bold=bold,
+                    invert=inv,
+                    size=sz,
+                )
                 for words, depth in line.notes:
                     is_comp = " -" in words and words.rsplit(" -", 1)[-1].replace(".", "").replace(",", "").isdigit()
                     if is_comp and not show_disc:
                         continue
                     if not is_comp and not show_mods:
                         continue
-                    b.line(f"{'   ' + '  ' * depth}{words}", size=mod_sz)
+                    b.line(f"{'   ' + '  ' * depth}{words}", invert=inv, size=mod_sz)
         elif fname == "subtotal_tax":
             for label, amount in bill.sums:
-                b.columns(label, amount, bold=bold, size=sz) if amount else b.line(label, bold=bold, size=sz)
+                (
+                    b.columns(label, amount, bold=bold, invert=inv, size=sz)
+                    if amount
+                    else b.line(label, bold=bold, invert=inv, size=sz, align=al)
+                )
         elif fname == "total":
             if bill.share is None:
-                b.columns("TOTAL", f"${bill.total}", bold=bold, size=sz)
+                b.columns("TOTAL", f"${bill.total}", bold=bold, invert=inv, size=sz)
             else:
-                b.columns("TOTAL", f"${bill.total}", bold=True)
-                b.columns(bill.share[0].upper(), f"${bill.share[1]}", bold=bold, size=sz)
+                b.columns("TOTAL", f"${bill.total}", bold=True, invert=inv)
+                b.columns(bill.share[0].upper(), f"${bill.share[1]}", bold=bold, invert=inv, size=sz)
         elif fname == "payments_due":
+            paid_row_sz = "normal" if sz == "large" else sz
             for label, amount in bill.paid:
-                b.columns(label, amount) if amount else b.line(label)
+                (
+                    b.columns(label, amount, invert=inv, size=paid_row_sz)
+                    if amount
+                    else b.line(label, invert=inv, size=paid_row_sz)
+                )
             if bill.due is not None:
                 if Decimal(bill.due.replace(",", "")) > ZERO:
-                    b.columns("DUE", f"${bill.due}", bold=bold, size=sz)
+                    b.columns("DUE", f"${bill.due}", bold=bold, invert=inv, size=sz)
                 else:
-                    paid_sz = "normal" if sz == "large" else sz
-                    b.line("PAID IN FULL", bold=bold, align="center", invert=inv, size=paid_sz)
+                    b.line("PAID IN FULL", bold=bold, align=al, invert=inv, size=sz)
         elif fname == "loyalty_points":
             if bill.points:
                 b.rule()
@@ -1528,24 +1605,27 @@ def render_pack_layout(
     ctx = context_of(sheet, location=location)
     logos_by_id = {str(lg["id"]): lg for lg in logos if "id" in lg}
 
-    def draw_pack_dishes(lines: tuple[TicketLine, ...], *, sz: str, bold: bool, opts: Mapping[str, Any]) -> None:
+    def draw_pack_dishes(
+        lines: tuple[TicketLine, ...], *, sz: str, bold: bool, inv: bool, al: str, opts: Mapping[str, Any]
+    ) -> None:
+        show_seats = opts.get("show_seats", True) is not False
         show_mods = opts.get("show_modifiers", True) is not False
         show_notes = opts.get("show_notes", True) is not False
         mod_sz = str(opts.get("mod_size") or "normal")
 
         def one(line: TicketLine, *, under_bar: bool = False) -> None:
-            seat = f" [s{line.seat}]" if line.seat and not under_bar else ""
-            b.line(f"[ ] {line.qty} x {line.label}{seat}", bold=bold, size=sz)
+            seat = f" [s{line.seat}]" if show_seats and line.seat and not under_bar else ""
+            b.line(f"[ ] {line.qty} x {line.label}{seat}", bold=bold, invert=inv, size=sz, align=al)
             if line.header:
-                b.line(f"        with {line.header}", size=mod_sz)
+                b.line(f"        with {line.header}", invert=inv, size=mod_sz, align=al)
             if show_mods:
                 for i, mod in enumerate(line.modifiers):
                     depth = line.depths[i] if i < len(line.depths) else 0
-                    b.line(f"{'    ' * (depth + 2)}+ {mod}", size=mod_sz)
+                    b.line(f"{'    ' * (depth + 2)}+ {mod}", invert=inv, size=mod_sz, align=al)
             if show_notes and line.note:
-                b.line(f"        ** {line.note} **", bold=True, size=mod_sz)
+                b.line(f"        ** {line.note} **", bold=True, invert=inv, size=mod_sz, align=al)
             if line.allergy:
-                b.line(f"        ** ALLERGY: {line.allergy} **", bold=True, size=mod_sz)
+                b.line(f"        ** ALLERGY: {line.allergy} **", bold=True, invert=inv, size=mod_sz, align=al)
 
         if sheet.bags is None:
             for ln in lines:
@@ -1585,14 +1665,15 @@ def render_pack_layout(
                 b.line(
                     f"FOR {sheet.promised:%H:%M}  {sheet.promised:%a %b} {sheet.promised.day}".upper(),
                     bold=bold,
+                    invert=inv,
                     size=sz,
                     align=al,
                 )
             how = HANDOVER_WORDS.get(sheet.handover, "")
             if how:
-                b.line(how, big=True, bold=True, align=al)
+                b.line(how, big=True, bold=bold, invert=inv, align=al)
             if sheet.address:
-                b.line(sheet.address, bold=bold, size=sz, align=al)
+                b.line(sheet.address, bold=bold, invert=inv, size=sz, align=al)
         elif fname == "contact_guests":
             said = [sheet.channel.replace("_", " ").capitalize() + (f": {sheet.store}" if sheet.store else "")]
             said = said if sheet.channel else []
@@ -1601,53 +1682,60 @@ def render_pack_layout(
             if sheet.phone:
                 said.append(sheet.phone)
             if said:
-                b.line("  ".join(said), bold=bold, size=sz, align=al)
+                b.line("  ".join(said), bold=bold, invert=inv, size=sz, align=al)
         elif fname == "notes":
             if sheet.note:
-                b.line(f"** {sheet.note} **", bold=bold, size=sz, align=al)
+                b.line(f"** {sheet.note} **", bold=bold, invert=inv, size=sz, align=al)
             if sheet.said:
                 b.line("CUSTOMER'S NOTE", bold=True, center=True, invert=True)
-                b.line(sheet.said, bold=bold, size=sz, align=al)
+                b.line(sheet.said, bold=bold, invert=inv, size=sz, align=al)
         elif fname == "payment_status":
             if sheet.money is not None:
+                hi = opts.get("highlight_unpaid", True) is not False
+                eff_inv = inv or (sheet.money.owing and hi)
+                eff_al = "center" if (sheet.money.owing and hi and al == "left") else al
                 b.line(
                     sheet.money.words,
                     bold=bold,
-                    invert=sheet.money.owing or inv,
+                    invert=eff_inv,
                     size=sz,
-                    align="center" if sheet.money.owing else al,
+                    align=eff_al,
                 )
                 if sheet.money.detail:
-                    b.line(sheet.money.detail, bold=True)
+                    b.line(sheet.money.detail, bold=bold, invert=inv, align=al)
         elif fname == "allergies":
             b.rule()
             if sheet.allergies:
-                b.line("ALLERGY", bold=True, invert=True, size=sz, align=al)
+                told_al = "left" if al == "center" else al
+                b.line("ALLERGY", bold=bold, invert=inv, size=sz, align=al)
                 for told in sheet.allergies:
-                    b.line(told, bold=True)
+                    b.line(told, bold=bold, align=told_al)
                 b.rule()
         elif fname == "dishes":
-            draw_pack_dishes(sheet.lines, sz=sz, bold=bold, opts=opts)
+            draw_pack_dishes(sheet.lines, sz=sz, bold=bold, inv=inv, al=al, opts=opts)
             if sheet.unsent:
                 if sheet.lines:
                     b.rule()
                 b.line("NOT SENT TO THE KITCHEN", bold=True, center=True, invert=True)
-                draw_pack_dishes(sheet.unsent, sz=sz, bold=bold, opts=opts)
+                draw_pack_dishes(sheet.unsent, sz=sz, bold=bold, inv=inv, al=al, opts=opts)
             b.rule()
         elif fname == "bag_summary":
             bags = {ln.seat for ln in (*sheet.lines, *sheet.unsent) if ln.seat} if sheet.bags is not None else set()
             into = f" in {_many(len(bags), 'bag')}" if bags else ""
-            b.line(f"{_many(sheet.count, 'dish', 'dishes')} to pack{into}", bold=True)
-            if sheet.bag is not None:
-                b.line("ALSO IN THE BAG", bold=True)
+            count_words = f"{_many(sheet.count, 'dish', 'dishes')} to pack{into}"
+            if sheet.bag is None:
+                b.line(count_words, bold=bold, invert=inv, size=sz, align=al)
+            else:
+                b.line(count_words, bold=True, invert=inv, align=al)
+                b.line("ALSO IN THE BAG", bold=True, align=al)
                 for words in sheet.bag or ("NOTHING",):
                     b.line(words, bold=bold, invert=inv, size=sz, align=al)
             b.rule()
         elif fname == "signatures":
             b.feed(1)
-            b.line("Packed by  ______________________________", bold=bold, size=sz, align=al)
+            b.line("Packed by  ______________________________", bold=bold, invert=inv, size=sz, align=al)
             b.feed(1)
-            b.line("Checked by ______________________________", bold=bold, size=sz, align=al)
+            b.line("Checked by ______________________________", bold=bold, invert=inv, size=sz, align=al)
             b.rule()
         elif fname == "footer_stamp":
             b.line(
@@ -1793,20 +1881,25 @@ def sample_for_profile(
                 order_id="0193f2a7-sample-togo",
                 ticket_no=148,
                 table="",
+                server="Amy",
                 order_type="takeout",
                 order_no=42,
                 customer="Linda P.",
                 channel="online",
                 promised=now + timedelta(minutes=20),
+                part=(1, 2),
                 money=Money("NOT PAID  $38.45", owing=True),
                 also_at=("Wok 1", "Sushi Bar"),
                 allergies=("Order: Peanuts",),
                 note="Please pack extra soy sauce on the side",
                 bag=("2 x Chopsticks", "Napkins"),
+                bags=(),
+                total="38.45",
+                subtotal="35.93",
                 at=now,
                 lines=(
-                    TicketLine(1, "General Gao's Chicken (Qt)", ("Brown rice", "Extra spicy")),
-                    TicketLine(2, "Spicy Tuna Roll", ("No sesame",), note="cut in 8"),
+                    TicketLine(1, "General Gao's Chicken (Qt)", ("Brown rice", "Extra spicy"), seat=1),
+                    TicketLine(2, "Spicy Tuna Roll", ("No sesame",), note="cut in 8", seat=2),
                 ),
             )
         if kind_choice == "delivery":
@@ -1816,6 +1909,7 @@ def sample_for_profile(
                 order_id="0193f2a7-sample-dlv",
                 ticket_no=149,
                 table="",
+                server="Amy",
                 order_type="delivery",
                 order_no=88,
                 customer="Marcus Chen",
@@ -1823,12 +1917,18 @@ def sample_for_profile(
                 promised=now + timedelta(minutes=35),
                 part=(1, 2),
                 also_at=("Fryer",),
+                allergies=("Order: Sesame",),
+                note="Ring side buzzer, leave on porch",
                 money=Money("PAID"),
                 bag=("3 x Chopsticks", "Forks"),
+                bags=(),
+                address="74 Elm Street, Apt 3B, Winchester, MA 01890",
+                total="44.80",
+                subtotal="41.87",
                 at=now,
                 lines=(
-                    TicketLine(1, "Beef Lo Mein (Qt)", ("Less oil",)),
-                    TicketLine(2, "Scallion Pancakes"),
+                    TicketLine(1, "Beef Lo Mein (Qt)", ("Less oil",), seat=1),
+                    TicketLine(2, "Scallion Pancakes", ("Extra ginger soy",), note="extra crispy", seat=1),
                 ),
             )
         if kind_choice == "bar":
@@ -1842,10 +1942,16 @@ def sample_for_profile(
                 customer="Sam Rivera",
                 server="Jordan",
                 order_type="dine in",
+                part=(1, 2),
+                also_at=("Kitchen",),
+                allergies=("Tab: Citrus",),
+                note="Coaster on the side",
+                total="34.00",
+                subtotal="31.78",
                 at=now,
                 lines=(
-                    TicketLine(2, "Lychee Martini", ("Up",)),
-                    TicketLine(1, "Sapporo Draft (20oz)"),
+                    TicketLine(2, "Lychee Martini", ("Up",), seat=1),
+                    TicketLine(1, "Sapporo Draft (20oz)", note="chilled glass", seat=2),
                 ),
             )
         return replace(
@@ -1855,6 +1961,9 @@ def sample_for_profile(
             part=(1, 2),
             also_at=("Sushi Bar",),
             allergies=("Seat 1: Peanuts",),
+            note="Celebrating anniversary",
+            total="62.50",
+            subtotal="58.41",
             at=now,
         )
 
@@ -1867,12 +1976,15 @@ def sample_for_profile(
             else "unpaid"
         )
         eff_head = head or ("Golden Dragon Kitchen", "142 Harbor Ave · (781) 555-0199")
+        eff_foot = foot or ("Thank you!",)
+        eff_points = points or ("You earned 36 points today · Balance: 240 pts",)
         if bill_choice == "paid":
             return replace(
                 SAMPLE,
                 head=eff_head,
-                foot=foot,
-                points=points or ("You earned 36 points today · Balance: 240 pts",),
+                foot=eff_foot,
+                note="Check 1 of 2",
+                points=eff_points,
                 paid=(("Paid card", "-36.22"),),
                 due="0.00",
                 is_paid=True,
@@ -1884,15 +1996,16 @@ def sample_for_profile(
                 where="Order #88",
                 detail="Marcus Chen",
                 who="Phone  Server Amy",
-                deliver=("74 Elm Street, Apt 3B", "Phone (781) 555-0148", "Ring side buzzer"),
+                note="Check 1 of 1",
+                deliver=("74 Elm Street, Apt 3B, Winchester, MA 01890", "Phone (781) 555-0148", "Ring side buzzer"),
                 lines=SAMPLE.lines,
                 sums=SAMPLE.sums,
                 total=SAMPLE.total,
                 paid=(("Paid online", "-36.22"),),
                 due="0.00",
                 head=eff_head,
-                foot=foot,
-                points=points,
+                foot=eff_foot,
+                points=eff_points,
                 at=now,
                 order_type="delivery",
                 is_paid=True,
@@ -1900,8 +2013,9 @@ def sample_for_profile(
                 order_no=88,
                 customer="Marcus Chen",
                 server="Amy",
+                address="74 Elm Street, Apt 3B, Winchester, MA 01890",
             )
-        return replace(SAMPLE, head=eff_head, foot=foot, points=points, at=now)
+        return replace(SAMPLE, head=eff_head, foot=eff_foot, note="Check 1 of 2", points=eff_points, at=now)
 
     if dtype == "pack":
         return PackSheet(
@@ -1913,17 +2027,20 @@ def sample_for_profile(
             promised=now + timedelta(hours=2),
             guests=18,
             handover="delivery",
-            address="500 Atlantic Ave, Floor 4",
+            address="500 Atlantic Ave, Floor 4, Boston, MA 02210",
             note="Set up by reception before 11:45",
+            said="Call upon arrival at reception",
             allergies=("Bag 2: Tree nuts",),
             money=Money("PAID"),
             bag=("20 x Chopsticks", "20 x Plates & Napkins", "Serving tongs"),
             count=3,
+            total="245.00",
+            subtotal="228.97",
             at=now,
             lines=(
-                TicketLine(2, "House Lo Mein Tray", ("Vegetable",)),
-                TicketLine(1, "General Gao's Chicken Tray", ("Sauce on side",)),
-                TicketLine(2, "Cucumber Salad Tray"),
+                TicketLine(2, "House Lo Mein Tray", ("Vegetable",), seat=1),
+                TicketLine(1, "General Gao's Chicken Tray", ("Sauce on side",), note="extra serving spoon", seat=1),
+                TicketLine(2, "Cucumber Salad Tray", seat=2),
             ),
         )
 
@@ -1935,6 +2052,9 @@ def sample_for_profile(
         delivery=True,
         promised=now + timedelta(minutes=25),
         names=((1, "Hot food"), (2, "Sushi & cold")),
+        address="74 Elm Street, Apt 3B, Winchester, MA 01890",
+        total="38.45",
+        subtotal="35.93",
         at=now,
     )
 
