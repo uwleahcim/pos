@@ -58,17 +58,18 @@ from ..orders.coursed import is_coursed
 from ..orders.seated import says_seat
 from ..sync.hlc import wall_clock_ms
 from ..sync.oplog import Line, Op, OrderState, is_delivery, replay
-from .bill import Bill, render_bill
+from .bill import Bill
 from .day import DayPaper, render_day
 from .escpos import find_font
 from .held import Held, HeldTickets, Part
 from .jobs import LINES_END, JobStore, Lines, PrintJob, send_raw
-from .labels import BagLabels, render_labels
+from .labels import BagLabels
+from .layouts import match_profile, render_paper_with_profile
 from .log import DAY_MS, KEEP_DAYS, Event, Print, PrintLog
-from .pack import PackSheet, render_pack
+from .pack import PackSheet
 from .prep import PrepPaper, render_prep
 from .script import Script, carried, pages, play, reprinted
-from .ticket import AUTO, DIALECTS, EACH, ONE, SCRIPT, Money, Ticket, TicketLine, bag_tickets, builder, render
+from .ticket import AUTO, DIALECTS, EACH, ONE, SCRIPT, Money, Ticket, TicketLine, bag_tickets, builder
 
 log = logging.getLogger(__name__)
 
@@ -793,6 +794,10 @@ class PrintService:
         self.state_of: Callable[[str], OrderState | None] | None = None
         """An order as the log has it now, by id (the API wires the store in): what a ticket that waited for
         its time is made from. Without it nothing that waits is released."""
+        self.layouts: Callable[[], Mapping[str, Any]] = dict
+        """The location's customizable paper profiles and logos (`print_layouts` setting)."""
+        self.location_name: Callable[[], str] = lambda: ""
+        """The restaurant's name (`app.state.location`), for `{location}` on customized papers."""
 
     @classmethod
     def from_env(cls) -> PrintService:
@@ -1579,6 +1584,8 @@ class PrintService:
         printers: list[Printer] | None = None,
         title: str | None = None,
         stations: Iterable[str | None] | None = None,
+        profile: Mapping[str, Any] | None = None,
+        logos: Sequence[Mapping[str, Any]] | None = None,
     ) -> PrintJob:
         """Renders the ticket (or a guest's bill, the day's report, a pack sheet, a prep list, an order's
         labels) for the printer and for each of its fallbacks (headed with whose it is), and queues it; a hub
@@ -1586,13 +1593,21 @@ class PrintService:
         what the log calls a paper that is nobody's order ("Test print"). `stations` is where a ticket's
         dishes are made, for the log to file it under the kitchen's or the bar's; without it, the stations
         the printer prints for."""
-        data, fallbacks = self._rendered(ticket, printer, printers)
+        eff_stations = tuple(printer.stations if stations is None else stations)
+        data, fallbacks = self._rendered(
+            ticket, printer, printers, stations=eff_stations, profile=profile, logos=logos
+        )
         job_id = job_id or uuid.uuid4().hex
         if self.store.get(job_id) is None:  # the same job asked for twice is one job, and one print in the log
             about: dict[str, Any] = {**describe(ticket), **({"title": title} if title is not None else {})}
             if isinstance(ticket, Ticket) and ticket.kind != "notice" and title is None:
-                about["places"] = self.places(printer.stations if stations is None else stations)
-            self._write_down(job_id, printer, about, lambda: pages(self._drawn(ticket, SCRIPT)))
+                about["places"] = self.places(eff_stations)
+            self._write_down(
+                job_id,
+                printer,
+                about,
+                lambda: pages(self._drawn(ticket, SCRIPT, stations=eff_stations, profile=profile, logos=logos)),
+            )
         job = self.store.create(printer.address, data, job_id=job_id, delay=delay, fallbacks=fallbacks)
         if delay <= 0:
             self._start(job)
@@ -1791,29 +1806,57 @@ class PrintService:
             log.warning("print log: the old prints could not be brought up to date (%s)", type(err).__name__)
             return 0
 
-    def _drawn(self, paper: Paper, dialect: str) -> bytes:
+    def _drawn(
+        self,
+        paper: Paper,
+        dialect: str,
+        *,
+        stations: Sequence[str | None] = (),
+        profile: Mapping[str, Any] | None = None,
+        logos: Sequence[Mapping[str, Any]] | None = None,
+    ) -> bytes:
         """The paper in a printer's language, or written down step by step (`SCRIPT`)."""
-        if isinstance(paper, Bill):
-            return render_bill(paper, dots=self._dots, font=self._font, dialect=dialect)
         if isinstance(paper, DayPaper):
             return render_day(paper, dots=self._dots, font=self._font, dialect=dialect)
-        if isinstance(paper, PackSheet):
-            return render_pack(paper, dots=self._dots, font=self._font, dialect=dialect)
         if isinstance(paper, PrepPaper):
             return render_prep(paper, dots=self._dots, font=self._font, dialect=dialect)
-        if isinstance(paper, BagLabels):
-            return render_labels(paper, dots=self._dots, font=self._font, dialect=dialect)
-        return render(paper, dots=self._dots, font=self._font, dialect=dialect)
+        try:
+            layouts = self.layouts()
+        except Exception:  # noqa: BLE001 - a broken layout lookup never stops a paper from printing
+            layouts = {}
+        chosen = profile if profile is not None else match_profile(layouts, paper, stations=stations)
+        eff_logos = logos if logos is not None else (layouts.get("logos") or ())
+        try:
+            loc = self.location_name()
+        except Exception:  # noqa: BLE001
+            loc = ""
+        return render_paper_with_profile(
+            paper,
+            chosen,
+            logos=eff_logos,
+            dots=self._dots,
+            font=self._font,
+            dialect=dialect,
+            location=loc,
+        )
 
     def _rendered(
-        self, ticket: Paper, printer: Printer, printers: list[Printer] | None = None
+        self,
+        ticket: Paper,
+        printer: Printer,
+        printers: list[Printer] | None = None,
+        *,
+        stations: Sequence[str | None] = (),
+        profile: Mapping[str, Any] | None = None,
+        logos: Sequence[Mapping[str, Any]] | None = None,
     ) -> tuple[bytes, list[tuple[str, bytes]]]:
         """The ticket as the printer prints it, and as each of its fallbacks does (address, bytes), in order.
         A fallback's copy says whose it is: the ticket's station, or for a bill or a day's report the printer
         it was for."""
+        eff_stations = stations or printer.stations
 
         def drawn(paper: Paper, on: Printer) -> bytes:
-            return self._drawn(paper, on.dialect)
+            return self._drawn(paper, on.dialect, stations=eff_stations, profile=profile, logos=logos)
 
         data = drawn(ticket, printer)
         fallbacks = []

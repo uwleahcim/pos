@@ -677,6 +677,38 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   const SettingEntry('printers', 'Prints for', spot: Spot.words('Prints for'), also: 'stations which station'),
   const SettingEntry('printers', 'Tickets', spot: Spot.words('Tickets'), also: 'one for all one per station separate'),
   const SettingEntry(
+    'print-layouts',
+    'Ticket and bill layouts',
+    about: 'Enable, rearrange and resize fields, add 2D barcodes and logos, and set profiles per ticket or receipt',
+    also:
+        'printer editor customize receipt layout template profile fields font size barcode qr code pdf417 datamatrix '
+        'logo image emblem rearrange order',
+  ),
+  const SettingEntry(
+    'print-layouts',
+    'New paper profile',
+    spot: Spot.key('layout-profile-add'),
+    also: 'create profile receipt ticket template',
+  ),
+  const SettingEntry(
+    'print-layouts',
+    'Paper width',
+    spot: Spot.key('layout-paper-width'),
+    also: '80mm 58mm roll narrow wide size',
+  ),
+  const SettingEntry(
+    'print-layouts',
+    'Add element to paper',
+    spot: Spot.key('layout-element-add'),
+    also: '2d barcode qr code pdf417 data matrix logo image custom text suggested tip divider spacer',
+  ),
+  const SettingEntry(
+    'print-layouts',
+    'Print layout sample',
+    spot: Spot.key('layout-sample'),
+    also: 'test layout print preview',
+  ),
+  const SettingEntry(
     'bill',
     'The bill',
     about: "Where the guest's bill prints, and what stands at its top and its foot",

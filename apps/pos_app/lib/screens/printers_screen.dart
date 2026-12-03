@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../printers.dart';
+import 'print_layouts_screen.dart';
 import 'print_log_screen.dart';
 import 'save_bar.dart';
+import 'theme.dart';
 
 /// The kitchen printers, for a manager: each prints for one station of the menu or several, by its address
 /// (typed, or picked from the printers the hub finds on the LAN: the magnifier), in the language the printer
@@ -552,13 +554,30 @@ class _PrintersScreenState extends State<PrintersScreen> {
         children: [
           Card(
             clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              key: const ValueKey('printers-log'),
-              leading: const Icon(Icons.receipt_long_outlined),
-              title: const Text('Print log'),
-              subtitle: const Text('What was printed and how it went. See any paper on screen, or reprint it.'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: _log,
+            child: Column(
+              children: [
+                ListTile(
+                  key: const ValueKey('printers-log'),
+                  leading: const Icon(Icons.receipt_long_outlined),
+                  title: const Text('Print log'),
+                  subtitle: const Text('What was printed and how it went. See any paper on screen, or reprint it.'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _log,
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  key: const ValueKey('printers-layouts'),
+                  leading: const Icon(Icons.dashboard_customize_outlined),
+                  title: const Text('Ticket and bill layouts'),
+                  subtitle: const Text('Customize fields, sizes, 2D barcodes, logos and profiles per paper type.'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    PosPageRoute(
+                      builder: (_) => PrintLayoutsScreen(api: widget.api, token: widget.token),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 12),

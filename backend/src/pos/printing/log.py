@@ -255,6 +255,8 @@ def words_of(entry: Print, script: Script) -> str:
                 said = str(step.get("text") or "")
             elif step.get("k") == "cols":
                 said = f"{step.get('left') or ''}  {step.get('right') or ''}"
+            elif step.get("k") == "barcode":
+                said = str(step.get("data") or "")
             else:
                 continue
             if said.strip():

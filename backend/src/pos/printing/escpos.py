@@ -143,51 +143,143 @@ class Builder:
     def __bytes__(self) -> bytes:
         return b"".join(self._parts)
 
+    def _cols_for(self, eff_size: str) -> int:
+        if eff_size == "small":
+            return max(1, (self.chars * 4) // 3)
+        if eff_size == "large":
+            return max(1, self.chars // 2)
+        if eff_size == "xlarge":
+            return max(1, self.chars // 3)
+        return max(1, self.chars)
+
+    @staticmethod
+    def _resolve_style(
+        *, big: bool = False, center: bool = False, size: str | None = None, align: str | None = None
+    ) -> tuple[str, str]:
+        eff_size = size if size in ("small", "normal", "tall", "large", "xlarge") else ("large" if big else "normal")
+        eff_align = align if align in ("left", "center", "right") else ("center" if center else "left")
+        return eff_size, eff_align
+
     # Text ------------------------------------------------------------------------------------------------
     def line(
-        self, text: str = "", *, bold: bool = False, big: bool = False, center: bool = False, invert: bool = False
+        self,
+        text: str = "",
+        *,
+        bold: bool = False,
+        big: bool = False,
+        center: bool = False,
+        invert: bool = False,
+        size: str | None = None,
+        align: str | None = None,
     ) -> Builder:
         """One line. Plain ASCII as text; anything else as an image at the same size. `invert` prints white
         on a black bar across the paper (a void)."""
+        eff_size, eff_align = self._resolve_style(big=big, center=center, size=size, align=align)
         if text and not is_plain(text):
-            return self.image_line(text, bold=bold, big=big, center=center, invert=invert)
-        width = max(1, self.chars // 2 if big else self.chars)
+            return self.image_line(
+                text, bold=bold, big=eff_size == "large", center=eff_align == "center", invert=invert,
+                size=eff_size, align=eff_align,
+            )
+        width = self._cols_for(eff_size)
         # long plain lines are wrapped here, so a double-width line never splits a word
         for part in wrapped(text, width):
             if invert:
-                part = part.center(width) if center else part.ljust(width)
-            self._parts.append(self._cmd_text(part, bold=bold, big=big, center=center, invert=invert))
+                if eff_align == "center":
+                    part = part.center(width)
+                elif eff_align == "right":
+                    part = part.rjust(width)
+                else:
+                    part = part.ljust(width)
+            self._parts.append(
+                self._cmd_text(
+                    part, bold=bold, big=eff_size == "large", center=eff_align == "center", invert=invert,
+                    size=eff_size, align=eff_align,
+                )
+            )
         return self
 
-    def columns(self, left: str, right: str, *, bold: bool = False, big: bool = False, hang: str = "  ") -> Builder:
+    def columns(
+        self,
+        left: str,
+        right: str,
+        *,
+        bold: bool = False,
+        big: bool = False,
+        hang: str = "  ",
+        size: str | None = None,
+    ) -> Builder:
         """`left` at the left edge and `right` flush to the right edge, on one line. A `left` too long to
         stand beside `right` goes on over the next lines, each starting with `hang`; `right` stays on the
         first (a long dish on a bill keeps its price in the column)."""
+        eff_size, _ = self._resolve_style(big=big, size=size)
         if not (is_plain(left) and is_plain(right)):
-            return self.image_columns(left, right, bold=bold, big=big, hang=hang)
-        width = self.chars // 2 if big else self.chars
+            return self.image_columns(left, right, bold=bold, big=eff_size == "large", hang=hang, size=eff_size)
+        width = self._cols_for(eff_size)
         room = width - len(right) - 1
         tail = ""
         if len(left) > room > 0:
             left, tail = _split(left, room)
-        self.line(f"{left}{' ' * max(1, width - len(right) - len(left))}{right}", bold=bold, big=big)
-        return self.line(hang + tail, bold=bold, big=big) if tail else self
+        self.line(
+            f"{left}{' ' * max(1, width - len(right) - len(left))}{right}",
+            bold=bold,
+            big=eff_size == "large",
+            size=size,
+        )
+        return self.line(hang + tail, bold=bold, big=eff_size == "large", size=size) if tail else self
 
-    def rule(self) -> Builder:
+    def rule(self, *, style: str = "dashed") -> Builder:
+        if style == "double":
+            return self.line("=" * self.chars)
+        if style == "stars":
+            return self.line(("* " * (self.chars // 2)).rstrip())
+        if style == "solid":
+            strip = Image.new("1", (self.dots, 8), 1)
+            ImageDraw.Draw(strip).line((0, 4, self.dots, 4), fill=0, width=2)
+            return self.image(strip)
         return self.line("-" * self.chars)
 
     def feed(self, lines: int = 1) -> Builder:
         self._parts.append(self._cmd_feed(max(0, min(lines, 255))))
         return self
 
-    # Images ---------------------------------------------------------------------------------------------
+    # Images & Barcodes -----------------------------------------------------------------------------------
+    def barcode_2d(
+        self, data: str, *, symbology: str = "qr", size: str = "medium", align: str = "center"
+    ) -> Builder:
+        from . import barcodes
+
+        w, h, bits = barcodes.encode_2d(symbology, data)
+        img = barcodes.barcode_image(w, h, bits, symbology=symbology, size=size, dots=self.dots, align=align)
+        return self.image(img)
+
+    def bitmap(
+        self, width: int, height: int, bits_b64: str, *, size: str = "medium", align: str = "center"
+    ) -> Builder:
+        from . import barcodes
+
+        if width <= 0 or height <= 0 or not bits_b64:
+            return self
+        img = barcodes.unpack_to_pil(width, height, bits_b64)
+        fractions = {"small": 0.35, "medium": 0.55, "large": 0.80, "full": 1.0}
+        wanted = min(self.dots, width * 4, int(self.dots * fractions.get(size, 0.55)))
+        return self.image(barcodes.place_on_paper(img, dots=self.dots, target_width=wanted, align=align))
+
     def image_line(
-        self, text: str, *, bold: bool = False, big: bool = False, center: bool = False, invert: bool = False
+        self,
+        text: str,
+        *,
+        bold: bool = False,
+        big: bool = False,
+        center: bool = False,
+        invert: bool = False,
+        size: str | None = None,
+        align: str | None = None,
     ) -> Builder:
         """A line drawn with the font. One too wide for the paper goes on below instead of being cut off at
         the edge."""
-        size = 48 if big else 26
-        font = self._load_font(size)
+        eff_size, eff_align = self._resolve_style(big=big, center=center, size=size, align=align)
+        px = {"small": 20, "normal": 26, "tall": 26, "large": 48, "xlarge": 68}[eff_size]
+        font = self._load_font(px)
         probe = ImageDraw.Draw(Image.new("1", (1, 1), 1))
 
         def wide(part: str) -> int:
@@ -209,34 +301,52 @@ class Builder:
             height = box[3] - box[1] + 6
             paper, ink = (0, 1) if invert else (1, 0)
             img = Image.new("1", (self.dots, height), paper)
-            x = (self.dots - width) // 2 if center else 0
+            if eff_align == "center":
+                x = (self.dots - width) // 2
+            elif eff_align == "right":
+                x = max(0, self.dots - width)
+            else:
+                x = 0
             stroke = 1 if bold else 0
             ImageDraw.Draw(img).text((x + 2 - box[0], 3 - box[1]), head, font=font, fill=ink, stroke_width=stroke)
+            if eff_size == "tall":
+                img = img.resize((self.dots, max(1, round(height * 1.65))), Image.Resampling.NEAREST)
             self.image(img)
             if not tail:
                 return self
             text = "  " + tail
 
     def image_columns(
-        self, left: str, right: str, *, bold: bool = False, big: bool = False, hang: str = "  "
+        self,
+        left: str,
+        right: str,
+        *,
+        bold: bool = False,
+        big: bool = False,
+        hang: str = "  ",
+        size: str | None = None,
     ) -> Builder:
         """`columns` drawn with the font: what a line with Chinese in it needs to keep `right` at the edge,
         and what a printer that draws every line (a Star) prints for all of them."""
-        size = 48 if big else 26
-        font = self._load_font(size)
+        eff_size, _ = self._resolve_style(big=big, size=size)
+        px = {"small": 20, "normal": 26, "tall": 26, "large": 48, "xlarge": 68}[eff_size]
+        font = self._load_font(px)
         stroke = 1 if bold else 0
-        strip = Image.new("1", (self.dots, size + 6 if not big else size + 10), 1)
+        strip_h = px + 10 if px >= 48 else px + 6
+        strip = Image.new("1", (self.dots, strip_h), 1)
         draw = ImageDraw.Draw(strip)
 
         def wide(text: str) -> int:
             box = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
             return box[2] - box[0]
 
-        left, tail = fit(left, wide, max(self.dots - wide(right) - 4 - size // 2, size))
+        left, tail = fit(left, wide, max(self.dots - wide(right) - 4 - px // 2, px))
         draw.text((2, 3), left, font=font, fill=0, stroke_width=stroke)
         draw.text((self.dots - wide(right) - 2, 3), right, font=font, fill=0, stroke_width=stroke)
+        if eff_size == "tall":
+            strip = strip.resize((self.dots, max(1, round(strip_h * 1.65))), Image.Resampling.NEAREST)
         self.image(strip)
-        return self.line(hang + tail, bold=bold, big=big) if tail else self
+        return self.line(hang + tail, bold=bold, big=eff_size == "large", size=size) if tail else self
 
     def image(self, img: Image.Image) -> Builder:
         """One bit per dot, 1 = black, rows padded to whole bytes, width capped at the paper."""
@@ -272,22 +382,44 @@ class Builder:
     def _cmd_init(self) -> bytes:
         return ESC + b"@"
 
-    def _cmd_text(self, text: str, *, bold: bool, big: bool, center: bool, invert: bool = False) -> bytes:
+    def _cmd_text(
+        self,
+        text: str,
+        *,
+        bold: bool,
+        big: bool,
+        center: bool,
+        invert: bool = False,
+        size: str | None = None,
+        align: str | None = None,
+    ) -> bytes:
+        eff_size, eff_align = self._resolve_style(big=big, center=center, size=size, align=align)
+        align_byte = b"\x02" if eff_align == "right" else (b"\x01" if eff_align == "center" else b"\x00")
+        size_byte = {
+            "small": b"\x00",
+            "normal": b"\x00",
+            "tall": b"\x01",
+            "large": b"\x11",
+            "xlarge": b"\x22",
+        }[eff_size]
+        font_b = eff_size == "small"
         return (
             (GS + b"B\x01" if invert else b"")  # white on black
+            + (ESC + b"M\x01" if font_b else b"")
             + ESC
             + b"a"
-            + (b"\x01" if center else b"\x00")
+            + align_byte
             + ESC
             + b"E"
             + (b"\x01" if bold else b"\x00")
             + GS
             + b"!"
-            + (b"\x11" if big else b"\x00")
+            + size_byte
             + text.encode("ascii")
             + b"\n"
             + GS
             + b"!\x00"
+            + (ESC + b"M\x00" if font_b else b"")
             + ESC
             + b"E\x00"
             + ESC

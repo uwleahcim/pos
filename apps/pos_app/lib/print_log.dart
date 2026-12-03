@@ -195,8 +195,8 @@ class PrintEntry {
   static String _tries(int count) => count == 1 ? '1 failed try' : '$count failed tries';
 }
 
-/// One step of a paper as the hub wrote it down: a line of text, two columns, a rule, a feed, a cut. A beep
-/// and a drawer pulse are steps too; they leave no mark on the paper.
+/// One step of a paper as the hub wrote it down: a line of text, two columns, a rule, a feed, a 2D barcode,
+/// a 1-bit logo, a paper width or a cut. A beep and a drawer pulse are steps too; they leave no mark on it.
 @immutable
 class PaperStep {
   const PaperStep({
@@ -208,26 +208,44 @@ class PaperStep {
     this.center = false,
     this.invert = false,
     this.count = 1,
+    this.size,
+    this.align,
+    this.ruleStyle = 'dashed',
+    this.sym = 'qr',
+    this.bits = '',
+    this.gridWidth = 0,
+    this.gridHeight = 0,
+    this.graphicSize = 'medium',
+    this.columns = 48,
   });
 
   factory PaperStep.fromJson(Map<String, dynamic> json) {
     final kind = json['k'] as String? ?? '';
     return PaperStep(
       kind: kind,
-      text: (kind == 'cols' ? json['left'] : json['text']) as String? ?? '',
+      text: (kind == 'cols' ? json['left'] : (kind == 'barcode' ? json['data'] : json['text'])) as String? ?? '',
       right: json['right'] as String? ?? '',
       bold: json['bold'] == true,
       big: json['big'] == true,
       center: json['center'] == true,
       invert: json['invert'] == true,
       count: (json['n'] as num?)?.toInt() ?? 1,
+      size: json['size'] as String?,
+      align: json['align'] as String?,
+      ruleStyle: json['style'] as String? ?? 'dashed',
+      sym: json['sym'] as String? ?? 'qr',
+      bits: json['bits'] as String? ?? '',
+      gridWidth: (json['w'] as num?)?.toInt() ?? 0,
+      gridHeight: (json['h'] as num?)?.toInt() ?? 0,
+      graphicSize: json['size'] as String? ?? 'medium',
+      columns: (json['cols'] as num?)?.toInt() ?? 48,
     );
   }
 
-  /// `line`, `cols`, `rule`, `feed`, `cut`, `beep` or `drawer`.
+  /// `paper`, `line`, `cols`, `rule`, `feed`, `barcode`, `bitmap`, `cut`, `beep` or `drawer`.
   final String kind;
 
-  /// A line's words, or the left of two columns; [right] is the right one.
+  /// A line's words, or the left of two columns, or a barcode's encoded data; [right] is the right column.
   final String text;
   final String right;
   final bool bold;
@@ -239,6 +257,39 @@ class PaperStep {
 
   /// How many lines a feed feeds.
   final int count;
+
+  /// Text size override (`small`, `normal`, `tall`, `large`, `xlarge`); null means `large` if [big] else `normal`.
+  final String? size;
+
+  /// Horizontal alignment (`left`, `center`, `right`); null means `center` if [center] else `left`.
+  final String? align;
+
+  /// Rule style (`dashed`, `double`, `solid`, `stars`).
+  final String ruleStyle;
+
+  /// 2D barcode symbology (`qr`, `pdf417`, `datamatrix`).
+  final String sym;
+
+  /// Base64-encoded 1-bit MSB-first row-padded raster (`1` = black ink).
+  final String bits;
+  final int gridWidth;
+  final int gridHeight;
+
+  /// Graphic width preset (`small`, `medium`, `large`, `full`).
+  final String graphicSize;
+
+  /// Columns per normal line on a `paper` step (`32` for 58 mm, `48` for 80 mm).
+  final int columns;
+
+  String get effectiveSize => switch (size) {
+    'small' || 'normal' || 'tall' || 'large' || 'xlarge' => size!,
+    _ => big ? 'large' : 'normal',
+  };
+
+  String get effectiveAlign => switch (align) {
+    'left' || 'center' || 'right' => align!,
+    _ => center ? 'center' : 'left',
+  };
 }
 
 /// A print with its paper: the pages (an order's bag labels are several, each cut off the next) and the

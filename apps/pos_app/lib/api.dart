@@ -39,6 +39,7 @@ import 'online_orders.dart';
 import 'orders_ahead.dart';
 import 'paid_checks.dart';
 import 'prep_list.dart';
+import 'print_layouts.dart';
 import 'print_log.dart';
 import 'phone.dart';
 import 'points.dart';

@@ -157,6 +157,7 @@ from . import db
 from .floor.plan import STAGES
 from .identity.powers import STANDARD as STANDARD_POWERS
 from .orders import delivery_fee as fees
+from .printing.layouts import default_print_layouts
 from .printing.ticket import AUTO, DIALECTS, EACH, ONE
 from .sync.pgstore import ReadOnlyError
 
@@ -237,6 +238,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "tickets": {"numbered": True, "also_at": True, "paid": True, "moved": True, "pack": True},
     "ticket_skips": {"screens": []},
     "bill": {"printer": None, "header": [], "footer": ["Thank you!"]},
+    "print_layouts": default_print_layouts(),
     # Off until a manager turns it on: a clock changes what every person does when they come in. A break
     # is the meal break, off the clock, unless the location pays for breaks. The pay week starts on Monday.
     "time_clock": {"enabled": False, "breaks_paid": False, "week_starts": "mon"},

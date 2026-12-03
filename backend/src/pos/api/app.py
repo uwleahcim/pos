@@ -151,6 +151,7 @@ from .orders import _NO_LATER, Dues, add_orders
 from .phones import add_phones
 from .photos import add_photos
 from .prep import add_prep
+from .print_layouts import add_print_layouts
 from .printing import add_printing
 from .prints import add_print_log
 from .reservations import add_reservations
@@ -761,6 +762,7 @@ def create_app(
     add_photos(app)
     add_printing(app)
     add_print_log(app)
+    add_print_layouts(app)
     add_menu_admin(app)
     add_face_signin(app)
     add_time_clock(app)

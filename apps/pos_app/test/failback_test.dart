@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pos_app/api.dart';
+import 'package:pos_app/print_layouts.dart';
 import 'package:pos_app/settings.dart';
 
 const hub = 'http://hub:8000', hub2 = 'http://hub2:8000';
@@ -388,6 +389,10 @@ void main() {
       'POST /reports/day/print': (api) => api.printDay('t'),
       'POST /print/test': (api) => api.testPrint('front'),
       'POST /print/log/reprint': (api) => api.reprint('t', 'job1'),
+      'POST /print/layouts/sample': (api) => api.printLayoutSample(
+        't',
+        profile: const LayoutProfile(id: 'ticket-default', name: 'Kitchen ticket', docType: 'ticket'),
+      ),
       'POST /texts/with/7815550100': (api) => api.sendText('s1', '7815550100', body: 'Ready!', id: 'x1'),
       'POST /hub/texts/try': (api) => api.tryTexts('t', '7815550100'),
       'POST /shipday/send': (api) => api.shipdaySend('o1', staffId: 's1'),

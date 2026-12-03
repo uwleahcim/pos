@@ -136,6 +136,7 @@ void main() {
         'printBill',
         'printBillSample',
         'printDay',
+        'printLayoutSample',
         'printPackSheet',
         'printPrep',
         'reprint',

@@ -118,6 +118,9 @@ GET    /print/jobs  200  list_jobs  02cb000853af
 POST   /print/jobs/claim  200  claim_job  482d2fe69b61
 POST   /print/jobs/{job_id}/done  200  job_done  9cec5a84fe1b
 POST   /print/jobs/{job_id}/failed  200  job_failed  4c21eac8d175
+POST   /print/layouts/logo  200  encode_layout_logo  b7ee0d446c7a
+POST   /print/layouts/preview  200  preview_print_layout  4e8660bb4b1a
+POST   /print/layouts/sample  202  sample_print_layout  a9ffaa164b61
 GET    /print/log  200  read_print_log  f616462e2044
 GET    /print/log/paper  200  read_paper  4cdf9772cb37
 POST   /print/log/reprint  202  reprint  9a6b5734009e
@@ -198,6 +201,8 @@ GET    /settings/powers  200  read_powers  512f9a7430c4
 PUT    /settings/powers  200  write_powers  9616b744a437
 GET    /settings/presence  200  read_presence_setting  4f4a957dc686
 PUT    /settings/presence  200  write_presence_setting  60e0d6bf93a5
+GET    /settings/print_layouts  200  read_print_layouts  e864a6c2b601
+PUT    /settings/print_layouts  200  write_print_layouts  1cf85923576a
 GET    /settings/printers  200  read_printers  ee9e3aee9262
 PUT    /settings/printers  200  write_printers  94d1345bd5c4
 GET    /settings/quotes  200  read_quotes  5b73cc500e81
