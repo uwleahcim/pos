@@ -238,9 +238,11 @@ class PaperStep {
     this.graphicSize = 'medium',
     this.columns = 48,
     this.cells = const [],
+    this.steps = const [],
     this.border = 'none',
     this.valign = 'top',
     this.gap = 16,
+    this.margin = 12,
     this.padding = 6,
   });
 
@@ -257,7 +259,7 @@ class PaperStep {
       count: (json['n'] as num?)?.toInt() ?? 1,
       size: json['size'] as String?,
       align: json['align'] as String?,
-      ruleStyle: json['style'] as String? ?? 'dashed',
+      ruleStyle: json['style'] as String? ?? (kind == 'box' ? 'solid' : 'dashed'),
       sym: json['sym'] as String? ?? 'qr',
       bits: json['bits'] as String? ?? '',
       gridWidth: (json['w'] as num?)?.toInt() ?? 0,
@@ -270,14 +272,21 @@ class PaperStep {
                 if (c is Map) PaperGridCell.fromJson(c.cast<String, dynamic>()),
             ]
           : const [],
+      steps: kind == 'box'
+          ? [
+              for (final s in json['steps'] as List? ?? const [])
+                if (s is Map) PaperStep.fromJson(s.cast<String, dynamic>()),
+            ]
+          : const [],
       border: json['border'] as String? ?? 'none',
       valign: json['valign'] as String? ?? 'top',
       gap: ((json['gap'] as num?)?.toInt() ?? 16).clamp(0, 32),
-      padding: ((json['padding'] as num?)?.toInt() ?? 6).clamp(0, 16),
+      margin: ((json['margin'] as num?)?.toInt() ?? 12).clamp(0, 96),
+      padding: ((json['padding'] as num?)?.toInt() ?? (kind == 'box' ? 12 : 6)).clamp(0, 36),
     );
   }
 
-  /// `paper`, `line`, `cols`, `grid`, `rule`, `feed`, `barcode`, `bitmap`, `cut`, `beep` or `drawer`.
+  /// `paper`, `line`, `cols`, `grid`, `box`, `rule`, `feed`, `barcode`, `bitmap`, `cut`, `beep` or `drawer`.
   final String kind;
 
   /// A line's words, or the left of two columns, or a barcode's encoded data; [right] is the right column.
@@ -293,13 +302,13 @@ class PaperStep {
   /// How many lines a feed feeds.
   final int count;
 
-  /// Text size override (`small`, `normal`, `tall`, `large`, `xlarge`); null means `large` if [big] else `normal`.
+  /// Text size override (`small`, `normal`, `medium`, `tall`, `large`, `xlarge`); null means `large` if [big] else `normal`.
   final String? size;
 
   /// Horizontal alignment (`left`, `center`, `right`); null means `center` if [center] else `left`.
   final String? align;
 
-  /// Rule style (`dashed`, `double`, `solid`, `stars`).
+  /// Rule or bounding-box outline style (`dashed`, `double`, `solid`, `stars`, `none`).
   final String ruleStyle;
 
   /// 2D barcode symbology (`qr`, `pdf417`, `datamatrix`).
@@ -316,15 +325,17 @@ class PaperStep {
   /// Columns per normal line on a `paper` step (`32` for 58 mm, `48` for 80 mm).
   final int columns;
 
-  /// Columns of a 2D `grid` step, plus border/alignment/spacing settings.
+  /// Columns of a 2D `grid` step or nested steps of a `box` step, plus border/alignment/spacing settings.
   final List<PaperGridCell> cells;
+  final List<PaperStep> steps;
   final String border;
   final String valign;
   final int gap;
+  final int margin;
   final int padding;
 
   String get effectiveSize => switch (size) {
-    'small' || 'normal' || 'tall' || 'large' || 'xlarge' => size!,
+    'small' || 'normal' || 'medium' || 'tall' || 'large' || 'xlarge' => size!,
     _ => big ? 'large' : 'normal',
   };
 

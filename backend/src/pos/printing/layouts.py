@@ -35,15 +35,15 @@ from .bill import SAMPLE, ZERO, Bill, _clock, _day, render_bill
 from .escpos import Builder
 from .labels import BagLabels, render_labels
 from .pack import HANDOVER_WORDS, PackSheet, _many, render_pack
-from .script import GRID_BORDERS, GRID_VALIGNS, ScriptBuilder
+from .script import BOX_STYLES, GRID_BORDERS, GRID_VALIGNS, ScriptBuilder
 from .ticket import _SAME, DEMO, NOTED, TEST_WORDS, Money, Ticket, TicketLine, _in_order, builder, render
 
 DOC_TYPES = ("ticket", "bill", "pack", "labels")
-TEXT_SIZES = ("small", "normal", "tall", "large", "xlarge")
+TEXT_SIZES = ("small", "normal", "medium", "tall", "large", "xlarge")
 GRAPHIC_SIZES = ("small", "medium", "large", "full")
 ALIGNS = ("left", "center", "right")
 RULE_STYLES = ("dashed", "double", "solid", "stars")
-ELEMENT_KINDS = ("field", "logo", "barcode_2d", "custom_text", "tip_guide", "divider", "spacer", "grid_row")
+ELEMENT_KINDS = ("field", "logo", "barcode_2d", "custom_text", "tip_guide", "divider", "spacer", "grid_row", "box")
 PAPER_WIDTHS = ("80mm", "58mm")
 ORDER_TYPES = ("dine_in", "takeout", "delivery", "catering", "tab")
 TICKET_KINDS = ("new", "modify", "void", "allergy", "moved", "bag", "bags")
@@ -53,6 +53,7 @@ MAX_PROFILES = 32
 MAX_ELEMENTS = 96
 MAX_CELLS_PER_ROW = 4
 MAX_CELL_ELEMENTS = 16
+MAX_BOX_ELEMENTS = 32
 MAX_LOGOS = 16
 MAX_LOGO_B64 = 32_000
 MAX_TEXT_LEN = 512
@@ -1100,6 +1101,8 @@ def _collect_raw_field_names(items: Sequence[Any]) -> set[str]:
             for c in item["cells"]:
                 if isinstance(c, Mapping) and isinstance(c.get("elements"), Sequence):
                     found |= _collect_raw_field_names(c["elements"])
+        elif item.get("kind") == "box" and isinstance(item.get("elements"), Sequence):
+            found |= _collect_raw_field_names(item["elements"])
     return found
 
 
@@ -1165,6 +1168,16 @@ def _expand_legacy_elements(
                 else:
                     new_cells.append(cell)
             out.append({**item, "cells": new_cells})
+            continue
+        if kind == "box" and isinstance(item.get("elements"), list | tuple):
+            out.append(
+                {
+                    **item,
+                    "elements": _expand_legacy_elements(
+                        item["elements"], doc_type, allow_grid=allow_grid, present_fields=all_present
+                    ),
+                }
+            )
             continue
         if kind != "field":
             out.append(item)
@@ -1310,6 +1323,7 @@ def clean_element(
     seen_fields: set[str],
     *,
     allow_grid: bool = True,
+    allow_box: bool = True,
 ) -> dict[str, Any]:
     if not isinstance(raw, Mapping):
         raise ValueError("each layout element must be an object")
@@ -1318,6 +1332,8 @@ def clean_element(
         raise ValueError(f"unknown layout element kind: {kind!r}")
     if kind == "grid_row" and not allow_grid:
         raise ValueError("grid rows cannot be nested inside another grid row")
+    if kind == "box" and not allow_box:
+        raise ValueError("bounding boxes cannot be nested inside another bounding box")
     eid = str(raw.get("id") or "").strip()
     if not eid or len(eid) > 64:
         eid = f"{kind}:{len(seen_ids) + 1}"
@@ -1375,7 +1391,8 @@ def clean_element(
                 if len(raw_sub) > MAX_CELL_ELEMENTS:
                     raise ValueError(f"grid row {eid}: at most {MAX_CELL_ELEMENTS} elements per column")
                 sub_els = [
-                    clean_element(sub, doc_type, seen_ids, seen_fields, allow_grid=False) for sub in raw_sub
+                    clean_element(sub, doc_type, seen_ids, seen_fields, allow_grid=False, allow_box=allow_box)
+                    for sub in raw_sub
                 ]
                 cells.append({"id": cid, "flex": flex, "invert": c_inv, "elements": sub_els})
 
@@ -1389,6 +1406,41 @@ def clean_element(
             "padding": padding,
             "collapse_empty": collapse_empty,
             "cells": cells,
+        }
+
+    if kind == "box":
+        style = str(raw.get("style") or "solid")
+        if style not in BOX_STYLES:
+            raise ValueError(f"bounding box {eid}: style must be one of {', '.join(BOX_STYLES)}")
+        margin = raw.get("margin", 12)
+        if isinstance(margin, bool) or not isinstance(margin, int) or not (0 <= margin <= 96):
+            raise ValueError(f"bounding box {eid}: margin must be between 0 and 96 dots")
+        padding = raw.get("padding", 12)
+        if isinstance(padding, bool) or not isinstance(padding, int) or not (0 <= padding <= 36):
+            raise ValueError(f"bounding box {eid}: padding must be between 0 and 36 dots")
+        b_inv = bool(raw.get("invert") is True)
+        collapse_empty = raw.get("collapse_empty", True)
+        if not isinstance(collapse_empty, bool):
+            collapse_empty = True
+        raw_sub = raw.get("elements") or ()
+        if not isinstance(raw_sub, list | tuple):
+            raise ValueError(f"bounding box {eid}: elements must be a list")
+        if len(raw_sub) > MAX_BOX_ELEMENTS:
+            raise ValueError(f"bounding box {eid}: at most {MAX_BOX_ELEMENTS} elements per box")
+        sub_els = [
+            clean_element(sub, doc_type, seen_ids, seen_fields, allow_grid=allow_grid, allow_box=False)
+            for sub in raw_sub
+        ]
+        return {
+            "id": eid,
+            "kind": "box",
+            "enabled": enabled,
+            "style": style,
+            "margin": margin,
+            "padding": padding,
+            "invert": b_inv,
+            "collapse_empty": collapse_empty,
+            "elements": sub_els,
         }
 
     invert = bool(raw.get("invert") is True)
@@ -2007,7 +2059,20 @@ def _profile_has_enabled_field(elements: Iterable[Any], field_name: str) -> bool
             field_name,
         ):
             return True
+        if el.get("kind") == "box" and _profile_has_enabled_field(el.get("elements") or (), field_name):
+            return True
     return False
+
+
+def _box_inner_dots(eff_dots: int, style: str, margin: int, padding: int, *, invert: bool = False) -> int:
+    bw = {"none": 0, "solid": 2, "dashed": 2, "double": 6, "stars": 10}.get(style, 2)
+    inv_rim = 3 if (invert and style != "none") else 0
+    min_inner = min(64, max(24, eff_dots - 2 * (bw + inv_rim) - 8))
+    eff_margin = min(max(0, min(96, margin)), max(0, (eff_dots - min_inner - 2 * (bw + inv_rim)) // 2))
+    box_w = max(24, eff_dots - 2 * eff_margin)
+    req_pad = max(4 if invert else 0, min(36, padding))
+    eff_pad = min(req_pad, max(0, (box_w - min_inner - 2 * (bw + inv_rim)) // 2))
+    return max(24, box_w - 2 * (bw + inv_rim + eff_pad))
 
 
 def _render_grid_row(
@@ -2035,9 +2100,7 @@ def _render_grid_row(
         flex = max(1, min(12, int(cell.get("flex") or 1)))
         approx_dots = max(64, (eff_dots * flex) // total_flex)
         cell_sb = ScriptBuilder(dots=approx_dots, chars_per_line=max(6, approx_dots // 12), record_paper=False)
-        for sub in cell.get("elements") or ():
-            if isinstance(sub, Mapping) and sub.get("enabled", True):
-                emit_one(cell_sb, sub)
+        _emit_profile_elements(cell_sb, cell.get("elements") or (), approx_dots, emit_one)
         if not cell_sb.steps and collapse:
             continue
         rendered_cells.append({"flex": flex, "invert": bool(cell.get("invert")), "steps": cell_sb.steps})
@@ -2045,6 +2108,33 @@ def _render_grid_row(
     if not rendered_cells or not any(c["steps"] for c in rendered_cells):
         return
     b.grid(rendered_cells, border=border, valign=valign, gap=gap, padding=padding)
+
+
+def _render_box(
+    b: Builder,
+    el: Mapping[str, Any],
+    eff_dots: int,
+    emit_one: Callable[[Builder, Mapping[str, Any]], None],
+) -> None:
+    raw_sub = el.get("elements")
+    if not isinstance(raw_sub, Sequence) or not raw_sub:
+        return
+    style = str(el.get("style") or "solid")
+    raw_margin = el.get("margin")
+    raw_pad = el.get("padding")
+    margin = int(raw_margin) if isinstance(raw_margin, int) and not isinstance(raw_margin, bool) else 12
+    padding = int(raw_pad) if isinstance(raw_pad, int) and not isinstance(raw_pad, bool) else 12
+    invert = bool(el.get("invert"))
+    collapse = el.get("collapse_empty", True) is not False
+
+    inner_dots = _box_inner_dots(eff_dots, style, margin, padding, invert=invert)
+    box_sb = ScriptBuilder(dots=inner_dots, chars_per_line=max(6, inner_dots // 12), record_paper=False)
+    _emit_profile_elements(box_sb, raw_sub, inner_dots, emit_one)
+    if not box_sb.steps:
+        if collapse:
+            return
+        box_sb.line("")
+    b.box(box_sb.steps, style=style, margin=margin, padding=padding, invert=invert)
 
 
 def _emit_profile_elements(
@@ -2058,6 +2148,8 @@ def _emit_profile_elements(
             continue
         if el.get("kind") == "grid_row":
             _render_grid_row(b, el, eff_dots, emit_one)
+        elif el.get("kind") == "box":
+            _render_box(b, el, eff_dots, emit_one)
         else:
             emit_one(b, el)
 
@@ -2983,6 +3075,7 @@ def catalog_json() -> dict[str, Any]:
         "graphic_sizes": list(GRAPHIC_SIZES),
         "aligns": list(ALIGNS),
         "rule_styles": list(RULE_STYLES),
+        "box_styles": list(BOX_STYLES),
         "grid_borders": list(GRID_BORDERS),
         "grid_valigns": list(GRID_VALIGNS),
         "symbologies": list(barcodes.SYMBOLOGIES),

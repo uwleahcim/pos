@@ -147,6 +147,8 @@ class Builder:
     def _cols_for(self, eff_size: str) -> int:
         if eff_size == "small":
             return max(1, (self.chars * 4) // 3)
+        if eff_size == "medium":
+            return max(1, (self.chars * 5) // 7)
         if eff_size == "large":
             return max(1, self.chars // 2)
         if eff_size == "xlarge":
@@ -157,7 +159,8 @@ class Builder:
     def _resolve_style(
         *, big: bool = False, center: bool = False, size: str | None = None, align: str | None = None
     ) -> tuple[str, str]:
-        eff_size = size if size in ("small", "normal", "tall", "large", "xlarge") else ("large" if big else "normal")
+        valid_sizes = ("small", "normal", "medium", "tall", "large", "xlarge")
+        eff_size = size if size in valid_sizes else ("large" if big else "normal")
         eff_align = align if align in ("left", "center", "right") else ("center" if center else "left")
         return eff_size, eff_align
 
@@ -173,10 +176,10 @@ class Builder:
         size: str | None = None,
         align: str | None = None,
     ) -> Builder:
-        """One line. Plain ASCII as text; anything else as an image at the same size. `invert` prints white
-        on a black bar across the paper (a void)."""
+        """One line. Plain ASCII as text; anything else (or proportional `medium`) as an image strip. `invert`
+        prints white on a black bar across the paper (a void)."""
         eff_size, eff_align = self._resolve_style(big=big, center=center, size=size, align=align)
-        if text and not is_plain(text):
+        if text and (not is_plain(text) or eff_size == "medium"):
             return self.image_line(
                 text, bold=bold, big=eff_size == "large", center=eff_align == "center", invert=invert,
                 size=eff_size, align=eff_align,
@@ -214,7 +217,7 @@ class Builder:
         stand beside `right` goes on over the next lines, each starting with `hang`; `right` stays on the
         first (a long dish on a bill keeps its price in the column)."""
         eff_size, _ = self._resolve_style(big=big, size=size)
-        if not (is_plain(left) and is_plain(right)):
+        if not (is_plain(left) and is_plain(right)) or eff_size == "medium":
             return self.image_columns(
                 left, right, bold=bold, big=eff_size == "large", invert=invert, hang=hang, size=eff_size
             )
@@ -283,7 +286,7 @@ class Builder:
         """A line drawn with the font. One too wide for the paper goes on below instead of being cut off at
         the edge."""
         eff_size, eff_align = self._resolve_style(big=big, center=center, size=size, align=align)
-        px = {"small": 20, "normal": 26, "tall": 26, "large": 48, "xlarge": 68}[eff_size]
+        px = {"small": 20, "normal": 26, "medium": 36, "tall": 26, "large": 48, "xlarge": 68}[eff_size]
         font = self._load_font(px)
         probe = ImageDraw.Draw(Image.new("1", (1, 1), 1))
 
@@ -335,18 +338,18 @@ class Builder:
         """`columns` drawn with the font: what a line with Chinese in it needs to keep `right` at the edge,
         and what a printer that draws every line (a Star) prints for all of them."""
         eff_size, _ = self._resolve_style(big=big, size=size)
-        px = {"small": 20, "normal": 26, "tall": 26, "large": 48, "xlarge": 68}[eff_size]
+        px = {"small": 20, "normal": 26, "medium": 36, "tall": 26, "large": 48, "xlarge": 68}[eff_size]
         stroke = 1 if bold else 0
         font = self._load_font(px)
         if self.dots < 384:
             probe = ImageDraw.Draw(Image.new("1", (1, 1), 1))
-            for cand in (48, 26, 20):
+            for cand in (48, 36, 26, 20):
                 if cand < px:
                     rbox = probe.textbbox((0, 0), right, font=font, stroke_width=stroke)
                     if rbox[2] - rbox[0] > self.dots - px - 6:
                         px = cand
                         font = self._load_font(px)
-        strip_h = px + 10 if px >= 48 else px + 6
+        strip_h = px + 10 if px >= 48 else (px + 8 if px >= 36 else px + 6)
         paper, ink = (0, 1) if invert else (1, 0)
         strip = Image.new("1", (self.dots, strip_h), paper)
         draw = ImageDraw.Draw(strip)
@@ -476,6 +479,135 @@ class Builder:
 
         return self.image(canvas)
 
+    def box(
+        self,
+        steps: Sequence[Mapping[str, Any]],
+        *,
+        style: str = "solid",
+        margin: int = 12,
+        padding: int = 12,
+        invert: bool = False,
+    ) -> Builder:
+        """A bounding box around child `steps`, with configurable outer `margin` (shrinking printable width),
+        inner `padding`, `invert`, and divider-matching `style` (`solid`, `dashed`, `double`, `stars`, `none`)."""
+        from . import script as script_mod
+        from .star import StarBuilder
+
+        if not steps:
+            return self
+        eff_style = style if style in ("solid", "dashed", "double", "stars", "none") else "solid"
+        bw = {"none": 0, "solid": 2, "dashed": 2, "double": 6, "stars": 10}[eff_style]
+        inv_rim = 3 if (invert and eff_style != "none") else 0
+
+        req_margin = max(0, min(96, int(margin)))
+        req_pad = max(4 if invert else 0, min(36, int(padding)))
+        min_inner = min(64, max(24, self.dots - 2 * (bw + inv_rim) - 8))
+        eff_margin = min(req_margin, max(0, (self.dots - min_inner - 2 * (bw + inv_rim)) // 2))
+        box_w = max(24, self.dots - 2 * eff_margin)
+        eff_pad = min(req_pad, max(0, (box_w - min_inner - 2 * (bw + inv_rim)) // 2))
+        inner_w = max(24, box_w - 2 * (bw + inv_rim + eff_pad))
+
+        cb = StarBuilder(dots=inner_w, font=self._font_path, chars_per_line=max(6, inner_w // 12))
+        script_mod.play_steps(steps, cb)
+        if not cb._strips:
+            return self
+
+        ch = sum(s.height for s in cb._strips)
+        cimg = Image.new("1", (inner_w, ch), 1)
+        cy_off = 0
+        for s in cb._strips:
+            cimg.paste(s, (0, cy_off))
+            cy_off += s.height
+
+        pad_y = max(4 if invert else 0, (eff_pad * 2) // 3)
+        margin_y = max(2, eff_margin // 4) if (eff_margin > 0 or eff_style != "none" or invert) else 0
+        box_h = 2 * (bw + inv_rim + pad_y) + ch
+        total_h = 2 * margin_y + box_h
+
+        canvas = Image.new("1", (self.dots, total_h), 1)
+        draw = ImageDraw.Draw(canvas)
+
+        x0 = eff_margin
+        x1 = min(self.dots - 1, eff_margin + box_w - 1)
+        y0 = margin_y
+        y1 = margin_y + box_h - 1
+        cx = x0 + bw + inv_rim + eff_pad
+        cy = y0 + bw + inv_rim + pad_y
+
+        if invert:
+            ix0, iy0 = x0 + bw + inv_rim, y0 + bw + inv_rim
+            ix1, iy1 = max(ix0, x1 - bw - inv_rim), max(iy0, y1 - bw - inv_rim)
+            draw.rectangle((ix0, iy0, ix1, iy1), fill=0)
+            inv_img = ImageOps.invert(cimg.convert("L")).convert("1", dither=Image.Dither.NONE)
+            canvas.paste(inv_img, (cx, cy))
+        else:
+            canvas.paste(cimg, (cx, cy))
+
+        def draw_solid_rect(rx0: int, ry0: int, rx1: int, ry1: int) -> None:
+            if rx1 <= rx0 or ry1 <= ry0:
+                return
+            draw.rectangle((rx0, ry0, rx1, min(ry1, ry0 + 1)), fill=0)
+            draw.rectangle((rx0, max(ry0, ry1 - 1), rx1, ry1), fill=0)
+            draw.rectangle((rx0, ry0, min(rx1, rx0 + 1), ry1), fill=0)
+            draw.rectangle((max(rx0, rx1 - 1), ry0, rx1, ry1), fill=0)
+
+        if eff_style == "solid":
+            draw_solid_rect(x0, y0, x1, y1)
+        elif eff_style == "double":
+            draw_solid_rect(x0, y0, x1, y1)
+            if x1 - x0 >= 10 and y1 - y0 >= 10:
+                draw_solid_rect(x0 + 4, y0 + 4, x1 - 4, y1 - 4)
+        elif eff_style == "dashed":
+            cap = min(5, max(2, (x1 - x0) // 6), max(2, (y1 - y0) // 6))
+            for cx_a, cx_b in ((x0, x0 + cap), (x1 - cap, x1)):
+                draw.rectangle((cx_a, y0, cx_b, min(y1, y0 + 1)), fill=0)
+                draw.rectangle((cx_a, max(y0, y1 - 1), cx_b, y1), fill=0)
+            for cy_a, cy_b in ((y0, y0 + cap), (y1 - cap, y1)):
+                draw.rectangle((x0, cy_a, min(x1, x0 + 1), cy_b), fill=0)
+                draw.rectangle((max(x0, x1 - 1), cy_a, x1, cy_b), fill=0)
+            dx = x0 + cap + 5
+            while dx < x1 - cap - 2:
+                seg_end = min(x1 - cap, dx + 9)
+                draw.rectangle((dx, y0, seg_end, min(y1, y0 + 1)), fill=0)
+                draw.rectangle((dx, max(y0, y1 - 1), seg_end, y1), fill=0)
+                dx += 16
+            dy = y0 + cap + 5
+            while dy < y1 - cap - 2:
+                seg_end = min(y1 - cap, dy + 9)
+                draw.rectangle((x0, dy, min(x1, x0 + 1), seg_end), fill=0)
+                draw.rectangle((max(x0, x1 - 1), dy, x1, seg_end), fill=0)
+                dy += 16
+        elif eff_style == "stars":
+            star_pts = (
+                (0, -3), (0, -2), (0, -1), (0, 0), (0, 1), (0, 2), (0, 3),
+                (-3, 0), (-2, 0), (-1, 0), (1, 0), (2, 0), (3, 0),
+                (-2, -2), (-1, -1), (1, 1), (2, 2),
+                (-2, 2), (-1, 1), (1, -1), (2, -2),
+            )
+
+            def stamp_star(sx: int, sy: int) -> None:
+                for ox, oy in star_pts:
+                    px, py = sx + ox, sy + oy
+                    if 0 <= px < self.dots and 0 <= py < total_h:
+                        canvas.putpixel((px, py), 0)
+
+            sx0, sx1 = x0 + 4, max(x0 + 4, x1 - 4)
+            sy0, sy1 = y0 + 4, max(y0 + 4, y1 - 4)
+            nx = max(1, round((sx1 - sx0) / 14))
+            for i in range(nx + 1):
+                sx = sx0 + ((sx1 - sx0) * i) // nx
+                stamp_star(sx, sy0)
+                if sy1 > sy0:
+                    stamp_star(sx, sy1)
+            ny = max(1, round((sy1 - sy0) / 14))
+            for j in range(1, ny):
+                sy = sy0 + ((sy1 - sy0) * j) // ny
+                stamp_star(sx0, sy)
+                if sx1 > sx0:
+                    stamp_star(sx1, sy)
+
+        return self.image(canvas)
+
     def image(self, img: Image.Image) -> Builder:
         """One bit per dot, 1 = black, rows padded to whole bytes, width capped at the paper."""
         if img.mode != "1":
@@ -526,11 +658,12 @@ class Builder:
         size_byte = {
             "small": b"\x00",
             "normal": b"\x00",
+            "medium": b"\x11",
             "tall": b"\x01",
             "large": b"\x11",
             "xlarge": b"\x22",
         }[eff_size]
-        font_b = eff_size == "small"
+        font_b = eff_size in ("small", "medium")
         return (
             (GS + b"B\x01" if invert else b"")  # white on black
             + (ESC + b"M\x01" if font_b else b"")
