@@ -700,7 +700,7 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
     'print-layouts',
     'Add element to paper',
     spot: Spot.key('layout-element-add'),
-    also: '2d barcode qr code pdf417 data matrix logo image custom text suggested tip divider spacer',
+    also: '2d barcode qr code pdf417 data matrix logo image custom text suggested tip divider spacer bounding box margin grid',
   ),
   const SettingEntry(
     'print-layouts',

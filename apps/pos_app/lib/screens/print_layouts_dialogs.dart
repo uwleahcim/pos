@@ -10,10 +10,16 @@ import 'paper_view.dart';
 
 /// Dialog for creating a new paper profile, optionally starting from an existing profile's layout.
 class NewLayoutProfileDialog extends StatefulWidget {
-  const NewLayoutProfileDialog({super.key, required this.existing, required this.defaults});
+  const NewLayoutProfileDialog({
+    super.key,
+    required this.existing,
+    required this.defaults,
+    this.initialDocType = 'ticket',
+  });
 
   final List<LayoutProfile> existing;
   final List<LayoutProfile> defaults;
+  final String initialDocType;
 
   @override
   State<NewLayoutProfileDialog> createState() => _NewLayoutProfileDialogState();
@@ -21,7 +27,7 @@ class NewLayoutProfileDialog extends StatefulWidget {
 
 class _NewLayoutProfileDialogState extends State<NewLayoutProfileDialog> {
   final _name = TextEditingController();
-  String _docType = 'ticket';
+  late String _docType = docTypeSingular.containsKey(widget.initialDocType) ? widget.initialDocType : 'ticket';
   String? _cloneFromId;
   String? _error;
 
@@ -71,7 +77,8 @@ class _NewLayoutProfileDialogState extends State<NewLayoutProfileDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final clones = _sameType;
     return AlertDialog(
       title: const Text('New paper profile'),
@@ -82,6 +89,11 @@ class _NewLayoutProfileDialogState extends State<NewLayoutProfileDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text(
+                'Creates an override layout for specific orders, stations or check states (falls back to the default layout when not matched).',
+                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 key: const ValueKey('new-profile-doctype'),
                 initialValue: _docType,
@@ -156,54 +168,33 @@ class _NewLayoutProfileDialogState extends State<NewLayoutProfileDialog> {
 /// Sheet for picking a custom element (`grid_row`, `box`, `barcode_2d`, `logo`, `custom_text`, `tip_guide`,
 /// `divider`, `spacer`) to add to the active profile.
 class AddLayoutElementDialog extends StatelessWidget {
-  const AddLayoutElementDialog({super.key, required this.docType, this.allowGridRow = true, this.allowBox = true});
+  const AddLayoutElementDialog({
+    super.key,
+    required this.docType,
+    this.allowGridRow = true,
+    this.allowBox = true,
+    this.insertionHint,
+  });
 
   final String docType;
   final bool allowGridRow;
   final bool allowBox;
+  final String? insertionHint;
+
+  static const _layoutKinds = {'grid_row', 'box', 'divider', 'spacer'};
 
   static const _items = <(String, IconData, String, String)>[
     (
       'grid_row',
       Icons.view_column_outlined,
       '2D side-by-side grid row',
-      'Place 2 to 4 fields, QR codes or logos side by side with resizable columns and borders',
+      'Place 2 to 4 fields, QR codes or logos side by side with resizable columns',
     ),
     (
       'box',
       Icons.crop_din_outlined,
       'Bounding box',
-      'Group fields or rows inside a solid, dashed, double or starred outline with adjustable margin',
-    ),
-    (
-      'barcode_delivery',
-      Icons.pin_drop_outlined,
-      'Delivery address QR code',
-      'Driver scans to open the customer’s delivery address in Maps (skipped on non-delivery orders)',
-    ),
-    (
-      'barcode_2d',
-      Icons.qr_code_2_outlined,
-      '2D barcode / QR code',
-      'QR code, PDF417 or Data Matrix: delivery address, check payment link, order # or custom URL',
-    ),
-    (
-      'logo',
-      Icons.image_outlined,
-      'Logo or emblem',
-      'Upload a monochrome logo image or generate a crisp restaurant crest',
-    ),
-    (
-      'custom_text',
-      Icons.notes_outlined,
-      'Custom text',
-      'Notes, Wi-Fi password, policies or banners with {table}, {server} and more',
-    ),
-    (
-      'tip_guide',
-      Icons.percent_outlined,
-      'Suggested tips & signature',
-      'Calculated tip percentages (18%, 20%, 25%), tip/total lines and signature line',
+      'Group fields or rows inside a solid, dashed, double or starred outline with margin',
     ),
     (
       'divider',
@@ -212,28 +203,117 @@ class AddLayoutElementDialog extends StatelessWidget {
       'Dashed, double, solid or starred separator across the paper',
     ),
     ('spacer', Icons.expand_outlined, 'Blank space', '1 to 6 lines of blank paper feed between sections'),
+    (
+      'custom_text',
+      Icons.notes_outlined,
+      'Custom text',
+      'Notes, Wi-Fi password, policies or banners with {table}, {server} and more',
+    ),
+    (
+      'logo',
+      Icons.image_outlined,
+      'Logo or emblem',
+      'Upload a monochrome logo image or generate a crisp restaurant crest',
+    ),
+    (
+      'tip_guide',
+      Icons.percent_outlined,
+      'Suggested tips & signature',
+      'Calculated tip percentages (18%, 20%, 25%), tip/total lines and signature line',
+    ),
+    (
+      'barcode_2d',
+      Icons.qr_code_2_outlined,
+      '2D barcode / QR code',
+      'QR code, PDF417 or Data Matrix: delivery address, payment link or order #',
+    ),
+    (
+      'barcode_delivery',
+      Icons.pin_drop_outlined,
+      'Delivery address QR code',
+      'Driver scans to open the customer’s delivery address in Maps',
+    ),
   ];
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final allowed = [
+      for (final item in _items)
+        if ((allowGridRow || item.$1 != 'grid_row') && (allowBox || item.$1 != 'box')) item,
+    ];
+    final layoutItems = [
+      for (final item in allowed)
+        if (_layoutKinds.contains(item.$1)) item,
+    ];
+    final contentItems = [
+      for (final item in allowed)
+        if (!_layoutKinds.contains(item.$1)) item,
+    ];
+
     return AlertDialog(
-      title: const Text('Add to paper'),
-      contentPadding: const EdgeInsets.only(top: 8, bottom: 8),
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('Add to paper'),
+          if (insertionHint != null && insertionHint!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                insertionHint!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(color: scheme.primary, fontWeight: FontWeight.w500),
+              ),
+            ),
+        ],
+      ),
+      contentPadding: const EdgeInsets.only(top: 6, bottom: 6),
       content: SizedBox(
-        width: 400,
+        width: 420,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final (kind, icon, title, subtitle) in _items)
-                if ((allowGridRow || kind != 'grid_row') && (allowBox || kind != 'box'))
+              if (layoutItems.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
+                  child: Text('Layout & grouping', style: theme.textTheme.labelMedium?.copyWith(color: scheme.primary)),
+                ),
+                for (final (kind, icon, title, subtitle) in layoutItems)
                   ListTile(
                     key: ValueKey('add-kind:$kind'),
+                    dense: true,
+                    visualDensity: VisualDensity.compact,
                     leading: Icon(icon),
                     title: Text(title),
-                    subtitle: Text(subtitle),
+                    subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
                     onTap: () => Navigator.of(context).pop(kind),
                   ),
+              ],
+              if (contentItems.isNotEmpty) ...[
+                if (layoutItems.isNotEmpty) const Divider(height: 10),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
+                  child: Text(
+                    'Content, codes & branding',
+                    style: theme.textTheme.labelMedium?.copyWith(color: scheme.primary),
+                  ),
+                ),
+                for (final (kind, icon, title, subtitle) in contentItems)
+                  ListTile(
+                    key: ValueKey('add-kind:$kind'),
+                    dense: true,
+                    visualDensity: VisualDensity.compact,
+                    leading: Icon(icon),
+                    title: Text(title),
+                    subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    onTap: () => Navigator.of(context).pop(kind),
+                  ),
+              ],
             ],
           ),
         ),

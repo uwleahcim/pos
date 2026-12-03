@@ -468,7 +468,13 @@ void main() {
       lessThan(tester.getTopLeft(byKey('element:field:station_header')).dy),
     );
 
-    // Add a divider element at the bottom, then drag it upward above grid:footer_stamp
+    // Focus grid:footer_stamp, add a divider right below it, then drag the divider upward above grid:footer_stamp
+    await show(tester, byKey('element:grid:footer_stamp'));
+    await tester.tap(
+      find.descendant(of: byKey('element:grid:footer_stamp'), matching: find.textContaining('2-column')),
+    );
+    await tester.pumpAndSettle();
+
     await show(tester, byKey('layout-element-add'));
     await tester.tap(byKey('layout-element-add'));
     await tester.pumpAndSettle();
@@ -480,8 +486,12 @@ void main() {
     );
     await show(tester, divHandle);
     final divId = (divHandle.evaluate().single.widget.key! as ValueKey<String>).value.substring(5);
+    expect(
+      tester.getTopLeft(byKey('element:$divId')).dy,
+      greaterThan(tester.getTopLeft(byKey('element:grid:footer_stamp')).dy),
+    );
 
-    await tester.drag(divHandle, const Offset(0, -180));
+    await tester.drag(divHandle, const Offset(0, -260));
     await tester.pumpAndSettle();
     expect(
       tester.getTopLeft(byKey('element:$divId')).dy,
@@ -583,7 +593,9 @@ void main() {
     (tester) async {
       final t = await pumpLayouts(tester, size: const Size(1100, 3600));
 
-      // 1. Default first profile is To-go & bag ticket: [BAG 1] and kitchen note are shown; toggling show_seats hides [BAG 1]
+      // 1. Select To-go & bag ticket override: [BAG 1] and kitchen note are shown; toggling show_seats hides [BAG 1]
+      await tester.tap(byKey('profile:ticket-takeout'));
+      await tester.pumpAndSettle();
       expect(find.textContaining('[BAG 1]'), findsOneWidget);
       expect(find.textContaining('** cut in 8 **'), findsOneWidget);
 
@@ -617,16 +629,18 @@ void main() {
       await tester.tap(byKey('invert:field:ticket_number'));
       await tester.pumpAndSettle();
 
-      // 4. Ticket kinds matching chips (`void`) work on conditional ticket profile
+      // 4. Expand collapsible matching rules (`toggle-match-rules`) and verify ticket kinds (`void`) chip works
+      await show(tester, byKey('toggle-match-rules'));
+      await tester.tap(byKey('toggle-match-rules'));
+      await tester.pumpAndSettle();
       await show(tester, byKey('match-kind:void'));
       await tester.tap(byKey('match-kind:void'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Void'), findsWidgets);
 
-      // 5. Switch to Guest bill: verify split atomic fields (`Delivery heading`, `Delivery address`,
-      //    `Customer phone`, `Delivery / driver note`, `Subtotal`, `Discounts & comps`, `Sales tax`, `Payments & change`, `Balance due / paid status`)
-      await show(tester, byKey('profile:bill-default'));
-      await tester.tap(byKey('profile:bill-default'));
+      // 5. Switch to Bills & receipts (`family:bill` auto-selects Default Guest bill): verify split atomic fields
+      await show(tester, byKey('family:bill'));
+      await tester.tap(byKey('family:bill'));
       await tester.pumpAndSettle();
       expect(find.text('Delivery heading'), findsOneWidget);
       expect(find.text('Delivery address'), findsOneWidget);
@@ -985,6 +999,200 @@ void main() {
       expect(byKey('element:field:restaurant_name'), findsOneWidget);
       expect(byKey('element:field:subtotal'), findsOneWidget);
       expect(byKey('element:grid:order_info'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'organizes paper types into 4 dedicated tabs with Default base layout selected first and priority-numbered overrides',
+    (tester) async {
+      final t = await pumpLayouts(tester, size: const Size(1100, 1500));
+
+      // 1. Opens on Kitchen & bar tickets (`family:ticket`) with Default `Kitchen ticket` selected ABOVE `#1 To-go & bag ticket`
+      expect(find.text('Kitchen & bar tickets'), findsOneWidget);
+      expect(find.text('Bills & receipts'), findsOneWidget);
+      expect(find.text('Pack sheets'), findsOneWidget);
+      expect(find.text('Bag labels'), findsOneWidget);
+      expect(find.text('DEFAULT'), findsOneWidget);
+      expect(find.text('2D layout grid & fields · Kitchen ticket'), findsOneWidget);
+      expect(
+        tester.getTopLeft(byKey('profile:ticket-default')).dy,
+        lessThan(tester.getTopLeft(byKey('profile:ticket-takeout')).dy),
+      );
+      expect(find.text('#1'), findsOneWidget);
+      expect(find.text('Standard'), findsOneWidget);
+
+      // 2. Toggle override `ticket-takeout` off in 1 tap without leaving `Kitchen ticket`
+      await tester.tap(byKey('override-enabled:ticket-takeout'));
+      await tester.pumpAndSettle();
+      expect(find.text('Off'), findsOneWidget);
+      expect(find.text('2D layout grid & fields · Kitchen ticket'), findsOneWidget);
+
+      // 3. Switch to `Bills & receipts` (`family:bill`): Default `Guest bill` is auto-selected above `#1 Paid receipt`
+      await tester.tap(byKey('family:bill'));
+      await tester.pumpAndSettle();
+      expect(find.text('2D layout grid & fields · Guest bill'), findsOneWidget);
+      expect(
+        tester.getTopLeft(byKey('profile:bill-default')).dy,
+        lessThan(tester.getTopLeft(byKey('profile:bill-receipt')).dy),
+      );
+
+      // Creating a new profile while on `Bills & receipts` pre-selects `bill` paper type and auto-expands matching rules
+      await tester.tap(byKey('layout-profile-add'));
+      await tester.pumpAndSettle();
+      await tester.enterText(byKey('new-profile-name'), 'Patio check');
+      await tester.tap(byKey('new-profile-save'));
+      await tester.pumpAndSettle();
+      expect(find.text('2D layout grid & fields · Patio check'), findsOneWidget);
+      expect(byKey('match-pay:unpaid'), findsOneWidget);
+
+      // 4. Switch to `Pack sheets` and `Bag labels`: each selects its `DEFAULT` layout cleanly
+      await tester.tap(byKey('family:pack'));
+      await tester.pumpAndSettle();
+      expect(find.text('DEFAULT'), findsOneWidget);
+
+      await tester.tap(byKey('family:labels'));
+      await tester.pumpAndSettle();
+      expect(find.text('DEFAULT'), findsOneWidget);
+
+      await tester.tap(byKey('layouts-save'));
+      await tester.pumpAndSettle();
+      final saved = (t.hub.printLayouts!['profiles'] as List).cast<Map<String, dynamic>>();
+      expect(saved.firstWhere((p) => p['id'] == 'ticket-takeout')['enabled'], isFalse);
+      expect(saved.any((p) => p['id'] == 'patio-check' && p['doc_type'] == 'bill'), isTrue);
+    },
+  );
+
+  testWidgets(
+    'inserts new elements right where focus last was (including collapsed items, sequential adds, inline insert-below, and inside bounding boxes)',
+    (tester) async {
+      final t = await pumpLayouts(tester, size: const Size(1100, 1200), initialDocType: 'bill');
+
+      // Initially with no focused item, hint shows top-of-paper placement
+      expect(find.textContaining('Inserts at top of paper'), findsOneWidget);
+
+      // 1. Scroll down to `Subtotal`, tap to focus it, then tap AGAIN to collapse it — focus stays on `Subtotal`!
+      await show(tester, byKey('element:field:subtotal'));
+      await tester.tap(find.descendant(of: byKey('element:field:subtotal'), matching: find.text('Subtotal')).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: byKey('element:field:subtotal'), matching: find.text('Subtotal')).first);
+      await tester.pumpAndSettle();
+
+      // Scroll all the way back up to `Add element` and add a Divider line
+      await show(tester, byKey('layout-element-add'));
+      expect(find.text('Inserts below "Subtotal"'), findsOneWidget);
+      await tester.tap(byKey('layout-element-add'));
+      await tester.pumpAndSettle();
+      expect(find.text('Inserts below "Subtotal"'), findsWidgets);
+      await tester.tap(byKey('add-kind:divider'));
+      await tester.pumpAndSettle();
+
+      final divCard = find.byWidgetPredicate(
+        (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('element:divider-'),
+      );
+      expect(divCard, findsOneWidget);
+      final divId = (divCard.evaluate().single.widget.key! as ValueKey<String>).value.substring(8);
+
+      // Verify _scrollInsertedIntoView automatically scrolled `divCard` onto stage right below `Subtotal`!
+      expect(
+        tester.getTopLeft(byKey('element:$divId')).dy,
+        greaterThan(tester.getTopLeft(byKey('element:field:subtotal')).dy),
+      );
+      await show(tester, byKey('element:field:discounts'));
+      expect(
+        tester.getTopLeft(byKey('element:$divId')).dy,
+        lessThan(tester.getTopLeft(byKey('element:field:discounts')).dy),
+      );
+
+      // 2. Adding a second element (`Custom text`) immediately inserts right below that newly focused divider!
+      await show(tester, byKey('layout-element-add'));
+      await tester.tap(byKey('layout-element-add'));
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('add-kind:custom_text'));
+      await tester.pumpAndSettle();
+
+      final txtCard = find.byWidgetPredicate(
+        (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('element:custom_text-'),
+      );
+      expect(txtCard, findsOneWidget);
+      final txtId = (txtCard.evaluate().single.widget.key! as ValueKey<String>).value.substring(8);
+      expect(tester.getTopLeft(byKey('element:$txtId')).dy, greaterThan(tester.getTopLeft(byKey('element:$divId')).dy));
+      await show(tester, byKey('element:field:discounts'));
+      expect(
+        tester.getTopLeft(byKey('element:$txtId')).dy,
+        lessThan(tester.getTopLeft(byKey('element:field:discounts')).dy),
+      );
+
+      // 3. Inline `Add element below` (`insert-below:field:total`) inserts right below `Total`
+      await show(tester, byKey('element:field:total'));
+      await tester.tap(find.descendant(of: byKey('element:field:total'), matching: find.text('Total')).first);
+      await tester.pumpAndSettle();
+      await show(tester, byKey('insert-below:field:total'));
+      await tester.tap(byKey('insert-below:field:total'));
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('add-kind:spacer'));
+      await tester.pumpAndSettle();
+
+      final spCard = find.byWidgetPredicate(
+        (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('element:spacer-'),
+      );
+      final spId = (spCard.evaluate().single.widget.key! as ValueKey<String>).value.substring(8);
+
+      // 4. Focusing an element inside a Bounding box inserts subsequent elements inside that box right below it!
+      await show(tester, byKey('layout-element-add'));
+      await tester.tap(byKey('layout-element-add'));
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('add-kind:box'));
+      await tester.pumpAndSettle();
+
+      final boxCard = find.byWidgetPredicate(
+        (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('element:box-'),
+      );
+      final boxId = (boxCard.evaluate().single.widget.key! as ValueKey<String>).value.substring(8);
+
+      for (final fid in const ['field:tax', 'field:service_charges']) {
+        await show(tester, byKey('box-pick:$boxId'));
+        await tester.tap(byKey('box-pick:$boxId'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(byKey('col-move:$fid'));
+        await tester.pumpAndSettle();
+        await tester.tap(byKey('col-move:$fid'));
+        await tester.pumpAndSettle();
+      }
+
+      // Tap `Sales tax` (first item inside the box) to focus it, then click top-level `Add element` -> `Divider line`
+      await show(tester, byKey('element:field:tax'));
+      await tester.tap(find.descendant(of: byKey('element:field:tax'), matching: find.text('Sales tax')).first);
+      await tester.pumpAndSettle();
+
+      await show(tester, byKey('layout-element-add'));
+      expect(find.text('Inserts inside bounding box below "Sales tax"'), findsOneWidget);
+      await tester.tap(byKey('layout-element-add'));
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('add-kind:divider'));
+      await tester.pumpAndSettle();
+
+      // Save and verify exact ordering both at top-level and inside the bounding box!
+      await tester.tap(byKey('layouts-save'));
+      await tester.pumpAndSettle();
+
+      final savedProfiles = (t.hub.printLayouts!['profiles'] as List).cast<Map<String, dynamic>>();
+      final savedBill = LayoutProfile.fromJson(savedProfiles.firstWhere((p) => p['id'] == 'bill-default'));
+      final topIds = savedBill.elements.map((e) => e.id).toList();
+
+      final subIdx = topIds.indexOf('field:subtotal');
+      expect(topIds[subIdx + 1], divId);
+      expect(topIds[subIdx + 2], txtId);
+      expect(topIds[subIdx + 3], 'field:discounts');
+
+      final totIdx = topIds.indexOf('field:total');
+      expect(topIds[totIdx + 1], spId);
+      expect(topIds[totIdx + 2], boxId); // box was added right after spacer focus!
+
+      final savedBox = savedBill.elements.firstWhere((e) => e.id == boxId);
+      expect(savedBox.elements.length, 3);
+      expect(savedBox.elements[0].id, 'field:tax');
+      expect(savedBox.elements[1].kind, 'divider');
+      expect(savedBox.elements[2].id, 'field:service_charges');
     },
   );
 }
