@@ -77,20 +77,27 @@ jobs:
       - name: System packages (Chinese font for ticket rendering; sox & lame for tests/phones/test_recordings.py; ffmpeg & poppler for tests/test_text_media.py)
         run: |
           apt_opts=(-o Acquire::Retries=5 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
-          if ls /tmp/apt-cache/*.deb >/dev/null 2>&1; then
-            sudo DEBIAN_FRONTEND=noninteractive dpkg -i /tmp/apt-cache/*.deb || {
-              sudo apt-get "${apt_opts[@]}" update
-              sudo DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" -f install -y --no-install-recommends
-            }
-          else
+          if ! ls /tmp/apt-cache/*.deb >/dev/null 2>&1; then
             mkdir -p /tmp/apt-cache/partial
             sudo apt-get "${apt_opts[@]}" update
-            sudo DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" \
-              -o APT::Keep-Downloaded-Packages=true \
-              -o dir::cache::archives=/tmp/apt-cache \
-              install -y --no-install-recommends fonts-wqy-zenhei sox lame ffmpeg poppler-utils
+            for attempt in 1 2 3; do
+              if timeout 60 sudo DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" \
+                -o APT::Keep-Downloaded-Packages=true \
+                -o dir::cache::archives=/tmp/apt-cache \
+                install -y --download-only --no-install-recommends fonts-wqy-zenhei sox lame ffmpeg poppler-utils; then
+                break
+              fi
+              [ "$attempt" -lt 3 ] || exit 1
+              echo "apt download timed out (attempt $attempt); retrying against archive.ubuntu.com"
+              echo 'http://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+              sudo apt-get "${apt_opts[@]}" update
+            done
             sudo rm -rf /tmp/apt-cache/partial /tmp/apt-cache/lock
           fi
+          sudo DEBIAN_FRONTEND=noninteractive dpkg -i /tmp/apt-cache/*.deb || {
+            sudo apt-get "${apt_opts[@]}" update
+            sudo DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" -f install -y --no-install-recommends
+          }
       - name: Lint
         if: matrix.shard == 1
         run: .venv/bin/ruff check .
