@@ -39,7 +39,7 @@ from .script import GRID_BORDERS, GRID_VALIGNS, ScriptBuilder
 from .ticket import _SAME, DEMO, NOTED, TEST_WORDS, Money, Ticket, TicketLine, _in_order, builder, render
 
 DOC_TYPES = ("ticket", "bill", "pack", "labels")
-TEXT_SIZES = ("small", "normal", "tall", "large", "xlarge")
+TEXT_SIZES = ("small", "normal", "medium", "tall", "large", "xlarge")
 GRAPHIC_SIZES = ("small", "medium", "large", "full")
 ALIGNS = ("left", "center", "right")
 RULE_STYLES = ("dashed", "double", "solid", "stars")

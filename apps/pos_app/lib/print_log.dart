@@ -324,7 +324,7 @@ class PaperStep {
   final int padding;
 
   String get effectiveSize => switch (size) {
-    'small' || 'normal' || 'tall' || 'large' || 'xlarge' => size!,
+    'small' || 'normal' || 'medium' || 'tall' || 'large' || 'xlarge' => size!,
     _ => big ? 'large' : 'normal',
   };
 

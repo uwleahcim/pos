@@ -82,7 +82,7 @@ class ScriptBuilder(Builder):
             "text": text,
             **self._flags(bold=bold, big=is_big, center=is_center, invert=invert),
         }
-        if eff_size in ("small", "tall", "xlarge"):
+        if eff_size in ("small", "medium", "tall", "xlarge"):
             step["size"] = eff_size
         if eff_align == "right":
             step["align"] = "right"
@@ -108,7 +108,7 @@ class ScriptBuilder(Builder):
             "right": right,
             **self._flags(bold=bold, big=is_big, invert=invert),
         }
-        if eff_size in ("small", "tall", "xlarge"):
+        if eff_size in ("small", "medium", "tall", "xlarge"):
             step["size"] = eff_size
         if hang != "  ":
             step["hang"] = hang

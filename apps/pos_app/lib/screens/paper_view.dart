@@ -120,6 +120,7 @@ class _Sheet extends StatelessWidget {
   TextStyle _style(PaperStep step, {bool inverted = false}) {
     final scale = switch (step.effectiveSize) {
       'small' => 0.75,
+      'medium' => 1.4,
       'large' => 2.0,
       'xlarge' => 2.8,
       _ => 1.0,

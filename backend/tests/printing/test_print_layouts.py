@@ -1190,3 +1190,36 @@ def test_2d_grid_rows_validation_compositor_collapse_and_print_log_search():
     send(c, "grid-order-1", CHICKEN, table="21", server="Clara", order_type="dine_in")
     found_log = c.get("/print/log?q=Server+Clara", headers=mgr).json()
     assert len(found_log["prints"]) == 1
+
+
+def test_medium_text_size_scales_between_normal_and_large():
+    """`medium` (~1.4x, 36px) sits proportionally between `normal` (26px) and `large` (48px) on ESC/POS,
+    StarPRNT, two-column rows, and Script steps."""
+    from pos.printing.layouts import TEXT_SIZES
+
+    from .test_printing import decode
+
+    assert TEXT_SIZES == ("small", "normal", "medium", "tall", "large", "xlarge")
+
+    heights = {}
+    col_heights = {}
+    for sz in ("small", "normal", "medium", "large", "xlarge"):
+        sb = StarBuilder(dots=576)
+        sb.line("Order #42  Marcus Chen", size=sz, bold=True)
+        heights[sz] = sb._strips[0].height
+
+        cb = StarBuilder(dots=576)
+        cb.columns("Subtotal", "81.85", size=sz)
+        col_heights[sz] = cb._strips[0].height
+
+    assert heights["small"] < heights["normal"] < heights["medium"] < heights["large"] < heights["xlarge"]
+    assert col_heights["small"] < col_heights["normal"] < col_heights["medium"] < col_heights["large"]
+
+    eb = Builder(dots=576)
+    eb.line("Order #42  Marcus Chen", size="medium", bold=True)
+    eb.columns("Subtotal", "81.85", size="medium")
+    imgs = decode(bytes(eb)).images
+    assert len(imgs) == 2
+    assert imgs[0][0] == 576 and heights["normal"] < imgs[0][1] < heights["large"]
+    assert imgs[1][0] == 576 and col_heights["normal"] < imgs[1][1] < col_heights["large"]
+

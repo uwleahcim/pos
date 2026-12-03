@@ -23,6 +23,7 @@ const docTypeSingular = {'ticket': 'Ticket', 'bill': 'Bill / receipt', 'pack': '
 const textSizeLabels = {
   'small': 'Small',
   'normal': 'Normal',
+  'medium': 'Medium',
   'tall': 'Tall',
   'large': 'Large',
   'xlarge': 'Extra large',

@@ -171,10 +171,15 @@ void main() {
     await tester.tap(byKey('down:field:station_header'));
     await tester.pumpAndSettle();
 
-    // Expand Dishes field and set Extra large size, Center align, Inverted, and Large modifier size
+    // Expand Dishes field: verify Medium size chip works, then set Extra large size, Center align, Inverted, and Medium modifier size
     await show(tester, byKey('element:field:dishes'));
     await tester.tap(find.text('Dishes, choices & notes'));
     await tester.pumpAndSettle();
+
+    await show(tester, byKey('size:field:dishes:medium'));
+    await tester.tap(byKey('size:field:dishes:medium'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Medium'), findsWidgets);
 
     await show(tester, byKey('size:field:dishes:xlarge'));
     await tester.tap(byKey('size:field:dishes:xlarge'));
@@ -186,8 +191,8 @@ void main() {
     await tester.tap(byKey('invert:field:dishes'));
     await tester.pumpAndSettle();
 
-    await show(tester, byKey('mod-size:field:dishes:large'));
-    await tester.tap(byKey('mod-size:field:dishes:large'));
+    await show(tester, byKey('mod-size:field:dishes:medium'));
+    await tester.tap(byKey('mod-size:field:dishes:medium'));
     await tester.pumpAndSettle();
 
     // Save changes via SaveBarScaffold
@@ -206,7 +211,7 @@ void main() {
     expect(dishes.size, 'xlarge');
     expect(dishes.align, 'center');
     expect(dishes.invert, isTrue);
-    expect(dishes.options['mod_size'], 'large');
+    expect(dishes.options['mod_size'], 'medium');
   });
 
   testWidgets('adds 2D barcodes (QR, PDF417, Data Matrix), logos, custom text, tip guide, divider & spacer', (

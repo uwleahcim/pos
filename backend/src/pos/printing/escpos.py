@@ -147,6 +147,8 @@ class Builder:
     def _cols_for(self, eff_size: str) -> int:
         if eff_size == "small":
             return max(1, (self.chars * 4) // 3)
+        if eff_size == "medium":
+            return max(1, (self.chars * 5) // 7)
         if eff_size == "large":
             return max(1, self.chars // 2)
         if eff_size == "xlarge":
@@ -157,7 +159,8 @@ class Builder:
     def _resolve_style(
         *, big: bool = False, center: bool = False, size: str | None = None, align: str | None = None
     ) -> tuple[str, str]:
-        eff_size = size if size in ("small", "normal", "tall", "large", "xlarge") else ("large" if big else "normal")
+        valid_sizes = ("small", "normal", "medium", "tall", "large", "xlarge")
+        eff_size = size if size in valid_sizes else ("large" if big else "normal")
         eff_align = align if align in ("left", "center", "right") else ("center" if center else "left")
         return eff_size, eff_align
 
@@ -173,10 +176,10 @@ class Builder:
         size: str | None = None,
         align: str | None = None,
     ) -> Builder:
-        """One line. Plain ASCII as text; anything else as an image at the same size. `invert` prints white
-        on a black bar across the paper (a void)."""
+        """One line. Plain ASCII as text; anything else (or proportional `medium`) as an image strip. `invert`
+        prints white on a black bar across the paper (a void)."""
         eff_size, eff_align = self._resolve_style(big=big, center=center, size=size, align=align)
-        if text and not is_plain(text):
+        if text and (not is_plain(text) or eff_size == "medium"):
             return self.image_line(
                 text, bold=bold, big=eff_size == "large", center=eff_align == "center", invert=invert,
                 size=eff_size, align=eff_align,
@@ -214,7 +217,7 @@ class Builder:
         stand beside `right` goes on over the next lines, each starting with `hang`; `right` stays on the
         first (a long dish on a bill keeps its price in the column)."""
         eff_size, _ = self._resolve_style(big=big, size=size)
-        if not (is_plain(left) and is_plain(right)):
+        if not (is_plain(left) and is_plain(right)) or eff_size == "medium":
             return self.image_columns(
                 left, right, bold=bold, big=eff_size == "large", invert=invert, hang=hang, size=eff_size
             )
@@ -283,7 +286,7 @@ class Builder:
         """A line drawn with the font. One too wide for the paper goes on below instead of being cut off at
         the edge."""
         eff_size, eff_align = self._resolve_style(big=big, center=center, size=size, align=align)
-        px = {"small": 20, "normal": 26, "tall": 26, "large": 48, "xlarge": 68}[eff_size]
+        px = {"small": 20, "normal": 26, "medium": 36, "tall": 26, "large": 48, "xlarge": 68}[eff_size]
         font = self._load_font(px)
         probe = ImageDraw.Draw(Image.new("1", (1, 1), 1))
 
@@ -335,18 +338,18 @@ class Builder:
         """`columns` drawn with the font: what a line with Chinese in it needs to keep `right` at the edge,
         and what a printer that draws every line (a Star) prints for all of them."""
         eff_size, _ = self._resolve_style(big=big, size=size)
-        px = {"small": 20, "normal": 26, "tall": 26, "large": 48, "xlarge": 68}[eff_size]
+        px = {"small": 20, "normal": 26, "medium": 36, "tall": 26, "large": 48, "xlarge": 68}[eff_size]
         stroke = 1 if bold else 0
         font = self._load_font(px)
         if self.dots < 384:
             probe = ImageDraw.Draw(Image.new("1", (1, 1), 1))
-            for cand in (48, 26, 20):
+            for cand in (48, 36, 26, 20):
                 if cand < px:
                     rbox = probe.textbbox((0, 0), right, font=font, stroke_width=stroke)
                     if rbox[2] - rbox[0] > self.dots - px - 6:
                         px = cand
                         font = self._load_font(px)
-        strip_h = px + 10 if px >= 48 else px + 6
+        strip_h = px + 10 if px >= 48 else (px + 8 if px >= 36 else px + 6)
         paper, ink = (0, 1) if invert else (1, 0)
         strip = Image.new("1", (self.dots, strip_h), paper)
         draw = ImageDraw.Draw(strip)
@@ -526,11 +529,12 @@ class Builder:
         size_byte = {
             "small": b"\x00",
             "normal": b"\x00",
+            "medium": b"\x11",
             "tall": b"\x01",
             "large": b"\x11",
             "xlarge": b"\x22",
         }[eff_size]
-        font_b = eff_size == "small"
+        font_b = eff_size in ("small", "medium")
         return (
             (GS + b"B\x01" if invert else b"")  # white on black
             + (ESC + b"M\x01" if font_b else b"")
