@@ -297,8 +297,12 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(said(tester, 'booking-back-due:b1'), '+12,500 pts for coming back');
         final card = tester.getRect(key('booking:b1')), due = tester.getRect(key('booking-back-due:b1'));
+        // in its row and clear of Seat, which stands beside the row's words or, where they would have too
+        // little room as here, under them (docs/how-much-fits.md)
+        final seat = tester.getRect(key('booking-seat:b1'));
         expect(due.left, greaterThanOrEqualTo(card.left));
-        expect(due.right, lessThanOrEqualTo(tester.getRect(key('booking-seat:b1')).left));
+        expect(due.right, lessThanOrEqualTo(card.right));
+        expect(due.right <= seat.left || due.bottom <= seat.top, isTrue);
         await tapKey(tester, 'booking:b1');
         expect(tester.takeException(), isNull);
         final line = tester.getRect(key('booking-sheet-due'));
@@ -398,8 +402,11 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(said(tester, 'party-first-due:p2'), '+12,500 pts for a first visit');
         final card = tester.getRect(key('party:p2')), due = tester.getRect(key('party-first-due:p2'));
+        // in its row and clear of Seat, beside the row's words or under them (docs/how-much-fits.md)
+        final seat = tester.getRect(key('party-seat:p2'));
         expect(due.left, greaterThanOrEqualTo(card.left));
-        expect(due.right, lessThanOrEqualTo(tester.getRect(key('party-seat:p2')).left));
+        expect(due.right, lessThanOrEqualTo(card.right));
+        expect(due.right <= seat.left || due.bottom <= seat.top, isTrue);
         await tapKey(tester, 'party:p2');
         expect(tester.takeException(), isNull);
         final line = tester.getRect(key('party-sheet-due'));

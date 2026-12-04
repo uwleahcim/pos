@@ -5,6 +5,7 @@ import 'package:pos_app/check_history.dart';
 import 'package:pos_app/check_search.dart';
 import 'package:pos_app/day_report.dart';
 import 'package:pos_app/screens/order_screen.dart';
+import 'package:pos_app/screens/row_card.dart';
 import 'package:pos_app/screens/to_go_chips.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/to_go_stages.dart';
@@ -51,12 +52,13 @@ Map<String, dynamic> toGo(String id, String name, int number) => {
 
 Order order(Map<String, dynamic> json) => Order.fromJson(json);
 
-/// The titles of the checks listed, top to bottom.
+/// The titles of the checks listed, in the list's order: top to bottom, and on a wide screen, where two
+/// stand side by side, across and then down (docs/how-much-fits.md).
 List<String?> listed(WidgetTester tester) => [
-  for (final tile in tester.widgetList<ListTile>(
-    find.descendant(of: find.byKey(const ValueKey('orders-list')), matching: find.byType(ListTile)),
+  for (final row in tester.widgetList<RowCard>(
+    find.descendant(of: find.byKey(const ValueKey('orders-list')), matching: find.byType(RowCard)),
   ))
-    (tile.title! as Text).data,
+    (row.title as Text).data,
 ];
 
 Finder chip(String name) => find.byKey(ValueKey('chip:$name'));

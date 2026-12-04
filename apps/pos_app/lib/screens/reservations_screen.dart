@@ -12,6 +12,7 @@ import 'bonus_due.dart';
 import 'booking_dialog.dart';
 import 'guest_tag_mark.dart';
 import 'guests_picker.dart';
+import 'row_card.dart';
 import 'tag_guest.dart';
 import 'theme.dart';
 
@@ -618,123 +619,96 @@ class _BookingCard extends StatelessWidget {
     };
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     final clash = booking.clashAtMs;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: RowCard.gap),
+      child: RowCard(
         onTap: busy ? null : onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-          child: Row(
-            children: [
-              GuestsBadge(size: booking.size),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      booking.name,
-                      style: theme.textTheme.titleMedium,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 3),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 2,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Container(
-                          key: ValueKey('booking-time:${booking.id}'),
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-                          decoration: BoxDecoration(color: pill, borderRadius: BorderRadius.circular(8)),
-                          child: Text(
-                            booking.time,
-                            semanticsLabel:
-                                'booked for ${booking.time}'
-                                '${level == TimerLevel.late
-                                    ? ', past its time'
-                                    : level == TimerLevel.warn
-                                    ? ', nearly its time'
-                                    : ''}',
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: pillText,
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: PosTheme.tabular,
-                            ),
-                          ),
-                        ),
-                        if (booking.tableLabel.isNotEmpty)
-                          Text(
-                            'table ${booking.tableLabel}',
-                            key: ValueKey('booking-table:${booking.id}'),
-                            style: small?.copyWith(color: scheme.onSurface, fontWeight: FontWeight.w600),
-                          ),
-                        if (booking.isHere)
-                          // a tag of its own, so it is not taken for the warning in red beside it
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-                            decoration: BoxDecoration(
-                              color: scheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              'here since ${clockTime(booking.arrivedMs!)}',
-                              key: ValueKey('booking-here:${booking.id}'),
-                              style: small?.copyWith(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                        if (booking.isOnline)
-                          // the guest booked it on the website: nobody here spoke to them
-                          Text(
-                            'online',
-                            key: ValueKey('booking-online:${booking.id}'),
-                            semanticsLabel: 'booked on the website',
-                            style: small?.copyWith(color: scheme.tertiary, fontWeight: FontWeight.w600),
-                          ),
-                        // who it is, as the guest list has them ("VIP"), before what they asked for
-                        for (final tag in booking.tags)
-                          GuestTagMark(tag, key: ValueKey('booking-tag:${booking.id}:$tag')),
-                        // and the bonus a check of today would earn them, for the host to say at the door
-                        if (booking.backDue > 0)
-                          BonusDue(
-                            key: ValueKey('booking-back-due:${booking.id}'),
-                            points: booking.backDue,
-                            what: BonusDue.forComingBack,
-                            style: small,
-                          )
-                        else if (booking.firstDue > 0)
-                          BonusDue(
-                            key: ValueKey('booking-first-due:${booking.id}'),
-                            points: booking.firstDue,
-                            what: BonusDue.forAFirstVisit,
-                            style: small,
-                          ),
-                        if (booking.note.isNotEmpty) Text(booking.note, style: small),
-                        if (clash != null)
-                          Text(
-                            '${booking.tableLabel} is also held for ${booking.clashName} at ${clockTime(clash)}',
-                            key: ValueKey('booking-clash:${booking.id}'),
-                            style: small?.copyWith(color: scheme.error, fontWeight: FontWeight.w600),
-                          ),
-                      ],
-                    ),
-                  ],
+        leading: GuestsBadge(size: booking.size),
+        title: Text(booking.name, style: theme.textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Wrap(
+          spacing: 6,
+          runSpacing: 2,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Container(
+              key: ValueKey('booking-time:${booking.id}'),
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+              decoration: BoxDecoration(color: pill, borderRadius: BorderRadius.circular(8)),
+              child: Text(
+                booking.time,
+                semanticsLabel:
+                    'booked for ${booking.time}'
+                    '${level == TimerLevel.late
+                        ? ', past its time'
+                        : level == TimerLevel.warn
+                        ? ', nearly its time'
+                        : ''}',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: pillText,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: PosTheme.tabular,
                 ),
               ),
-              if (today) ...[
-                const SizedBox(width: 8),
-                FilledButton.tonal(
-                  key: ValueKey('booking-seat:${booking.id}'),
-                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
-                  onPressed: busy ? null : onSeat,
-                  child: const Text('Seat'),
+            ),
+            if (booking.tableLabel.isNotEmpty)
+              Text(
+                'table ${booking.tableLabel}',
+                key: ValueKey('booking-table:${booking.id}'),
+                style: small?.copyWith(color: scheme.onSurface, fontWeight: FontWeight.w600),
+              ),
+            if (booking.isHere)
+              // a tag of its own, so it is not taken for the warning in red beside it
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(8)),
+                child: Text(
+                  'here since ${clockTime(booking.arrivedMs!)}',
+                  key: ValueKey('booking-here:${booking.id}'),
+                  style: small?.copyWith(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w600),
                 ),
-              ],
-            ],
-          ),
+              ),
+            if (booking.isOnline)
+              // the guest booked it on the website: nobody here spoke to them
+              Text(
+                'online',
+                key: ValueKey('booking-online:${booking.id}'),
+                semanticsLabel: 'booked on the website',
+                style: small?.copyWith(color: scheme.tertiary, fontWeight: FontWeight.w600),
+              ),
+            // who it is, as the guest list has them ("VIP"), before what they asked for
+            for (final tag in booking.tags) GuestTagMark(tag, key: ValueKey('booking-tag:${booking.id}:$tag')),
+            // and the bonus a check of today would earn them, for the host to say at the door
+            if (booking.backDue > 0)
+              BonusDue(
+                key: ValueKey('booking-back-due:${booking.id}'),
+                points: booking.backDue,
+                what: BonusDue.forComingBack,
+                style: small,
+              )
+            else if (booking.firstDue > 0)
+              BonusDue(
+                key: ValueKey('booking-first-due:${booking.id}'),
+                points: booking.firstDue,
+                what: BonusDue.forAFirstVisit,
+                style: small,
+              ),
+            if (booking.note.isNotEmpty) Text(booking.note, style: small),
+            if (clash != null)
+              Text(
+                '${booking.tableLabel} is also held for ${booking.clashName} at ${clockTime(clash)}',
+                key: ValueKey('booking-clash:${booking.id}'),
+                style: small?.copyWith(color: scheme.error, fontWeight: FontWeight.w600),
+              ),
+          ],
         ),
+        trailing: today
+            ? FilledButton.tonal(
+                key: ValueKey('booking-seat:${booking.id}'),
+                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
+                onPressed: busy ? null : onSeat,
+                child: const Text('Seat'),
+              )
+            : null,
       ),
     );
   }

@@ -69,130 +69,155 @@ mixin _OrdersCheckRow on _OrdersCore, _OrdersRoster, _OrdersChecks {
         : null;
     return PressableScale(
       pressedScale: 0.985,
-      child: Card(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-          leading: _marked(
-            AnimatedContainer(
-              duration: PosMotion.fastDuration,
-              curve: PosMotion.fastSpatial,
-              width: 42,
-              height: 42,
-              alignment: Alignment.center,
-              decoration: ShapeDecoration(
-                color: order.isFired ? posColors.fired : scheme.primaryContainer,
-                shape: MorphPolygonBorder(order.isFired ? ExpressiveShape.cookie8 : ExpressiveShape.squircle),
-              ),
-              child: isTab
-                  // a tab has no table and no number: a glass, and the name beside it
-                  ? Icon(
-                      Icons.local_bar,
-                      size: 20,
-                      color: order.isFired ? posColors.firedText : scheme.onPrimaryContainer,
-                      semanticLabel: 'Bar tab',
-                    )
-                  : Text(
-                      isTakeout ? '${order.orderNo ?? '…'}' : order.table,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: order.isFired ? posColors.firedText : scheme.onPrimaryContainer,
-                      ),
-                    ),
+      child: RowCard(
+        leading: _marked(
+          AnimatedContainer(
+            duration: PosMotion.fastDuration,
+            curve: PosMotion.fastSpatial,
+            width: RowCard.badge,
+            height: RowCard.badge,
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              color: order.isFired ? posColors.fired : scheme.primaryContainer,
+              shape: MorphPolygonBorder(order.isFired ? ExpressiveShape.cookie8 : ExpressiveShape.squircle),
             ),
-            order,
-            scheme,
+            child: isTab
+                // a tab has no table and no number: a glass, and the name beside it
+                ? Icon(
+                    Icons.local_bar,
+                    size: 20,
+                    color: order.isFired ? posColors.firedText : scheme.onPrimaryContainer,
+                    semanticLabel: 'Bar tab',
+                  )
+                : Text(
+                    isTakeout ? '${order.orderNo ?? '…'}' : order.table,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: order.isFired ? posColors.firedText : scheme.onPrimaryContainer,
+                    ),
+                  ),
           ),
-          title: Text(
-            isTakeout
-                ? [
-                    order.customerName.isEmpty ? 'To go' : order.customerName,
-                    if (order.channel.isNotEmpty) channelLabel(order.channel).toLowerCase(),
-                    if (delivery && order.channel != 'delivery') 'delivery',
-                  ].join(' · ')
-                : isTab
-                // (a tab nobody named yet says what it is, as its own screen does)
-                ? (order.customerName.trim().isEmpty ? 'A tab' : '${order.customerName.trim()} · tab')
-                // whose table it is, where the check or the host says: "Table A7 · Chen"
-                : ['Table ${order.table}', ?_whose(order)].join(' · '),
-            style: theme.textTheme.titleMedium,
-          ),
-          subtitle: Wrap(
-            spacing: 6,
-            runSpacing: 2,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          order,
+          scheme,
+        ),
+        title: Text(
+          isTakeout
+              ? [
+                  order.customerName.isEmpty ? 'To go' : order.customerName,
+                  if (order.channel.isNotEmpty) channelLabel(order.channel).toLowerCase(),
+                  if (delivery && order.channel != 'delivery') 'delivery',
+                ].join(' · ')
+              : isTab
+              // (a tab nobody named yet says what it is, as its own screen does)
+              ? (order.customerName.trim().isEmpty ? 'A tab' : '${order.customerName.trim()} · tab')
+              // whose table it is, where the check or the host says: "Table A7 · Chen"
+              : ['Table ${order.table}', ?_whose(order)].join(' · '),
+          style: theme.textTheme.titleMedium,
+        ),
+        subtitle: Wrap(
+          spacing: 6,
+          runSpacing: 2,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (promisedAt != null && (later == LaterStage.soon || later == LaterStage.unsent))
+              LaterMark(
+                key: ValueKey('later-${order.orderId}'),
+                stage: later,
+                sent: order.isFired,
+                starts: startsAt(promisedAt, order.quotedMinutes),
+                warn: (posColors.timerWarn, posColors.timerWarnText),
+                late: (posColors.timerLate, posColors.timerLateText),
+              ),
+            Text(
+              [
+                // Looked for, a check says when it was opened and whose it is.
+                if (finding && order.openedMs != null) _opened(order.openedMs!, now),
+                '$items items',
+                order.status,
+                if (order.isFired) 'fired',
+                // a time the customer named says its day too, when that is not today
+                if (isTakeout && promisedAt != null)
+                  order.forLater
+                      ? 'for ${whenFor(promisedAt, now)}'
+                      : '${delivery ? 'there' : 'ready'} ${clockTime(promisedAt)}',
+                // "$45.01 due" once a deposit was taken: not the whole of it
+                if (isTakeout) moneyWords(order),
+                if (isTakeout && stageLabel(stage, delivery: delivery).isNotEmpty)
+                  stageLabel(stage, delivery: delivery).toUpperCase(),
+                // who has it, and since when
+                if (order.isOut && order.driver.isNotEmpty)
+                  [
+                    driverCalled(order.driver, order.driverId),
+                    if (order.outAt != null) 'since ${clockTime(order.outAt!)}',
+                  ].join(' '),
+                // what Shipday said of it that the check does not say itself
+                ?order.shipdaySays,
+                if (address.isNotEmpty) address,
+                if (finding && (order.fields['server']?.toString() ?? '').isNotEmpty) order.fields['server'].toString(),
+                if (queued) 'waiting to send',
+              ].join(' · '),
+              style: theme.textTheme.bodySmall?.copyWith(color: queued ? scheme.error : scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+        trailing:
+            step ??
+            (dineInAmount == null
+                ? const Icon(Icons.chevron_right)
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          dineInAmount,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: PosTheme.tabular,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.chevron_right),
+                    ],
+                  )),
+        onTap: () => _open(order.orderId),
+      ),
+    );
+  }
+
+  /// The list of checks: one under the other on a phone, and two side by side where the screen is wide, read
+  /// across and then down, so that a tablet shows twice as many. Two rows side by side are one height, the
+  /// taller one's.
+  Widget _checkRows(List<(Order, bool)> listed, {required DateTime now, required bool finding}) {
+    final two = expandedOrUp(context);
+    return ListView.separated(
+      key: const ValueKey('orders-list'),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 88),
+      itemCount: two ? (listed.length + 1) ~/ 2 : listed.length,
+      separatorBuilder: (_, _) => const SizedBox(height: RowCard.gap),
+      itemBuilder: (context, i) {
+        if (!two) return _checkRow(listed[i], now: now, finding: finding);
+        final second = 2 * i + 1 < listed.length ? listed[2 * i + 1] : null;
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (promisedAt != null && (later == LaterStage.soon || later == LaterStage.unsent))
-                LaterMark(
-                  key: ValueKey('later-${order.orderId}'),
-                  stage: later,
-                  sent: order.isFired,
-                  starts: startsAt(promisedAt, order.quotedMinutes),
-                  warn: (posColors.timerWarn, posColors.timerWarnText),
-                  late: (posColors.timerLate, posColors.timerLateText),
-                ),
-              Text(
-                [
-                  // Looked for, a check says when it was opened and whose it is.
-                  if (finding && order.openedMs != null) _opened(order.openedMs!, now),
-                  '$items items',
-                  order.status,
-                  if (order.isFired) 'fired',
-                  // a time the customer named says its day too, when that is not today
-                  if (isTakeout && promisedAt != null)
-                    order.forLater
-                        ? 'for ${whenFor(promisedAt, now)}'
-                        : '${delivery ? 'there' : 'ready'} ${clockTime(promisedAt)}',
-                  // "$45.01 due" once a deposit was taken: not the whole of it
-                  if (isTakeout) moneyWords(order),
-                  if (isTakeout && stageLabel(stage, delivery: delivery).isNotEmpty)
-                    stageLabel(stage, delivery: delivery).toUpperCase(),
-                  // who has it, and since when
-                  if (order.isOut && order.driver.isNotEmpty)
-                    [
-                      driverCalled(order.driver, order.driverId),
-                      if (order.outAt != null) 'since ${clockTime(order.outAt!)}',
-                    ].join(' '),
-                  // what Shipday said of it that the check does not say itself
-                  ?order.shipdaySays,
-                  if (address.isNotEmpty) address,
-                  if (finding && (order.fields['server']?.toString() ?? '').isNotEmpty)
-                    order.fields['server'].toString(),
-                  if (queued) 'waiting to send',
-                ].join(' · '),
-                style: theme.textTheme.bodySmall?.copyWith(color: queued ? scheme.error : scheme.onSurfaceVariant),
+              Expanded(
+                child: _checkRow(listed[2 * i], now: now, finding: finding),
+              ),
+              const SizedBox(width: RowCard.gap),
+              Expanded(
+                child: second == null ? const SizedBox() : _checkRow(second, now: now, finding: finding),
               ),
             ],
           ),
-          trailing:
-              step ??
-              (dineInAmount == null
-                  ? const Icon(Icons.chevron_right)
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            dineInAmount,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: PosTheme.tabular,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        const Icon(Icons.chevron_right),
-                      ],
-                    )),
-          onTap: () => _open(order.orderId),
-        ),
-      ),
+        );
+      },
     );
   }
 }
