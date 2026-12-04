@@ -195,6 +195,15 @@ same thing, a screen that can be trusted under a finger, so motion is held to it
   (`motion.md`, "What comes to a screen that is watched"). It takes no room and pushes nothing, and it is
   not carried to a screen where orders are taken or tickets are bumped.
 
+- **On a kitchen screen a move answers the tap at it, and nothing else.** Done takes a ticket away and the
+  ones left glide to their places; the tick of a dish just tapped jumps; Recall jumps for the ticket it
+  took (`motion.md`, "A kitchen screen answers the tap"). The glide is drawn and not laid out: every
+  ticket is in its new place for a finger from the first frame, so no button is anywhere but where it
+  will stay. A ticket that comes in, or that another screen finished, moves nothing: the new one is simply
+  there with its minutes in the theme's colour, a mark and not a move. And what a ticket says later takes
+  no new room: its minutes have the room of three figures from the start, its coloured edge is drawn over
+  it, and the pass's station pill keeps the room of its tick.
+
 Every move the app has, and what each one says: `motion.md`.
 
 ## What is tested
@@ -208,7 +217,10 @@ first frame that shows it (on a hub that takes a moment, and on one too slow to 
 takes its delivery; and the bar's own line at every size of type. `today_test.dart`, `catering_test.dart` and `texts_test.dart` hold it
 for their screens, and `kitchen_stations_test.dart` for the window under a kitchen screen's name (the
 tickets as it opens, its buttons as a station is picked, and an answer of the hub's that comes while it is
-open). A new screen that can fall behind the hub says so with `BarTitle` and adds its case.
+open). `kitchen_screen_test.dart` ("the look, and what moves for a tap") measures every ticket as one
+turns amber, as its minutes pass 10 and 100, and as a new ticket comes in; `kitchen_pass_test.dart` the
+station's pill and the dish beside it as the station says made. A new screen that can fall behind the hub
+says so with `BarTitle` and adds its case.
 
 `under_a_box_test.dart` types a walk-in's number digit by digit against a hub that answers when the test
 says so, and measures the title, both boxes and the buttons before, with and after every line; it opens the

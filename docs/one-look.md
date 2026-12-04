@@ -89,10 +89,22 @@ on a device set to reduce motion it is simply there.
 - **The restaurant** over its welcome: the first letters of its name ("CS"), and a heart over the thank
   you after a paid order.
 - **The two lists of the pickup board**: a mark beside each title.
+- **Everything made** on a kitchen screen with no ticket waiting: a double tick, on the green of what is
+  made. It springs in only when a tap at that screen finished the last ticket.
+- **What a ticket is**, at its head on a kitchen screen: a table, a bag, a glass, each on a shape of its
+  own (`kitchen-screens.md`).
 
 It is not a second loading mark (`ExpressiveLoadingIndicator` is that) and not a button: nothing on it is
 tapped. A new "done" (a ticket sent out, a menu saved) takes this mark, not an icon in a circle of its own.
 `moment_test.dart` holds it.
+
+## How much of the most is a tint on the row
+
+Where a list of counts says how each compares with the largest (All day on a kitchen screen), the row
+itself is tinted from its front by that share: `MeterFill` (`lib/screens/grow_in.dart`). It takes no room,
+so the list is as tall as one without it, and it is not a second bar under the words. Under a `GrowIn` the
+tints grow in once as the list opens (`motion.md`, "A length grows in once"). A new list of counts takes
+this, not a bar of its own make.
 
 ## The sign-in screen asks for the PIN once
 
@@ -109,4 +121,5 @@ Its room of two lines is kept all the same, so what the camera says later moves 
 a centred ring, a pushed screen with and without motion, a reading screen's mark, the twelve keys of both
 pads compared key by key in light and dark, the erase key, a key under a finger, the box's pad and the
 keyboard, a PIN on its way, the box on a small phone with large type, the scan for a tick, and the sign-in's
-one line with a PIN sent at its last digit and with one that waits for OK.
+one line with a PIN sent at its last digit and with one that waits for OK. `grow_in_test.dart` holds the
+tint, and `kitchen_screen_test.dart` the marks of a kitchen screen.

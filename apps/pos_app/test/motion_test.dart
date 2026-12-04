@@ -632,6 +632,38 @@ void main() {
       expect(scaleOf(tester, it), 1);
     });
 
+    testWidgets('on a screen that stood still for a while the tap is as fresh as on any other', (tester) async {
+      // A screen nothing moves on draws no frames, so the last frame may be minutes old when the tap comes,
+      // and a quick tap is over before the next one is drawn. The tap's time is that next frame.
+      await tester.pumpWidget(count(null));
+      await tester.binding.delayed(const Duration(seconds: 40)); // (time goes by and nothing is drawn)
+      final tap = Arrival();
+      await tester.pumpWidget(count(tap));
+      var most = 1.0;
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 30));
+        most = math.max(most, scaleOf(tester, it));
+      }
+      expect(most, inExclusiveRange(1.2, 1.4));
+      await tester.pumpAndSettle();
+      // and it is still a tap of a moment ago two seconds on, whoever asks then
+      await tester.binding.delayed(const Duration(seconds: 2));
+      await tester.pumpWidget(count(tap, id: 'b'));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(scaleOf(tester, it), 1);
+    });
+
+    testWidgets('a tap nobody answered in its first frame is old a second after that frame', (tester) async {
+      await tester.pumpWidget(count(null));
+      await tester.binding.delayed(const Duration(seconds: 40));
+      final tap = Arrival();
+      await tester.pump(); // the frame that shows what the tap did, with no count that asks
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpWidget(count(tap));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(scaleOf(tester, it), 1);
+    });
+
     testWidgets('on a device set to reduce motion it stands still', (tester) async {
       await tester.pumpWidget(count(null, reduce: true));
       await tester.pumpWidget(count(Arrival(), reduce: true));

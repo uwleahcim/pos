@@ -21,6 +21,7 @@ class Settings extends ChangeNotifier {
     List<String> kitchenStations = const [],
     this.kitchenPass = false,
     this.kitchenSound = true,
+    this.kitchenLarge = false,
     String guestDisplayOf = '',
     String themePalette = defaultPalette,
     this._phone = const PhoneSettings(),
@@ -56,6 +57,7 @@ class Settings extends ChangeNotifier {
       kitchenStations: prefs.getStringList('kitchen_stations') ?? const [],
       kitchenPass: prefs.getBool('kitchen_pass') ?? false,
       kitchenSound: prefs.getBool('kitchen_sound') ?? true,
+      kitchenLarge: prefs.getBool('kitchen_large') ?? false,
       guestDisplayOf: prefs.getString('guest_display_of') ?? '',
       themePalette: prefs.getString('theme_palette') ?? defaultPalette,
       phone: phone,
@@ -126,6 +128,11 @@ class Settings extends ChangeNotifier {
   /// A kitchen screen sounds a chime when a ticket comes in (docs/kitchen-screens.md), unless this device
   /// was told to keep quiet. It means nothing on a device that is no kitchen screen.
   bool kitchenSound;
+
+  /// A kitchen screen that is read from across the kitchen draws its tickets a third larger, where this
+  /// device was told to (docs/kitchen-screens.md, "Larger text"). Off to start: a screen shows as many
+  /// tickets as fit. It means nothing on a device that is no kitchen screen.
+  bool kitchenLarge;
 
   /// The most stations one screen stands for, and the most a pass can be told to watch, as the hub has them.
   static const kitchenStationsMax = 8;
@@ -261,10 +268,20 @@ class Settings extends ChangeNotifier {
 
   /// Makes this screen the kitchen screen of these stations; of none, it is a kitchen screen no longer.
   /// With [pass] it is the pass, watching these stations, or every station when none is named.
-  /// [sound] is whether it chimes when a ticket comes in; left as it was when not said.
-  Future<void> saveKitchenStations(Iterable<String> codes, {bool pass = false, bool? sound}) async {
+  /// [sound] is whether it chimes when a ticket comes in, [large] whether its tickets are drawn larger;
+  /// each is left as it was when not said.
+  Future<void> saveKitchenStations(Iterable<String> codes, {bool pass = false, bool? sound, bool? large}) async {
     _kitchenStations = cleanStations(codes, pass: pass);
     kitchenPass = pass;
+    if (large != null) {
+      kitchenLarge = large;
+      // (kept only when it is on: a device that was never asked shows as many tickets as fit)
+      if (large) {
+        await _prefs?.setBool('kitchen_large', true);
+      } else {
+        await _prefs?.remove('kitchen_large');
+      }
+    }
     if (sound != null) {
       kitchenSound = sound;
       // (kept only when it is off: a device that was never asked sounds)

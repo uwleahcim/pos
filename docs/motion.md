@@ -81,6 +81,55 @@ than a second after the tap (a tile scrolled to later) stands still as well.
 `Arrival` and `Landed` are in `lib/screens/landed.dart`. The menu makes an `Arrival` when a dish is chosen
 (`menu/state.dart`), the order screen when it adds a line (`order/lines.dart`).
 
+**The second is counted from the first frame drawn after the tap**, not from the frame the tap fell in. A
+screen that stands still draws no frames, so at a menu nobody touched for a while, or on a kitchen screen
+between two tickets, the last frame may be minutes old, and a quick tap is over before the next one is
+drawn. Counted from that old frame every such tap would be stale and nothing would move for it
+(`Arrival.takes`; found in round 7, and it held for the count's jump of round 5 as well).
+
+## A kitchen screen answers the tap
+
+A kitchen screen is worked, with a finger on its way to a dish all evening, so nothing on it moves by
+itself: a ticket that comes in is simply there, and its news is a mark, the colour of its minutes in its
+first minute (`kitchen-screens.md`). What moves on it answers a tap at that screen, and says where
+something went:
+
+- **The tick of a dish just tapped** gives the count's small jump, under the finger. A tick another screen
+  set stands still, and so does the ring of a dish whose mark was taken back.
+- **The tickets close up.** Done takes a ticket away, and the ones left glide to the places they now have,
+  in about a third of a second. The eye follows each one to where it went; a screen that is simply another
+  one has to be read again from its top. **Only the picture glides.** Every ticket is laid out in its new
+  place from the first frame, so a tap during the glide marks the ticket that stands under the finger, as
+  it did when there was no glide, and nothing is measured twice. A second Done during a glide takes each
+  ticket on from where it is drawn at that moment.
+- **Recall gives the small jump** when a tap finished a ticket: that is where the ticket went, and where to
+  find it again.
+- **Everything made.** When a tap finished the last ticket, the green mark over "Nothing to make right
+  now." springs in (`one-look.md`, "A moment for what was done"). A screen that comes up empty, or that the
+  hub emptied, has the mark standing still.
+
+What the hub brings moves nothing: a ticket another screen finished is gone and the others are in their
+places at once, also when it happens a moment after a tap here that moved no ticket. A tap is answered by
+the one picture that shows its mark, and by none after it.
+
+`ClosingUp` and `RenderClosingUp` are in `lib/screens/landed.dart`, beside `Arrival` and `Landed`. The
+screen makes the `Arrival` in `_mark` and hands it on in `_draw` (`lib/screens/kitchen_screen.dart`).
+`Arrival.takes` says once, to each thing that asks, that the tap is its to answer.
+
+## A length grows in once
+
+What is shown as a length (the tint on a row of All day, a bar of a chart) grows from nothing to its
+length as the list or the screen it is on opens, in half a second, and never runs past its place: a bar
+that overshoots says a figure that is not so. The open was asked for, and lengths that grow together are
+read as measures of one thing.
+
+**It is the open's, not the figure's.** A length that is another one later, because the hub said so, is
+simply that one. Nothing is laid out by it: a length is drawn in room it has from the start.
+
+`GrowIn` goes around a list of lengths and each of them asks `GrowIn.of` how far they have grown;
+`MeterFill` is the tint that fills a row from its front by a share (`lib/screens/grow_in.dart`). All day
+on a kitchen screen is its first use; a chart's bars are to ask the same `GrowIn`, not one of their own.
+
 ## What comes to a screen that is watched
 
 The owner asked for the guest display to be modernised (2026-12-04), and his rule is that nothing moves by
@@ -144,9 +193,23 @@ the keyboard; a touch on nothing, and a touch too long ago; the real list of che
 server's figures in the sales report: the next line only ever goes down as it opens, never further than it
 will stand, and what is on it is measured where it will be in every frame. The arrow. A count's jump by
 itself, on the menu's tile (and not on the tile beside it, and not for a count that changed with no tap),
-and on the Check tab of a real order on a phone. Each of them on a device set to reduce motion.
+and on the Check tab of a real order on a phone; a tap on a screen that drew nothing for most of a minute,
+which is as fresh as any other, and one nobody answered in its first frame. Each of them on a device set
+to reduce motion.
 `kitchen_stations_test.dart` measures the window's edge coming down and going back with its buttons and
 the tickets still.
+
+`apps/pos_app/test/closing_up_test.dart` holds the columns of a kitchen screen by themselves: where each
+card stands, the glide after a tap frame by frame (drawn where it stood, laid out where it stands, a tap
+mid-way reaching what stands there), a card that leaves or comes by itself, a tap of a moment ago, a tap
+that moved nothing, a second tap during a glide, a narrower screen. `kitchen_screen_test.dart` ("the look,
+and what moves for a tap") holds them on the screen: Done and the glide, a ticket the hub takes away, the
+tick's jump and the tick another screen set, Recall's jump, the same on a screen that stood still for most
+of a minute before the tap, the mark of everything made on a screen a tap
+emptied, one that came up empty and one the hub emptied, a new ticket's mark with every other ticket
+measured still, and a ticket's size as its minutes gain a figure. `grow_in_test.dart` holds a length that
+grows in once, never past its place, with what stands on it measured still. Each on a device set to reduce
+motion.
 
 `apps/pos_app/test/moment_test.dart` holds the three pieces of a watched screen by themselves: a badge that
 springs in drawn smaller and never laid out smaller; something fresh in its own room from the first frame
