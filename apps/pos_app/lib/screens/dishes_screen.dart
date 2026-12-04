@@ -1103,9 +1103,10 @@ class _WeeksSheetState extends State<_WeeksSheet> {
     return '${local.formatShortMonthDay(week.span.first)} to ${local.formatShortMonthDay(week.span.last)}';
   }
 
-  /// One week of the one dish: its days, how many of it sold and for how much, and under them its food cost,
-  /// what it cost, and where it is over its number the price that would meet it, as the list says it of a
-  /// dish. The hub says the dish's own row of the week; a week whose list has no such dish sold none.
+  /// One week of the one dish: its days, how many of it sold and for how much, and under them what one sold
+  /// for where the hub says it, its food cost, what it cost, and where it is over its number the price that
+  /// would meet it, as the list says it of a dish. The hub says the dish's own row of the week; a week whose
+  /// list has no such dish sold none.
   Widget _dishRow(BuildContext context, int at, DishesReport week) {
     final dish = week.dishes.where((one) => one.item == widget.dish).firstOrNull;
     if (dish == null || dish.count == 0) {
@@ -1114,13 +1115,21 @@ class _WeeksSheetState extends State<_WeeksSheet> {
     final cost = dish.cost;
     // (held to its category's own number where the category has one, else to the location's)
     final over = dish.over, held = over?.own ?? week.aimPercent;
-    final marked = over != null && held != null ? overAimWords(over, held, percent: cost?.percentWords ?? '') : '';
+    // ("sold at" is left out where it would repeat what one sold for, which the row says first; it stays
+    // where the two differ: the mark is of the ones with a cost, and some may have sold without one)
+    final marked = over != null && held != null
+        ? overAimWords(over, held, percent: cost?.percentWords ?? '', sold: over.soldEach != dish.each)
+        : '';
     return ReportLine(
       key: ValueKey('weeks-row:$at'),
       _days(context, week),
       dollars(dish.amount),
       count: '${_DishesScreenState._many(dish.count)}×',
-      under: cost == null ? 'no cost typed' : (marked.isEmpty ? cost.percentWords : ''),
+      // (what one sold for comes first, so it stands in the same place on every row that says it)
+      under: [
+        if (dish.each case final each?) '${dollars(each)} each',
+        if (cost == null) 'no cost typed' else if (marked.isEmpty) cost.percentWords,
+      ].join(' · '),
       marked: marked,
       after: cost == null
           ? ''
@@ -1203,7 +1212,8 @@ class _WeeksSheetState extends State<_WeeksSheet> {
                   ? 'The first row ends yesterday: it is the seven days the button "7 days" reads. A food cost is '
                         'what the dishes cost in those days against what they sold for, every dish that has a cost.'
                   : 'The first row ends yesterday: it is the seven days the button "7 days" reads. A row says how '
-                        'many of the dish sold and for how much, and under them its food cost where it has a cost.',
+                        'many of the dish sold and for how much, and under them what one sold for, its options and '
+                        'sizes in it, and its food cost where it has a cost.',
               key: const ValueKey('weeks-note'),
               style: small,
             ),

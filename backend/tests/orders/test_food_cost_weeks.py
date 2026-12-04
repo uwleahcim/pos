@@ -5,7 +5,7 @@ as `GET /reports/dishes` reads those seven days beside the seven before them, wi
 a manager who changed a price or a portion sees in the weeks after it whether it worked. Nothing is reckoned
 anew: a week is the list's own reading of its days, and these tests hold it to that. Asked for one dish
 (`?dish=` and its code), each week also has that dish's own row of the list (docs/dishes-sold.md, "A dish
-week after week").
+week after week"), and with it what one of the dish sold for in that week (`each`).
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import pytest
 from pos import localtime
 from pos.orders.dishes import WEEK_DAYS, WEEKS, weeks_before
 
-from .test_cost_per_dish import hub, type_costs
+from .test_cost_per_dish import catalog, hub, type_costs
 from .test_day import DSN, Hub, at
 from .test_dishes import dishes
 from .test_food_cost_aim import BAR, aiming, bar_and_kitchen, session
@@ -254,6 +254,23 @@ def its_row(week: dict) -> dict:
     return row
 
 
+def as_listed(row: dict) -> dict:
+    """A week's row of a dish without what only a week says of it: what one sold for."""
+    return {key: value for key, value in row.items() if key != "each"}
+
+
+def reprice(h: Hub, variant: str, price: str) -> Hub:
+    """What the menu editor sends when a manager changes the price of a size."""
+    read = catalog(h)
+    rows = {v["key"]: {k: value for k, value in v.items() if k != "key"} for v in read["catalog"]["variant"]}
+    change = {"kind": "variant", "op": "put", "data": rows[variant] | {"base_price": price}}
+    saved = h.c.post(
+        "/admin/menu/changes", json={"changes": [change], "revision": read["revision"]}, headers=h.manager()
+    )
+    assert saved.status_code == 200, saved.text
+    return h
+
+
 def test_one_dish_week_after_week_is_its_own_row_of_each_week_as_dishes_sold_writes_it():
     h = read_on(aiming(four_weeks(), 30, {"sides": 20}), TUESDAY)
     got = of_dish(h, "WINGS")
@@ -263,8 +280,10 @@ def test_one_dish_week_after_week_is_its_own_row_of_each_week_as_dishes_sold_wri
     for week in got["weeks"]:
         listed = dishes(h, *days(week))
         # the dish's row is the list's own, and nothing else of the list comes with it
-        assert week["dishes"] == [row for row in listed["dishes"] if row["item"] == "WINGS"]
+        assert [as_listed(row) for row in week["dishes"]] == [row for row in listed["dishes"] if row["item"] == "WINGS"]
         assert len(week["dishes"]) == 1
+        # (what one sold for is said of a dish's week only: the list answers as it did)
+        assert all("each" not in row for row in listed["dishes"])
         # and the rest of the week is what it is without a dish asked for
         assert {key: value for key, value in week.items() if key != "dishes"} == as_the_list_reads(h, *days(week))
     newest, before, third = (its_row(week) for week in got["weeks"][:3])
@@ -281,6 +300,43 @@ def test_one_dish_week_after_week_is_its_own_row_of_each_week_as_dishes_sold_wri
     # and in the five weeks before those the menu had it and nobody ordered it
     assert [its_row(week)["count"] for week in got["weeks"][3:]] == [0, 0, 0, 0, 0]
     assert all("cost_percent" not in its_row(week) for week in got["weeks"][3:])
+    # what one sold for: 8.95 where any sold, and nothing said of a week without a sale
+    assert [its_row(week).get("each") for week in got["weeks"]] == ["8.95", None, "8.95", None, None, None, None, None]
+    assert all("each" in its_row(week) for week in got["weeks"] if its_row(week)["count"])
+    assert all("each" not in its_row(week) for week in got["weeks"] if not its_row(week)["count"])
+
+
+def test_a_dishs_weeks_say_what_one_sold_for_so_a_price_that_changed_shows():
+    # six wings on the 16th at 8.95; two on the 2nd and three on the 9th at 8.95 as well
+    h = night(night(bar_and_kitchen(), "n2", day=2, wings=2), "n9", day=9, wings=3)
+    reprice(h, "WINGS:6pc", "9.95")
+    # then, at the new price: four on the 10th (the week of the six) and one on the 1st (the week of the two)
+    night(night(h, "n10", day=10, wings=4), "n1", day=1, wings=1)
+    got = of_dish(read_on(h, TUESDAY), "WINGS")
+    said = [(its_row(week)["count"], its_row(week)["amount"], its_row(week).get("each")) for week in got["weeks"][:4]]
+    assert said == [
+        (10, "93.50", "9.35"),  # six at the old price and four at the new: 93.50 over ten
+        (3, "26.85", "8.95"),  # all at the old one
+        (3, "27.85", "9.28"),  # 27.85 over three is 9.2833: to the cent
+        (0, "0.00", None),
+    ]
+    # a half cent goes up: two egg rolls in a week, one at 3.44 and one at 3.45, are 6.89, and one is 3.445
+    night(reprice(h, "EGGROLL:regular", "3.44"), "e8", day=8, eggroll=1)
+    night(reprice(h, "EGGROLL:regular", "3.45"), "e7", day=7, eggroll=1)
+    row = its_row(of_dish(read_on(h, TUESDAY), "EGGROLL")["weeks"][1])
+    assert (row["count"], row["amount"], row["each"]) == (2, "6.89", "3.45")
+
+
+def test_what_one_sold_for_is_of_all_that_sold_every_size_and_with_a_cost_or_without():
+    # four pints of draft at 7.00 on the 16th, with a cost; and a pitcher at 22.00 on the 10th, with none typed
+    h = bar_and_kitchen()
+    h.table("p10", at(18, day=10), table="4")
+    h.ring("p10", "L0", {"variant_id": "DRAFT:pitcher", "entry_id": "dinner:B2"}, at(18, 1, day=10))
+    row = its_row(of_dish(read_on(aiming(h, 30, {}), TUESDAY), "DRAFT")["weeks"][0])
+    # 50.00 over five, the pitcher among them
+    assert (row["count"], row["amount"], row["each"]) == (5, "50.00", "10.00")
+    # the mark is of the four with a cost, which sold at 7.00: another figure, and the row says both
+    assert (row["costed_count"], row["over_aim"], row["sold_each"]) == (4, True, "7.00")
 
 
 def test_each_dish_has_its_own_weeks_and_a_number_changes_none_of_its_figures():

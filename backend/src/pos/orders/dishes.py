@@ -587,7 +587,8 @@ def food_cost_weeks(
 
     With `dish`, the code of a dish of the menu, each week also says that dish alone (`dishes`, its one row
     as the report writes it: how many, for how much, what it cost and whether it is over its number), and
-    `dishes` is empty in a week whose report has no row for it."""
+    `dishes` is empty in a week whose report has no row for it. That row also says what one of the dish
+    sold for in the week (`each`, see `_with_each`), which the report itself does not."""
     spans = weeks_before(day, weeks + 1)  # one more: the days the oldest week is held beside
     of: list[list[Sale]] = [[] for _ in spans]
     for sale in sales:
@@ -602,6 +603,17 @@ def food_cost_weeks(
         if dish is None:
             del report["dishes"]
         else:
-            report["dishes"] = [row for row in report["dishes"] if row.get("item") == dish]
+            report["dishes"] = [_with_each(row) for row in report["dishes"] if row.get("item") == dish]
         said.append(report)
     return said
+
+
+def _with_each(row: dict[str, Any]) -> dict[str, Any]:
+    """A dish's row of a week with what one of it sold for in that week (`each`): what all of them sold for
+    over how many there were, to the cent. It is of the row's own `amount`, so the options they went out
+    with and every size are in it, and it is before comps and discounts. Nothing where none sold: a week
+    without a sale has no price to say."""
+    count = row["count"]
+    if not count:
+        return row
+    return {**row, "each": str((Decimal(row["amount"]) / count).quantize(CENT, ROUND_HALF_UP))}
