@@ -391,13 +391,7 @@ mixin _OrdersView
                         ],
                       ),
                     )
-                  : ListView.separated(
-                      key: const ValueKey('orders-list'),
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-                      itemCount: listed.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 8),
-                      itemBuilder: (context, i) => _checkRow(listed[i], now: now, finding: finding),
-                    ),
+                  : _checkRows(listed, now: now, finding: finding),
             ),
           ),
         ],

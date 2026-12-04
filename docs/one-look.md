@@ -61,6 +61,12 @@ is tapped (`docs/nothing-shifts.md`).
 - A test of a look runs in `PosTheme.light()` or `PosTheme.dark()`: the toolkit's bare theme ticks a
   picked button, and would show another app than the devices do.
 
+## A row of a list is one card
+
+A check in the list of checks, a party on the waitlist and a booked table are rows of one make, `RowCard`
+(`lib/screens/row_card.dart`): a badge, a name, a line under it, and the row's next step or an arrow at its
+end. How tall it is, how far from the next, and where two stand side by side: `docs/how-much-fits.md`.
+
 ## The sign-in screen asks for the PIN once
 
 The words over the dots ask for it: **Enter your PIN**, or **Enter your PIN, then OK** where the location

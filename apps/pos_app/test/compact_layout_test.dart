@@ -195,10 +195,11 @@ void main() {
     expect(appsItemsRect.top, closeTo(catRect.bottom + 1.0, 0.5));
     expect(appsItemsRect.bottom, lessThan(700));
 
-    // When screen height requires collapsing categories (e.g. 560px tall), Appetizers (2 rows of items)
-    // collapses categories more than Chef's Specials (1 row of items), and switching between them
-    // smoothly expands the categories section and shrinks the items section.
-    screen(tester, const Size(400, 560));
+    // When screen height requires collapsing categories (420px tall: three rows of category tiles, 72 high
+    // each, and two rows of dishes do not fit), Appetizers (2 rows of items) collapses categories more
+    // than Chef's Specials (1 row of items), and switching between them smoothly expands the categories
+    // section and shrinks the items section.
+    screen(tester, const Size(400, 420));
     await tester.pumpAndSettle();
     final twoRowCategoriesHeight = tester.getSize(find.byKey(const ValueKey('categories-0'))).height;
 
@@ -240,7 +241,7 @@ void main() {
 
     // Selecting a bottom-row category whose items expand over its original y-position scrolls the
     // categories grid in lockstep so the selected category is never covered by the items section.
-    screen(tester, const Size(390, 560));
+    screen(tester, const Size(390, 420));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bar'));
     await tester.pump();
@@ -264,7 +265,7 @@ void main() {
         (request) async => request.url.path == '/menu' ? json(fixture('menu')) : json({'revision': 0}),
       ),
     );
-    screen(tester, const Size(400, 560));
+    screen(tester, const Size(400, 420)); // too short for the three rows of categories over two of dishes
     var rebuilds = 0;
     Widget panel() => MaterialApp(
       home: Scaffold(

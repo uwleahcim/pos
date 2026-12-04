@@ -8,6 +8,9 @@ with sub-categories shows those as the tiles). Switching tabs closes whatever wa
 search finds a dish on every menu open, whichever tab shows, so a soda typed on the Food tab is found at
 the bar too. With one menu open there are no tabs.
 
+A category's tile is as wide as a dish's and shorter (72 high), in a grid that holds categories alone; a
+grid that holds dishes as well has every tile at a dish's height (`how-much-fits.md`).
+
 ## The search
 
 What is typed in the search field is taken word by word, and the best match comes first: `beef broccoli`

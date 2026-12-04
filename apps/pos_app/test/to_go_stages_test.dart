@@ -83,11 +83,11 @@ void main() {
     for (final gone in ['Rosa · phone', 'Wei · phone', 'Sam · phone', 'Ana · counter', 'Table A1']) {
       expect(find.text(gone), findsNothing);
     }
-    // Linda's is for five minutes from now, Dmitri's for twelve: hers is on top, whatever their numbers.
-    expect(
-      tester.getTopLeft(find.text('Linda · phone')).dy,
-      lessThan(tester.getTopLeft(find.text('Dmitri · counter')).dy),
-    );
+    // Linda's is for five minutes from now, Dmitri's for twelve: hers comes first, whatever their numbers
+    // (over the other on a phone; at its left on a screen this wide, where two checks stand side by side).
+    final linda = tester.getTopLeft(find.text('Linda · phone'));
+    final dmitri = tester.getTopLeft(find.text('Dmitri · counter'));
+    expect(linda.dy < dmitri.dy || (linda.dy == dmitri.dy && linda.dx < dmitri.dx), isTrue);
 
     await tester.tap(find.byKey(const ValueKey('chip:ready')));
     await tester.pumpAndSettle();

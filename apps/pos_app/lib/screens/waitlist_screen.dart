@@ -13,6 +13,7 @@ import 'bonus_due.dart';
 import 'booked_mark.dart';
 import 'guest_tag_mark.dart';
 import 'party_dialog.dart';
+import 'row_card.dart';
 import 'tag_guest.dart';
 import 'theme.dart';
 
@@ -539,87 +540,69 @@ class _PartyCard extends StatelessWidget {
     };
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     final quoted = party.quotedMinutes;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: RowCard.gap),
+      child: RowCard(
         onTap: busy ? null : onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-          child: Row(
-            children: [
-              _SizeBadge(size: party.size),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(party.name, style: theme.textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    const SizedBox(height: 3),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 2,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Container(
-                          key: ValueKey('party-wait:${party.id}'),
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-                          decoration: BoxDecoration(color: pill, borderRadius: BorderRadius.circular(8)),
-                          child: Text(
-                            waitWords(waited),
-                            semanticsLabel:
-                                'waited ${waitWords(waited)}'
-                                '${level == TimerLevel.late
-                                    ? ', past the time told'
-                                    : level == TimerLevel.warn
-                                    ? ', nearly the time told'
-                                    : ''}',
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: pillText,
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: PosTheme.tabular,
-                            ),
-                          ),
-                        ),
-                        Text(quoted == null ? 'no time told' : 'told ${waitWords(quoted)}', style: small),
-                        if (calledAgo != null)
-                          Text(
-                            calledAgo == 0 ? 'called just now' : 'called ${waitWords(calledAgo!)} ago',
-                            key: ValueKey('party-called:${party.id}'),
-                            style: small?.copyWith(color: scheme.primary, fontWeight: FontWeight.w600),
-                          ),
-                        // who it is, as the guest list has them ("VIP"), before what they asked for
-                        for (final tag in party.tags) GuestTagMark(tag, key: ValueKey('party-tag:${party.id}:$tag')),
-                        // and the bonus a check of today would earn them, for the host to say at the door
-                        if (party.backDue > 0)
-                          BonusDue(
-                            key: ValueKey('party-back-due:${party.id}'),
-                            points: party.backDue,
-                            what: BonusDue.forComingBack,
-                            style: small,
-                          )
-                        else if (party.firstDue > 0)
-                          BonusDue(
-                            key: ValueKey('party-first-due:${party.id}'),
-                            points: party.firstDue,
-                            what: BonusDue.forAFirstVisit,
-                            style: small,
-                          ),
-                        if (party.note.isNotEmpty) Text(party.note, style: small),
-                      ],
-                    ),
-                  ],
+        leading: _SizeBadge(size: party.size),
+        title: Text(party.name, style: theme.textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Wrap(
+          spacing: 6,
+          runSpacing: 2,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Container(
+              key: ValueKey('party-wait:${party.id}'),
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+              decoration: BoxDecoration(color: pill, borderRadius: BorderRadius.circular(8)),
+              child: Text(
+                waitWords(waited),
+                semanticsLabel:
+                    'waited ${waitWords(waited)}'
+                    '${level == TimerLevel.late
+                        ? ', past the time told'
+                        : level == TimerLevel.warn
+                        ? ', nearly the time told'
+                        : ''}',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: pillText,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: PosTheme.tabular,
                 ),
               ),
-              const SizedBox(width: 8),
-              FilledButton.tonal(
-                key: ValueKey('party-seat:${party.id}'),
-                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
-                onPressed: busy ? null : onSeat,
-                child: const Text('Seat'),
+            ),
+            Text(quoted == null ? 'no time told' : 'told ${waitWords(quoted)}', style: small),
+            if (calledAgo != null)
+              Text(
+                calledAgo == 0 ? 'called just now' : 'called ${waitWords(calledAgo!)} ago',
+                key: ValueKey('party-called:${party.id}'),
+                style: small?.copyWith(color: scheme.primary, fontWeight: FontWeight.w600),
               ),
-            ],
-          ),
+            // who it is, as the guest list has them ("VIP"), before what they asked for
+            for (final tag in party.tags) GuestTagMark(tag, key: ValueKey('party-tag:${party.id}:$tag')),
+            // and the bonus a check of today would earn them, for the host to say at the door
+            if (party.backDue > 0)
+              BonusDue(
+                key: ValueKey('party-back-due:${party.id}'),
+                points: party.backDue,
+                what: BonusDue.forComingBack,
+                style: small,
+              )
+            else if (party.firstDue > 0)
+              BonusDue(
+                key: ValueKey('party-first-due:${party.id}'),
+                points: party.firstDue,
+                what: BonusDue.forAFirstVisit,
+                style: small,
+              ),
+            if (party.note.isNotEmpty) Text(party.note, style: small),
+          ],
+        ),
+        trailing: FilledButton.tonal(
+          key: ValueKey('party-seat:${party.id}'),
+          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
+          onPressed: busy ? null : onSeat,
+          child: const Text('Seat'),
         ),
       ),
     );

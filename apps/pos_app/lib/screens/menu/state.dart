@@ -34,6 +34,11 @@ const _gridPadding = 10.0;
 const _gridSpacing = 10.0;
 const _maxCrossAxisExtent = 185.0;
 const _childAspectRatio = 1.55;
+
+/// How tall a category's tile is in a grid of categories alone: its name on up to two lines over its count of
+/// dishes, with nothing empty between them, so that a long menu's categories take half the scrolling. As wide
+/// as a dish's tile, on every screen. A grid that also holds dishes keeps every tile at a dish's height.
+const _categoryTileHeight = 72.0;
 const _searchBarHeight = 56.0;
 const _itemsDividerHeight = 1.0;
 const _offerGrid = 'offer'; // the grid of the dishes that go with a dish: its tiles and their focus
