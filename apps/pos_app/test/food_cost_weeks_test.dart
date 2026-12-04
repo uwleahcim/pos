@@ -17,6 +17,10 @@ import 'hub.dart';
 /// or of the category the list is showing. The hub reads each week as it reads Dishes sold for those seven
 /// days; these tests are about the app saying it: where the button stands, what a row says and in which
 /// colours, that the sheet does not move when the weeks come, and that Dishes sold reads as it did.
+///
+/// One dish week after week (docs/dishes-sold.md, "A dish week after week"): every dish of the menu opens,
+/// and a button under what it opens to shows the same eight weeks of that dish alone: how many sold and for
+/// how much, and its food cost. The hub says the dish's own row of each week; the app lays it out.
 
 Finder key(String name) => find.byKey(ValueKey(name));
 
@@ -243,12 +247,78 @@ List<Map<String, dynamic>> eightWeeks({int? rest = 30, bool bar = true}) {
   ];
 }
 
+/// A week of one dish as the hub writes it: the week, and in `dishes` the dish's own row of the list (none
+/// where the list of that week has no such dish).
+Map<String, dynamic> dishWeek(String first, String last, Map<String, dynamic>? row, {int? aim = 30}) => {
+  ...aWeek(first, last, aim: aim),
+  'dishes': [?row],
+};
+
+/// What the hub says of a dish that is over its number: the price that would meet it and what one sold for,
+/// and the number itself where it is its category's own.
+Map<String, dynamic> over(String each, String soldEach, {int? own}) => {
+  'over_aim': true,
+  'aim_each': each,
+  'sold_each': soldEach,
+  'aim_percent': ?own,
+};
+
+/// The egg roll in the eight weeks of [eightWeeks], the newest first: 14.3% after 15.0%; 15.0% after 12.0%;
+/// 12.0% as the week before; over the 30% aimed for, with no cost known the week before; a cost for 60 of
+/// the 90 sold; sold with no cost typed; on the menu and none sold; and a week whose list did not have it.
+List<Map<String, dynamic>> eggRollWeeks({int? aim = 30}) {
+  Map<String, dynamic> egg(int count, String amount, [Map<String, dynamic> more = const {}]) => {
+    ...sold.dish('EGGROLL', 'Egg roll', 'sides', count, amount, 0, '0.00'),
+    ...more,
+  };
+  return [
+    dishWeek(
+      '2026-11-09',
+      '2026-11-15',
+      egg(140, '490.00', {...cost('70.00', 140, '490.00', '14.3'), ...was('78.75', 150, '525.00', '15.0')}),
+      aim: aim,
+    ),
+    dishWeek(
+      '2026-11-02',
+      '2026-11-08',
+      egg(150, '525.00', {...cost('78.75', 150, '525.00', '15.0'), ...was('43.20', 120, '360.00', '12.0')}),
+      aim: aim,
+    ),
+    dishWeek(
+      '2026-10-26',
+      '2026-11-01',
+      egg(120, '360.00', {...cost('43.20', 120, '360.00', '12.0'), ...was('36.00', 100, '300.00', '12.0')}),
+      aim: aim,
+    ),
+    dishWeek(
+      '2026-10-19',
+      '2026-10-25',
+      egg(100, '300.00', {...cost('96.00', 100, '300.00', '32.0'), if (aim != null) ...over('3.20', '3.00')}),
+      aim: aim,
+    ),
+    dishWeek('2026-10-12', '2026-10-18', egg(90, '270.00', cost('18.00', 60, '180.00', '10.0')), aim: aim),
+    dishWeek('2026-10-05', '2026-10-11', egg(80, '240.00'), aim: aim),
+    dishWeek('2026-09-28', '2026-10-04', egg(0, '0.00'), aim: aim),
+    dishWeek('2026-09-21', '2026-09-27', null, aim: aim),
+  ];
+}
+
+/// Opens a dish of Dishes sold, and with [weeks] its weeks.
+Future<void> openDish(WidgetTester tester, String id, {bool weeks = true}) async {
+  await sold.tapKey(tester, 'dish-row:$id');
+  if (weeks) await sold.tapKey(tester, 'dish-weeks:$id');
+}
+
+const eggRoll = 'Egg roll · each row is seven days, the newest first';
+
 /// Dishes sold on the week of `category_food_cost_test.dart`, on a hub that says [weeks].
 Future<sold.Dishes> pumpWeeks(
   WidgetTester tester, {
   List<Map<String, dynamic>>? weeks,
   bool older = false,
   Map<String, dynamic>? week,
+  Map<String, List<Map<String, dynamic>>>? ofDish,
+  bool noDish = false,
   Size size = const Size(1100, 3600),
   double scale = 1.0,
   bool dark = false,
@@ -257,6 +327,8 @@ Future<sold.Dishes> pumpWeeks(
   final t = await terminal(tester);
   t.hub.dishes = {sold.theWeek: week ?? held.namedWeek(), '': sold.today()};
   t.hub.weeks = older ? null : (weeks ?? eightWeeks());
+  // (with [noDish] the hub reads the weeks and not yet a dish's own)
+  t.hub.dishWeeks = noDish ? null : (ofDish ?? {'EGGROLL': eggRollWeeks()});
   before?.call(t.hub);
   tester.view.physicalSize = size;
   final d = sold.Dishes(t);
@@ -404,9 +476,12 @@ void main() {
         ],
       );
       expect((d.t.hub.weeksAsks, d.t.hub.weeksAuth), (1, 'Bearer tok-admin'));
+      expect(d.t.hub.weeksDishes, [null]); // of no one dish
       // and Dishes sold was not read again for it
       expect(d.t.hub.dishesAsks.length, asked);
       expect(said(tester, 'weeks-note'), contains('The first row ends yesterday'));
+      expect(said(tester, 'weeks-note'), contains('every dish that has a cost'));
+      expect(said(tester, 'weeks-note'), isNot(contains('how many of the dish sold')));
       await stop(tester);
     });
 
@@ -603,6 +678,236 @@ void main() {
     });
   });
 
+  group('one dish week after week', () {
+    test('the app reads which dish the hub read the weeks for, and that dish\'s row of each week', () {
+      final read = FoodCostWeeks.fromJson({'weeks': eggRollWeeks(), 'dish': 'EGGROLL', 'now_ms': 0});
+      expect((read.dish, read.weeks.length), ('EGGROLL', 8));
+      final newest = read.weeks.first.dishes.single;
+      expect((newest.item, newest.count, newest.amount), ('EGGROLL', 140, '490.00'));
+      expect((newest.cost?.percent, newest.beforeCost?.percent, newest.over), ('14.3', '15.0', null));
+      expect(read.weeks[3].dishes.single.over?.each, '3.20');
+      expect(read.weeks[7].dishes, isEmpty);
+      // a hub that says no dish back read them for none
+      for (final said in <Object?>[null, 7, <String>[]]) {
+        expect(FoodCostWeeks.fromJson({'weeks': eightWeeks(), 'dish': said}).dish, isNull, reason: '$said');
+      }
+      expect(FoodCostWeeks.fromJson({'weeks': eightWeeks()}).dish, isNull);
+    });
+
+    testWidgets('a dish opens to a button for its weeks, and the hub is asked nothing until it is tapped', (
+      tester,
+    ) async {
+      final d = await pumpWeeks(tester);
+      expect(key('dish-weeks:EGGROLL'), findsNothing);
+      await openDish(tester, 'EGGROLL', weeks: false);
+      expect(find.descendant(of: key('dish-weeks:EGGROLL'), matching: find.text('Week after week')), findsOneWidget);
+      // a dish with sizes and options has it under them
+      await openDish(tester, 'GTC', weeks: false);
+      expect(
+        tester.getRect(key('dish-weeks:GTC')).top,
+        greaterThanOrEqualTo(tester.getRect(key('dish-size:GTC:Quart')).bottom),
+      );
+      expect(sold.row(tester, 'dish-more:GTC').last, 'Week after week');
+      expect(d.t.hub.weeksAsks, 0);
+      expect(key('weeks-title'), findsNothing);
+      await stop(tester);
+    });
+
+    testWidgets('a tap opens the dish\'s eight weeks, read once for that dish with the same PIN', (tester) async {
+      final d = await pumpWeeks(tester);
+      final asked = d.t.hub.dishesAsks.length;
+      await openDish(tester, 'EGGROLL');
+      expect(said(tester, 'weeks-title'), 'Week after week');
+      expect(said(tester, 'weeks-whose'), eggRoll);
+      expect((d.t.hub.weeksAsks, d.t.hub.weeksAuth), (1, 'Bearer tok-admin'));
+      expect(d.t.hub.weeksDishes, ['EGGROLL']);
+      expect(d.t.hub.dishesAsks.length, asked);
+      expect(rows(tester), [
+        ['Nov 9 to Nov 15', '140×', r'$490.00', 'food cost 14.3% · cost \$70.00 · ${together('down from 15.0%')}'],
+        ['Nov 2 to Nov 8', '150×', r'$525.00', 'food cost 15.0% · cost \$78.75 · ${together('up from 12.0%')}'],
+        ['Oct 26 to Nov 1', '120×', r'$360.00', 'food cost 12.0% · cost \$43.20 · ${together('the same as before')}'],
+        // over its number, and nothing with a cost the week before to hold it beside
+        [
+          'Oct 19 to Oct 25',
+          '100×',
+          r'$300.00',
+          'food cost 32.0%, over your 30%: \$3.20 each would meet it (sold at \$3.00) · cost \$96.00',
+        ],
+        ['Oct 12 to Oct 18', '90×', r'$270.00', 'food cost 10.0% · cost \$18.00 · a cost for 60 of 90'],
+        ['Oct 5 to Oct 11', '80×', r'$240.00', 'no cost typed'],
+        ['Sep 28 to Oct 4', '–', 'none sold'],
+        // (the list of that week had no such dish)
+        ['Sep 21 to Sep 27', '–', 'none sold'],
+      ]);
+      expect(said(tester, 'weeks-note'), contains('how many of the dish sold and for how much'));
+      expect(said(tester, 'weeks-note'), isNot(contains('every dish that has a cost')));
+      await stop(tester);
+    });
+
+    testWidgets('over its number is in amber, a food cost that rose in red and one that fell in green', (tester) async {
+      for (final dark in [false, true]) {
+        await pumpWeeks(tester, dark: dark);
+        await openDish(tester, 'EGGROLL');
+        final context = tester.element(key('weeks-row:0'));
+        final amber = markedInk(context), red = Theme.of(context).colorScheme.error;
+        final green = dark ? PosColors.of(context).firedBorder : PosColors.of(context).firedText;
+        final fell = parts(tester, 0), rose = parts(tester, 1), stayed = parts(tester, 2), isOver = parts(tester, 3);
+        expect((fell.first.words, fell.first.color), ('food cost 14.3%', null));
+        expect((fell.last.words, fell.last.color), (together('down from 15.0%'), green));
+        expect((rose.last.words, rose.last.color, rose.last.weight), (together('up from 12.0%'), red, FontWeight.w600));
+        expect((stayed.last.words, stayed.last.color), (together('the same as before'), null));
+        expect(isOver.first.words, startsWith('food cost 32.0%, over your 30%: '));
+        expect(isOver.first.color, amber);
+        expect((isOver.last.words, isOver.last.color), ('cost \$96.00', null));
+        await stop(tester);
+      }
+    });
+
+    testWidgets('a dish held to its category\'s own number says that number, and none where none is aimed for', (
+      tester,
+    ) async {
+      final beer = [
+        dishWeek('2026-11-09', '2026-11-15', {
+          ...sold.dish('TSINGTAO', 'Tsingtao', 'beer', 96, '624.00', 96, '624.00'),
+          ...cost('120.00', 96, '624.00', '19.2'),
+          ...was('115.20', 90, '600.00', '19.2'),
+          ...over('8.33', '6.50', own: 15),
+        }),
+        for (final week in eggRollWeeks().skip(7)) week,
+      ];
+      await pumpWeeks(tester, ofDish: {'TSINGTAO': beer});
+      await openDish(tester, 'TSINGTAO');
+      expect(said(tester, 'weeks-whose'), 'Tsingtao · each row is seven days, the newest first');
+      expect(rows(tester).first, [
+        'Nov 9 to Nov 15',
+        '96×',
+        r'$624.00',
+        'food cost 19.2%, over your 15%: \$8.33 each would meet it (sold at \$6.50) · cost \$120.00 · '
+            '${together('the same as before')}',
+      ]);
+      await stop(tester);
+      // with no number anywhere, the hub marks nothing and the row says the food cost
+      await pumpWeeks(tester, ofDish: {'EGGROLL': eggRollWeeks(aim: null)});
+      await openDish(tester, 'EGGROLL');
+      expect(rows(tester)[3], ['Oct 19 to Oct 25', '100×', r'$300.00', 'food cost 32.0% · cost \$96.00']);
+      expect(parts(tester, 3).first.color, isNull);
+      await stop(tester);
+    });
+
+    testWidgets('a hub that reads the weeks and not yet a dish\'s own says so, and no week is shown as none sold', (
+      tester,
+    ) async {
+      final d = await pumpWeeks(tester, noDish: true);
+      await openDish(tester, 'EGGROLL');
+      expect(said(tester, 'weeks-title'), 'Week after week');
+      expect(
+        said(tester, 'weeks-error'),
+        'This hub is older than a dish week after week. Update the hub to see it here.',
+      );
+      expect(key('weeks-list'), findsNothing);
+      expect(find.text('none sold'), findsNothing);
+      // the hub is updated: the weeks come
+      d.t.hub.dishWeeks = {'EGGROLL': eggRollWeeks()};
+      await tester.tap(find.descendant(of: find.byType(SpanError), matching: find.text('Try again')));
+      await tester.pumpAndSettle();
+      expect(key('weeks-error'), findsNothing);
+      expect(rows(tester), hasLength(8));
+      expect(d.t.hub.weeksDishes, ['EGGROLL', 'EGGROLL']);
+      await stop(tester);
+    });
+
+    testWidgets('a hub that read the weeks for another dish is not believed either', (tester) async {
+      // (it says GTC back for the weeks asked of the egg roll)
+      final d = await pumpWeeks(tester, before: (hub) => hub.weeksDishSaid = 'GTC');
+      await openDish(tester, 'EGGROLL');
+      expect(d.t.hub.weeksDishes, ['EGGROLL']);
+      expect(said(tester, 'weeks-error'), startsWith('This hub is older than a dish week after week.'));
+      expect(key('weeks-list'), findsNothing);
+      // the dish it was asked for, said back: its weeks are shown
+      d.t.hub.weeksDishSaid = null;
+      await tester.tap(find.descendant(of: find.byType(SpanError), matching: find.text('Try again')));
+      await tester.pumpAndSettle();
+      expect(rows(tester), hasLength(8));
+      await stop(tester);
+    });
+
+    testWidgets('a week that names other dishes too is read for this dish alone', (tester) async {
+      final weeks = eggRollWeeks();
+      final wings = sold.dish('WINGS', 'Chicken wings', 'sides', 60, '777.00', 50, '650.00');
+      // the newest week names the wings before the egg roll, the next one the wings and no egg roll
+      weeks[0] = {
+        ...weeks[0],
+        'dishes': [wings, ...weeks[0]['dishes'] as List],
+      };
+      weeks[1] = {
+        ...weeks[1],
+        'dishes': [wings],
+      };
+      await pumpWeeks(tester, ofDish: {'EGGROLL': weeks});
+      await openDish(tester, 'EGGROLL');
+      expect(rows(tester)[0].take(3), ['Nov 9 to Nov 15', '140×', r'$490.00']);
+      expect(rows(tester)[1], ['Nov 2 to Nov 8', '–', 'none sold']);
+      await stop(tester);
+    });
+
+    testWidgets('a dish the menu has dropped since, a hub from before any weeks, and a hub that is away', (
+      tester,
+    ) async {
+      // the hub refuses a code its menu does not have, in its own words
+      await pumpWeeks(tester, ofDish: {});
+      await openDish(tester, 'EGGROLL');
+      expect(said(tester, 'weeks-error'), 'The menu has no such dish now.');
+      await stop(tester);
+      await pumpWeeks(tester, older: true);
+      await openDish(tester, 'EGGROLL');
+      expect(said(tester, 'weeks-error'), startsWith('This hub is older than'));
+      await stop(tester);
+      final d = await pumpWeeks(tester);
+      await openDish(tester, 'EGGROLL', weeks: false);
+      d.t.hub.down = true;
+      await sold.tapKey(tester, 'dish-weeks:EGGROLL');
+      expect(said(tester, 'weeks-error'), 'The hub is not answering');
+      d.t.hub.down = false;
+      await tester.tap(find.descendant(of: find.byType(SpanError), matching: find.text('Try again')));
+      await tester.pumpAndSettle();
+      expect(rows(tester), hasLength(8));
+      await stop(tester);
+    });
+
+    testWidgets('the sheet does not move when the dish\'s weeks come, and put away the dish is still open', (
+      tester,
+    ) async {
+      final held_ = Completer<void>();
+      final d = await pumpWeeks(tester, size: const Size(390, 844));
+      await openDish(tester, 'EGGROLL', weeks: false);
+      final asked = d.t.hub.dishesAsks.length;
+      final button = tester.getRect(key('dish-weeks:EGGROLL'));
+      d.t.hub.weeksHeld = held_;
+      await tester.tap(key('dish-weeks:EGGROLL'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(key('weeks-reading'), findsOneWidget);
+      final title = tester.getRect(key('weeks-title')), whose = tester.getRect(key('weeks-whose'));
+      expect(said(tester, 'weeks-whose'), eggRoll);
+      held_.complete();
+      d.t.hub.weeksHeld = null;
+      await tester.pumpAndSettle();
+      expect(rows(tester), hasLength(8));
+      expect((tester.getRect(key('weeks-title')), tester.getRect(key('weeks-whose'))), (title, whose));
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(key('weeks-title'), findsNothing);
+      expect(tester.getRect(key('dish-weeks:EGGROLL')), button);
+      expect(d.t.hub.dishesAsks.length, asked);
+      // the weeks of all the dishes are still behind their own button (up the list), and ask for no dish
+      await tester.scrollUntilVisible(key('dishes-weeks'), -150, scrollable: find.byType(Scrollable).first);
+      await sold.tapKey(tester, 'dishes-weeks');
+      expect(said(tester, 'weeks-whose'), allDishes);
+      expect(d.t.hub.weeksDishes, ['EGGROLL', null]);
+      await stop(tester);
+    });
+  });
+
   group('nothing moves', () {
     testWidgets('the sheet is as high, and its heading where it was, when the weeks come', (tester) async {
       final held_ = Completer<void>();
@@ -721,10 +1026,14 @@ void main() {
       ('a small phone at large type', const Size(320, 568), 1.6),
     ]) {
       testWidgets('every row is within the sheet and no figure is cut, on $name', (tester) async {
-        for (final id in [null, 'dinner:sides']) {
+        for (final id in [null, 'dinner:sides', 'EGGROLL']) {
           await pumpWeeks(tester, size: size, scale: scale);
-          if (id != null) await show(tester, id);
-          await sold.tapKey(tester, 'dishes-weeks');
+          if (id == 'EGGROLL') {
+            await openDish(tester, 'EGGROLL');
+          } else {
+            if (id != null) await show(tester, id);
+            await sold.tapKey(tester, 'dishes-weeks');
+          }
           expect(tester.takeException(), isNull, reason: '$name, $id');
           final list = tester.getRect(key('weeks-list'));
           expect(list.width, lessThanOrEqualTo(size.width));

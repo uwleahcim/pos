@@ -22,7 +22,10 @@
 - `GET /reports/dishes/weeks` (manager token): the food cost week after week (docs/food-cost-aim.md):
   `weeks`, the last eight spans of seven whole days before the day that is running, the newest first, each
   as `GET /reports/dishes` answers for those seven days without its `dishes`: `span`, `before`,
-  `aim_percent` and `categories` (`pos.orders.dishes.food_cost_weeks`).
+  `aim_percent` and `categories` (`pos.orders.dishes.food_cost_weeks`). With `?dish=` and the code of a
+  dish of the menu, a dish week after week (docs/dishes-sold.md): each week then has that dish's one row
+  in `dishes` (none in a week that has no row for it), and the answer says the code back (`dish`), which
+  is how the app tells a hub that reads it from one that does not. 422 for a code the menu does not have.
 
 - `GET /reports/suggestions?from=&to=` (manager token), the same days asked the same way, with nothing
   held beside them: the suggestions taken (docs/goes-with.md): how many dishes were added from "Goes with
@@ -180,20 +183,27 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         return {**report, "max_days": MAX_DAYS, "now_ms": now_ms}
 
     @app.get("/reports/dishes/weeks")
-    def read_dish_weeks(authorization: str | None = Header(None)) -> dict[str, Any]:
+    def read_dish_weeks(
+        dish: str | None = Query(None, min_length=1, max_length=120, description="one dish of the menu, by its code"),
+        authorization: str | None = Header(None),
+    ) -> dict[str, Any]:
         """The food cost week after week: the last eight spans of seven whole days before today, the newest
         first, each as the dishes sold in those seven days read beside the seven before them, without the
         list of dishes: what all the dishes came to and cost, and every category with its food cost and,
-        where the location aims for one (`PUT /settings/food_cost`), what it is held to."""
+        where the location aims for one (`PUT /settings/food_cost`), what it is held to. With `dish`, each
+        week also says that one dish: how many sold, for how much, and its food cost."""
         manager(authorization)
+        defs = app.state.menu.defs
+        if dish is not None and dish not in defs.items:
+            raise HTTPException(422, {"error": "unknown_dish", "message": "The menu has no such dish now."})
         now_ms = app.state.store.now_ms()
         day = localtime.service_day_of(now_ms)
         spans = weeks_before(day, WEEKS + 1)  # and the seven days the oldest week is held beside
         aim, aims = food_cost_aims(getattr(app.state, "settings", None))
         weeks = food_cost_weeks(
-            sold_in(spans[-1], spans[0]), day, defs=app.state.menu.defs, now_ms=now_ms, aim=aim, aims=aims
+            sold_in(spans[-1], spans[0]), day, defs=defs, now_ms=now_ms, aim=aim, aims=aims, dish=dish
         )
-        return {"weeks": weeks, "now_ms": now_ms}
+        return {"weeks": weeks, **({"dish": dish} if dish is not None else {}), "now_ms": now_ms}
 
     @app.get("/reports/suggestions")
     def read_suggestions(

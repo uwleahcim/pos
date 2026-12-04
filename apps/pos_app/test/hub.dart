@@ -1509,6 +1509,15 @@ class Hub {
   int weeksAsks = 0;
   String? weeksAuth;
 
+  /// One dish week after week: the weeks of each dish asked for with `?dish=`, by its code, each week with
+  /// the dish's own row in `dishes`; a code that is not here is refused as the hub refuses one the menu does
+  /// not have. Null is a hub that reads the weeks and not yet a dish's own: it answers [weeks], and says no
+  /// dish back. The dish of each asking is in [weeksDishes], null where none was asked for. With
+  /// [weeksDishSaid] the hub says that code back whatever dish was asked for: an answer for another dish.
+  Map<String, List<Map<String, dynamic>>>? dishWeeks = {};
+  final List<String?> weeksDishes = [];
+  String? weeksDishSaid;
+
   /// Suggestions taken over a span of days (docs/goes-with.md). [suggestions] answers
   /// `GET /reports/suggestions` by the days asked for, written as [sales] writes them; a span it has nothing
   /// for took nothing, and null is a hub older than the report. Each ask is in [suggestionsAsks] and the
@@ -6688,9 +6697,20 @@ class Hub {
       if (weeks == null) return json({'detail': 'Not Found'}, 404);
       weeksAsks += 1;
       weeksAuth = request.headers['authorization'];
+      final dish = request.url.queryParameters['dish'];
+      weeksDishes.add(dish);
       if (weeksHeld != null) await weeksHeld!.future;
       // (a test may take the weeks away while the answer is held: the asking then fails)
       if (weeks == null) return json({'detail': 'Not Found'}, 404);
+      if (dish != null && dishWeeks != null) {
+        final its = dishWeeks![dish];
+        if (its == null) {
+          return json({
+            'detail': {'error': 'unknown_dish', 'message': 'The menu has no such dish now.'},
+          }, 422);
+        }
+        return json({'weeks': its, 'dish': weeksDishSaid ?? dish, 'now_ms': 0});
+      }
       return json({'weeks': weeks, 'now_ms': 0});
     }
     if (path == '/reports/dishes') {

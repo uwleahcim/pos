@@ -3,7 +3,9 @@
 `GET /reports/dishes/weeks` says the last eight spans of seven whole days before today, the newest first, each
 as `GET /reports/dishes` reads those seven days beside the seven before them, without its list of dishes. So
 a manager who changed a price or a portion sees in the weeks after it whether it worked. Nothing is reckoned
-anew: a week is the list's own reading of its days, and these tests hold it to that.
+anew: a week is the list's own reading of its days, and these tests hold it to that. Asked for one dish
+(`?dish=` and its code), each week also has that dish's own row of the list (docs/dishes-sold.md, "A dish
+week after week").
 """
 
 from __future__ import annotations
@@ -236,6 +238,83 @@ def test_with_no_cost_typed_the_weeks_say_what_was_sold_and_no_food_cost():
     assert all("whole" not in row for row in said[0]["categories"])
 
 
+# --- one dish ---------------------------------------------------------------------------------------------------
+
+
+def of_dish(h: Hub, code: str) -> dict:
+    """The weeks asked for one dish of the menu."""
+    got = h.c.get("/reports/dishes/weeks", params={"dish": code}, headers=h.manager())
+    assert got.status_code == 200, got.text
+    return got.json()
+
+
+def its_row(week: dict) -> dict:
+    """The one row a week has of the dish asked for."""
+    (row,) = week["dishes"]
+    return row
+
+
+def test_one_dish_week_after_week_is_its_own_row_of_each_week_as_dishes_sold_writes_it():
+    h = read_on(aiming(four_weeks(), 30, {"sides": 20}), TUESDAY)
+    got = of_dish(h, "WINGS")
+    # the answer says the dish back: a hub from before it would not, and the app tells by that
+    assert set(got) == {"weeks", "dish", "now_ms"} and got["dish"] == "WINGS"
+    assert [days(week) for week in got["weeks"]] == [days(week) for week in weeks(h)]
+    for week in got["weeks"]:
+        listed = dishes(h, *days(week))
+        # the dish's row is the list's own, and nothing else of the list comes with it
+        assert week["dishes"] == [row for row in listed["dishes"] if row["item"] == "WINGS"]
+        assert len(week["dishes"]) == 1
+        # and the rest of the week is what it is without a dish asked for
+        assert {key: value for key, value in week.items() if key != "dishes"} == as_the_list_reads(h, *days(week))
+    newest, before, third = (its_row(week) for week in got["weeks"][:3])
+    # six on the 16th and four on the 10th, at 8.95 and 2.50 to make: 25.00 of 89.50
+    assert (newest["name"], newest["count"], newest["amount"]) == ("Chicken wings", 10, "89.50")
+    assert (newest["cost"], newest["cost_percent"]) == ("25.00", "27.9")
+    # held to the appetizers' own 20, and over it
+    assert (newest["over_aim"], newest["aim_percent"]) == (True, 20)
+    # none in the week before that (the 9th and the 3rd), and it is a row all the same: beside the one of the 2nd
+    assert (before["count"], before["amount"], before["before_count"]) == (0, "0.00", 1)
+    # (it says a cost only because the week beside it has one: it has no food cost of its own, and no mark)
+    assert before["cost_percent"] is None and before["before_cost_percent"] == "27.9" and "over_aim" not in before
+    assert (newest["before_count"], third["count"], third["amount"], third["cost_percent"]) == (0, 1, "8.95", "27.9")
+    # and in the five weeks before those the menu had it and nobody ordered it
+    assert [its_row(week)["count"] for week in got["weeks"][3:]] == [0, 0, 0, 0, 0]
+    assert all("cost_percent" not in its_row(week) for week in got["weeks"][3:])
+
+
+def test_each_dish_has_its_own_weeks_and_a_number_changes_none_of_its_figures():
+    h = read_on(four_weeks(), TUESDAY)
+    plain = of_dish(h, "TSINGTAO")
+    # four bottles on the 16th and two on the 10th, at 6.50 and 1.25
+    row = its_row(plain["weeks"][0])
+    assert (row["count"], row["amount"], row["cost"], row["cost_percent"]) == (6, "39.00", "7.50", "19.2")
+    assert "over_aim" not in row and "aim_percent" not in plain["weeks"][0]
+    # the egg roll is another dish with other weeks
+    assert its_row(of_dish(h, "EGGROLL")["weeks"][0])["count"] == 10
+    assert its_row(of_dish(h, "EGGROLL")["weeks"][1])["count"] == 6
+    # with a number the same figures, and the mark where it is over it
+    held = of_dish(aiming(h, 30, {"beer": 15}), "TSINGTAO")
+    marked = its_row(held["weeks"][0])
+    assert (marked["over_aim"], marked["aim_percent"]) == (True, 15)
+    assert {key: marked[key] for key in row} == row
+
+
+def test_a_code_the_menu_does_not_have_is_refused_and_no_dish_asked_is_the_answer_as_it_was():
+    h = read_on(aiming(four_weeks(), 30, {}), TUESDAY)
+    for code in ("NOSUCH", "wings", "sides", "WINGS:6pc"):
+        got = h.c.get("/reports/dishes/weeks", params={"dish": code}, headers=h.manager())
+        assert got.status_code == 422, (code, got.text)
+        assert got.json()["detail"] == {"error": "unknown_dish", "message": "The menu has no such dish now."}
+    assert h.c.get("/reports/dishes/weeks", params={"dish": ""}, headers=h.manager()).status_code == 422
+    # asked for no dish, it says no dish and no dishes
+    plain = answer(h)
+    assert set(plain) == {"weeks", "now_ms"} and all("dishes" not in week for week in plain["weeks"])
+    # and a dish's weeks are read with the same PIN as the rest
+    assert h.c.get("/reports/dishes/weeks", params={"dish": "WINGS"}).status_code == 401
+    assert h.c.get("/reports/dishes/weeks", params={"dish": "NOSUCH"}).status_code == 401
+
+
 # --- who reads it ---------------------------------------------------------------------------------------------
 
 
@@ -268,6 +347,8 @@ def test_the_weeks_read_the_same_from_postgres():
     try:
         assert weeks(h) == weeks(rung())
         assert [week["span"]["count"] for week in weeks(h)[:3]] == [28, 14, 21]
+        assert of_dish(h, "WINGS")["weeks"] == of_dish(rung(), "WINGS")["weeks"]
+        assert [its_row(week)["count"] for week in of_dish(h, "WINGS")["weeks"][:3]] == [6, 0, 1]
     finally:
         h.store.close()
     drop()

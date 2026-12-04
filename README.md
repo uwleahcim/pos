@@ -163,7 +163,8 @@ merges after any disconnect.
 - Dishes sold, best to worst (every dish over the same days, how many and for how much beside the days
   before, best or worst first, with the sizes it went out in and every choice made on it; a dish on the menu
   that sold none is listed too; and, where costs are typed, "Push or fix": each dish under Keep, Raise the
-  price, Promote or Rethink, by how often it sells and what one leaves beside the dishes of its category):
+  price, Promote or Rethink, by how often it sells and what one leaves beside the dishes of its category;
+  and a dish opens to its own last eight weeks in a row, how many sold, for how much and its food cost):
   `docs/dishes-sold.md`
 - What a dish costs to make (a manager types a cost for each size of a dish in the menu editor, or for
   every dish down one page, "All the costs on one page", and for an option what one portion of it costs:

@@ -151,7 +151,8 @@ the list shows.
 
 ## Under a dish
 
-A dish with an arrow opens with a tap:
+A dish with an arrow opens with a tap. Every dish the menu has now has one (since 4 December 2026; before
+that, a dish with no sizes and no choices did not open). It opens to:
 
 - **Sizes**, where the dish has more than one (Pint, Quart): how many of each and for how much. They add up
   to the dish.
@@ -160,10 +161,55 @@ A dish with an arrow opens with a tap:
 - **Each group of choices** (Choice of rice, Spice level, Add-ons), in the order the dish asks them, the most
   picked first: how many times each choice went out, and what it added where it costs something. A choice
   of a choice is under the choice it belongs to ("Hot and Sour Soup · Spice level").
+- **Week after week**, a button at the end of them: the dish's own last eight weeks (see "A dish week
+  after week"). A dish with no sizes and no choices opens to this button alone. A dish the menu no longer
+  has (under **Off the menu now**) has no such button, and has an arrow only where it has sizes or choices.
 
-Each of them has the days before beside it as well. For a size, up is green and down is red, as for the
+Each of the sizes and choices has the days before beside it as well. For a size, up is green and down is red, as for the
 dish. For a choice the change is in plain letters: more Mild is not better than more Medium, it is only how
 the dish went out.
+
+## A dish week after week
+
+After you change the price or the portion of one dish, what you want to know is whether it worked for
+that dish. A category's weeks (`food-cost-aim.md`, "Week after week") water that down among its other
+dishes. So an opened dish ends with a button, **Week after week**, and it opens the dish's own last eight
+weeks in a row, the newest first:
+
+| Row | How many, for how much | Under it |
+| --- | --- | --- |
+| Nov 9 to Nov 15 | 140× · $490.00 | food cost 14.3% · cost $70.00 · **down from 15.0%** |
+| Nov 2 to Nov 8 | 150× · $525.00 | food cost 15.0% · cost $78.75 · **up from 12.0%** |
+| Oct 19 to Oct 25 | 100× · $300.00 | **food cost 32.0%, over your 30%: $3.20 each would meet it (sold at $3.00)** · cost $96.00 |
+| Oct 12 to Oct 18 | 90× · $270.00 | food cost 10.0% · cost $18.00 · a cost for 60 of 90 |
+| Oct 5 to Oct 11 | 80× · $240.00 | no cost typed |
+| Sep 28 to Oct 4 | – | none sold |
+
+- **The same eight weeks as the food cost's.** Each row is seven whole days, and the first ends yesterday:
+  it is the seven days the button **7 days** reads. They do not follow the days Dishes sold is showing.
+- **How many and for how much**, as on the dish's line in the list: its options are in the price, and it is
+  before comps and discounts. All its sizes are in it together.
+- **Its food cost under them**, where the dish has a cost: the percent, what the ones sold cost you, and
+  "a cost for 60 of 90" where only some of them have a cost. **"no cost typed"** where it sold and has
+  none: not known, never counted as free. The weeks need no cost: without one a row still says how many
+  and for how much.
+- **Up or down from the week before**: "up from 12.0%" in red (for a food cost, up is the worse way), "down
+  from 15.0%" in green, "the same as before". It is said where both weeks have a food cost. The oldest row
+  is held beside the seven days before it, which have no row of their own.
+- **Over its number, in amber**, with the words of the dish's line in the list: "food cost 32.0%, over your
+  30%: $3.20 each would meet it (sold at $3.00)". A dish of a category with a number of its own is held to
+  that one. Without a number to aim for nothing is marked.
+- **A week in which none sold is a row all the same**: a dash, and "none sold". So there are always eight
+  rows, and a week does not go missing without a word.
+- **The same figures as the list.** The hub reads each week as it reads Dishes sold for those seven days:
+  pick a week with **Other days** and the dish's line in the list says that row.
+- **Nothing moves.** It is the sheet of the food cost's weeks: as high, and its heading in the same place,
+  while the hub is asked and after. Put it away and the dish is still open under it. The weeks are read
+  when you tap, and again each time you open it: opening a dish asks the hub nothing.
+- Whoever may see the reports sees it, as Dishes sold. No ordering screen is told anything of it.
+- **Update the hub first.** On a hub that has the food cost's weeks and not yet a dish's own, the sheet
+  says "This hub is older than a dish week after week. Update the hub to see it here." And a dish taken
+  off the menu between reading the list and the tap: "The menu has no such dish now."
 
 ## Good to know
 
@@ -200,6 +246,10 @@ the dish went out.
 - Printing the list, or sending it by e-mail.
 - Dishes by who rang them in, or by the hour.
 - Holding the days beside the same days a year before.
+- Week after week: each size or each choice of a dish by itself (the weeks are of the dish as a whole);
+  what one sold for in each week (a row says it only where the dish is over: "sold at $3.00"); a dish the
+  menu no longer has; a chart; more or fewer than eight weeks, or weeks by the calendar; the weeks of a
+  dish on Today, in Sales or on paper.
 
 ## For developers
 
@@ -213,9 +263,10 @@ the dish went out.
 - Wire (`backend/src/pos/api/sales.py`): `GET /reports/dishes?from=YYYY-MM-DD&to=YYYY-MM-DD` with a manager's
   token answers `{span, before, dishes, categories, max_days, now_ms}`; the days, the limits and the errors
   are those of `/reports/sales`. `dishes` is most sold first; the app sorts it again as asked.
-  `GET /reports/dishes/weeks` (no parameters) answers `{weeks, now_ms}`: the eight weeks before today, the
-  newest first, each as `/reports/dishes` says its seven days without `dishes` (`food-cost-aim.md`, "Week
-  after week").
+  `GET /reports/dishes/weeks` answers `{weeks, now_ms}`: the eight weeks before today, the newest first,
+  each as `/reports/dishes` says its seven days without `dishes` (`food-cost-aim.md`, "Week after week").
+  With `?dish=<code>` each week keeps `dishes`, cut down to that dish's row (see "A dish week after week"
+  below).
 - App: `lib/dishes_report.dart` (`DishesReport`, `DishSold`, `SoldRow`, `DishSort`, `sortedDishes`,
   `dishesNamed`), `lib/screens/dishes_screen.dart` (`DishesScreen`), `PosApi.dishesReport` (which waits 90
   seconds). What it shares with Sales is in `lib/screens/span_report.dart`: the day chips, the heading, the
@@ -242,6 +293,24 @@ the dish went out.
   `together`, and `ReportLine.lessIsBetter` (up is the worse way), from the `before_...` the row already had.
   The dishes that put a category over: `over_from` and `over_more` on its `whole` (`_over_from`,
   `_Sold.over`); app: `CategoryWhole.from`, `more`, `overFromWords`, `ReportLine.below`.
+- A dish week after week: `food_cost_weeks(..., dish=)` in `dishes.py` keeps of each week's `dishes` the
+  row whose `item` is the code, so **a row of a week is the row `/reports/dishes` writes for those seven
+  days**, with its `before_...` of the seven days before; a week in which it sold none has its row all the
+  same, with a count of 0 (the report lists a dish of the menu that sold none).
+  `GET /reports/dishes/weeks?dish=<code>` (`read_dish_weeks` in `pos/api/sales.py`) answers
+  `{weeks, dish, now_ms}`: **`dish` is the code said back**, and by it the app
+  tells a hub that reads a dish's weeks from one that only has the food cost's (which takes no notice of
+  the parameter and answers the weeks of all the dishes). A code `Definitions.items` does not have is
+  refused with 422 `unknown_dish`, not 404: the app words every 404 of a report as an older hub. The same
+  route (its line in `backend/tests/contract/routes.txt` is rewritten), no setting, no model, no
+  migration. App: `FoodCostWeeks.dish`, `PosApi.foodCostWeeks(token, dish:)`; in
+  `lib/screens/dishes_screen.dart` `opens` in `_dish` (a dish with an `item` always opens), the button
+  `dish-weeks:<id>` at the end of `dish-more:<id>`, and in `_WeeksSheet` the field `dish` and `_dishRow`
+  (a `ReportLine` with `overAimWords` and `foodCostBeside`, as the dish's line in the list). The keys of
+  the sheet are the same (`weeks-title`, `weeks-whose`, `weeks-list`, `weeks-row:<n>`, `weeks-note`). The
+  hub reads and holds; the app only lays out. Tests: the part "one dish" of
+  `backend/tests/orders/test_food_cost_weeks.py`, and the group "one dish week after week" of
+  `apps/pos_app/test/food_cost_weeks_test.dart`.
 - Tests: `backend/tests/orders/test_dishes.py`, `backend/tests/orders/test_push_or_fix.py`,
   `backend/tests/orders/test_food_cost_aim.py`, `apps/pos_app/test/dishes_report_test.dart`,
   `apps/pos_app/test/dishes_advice_test.dart`, `apps/pos_app/test/food_cost_aim_test.dart`,

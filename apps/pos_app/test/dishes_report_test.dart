@@ -535,6 +535,8 @@ void main() {
         'nothing before',
         '5×',
         r'$40.00',
+        // and under them the way to the dish's own weeks (`food_cost_weeks_test.dart`)
+        'Week after week',
       ]);
       // a choice made on a choice stands under the choice it belongs to
       await tapKey(tester, 'dish-row:C5');
@@ -562,21 +564,74 @@ void main() {
         'Fried bananas',
         '1×',
         r'$9.00',
+        'Week after week',
       ]);
     });
 
-    testWidgets('a dish with nothing under it has no arrow and does not open', (tester) async {
+    testWidgets('a dish of the menu with no sizes and no options opens to its weeks alone', (tester) async {
       await pumpDishes(tester);
-      expect(
-        find.descendant(of: find.byKey(const ValueKey('dish-row:GTC')), matching: find.byType(Icon)),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: find.byKey(const ValueKey('dish-row:EGGROLL')), matching: find.byType(Icon)),
-        findsNothing,
-      );
+      for (final id in ['GTC', 'EGGROLL']) {
+        expect(
+          find.descendant(of: find.byKey(ValueKey('dish-row:$id')), matching: find.byType(Icon)),
+          findsOneWidget,
+          reason: id,
+        );
+      }
+      await tapKey(tester, 'dish-row:EGGROLL');
+      expect(row(tester, 'dish-more:EGGROLL'), ['Week after week']);
       await tapKey(tester, 'dish-row:EGGROLL');
       expect(find.byKey(const ValueKey('dish-more:EGGROLL')), findsNothing);
+    });
+
+    testWidgets('a dish the menu no longer has, with nothing under it, has no arrow and does not open', (tester) async {
+      await pumpDishes(tester);
+      const gone = 'gone:Scallion pancake';
+      await tester.ensureVisible(find.byKey(const ValueKey('dish-row:$gone')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('dish-row:$gone')), matching: find.byType(Icon)),
+        findsNothing,
+      );
+      await tapKey(tester, 'dish-row:$gone');
+      expect(find.byKey(const ValueKey('dish-more:$gone')), findsNothing);
+      expect(find.byKey(const ValueKey('dish-weeks:$gone')), findsNothing);
+    });
+
+    testWidgets('a dish the menu no longer has opens to its sizes, and to no weeks: the hub reads them by the menu', (
+      tester,
+    ) async {
+      const gone = 'gone:Scallion pancake';
+      final days = week();
+      final dishes = days['dishes'] as List;
+      dishes[dishes.length - 1] = dish(
+        null,
+        'Scallion pancake',
+        '',
+        5,
+        '30.00',
+        12,
+        '71.40',
+        onMenu: false,
+        sizes: [sold('Small', 3, '15.00', 8, '40.00'), sold('Large', 2, '15.00', 4, '31.40')],
+      );
+      await pumpDishes(tester, dishes: {theWeek: days, '': today()});
+      await tester.ensureVisible(find.byKey(const ValueKey('dish-row:$gone')));
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'dish-row:$gone');
+      expect(row(tester, 'dish-more:$gone'), containsAll(['Sizes', 'Small', 'Large']));
+      expect(row(tester, 'dish-more:$gone'), isNot(contains('Week after week')));
+      expect(find.byKey(const ValueKey('dish-weeks:$gone')), findsNothing);
+    });
+
+    testWidgets('the arrow says what a dish opens to: its sizes and options, or more', (tester) async {
+      await pumpDishes(tester);
+      String? arrow(String id) => tester
+          .widget<Icon>(find.descendant(of: find.byKey(ValueKey('dish-row:$id')), matching: find.byType(Icon)))
+          .semanticLabel;
+      expect((arrow('GTC'), arrow('EGGROLL')), ('Sizes and options', 'More'));
+      await tapKey(tester, 'dish-row:GTC');
+      await tapKey(tester, 'dish-row:EGGROLL');
+      expect((arrow('GTC'), arrow('EGGROLL')), ('Close', 'Close'));
     });
 
     testWidgets('one category: only its dishes, numbered from one, and the button names it', (tester) async {
