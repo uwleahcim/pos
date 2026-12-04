@@ -10,6 +10,7 @@ import '../powers.dart';
 import '../session.dart' show Staff;
 import '../shift_notes.dart' show whenWords;
 import 'dish_finder.dart';
+import 'expressive.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'span_report.dart' show reportError;
 
@@ -532,7 +533,7 @@ class _ContestsScreenState extends State<ContestsScreen> {
         ),
       );
     } else if (list == null && mine == null) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const Center(child: ExpressiveLoadingIndicator());
     } else {
       final contests = list?.contests ?? mine!.contests;
       final today = _today(list?.today ?? mine!.today);

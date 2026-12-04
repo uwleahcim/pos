@@ -11,7 +11,7 @@ mixin _FloorBuild on _FloorCore, _FloorClock, _FloorRooms, _FloorAttention, _Flo
     final plan = outbox == null
         ? _plan
         : _plan?.withChecks(queuedChecks(outbox)).withServers(queuedServers(outbox)).withTables(movedTo, merged);
-    if (plan == null) return const Center(child: CircularProgressIndicator());
+    if (plan == null) return const Center(child: ExpressiveLoadingIndicator());
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final posColors = PosColors.of(context);

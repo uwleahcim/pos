@@ -5,6 +5,7 @@ import '../day_report.dart';
 import '../timeclock.dart' show hoursMinutes;
 import 'adjustments_screen.dart';
 import 'check_history_screen.dart';
+import 'expressive.dart';
 import 'theme.dart';
 import 'time_clock_screen.dart';
 
@@ -137,7 +138,7 @@ class _DayReportScreenState extends State<DayReportScreen> {
   Widget _check(DayCheck check, {String? note}) => InkWell(
     key: ValueKey('day-check:${check.orderId}'),
     onTap: () => Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      PosPageRoute<void>(
         builder: (_) => CheckHistoryScreen(api: widget.api, token: widget.token, orderId: check.orderId),
       ),
     ),
@@ -429,7 +430,7 @@ class _DayReportScreenState extends State<DayReportScreen> {
         child: TextButton(
           key: const ValueKey('day-adjustments'),
           onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
+            PosPageRoute<void>(
               builder: (_) => AdjustmentsScreen(api: widget.api, token: widget.token),
             ),
           ),
@@ -480,7 +481,7 @@ class _DayReportScreenState extends State<DayReportScreen> {
           InkWell(
             key: const ValueKey('day-hours'),
             onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
+              PosPageRoute<void>(
                 builder: (_) =>
                     TimeClockScreen(api: widget.api, token: widget.token, device: widget.device, now: widget.now),
               ),
@@ -514,7 +515,7 @@ class _DayReportScreenState extends State<DayReportScreen> {
         ),
       );
     } else if (report == null) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const Center(child: ExpressiveLoadingIndicator());
     } else {
       body = ListView(
         key: const ValueKey('day-list'),

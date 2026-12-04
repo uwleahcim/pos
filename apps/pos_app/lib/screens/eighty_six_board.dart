@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../menu.dart';
+import 'expressive.dart';
 
 /// The 86 board for the manager: what is sold out, then every dish with a number left, the fewest first, so
 /// what is about to run out is at the top. A row can be brought back here (a number taken off leaves the
@@ -77,7 +78,7 @@ class _EightySixBoardState extends State<EightySixBoard> {
       content: SizedBox(
         width: 440,
         child: rows == null
-            ? Center(heightFactor: 2, child: _error == null ? const CircularProgressIndicator() : Text(_error!))
+            ? Center(heightFactor: 2, child: _error == null ? const ExpressiveLoadingIndicator() : Text(_error!))
             : SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,

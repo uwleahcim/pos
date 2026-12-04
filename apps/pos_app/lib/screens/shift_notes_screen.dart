@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../session.dart' show Staff;
 import '../shift_notes.dart';
+import 'expressive.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'shift_notes_dialog.dart' show NoteWords;
 import 'span_report.dart' show reportError;
@@ -326,7 +327,7 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
         ),
       );
     } else if (board == null && mine == null) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const Center(child: ExpressiveLoadingIndicator());
     } else if (_old) {
       body = Center(
         child: Padding(

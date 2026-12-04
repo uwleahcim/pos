@@ -6,6 +6,7 @@ import '../dish_names.dart';
 import '../local_order.dart';
 import '../menu.dart';
 import '../split.dart';
+import 'expressive.dart';
 import 'theme.dart';
 
 /// The order and its check as the order screen has them at this moment, and whether a bill is on its way.
@@ -102,7 +103,7 @@ class _SplitScreenState extends State<SplitScreen> {
         if (view == null) {
           return Scaffold(
             appBar: AppBar(title: const Text('Split the check')),
-            body: const Center(child: CircularProgressIndicator()),
+            body: const Center(child: ExpressiveLoadingIndicator()),
           );
         }
         final order = view.order;

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../day_report.dart' show dollars;
 import '../sales_report.dart';
+import 'expressive.dart';
 import 'theme.dart';
 
 /// What the reports over a span of days share (Sales, Dishes sold): the buttons that pick the days, the
@@ -210,7 +211,7 @@ class SpanReading extends StatelessWidget {
         key: ValueKey('$prefix-reading'),
         mainAxisSize: MainAxisSize.min,
         children: [
-          const CircularProgressIndicator(),
+          const ExpressiveLoadingIndicator(),
           const SizedBox(height: 16),
           const Text('Adding up the days'),
           if (many)

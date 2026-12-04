@@ -8,6 +8,7 @@ import '../runs.dart';
 import '../session.dart';
 import '../shipday.dart';
 import 'bar_note.dart';
+import 'expressive.dart';
 import 'theme.dart';
 
 /// The drivers' runs of a day of service (docs/delivery.md, "Runs"): for each driver who took a delivery
@@ -106,7 +107,7 @@ class _RunsScreenState extends State<RunsScreen> {
     if (_old) {
       body = const _Says('This hub does not list runs yet. Update the hub.', key: ValueKey('runs-old'));
     } else if (report == null) {
-      body = _away ? const _Says('The hub is not answering.') : const Center(child: CircularProgressIndicator());
+      body = _away ? const _Says('The hub is not answering.') : const Center(child: ExpressiveLoadingIndicator());
     } else {
       final me = widget.session.staff?.staffId;
       final drivers = report.mineFirst(me);

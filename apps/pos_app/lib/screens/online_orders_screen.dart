@@ -8,6 +8,7 @@ import '../online_orders.dart';
 import '../shift_notes.dart' show dayWords, whenWords;
 import '../takeout.dart' show clockTime;
 import 'bar_note.dart';
+import 'expressive.dart';
 import 'span_report.dart';
 
 /// How the online orders are doing (docs/online-orders.md, "Under Location"): what is wrong right now, how
@@ -160,7 +161,7 @@ class _OnlineOrdersScreenState extends State<OnlineOrdersScreen> {
     } else if (status == null && _error != null) {
       body = SpanError(prefix: 'online', message: _error!, onRetry: () => unawaited(_reader.now()));
     } else if (status == null) {
-      body = const Center(child: CircularProgressIndicator(key: ValueKey('online-reading')));
+      body = const Center(child: ExpressiveLoadingIndicator(key: ValueKey('online-reading')));
     } else {
       body = _list(context, status);
     }

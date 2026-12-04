@@ -1,0 +1,477 @@
+// One job, one look (docs/one-look.md). The owner, 2026-12-01: "Keep the interface language the same through
+// out the whole pos." A thing the app does in many places is done with one widget, so it looks and answers
+// the same wherever it is met:
+//
+// - a screen comes in with `PosPageRoute`, whichever screen opened it;
+// - a screen that is reading shows the app's loading mark, not a ring of the toolkit's;
+// - a PIN is tapped on keys of one make, on the sign-in pad and in every box that asks for one, and the
+//   erase key is drawn;
+// - a picked button is lit, with no tick;
+// - the sign-in screen asks for the PIN once.
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pos_app/api.dart';
+import 'package:pos_app/camera.dart';
+import 'package:pos_app/screens/expressive.dart';
+import 'package:pos_app/screens/pad_key.dart';
+import 'package:pos_app/screens/pin_prompt.dart';
+import 'package:pos_app/screens/prep_list_screen.dart';
+import 'package:pos_app/screens/signin_screen.dart';
+import 'package:pos_app/screens/theme.dart';
+import 'package:pos_app/session.dart';
+import 'package:pos_app/settings.dart';
+
+import 'hub.dart';
+
+/// The files of the app whose code has [words] in it, by their path from the app's folder.
+List<String> filesWith(Pattern words) => [
+  for (final entry in Directory('lib').listSync(recursive: true))
+    if (entry is File && entry.path.endsWith('.dart') && entry.readAsStringSync().contains(words))
+      entry.path.replaceAll(r'\', '/'),
+]..sort();
+
+const pinBox = ValueKey('approval-pin');
+
+/// A device with the app's own look, light or dark: a look is tested in the theme the devices show.
+class Device {
+  Device({bool? auto = true}) {
+    hub.pinAuto = auto;
+  }
+
+  final hub = Hub();
+  final settings = Settings(device: 't1', endpoints: ['http://hub:8000']);
+  late final api = PosApi(settings, client: MockClient(hub.handle));
+  late final session = Session(api);
+}
+
+Future<void> pumpSignIn(
+  WidgetTester tester,
+  Device device, {
+  Size size = const Size(900, 760),
+  ThemeData? theme,
+}) async {
+  tester.view
+    ..physicalSize = size
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: theme ?? PosTheme.light(),
+      home: SignInScreen(session: device.session, settings: device.settings, camera: NoCamera()),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+/// A box that asks for a PIN, open over a screen. [send] takes what was typed, as whoever asks would.
+Future<void> pumpBox(
+  WidgetTester tester,
+  Device device, {
+  required Future<String?> Function(String pin) send,
+  Size size = const Size(900, 760),
+  ThemeData? theme,
+}) async {
+  tester.view
+    ..physicalSize = size
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: theme ?? PosTheme.light(),
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => Center(
+            child: FilledButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => PinPrompt(
+                  api: device.api,
+                  title: 'Manager approval',
+                  action: 'Approve',
+                  boxKey: pinBox,
+                  send: send,
+                ),
+              ),
+              child: const Text('Ask'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Ask'));
+  await tester.pumpAndSettle();
+}
+
+/// The pad's key that says [label] ('⌫' is the erase key, which is drawn).
+Finder padKey(String label) => find.byWidgetPredicate((widget) => widget is PadKey && widget.label == label);
+
+/// What a key looks like at rest, whatever its size: its make, its colours, its edge, and how round it is
+/// for its height.
+({Type make, Color? ground, Color? ink, BorderSide? edge, double roundFor}) lookOf(WidgetTester tester, String label) {
+  final button = tester.widget<ButtonStyleButton>(
+    find.descendant(of: padKey(label), matching: find.bySubtype<ButtonStyleButton>()),
+  );
+  final style = button.style!;
+  final shape = style.shape!.resolve({})! as RoundedRectangleBorder;
+  final radius = (shape.borderRadius as BorderRadius).topLeft.x;
+  return (
+    make: button.runtimeType,
+    ground: style.backgroundColor!.resolve({}),
+    ink: style.foregroundColor!.resolve({}),
+    edge: style.side?.resolve({}),
+    roundFor: radius / tester.getSize(padKey(label)).height,
+  );
+}
+
+const padLabels = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '⌫'];
+
+void main() {
+  group('a screen comes in one way', () {
+    test('nothing in lib/ pushes a screen with the plain route', () {
+      expect(
+        filesWith('MaterialPageRoute'),
+        isEmpty,
+        reason: 'push a screen with PosPageRoute (lib/screens/theme.dart): every screen comes in the same way',
+      );
+    });
+
+    testWidgets('a pushed screen slides up a little and fades in, and is all there when the move ends', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PosTheme.light(),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  Navigator.of(context)
+                      .push(PosPageRoute<void>(builder: (_) => const Scaffold(body: Text('The report')))),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      final fade = tester.widget<FadeTransition>(
+        find.ancestor(of: find.text('The report'), matching: find.byType(FadeTransition)).first,
+      );
+      expect(fade.opacity.value, inExclusiveRange(0, 1), reason: 'on its way in');
+      await tester.pumpAndSettle();
+      expect(find.text('The report'), findsOneWidget);
+      expect(find.text('Open'), findsNothing);
+    });
+
+    testWidgets('on a device set to reduce motion it is there at once, and nothing moves', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PosTheme.light(),
+          builder: (context, child) =>
+              MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child!),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  Navigator.of(context)
+                      .push(PosPageRoute<void>(builder: (_) => const Scaffold(body: Text('The report')))),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      final at = tester.getTopLeft(find.text('The report'));
+      expect(
+        find.ancestor(of: find.text('The report'), matching: find.byType(SlideTransition)),
+        findsNothing,
+        reason: 'no slide is built for it',
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('The report')), at);
+    });
+  });
+
+  group('a screen that is reading', () {
+    test('no screen in lib/ centres a ring of the toolkit: only the camera and a video do, over black', () {
+      expect(
+        filesWith('Center(child: CircularProgressIndicator('),
+        ['lib/camera.dart', 'lib/screens/text_video.dart'],
+        reason:
+            'a screen that is reading shows ExpressiveLoadingIndicator (lib/screens/expressive.dart); a ring '
+            'is for the small wait inside a busy button or row',
+      );
+    });
+
+    testWidgets('shows the app\'s loading mark until the hub has answered', (tester) async {
+      final hub = Hub();
+      final answer = Completer<void>();
+      final api = PosApi(
+        Settings(device: 't1', endpoints: ['http://hub:8000']),
+        client: MockClient((request) async {
+          await answer.future;
+          return hub.handle(request);
+        }),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PosTheme.light(),
+          home: PrepListScreen(api: api, day: '2026-12-05', heading: 'Tomorrow'),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+
+      answer.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
+    });
+  });
+
+  group('a PIN is tapped on keys of one make', () {
+    for (final (name, theme) in [('light', PosTheme.light()), ('dark', PosTheme.dark())]) {
+      testWidgets('$name: the sign-in pad and a box that asks for a PIN have the same twelve keys', (tester) async {
+        await pumpSignIn(tester, Device(), theme: theme);
+        expect(find.byType(PadKey), findsNWidgets(12));
+        final onPad = {for (final label in padLabels) label: lookOf(tester, label)};
+        // a digit is a filled pill; C and the erase key are outlined ones, C in the red of taking it all back
+        expect(onPad['5']!.make, isNot(onPad['C']!.make));
+        expect(onPad['5']!.roundFor, 0.5, reason: 'a pill: as round as it is high');
+        expect(onPad['C']!.edge, isNotNull);
+        expect(onPad['C']!.ground, isNot(onPad['⌫']!.ground));
+        expect(tester.getSize(padKey('5')), const Size(76, 62));
+
+        await pumpBox(tester, Device(), send: (_) async => null, theme: theme);
+        expect(find.byType(PadKey), findsNWidgets(12));
+        for (final label in padLabels) {
+          expect(lookOf(tester, label), onPad[label], reason: 'the key $label');
+        }
+        // lower in the box, where a keyboard has to fit over it on a phone; the same key all the same
+        expect(tester.getSize(padKey('5')).height, PadKey.low);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+      });
+    }
+
+    testWidgets('the erase key is drawn on both, and named for a screen reader', (tester) async {
+      await pumpSignIn(tester, Device());
+      Finder drawn() => find.descendant(of: padKey('⌫'), matching: find.byIcon(Icons.backspace_outlined));
+      expect(drawn(), findsOneWidget);
+      expect(tester.widget<Icon>(drawn()).semanticLabel, 'Erase');
+      expect(find.text('⌫'), findsNothing, reason: 'typed as a character it came from whatever font had one');
+
+      await pumpBox(tester, Device(), send: (_) async => null);
+      expect(drawn(), findsOneWidget);
+      expect(tester.widget<Icon>(drawn()).semanticLabel, 'Erase');
+      expect(find.text('⌫'), findsNothing);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a key under a finger gives a little and squares its corners, on both', (tester) async {
+      for (final open in [
+        () => pumpSignIn(tester, Device()),
+        () => pumpBox(tester, Device(), send: (_) async => null),
+      ]) {
+        await open();
+        final finger = await tester.startGesture(tester.getCenter(padKey('7')));
+        await tester.pump(const Duration(milliseconds: 60));
+        final scale = tester.widget<AnimatedScale>(
+          find.descendant(of: padKey('7'), matching: find.byType(AnimatedScale)),
+        );
+        expect(scale.scale, 0.92);
+        final button = tester.widget<ButtonStyleButton>(
+          find.descendant(of: padKey('7'), matching: find.bySubtype<ButtonStyleButton>()),
+        );
+        final rest = button.style!.shape!.resolve({})! as RoundedRectangleBorder;
+        final pressed = button.style!.shape!.resolve({WidgetState.pressed})! as RoundedRectangleBorder;
+        expect(
+          (pressed.borderRadius as BorderRadius).topLeft.x,
+          lessThan((rest.borderRadius as BorderRadius).topLeft.x),
+        );
+        await finger.up();
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('in a box the keys type into it, the keyboard stays in it, and Tab passes the pad by', (tester) async {
+      final sent = <String>[];
+      await pumpBox(
+        tester,
+        Device(),
+        send: (pin) async {
+          sent.add(pin);
+          return 'Wrong PIN';
+        },
+      );
+      TextField box() => tester.widget<TextField>(find.byKey(pinBox));
+      expect(box().focusNode!.hasFocus, isTrue);
+
+      await tester.tap(padKey('1'));
+      await tester.pump();
+      await tester.tap(padKey('9'));
+      await tester.pump();
+      await tester.tap(padKey('⌫'));
+      await tester.pump();
+      expect(box().controller!.text, '1');
+      await tester.tap(padKey('C'));
+      await tester.pump();
+      expect(box().controller!.text, '');
+      expect(box().focusNode!.hasFocus, isTrue, reason: 'the pad took no focus: a keyboard still types here');
+
+      // Tab leaves the box for Cancel, not for a key of the pad
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final focused = FocusManager.instance.primaryFocus!.context!;
+      bool within(Finder finder) => finder.evaluate().any((element) {
+        var inside = false;
+        focused.visitAncestorElements((ancestor) {
+          inside = ancestor == element;
+          return !inside;
+        });
+        return inside || element == focused;
+      });
+      expect(within(find.byType(PadKey)), isFalse);
+      expect(within(find.widgetWithText(TextButton, 'Cancel')), isTrue);
+
+      // the fourth digit sends it; refused, the keys are there for the next try
+      for (final digit in '2468'.split('')) {
+        await tester.tap(padKey(digit));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(sent, ['2468']);
+      expect(find.text('Wrong PIN'), findsOneWidget);
+      expect(box().controller!.text, '');
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('while a PIN is being sent the box\'s keys take no tap, as the pad\'s do not', (tester) async {
+      final answer = Completer<String?>();
+      final sent = <String>[];
+      await pumpBox(
+        tester,
+        Device(),
+        send: (pin) {
+          sent.add(pin);
+          return answer.future;
+        },
+      );
+      for (final digit in '1357'.split('')) {
+        await tester.tap(padKey(digit));
+        await tester.pump();
+      }
+      expect(sent, ['1357']);
+      for (final label in padLabels) {
+        expect(tester.widget<PadKey>(padKey(label)).onTap, isNull, reason: 'the key $label, while it is sent');
+      }
+      await tester.tap(padKey('2'));
+      await tester.pump();
+      expect(tester.widget<TextField>(find.byKey(pinBox)).controller!.text, '1357');
+
+      answer.complete('Wrong PIN');
+      await tester.pumpAndSettle();
+      for (final label in padLabels) {
+        expect(tester.widget<PadKey>(padKey(label)).onTap, isNotNull, reason: 'the key $label, after');
+      }
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the box is no bigger for its keys: twelve of them fit a small phone with large type', (tester) async {
+      tester.view
+        ..physicalSize = const Size(320, 568)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final device = Device();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PosTheme.light(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.3)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => PinPrompt(
+                    api: device.api,
+                    title: 'Manager approval',
+                    action: 'Approve',
+                    boxKey: pinBox,
+                    send: (_) async => null,
+                  ),
+                ),
+                child: const Text('Ask'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Ask'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(PadKey), findsNWidgets(12));
+      for (final label in padLabels) {
+        expect(tester.getSize(padKey(label)).height, PadKey.low);
+        expect(tester.getSize(padKey(label)).width, greaterThan(60));
+      }
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    });
+  });
+
+  group('a picked button is lit, with no tick', () {
+    test('the theme ticks no picked button, light or dark', () {
+      expect(PosTheme.light().chipTheme.showCheckmark, isFalse);
+      expect(PosTheme.dark().chipTheme.showCheckmark, isFalse);
+    });
+
+    test('and nothing in lib/ asks for a tick of its own', () {
+      expect(
+        filesWith(RegExp(r'showCheckmark:\s*true|checkmarkColor:')),
+        isEmpty,
+        reason: 'a picked button is highlighted as the theme has it: no tick, no colour of its own',
+      );
+    });
+  });
+
+  group('the sign-in screen asks for the PIN once', () {
+    Finder asks() => find.byWidgetPredicate((widget) => widget is Text && (widget.data ?? '').contains('PIN'));
+    String hint(WidgetTester tester) => tester.widget<Text>(find.byKey(const ValueKey('sign-in-hint'))).data!;
+
+    for (final (name, size) in [('a tablet', const Size(900, 760)), ('a phone', const Size(390, 844))]) {
+      testWidgets('on $name: over the dots, and the line under the picture keeps its room for the camera', (
+        tester,
+      ) async {
+        await pumpSignIn(tester, Device(), size: size);
+        expect(asks(), findsOneWidget);
+        expect(tester.widget<Text>(asks()).data, 'Enter your PIN');
+        expect(find.byKey(const ValueKey('pin-prompt')), findsOneWidget);
+        expect(hint(tester), '', reason: 'the camera and the time clock have nothing to say');
+        // the room of two lines is there all the same, so what the camera says later moves nothing
+        expect(tester.getSize(find.byKey(const ValueKey('sign-in-hint-room'))).height, greaterThan(30));
+      });
+    }
+
+    testWidgets('where a PIN waits for OK, the same line says so', (tester) async {
+      await pumpSignIn(tester, Device(auto: false));
+      expect(asks(), findsOneWidget);
+      expect(tester.widget<Text>(asks()).data, 'Enter your PIN, then OK');
+      expect(hint(tester), '');
+      expect(find.byKey(const ValueKey('pin-ok')), findsOneWidget);
+    });
+  });
+}

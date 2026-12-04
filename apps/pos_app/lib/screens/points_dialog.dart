@@ -961,8 +961,6 @@ class _PointsDialogState extends State<PointsDialog> {
                                   key: ValueKey('points-date-yearly:$i'),
                                   label: const Text('Every year'),
                                   visualDensity: VisualDensity.compact,
-                                  // a tick of its own: on or off, where the buttons under it are a choice
-                                  showCheckmark: true,
                                   selected: row.yearly,
                                   onSelected: _canTick(row)
                                       ? (on) => setState(() {
@@ -1028,9 +1026,9 @@ class _PointsDialogState extends State<PointsDialog> {
                             'the day. It goes off this list by itself once it is past.',
                       if (_dates.isNotEmpty && rules.yearly)
                         _yearly > 0
-                            ? 'One ticked Every year stays, and counts on that day of every year; it shows the day '
+                            ? 'One with Every year lit stays, and counts on that day of every year; it shows the day '
                                   'it next falls on.'
-                            : 'Tick Every year on one and it stays, and counts on that day of every year.',
+                            : 'Tap Every year on one and it stays, and counts on that day of every year.',
                     ].join(' '),
                     key: const ValueKey('points-slow-how'),
                     style: quiet,

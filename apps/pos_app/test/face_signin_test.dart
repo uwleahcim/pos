@@ -195,7 +195,9 @@ void main() {
     final s = await pumpSignIn(tester);
     await tester.pump(); // the status
     await tester.pump(const Duration(seconds: 1));
-    expect(hint(tester), 'Tap your 4-digit staff PIN to unlock');
+    // the camera has nothing to say, so its line is empty: the words over the dots ask for the PIN, once
+    expect(hint(tester), '');
+    expect(find.text('Enter your PIN'), findsOneWidget);
     expect(s.camera.frames, 0, reason: 'no frame goes to a hub that is not looking');
     expect(s.faces.state, FaceState.off);
     await tapPin(tester, '1111');
@@ -217,7 +219,7 @@ void main() {
   testWidgets('a status the app cannot read does not stop the loop: the hub is asked again', (tester) async {
     final s = await pumpSignIn(tester, status: {...active, 'enabled': 'yes'}, answers: [noFace]);
     await tester.pump(const Duration(milliseconds: 10));
-    expect(hint(tester), 'Tap your 4-digit staff PIN to unlock');
+    expect(hint(tester), '');
     expect(s.faces.state, FaceState.off);
     expect(s.faces.lastError, contains('bool'), reason: 'the cast that failed is kept for the settings screen');
     s.hub.faceStatus = Map.of(active);
@@ -331,7 +333,7 @@ void main() {
     final s = await pumpSignIn(tester, status: active, answers: [off]);
     await tester.pump(const Duration(milliseconds: 10));
     expect(s.faces.state, FaceState.off);
-    expect(hint(tester), 'Tap your 4-digit staff PIN to unlock');
+    expect(hint(tester), '');
     expect(s.camera.watching, 0, reason: 'not looking: the camera is let go');
     s.hub.faceStatus = {...active, 'active': false};
     await tester.pump(const Duration(seconds: 6)); // the recheck
@@ -407,7 +409,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(s.faces.running, isFalse);
     expect(s.hub.frames, isEmpty);
-    expect(hint(tester), 'Tap your 4-digit staff PIN to unlock');
+    expect(hint(tester), '');
     await s.done(tester);
   });
 

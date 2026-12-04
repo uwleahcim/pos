@@ -145,18 +145,12 @@ class _PowersScreenState extends State<PowersScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              // a lit button is filled and ticked: who holds a power has to read at a glance
+              // a role that holds the power is lit, as a picked button is anywhere in the app
               for (final role in _now.offered)
                 FilterChip(
                   key: ValueKey('power:${power.id}:$role'),
                   label: Text(roleLabel(role)),
                   selected: _now.holds(role, power.id),
-                  showCheckmark: true,
-                  checkmarkColor: scheme.onPrimary,
-                  selectedColor: scheme.primary,
-                  labelStyle: _now.holds(role, power.id)
-                      ? theme.chipTheme.labelStyle?.copyWith(color: scheme.onPrimary, fontWeight: FontWeight.w700)
-                      : null,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   onSelected: _busy ? null : (on) => setState(() => _now = _now.hand(power.id, role, on: on)),
                 ),

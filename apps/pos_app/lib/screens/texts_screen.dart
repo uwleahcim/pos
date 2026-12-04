@@ -645,7 +645,7 @@ class _TextsScreenState extends State<TextsScreen> {
         ),
         Expanded(
           child: inbox == null
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: ExpressiveLoadingIndicator())
               : threads.isEmpty
               ? _Middle(
                   key: const ValueKey('texts-none'),
@@ -708,7 +708,7 @@ class _TextsScreenState extends State<TextsScreen> {
           ),
         Expanded(
           child: page == null
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: ExpressiveLoadingIndicator())
               : texts.isEmpty
               ? _Middle(
                   key: const ValueKey('text-thread-empty'),

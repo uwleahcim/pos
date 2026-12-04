@@ -285,7 +285,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
   Future<void> _openWaiting() async {
     var said = false;
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      PosPageRoute<void>(
         builder: (_) => WhoPaidScreen(api: widget.api, token: widget.token, onSaid: () => said = true),
       ),
     );
@@ -323,7 +323,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
     final report = _report;
     if (report == null) return;
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      PosPageRoute<void>(
         builder: (_) => PointsByHandScreen(
           api: widget.api,
           token: widget.token,
@@ -876,7 +876,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
               InkWell(
                 key: ValueKey('guest-visit:${listed.phone}:${visit.orderId}'),
                 onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
+                  PosPageRoute<void>(
                     builder: (_) => CheckHistoryScreen(api: widget.api, token: widget.token, orderId: visit.orderId),
                   ),
                 ),

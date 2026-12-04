@@ -184,7 +184,7 @@ same thing, a screen that can be trusted under a finger, so motion is held to it
 - **It is short**: about a third of a second to come, less to go, and what is going takes no touch on its
   way. `PosMotion` (`lib/screens/expressive.dart`) has the times and the curves; a new move uses them.
 - **A device set to reduce motion gets none**: `MediaQuery.disableAnimationsOf(context)`, as `FoldAway`
-  asks it.
+  asks it, and as `PosPageRoute` does for every screen that is pushed (`one-look.md`).
 
 ## What is tested
 

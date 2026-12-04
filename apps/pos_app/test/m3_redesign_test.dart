@@ -289,7 +289,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('9'));
     await tester.pump();
-    await tester.tap(find.text('⌫'));
+    await tester.tap(find.byIcon(Icons.backspace_outlined)); // the erase key is drawn, not typed
     await tester.pump();
     expect(tester.widget<TextField>(fieldFinder).controller!.text, '1');
     expect(tester.widget<TextField>(fieldFinder).focusNode!.hasFocus, isTrue);

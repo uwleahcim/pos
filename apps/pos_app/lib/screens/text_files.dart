@@ -8,6 +8,7 @@ import '../api.dart';
 import '../call_player.dart';
 import '../text_files.dart';
 import '../texts.dart';
+import 'expressive.dart';
 import 'text_video.dart';
 import 'theme.dart';
 
@@ -1012,7 +1013,7 @@ class _Page extends StatelessWidget {
       future: bytes,
       builder: (context, read) {
         if (read.connectionState != ConnectionState.done) {
-          return const SizedBox(height: 200, child: Center(child: CircularProgressIndicator()));
+          return const SizedBox(height: 200, child: Center(child: ExpressiveLoadingIndicator()));
         }
         final data = read.data;
         if (data == null) {

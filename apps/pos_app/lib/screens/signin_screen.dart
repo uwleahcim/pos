@@ -16,9 +16,9 @@ import '../timeclock.dart';
 import 'compact.dart';
 import 'expressive.dart';
 import 'face_guide.dart';
+import 'pad_key.dart';
 import 'pad_keys.dart';
 import 'text_arrows.dart';
-import 'theme.dart';
 import 'time_clock_card.dart';
 
 /// PIN pad with the camera preview beside it. While the location signs staff in by face, the preview looks
@@ -515,13 +515,14 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
                                   // (it wraps on a narrow phone rather than run off the card)
                                   Flexible(
                                     child: Text(
+                                      // With nothing of the camera's or the time clock's to say, the
+                                      // line is empty: the words over the dots already ask for the PIN,
+                                      // and the same thing is not said twice on one screen.
                                       _clocking
                                           ? 'Tap your PIN for the time clock'
                                           : _faces.notice ??
                                                 (_faces.state == FaceState.off
-                                                    ? (_auto
-                                                          ? 'Tap your 4-digit staff PIN to unlock'
-                                                          : 'Tap your 4-digit staff PIN, then OK')
+                                                    ? ''
                                                     : _faces.message ?? 'Look at the camera, or tap your PIN'),
                                       key: const ValueKey('sign-in-hint'),
                                       textAlign: TextAlign.center,
@@ -551,8 +552,10 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
                                   children: [
                                     // The words stay while the PIN is tapped in: the dots under them say
                                     // how far it is, and nothing on the pad moves for a digit.
+                                    // (and they say when the PIN waits for OK: the one line that asks
+                                    // for the PIN is this one)
                                     Text(
-                                      'Enter your PIN',
+                                      _auto ? 'Enter your PIN' : 'Enter your PIN, then OK',
                                       key: const ValueKey('pin-prompt'),
                                       style: theme.textTheme.titleMedium?.copyWith(color: scheme.onSurface),
                                     ),
@@ -637,85 +640,10 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
                                     for (final key in row)
                                       Padding(
                                         padding: const EdgeInsets.all(5),
-                                        child: PressableScale(
-                                          enabled: !_busy,
-                                          pressedScale: 0.92,
-                                          child: SizedBox(
-                                            width: 76,
-                                            height: 62,
-                                            child: key == 'C' || key == '⌫'
-                                                ? OutlinedButton(
-                                                    style: ButtonStyle(
-                                                      padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-                                                      backgroundColor: WidgetStatePropertyAll(
-                                                        key == 'C'
-                                                            ? scheme.errorContainer.withValues(alpha: 0.45)
-                                                            : scheme.surfaceContainerHigh,
-                                                      ),
-                                                      foregroundColor: WidgetStatePropertyAll(
-                                                        key == 'C' ? scheme.onErrorContainer : scheme.onSurfaceVariant,
-                                                      ),
-                                                      side: WidgetStatePropertyAll(
-                                                        BorderSide(
-                                                          color: key == 'C'
-                                                              ? scheme.error.withValues(alpha: 0.35)
-                                                              : scheme.outlineVariant.withValues(alpha: 0.6),
-                                                        ),
-                                                      ),
-                                                      shape: WidgetStateProperty.resolveWith(
-                                                        (states) => RoundedRectangleBorder(
-                                                          borderRadius: BorderRadius.circular(
-                                                            states.contains(WidgetState.pressed) ? 14 : 31,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                      animationDuration: PosMotion.fastDuration,
-                                                    ),
-                                                    onPressed: _busy ? null : () => _tap(key),
-                                                    child: Text(
-                                                      key,
-                                                      style: theme.textTheme.titleMedium?.copyWith(
-                                                        fontWeight: FontWeight.w700,
-                                                        color: key == 'C'
-                                                            ? scheme.onErrorContainer
-                                                            : scheme.onSurfaceVariant,
-                                                      ),
-                                                    ),
-                                                  )
-                                                : FilledButton.tonal(
-                                                    style: ButtonStyle(
-                                                      padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-                                                      backgroundColor: WidgetStateProperty.resolveWith(
-                                                        (states) => states.contains(WidgetState.pressed)
-                                                            ? scheme.primaryContainer
-                                                            : scheme.secondaryContainer,
-                                                      ),
-                                                      foregroundColor: WidgetStateProperty.resolveWith(
-                                                        (states) => states.contains(WidgetState.pressed)
-                                                            ? scheme.onPrimaryContainer
-                                                            : scheme.onSecondaryContainer,
-                                                      ),
-                                                      shape: WidgetStateProperty.resolveWith(
-                                                        (states) => RoundedRectangleBorder(
-                                                          borderRadius: BorderRadius.circular(
-                                                            states.contains(WidgetState.pressed) ? 14 : 31,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                      animationDuration: PosMotion.fastDuration,
-                                                    ),
-                                                    onPressed: _busy ? null : () => _tap(key),
-                                                    child: Text(
-                                                      key,
-                                                      style: theme.textTheme.headlineSmall?.copyWith(
-                                                        fontSize: 22,
-                                                        fontWeight: FontWeight.w800,
-                                                        color: scheme.onSecondaryContainer,
-                                                        fontFeatures: PosTheme.tabular,
-                                                      ),
-                                                    ),
-                                                  ),
-                                          ),
+                                        child: SizedBox(
+                                          width: 76,
+                                          height: 62,
+                                          child: PadKey(label: key, onTap: _busy ? null : () => _tap(key)),
                                         ),
                                       ),
                                   ],

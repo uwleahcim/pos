@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../print_layouts.dart';
 import '../print_log.dart';
+import 'expressive.dart';
 import 'paper_view.dart';
 
 /// Dialog for creating a new paper profile, optionally starting from an existing profile's layout.
@@ -735,7 +736,7 @@ class _PickExistingTicketDialogState extends State<PickExistingTicketDialog> {
               child: _tickets.isEmpty
                   ? Center(
                       child: _refreshing
-                          ? const CircularProgressIndicator()
+                          ? const ExpressiveLoadingIndicator()
                           : Text(
                               'No open or recent tickets with dishes are on the hub yet.',
                               textAlign: TextAlign.center,

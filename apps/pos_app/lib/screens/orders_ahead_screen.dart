@@ -8,6 +8,7 @@ import '../local_order.dart';
 import '../orders_ahead.dart';
 import '../takeout.dart';
 import 'bar_note.dart';
+import 'expressive.dart';
 import 'prep_list_screen.dart';
 import 'theme.dart';
 
@@ -87,7 +88,7 @@ class _OrdersAheadScreenState extends State<OrdersAheadScreen> {
   /// The day's prep list: its dishes added up for each station.
   Future<void> _prep(AheadDay day, String heading) async {
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      PosPageRoute<void>(
         builder: (_) => PrepListScreen(api: widget.api, day: day.day, heading: heading),
       ),
     );
@@ -101,7 +102,7 @@ class _OrdersAheadScreenState extends State<OrdersAheadScreen> {
     if (_old) {
       body = const _Says('This hub does not list the orders ahead yet. Update the hub.');
     } else if (list == null) {
-      body = _away ? const _Says('The hub is not answering.') : const Center(child: CircularProgressIndicator());
+      body = _away ? const _Says('The hub is not answering.') : const Center(child: ExpressiveLoadingIndicator());
     } else if (list.days.isEmpty) {
       body = const _Says('No orders are waiting for a later time.', key: ValueKey('ahead-none'));
     } else {

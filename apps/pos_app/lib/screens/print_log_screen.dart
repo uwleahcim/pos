@@ -9,6 +9,7 @@ import '../live.dart';
 import '../paper_shelf.dart';
 import '../print_log.dart';
 import 'compact.dart';
+import 'expressive.dart';
 import 'paper_view.dart';
 
 /// The print log, for a manager: every paper the hub made, newest first, with the printer it was for and
@@ -336,7 +337,7 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
     } else if (!_read) {
       final words = _refused ?? (_away ? 'The hub is not answering.' : null);
       body = words == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: ExpressiveLoadingIndicator())
           : _Says(words, key: const ValueKey('log-away'), again: () => unawaited(_reader.now()));
     } else {
       body = _list(context);

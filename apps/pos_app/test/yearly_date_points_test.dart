@@ -25,9 +25,9 @@ const everyTenth = {'month': 11, 'day': 10, 'times': '3'};
 const leapDay = {'month': 2, 'day': 29, 'times': '2'};
 
 const notOn = 'Not on a bill of alcoholic drinks alone or of a catering order';
-const tickWords = 'Tick Every year on one and it stays, and counts on that day of every year.';
+const tickWords = 'Tap Every year on one and it stays, and counts on that day of every year.';
 const tickedWords =
-    'One ticked Every year stays, and counts on that day of every year; it shows the day it next falls on.';
+    'One with Every year lit stays, and counts on that day of every year; it shows the day it next falls on.';
 const farWords = 'No bill names a date yet: one that comes back every year is named in the 30 days before it';
 
 Map<String, dynamic> every(

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../food_cost_aim.dart';
 import '../menu_admin.dart';
+import 'expressive.dart';
 import 'save_bar.dart';
 import 'under_a_box.dart';
 
@@ -171,7 +172,7 @@ class _FoodCostCategoriesScreenState extends State<FoodCostCategoriesScreen> {
           child: catalog == null
               ? Center(
                   child: _unread == null
-                      ? const CircularProgressIndicator()
+                      ? const ExpressiveLoadingIndicator()
                       : Padding(
                           padding: const EdgeInsets.all(24),
                           child: Column(

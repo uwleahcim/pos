@@ -19,7 +19,7 @@ mixin _OrderCheck on _OrderCore, _OrderSending, _OrderPapers {
     );
     if (token == null || !mounted) return;
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      PosPageRoute<void>(
         builder: (_) => CheckHistoryScreen(api: widget.api, token: token, orderId: widget.orderId),
       ),
     );
@@ -39,7 +39,7 @@ mixin _OrderCheck on _OrderCore, _OrderSending, _OrderPapers {
   /// The Split button beside the total: how the table pays. The screen that opens works on this order
   /// through this one, so what it changes goes out and is photographed like anything else done here.
   Future<void> _openSplit() => Navigator.of(context).push(
-    MaterialPageRoute<void>(
+    PosPageRoute<void>(
       fullscreenDialog: true,
       builder: (_) => SplitScreen(
         changes: Listenable.merge([widget.outbox, _changes]),

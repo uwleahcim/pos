@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../voids.dart';
 import 'check_history_screen.dart';
+import 'expressive.dart';
 import 'theme.dart';
 
 /// What came off the checks and why, for a manager: the dishes voided after the kitchen had them, and the
@@ -63,7 +64,7 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
     final token = widget.token;
     if (orderId.isEmpty) return null;
     return () => Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      PosPageRoute<void>(
         builder: (_) => CheckHistoryScreen(api: widget.api, token: token, orderId: orderId),
       ),
     );
@@ -101,7 +102,7 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
         ),
       );
     } else if (report == null) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const Center(child: ExpressiveLoadingIndicator());
     } else {
       body = ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
