@@ -18,13 +18,15 @@ order is open there. Nobody is signed in on it. It is off on every device to sta
   what the order is: "Order #7", "Table 12", "Bar tab".
 - Where the POS has no name it can greet with, the order alone, as before: "Order #7 · Linda", "Table 12",
   "Bar tab · Sam".
-- Each dish: how many, its name, what it comes to. Under it its choices, with their price where they have
-  one ("Brown rice +1.00"), and a comp or a discount on the dish by its name.
-- The **subtotal**, each discount and charge, and the tax as one line ("Sales tax 7%").
-- The **total**, large.
+- Each dish: how many, on a small badge; its name, what it comes to. Under it its choices, with their price
+  where they have one ("Brown rice +1.00"), and a comp or a discount on the dish by its name.
+- On a card of their own, in the theme's colour: the **subtotal**, each discount and charge, and the tax as
+  one line ("Sales tax 7%").
+- The **total**, the largest thing on the screen.
 - Once money was taken: each payment, the change of one paid in cash ("50.00 handed over, 7.20 change"),
-  and what is still **due**, or **"Paid in full. Thank you, Linda!"** in green ("Paid in full. Thank
-  you!" for a guest with no name).
+  and what is still **due**, or a tick and **"Paid in full. Thank you, Linda!"** ("Paid in full. Thank
+  you!" for a guest with no name). **The whole card turns green as the order is paid in full**, so the
+  guest sees it from where they stand, before they read a word.
 - Where the location suggests a tip (see "Suggesting a tip" below): under the total, **"Suggested tip"**
   and each percentage with what it comes to, side by side ("18% $8.15", "20% $9.06", "25% $11.33"), and
   under them what they are percentages of ("On $45.30 before tax"). Up to four stand in one row, five or
@@ -33,21 +35,27 @@ order is open there. Nobody is signed in on it. It is off on every device to sta
   under them.
 
 A dish rung in on the linked screen is on the display a moment later, and the list goes to it, so the dish
-the guest just asked for is the one in view. On a wide screen lying down the dishes are on the left and the
-total stands beside them; on a phone, or a tablet standing up, the total is under the dishes and stays in
-view however long the order is. Everything grows with the screen.
+the guest just asked for is the one in view. **It rises a little as it comes and stands lit for a moment,
+and the total rolls to its new figure**: the guest sees their dish land and the total answer it. A dish
+whose count went up is lit again. The dishes an order came up with stand still, and so does everything on a
+device set to reduce motion (`motion.md`, "What comes to a screen that is watched"). On a wide screen lying
+down the dishes are on the left and the card with the total stands beside them; on a phone, or a tablet
+standing up, the card is under the dishes and stays in view however long the order is. Everything grows
+with the screen, up to a television turned to the guest.
 
 **While no order is open there** (the list of checks, the floor, any other screen), the restaurant's name
-and "Welcome". The name is the first line of the top of the bill (Location › The bill › Top of the bill),
-or the location's name until any line was typed there; with neither, "Welcome" alone.
+and "Welcome", under the restaurant's mark: a soft shape in the theme's colour with the first letters of
+its name on it ("China Sky" is "CS"). The name is the first line of the top of the bill (Location › The
+bill › Top of the bill), or the location's name until any line was typed there; with neither, "Welcome"
+alone under a wave. The mark is drawn from the name; it is not the restaurant's logo ("Not built").
 
 **An order that was just opened and has no dish yet** greets its guest by name already, large in the middle
 of the screen: "Welcome back, Linda", with the restaurant's name under it. That is the moment a caller's
 order is opened from their card, or a number is typed on a new order. With nobody to name, the welcome
 stays as it is.
 
-**When a paid order is left**, **"Thank you, Linda!"**, under it "We hope to see you again soon." and the
-restaurant's name, for eight seconds; then the welcome for the next guest. ("Thank you!" for a guest with
+**When a paid order is left**, a heart on green springs in over **"Thank you, Linda!"**, under it "We hope
+to see you again soon." and the restaurant's name, for eight seconds; then the welcome for the next guest. ("Thank you!" for a guest with
 no name.) The next order's first dish cuts it short. An order left unpaid just goes.
 
 **Nothing else of an order is on the display.** Not who the server is, no phone number, no address, no
@@ -269,6 +277,11 @@ The device is still a POS screen.
 - In the app: `GuestTips`, `GuestOrder.tip`, `GuestDisplayRules` (with `devices` and `of`),
   `PosApi.guestDisplayRules`, `saveGuestDisplayRules`, `guestDisplays` and `guestTip`,
   `lib/screens/guest_display_dialog.dart` (Location › Guest display; one `_Form` per set of rules).
+- **What is news.** `_fetch` in `guest_display_screen.dart` compares each read with the one before:
+  `_watched` (the order shown was on the screen already) and `_freshFrom` (its dishes from this one on are
+  new). Only then does a dish rise (`Fresh`), a tick or a heart spring in (`ShapeBadge.arrives`); the total
+  is a `Rolling`. The three are in `lib/screens/moment.dart`. `monogram` (`lib/guest_display.dart`) makes
+  the letters of the mark.
 - `lib/screens/guest_display_screen.dart`: `GuestDisplayScreen`. It reads when the feed says `showing`,
   `settings`, the order it watches (or the one left within the last five seconds, whose payment may still
   be on its way), or everything; every two seconds while the feed is away, every thirty otherwise. It draws
@@ -276,4 +289,5 @@ The device is still a POS screen.
 - `Settings.guestDisplayOf` (the preference `guest_display_of`), `Settings.guestDisplay`,
   `saveGuestDisplayOf`; `Settings.stands` covers it, so `StandingGate` shows it where the pad stands and
   `FaceSignIn.standing` keeps the camera from signing anybody in.
-- Tests: `backend/tests/test_guest_display.py`, `apps/pos_app/test/guest_display_test.dart`.
+- Tests: `backend/tests/test_guest_display.py`, `apps/pos_app/test/guest_display_test.dart`,
+  `apps/pos_app/test/moment_test.dart`.

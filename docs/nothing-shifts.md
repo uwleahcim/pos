@@ -189,6 +189,11 @@ same thing, a screen that can be trusted under a finger, so motion is held to it
   way. `PosMotion` (`lib/screens/expressive.dart`) has the times and the curves; a new move uses them.
 - **A device set to reduce motion gets none**: `MediaQuery.disableAnimationsOf(context)`, as `FoldAway`
   asks it, and as `PosPageRoute` does for every screen that is pushed (`one-look.md`).
+- **A screen nobody works at is the one exception.** The guest display and the pickup board are watched,
+  not worked: no finger is on its way to anything on them, and all they show comes by itself. There a dish
+  just rung or an order just ready may rise in its own room and stand lit for a moment
+  (`motion.md`, "What comes to a screen that is watched"). It takes no room and pushes nothing, and it is
+  not carried to a screen where orders are taken or tickets are bumped.
 
 Every move the app has, and what each one says: `motion.md`.
 

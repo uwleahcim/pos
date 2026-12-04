@@ -3,7 +3,9 @@
 The owner, 2026-12-04: "Animations should be used to help guide function." This page says what moves in
 the app, what each move tells the person at the screen, and where the code for it is. The rules every move
 is held to are in `nothing-shifts.md`, "Motion": somebody asked for it, it says where a thing came from or
-where it went, it is short, and a device set to reduce motion gets none of it.
+where it went, it is short, and a device set to reduce motion gets none of it. The two screens nobody works
+at, the guest display and the pickup board, have a rule of their own, under "What comes to a screen that is
+watched" below.
 
 ## A screen comes out of what was touched
 
@@ -79,6 +81,46 @@ than a second after the tap (a tile scrolled to later) stands still as well.
 `Arrival` and `Landed` are in `lib/screens/landed.dart`. The menu makes an `Arrival` when a dish is chosen
 (`menu/state.dart`), the order screen when it adds a line (`order/lines.dart`).
 
+## What comes to a screen that is watched
+
+The owner asked for the guest display to be modernised (2026-12-04), and his rule is that nothing moves by
+itself. The two meet here, and this is where the line is drawn.
+
+**The guest display and the pickup board are watched, not worked.** Nobody's finger is on its way to
+anything on them, and everything they show comes by itself: that is what they are for. So what has just
+come to one of them may say so, where on a screen somebody works at it would stand still:
+
+- **A dish the cashier just rang** rises a few points as it fades in on the guest display, and stands lit
+  for a moment with the light a dish just rung has on the check. The guest's eye goes to what they just
+  asked for. A dish whose count went up is lit again where it stands.
+- **The total rolls** to what it is now: the old figure goes up and out as the new one comes up from under
+  it, in a quarter of a second. A total that is simply another one the next time the eye passes says
+  nothing; one that rolls says the dish was added to it.
+- **An order paid before the guest's eyes**: the card the total stands on turns to the green of what is
+  paid, and the tick springs in.
+- **An order that turns ready** rises onto the Ready list of the pickup board in a ring of light.
+- **One picture makes way for the next** (the welcome, an order, the thank you) with a short fade, as
+  before, now a little larger as it comes.
+
+What holds them:
+
+- **It takes no room and pushes nothing.** A dish's line is where it will stand from the first frame; the
+  dish is drawn a little lower in it, then in its place. The ring is drawn around a tile, not laid out
+  around it. Nothing beside what came moves for the move.
+- **Only what is news moves.** The dishes an order comes up with stand still, and so does the pickup
+  board's first picture, and a tick on an order that was paid before it came to the screen.
+- **It is over in a second and a half**, the rise in the first third of a second.
+- **It is not for a screen somebody works at.** A new ticket on a kitchen screen, an order on the list of
+  checks, a text that arrives: those stand still, and their news is a mark on a button
+  (`nothing-shifts.md`). A new use of these pieces on a worked screen is a breach of that rule.
+- **A device set to reduce motion gets none of it**: the dish is there, the figure is the new one.
+
+`lib/screens/moment.dart` has the three pieces: `Fresh` (what has just come: `fresh` as it is first built,
+`mark` for what it says that can change, `ring` for something with a ground of its own), `Rolling` (a
+figure) and `ShapeBadge` (`one-look.md`, "A moment for what was done"). The guest display counts which
+dishes are new in `_fetch` (`_freshFrom`, and `_watched`: the order was on the screen at the read before);
+the pickup board in `_draw` (`_came`).
+
 ## What is pressed
 
 A row or a tile gives a little under the finger (`PressableScale`, `theme.dart`). On a device set to reduce
@@ -105,3 +147,11 @@ itself, on the menu's tile (and not on the tile beside it, and not for a count t
 and on the Check tab of a real order on a phone. Each of them on a device set to reduce motion.
 `kitchen_stations_test.dart` measures the window's edge coming down and going back with its buttons and
 the tickets still.
+
+`apps/pos_app/test/moment_test.dart` holds the three pieces of a watched screen by themselves: a badge that
+springs in drawn smaller and never laid out smaller; something fresh in its own room from the first frame
+to the last, with the line under it measured still, lit again when its mark changes, with a ring where it
+is told one; a figure that rolls, as wide as the figure it shows now. Each on a device set to reduce
+motion. `guest_display_test.dart` ("what comes while the guest reads along") and `pickup_board_test.dart`
+hold them on the two screens: only a dish rung now rises, a row that moved up a place is not lit, the tick
+springs only for an order paid while it was on the screen, the board's first picture stands still.

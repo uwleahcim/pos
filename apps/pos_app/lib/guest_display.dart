@@ -207,6 +207,17 @@ String guestGreeting(({String name, bool back})? guest) {
   return '$hello, ${guest.name}';
 }
 
+/// The letters a restaurant's name is known by, for the mark over its welcome: the first letter of its first
+/// two words ("China Sky" is "CS", "Bamboo" is "B"). A word that starts with neither a letter nor a figure
+/// ("&") is passed over. Empty where the name has no such word: the mark is then drawn without letters.
+String monogram(String name) {
+  final starts = RegExp(r'^[\p{L}\p{N}]', unicode: true);
+  return [
+    for (final word in name.trim().split(RegExp(r'\s+')))
+      if (starts.hasMatch(word)) String.fromCharCode(word.runes.first).toUpperCase(),
+  ].take(2).join();
+}
+
 /// The tip rules of the guest displays (Location > Guest display): whether a tip is suggested under the
 /// total, the percentages and what they are percentages of, the dollar amounts a small check suggests
 /// instead, and whether the guest taps one. [devices] are the displays with rules of their own, by name: a

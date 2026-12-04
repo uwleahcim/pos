@@ -77,6 +77,23 @@ A check in the list of checks, a party on the waitlist and a booked table are ro
 (`lib/screens/row_card.dart`): a badge, a name, a line under it, and the row's next step or an arrow at its
 end. How tall it is, how far from the next, and where two stand side by side: `docs/how-much-fits.md`.
 
+## A moment for what was done has one mark
+
+Where the app says that something was just done, or who is speaking, it says it with one of the Expressive
+shapes with a sign on it: `ShapeBadge` (`lib/screens/moment.dart`), drawn with the shapes of
+`expressive.dart`. Where it says something has just happened it springs in once, in under half a second;
+on a device set to reduce motion it is simply there.
+
+- **Paid in full** on the guest display: a tick, on the green of what is paid.
+- **A tip added** there: a heart.
+- **The restaurant** over its welcome: the first letters of its name ("CS"), and a heart over the thank
+  you after a paid order.
+- **The two lists of the pickup board**: a mark beside each title.
+
+It is not a second loading mark (`ExpressiveLoadingIndicator` is that) and not a button: nothing on it is
+tapped. A new "done" (a ticket sent out, a menu saved) takes this mark, not an icon in a circle of its own.
+`moment_test.dart` holds it.
+
 ## The sign-in screen asks for the PIN once
 
 The words over the dots ask for it: **Enter your PIN**, or **Enter your PIN, then OK** where the location
