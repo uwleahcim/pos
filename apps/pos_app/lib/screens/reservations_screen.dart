@@ -364,33 +364,22 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
       // days and the book under it stay where they are (bar_note.dart).
       appBar: AppBar(
         backgroundColor: awayBarColor(context, away: behind),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Reservations'),
-            if (behind)
-              Text(
-                book == null ? 'The hub is not answering: the book is kept there' : awayWords,
-                key: const ValueKey('book-away'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(color: awayInk(context), fontWeight: FontWeight.w700),
-              )
-            else if (book != null && !_older)
-              Text(
-                [
+        title: BarTitle(
+          title: const Text('Reservations'),
+          note: behind
+              ? (book == null ? 'The hub is not answering: the book is kept there' : awayWords)
+              : (book != null && !_older)
+              ? [
                   if (words == 'Today' || words == 'Tomorrow' || words == 'Yesterday')
                     '$words, ${dayName(bookDay(shown)!)}'
                   else
                     words,
                   if (booked.isNotEmpty) bookedWords(booked.length, counts.guests),
-                ].join(' · '),
-                key: const ValueKey('book-count'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-          ],
+                ].join(' · ')
+              : null,
+          briefer: behind && book != null ? awayBriefer : const [],
+          noteKey: ValueKey(behind ? 'book-away' : 'book-count'),
+          noteColor: behind ? null : scheme.onSurfaceVariant,
         ),
         actions: [
           // The way over to the waitlist: by its name where there is room for it.
@@ -738,10 +727,7 @@ class _BookingCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 FilledButton.tonal(
                   key: ValueKey('booking-seat:${booking.id}'),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    visualDensity: VisualDensity.compact,
-                  ),
+                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
                   onPressed: busy ? null : onSeat,
                   child: const Text('Seat'),
                 ),

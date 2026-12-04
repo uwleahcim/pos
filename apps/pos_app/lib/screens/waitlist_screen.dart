@@ -322,25 +322,16 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
       // list under it stays where it is (bar_note.dart).
       appBar: AppBar(
         backgroundColor: awayBarColor(context, away: behind),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Waitlist'),
-            if (behind)
-              Text(
-                awayWords,
-                key: const ValueKey('waitlist-away'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(color: awayInk(context), fontWeight: FontWeight.w700),
-              )
-            else if (waiting.isNotEmpty)
-              Text(
-                '${waiting.length == 1 ? '1 party' : '${waiting.length} parties'} · ${guestWords(counts.guests)}',
-                key: const ValueKey('waitlist-count'),
-                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-          ],
+        title: BarTitle(
+          title: const Text('Waitlist'),
+          note: behind
+              ? awayWords
+              : waiting.isNotEmpty
+              ? '${waiting.length == 1 ? '1 party' : '${waiting.length} parties'} · ${guestWords(counts.guests)}'
+              : null,
+          briefer: behind ? awayBriefer : const [],
+          noteKey: ValueKey(behind ? 'waitlist-away' : 'waitlist-count'),
+          noteColor: behind ? null : scheme.onSurfaceVariant,
         ),
         actions: [
           // The way over to the reservation book: by its name where there is room for it.
@@ -623,10 +614,7 @@ class _PartyCard extends StatelessWidget {
               const SizedBox(width: 8),
               FilledButton.tonal(
                 key: ValueKey('party-seat:${party.id}'),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  visualDensity: VisualDensity.compact,
-                ),
+                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
                 onPressed: busy ? null : onSeat,
                 child: const Text('Seat'),
               ),

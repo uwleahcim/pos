@@ -59,12 +59,20 @@ mixin _OrdersCheckRow on _OrdersCore, _OrdersRoster, _OrdersChecks {
             child: Text(delivery ? 'Delivered' : 'Picked up'),
           )
         : null;
+    final subtotalCents = lines.fold<int>(0, (sum, l) => sum + (l.unitPrice == null ? 0 : cents(l.unitPrice!) * l.qty));
+    final String? dineInAmount = isTakeout
+        ? null
+        : (order.due != null && cents(order.due!) > 0)
+        ? '\$${order.due}'
+        : subtotalCents > 0
+        ? '\$${money(subtotalCents)}'
+        : null;
     return PressableScale(
       pressedScale: 0.985,
       child: Card(
         child: ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           leading: _marked(
             CircleAvatar(
               backgroundColor: order.isFired ? posColors.fired : scheme.primaryContainer,
@@ -141,7 +149,31 @@ mixin _OrdersCheckRow on _OrdersCore, _OrdersRoster, _OrdersChecks {
               ),
             ],
           ),
-          trailing: step ?? const Icon(Icons.chevron_right),
+          trailing:
+              step ??
+              (dineInAmount == null
+                  ? const Icon(Icons.chevron_right)
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            dineInAmount,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: PosTheme.tabular,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.chevron_right),
+                      ],
+                    )),
           onTap: () => _open(order.orderId),
         ),
       ),

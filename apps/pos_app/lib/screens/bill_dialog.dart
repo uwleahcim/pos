@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../printers.dart';
+import 'compact.dart';
 
 /// The most lines the top or the foot of a bill takes, and the longest of them, as the hub holds them.
 const maxBillLines = 8;
@@ -111,9 +112,10 @@ class _BillDialogState extends State<BillDialog> {
     final hint = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return AlertDialog(
       title: const Text('The bill'),
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
-        width: 360,
+        width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 500, expandedWidth: 580),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

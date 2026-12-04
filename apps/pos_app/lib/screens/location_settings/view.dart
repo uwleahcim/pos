@@ -1,7 +1,8 @@
 part of '../location_settings_screen.dart';
 
-/// What the Location screen draws: its cards from top to bottom, each row with its key (the search finds a
-/// row by it), under the bar with the title or the search box, over the Save bar.
+/// What the Location screen draws: its domain sections from top to bottom, each row with its key (the search
+/// finds a row by it), inside a Material 3 two-pane category layout on tablets and Macs (`>= 840dp`), under
+/// the bar with the title or the search box, over the Save bar.
 mixin _LocationView
     on
         _LocationSettingsCore,
@@ -21,6 +22,45 @@ mixin _LocationView
   /// The rows of one card with a line between each two.
   static List<Widget> _divided(List<Widget> rows) => [
     for (final (index, row) in rows.indexed) ...[if (index > 0) const Divider(height: 1), row],
+  ];
+
+  List<SettingsCategory> get _categories => [
+    SettingsCategory(id: 'ops', label: 'Reports & operations', icon: Icons.analytics_outlined, anchor: _opsAnchor),
+    if (_may(settingsPower)) ...[
+      SettingsCategory(id: 'team', label: 'Team & permissions', icon: Icons.badge_outlined, anchor: _teamAnchor),
+      SettingsCategory(
+        id: 'dining',
+        label: 'Dining & floor',
+        icon: Icons.table_restaurant_outlined,
+        anchor: _diningAnchor,
+      ),
+      SettingsCategory(
+        id: 'takeout',
+        label: 'Takeout & delivery',
+        icon: Icons.delivery_dining_outlined,
+        anchor: _takeoutAnchor,
+      ),
+      SettingsCategory(
+        id: 'kitchen',
+        label: 'Kitchen, voids & cost',
+        icon: Icons.soup_kitchen_outlined,
+        anchor: _kitchenAnchor,
+      ),
+      SettingsCategory(id: 'printers', label: 'Printers & bills', icon: Icons.print_outlined, anchor: _printersAnchor),
+      SettingsCategory(
+        id: 'loyalty',
+        label: 'Loyalty, clock & phones',
+        icon: Icons.stars_outlined,
+        anchor: _loyaltyAnchor,
+      ),
+      SettingsCategory(
+        id: 'biometrics',
+        label: 'Biometrics & tags',
+        icon: Icons.face_outlined,
+        anchor: _biometricsAnchor,
+      ),
+      SettingsCategory(id: 'keys', label: 'Keys & connections', icon: Icons.key_outlined, anchor: _keysAnchor),
+    ],
   ];
 
   @override
@@ -51,7 +91,13 @@ mixin _LocationView
         // scrolls to any of them
         scrollCacheExtent: _wholeList,
         children: [
-          // first, above the settings: it is what a manager comes to look at in the middle of service
+          SettingsSectionHeader(
+            key: _opsAnchor,
+            title: 'Reports & operations',
+            icon: Icons.analytics_outlined,
+            first: true,
+          ),
+          // first, above the settings: what a manager comes to look at in the middle of service or at close
           Card(
             child: Column(
               children: _divided([
@@ -87,7 +133,7 @@ mixin _LocationView
                     subtitle: const Text('The night as it stands, beside the same day last week'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
+                      PosPageRoute<void>(
                         builder: (_) => TodayScreen(
                           api: widget.api,
                           token: widget.token,
@@ -106,7 +152,7 @@ mixin _LocationView
                     subtitle: const Text('Sales, the money taken, what came off and what is still open'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
+                      PosPageRoute<void>(
                         builder: (_) => DayReportScreen(api: widget.api, token: widget.token, device: widget.device),
                       ),
                     ),
@@ -119,7 +165,7 @@ mixin _LocationView
                     subtitle: const Text('Any days, beside the same days the weeks before'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
+                      PosPageRoute<void>(
                         builder: (_) => SalesScreen(api: widget.api, token: widget.token),
                       ),
                     ),
@@ -132,7 +178,7 @@ mixin _LocationView
                     subtitle: const Text('Best to worst, with their sizes and options'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
+                      PosPageRoute<void>(
                         builder: (_) => DishesScreen(api: widget.api, token: widget.token),
                       ),
                     ),
@@ -146,7 +192,7 @@ mixin _LocationView
                     subtitle: const Text('What was added from "Goes with", by person and by dish'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
+                      PosPageRoute<void>(
                         builder: (_) => SuggestionsScreen(api: widget.api, token: widget.token),
                       ),
                     ),
@@ -159,7 +205,7 @@ mixin _LocationView
                     subtitle: const Text('How long tickets take, by station, hour and dish'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
+                      PosPageRoute<void>(
                         builder: (_) => KitchenTimesScreen(api: widget.api, token: widget.token),
                       ),
                     ),
@@ -172,7 +218,7 @@ mixin _LocationView
                     subtitle: const Text('Phone customers: visits, what they spent, favourites'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
+                      PosPageRoute<void>(
                         builder: (_) => GuestsScreen(api: widget.api, token: widget.token, device: widget.device ?? ''),
                       ),
                     ),
@@ -186,7 +232,7 @@ mixin _LocationView
                     subtitle: const Text('What was made and not sold, by reason, by dish and by day'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
+                      PosPageRoute<void>(
                         builder: (_) => WasteScreen(
                           api: widget.api,
                           staffId: widget.staffId ?? '',
@@ -224,7 +270,7 @@ mixin _LocationView
                       subtitle: const Text('What everybody sees once after signing in: the specials, what is out'),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
+                        PosPageRoute<void>(
                           builder: (_) =>
                               ShiftNotesScreen(api: widget.api, device: widget.device ?? '', token: widget.token),
                         ),
@@ -238,7 +284,7 @@ mixin _LocationView
                       subtitle: const Text('What happened in a shift, by subject, for the next manager'),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
+                        PosPageRoute<void>(
                           builder: (_) =>
                               LogbookScreen(api: widget.api, token: widget.token, device: widget.device ?? ''),
                         ),
@@ -253,8 +299,12 @@ mixin _LocationView
             Card(child: _hoursRow(context)),
           ],
           if (_may(settingsPower)) ...[
-            const SizedBox(height: 12),
-            // the staff, who may do what and the hub's keys: what only a manager or an owner ever opens here
+            SettingsSectionHeader(
+              key: _teamAnchor,
+              title: 'Team & permissions',
+              icon: Icons.badge_outlined,
+              subtitle: 'Staff PINs, auto-confirm unlock, and role permissions',
+            ),
             Card(
               child: Column(
                 children: _divided([
@@ -275,20 +325,16 @@ mixin _LocationView
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _powers == null ? null : _whoMayDoWhat,
                   ),
-                  ListTile(
-                    key: const ValueKey('hub-keys'),
-                    leading: const Icon(Icons.key_outlined),
-                    title: const Text('Keys and connections'),
-                    subtitle: Text(_hubKeysLine, maxLines: 3, overflow: TextOverflow.ellipsis),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: _hubKeys == null ? null : _keysAndConnections,
-                  ),
-                  // what the hub fetches from outside for the Texts screen: nothing shows from an older hub
-                  if (_previews != null) ...[_textLinksSwitch(), _textMapsSwitch()],
                 ]),
               ),
             ),
-            const SizedBox(height: 12),
+
+            SettingsSectionHeader(
+              key: _diningAnchor,
+              title: 'Dining & floor',
+              icon: Icons.table_restaurant_outlined,
+              subtitle: 'Course firing order, guest seat tracking, floor plan editor, and table timers',
+            ),
             Card(
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
@@ -342,10 +388,43 @@ mixin _LocationView
               ),
             ),
             const SizedBox(height: 12),
-            // what a to-go order is promised, and what it is asked before it is sent
+            // the floor the map shows and its stage countdown rings, together under Dining & Floor
             Card(
               child: Column(
-                children: [
+                children: _divided([
+                  ListTile(
+                    key: const ValueKey('floor-plan'),
+                    leading: const Icon(Icons.dashboard_customize_outlined),
+                    title: const Text('Floor plan'),
+                    subtitle: const Text('Move, size and turn the tables, add and take off tables and rooms'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      PosPageRoute<void>(
+                        builder: (_) => FloorEditorScreen(api: widget.api, token: widget.token),
+                      ),
+                    ),
+                  ),
+                  ListTile(
+                    key: const ValueKey('table-timers'),
+                    leading: const Icon(Icons.timelapse_outlined),
+                    title: const Text('Table timers'),
+                    subtitle: Text(_timersSummary),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _timers == null ? null : _tableTimers,
+                  ),
+                ]),
+              ),
+            ),
+
+            SettingsSectionHeader(
+              key: _takeoutAnchor,
+              title: 'Takeout & delivery',
+              icon: Icons.delivery_dining_outlined,
+              subtitle: 'Promise times, pre-send prompts, delivery zones, live traffic, and Shipday dispatch',
+            ),
+            Card(
+              child: Column(
+                children: _divided([
                   ListTile(
                     key: const ValueKey('quote-times'),
                     leading: const Icon(Icons.timer_outlined),
@@ -354,7 +433,6 @@ mixin _LocationView
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _quoteTimes,
                   ),
-                  const Divider(height: 1),
                   ListTile(
                     key: const ValueKey('to-go-question'),
                     leading: const Icon(Icons.shopping_bag_outlined),
@@ -363,7 +441,6 @@ mixin _LocationView
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _bag == null ? null : _bagQuestion,
                   ),
-                  const Divider(height: 1),
                   ListTile(
                     key: const ValueKey('delivery-fee'),
                     leading: const Icon(Icons.delivery_dining_outlined),
@@ -372,7 +449,6 @@ mixin _LocationView
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _fees == null ? null : _deliveryFee,
                   ),
-                  const Divider(height: 1),
                   ListTile(
                     key: const ValueKey('live-traffic'),
                     leading: const Icon(Icons.traffic_outlined),
@@ -381,7 +457,6 @@ mixin _LocationView
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _live == null ? null : _liveTraffic,
                   ),
-                  const Divider(height: 1),
                   ListTile(
                     key: const ValueKey('address-list'),
                     leading: const Icon(Icons.format_list_bulleted),
@@ -390,10 +465,34 @@ mixin _LocationView
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _addressList == null ? null : _addressListSetting,
                   ),
-                  if (_shipdayMoves != null) ...[const Divider(height: 1), _shipdaySwitch()],
-                  if (_shipdayTells != null) ...[const Divider(height: 1), _shipdayReadySwitch()],
-                  if (_shipdayPickup != null) ...[const Divider(height: 1), _shipdayPickupRow()],
-                  const Divider(height: 1),
+                  if (_shipdayMoves != null) _shipdaySwitch(),
+                  if (_shipdayTells != null) _shipdayReadySwitch(),
+                  if (_shipdayPickup != null) _shipdayPickupRow(),
+                ]),
+              ),
+            ),
+
+            SettingsSectionHeader(
+              key: _kitchenAnchor,
+              title: 'Kitchen, voids & food cost',
+              icon: Icons.soup_kitchen_outlined,
+              subtitle: 'Station ticket thresholds, one-tap kitchen notes, void approvals, waste, and cost targets',
+            ),
+            Card(
+              child: Column(
+                children: _divided([
+                  ListTile(
+                    key: const ValueKey('kitchen-screens'),
+                    leading: const Icon(Icons.soup_kitchen_outlined),
+                    title: const Text('Kitchen screens'),
+                    subtitle: Text(
+                      _kitchenMinutes == null
+                          ? 'The hub has not answered about kitchen screens (an older hub: update it)'
+                          : '${_kitchenMinutes!.summary}. A device becomes a station\'s screen in its own Settings.',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _kitchenMinutes == null ? null : _kitchenScreens,
+                  ),
                   ListTile(
                     key: const ValueKey('kitchen-notes'),
                     leading: const Icon(Icons.edit_note_outlined),
@@ -402,117 +501,13 @@ mixin _LocationView
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _kitchenNotes == null ? null : _kitchenNotesList,
                   ),
-                  const Divider(height: 1),
-                  ListTile(
-                    key: const ValueKey('waste-reasons'),
-                    leading: const Icon(Icons.delete_sweep_outlined),
-                    title: const Text('Waste reasons'),
-                    subtitle: Text(_wasteReasonsSummary),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: _wasteReasons == null ? null : _wasteReasonsList,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            // what the guest who pays a check earns on it: off until somebody sets a rate
-            Card(
-              child: ListTile(
-                key: const ValueKey('points'),
-                leading: const Icon(Icons.stars_outlined),
-                title: const Text('Points'),
-                subtitle: Text(PointsDialog.summary(_points)),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _points == null ? null : _pointsRules,
-              ),
-            ),
-            const SizedBox(height: 12),
-            // what a dish may cost to make, as a percent of its price: none until somebody types one
-            Card(
-              child: ListTile(
-                key: const ValueKey('food-cost-aim'),
-                leading: const Icon(Icons.percent),
-                title: const Text('Food cost to aim for'),
-                subtitle: Text(
-                  _aim?.summary ?? 'The hub has not answered about a food cost to aim for (an older hub: update it)',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _aim == null ? null : _foodCostAim,
-              ),
-            ),
-            const SizedBox(height: 12),
-            // a category may aim for a food cost of its own: the bar, the sushi
-            Card(
-              child: ListTile(
-                key: const ValueKey('food-cost-categories'),
-                leading: const Icon(Icons.category_outlined),
-                title: const Text('Food cost for each category'),
-                subtitle: Text(
-                  _aim?.keepsCategories == true
-                      ? _aim!.categoriesSummary
-                      : 'The hub keeps no food cost for a category (an older hub: update it)',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _aim?.keepsCategories == true ? _foodCostCategories : null,
-              ),
-            ),
-            const SizedBox(height: 12),
-            // the floor the map shows: tables and rooms moved, added and taken off (docs/floor-editor.md)
-            Card(
-              child: ListTile(
-                key: const ValueKey('floor-plan'),
-                leading: const Icon(Icons.dashboard_customize_outlined),
-                title: const Text('Floor plan'),
-                subtitle: const Text('Move, size and turn the tables, add and take off tables and rooms'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => FloorEditorScreen(api: widget.api, token: widget.token),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: ListTile(
-                key: const ValueKey('table-timers'),
-                leading: const Icon(Icons.timelapse_outlined),
-                title: const Text('Table timers'),
-                subtitle: Text(_timersSummary),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _timers == null ? null : _tableTimers,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: ListTile(
-                key: const ValueKey('kitchen-screens'),
-                leading: const Icon(Icons.soup_kitchen_outlined),
-                title: const Text('Kitchen screens'),
-                subtitle: Text(
-                  _kitchenMinutes == null
-                      ? 'The hub has not answered about kitchen screens (an older hub: update it)'
-                      : '${_kitchenMinutes!.summary}. A device becomes a station\'s screen in its own Settings.',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _kitchenMinutes == null ? null : _kitchenScreens,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: ListTile(
-                key: const ValueKey('guest-display'),
-                leading: const Icon(Icons.tv_outlined),
-                title: const Text('Guest display'),
-                subtitle: Text(GuestDisplayDialog.summary(_guestDisplay)),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _guestDisplay == null ? null : _guestDisplays,
+                ]),
               ),
             ),
             const SizedBox(height: 12),
             Card(
               child: Column(
-                children: [
+                children: _divided([
                   ListTile(
                     key: const ValueKey('voids'),
                     leading: const Icon(Icons.block_outlined),
@@ -521,15 +516,87 @@ mixin _LocationView
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _voids == null ? null : _voidRules,
                   ),
-                  const Divider(height: 1),
                   _adjustmentsRow(context),
-                ],
+                  ListTile(
+                    key: const ValueKey('waste-reasons'),
+                    leading: const Icon(Icons.delete_sweep_outlined),
+                    title: const Text('Waste reasons'),
+                    subtitle: Text(_wasteReasonsSummary),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _wasteReasons == null ? null : _wasteReasonsList,
+                  ),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              child: Column(
+                children: _divided([
+                  ListTile(
+                    key: const ValueKey('food-cost-aim'),
+                    leading: const Icon(Icons.percent),
+                    title: const Text('Food cost to aim for'),
+                    subtitle: Text(
+                      _aim?.summary ??
+                          'The hub has not answered about a food cost to aim for (an older hub: update it)',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _aim == null ? null : _foodCostAim,
+                  ),
+                  ListTile(
+                    key: const ValueKey('food-cost-categories'),
+                    leading: const Icon(Icons.category_outlined),
+                    title: const Text('Food cost for each category'),
+                    subtitle: Text(
+                      _aim?.keepsCategories == true
+                          ? _aim!.categoriesSummary
+                          : 'The hub keeps no food cost for a category (an older hub: update it)',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _aim?.keepsCategories == true ? _foodCostCategories : null,
+                  ),
+                ]),
+              ),
+            ),
+
+            SettingsSectionHeader(
+              key: _printersAnchor,
+              title: 'Printers, tickets & bills',
+              icon: Icons.print_outlined,
+              subtitle: 'Kitchen printers, paper layouts, guest bill header/footer, and ticket cross-station notes',
+            ),
+            _printersCard(context),
+
+            SettingsSectionHeader(
+              key: _loyaltyAnchor,
+              title: 'Loyalty, clock & phones',
+              icon: Icons.stars_outlined,
+              subtitle: 'Guest points and customer displays, staff time clock rules, and linked desk phones',
+            ),
+            Card(
+              child: Column(
+                children: _divided([
+                  ListTile(
+                    key: const ValueKey('points'),
+                    leading: const Icon(Icons.stars_outlined),
+                    title: const Text('Points'),
+                    subtitle: Text(PointsDialog.summary(_points)),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _points == null ? null : _pointsRules,
+                  ),
+                  ListTile(
+                    key: const ValueKey('guest-display'),
+                    leading: const Icon(Icons.tv_outlined),
+                    title: const Text('Guest display'),
+                    subtitle: Text(GuestDisplayDialog.summary(_guestDisplay)),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _guestDisplay == null ? null : _guestDisplays,
+                  ),
+                ]),
               ),
             ),
             const SizedBox(height: 12),
             _clockCard(context),
-            const SizedBox(height: 12),
-            _printersCard(context),
             const SizedBox(height: 12),
             Card(
               child: Padding(
@@ -573,10 +640,39 @@ mixin _LocationView
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+
+            SettingsSectionHeader(
+              key: _biometricsAnchor,
+              title: 'Biometrics & tags',
+              icon: Icons.face_outlined,
+              subtitle: 'Face recognition enrollment, NFC badge tags, and hands-free station switching',
+            ),
             _facesCard(context),
             const SizedBox(height: 12),
             _handsFreeCard(context),
+
+            SettingsSectionHeader(
+              key: _keysAnchor,
+              title: 'Keys & connections',
+              icon: Icons.key_outlined,
+              subtitle: 'External service credentials, Twilio SMS link previews, and shared customer maps',
+            ),
+            Card(
+              child: Column(
+                children: _divided([
+                  ListTile(
+                    key: const ValueKey('hub-keys'),
+                    leading: const Icon(Icons.key_outlined),
+                    title: const Text('Keys and connections'),
+                    subtitle: Text(_hubKeysLine, maxLines: 3, overflow: TextOverflow.ellipsis),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _hubKeys == null ? null : _keysAndConnections,
+                  ),
+                  // what the hub fetches from outside for the Texts screen: nothing shows from an older hub
+                  if (_previews != null) ...[_textLinksSwitch(), _textMapsSwitch()],
+                ]),
+              ),
+            ),
           ],
         ],
       );
@@ -631,35 +727,34 @@ mixin _LocationView
           if (waiting.contains(problem.about)) problem,
       ],
       unsaved: 'Not saved yet: ${_small(_named(waiting))}.',
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Stack(
-            children: [
-              // the list stays as it is behind the results: where it was scrolled to, what waits on it
-              Offstage(
-                offstage: finding,
-                child: ExcludeFocus(
-                  excluding: finding,
-                  child: Spotlight(key: _page, child: body),
-                ),
+      child: SettingsTwoPane(
+        categories: _categories,
+        hideRail: finding || !ready,
+        child: Stack(
+          children: [
+            // the list stays as it is behind the results: where it was scrolled to, what waits on it
+            Offstage(
+              offstage: finding,
+              child: ExcludeFocus(
+                excluding: finding,
+                child: Spotlight(key: _page, spot: ready ? widget.initialSpot : null, child: body),
               ),
-              if (finding)
-                // the results' own scrolling is not the page's: the Save bar goes on following the list
-                NotificationListener<ScrollMetricsNotification>(
+            ),
+            if (finding)
+              // the results' own scrolling is not the page's: the Save bar goes on following the list
+              NotificationListener<ScrollMetricsNotification>(
+                onNotification: (_) => true,
+                child: NotificationListener<ScrollNotification>(
                   onNotification: (_) => true,
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: (_) => true,
-                    child: SettingResults(
-                      typed: _find.text,
-                      found: _found,
-                      rows: _there,
-                      onPick: (entry) => unawaited(_goTo(entry)),
-                    ),
+                  child: SettingResults(
+                    typed: _find.text,
+                    found: _found,
+                    rows: _allRows,
+                    onPick: (entry) => unawaited(_goTo(entry)),
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );

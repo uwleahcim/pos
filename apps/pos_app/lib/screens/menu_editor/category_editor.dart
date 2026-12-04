@@ -64,6 +64,7 @@ class CategoryEditor extends StatelessWidget {
         _heading(context, 'Option groups every dish here asks for'),
         Wrap(
           spacing: 8,
+          runSpacing: 8,
           children: [
             for (final a in attached)
               InputChip(
@@ -73,6 +74,47 @@ class CategoryEditor extends StatelessWidget {
                   onChanged();
                 },
               ),
+            ActionChip(
+              key: ValueKey('$categoryKey/add-group'),
+              avatar: const Icon(Icons.add, size: 18),
+              label: const Text('Add a group'),
+              onPressed: () async {
+                final taken = attached.map((a) => a['group']).toSet();
+                var group = await showDialog<String>(
+                  context: context,
+                  builder: (_) => _PickDialog(
+                    title: 'Ask for which options?',
+                    options: {
+                      for (final g in catalog.groups())
+                        if (!taken.contains(g['code'])) g['code'] as String: nameOf(g),
+                      _fromCategory: 'A new group offering the dishes of a category…',
+                    },
+                  ),
+                );
+                if (group == null) return;
+                if (group == _fromCategory) {
+                  if (!context.mounted) return;
+                  final source = await showDialog<String>(
+                    context: context,
+                    builder: (_) => _PickDialog(
+                      title: 'Offer the dishes of which category?',
+                      options: {for (final c in catalog.categories()) c['code'] as String: nameOf(c)},
+                    ),
+                  );
+                  if (source == null) return;
+                  group = newSourcedGroup(catalog, source);
+                }
+                catalog.put('attachment', {
+                  'owner_kind': 'category',
+                  'owner': categoryKey,
+                  'group': group,
+                  'overrides': <String, dynamic>{},
+                  'excluded': false,
+                  'sort': attached.length,
+                });
+                onChanged();
+              },
+            ),
           ],
         ),
       ],

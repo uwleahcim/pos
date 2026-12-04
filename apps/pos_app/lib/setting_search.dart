@@ -795,6 +795,126 @@ final Map<String, SettingEntry> locationRows = {
     if (entry.isRow) entry.row: entry,
 };
 
+/// Settings kept on this terminal itself (`SettingsScreen`), searchable from Settings and across Location
+/// settings when opened from the home screen.
+final List<SettingEntry> terminalSettings = List.unmodifiable(const [
+  SettingEntry(
+    'terminal:device',
+    'Device name',
+    about: 'This terminal · unique identifier on the hub and PBX (e.g. bar1, ipad3)',
+    also: 'terminal device name id hostname register screen',
+  ),
+  SettingEntry(
+    'terminal:endpoints',
+    'Backend addresses',
+    about: 'This terminal · hub, standby hub and cloud URLs in failover order',
+    also: 'server url ip address hub failover network endpoint http https',
+  ),
+  SettingEntry(
+    'terminal:print-relay',
+    'Print relay',
+    about: 'This terminal · prints queued tickets when the hub cannot reach the printers',
+    also: 'relay queue backup local print spooler test print',
+  ),
+  SettingEntry(
+    'terminal:bill-printer',
+    'Bill printer on this terminal',
+    about: "This terminal · which receipt printer this screen's guest bills come out of",
+    also: 'local bill receipt printer register bar host override',
+  ),
+  SettingEntry(
+    'terminal:opens-on',
+    'This screen opens on',
+    about: 'This terminal · start on the floor map or the list of checks after signing in',
+    also: 'default start screen floor map list of checks home view',
+  ),
+  SettingEntry(
+    'terminal:pickup-board',
+    'Pickup board',
+    about: 'This terminal · customer-facing shelf board while nobody is signed in',
+    also: 'standby shelf ready being made order board monitor',
+  ),
+  SettingEntry(
+    'terminal:guest-display',
+    'Guest display link',
+    about: 'This terminal · face the guest of a linked register while nobody is signed in',
+    also: 'customer facing second screen register link',
+  ),
+  SettingEntry(
+    'terminal:kitchen-screen',
+    'Kitchen screen & pass',
+    about: 'This terminal · show a kitchen station or the pass while nobody is signed in',
+    also: 'kds station pass expo sound chime bell',
+  ),
+  SettingEntry(
+    'terminal:idle-lock',
+    'Lock this screen when idle',
+    about: 'This terminal · minutes untouched before asking who is there (PIN, face or tag)',
+    also: 'idle lock timeout auto lock security minutes',
+  ),
+  SettingEntry(
+    'terminal:sign-out-after-send',
+    'Back to sign-in after sending',
+    about: 'This terminal · leaving a check after sending dishes signs out on a shared screen',
+    also: 'shared screen auto sign out logout send check',
+  ),
+  SettingEntry(
+    'terminal:face-status',
+    'Face sign-in camera status',
+    about: "This terminal · how the hub and this device's camera stand for face sign-in",
+    also: 'camera face recognition status diagnostics',
+  ),
+  SettingEntry(
+    'terminal:phone',
+    'Phone & PBX extension',
+    about: 'This terminal · take restaurant calls in the app (FreePBX server, extension, secret)',
+    also: 'sip voip pbx freepbx extension secret call ring push notifications allow',
+  ),
+  SettingEntry(
+    'terminal:smoothness',
+    'Smoothness',
+    about: 'This terminal · frame timing and rendering diagnostics',
+    also: 'fps jank lag frames performance diagnostics',
+  ),
+]);
+
+/// Personal per-staff preferences (`DisplayDialog`), searchable across Settings.
+final List<SettingEntry> displaySettings = List.unmodifiable(const [
+  SettingEntry(
+    'display:text-size',
+    'Text size',
+    about: 'Personal display · your font scale across every terminal you sign in on',
+    also: 'font size zoom small normal large larger accessibility display',
+  ),
+  SettingEntry(
+    'display:high-contrast',
+    'High contrast',
+    about: 'Personal display · stronger borders and black-on-white contrast for you',
+    also: 'contrast accessibility visibility lines display',
+  ),
+  SettingEntry(
+    'display:dish-names',
+    'Dish names (English / 中文)',
+    about: 'Personal display · read dish names in English or Chinese on the menu and check',
+    also: 'language chinese english locale translation menu display',
+  ),
+  SettingEntry(
+    'display:my-tables',
+    'Highlight my tables on the floor map',
+    about: 'Personal display · keep your own tables bright and fade other servers on the map',
+    also: 'mine my tables floor map fade servers display',
+  ),
+]);
+
+/// Every setting row across Location, Terminal, and Personal Display by key.
+final Map<String, SettingEntry> allSettingRows = {
+  ...locationRows,
+  for (final entry in terminalSettings)
+    if (entry.isRow) entry.row: entry,
+  for (final entry in displaySettings)
+    if (entry.isRow) entry.row: entry,
+};
+
 /// The words of [text] as the search compares them: lower case, letters and digits, an apostrophe gone
 /// ("Manager's" is "managers").
 List<String> searchWords(String text) => [
@@ -924,7 +1044,9 @@ List<SettingEntry> findSettings(String typed, Iterable<SettingEntry> among, {int
   if (telling.isNotEmpty) words = telling;
   final whole = words.join();
   final runs = {asTyped, whole};
-  final reads = [for (final entry in among) _Read(entry, entry.isRow ? null : locationRows[entry.under ?? entry.row])];
+  final reads = [
+    for (final entry in among) _Read(entry, entry.isRow ? null : allSettingRows[entry.under ?? entry.row]),
+  ];
   List<SettingEntry> ranked({required bool guessing}) {
     final found = <(int, int, SettingEntry)>[];
     for (final (index, read) in reads.indexed) {

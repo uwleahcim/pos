@@ -65,6 +65,7 @@ import 'printers_screen.dart';
 import 'quotes_dialog.dart';
 import 'sales_screen.dart';
 import 'save_bar.dart';
+import 'settings_pane.dart';
 import 'shipday_pickup_dialog.dart';
 import 'shift_notes_screen.dart';
 import 'spotlight.dart';
@@ -127,6 +128,9 @@ class LocationSettingsScreen extends StatefulWidget {
     this.device,
     this.camera,
     this.tags,
+    this.initialSpot,
+    this.onOpenTerminalSettings,
+    this.onOpenDisplay,
   });
 
   final PosApi api;
@@ -151,6 +155,15 @@ class LocationSettingsScreen extends StatefulWidget {
 
   /// This terminal's tag reader, which a tag enrollment listens to; without one, the tag's id is typed.
   final TagReader? tags;
+
+  /// Optional spot to jump to and highlight once the location settings load (used by cross-settings search).
+  final Spot? initialSpot;
+
+  /// Opens this terminal's SettingsScreen when a terminal setting is picked in cross-settings search.
+  final Future<void> Function(Spot? spot)? onOpenTerminalSettings;
+
+  /// Opens the signed-in person's DisplayDialog when a personal display preference is picked in search.
+  final Future<void> Function(Spot? spot)? onOpenDisplay;
 
   @override
   State<LocationSettingsScreen> createState() => _LocationSettingsScreenState();

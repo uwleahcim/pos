@@ -9,7 +9,7 @@ mixin _MenuEditorDetail on _MenuEditorCore {
     if (s?.kind == 'words') {
       child = SingleChildScrollView(
         key: ValueKey('words/${catalog.revision}'),
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 96),
         child: WordsEditor(catalog: catalog, onChanged: _changed),
       );
     } else if (s == null || catalog.get(s.kind, s.key) == null) {
@@ -30,7 +30,7 @@ mixin _MenuEditorDetail on _MenuEditorCore {
       };
       child = SingleChildScrollView(
         key: ValueKey('${s.kind}/${s.key}/${catalog.revision}'),
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 96),
         child: editor,
       );
     }

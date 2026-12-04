@@ -345,6 +345,8 @@ class _PosAppState extends State<PosApp> {
                   settings: settings,
                   firstRun: true,
                   phone: phone,
+                  push: widget.push,
+                  screen: widget.callScreen,
                 );
               } else if (!session.signedIn && !session.locked) {
                 // (a screen locked for standing idle keeps what was open, under the pad the lock lays over it)
@@ -390,6 +392,8 @@ class _PosAppState extends State<PosApp> {
                   relay: widget.relay,
                   phone: phone,
                   deskPhones: widget.deskPhones,
+                  push: widget.push,
+                  callScreen: widget.callScreen,
                   tags: widget.tags,
                   bell: widget.bell,
                 );

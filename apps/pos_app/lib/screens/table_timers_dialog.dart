@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../table_timers.dart';
+import 'compact.dart';
 import 'floor_view.dart' show stageIcon;
 import 'theme.dart';
 
@@ -110,9 +111,10 @@ class _TableTimersDialogState extends State<TableTimersDialog> {
     );
     return AlertDialog(
       title: const Text('Table timers'),
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
-        width: 360,
+        width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 480, expandedWidth: 540),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

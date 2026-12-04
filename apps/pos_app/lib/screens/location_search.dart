@@ -26,6 +26,8 @@ class SettingSearchBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    const pill = BorderRadius.all(Radius.circular(999));
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
       child: SizedBox(
@@ -42,11 +44,19 @@ class SettingSearchBox extends StatelessWidget {
           style: theme.textTheme.bodyLarge,
           decoration: InputDecoration(
             isDense: true,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            prefixIcon: const Icon(Icons.search, size: 20),
+            filled: true,
+            fillColor: scheme.surfaceContainerHigh,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            prefixIcon: Icon(Icons.search, size: 20, color: scheme.onSurfaceVariant),
             prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
             hintText: hint,
             hintMaxLines: 1,
+            border: const OutlineInputBorder(borderRadius: pill, borderSide: BorderSide.none),
+            enabledBorder: const OutlineInputBorder(borderRadius: pill, borderSide: BorderSide.none),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: pill,
+              borderSide: BorderSide(color: scheme.primary, width: 1.5),
+            ),
           ),
         ),
       ),
@@ -131,7 +141,7 @@ class SettingResults extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     // what is inside a row, or under one, has that row's icon and says where it is
-    final holder = entry.isRow ? null : locationRows[entry.under ?? entry.row];
+    final holder = entry.isRow ? null : allSettingRows[entry.under ?? entry.row];
     final own = rows[entry.row];
     final seen = entry.spot == null && own != null ? own : rows[holder?.row ?? entry.row];
     final String says;
@@ -144,9 +154,14 @@ class SettingResults extends StatelessWidget {
     } else {
       says = '';
     }
+    final fallbackIcon = entry.row.startsWith('terminal:')
+        ? Icons.devices_outlined
+        : entry.row.startsWith('display:')
+        ? Icons.text_fields
+        : Icons.tune;
     return ListTile(
       key: ValueKey('found:${idOf(entry)}'),
-      leading: Icon(own?.icon ?? seen?.icon ?? Icons.tune, color: scheme.onSurfaceVariant),
+      leading: Icon(own?.icon ?? seen?.icon ?? fallbackIcon, color: scheme.onSurfaceVariant),
       title: Text.rich(_marked(entry.title, theme.textTheme.bodyLarge), maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: says.isEmpty ? null : Text(says, maxLines: 2, overflow: TextOverflow.ellipsis),
       trailing: (seen?.opens ?? false) ? const Icon(Icons.chevron_right) : null,

@@ -18,13 +18,22 @@ mixin _MenuEditorView
     final costs = _costs && (catalog?.keepsCosts ?? false);
     final small = compact(context);
     final width = MediaQuery.sizeOf(context).width;
+    final split = width >= 720;
+    final hasDetail =
+        catalog != null &&
+        _selected != null &&
+        (_selected!.kind == 'words' || catalog.get(_selected!.kind, _selected!.key) != null);
     final scheme = Theme.of(context).colorScheme;
     return PopScope(
-      canPop: count == 0 && !costs,
+      canPop: count == 0 && !costs && !(!split && hasDetail),
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         if (costs) {
           setState(() => _costs = false); // back from the page of every cost is back to the dishes
+          return;
+        }
+        if (!split && hasDetail) {
+          setState(() => _selected = null);
           return;
         }
         final navigator = Navigator.of(context);
@@ -119,19 +128,40 @@ mixin _MenuEditorView
                             onChanged: _changed,
                             onClose: () => setState(() => _costs = false),
                           )
-                        : Row(
+                        : split
+                        ? Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              // (on a screen narrower than the list, the list is the screen)
-                              SizedBox(width: width < 341 ? width - 1 : 340, child: _list(catalog)),
+                              SizedBox(width: 340, child: _list(catalog)),
                               const VerticalDivider(width: 1),
                               Expanded(child: _detail(catalog)),
                             ],
-                          ),
+                          )
+                        : hasDetail
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                                  child: TextButton.icon(
+                                    key: const ValueKey('menu-editor-back'),
+                                    onPressed: () => setState(() => _selected = null),
+                                    icon: const Icon(Icons.arrow_back),
+                                    label: Text(_pane == _Pane.dishes ? 'All dishes' : 'Option groups'),
+                                  ),
+                                ),
+                              ),
+                              const Divider(height: 1),
+                              Expanded(child: _detail(catalog)),
+                            ],
+                          )
+                        : _list(catalog),
                   ),
                 ],
               ),
-        floatingActionButton: catalog == null || costs
+        floatingActionButton: catalog == null || costs || (!split && hasDetail)
             ? null
             : FloatingActionButton.extended(
                 onPressed: _pane == _Pane.dishes ? _newDish : _newGroup,

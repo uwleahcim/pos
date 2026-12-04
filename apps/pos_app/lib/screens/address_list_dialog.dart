@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../address_list.dart';
 import '../api.dart';
+import 'compact.dart';
 import 'service_badge.dart';
 
 /// The list of addresses under a box that is being typed in, as a manager sets it for the location
@@ -341,7 +342,7 @@ class _AddressListDialogState extends State<AddressListDialog> {
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
       title: const Text('Address list'),
       content: SizedBox(
-        width: 380,
+        width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 520, expandedWidth: 620),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../local_order.dart';
 import '../takeout.dart';
+import 'compact.dart';
+import 'theme.dart';
 
 /// Counter mode pays before the kitchen sees the order (architecture section 12, "Fast tender"): exact
 /// cash or the next bill up with the change worked out, paid elsewhere with a note, or pay at pickup where
@@ -145,9 +147,13 @@ class _PayDialogState extends State<PayDialog> {
     final taking = _taking;
     final whole = cents(widget.due);
     return AlertDialog(
-      title: Text('Due \$${widget.due}'),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      title: Text(
+        'Due \$${widget.due}',
+        style: theme.dialogTheme.titleTextStyle?.copyWith(fontFeatures: PosTheme.tabular),
+      ),
       content: SizedBox(
-        width: 360,
+        width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 440, expandedWidth: 480),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -156,7 +162,7 @@ class _PayDialogState extends State<PayDialog> {
               // chips that wrap: three ways side by side do not fit a phone as one bar
               Wrap(
                 spacing: 8,
-                runSpacing: 6,
+                runSpacing: 8,
                 children: [
                   for (final (method, label) in [
                     ('cash', 'Cash'),
@@ -171,13 +177,14 @@ class _PayDialogState extends State<PayDialog> {
                     ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               // A deposit: the part taken now, with what stays due said under it.
               if (widget.partial && _method != 'later') ...[
                 TextField(
                   key: const ValueKey('pay-amount'),
                   controller: _amount,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  style: const TextStyle(fontFeatures: PosTheme.tabular),
                   decoration: InputDecoration(
                     labelText: 'Amount taken now',
                     prefixText: '\$ ',
@@ -196,36 +203,60 @@ class _PayDialogState extends State<PayDialog> {
               if (_method == 'cash') ...[
                 Wrap(
                   spacing: 8,
-                  runSpacing: 6,
+                  runSpacing: 8,
                   children: [
                     for (final bill in _bills)
                       ChoiceChip(
                         key: ValueKey('tender:${money(bill)}'),
-                        label: Text(bill == (taking ?? whole) ? 'Exact' : '\$${bill ~/ 100}'),
+                        label: Text(
+                          bill == (taking ?? whole) ? 'Exact' : '\$${bill ~/ 100}',
+                          style: const TextStyle(fontFeatures: PosTheme.tabular),
+                        ),
                         selected: _tendered.text == money(bill),
                         onSelected: (_) => setState(() => _tendered.text = money(bill)),
                       ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 TextField(
                   key: const ValueKey('tendered'),
                   controller: _tendered,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  style: const TextStyle(fontFeatures: PosTheme.tabular),
                   decoration: const InputDecoration(labelText: 'Cash tendered', prefixText: '\$ '),
                   onChanged: (_) => setState(() {}),
                 ),
-                const SizedBox(height: 10),
-                // (the line keeps its room while the amount over it is half typed and is no amount yet: the
+                const SizedBox(height: 12),
+                // (the box keeps its room while the amount over it is half typed and is no amount yet: the
                 // buttons under it stay where they are)
-                Text(
-                  taking == null
-                      ? ' '
-                      : change == null
-                      ? 'Not enough'
-                      : 'Change \$${money(change)}',
-                  key: const ValueKey('change'),
-                  style: theme.textTheme.titleMedium?.copyWith(color: change == null ? scheme.error : null),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: taking == null
+                        ? scheme.surfaceContainer
+                        : change == null
+                        ? scheme.errorContainer
+                        : scheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    taking == null
+                        ? ' '
+                        : change == null
+                        ? 'Not enough'
+                        : 'Change \$${money(change)}',
+                    key: const ValueKey('change'),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: taking == null
+                          ? null
+                          : change == null
+                          ? scheme.onErrorContainer
+                          : scheme.onSecondaryContainer,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: PosTheme.tabular,
+                    ),
+                  ),
                 ),
               ],
               if (_method == 'elsewhere')

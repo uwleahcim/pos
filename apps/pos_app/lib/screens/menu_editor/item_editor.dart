@@ -127,10 +127,12 @@ class ItemEditor extends StatelessWidget {
         for (final v in sizes) ...[
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 SizedBox(width: 200, child: _text('${v['id']}/name', 'Size', nameOf(v), (t) => _setName(v, 'en', t))),
-                const SizedBox(width: 12),
                 SizedBox(
                   width: 120,
                   child: _price('${v['id']}/price', v['base_price'] as String, (p) {
@@ -138,52 +140,58 @@ class ItemEditor extends StatelessWidget {
                     onChanged();
                   }),
                 ),
-                const SizedBox(width: 12),
-                const Text('On sale'),
-                Switch(
-                  value: v['active'] != false,
-                  onChanged: (on) {
-                    v['active'] = on;
-                    onChanged();
-                  },
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('On sale'),
+                    Switch(
+                      value: v['active'] != false,
+                      onChanged: (on) {
+                        v['active'] = on;
+                        onChanged();
+                      },
+                    ),
+                    if (sizes.length > 1)
+                      IconButton(
+                        tooltip: 'Remove this size',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () {
+                          removeVariant(catalog, v['id'] as String);
+                          onChanged();
+                        },
+                      ),
+                  ],
                 ),
-                if (sizes.length > 1)
-                  IconButton(
-                    tooltip: 'Remove this size',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () {
-                      removeVariant(catalog, v['id'] as String);
-                      onChanged();
-                    },
-                  ),
               ],
             ),
           ),
           // what one of this size costs to make, under its price (docs/cost-per-dish.md); a hub from before
           // it kept costs refuses the field, and gets no box
           if (catalog.keepsCosts)
-            Padding(
-              padding: const EdgeInsets.only(left: 212, bottom: 12),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 140,
-                    child: _cost('${v['id']}/cost', v['cost']?.toString(), (cost) {
-                      v['cost'] = cost;
-                      onChanged();
-                    }),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: leavesLine(
-                      context,
-                      leavesWords(v, asks: asksPrice(item)),
-                      meetsAimWords(v, aim, asks: asksPrice(item)),
-                      key: ValueKey('${v['id']}/leaves'),
-                      style: theme.textTheme.bodySmall,
+            LayoutBuilder(
+              builder: (context, box) => Padding(
+                padding: EdgeInsets.only(left: box.maxWidth < 520 ? 0 : 212, bottom: 12),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 140,
+                      child: _cost('${v['id']}/cost', v['cost']?.toString(), (cost) {
+                        v['cost'] = cost;
+                        onChanged();
+                      }),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: leavesLine(
+                        context,
+                        leavesWords(v, asks: asksPrice(item)),
+                        meetsAimWords(v, aim, asks: asksPrice(item)),
+                        key: ValueKey('${v['id']}/leaves'),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
         ],
@@ -214,7 +222,10 @@ class ItemEditor extends StatelessWidget {
         for (final e in entries)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 SizedBox(
                   width: 100,
@@ -223,7 +234,6 @@ class ItemEditor extends StatelessWidget {
                     onChanged();
                   }),
                 ),
-                const SizedBox(width: 12),
                 _dropdown<String>(
                   label: 'Section',
                   value: e['section'] as String,
@@ -237,22 +247,26 @@ class ItemEditor extends StatelessWidget {
                     onChanged();
                   },
                 ),
-                const SizedBox(width: 12),
-                const Text('Shown'),
-                Switch(
-                  value: e['visible'] != false,
-                  onChanged: (on) {
-                    e['visible'] = on;
-                    onChanged();
-                  },
-                ),
-                IconButton(
-                  tooltip: 'Take off this menu',
-                  icon: const Icon(Icons.remove_circle_outline),
-                  onPressed: () {
-                    catalog.delete('entry', e['id'] as String);
-                    onChanged();
-                  },
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Shown'),
+                    Switch(
+                      value: e['visible'] != false,
+                      onChanged: (on) {
+                        e['visible'] = on;
+                        onChanged();
+                      },
+                    ),
+                    IconButton(
+                      tooltip: 'Take off this menu',
+                      icon: const Icon(Icons.remove_circle_outline),
+                      onPressed: () {
+                        catalog.delete('entry', e['id'] as String);
+                        onChanged();
+                      },
+                    ),
+                  ],
                 ),
               ],
             ),

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../food_cost_aim.dart';
+import 'compact.dart';
 
 /// The food cost the location aims for, as a manager types it (docs/food-cost-aim.md): the percent of its
 /// price a dish may cost to make. One box; empty is none. Saved on the hub, which every costs page and
@@ -66,9 +67,10 @@ class _FoodCostAimDialogState extends State<FoodCostAimDialog> {
     final scheme = theme.colorScheme;
     return AlertDialog(
       title: const Text('Food cost to aim for'),
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
-        width: 340,
+        width: adaptiveDialogWidth(context, compactWidth: 340, mediumWidth: 460, expandedWidth: 520),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

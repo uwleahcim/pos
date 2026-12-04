@@ -21,7 +21,7 @@ mixin _LocationReports on _LocationSettingsCore {
   /// for a manager or an owner, setting one up.
   Future<void> _openContests() async {
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      PosPageRoute<void>(
         builder: (_) => ContestsScreen(
           api: widget.api,
           device: widget.device ?? '',
@@ -64,7 +64,7 @@ mixin _LocationReports on _LocationSettingsCore {
   /// How the online orders are doing, on a screen of its own; the row says how they stand once it is left.
   Future<void> _openOnline() async {
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      PosPageRoute<void>(
         builder: (_) => OnlineOrdersScreen(api: widget.api, by: widget.by ?? '', status: _online),
       ),
     );
@@ -89,7 +89,7 @@ mixin _LocationReports on _LocationSettingsCore {
     subtitle: const Text('What came off the checks: by reason, by person and by manager'),
     trailing: const Icon(Icons.chevron_right),
     onTap: () => Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      PosPageRoute<void>(
         builder: (_) => AdjustmentsScreen(api: widget.api, token: widget.token),
       ),
     ),

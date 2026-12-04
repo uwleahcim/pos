@@ -9,7 +9,7 @@ import '../settings.dart';
 import 'compact.dart';
 import 'menu_costs.dart';
 import 'pin_prompt.dart';
-import 'theme.dart' show markedInk;
+import 'theme.dart' show PosColors, markedInk;
 import 'under_a_box.dart';
 
 part 'menu_editor/state.dart';

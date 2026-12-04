@@ -5,6 +5,7 @@ import '../delivery_fee.dart';
 import '../drive_lookups.dart';
 import '../takeout.dart';
 import 'address_box.dart';
+import 'compact.dart';
 import 'drive_services.dart';
 
 /// What a delivery costs the customer, as a manager sets it for the location (docs/delivery.md, "The
@@ -199,9 +200,9 @@ class _DeliveryFeeDialogState extends State<DeliveryFeeDialog> {
     return AlertDialog(
       title: const Text('Delivery fee'),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
-        width: 360,
+        width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 520, expandedWidth: 620),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

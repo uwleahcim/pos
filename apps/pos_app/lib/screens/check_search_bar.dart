@@ -20,18 +20,16 @@ class FindCheckButton extends StatelessWidget {
       message: 'Find a check',
       child: Material(
         color: scheme.surfaceContainerHigh,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: BorderSide(color: scheme.outlineVariant),
-        ),
+        borderRadius: BorderRadius.circular(20),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
+          borderRadius: BorderRadius.circular(20),
           onTap: onTap,
           child: SizedBox(
-            height: 36,
-            width: wide ? null : 36,
+            height: 40,
+            width: wide ? null : 40,
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: wide ? 12 : 0),
+              padding: EdgeInsets.symmetric(horizontal: wide ? 14 : 0),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -96,6 +94,7 @@ class CheckSearchBar extends StatelessWidget {
   }
 
   Widget _row(BuildContext context, ThemeData theme, ColorScheme scheme, DateTime? day) {
+    const pill = BorderRadius.all(Radius.circular(999));
     return Row(
       children: [
         Expanded(
@@ -111,11 +110,19 @@ class CheckSearchBar extends StatelessWidget {
               style: theme.textTheme.bodyMedium,
               decoration: InputDecoration(
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                prefixIcon: const Icon(Icons.search, size: 20),
+                filled: true,
+                fillColor: scheme.surfaceContainerHigh,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                prefixIcon: Icon(Icons.search, size: 20, color: scheme.onSurfaceVariant),
                 prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                 hintText: 'Name, phone, table, number, server',
                 hintMaxLines: 1,
+                border: const OutlineInputBorder(borderRadius: pill, borderSide: BorderSide.none),
+                enabledBorder: const OutlineInputBorder(borderRadius: pill, borderSide: BorderSide.none),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: pill,
+                  borderSide: BorderSide(color: scheme.primary, width: 1.5),
+                ),
               ),
             ),
           ),

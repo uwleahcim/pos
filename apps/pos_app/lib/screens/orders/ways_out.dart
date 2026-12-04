@@ -202,10 +202,66 @@ mixin _OrdersWaysOut on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking
     );
   }
 
+  /// Dedicated Reports & operations hub, behind the PIN of whoever may read the reports.
+  Future<void> _reportsHub() async {
+    Set<String>? holds;
+    final token = await showDialog<String>(
+      context: context,
+      builder: (_) => ManagerPinDialog(
+        api: widget.api,
+        device: widget.settings.device,
+        action: 'Open Reports',
+        what: 'see the reports',
+        power: 'reports',
+        onPowers: (powers) => holds = powers,
+      ),
+    );
+    if (token == null || !mounted) return;
+    await Navigator.of(context).push(
+      PosPageRoute(
+        builder: (_) => ReportsHubScreen(
+          api: widget.api,
+          token: token,
+          holds: holds,
+          staffId: widget.session.staff?.staffId,
+          by: widget.session.staff?.name,
+          device: widget.settings.device,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openDisplay([Spot? spot]) => showDialog<void>(
+    context: context,
+    builder: (_) => DisplayDialog(session: widget.session, spot: spot),
+  );
+
+  Future<void> _openSettings([Spot? spot]) {
+    final powers = widget.api.powers.value;
+    final role = widget.session.staff?.role;
+    return Navigator.of(context).push(
+      PosPageRoute(
+        builder: (_) => SettingsScreen(
+          settings: widget.settings,
+          api: widget.api,
+          relay: widget.relay,
+          phone: widget.phone,
+          push: widget.push,
+          screen: widget.callScreen,
+          camera: widget.camera,
+          bell: widget.bell,
+          spot: spot,
+          onOpenDisplay: _openDisplay,
+          onOpenLocation: powers.opensLocation(role) ? (entry) => _location(Spot.key(entry.row)) : null,
+        ),
+      ),
+    );
+  }
+
   /// What a manager sets for the whole location (coursing, quote times) and reads of it (the day, the
   /// sales), behind a PIN. The screen shows what the PIN's owner may open (docs/roles.md): everything to a
   /// manager, and to anyone else what the location handed their role.
-  Future<void> _location() async {
+  Future<void> _location([Spot? initialSpot]) async {
     Set<String>? holds;
     final token = await showDialog<String>(
       context: context,
@@ -230,6 +286,9 @@ mixin _OrdersWaysOut on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking
           device: widget.settings.device,
           camera: widget.camera,
           tags: widget.tags,
+          initialSpot: initialSpot,
+          onOpenTerminalSettings: _openSettings,
+          onOpenDisplay: _openDisplay,
         ),
       ),
     );

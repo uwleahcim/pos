@@ -54,7 +54,7 @@ class _BillButton extends StatelessWidget {
           // as tall as a finger needs and no taller: the foot of the check is always on the screen
           visualDensity: VisualDensity.standard,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          minimumSize: const Size(0, 38),
+          minimumSize: const Size(0, 42),
           padding: const EdgeInsets.symmetric(horizontal: 12),
         ),
       ),
@@ -84,7 +84,7 @@ class _LabelsButton extends StatelessWidget {
         style: OutlinedButton.styleFrom(
           visualDensity: VisualDensity.standard,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          minimumSize: const Size(0, 38),
+          minimumSize: const Size(0, 42),
           padding: const EdgeInsets.symmetric(horizontal: 12),
         ),
       ),
@@ -139,7 +139,7 @@ class _SplitButton extends StatelessWidget {
         style: OutlinedButton.styleFrom(
           visualDensity: VisualDensity.standard,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          minimumSize: const Size(0, 38),
+          minimumSize: const Size(0, 42),
           padding: const EdgeInsets.symmetric(horizontal: 12),
         ),
       ),

@@ -12,7 +12,7 @@ mixin _LocationClock on _LocationSettingsCore {
     subtitle: const Text('Who is on the clock, what each person worked, and corrections'),
     trailing: const Icon(Icons.chevron_right),
     onTap: () => Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      PosPageRoute<void>(
         builder: (_) => TimeClockScreen(api: widget.api, token: widget.token, device: widget.device),
       ),
     ),

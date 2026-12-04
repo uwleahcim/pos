@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../call_screen.dart';
 import '../camera.dart';
 import '../coursing.dart';
 import '../customers.dart';
@@ -20,8 +21,10 @@ import '../phone.dart';
 import '../photos.dart';
 import '../powers.dart';
 import '../print_relay.dart';
+import '../push.dart';
 import '../roster.dart';
 import '../session.dart';
+import '../setting_search.dart';
 import '../shift_notes.dart';
 import '../shipday.dart';
 import '../staff_list.dart' show roleName;
@@ -55,6 +58,7 @@ import 'online_orders_screen.dart';
 import 'order_details.dart' show BookForCaller;
 import 'order_screen.dart';
 import 'orders_ahead_screen.dart';
+import 'reports_hub_screen.dart';
 import 'rush.dart';
 import 'server_picker.dart';
 import 'shift_notes_dialog.dart';
@@ -100,6 +104,8 @@ class OrdersScreen extends StatefulWidget {
     this.relay,
     this.phone,
     this.deskPhones,
+    this.push,
+    this.callScreen,
     this.tags,
     this.bell,
   });
@@ -111,6 +117,8 @@ class OrdersScreen extends StatefulWidget {
   final EventCamera camera;
   final PhotoQueue photos;
   final PrintRelay? relay;
+  final PushRegistrar? push;
+  final CallScreen? callScreen;
 
   /// A kitchen screen's chime, for the device's Settings to play.
   final KitchenBell? bell;

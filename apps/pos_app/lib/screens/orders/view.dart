@@ -156,8 +156,10 @@ mixin _OrdersView
       if (_contestsShown > 0)
         HomeEntry('contests', 'Contests', Icons.emoji_events_outlined, _contests, section: HomeSection.shift),
       HomeEntry('waste', 'Waste', Icons.delete_sweep_outlined, _waste, section: HomeSection.shift),
-      if (powers.holds(role, 'reports'))
+      if (powers.holds(role, 'reports')) ...[
         HomeEntry('today', 'Today', Icons.today_outlined, _today, section: HomeSection.manage),
+        HomeEntry('reports', 'Reports', Icons.analytics_outlined, _reportsHub, section: HomeSection.manage),
+      ],
       // the guest list, one tap from here for whoever may read it (it is a row of Location too)
       if (powers.holds(role, 'guests'))
         HomeEntry('guests', 'Guests', Icons.people_outline, _guests, section: HomeSection.manage),
@@ -196,34 +198,8 @@ mixin _OrdersView
         note: _showClosed ? 'Shown in the list' : 'Hidden',
         on: _showClosed,
       ),
-      HomeEntry(
-        'display',
-        'Display',
-        Icons.text_fields,
-        () => showDialog<void>(
-          context: context,
-          builder: (_) => DisplayDialog(session: widget.session),
-        ),
-        section: HomeSection.device,
-      ),
-      HomeEntry(
-        'settings',
-        'Settings',
-        Icons.settings_outlined,
-        () => Navigator.of(context).push(
-          PosPageRoute(
-            builder: (_) => SettingsScreen(
-              settings: widget.settings,
-              api: widget.api,
-              relay: widget.relay,
-              phone: widget.phone,
-              camera: widget.camera,
-              bell: widget.bell,
-            ),
-          ),
-        ),
-        section: HomeSection.device,
-      ),
+      HomeEntry('display', 'Display', Icons.text_fields, _openDisplay, section: HomeSection.device),
+      HomeEntry('settings', 'Settings', Icons.settings_outlined, _openSettings, section: HomeSection.device),
     ];
     return Scaffold(
       // (the bar is built again by itself when the hub drops out or comes back: nothing else on the screen
@@ -450,6 +426,8 @@ mixin _OrdersView
                           key: const ValueKey('new-tab'),
                           heroTag: 'new-tab',
                           tooltip: 'Open a tab',
+                          backgroundColor: scheme.secondaryContainer,
+                          foregroundColor: scheme.onSecondaryContainer,
                           onPressed: _newTab,
                           child: const Icon(Icons.local_bar_outlined),
                         )
@@ -458,6 +436,8 @@ mixin _OrdersView
                           key: const ValueKey('new-tab'),
                           heroTag: 'new-tab',
                           tooltip: 'Open a tab',
+                          backgroundColor: scheme.secondaryContainer,
+                          foregroundColor: scheme.onSecondaryContainer,
                           onPressed: _newTab,
                           icon: const Icon(Icons.local_bar_outlined),
                           label: const Text('Tab'),

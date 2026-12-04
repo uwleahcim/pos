@@ -147,19 +147,10 @@ mixin _LocationFaces on _LocationSettingsCore {
               ),
             ),
             for (final staff in _staff)
-              ListTile(
-                key: ValueKey('staff:${staff.staffId}'),
-                dense: true,
-                leading: CircleAvatar(
-                  radius: 16,
-                  backgroundColor: staff.enrolled ? scheme.primaryContainer : scheme.surfaceContainerHighest,
-                  child: Text(staff.name.isEmpty ? '?' : staff.name[0].toUpperCase()),
-                ),
-                title: Text(staff.name),
-                subtitle: Text(_staffLine(staff)),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
+              Builder(
+                builder: (context) {
+                  final narrow = MediaQuery.sizeOf(context).width < 460;
+                  final actions = <Widget>[
                     TextButton.icon(
                       key: ValueKey('enroll:${staff.staffId}'),
                       onPressed: canEnroll && (_faceStatus?.ready ?? false) ? () => _enroll(staff) : null,
@@ -186,8 +177,29 @@ mixin _LocationFaces on _LocationSettingsCore {
                         icon: const Icon(Icons.nfc_outlined),
                         onPressed: () => _forgetTag(staff),
                       ),
-                  ],
-                ),
+                  ];
+                  return ListTile(
+                    key: ValueKey('staff:${staff.staffId}'),
+                    dense: !narrow,
+                    leading: CircleAvatar(
+                      radius: 16,
+                      backgroundColor: staff.enrolled ? scheme.primaryContainer : scheme.surfaceContainerHighest,
+                      child: Text(staff.name.isEmpty ? '?' : staff.name[0].toUpperCase()),
+                    ),
+                    title: Text(staff.name),
+                    subtitle: narrow
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(_staffLine(staff)),
+                              const SizedBox(height: 4),
+                              Wrap(spacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: actions),
+                            ],
+                          )
+                        : Text(_staffLine(staff)),
+                    trailing: narrow ? null : Row(mainAxisSize: MainAxisSize.min, children: actions),
+                  );
+                },
               ),
             if (_faceMessage != null)
               Padding(
