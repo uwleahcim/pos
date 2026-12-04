@@ -161,6 +161,26 @@ to go with the first letter typed, and pulled every row under it up.
 A new box: if words can come under it while somebody types, give them one of these three, and measure it
 in a test as `under_a_box_test.dart` does.
 
+## Motion
+
+The owner, 2026-12-04: "Animations should be used to help guide function." Motion and this rule want the
+same thing, a screen that can be trusted under a finger, so motion is held to it:
+
+- **Something moves only when the person at the screen asked for it**: a tap opened it, a tap put it
+  away, a tap went to another screen. Nothing moves because the hub answered, a text arrived or a timer
+  ran. News stays a mark on a button.
+- **What moves is the thing that was asked for, not what is around it.** The details of a to-go order
+  lie over the check and the menu, so they can come out from under their line and fold back into it
+  (`lib/screens/fold_away.dart`) without one dish moving. Something that would push its neighbours while it
+  grows is not animated to make the push look better: it is given kept room, or laid over.
+- **Motion says where a thing came from and where it went.** A sheet comes out of the line it belongs to;
+  an arrow turns towards what it opened. A move that says nothing (a fade for its own sake, a bounce on
+  something nobody touched) is left out.
+- **It is short**: about a third of a second to come, less to go, and what is going takes no touch on its
+  way. `PosMotion` (`lib/screens/expressive.dart`) has the times and the curves; a new move uses them.
+- **A device set to reduce motion gets none**: `MediaQuery.disableAnimationsOf(context)`, as `FoldAway`
+  asks it.
+
 ## What is tested
 
 `apps/pos_app/test/nothing_shifts_test.dart` holds the rule as positions that must not change: the sign-in

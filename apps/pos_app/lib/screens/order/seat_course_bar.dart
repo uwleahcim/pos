@@ -264,19 +264,23 @@ class _LeavingChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return ActionChip(
-      key: const ValueKey('leaving-chip'),
-      avatar: Icon(
-        delivery ? Icons.delivery_dining_outlined : Icons.shopping_bag_outlined,
-        size: 18,
-        color: delivery ? scheme.onSecondaryContainer : null,
+    // the tap opens the details' sheet, or leaves it open: it is not a tap elsewhere, which puts the sheet away
+    return TapRegion(
+      groupId: OrderDetails.taps,
+      child: ActionChip(
+        key: const ValueKey('leaving-chip'),
+        avatar: Icon(
+          delivery ? Icons.delivery_dining_outlined : Icons.shopping_bag_outlined,
+          size: 18,
+          color: delivery ? scheme.onSecondaryContainer : null,
+        ),
+        label: Text(delivery ? 'Delivery' : 'Pickup'),
+        labelStyle: delivery ? TextStyle(color: scheme.onSecondaryContainer, fontWeight: FontWeight.w700) : null,
+        backgroundColor: delivery ? scheme.secondaryContainer : null,
+        tooltip: delivery ? 'Change where it goes, or make it a pickup' : 'Make it a delivery',
+        visualDensity: VisualDensity.compact,
+        onPressed: onTap,
       ),
-      label: Text(delivery ? 'Delivery' : 'Pickup'),
-      labelStyle: delivery ? TextStyle(color: scheme.onSecondaryContainer, fontWeight: FontWeight.w700) : null,
-      backgroundColor: delivery ? scheme.secondaryContainer : null,
-      tooltip: delivery ? 'Change where it goes, or make it a pickup' : 'Make it a delivery',
-      visualDensity: VisualDensity.compact,
-      onPressed: onTap,
     );
   }
 }
