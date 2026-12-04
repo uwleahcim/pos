@@ -404,13 +404,35 @@ String? textNumber(String typed) {
   return null;
 }
 
-/// When a text was, beside it: "16:05" today, "yesterday 22:10", "Sat Nov 14, 16:05".
-String textWhen(int atMs, DateTime now) {
+/// The day that stands over a day's texts in a conversation: "Today", "Yesterday", "Sat Nov 14".
+String dayHeading(int atMs, DateTime now) {
   final day = dayWords(DateTime.fromMillisecondsSinceEpoch(atMs), now);
-  final time = clockTime(atMs);
-  if (day == 'today') return time;
-  return day == 'yesterday' ? 'yesterday $time' : '$day, $time';
+  return '${day[0].toUpperCase()}${day.substring(1)}';
 }
+
+/// Whether two texts are of the same day: one heading stands over both.
+bool sameDay(int aMs, int bMs) {
+  final a = DateTime.fromMillisecondsSinceEpoch(aMs), b = DateTime.fromMillisecondsSinceEpoch(bMs);
+  return a.year == b.year && a.month == b.month && a.day == b.day;
+}
+
+/// How long after a text the next may come and still go on from it.
+const goesOnWithin = Duration(minutes: 5);
+
+/// Whether [next], the text after [text] in a conversation, goes on from it: the same side wrote both, on
+/// the same day and within [goesOnWithin], and but for the minute the same would be said under both (who
+/// sent it, how it travelled, what became of it). Such texts stand close together, and what is said under
+/// them is said once, under the last. A text that was not sent never goes on into another, nor another into
+/// it: why it was not sent is always said under it.
+bool goesOn(TextMessage text, TextMessage next) =>
+    text.inbound == next.inbound &&
+    !text.failed &&
+    !next.failed &&
+    sameDay(text.atMs, next.atMs) &&
+    next.atMs - text.atMs >= 0 &&
+    next.atMs - text.atMs <= goesOnWithin.inMilliseconds &&
+    text.channel == next.channel &&
+    (text.inbound || (senderWords(text) == senderWords(next) && stateWords(text) == stateWords(next)));
 
 /// When a conversation's newest text was, on its line of the list: the time today, the day before that.
 String threadWhen(int atMs, DateTime now) {
@@ -449,10 +471,11 @@ String senderWords(TextMessage text) => switch (text.kind) {
   _ => text.by,
 };
 
-/// Under a text: who, when, how it travelled when that is not a plain text, and what became of it.
-String underWords(TextMessage text, DateTime now) => [
+/// Under a text: who, the time of day (its day stands over the day's texts, [dayHeading]), how it travelled
+/// when that is not a plain text, and what became of it.
+String underWords(TextMessage text) => [
   if (!text.inbound && senderWords(text).isNotEmpty) senderWords(text),
-  textWhen(text.atMs, now),
+  clockTime(text.atMs),
   if (text.channel == 'rcs') 'RCS',
   if (!text.inbound && stateWords(text).isNotEmpty) stateWords(text),
 ].join(' · ');

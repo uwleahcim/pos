@@ -11,6 +11,7 @@ import '../text_files.dart';
 import '../text_pictures.dart';
 import '../texts.dart';
 import 'bar_note.dart';
+import 'expressive.dart';
 import 'text_files.dart';
 import 'theme.dart';
 
@@ -113,6 +114,7 @@ class _TextsScreenState extends State<TextsScreen> {
   final _picked = <Uint8List>[]; // the pictures that go with the text in the box
   String? _pickSaid; // what came of choosing pictures, over the box: it must not cover the box as a bar would
   bool _fetching = false; // the texts before the oldest shown are on their way
+  Set<String> _fresh = const {}; // the texts a reading or a send added that no frame has shown yet
   int _sent = 0; // counts this screen's texts, for their ids
   final _q = TextEditingController();
   final _draft = TextEditingController();
@@ -192,7 +194,22 @@ class _TextsScreenState extends State<TextsScreen> {
       setState(() {
         if (inbox != null) _inbox = inbox;
         // the conversation may have been left, or another opened, while the hub answered
-        if (page != null && _open == open) _page = page.keeping(_page);
+        if (page != null && _open == open) {
+          final had = _page;
+          final now = page.keeping(had);
+          // what came while it was open comes in softly; what it opened with is simply there
+          final known = {for (final text in had?.texts ?? const <TextMessage>[]) text.id};
+          _comeIn(
+            had == null
+                ? const {}
+                : {
+                    ..._fresh,
+                    for (final text in now.texts)
+                      if (!known.contains(text.id)) text.id,
+                  },
+          );
+          _page = now;
+        }
         _problem = null;
         _away = false;
       });
@@ -210,6 +227,13 @@ class _TextsScreenState extends State<TextsScreen> {
         setState(() => _problem = _refusal(err));
       }
     }
+  }
+
+  /// These texts come in softly (`_Arrives`) in the frame that is drawn next, the first to show them. After
+  /// it they are texts like the others: one that is scrolled away and back is simply there.
+  void _comeIn(Set<String> ids) {
+    _fresh = ids;
+    if (ids.isNotEmpty) WidgetsBinding.instance.addPostFrameCallback((_) => _fresh = const {});
   }
 
   /// Somebody is looking at the conversation: what the customer wrote in it is read, for everybody. The hub
@@ -373,6 +397,7 @@ class _TextsScreenState extends State<TextsScreen> {
         // shown at once, as the hub wrote it down; the reading that follows says the rest
         if (page != null && _open == open && !page.texts.any((had) => had.id == text.id)) {
           _page = page.withTexts([...page.texts, text]);
+          _comeIn({..._fresh, text.id});
         }
       });
       unawaited(_reader.now());
@@ -468,10 +493,18 @@ class _TextsScreenState extends State<TextsScreen> {
           ),
         ],
       );
-    } else if (conversation) {
+    } else if (widget.only) {
       body = _conversation(context, header: false);
     } else {
-      body = _list(context);
+      // On a phone the conversation comes up over the list as a screen does over the one before it, and
+      // goes back down to it: the tap on a line asked for it, or Back.
+      body = _ComesOver(
+        over: conversation,
+        under: KeyedSubtree(key: const ValueKey('texts-under'), child: _list(context)),
+        child: conversation
+            ? KeyedSubtree(key: const ValueKey('texts-over'), child: _conversation(context, header: false))
+            : null,
+      );
     }
     return PopScope(
       // on a phone, back from a conversation is the list
@@ -579,8 +612,6 @@ class _TextsScreenState extends State<TextsScreen> {
   }
 
   Widget _list(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final inbox = _inbox;
     final threads = inbox?.threads ?? const <TextThread>[];
     final now = _now();
@@ -625,10 +656,10 @@ class _TextsScreenState extends State<TextsScreen> {
                       ? 'No texts yet. What a customer texts the restaurant shows here, and New text starts one.'
                       : 'No texts yet.',
                 )
-              : ListView.separated(
+              : ListView.builder(
                   key: const ValueKey('texts-list'),
+                  padding: const EdgeInsets.fromLTRB(8, 2, 8, 12),
                   itemCount: threads.length,
-                  separatorBuilder: (_, _) => Divider(height: 1, indent: 28, color: scheme.outlineVariant),
                   itemBuilder: (context, i) {
                     final thread = threads[i];
                     return _ThreadRow(
@@ -659,6 +690,14 @@ class _TextsScreenState extends State<TextsScreen> {
     final tooLong = goes.length > textMax;
     final sends = page?.sends ?? const TextSends();
     final nothing = typed.isEmpty && _picked.isEmpty;
+    // A conversation is read down its middle: on a wide screen it keeps a width the eye takes in without
+    // swinging from one edge to the other, and what is under it keeps that width with it.
+    Widget column(Widget child) => Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _Bubble.column),
+        child: child,
+      ),
+    );
     return Column(
       children: [
         if (!header) ?_note(context),
@@ -666,44 +705,6 @@ class _TextsScreenState extends State<TextsScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
             child: Row(children: [Expanded(child: _title(context, pane: true))]),
-          ),
-        // what Mike asked the texts for: a customer who texts for food or a table gets it without a call
-        if (onward)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final order = OutlinedButton.icon(
-                  key: const ValueKey('text-start-order'),
-                  style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
-                  onPressed: () => Navigator.of(context).pop(StartOrderFor(thread.digits, _name)),
-                  icon: const Icon(Icons.takeout_dining_outlined, size: 18),
-                  label: const Text('Start order', maxLines: 1, overflow: TextOverflow.ellipsis),
-                );
-                final table = OutlinedButton.icon(
-                  key: const ValueKey('text-book-table'),
-                  style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
-                  onPressed: () => Navigator.of(context).pop(BookTableFor(thread.digits, _name)),
-                  icon: const Icon(Icons.event_available_outlined, size: 18),
-                  label: const Text('Book a table', maxLines: 1, overflow: TextOverflow.ellipsis),
-                );
-                // side by side while both fit with their words whole; on a small phone with large type
-                // the second goes under the first instead of being cut short
-                if (box.maxWidth < MediaQuery.textScalerOf(context).scale(280)) {
-                  return Align(
-                    alignment: Alignment.centerLeft,
-                    child: Wrap(spacing: 8, runSpacing: 4, children: [order, table]),
-                  );
-                }
-                return Row(
-                  children: [
-                    Expanded(child: order),
-                    const SizedBox(width: 8),
-                    Expanded(child: table),
-                  ],
-                );
-              },
-            ),
           ),
         Expanded(
           child: page == null
@@ -730,7 +731,11 @@ class _TextsScreenState extends State<TextsScreen> {
                           ),
                         );
                       }
-                      final text = texts[texts.length - 1 - i];
+                      final at = texts.length - 1 - i;
+                      final text = texts[at];
+                      final before = at > 0 ? texts[at - 1] : null;
+                      final after = at + 1 < texts.length ? texts[at + 1] : null;
+                      final goesOnAfter = after != null && goesOn(text, after);
                       return _Bubble(
                         key: ValueKey('text:${text.id}'),
                         text: text,
@@ -738,6 +743,13 @@ class _TextsScreenState extends State<TextsScreen> {
                         room: box.maxWidth,
                         files: _files,
                         previews: page.previews,
+                        // the day is said once, over the first of its texts on the screen
+                        day: before == null || !sameDay(before.atMs, text.atMs) ? dayHeading(text.atMs, now) : null,
+                        // texts that go on from one another stand close, and say once what is under them
+                        under: goesOnAfter ? null : underWords(text),
+                        joinsBefore: before != null && goesOn(before, text),
+                        joinsAfter: goesOnAfter,
+                        fresh: _fresh.contains(text.id),
                         // a contact's number opens its own conversation, where the screen has more than one
                         onText: widget.only ? null : (number, name) => _openThread(number, name: name),
                         onPicture: _showPicture,
@@ -746,6 +758,38 @@ class _TextsScreenState extends State<TextsScreen> {
                   ),
                 ),
         ),
+        // What Mike asked the texts for: a customer who texts for food or a table gets it without a call.
+        // Over the box, where the newest text is read and the thumb is, and as wide as their words: at the
+        // top they stood over every conversation, each stretched to half the screen.
+        if (onward)
+          column(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 2, 12, 0),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    OutlinedButton.icon(
+                      key: const ValueKey('text-start-order'),
+                      style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                      onPressed: () => Navigator.of(context).pop(StartOrderFor(thread.digits, _name)),
+                      icon: const Icon(Icons.takeout_dining_outlined, size: 18),
+                      label: const Text('Start order', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('text-book-table'),
+                      style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                      onPressed: () => Navigator.of(context).pop(BookTableFor(thread.digits, _name)),
+                      icon: const Icon(Icons.event_available_outlined, size: 18),
+                      label: const Text('Book a table', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         if (thread != null && thread.stopped)
           _Foot(
             key: const ValueKey('text-stopped'),
@@ -760,110 +804,161 @@ class _TextsScreenState extends State<TextsScreen> {
             icon: Icons.info_outline,
             words: 'This hub has no Twilio account yet, so nothing can be sent.',
           )
-        else if (page != null) ...[
-          if (page.wraps && !nothing)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'The first text to a number says who it is from and how to stop them. It goes as:\n$goes',
-                  key: const ValueKey('text-goes-as'),
-                  maxLines: 5,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ),
-            ),
-          if (_picked.isNotEmpty)
-            SizedBox(
-              key: const ValueKey('text-picked'),
-              height: 72,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                itemCount: _picked.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (context, i) => _PickedTile(
-                  key: ValueKey('text-picked:$i'),
-                  n: i,
-                  bytes: _picked[i],
-                  onOpen: () => _showPicture(_picked[i]),
-                  onRemove: _sending
-                      ? null
-                      : () => setState(() {
-                          _picked.removeAt(i);
-                          _pickSaid = null;
-                        }),
-                ),
-              ),
-            ),
-          if (_pickSaid != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 4, 0),
-              child: Row(
-                key: const ValueKey('text-pick-said'),
-                children: [
-                  Icon(Icons.info_outline, size: 16, color: scheme.onSurfaceVariant),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(_pickSaid!, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurface)),
-                  ),
-                  IconButton(
-                    key: const ValueKey('text-pick-said-off'),
-                    tooltip: 'Close',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => setState(() => _pickSaid = null),
-                    icon: const Icon(Icons.close, size: 16),
-                  ),
-                ],
-              ),
-            ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(sends.known ? 4 : 12, 6, 8, 8),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+        else if (page != null)
+          column(
+            Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                // only where the hub knows of pictures in a text; one that cannot carry them yet says why
-                if (sends.known)
-                  IconButton(
-                    key: const ValueKey('text-attach'),
-                    tooltip: 'Add a picture',
-                    onPressed: _picking || _sending ? null : _attach,
-                    icon: _picking
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.add_photo_alternate_outlined),
-                  ),
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey('text-box'),
-                    controller: _draft,
-                    focusNode: _draftFocus,
-                    minLines: 1,
-                    maxLines: 5,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: _name.isEmpty ? 'Text this customer' : 'Text $_name',
-                      // said only near the end: a text is short
-                      counterText: goes.length > textMax - 200 ? '${goes.length} / $textMax' : null,
-                      errorText: tooLong ? 'Too long for one text' : null,
+                // The first text to a number is wrapped by the hub. That is said from the moment the
+                // conversation is up until its first text has gone, in words that do not change with what
+                // is typed: a line that came with the first letter and grew with the rest pushed the
+                // conversation up under the eye (docs/nothing-shifts.md).
+                if (page.wraps)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        'The first text to a number says who it is from and how to stop them. It goes as: '
+                        '${wrapped(page, '…').replaceAll(RegExp(r'\s+'), ' ')}',
+                        key: const ValueKey('text-goes-as'),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                IconButton.filled(
-                  key: const ValueKey('text-send'),
-                  tooltip: 'Send',
-                  onPressed: nothing || tooLong || _sending ? null : _send,
-                  icon: _sending
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.send),
+                if (_picked.isNotEmpty)
+                  SizedBox(
+                    key: const ValueKey('text-picked'),
+                    height: 72,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                      itemCount: _picked.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (context, i) => _PickedTile(
+                        key: ValueKey('text-picked:$i'),
+                        n: i,
+                        bytes: _picked[i],
+                        onOpen: () => _showPicture(_picked[i]),
+                        onRemove: _sending
+                            ? null
+                            : () => setState(() {
+                                _picked.removeAt(i);
+                                _pickSaid = null;
+                              }),
+                      ),
+                    ),
+                  ),
+                if (_pickSaid != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 4, 0),
+                    child: Row(
+                      key: const ValueKey('text-pick-said'),
+                      children: [
+                        Icon(Icons.info_outline, size: 16, color: scheme.onSurfaceVariant),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(_pickSaid!, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurface)),
+                        ),
+                        IconButton(
+                          key: const ValueKey('text-pick-said-off'),
+                          tooltip: 'Close',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => setState(() => _pickSaid = null),
+                          icon: const Icon(Icons.close, size: 16),
+                        ),
+                      ],
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      // The box and what goes into it are one thing, drawn as one: the picture's button
+                      // stands inside its edge. The edge says where the keyboard is, as a box's does.
+                      Expanded(
+                        child: ListenableBuilder(
+                          listenable: _draftFocus,
+                          builder: (context, child) => DecoratedBox(
+                            key: const ValueKey('text-box-edge'),
+                            decoration: BoxDecoration(
+                              color: scheme.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(26),
+                              border: Border.all(
+                                width: 1.5,
+                                color: tooLong
+                                    ? scheme.error
+                                    : _draftFocus.hasFocus
+                                    ? scheme.primary
+                                    : Colors.transparent,
+                              ),
+                            ),
+                            child: child,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              // only where the hub knows of pictures in a text; one that cannot carry
+                              // them yet says why
+                              if (sends.known)
+                                IconButton(
+                                  key: const ValueKey('text-attach'),
+                                  tooltip: 'Add a picture',
+                                  onPressed: _picking || _sending ? null : _attach,
+                                  icon: _picking
+                                      ? const SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(strokeWidth: 2),
+                                        )
+                                      : const Icon(Icons.image_outlined),
+                                ),
+                              Expanded(
+                                child: TextField(
+                                  key: const ValueKey('text-box'),
+                                  controller: _draft,
+                                  focusNode: _draftFocus,
+                                  minLines: 1,
+                                  maxLines: 5,
+                                  textCapitalization: TextCapitalization.sentences,
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    filled: false,
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    errorBorder: InputBorder.none,
+                                    focusedErrorBorder: InputBorder.none,
+                                    contentPadding: EdgeInsets.fromLTRB(sends.known ? 2 : 18, 13, 16, 13),
+                                    hintText: _name.isEmpty ? 'Text this customer' : 'Text $_name',
+                                    // said only near the end: a text is short
+                                    counterText: goes.length > textMax - 200 ? '${goes.length} / $textMax' : null,
+                                    errorText: tooLong ? 'Too long for one text' : null,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton.filled(
+                        key: const ValueKey('text-send'),
+                        tooltip: 'Send',
+                        onPressed: nothing || tooLong || _sending ? null : _send,
+                        icon: _sending
+                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.send),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
-        ],
       ],
     );
   }
@@ -927,8 +1022,9 @@ class _Foot extends StatelessWidget {
   }
 }
 
-/// One conversation's line of the list: who, the newest text, when, and a dot while something in it is
-/// not read.
+/// One conversation's line of the list, a card as a check's is in the list of checks: a mark that says
+/// who (their initials, or a head for a number with no name), the newest text and when, and a dot on the
+/// mark while something in it is not read.
 class _ThreadRow extends StatelessWidget {
   const _ThreadRow({super.key, required this.thread, required this.now, required this.picked, required this.onTap});
 
@@ -937,6 +1033,12 @@ class _ThreadRow extends StatelessWidget {
   final bool picked;
   final VoidCallback onTap;
 
+  /// The first letters of the first two words of a name: "Pat Sullivan" is "PS". Empty for no name.
+  static String initials(String name) => [
+    for (final word in name.trim().split(RegExp(r'\s+')).take(2))
+      if (word.isNotEmpty) word.characters.first.toUpperCase(),
+  ].join();
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -944,81 +1046,112 @@ class _ThreadRow extends StatelessWidget {
     final last = thread.last;
     final unread = thread.unread > 0;
     final muted = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
-    return Material(
-      color: picked ? scheme.secondaryContainer : Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 20,
-                child: unread
-                    ? Center(
+    final letters = initials(thread.name);
+    return PressableScale(
+      pressedScale: 0.985,
+      // a card as the app's other cards are, in the shape the theme gives them; a little air between two
+      child: Card(
+        // the conversation that is open beside the list is the lit one
+        color: picked ? scheme.secondaryContainer : null,
+        margin: const EdgeInsets.symmetric(vertical: 3),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+            child: Row(
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      alignment: Alignment.center,
+                      decoration: ShapeDecoration(
+                        color: picked ? scheme.surface : scheme.primaryContainer,
+                        shape: const MorphPolygonBorder(ExpressiveShape.squircle),
+                      ),
+                      child: letters.isEmpty
+                          ? Icon(Icons.person_outline, size: 20, color: scheme.onPrimaryContainer)
+                          : Text(
+                              letters,
+                              style: TextStyle(fontWeight: FontWeight.w800, color: scheme.onPrimaryContainer),
+                            ),
+                    ),
+                    if (unread)
+                      Positioned(
+                        top: -2,
+                        right: -2,
                         child: Container(
                           key: ValueKey('text-unread:${thread.phone}'),
-                          width: 10,
-                          height: 10,
-                          decoration: BoxDecoration(color: scheme.primary, shape: BoxShape.circle),
-                        ),
-                      )
-                    : null,
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            thread.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: unread ? FontWeight.w700 : FontWeight.w500,
-                            ),
+                          width: 12,
+                          height: 12,
+                          decoration: BoxDecoration(
+                            color: scheme.primary,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: scheme.surface, width: 2),
                           ),
                         ),
-                        if (last != null) Text(threadWhen(last.atMs, now), style: muted),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            last == null ? '' : lastWords(last),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: unread
-                                ? theme.textTheme.bodySmall?.copyWith(
-                                    color: scheme.onSurface,
-                                    fontWeight: FontWeight.w600,
-                                  )
-                                : muted,
-                          ),
-                        ),
-                        if (thread.stopped)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 6),
-                            child: Text(
-                              'STOP',
-                              style: muted?.copyWith(color: scheme.error, fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        if (thread.unread > 1)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 6),
-                            child: Badge(label: Text('${thread.unread}'), backgroundColor: scheme.primary),
-                          ),
-                      ],
-                    ),
+                      ),
                   ],
                 ),
-              ),
-            ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              thread.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: unread ? FontWeight.w700 : FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          if (last != null) Text(threadWhen(last.atMs, now), style: muted),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              last == null ? '' : lastWords(last),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: unread
+                                  ? theme.textTheme.bodySmall?.copyWith(
+                                      color: scheme.onSurface,
+                                      fontWeight: FontWeight.w600,
+                                    )
+                                  : muted,
+                            ),
+                          ),
+                          if (thread.stopped)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: Text(
+                                'STOP',
+                                style: muted?.copyWith(color: scheme.error, fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          if (thread.unread > 1)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: Badge(label: Text('${thread.unread}'), backgroundColor: scheme.primary),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1028,6 +1161,10 @@ class _ThreadRow extends StatelessWidget {
 
 /// One text: the customer's on the left, ours on the right, with its pictures, its other files, what its
 /// links lead to and what became of it.
+///
+/// Texts that go on from one another ([goesOn]) stand close, with the corners between them drawn tight, and
+/// what is said under them ([under]) is said once, under the last. The day stands over the first text of
+/// each day ([day]), so no text has to say it.
 class _Bubble extends StatelessWidget {
   const _Bubble({
     super.key,
@@ -1038,7 +1175,16 @@ class _Bubble extends StatelessWidget {
     required this.previews,
     required this.onText,
     required this.onPicture,
+    this.day,
+    this.under,
+    this.joinsBefore = false,
+    this.joinsAfter = false,
+    this.fresh = false,
   });
+
+  /// How wide a conversation is drawn at most: a column the eye reads down without swinging from one edge
+  /// of a wide screen to the other.
+  static const column = 720.0;
 
   final TextMessage text;
   final DateTime now;
@@ -1051,6 +1197,18 @@ class _Bubble extends StatelessWidget {
   final TextPreviews previews;
   final void Function(String number, String name)? onText;
   final void Function(Uint8List bytes) onPicture;
+
+  /// The day, over this text: it is the first of its day on the screen. Null on the others.
+  final String? day;
+
+  /// What is said under the text; null where the next one goes on from it and says it for both.
+  final String? under;
+
+  /// Whether this text goes on from the one before it, and the one after it from this.
+  final bool joinsBefore, joinsAfter;
+
+  /// The text came, or was sent, while the conversation was open: it comes in softly ([_Arrives]).
+  final bool fresh;
 
   @override
   Widget build(BuildContext context) {
@@ -1069,74 +1227,246 @@ class _Bubble extends StatelessWidget {
         ? scheme.onPrimaryContainer
         : scheme.onSurface;
     final coming = text.picturesN - text.pictures.length;
-    final widest = (room * 0.8).clamp(160.0, 520.0);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Column(
-        crossAxisAlignment: ours ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-        children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: widest),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(14)),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (text.pictures.isNotEmpty)
-                    Padding(
-                      padding: EdgeInsets.only(bottom: text.body.isEmpty ? 0 : 6),
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final one in text.pictures)
-                            if (one.kind == FileKind.picture || one.kind == FileKind.file)
-                              _PictureTile(
-                                key: ValueKey('text-picture:${text.id}/${one.n}'),
-                                picture: one,
-                                bytes: one.image ? files.picture(text.id, one.n) : null,
-                                onOpen: onPicture,
-                              )
-                            else
-                              TextFileTile(
-                                key: ValueKey('text-file:${text.id}/${one.n}'),
-                                files: files,
-                                text: text,
-                                file: one,
-                                now: now,
-                                maps: previews.maps,
-                                onText: onText,
-                                onPicture: onPicture,
-                              ),
-                        ],
+    final widest = ((room < column ? room : column) * 0.8).clamp(160.0, 520.0);
+    final under = this.under, day = this.day;
+    // round, but for the corners on its own side where another text of the same run is against it
+    const round = Radius.circular(18), tight = Radius.circular(5);
+    final corners = BorderRadius.only(
+      topLeft: !ours && joinsBefore ? tight : round,
+      bottomLeft: !ours && joinsAfter ? tight : round,
+      topRight: ours && joinsBefore ? tight : round,
+      bottomRight: ours && joinsAfter ? tight : round,
+    );
+    return _Arrives(
+      fresh: fresh,
+      child: Center(
+        child: Container(
+          // the whole column, however short the text: its side of the column is where it stands
+          width: double.infinity,
+          constraints: const BoxConstraints(maxWidth: column),
+          padding: EdgeInsets.only(top: joinsBefore ? 1 : 4, bottom: joinsAfter ? 1 : 4),
+          child: Column(
+            crossAxisAlignment: ours ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+            children: [
+              if (day != null)
+                Align(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 6, bottom: 10),
+                    child: Text(
+                      day,
+                      key: ValueKey('text-day:${text.id}'),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  if (coming > 0)
-                    Text(
-                      '${picturesWords(coming)} still coming from Twilio',
-                      style: theme.textTheme.bodySmall?.copyWith(color: ink),
-                    ),
-                  if (text.body.isNotEmpty)
-                    SelectableText(text.body, style: theme.textTheme.bodyLarge?.copyWith(color: ink)),
-                  if (previews.links)
-                    for (final n in Iterable<int>.generate(text.links.length))
-                      LinkCard(key: ValueKey('text-link-card:${text.id}/$n'), files: files, text: text, n: n),
-                ],
+                  ),
+                ),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: widest),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                  decoration: BoxDecoration(color: fill, borderRadius: corners),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (text.pictures.isNotEmpty)
+                        Padding(
+                          padding: EdgeInsets.only(bottom: text.body.isEmpty ? 0 : 6),
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final one in text.pictures)
+                                if (one.kind == FileKind.picture || one.kind == FileKind.file)
+                                  _PictureTile(
+                                    key: ValueKey('text-picture:${text.id}/${one.n}'),
+                                    picture: one,
+                                    bytes: one.image ? files.picture(text.id, one.n) : null,
+                                    onOpen: onPicture,
+                                  )
+                                else
+                                  TextFileTile(
+                                    key: ValueKey('text-file:${text.id}/${one.n}'),
+                                    files: files,
+                                    text: text,
+                                    file: one,
+                                    now: now,
+                                    maps: previews.maps,
+                                    onText: onText,
+                                    onPicture: onPicture,
+                                  ),
+                            ],
+                          ),
+                        ),
+                      if (coming > 0)
+                        Text(
+                          '${picturesWords(coming)} still coming from Twilio',
+                          style: theme.textTheme.bodySmall?.copyWith(color: ink),
+                        ),
+                      if (text.body.isNotEmpty)
+                        SelectableText(text.body, style: theme.textTheme.bodyLarge?.copyWith(color: ink)),
+                      if (previews.links)
+                        for (final n in Iterable<int>.generate(text.links.length))
+                          LinkCard(key: ValueKey('text-link-card:${text.id}/$n'), files: files, text: text, n: n),
+                    ],
+                  ),
+                ),
+              ),
+              if (under != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 3, 6, 2),
+                  child: Text(
+                    under,
+                    key: ValueKey('text-under:${text.id}'),
+                    textAlign: ours ? TextAlign.end : TextAlign.start,
+                    style: theme.textTheme.labelSmall?.copyWith(color: failed ? scheme.error : scheme.onSurfaceVariant),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A text that came, or was sent, while its conversation was open comes in softly: it is not there in one
+/// frame and whole in the next. Only that: it does not slide and nothing else moves for it (the older texts
+/// go up by its height at once, as they always did). A text the conversation opened with is simply there,
+/// and so is every text where the device asks for less motion.
+class _Arrives extends StatefulWidget {
+  const _Arrives({required this.fresh, required this.child});
+
+  final bool fresh;
+  final Widget child;
+
+  @override
+  State<_Arrives> createState() => _ArrivesState();
+}
+
+class _ArrivesState extends State<_Arrives> with SingleTickerProviderStateMixin {
+  AnimationController? _in;
+  bool _asked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_asked) return; // whether it comes in softly is settled as it first comes
+    _asked = true;
+    if (!widget.fresh || MediaQuery.disableAnimationsOf(context)) return;
+    _in = AnimationController(vsync: this, duration: PosMotion.defaultDuration)..forward();
+  }
+
+  @override
+  void dispose() {
+    _in?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final coming = _in;
+    if (coming == null) return widget.child;
+    return FadeTransition(
+      opacity: CurvedAnimation(parent: coming, curve: PosMotion.effects),
+      child: widget.child,
+    );
+  }
+}
+
+/// What comes up over a screen as another screen would, and goes back down to it: a phone's conversation
+/// over its list. It moves as the app's screens do when they open (`PosPageRoute`), and what is under it is
+/// kept as it was, scrolled where it was, for when it shows again. Where the device asks for less motion it
+/// is there and gone at once.
+class _ComesOver extends StatefulWidget {
+  const _ComesOver({required this.over, required this.under, required this.child});
+
+  /// Whether [child] is over [under].
+  final bool over;
+  final Widget under;
+
+  /// What is over; null while nothing is.
+  final Widget? child;
+
+  @override
+  State<_ComesOver> createState() => _ComesOverState();
+}
+
+class _ComesOverState extends State<_ComesOver> with SingleTickerProviderStateMixin {
+  late final AnimationController _up;
+  late final Animation<double> _seen;
+  late final Animation<Offset> _at;
+  Widget? _last; // what was over last: it is what goes back down
+
+  @override
+  void initState() {
+    super.initState();
+    _up = AnimationController(
+      vsync: this,
+      duration: PosMotion.defaultDuration,
+      reverseDuration: const Duration(milliseconds: 240),
+      value: widget.over ? 1 : 0,
+    )..addStatusListener(_moved);
+    _seen = CurvedAnimation(parent: _up, curve: PosMotion.effects);
+    _at = Tween<Offset>(
+      begin: const Offset(0, 0.045),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _up, curve: PosMotion.defaultSpatial, reverseCurve: Curves.easeInCubic));
+  }
+
+  void _moved(AnimationStatus status) {
+    if (!mounted) return;
+    if (status.isDismissed) _last = null;
+    if (status.isDismissed || status.isCompleted) setState(() {}); // what is under shows again, or stops showing
+  }
+
+  @override
+  void didUpdateWidget(_ComesOver old) {
+    super.didUpdateWidget(old);
+    if (widget.over == old.over) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      if (!widget.over) _last = null;
+      _up.value = widget.over ? 1 : 0;
+    } else if (widget.over) {
+      _up.forward();
+    } else {
+      _up.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _up.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.child != null) _last = widget.child;
+    final over = widget.over ? widget.child : _last;
+    // wholly covered: what is under is neither drawn nor moved, and keeps its place
+    final covered = widget.over && _up.isCompleted;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Offstage(
+          offstage: covered,
+          child: TickerMode(enabled: !covered, child: widget.under),
+        ),
+        if (over != null)
+          IgnorePointer(
+            ignoring: !widget.over, // on its way down it takes no touch
+            child: FadeTransition(
+              opacity: _seen,
+              child: SlideTransition(
+                position: _at,
+                child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor, child: over),
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 2, 6, 0),
-            child: Text(
-              underWords(text, now),
-              textAlign: ours ? TextAlign.end : TextAlign.start,
-              style: theme.textTheme.labelSmall?.copyWith(color: failed ? scheme.error : scheme.onSurfaceVariant),
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }

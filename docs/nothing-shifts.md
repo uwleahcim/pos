@@ -120,6 +120,11 @@ getting the address boxes) may make room for it: that is the person's own doing,
   in one order as in the other. And the count of the categories over their number stands inside the
   button of the categories, in the room its name leaves: the button is as wide and as high with the count
   as without, and the box beside it does not move.
+- **What a first text goes as is said before a letter is typed** (since December 2026, `text-inbox.md`,
+  "How it reads"): the line over the box of a conversation with a number that was never texted is there
+  from the moment the conversation is up, in words that do not follow the typing. It came with the first
+  letter and grew with the rest, and pushed the conversation up under the eye. The edge of that box is lit
+  inside the box's own room, so the keyboard coming to it moves nothing either.
 
 ## Under a box
 

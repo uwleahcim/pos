@@ -280,7 +280,10 @@ void main() {
       await tester.pumpAndSettle();
       await tapKey(tester, 'text-new-open');
       await choose(tester);
-      expect(tester.widget<Text>(key('text-goes-as')).data, endsWith('It goes as:\nChina Sky\nReply STOP to opt out.'));
+      expect(
+        tester.widget<Text>(key('text-goes-as')).data,
+        endsWith('It goes as: China Sky: … Reply STOP to opt out.'),
+      );
       await tapKey(tester, 'text-send');
       expect(t.hub.textPosts.single.$2['body'], '');
       expect(find.text('China Sky\nReply STOP to opt out.'), findsOneWidget);

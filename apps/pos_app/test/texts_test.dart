@@ -61,6 +61,8 @@ Future<(Terminal, List<Object?>)> pumpTexts(
   CallPlayer Function()? player,
   LinkOpen? openLink,
   VideoShow? showVideo,
+  ThemeData? theme,
+  bool still = false, // the device asks for less motion
 }) async {
   final t = await terminal(tester);
   tester.view.physicalSize = size;
@@ -69,6 +71,11 @@ Future<(Terminal, List<Object?>)> pumpTexts(
   final popped = <Object?>[];
   await tester.pumpWidget(
     MaterialApp(
+      theme: theme,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: still),
+        child: child!,
+      ),
       home: Builder(
         builder: (context) => Scaffold(
           body: Center(
@@ -139,21 +146,64 @@ void main() {
     });
 
     test('under a text: who, when, and what became of it', () {
-      final now = DateTime(2026, 11, 16, 16, 2);
       TextMessage text({bool inbound = false, String state = 'delivered', String kind = '', String said = ''}) =>
           TextMessage(id: 't', inbound: inbound, atMs: at(15, 41), state: state, kind: kind, by: 'Amy', said: said);
-      expect(underWords(text(), now), 'Amy · 15:41 · Delivered');
-      expect(underWords(text(inbound: true, state: 'received'), now), '15:41');
-      expect(underWords(text(state: 'waiting'), now), 'Amy · 15:41 · Sending');
-      expect(underWords(text(state: 'read'), now), 'Amy · 15:41 · Read');
+      expect(underWords(text()), 'Amy · 15:41 · Delivered');
+      expect(underWords(text(inbound: true, state: 'received')), '15:41');
+      expect(underWords(text(state: 'waiting')), 'Amy · 15:41 · Sending');
+      expect(underWords(text(state: 'read')), 'Amy · 15:41 · Read');
       expect(
-        underWords(text(state: 'failed', said: 'the customer answered STOP'), now),
+        underWords(text(state: 'failed', said: 'the customer answered STOP')),
         'Amy · 15:41 · Not sent: the customer answered STOP',
       );
-      expect(underWords(text(kind: 'ready'), now), 'The POS: order ready · 15:41 · Delivered');
-      expect(underWords(text(kind: 'elsewhere'), now), "From the restaurant's number, not the POS · 15:41 · Delivered");
+      expect(underWords(text(kind: 'ready')), 'The POS: order ready · 15:41 · Delivered');
+      expect(underWords(text(kind: 'elsewhere')), "From the restaurant's number, not the POS · 15:41 · Delivered");
       final yesterday = TextMessage(id: 't', inbound: true, atMs: at(15, 41) - 86400000, state: 'received');
-      expect(underWords(yesterday, now), 'yesterday 15:41');
+      expect(underWords(yesterday), '15:41'); // its day stands over the day's texts, not under each
+    });
+
+    test('the day over a day\'s texts', () {
+      final now = DateTime(2026, 11, 16, 16, 2);
+      expect(dayHeading(at(15, 41), now), 'Today');
+      expect(dayHeading(at(15, 41) - 86400000, now), 'Yesterday');
+      expect(dayHeading(DateTime(2026, 11, 14, 9).millisecondsSinceEpoch, now), 'Sat Nov 14');
+      expect(dayHeading(DateTime(2025, 12, 31, 9).millisecondsSinceEpoch, now), 'Wed Dec 31, 2025');
+      expect(sameDay(at(0), at(23, 59)), isTrue);
+      expect(sameDay(at(23, 59), at(23, 59) + 60000), isFalse);
+    });
+
+    test('a text goes on from the one before it: the same side, minutes apart, the same said under both', () {
+      TextMessage text(
+        int minute, {
+        bool inbound = false,
+        String state = 'delivered',
+        String by = 'Amy',
+        String kind = '',
+        String channel = '',
+      }) => TextMessage(
+        id: 't$minute',
+        inbound: inbound,
+        atMs: at(15, minute),
+        state: inbound ? 'received' : state,
+        by: by,
+        kind: kind,
+        channel: channel,
+      );
+      expect(goesOn(text(1, inbound: true), text(2, inbound: true)), isTrue);
+      expect(goesOn(text(1), text(2)), isTrue);
+      expect(goesOn(text(1), text(6)), isTrue); // five minutes
+      expect(goesOn(text(1), text(7)), isFalse, reason: 'a pause is a new run');
+      expect(goesOn(text(1, inbound: true), text(2)), isFalse, reason: 'the other side answers');
+      expect(goesOn(text(1), text(2, by: 'Ben')), isFalse, reason: 'who sent it is said under each');
+      expect(goesOn(text(1), text(2, state: 'waiting')), isFalse, reason: 'what became of it is said under each');
+      expect(goesOn(text(1), text(2, kind: 'ready')), isFalse);
+      expect(goesOn(text(1), text(2, channel: 'rcs')), isFalse);
+      expect(goesOn(text(1), text(2, state: 'failed')), isFalse, reason: 'not sent is always said');
+      expect(goesOn(text(1, state: 'failed'), text(2, state: 'failed')), isFalse);
+      // midnight is between them: each stands under its own day
+      final late = TextMessage(id: 'a', inbound: true, atMs: at(23, 59), state: 'received');
+      final early = TextMessage(id: 'b', inbound: true, atMs: at(23, 59) + 120000, state: 'received');
+      expect(goesOn(late, early), isFalse);
     });
 
     test('the texts fetched from further back stay when the conversation is read again', () {
@@ -226,12 +276,17 @@ void main() {
       await tapKey(tester, 'text-new-open');
       expect(tester.widget<Text>(key('text-thread-title')).data, 'Sam');
       expect(find.text('No texts with Sam yet.'), findsOneWidget);
+      // what the hub puts around a first text is said before a letter is typed, and typing changes neither
+      // the words nor where anything stands (docs/nothing-shifts.md)
+      const goesAs =
+          'The first text to a number says who it is from and how to stop them. It goes as: '
+          'China Sky: … Reply STOP to opt out.';
+      expect(tester.widget<Text>(key('text-goes-as')).data, goesAs);
+      final before = (tester.getRect(key('text-goes-as')), tester.getRect(key('text-box')));
       await tester.enterText(key('text-box'), 'Your order is on the shelf.');
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<Text>(key('text-goes-as')).data,
-        endsWith('It goes as:\nChina Sky: Your order is on the shelf.\nReply STOP to opt out.'),
-      );
+      expect(tester.widget<Text>(key('text-goes-as')).data, goesAs);
+      expect((tester.getRect(key('text-goes-as')), tester.getRect(key('text-box'))), before);
       await tapKey(tester, 'text-send');
       final (to, sent) = t.hub.textPosts.single;
       expect((to, sent['body'], sent['name']), ('+17815550199', 'Your order is on the shelf.', 'Sam'));
