@@ -1034,7 +1034,8 @@ class _DishesScreenState extends State<DishesScreen> {
 /// of those seven days, said as the list of categories by food cost says it: the food cost, the number it is
 /// held to or by how much it is over it, what the dishes sold for and cost, and what the food cost was the
 /// week before. The sheet is as high while the hub adds up as with the weeks in it, and its heading is there
-/// from the start, so nothing moves when they come.
+/// from the start, so nothing moves when they come. Of one dish it says the dish's own weeks, and where the
+/// dish has sizes each size's by itself, picked over the rows.
 class _WeeksSheet extends StatefulWidget {
   const _WeeksSheet({required this.api, required this.token, required this.whose, this.category, this.dish});
 
@@ -1059,6 +1060,10 @@ class _WeeksSheet extends StatefulWidget {
 class _WeeksSheetState extends State<_WeeksSheet> {
   FoodCostWeeks? _weeks;
   String? _error;
+
+  /// The size of the dish whose weeks are shown, by its code ([SoldRow.variant]), where the dish has sizes
+  /// and one was picked; null for all of them together, which is how the sheet opens.
+  String? _size;
 
   @override
   void initState() {
@@ -1085,37 +1090,64 @@ class _WeeksSheetState extends State<_WeeksSheet> {
     }
   }
 
+  static const _sizesNote =
+      ' With a size picked, the rows are of that size alone: what one sold for then moves with its price and '
+      'its options, and not with how many of each size went out.';
+
   /// The days of a week as the button of the days writes a span: "Nov 9 to Nov 15".
   static String _days(BuildContext context, DishesReport week) {
     final local = MaterialLocalizations.of(context);
     return '${local.formatShortMonthDay(week.span.first)} to ${local.formatShortMonthDay(week.span.last)}';
   }
 
-  /// One week of the one dish: its days, how many of it sold and for how much, and under them what one sold
-  /// for where the hub says it, its food cost, what it cost, and where it is over its number the price that
-  /// would meet it, as the list says it of a dish. The hub says the dish's own row of the week; a week whose
-  /// list has no such dish sold none.
+  /// The sizes of the one dish, to pick between (docs/dishes-sold.md, "Each size week after week"): all of
+  /// them together, which is how the sheet opens, or one by itself. They are the hub's, in its order, and
+  /// come with the weeks: the buttons of the days are made the same way ([SpanChips]).
+  Widget _sizes(FoodCostWeeks weeks) {
+    Widget chip(String? variant, String label) => ChoiceChip(
+      key: ValueKey('weeks-size:${variant ?? 'all'}'),
+      label: Text(label),
+      selected: _size == variant,
+      onSelected: (_) => setState(() => _size = variant),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Wrap(
+        key: const ValueKey('weeks-sizes'),
+        spacing: 8,
+        runSpacing: 6,
+        children: [chip(null, 'All sizes'), for (final size in weeks.sizes) chip(size.variant, size.name)],
+      ),
+    );
+  }
+
+  /// One week of the one dish, or of the one size of it that is picked: its days, how many sold and for
+  /// how much, and under them what one sold for where the hub says it, its food cost, what it cost, and
+  /// where it is over its number the price that would meet it, as the list says it of a dish. The hub says
+  /// the dish's own row of the week and under it each size's; a week whose list has no such dish, or no
+  /// such size of it, sold none.
   Widget _dishRow(BuildContext context, int at, DishesReport week) {
     final dish = week.dishes.where((one) => one.item == widget.dish).firstOrNull;
-    if (dish == null || dish.count == 0) {
+    final SoldRow? row = _size == null ? dish : dish?.sizes.where((one) => one.variant == _size).firstOrNull;
+    if (row == null || row.count == 0) {
       return ReportLine(key: ValueKey('weeks-row:$at'), _days(context, week), '–', under: 'none sold', underWide: true);
     }
-    final cost = dish.cost;
+    final cost = row.cost;
     // (held to its category's own number where the category has one, else to the location's)
-    final over = dish.over, held = over?.own ?? week.aimPercent;
+    final over = row.over, held = over?.own ?? week.aimPercent;
     // ("sold at" is left out where it would repeat what one sold for, which the row says first; it stays
     // where the two differ: the mark is of the ones with a cost, and some may have sold without one)
     final marked = over != null && held != null
-        ? overAimWords(over, held, percent: cost?.percentWords ?? '', sold: over.soldEach != dish.each)
+        ? overAimWords(over, held, percent: cost?.percentWords ?? '', sold: over.soldEach != row.each)
         : '';
     return ReportLine(
       key: ValueKey('weeks-row:$at'),
       _days(context, week),
-      dollars(dish.amount),
-      count: '${_DishesScreenState._many(dish.count)}×',
+      dollars(row.amount),
+      count: '${_DishesScreenState._many(row.count)}×',
       // (what one sold for comes first, so it stands in the same place on every row that says it)
       under: [
-        if (dish.each case final each?) '${dollars(each)} each',
+        if (row.each case final each?) '${dollars(each)} each',
         if (cost == null) 'no cost typed' else if (marked.isEmpty) cost.percentWords,
       ].join(' · '),
       marked: marked,
@@ -1123,11 +1155,11 @@ class _WeeksSheetState extends State<_WeeksSheet> {
           ? ''
           : [
               'cost ${dollars(cost.cost)}',
-              if (cost.count < dish.count)
-                'a cost for ${_DishesScreenState._many(cost.count)} of ${_DishesScreenState._many(dish.count)}',
+              if (cost.count < row.count)
+                'a cost for ${_DishesScreenState._many(cost.count)} of ${_DishesScreenState._many(row.count)}',
             ].join(' · '),
       // (a food cost that rose is the worse for it)
-      change: foodCostBeside(cost, dish.beforeCost),
+      change: foodCostBeside(cost, row.beforeCost),
       lessIsBetter: true,
       underWide: true,
     );
@@ -1188,10 +1220,14 @@ class _WeeksSheetState extends State<_WeeksSheet> {
     } else if (weeks == null) {
       body = const SpanReading(prefix: 'weeks', many: true);
     } else {
+      // a dish with sizes: its sizes to pick between, where the hub names them
+      final sized = widget.dish != null && weeks.tellsSizes;
       body = ListView(
         key: const ValueKey('weeks-list'),
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         children: [
+          // (the sizes come with the weeks, over them: nothing that was there moves for them)
+          if (sized) _sizes(weeks),
           for (final (at, week) in weeks.weeks.indexed) _row(context, at, week),
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -1201,7 +1237,8 @@ class _WeeksSheetState extends State<_WeeksSheet> {
                         'what the dishes cost in those days against what they sold for, every dish that has a cost.'
                   : 'The first row ends yesterday: it is the seven days the button "7 days" reads. A row says how '
                         'many of the dish sold and for how much, and under them what one sold for, its options and '
-                        'sizes in it, and its food cost where it has a cost.',
+                        'sizes in it, and its food cost where it has a cost.'
+                        '${sized ? _sizesNote : ''}',
               key: const ValueKey('weeks-note'),
               style: small,
             ),

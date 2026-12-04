@@ -162,7 +162,8 @@ that, a dish with no sizes and no choices did not open). It opens to:
   picked first: how many times each choice went out, and what it added where it costs something. A choice
   of a choice is under the choice it belongs to ("Hot and Sour Soup · Spice level").
 - **Week after week**, a button at the end of them: the dish's own last eight weeks (see "A dish week
-  after week"). A dish with no sizes and no choices opens to this button alone. A dish the menu no longer
+  after week"), and for a dish with sizes each size's by itself (see "Each size week after week"). A dish
+  with no sizes and no choices opens to this button alone. A dish the menu no longer
   has (under **Off the menu now**) has no such button, and has an arrow only where it has sizes or choices.
 
 Each of the sizes and choices has the days before beside it as well. For a size, up is green and down is red, as for the
@@ -193,7 +194,9 @@ weeks in a row, the newest first:
   many sold, to the cent, so a price you changed shows as the price: $3.00 each in the weeks before, $3.50
   each since. In the week of the change it is between the two. **It is of the row's own money**: the
   options the dish went out with are in it, and so is every size, so it also moves when more Quarts than
-  Pints go out, or more extra shrimp, with no price changed. A week in which none sold has no price to say.
+  Pints go out, or more extra shrimp, with no price changed. For a dish with sizes, pick the size over the
+  rows to read it by itself (see "Each size week after week"). A week in which none sold has no price to
+  say.
 - **Its food cost under them**, where the dish has a cost: the percent, what the ones sold cost you, and
   "a cost for 60 of 90" where only some of them have a cost. **"no cost typed"** where it sold and has
   none: not known, never counted as free. The weeks need no cost: without one a row still says how many
@@ -218,6 +221,50 @@ weeks in a row, the newest first:
   says "This hub is older than a dish week after week. Update the hub to see it here." A hub that has a
   dish's weeks and does not yet say what one sold for shows the rows without "each", as they were. And a
   dish taken off the menu between reading the list and the tap: "The menu has no such dish now."
+
+## Each size week after week
+
+What one of a dish sold for is of all its sizes together. So in a week when more Quarts than Pints go out
+it rises, and no price changed. For a dish with sizes, the sheet of its weeks therefore has **its sizes to
+pick between**, over the rows:
+
+> **All sizes** · Pint · Quart · Lunch
+
+**All sizes** is picked when the sheet opens, and the rows are the dish's own, as above. Tap **Pint** and
+the same eight rows are of the Pint alone:
+
+| Row | All sizes | Pint | Quart |
+| --- | --- | --- | --- |
+| Nov 9 to Nov 15 | 40× · $698.00 · $17.45 each | 30× · $448.50 · **$14.95 each** | 10× · $249.50 · $24.95 each |
+| Nov 2 to Nov 8 | 40× · $778.00 · $19.45 each | 20× · $279.00 · $13.95 each | 20× · $499.00 · $24.95 each |
+| Oct 26 to Nov 1 | 40× · $558.00 · $13.95 each | 40× · $558.00 · $13.95 each | none sold |
+
+All sizes together say $13.95, then $19.45, then $17.45: it looks as if the price went up and came down.
+Size by size the price is the price: a Pint was $13.95 until you made it $14.95, and a Quart was $24.95 all
+along.
+
+- **The buttons are the buttons of the days** (Today, 7 days): the one picked is filled, none has a check
+  mark, and they go onto a second line where they do not fit on one.
+- **Every size the menu has of the dish today** is there, in the menu's order, also one nobody ordered in
+  these weeks. A size you switched off is there only where any of it sold in these weeks. So is a size the
+  menu no longer has at all: it comes after the others, by the name its newest checks call it, the same
+  name in every week.
+- **A row of a size says what a row of the dish says**: how many of that size sold and for how much, what
+  one of that size sold for, its food cost and what those cost you, up or down from the week before, and
+  in amber where that size is over its number, with the price that would meet it. A size with no cost
+  typed says "no cost typed" and what one sold for all the same.
+- **What one of a size sold for** still has the options in it: it moves when more of them go out with
+  extra shrimp. It no longer moves with how many of each size went out.
+- **The sizes add up to the dish**, in every week, as under a dish in the list.
+- **A week in which none of that size sold** is a row all the same: a dash, and "none sold".
+- **A dish of one size has no such buttons**, and its sheet is as it was.
+- **One answer.** The hub says the dish and every size together when the sheet opens. Picking a size asks
+  it nothing more, and nothing waits.
+- **Nothing moves by itself.** The buttons come with the rows, in the room the waiting stood in; the
+  heading stays where it was. Picking a size changes the rows under the buttons and nothing else. The
+  sheet opens on **All sizes** each time.
+- **Update the hub first.** A hub that has a dish's weeks and not yet its sizes shows the sheet without the
+  buttons, as it was.
 
 ## Good to know
 
@@ -254,11 +301,12 @@ weeks in a row, the newest first:
 - Printing the list, or sending it by e-mail.
 - Dishes by who rang them in, or by the hour.
 - Holding the days beside the same days a year before.
-- Week after week: each size or each choice of a dish by itself (the weeks are of the dish as a whole, and
-  what one sold for is of all its sizes together); what one sold for beside the week before in words ("up
-  from $3.00": the rows stand one under the other); what one sold for in the list itself; a dish the menu
-  no longer has; a chart; more or fewer than eight weeks, or weeks by the calendar; the weeks of a dish on
-  Today, in Sales or on paper.
+- Week after week: each choice of a dish by itself (a size has its own weeks, a choice has not: what one
+  of a size sold for still has its options in it); two sizes side by side in one sheet; the size last
+  picked kept for the next time; what one sold for beside the week before in words ("up from $3.00": the
+  rows stand one under the other); what one sold for in the list itself; a dish the menu no longer has; a
+  chart; more or fewer than eight weeks, or weeks by the calendar; the weeks of a dish on Today, in Sales
+  or on paper.
 
 ## For developers
 
@@ -308,10 +356,10 @@ weeks in a row, the newest first:
   same, with a count of 0 (the report lists a dish of the menu that sold none). **The row of a week also
   says `each`** (`_with_each`): its `amount` over its `count`, to the cent, half a cent up; no such key
   where none sold, and none on any row of `/reports/dishes`. The hub divides; the app only writes it
-  (`DishSold.each`, first in the quieter line of `_dishRow`, and `overAimWords(..., sold: false)` where
+  (`SoldRow.each`, first in the quieter line of `_dishRow`, and `overAimWords(..., sold: false)` where
   `sold_each` is the same figure). An answer without `each` (a hub from before it) is laid out as before.
   `GET /reports/dishes/weeks?dish=<code>` (`read_dish_weeks` in `pos/api/sales.py`) answers
-  `{weeks, dish, now_ms}`: **`dish` is the code said back**, and by it the app
+  `{weeks, dish, sizes, now_ms}`: **`dish` is the code said back**, and by it the app
   tells a hub that reads a dish's weeks from one that only has the food cost's (which takes no notice of
   the parameter and answers the weeks of all the dishes). A code `Definitions.items` does not have is
   refused with 422 `unknown_dish`, not 404: the app words every 404 of a report as an older hub. The same
@@ -323,6 +371,24 @@ weeks in a row, the newest first:
   the sheet are the same (`weeks-title`, `weeks-whose`, `weeks-list`, `weeks-row:<n>`, `weeks-note`). The
   hub reads and holds; the app only lays out. Tests: the part "one dish" of
   `backend/tests/orders/test_food_cost_weeks.py`, and the group "one dish week after week" of
+  `apps/pos_app/test/food_cost_weeks_test.dart`.
+- Each size week after week: with `dish`, `food_cost_weeks` first gathers the sizes to tell apart
+  (`sizes_told`: every active variant the menu has of the dish, and every variant any sale of the nine
+  spans it reads has of it, one the menu has no more under the first name those sales come to, the newest
+  week first) and hands them to `dishes_report(..., sizes_of={dish: ...})`. For that dish the
+  report then lists **every one of them in every span**, also one that sold none, each with its `variant`,
+  wherever they are more than one; `_with_each` gives each its own `each`. It changes no figure: a size
+  that sold none is a row of zeros, and the dish is listed or not as without it. **`/reports/dishes` is
+  never asked with `sizes_of`**, so its rows have no `variant` and no `each` and answer as they did. The
+  route answers `{weeks, dish, sizes, now_ms}`: `sizes` (`sizes_said`) names them once, `variant` and
+  `name`, in the order every week has them, and is empty for a dish of one size. No route more, no
+  parameter, no setting, no model, no migration. App: `SoldRow.variant` and `SoldRow.each` (moved up from
+  `DishSold`), `FoodCostWeeks.sizes` and `tellsSizes`; in `_WeeksSheet` the field `_size`, `_sizes` (a
+  `Wrap` of `ChoiceChip`, keys `weeks-sizes`, `weeks-size:all` and `weeks-size:<variant>`) as the first
+  child of `weeks-list`, and `_dishRow`, which lays out the dish's row or the row of the size picked
+  (found by `variant`). An answer without `sizes` (a hub from before it) is laid out as before. The hub
+  names and sorts the sizes; the app only finds and lays out. Tests: the part "each size week after week"
+  of `backend/tests/orders/test_food_cost_weeks.py`, and the group of that name in
   `apps/pos_app/test/food_cost_weeks_test.dart`.
 - Tests: `backend/tests/orders/test_dishes.py`, `backend/tests/orders/test_push_or_fix.py`,
   `backend/tests/orders/test_food_cost_aim.py`, `apps/pos_app/test/dishes_report_test.dart`,

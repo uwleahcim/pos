@@ -26,7 +26,9 @@
   dish of the menu, a dish week after week (docs/dishes-sold.md): each week then has that dish's one row
   in `dishes` (none in a week that has no row for it), and the answer says the code back (`dish`), which
   is how the app tells a hub that reads it from one that does not. 422 for a code the menu does not have.
-  That row also says what one of the dish sold for in the week (`each`), where any sold.
+  That row also says what one of the dish sold for in the week (`each`), where any sold. And each size
+  of the dish is in every week's row by itself (`sizes`, each with its `variant` and its own `each`), the
+  same sizes in the same order, which the answer names once (`sizes`: none for a dish of one size).
 
 - `GET /reports/suggestions?from=&to=` (manager token), the same days asked the same way, with nothing
   held beside them: the suggestions taken (docs/goes-with.md): how many dishes were added from "Goes with
@@ -49,7 +51,7 @@ from fastapi import FastAPI, Header, HTTPException, Query
 
 from .. import localtime
 from ..identity.tokens import Grant
-from ..orders.dishes import WEEKS, dishes_report, food_cost_weeks, weeks_before
+from ..orders.dishes import WEEKS, dishes_report, food_cost_weeks, sizes_said, weeks_before
 from ..orders.sales import MAX_DAYS, Sale, SaleMemo, comparison, day_sheet, sales_reports, span_ms
 from ..orders.suggested import suggestions_report
 from ..settings import food_cost_aims
@@ -192,7 +194,8 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         first, each as the dishes sold in those seven days read beside the seven before them, without the
         list of dishes: what all the dishes came to and cost, and every category with its food cost and,
         where the location aims for one (`PUT /settings/food_cost`), what it is held to. With `dish`, each
-        week also says that one dish: how many sold, for how much, what one sold for, and its food cost."""
+        week also says that one dish: how many sold, for how much, what one sold for, and its food cost; and
+        the same of each of its sizes by itself, the sizes named once in `sizes`."""
         manager(authorization)
         defs = app.state.menu.defs
         if dish is not None and dish not in defs.items:
@@ -204,7 +207,8 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         weeks = food_cost_weeks(
             sold_in(spans[-1], spans[0]), day, defs=defs, now_ms=now_ms, aim=aim, aims=aims, dish=dish
         )
-        return {"weeks": weeks, **({"dish": dish} if dish is not None else {}), "now_ms": now_ms}
+        of_dish = {"dish": dish, "sizes": sizes_said(weeks)} if dish is not None else {}
+        return {"weeks": weeks, **of_dish, "now_ms": now_ms}
 
     @app.get("/reports/suggestions")
     def read_suggestions(
