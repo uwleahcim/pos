@@ -141,6 +141,10 @@ for**, `food-cost-aim.md`), the screen marks what is over it in the days you pic
   under its own, the dishes that put it there: "Its dishes over 30%: Spring roll by $71.80 · Chicken wings
   by $52.40 · and 1 more". More in `food-cost-aim.md`, "A category as a whole", "Beside the days before"
   and "The dishes that put a category over".
+- **Food cost week after week**, the button under the food cost at the top, opens the last eight weeks in
+  a row, the newest first, each seven whole days: of all the dishes, or of the category the list is
+  showing. A row says the week's food cost, what is over, and "up from 31.9%" or "down from 33.0%" beside
+  the week before. More in `food-cost-aim.md`, "Week after week".
 
 Nothing changes a price, and every dish and every sale stays in the figures: the button only chooses what
 the list shows.
@@ -209,6 +213,9 @@ the dish went out.
 - Wire (`backend/src/pos/api/sales.py`): `GET /reports/dishes?from=YYYY-MM-DD&to=YYYY-MM-DD` with a manager's
   token answers `{span, before, dishes, categories, max_days, now_ms}`; the days, the limits and the errors
   are those of `/reports/sales`. `dishes` is most sold first; the app sorts it again as asked.
+  `GET /reports/dishes/weeks` (no parameters) answers `{weeks, now_ms}`: the eight weeks before today, the
+  newest first, each as `/reports/dishes` says its seven days without `dishes` (`food-cost-aim.md`, "Week
+  after week").
 - App: `lib/dishes_report.dart` (`DishesReport`, `DishSold`, `SoldRow`, `DishSort`, `sortedDishes`,
   `dishesNamed`), `lib/screens/dishes_screen.dart` (`DishesScreen`), `PosApi.dishesReport` (which waits 90
   seconds). What it shares with Sales is in `lib/screens/span_report.dart`: the day chips, the heading, the

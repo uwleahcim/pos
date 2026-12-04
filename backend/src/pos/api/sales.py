@@ -19,6 +19,11 @@
   `options` (each under the `group` it belongs to); `categories`, the same added up by menu and category;
   and `span` and `before`, the days and what all their dishes come to (`pos.orders.dishes`).
 
+- `GET /reports/dishes/weeks` (manager token): the food cost week after week (docs/food-cost-aim.md):
+  `weeks`, the last eight spans of seven whole days before the day that is running, the newest first, each
+  as `GET /reports/dishes` answers for those seven days without its `dishes`: `span`, `before`,
+  `aim_percent` and `categories` (`pos.orders.dishes.food_cost_weeks`).
+
 - `GET /reports/suggestions?from=&to=` (manager token), the same days asked the same way, with nothing
   held beside them: the suggestions taken (docs/goes-with.md): how many dishes were added from "Goes with
   ..." and for how much, under the dish each went with (`dishes`, each with how many of it were `sold`) and
@@ -40,7 +45,7 @@ from fastapi import FastAPI, Header, HTTPException, Query
 
 from .. import localtime
 from ..identity.tokens import Grant
-from ..orders.dishes import dishes_report
+from ..orders.dishes import WEEKS, dishes_report, food_cost_weeks, weeks_before
 from ..orders.sales import MAX_DAYS, Sale, SaleMemo, comparison, day_sheet, sales_reports, span_ms
 from ..orders.suggested import suggestions_report
 from ..settings import food_cost_aims
@@ -173,6 +178,22 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
             sold_in(before, span), span, before, defs=app.state.menu.defs, now_ms=now_ms, aim=aim, aims=aims
         )
         return {**report, "max_days": MAX_DAYS, "now_ms": now_ms}
+
+    @app.get("/reports/dishes/weeks")
+    def read_dish_weeks(authorization: str | None = Header(None)) -> dict[str, Any]:
+        """The food cost week after week: the last eight spans of seven whole days before today, the newest
+        first, each as the dishes sold in those seven days read beside the seven before them, without the
+        list of dishes: what all the dishes came to and cost, and every category with its food cost and,
+        where the location aims for one (`PUT /settings/food_cost`), what it is held to."""
+        manager(authorization)
+        now_ms = app.state.store.now_ms()
+        day = localtime.service_day_of(now_ms)
+        spans = weeks_before(day, WEEKS + 1)  # and the seven days the oldest week is held beside
+        aim, aims = food_cost_aims(getattr(app.state, "settings", None))
+        weeks = food_cost_weeks(
+            sold_in(spans[-1], spans[0]), day, defs=app.state.menu.defs, now_ms=now_ms, aim=aim, aims=aims
+        )
+        return {"weeks": weeks, "now_ms": now_ms}
 
     @app.get("/reports/suggestions")
     def read_suggestions(
