@@ -113,7 +113,7 @@ from ..waste import WasteLog, default_waste_store
 from .addresses import add_address_list
 from .adjustments import add_adjustments
 from .auth import Caller
-from .bills import NO_NAME, add_bills, bill_head
+from .bills import NO_NAME, add_bills
 from .calls import add_calls
 from .conditional import ConditionalGet
 from .contests import add_contests
@@ -155,6 +155,7 @@ from .print_layouts import add_print_layouts
 from .printing import add_printing
 from .prints import add_print_log
 from .reservations import add_reservations
+from .restaurant import add_restaurant, greeting_of
 from .runs import add_runs
 from .sales import add_sales_report
 from .settings import add_settings
@@ -752,6 +753,7 @@ def create_app(
     add_orders(app)
     add_customers(app)
     add_bills(app)
+    add_restaurant(app)
     add_floor(app)
     add_settings(app)
     add_delivery(app)
@@ -786,7 +788,7 @@ def create_app(
     add_hub_keys(app)
     add_address_list(app)
     add_staff_list(app)
-    add_guest_display(app, lambda: bill_head(app, app.state.settings.get("bill")))
+    add_guest_display(app, lambda: greeting_of(app))
     return app
 
 
@@ -813,7 +815,7 @@ MOVED: dict[str, str] = {
 """What this module defined while it held the routes, by the module of this package that holds it now: the
 request models, and the helpers and words that stood beside them. `from pos.api.app import sellable` still
 gives it (`__getattr__`), and it is the very one its own module has. New code asks the module itself.
-(`NO_NAME`, `Dues`, `number_orders` and `bill_head` are used here and imported above.)"""
+(`NO_NAME`, `Dues` and `number_orders` are used here and imported above.)"""
 
 
 def __getattr__(name: str) -> Any:

@@ -2,11 +2,12 @@
 
 - `POST /orders/{order_id}/bill` `{printer, check}`: prints the bill of an order, one for each check of a
   split table. 409 `nothing_on_check`, `no_such_check`, `no_printer`.
-- `GET /settings/bill`: where bills print and the lines at their top and foot, with the printers to pick from.
+- `GET /settings/bill`: where bills print and the lines at their foot, with the printers to pick from.
 - `PUT /settings/bill` (manager token): sets them.
 - `POST /print/bill-sample` (manager token): a made-up bill under the lines given, to read them on paper.
 
-`bill_head` is the top of the bill: the guest display shows the same lines (`pos.api.guest_display`).
+The top of the bill is what the restaurant says of itself (`pos.api.restaurant`): `bill_head` is those lines,
+and the guest display shows the same ones (`pos.api.guest_display`).
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from ..settings import SettingStore, clean_bill
 from ..sync.oplog import OpStore
 from .auth import manager_from
 from .printing import job_out
+from .restaurant import restaurant_of
 from .settings import write_setting
 
 if TYPE_CHECKING:
@@ -48,7 +50,11 @@ class BillIn(BaseModel):
     """The guest's bill as a manager sets it. One left out stays as it is; `printer` null is the usual one."""
 
     printer: str | None = Field(None, description="the id of the printer bills print at")
-    header: list[str] | None = Field(None, description="the restaurant's own lines at the top; the first big")
+    header: list[str] | None = Field(
+        None,
+        description="the lines at the top from before the restaurant's details had a page of their own "
+        "(`PUT /settings/restaurant`); they head the bill only until those are saved once",
+    )
     footer: list[str] | None = Field(None, description="the lines that close the bill")
 
 
@@ -57,9 +63,10 @@ NO_NAME = "the restaurant"
 
 
 def bill_head(app: FastAPI, setting: Mapping[str, Any]) -> tuple[str, ...]:
-    """The top of the bill: the lines the manager typed, or the location's name until any are."""
-    named = (app.state.location,) if app.state.location != NO_NAME else ()
-    return tuple(setting["header"]) or named
+    """The top of the bill: the restaurant's name, its address and its phone number, a line each
+    (`restaurant_of`). Until a manager has saved the restaurant's details, the lines once typed at the top of
+    the bill (`setting`, the `bill` setting), or the location's name where none were."""
+    return restaurant_of(app, setting).head()
 
 
 def add_bills(app: FastAPI) -> None:
@@ -90,7 +97,7 @@ def add_bills(app: FastAPI) -> None:
         if asked is not None and asked not in numbers:
             raise HTTPException(409, {"error": "no_such_check", "message": f"There is no check {asked} here."})
         setting = app.state.settings.get("bill")
-        head, foot, at = bill_head(app, setting), tuple(setting["footer"]), localtime.now()
+        place, foot, at = restaurant_of(app, setting), tuple(setting["footer"]), localtime.now()
         try:  # the guest's points, where the location's bills say them (`pos.api.guests`)
             points = app.state.bill_points(state, check)
         except Exception:  # noqa: BLE001 - a bill prints whether or not the guest's points can be read
@@ -99,7 +106,7 @@ def add_bills(app: FastAPI) -> None:
         jobs = [
             job_out(
                 printing.queue(
-                    bill_for(check, state.fields, head=head, foot=foot, at=at, number=n, points=points), printer
+                    bill_for(check, state.fields, place=place, foot=foot, at=at, number=n, points=points), printer
                 )
             )
             for n in ([asked] if asked is not None else numbers or [None])
@@ -122,7 +129,8 @@ def add_bills(app: FastAPI) -> None:
     @app.get("/settings/bill")
     def read_bill() -> dict[str, Any]:
         """The guest's bill: `printer`, the id of the printer the location's bills print at (null: the takeout
-        station's, else the first), `header` and `footer`, the lines at its top and its foot. With them, for
+        station's, else the first), and `footer`, the lines at its foot (`header`: the lines once typed for
+        its top, which `GET /settings/restaurant` carries over). With them, for
         the screens: `printers`, every printer by id and the name that heads its tickets; `prints_at`, the id
         of the printer a bill comes out of when a screen asks for none (null with no printer at all); and
         `usual`, the one it would come out of if the location named none."""
@@ -150,9 +158,11 @@ def add_bills(app: FastAPI) -> None:
         printer = printing.bill_printer(tried["printer"], location=False)
         if printer is None:
             raise HTTPException(409, {"error": "no_printer", "message": "No printer is set up for this location."})
+        place = restaurant_of(app, tried)
         sample = replace(
             SAMPLE,
-            head=bill_head(app, tried),
+            head=place.head(),
+            place=place,
             foot=tuple(tried["footer"]),
             at=localtime.now(),
             points=app.state.bill_points_sample(),  # as a real bill would say them, where bills say points
