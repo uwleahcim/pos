@@ -157,6 +157,10 @@ def test_the_setting_reads_back_as_it_was_kept():
     assert place.words()["restaurant_address"] == "1 Main Street, Winchester, MA 01890"
     assert place.words()["restaurant_hours"] == "Mon-Sat 11:30 AM - 9:30 PM\nSun 12:00 PM - 9:00 PM"
     assert not Restaurant() and Restaurant(fax="1") and Restaurant().head() == ()
+    # a gap in the address is a gap on the paper, and nothing in a sentence
+    assert Restaurant(address=("1 Main Street", "", "Winchester")).words()["restaurant_address"] == (
+        "1 Main Street, Winchester"
+    )
 
 
 def test_the_lines_once_typed_at_the_top_of_the_bill_stand_in():

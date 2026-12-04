@@ -46,6 +46,7 @@ import 'points.dart';
 import 'powers.dart';
 import 'pricing.dart';
 import 'printers.dart';
+import 'restaurant.dart';
 import 'roster.dart';
 import 'runs.dart';
 import 'sales_report.dart';

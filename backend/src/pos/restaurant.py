@@ -45,7 +45,7 @@ class Restaurant:
         """Each detail as the words a custom text or a 2D barcode puts in for `{restaurant_...}`: an
         address on one line, as it is written in a sentence, and the hours a line each."""
         return {
-            "restaurant_address": ", ".join(self.address),
+            "restaurant_address": ", ".join(line for line in self.address if line),
             "restaurant_phone": self.phone,
             "restaurant_fax": self.fax,
             "restaurant_email": self.email,
