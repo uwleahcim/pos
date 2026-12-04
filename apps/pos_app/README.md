@@ -193,6 +193,28 @@ before it: an APK signed with the release key that goes to devices outside the r
 Apple, a new major. Until then every build of main is `1.0.0 (1)`, which Android and a Mac install over each
 other as they always did.
 
+## The app's icon
+
+One picture, `tool/app_icon.png`: a square, red to its edges, with a white panel and the tree in it. Every
+icon file on every platform is made from it by `tool/make_icons.py`, and none is drawn by hand. To change the
+icon, replace the picture and run the script again (it needs Pillow, which the backend's virtualenv has):
+
+```
+../../backend/.venv/bin/python tool/make_icons.py
+```
+
+Each platform cuts an icon's corners its own way, so each gets the picture its own way:
+
+| Platform | What it gets | Where |
+| --- | --- | --- |
+| iPhone, iPad | The whole square with nothing see-through; iOS rounds the corners | `ios/Runner/Assets.xcassets/AppIcon.appiconset` |
+| Mac | The square on Apple's grid (824 in the middle of 1024), corners rounded as Apple rounds them, a soft shadow under it. A Mac before macOS 26 shows the file as it is; 26 and later lay their own rounded square over it | `macos/Runner/Assets.xcassets/AppIcon.appiconset` |
+| Android 8 and later | Two layers a launcher cuts its own shape out of (a circle, a rounded square): the picture at 84% of what a launcher shows, so that no shape cuts into the white panel, over the picture's own red | `res/mipmap-anydpi-v26/ic_launcher.xml`, `res/mipmap-*/ic_launcher_foreground.png`, `res/values/ic_launcher_background.xml` |
+| Android before 8 | The square with its corners rounded | `res/mipmap-*/ic_launcher.png` |
+
+The file names and sizes are the ones each `Contents.json` lists, which the script reads, so neither Xcode
+project changes when the icon does.
+
 ## Staying smooth
 
 The app has to hold sixty frames a second on an old tablet as well as on a Mac. What keeps it there, and

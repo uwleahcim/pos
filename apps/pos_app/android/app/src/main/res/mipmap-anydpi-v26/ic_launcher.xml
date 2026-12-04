@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's icon on Android 8 and later, in two layers: a launcher cuts its own shape (a circle, a rounded
+     square) out of the middle of them. The picture lies small enough that no shape cuts into its white panel,
+     over the picture's own red, which runs on to whatever edge is cut. Both are made by tool/make_icons.py. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background"/>
+    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+</adaptive-icon>
