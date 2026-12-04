@@ -213,6 +213,11 @@ same thing, a screen that can be trusted under a finger, so motion is held to it
   no new room: its minutes have the room of three figures from the start, its coloured edge is drawn over
   it, and the pass's station pill keeps the room of its tick.
 
+- **A paper that comes out of its printer is drawn coming, not laid out coming.** In the print layout
+  editor the paper comes down out of a slot when another paper is asked for (`motion.md`, "A paper comes
+  out of its printer"). Its box is the whole paper's from the first frame, so nothing beside it or under
+  it moves, and a change to the layout, which the hub answers a moment later, moves nothing at all.
+
 Every move the app has, and what each one says: `motion.md`.
 
 ## What is tested

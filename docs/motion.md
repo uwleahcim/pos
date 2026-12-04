@@ -39,8 +39,9 @@ call picked up on the desk phone) does not come out of a button somebody happene
 ## What a tap opens under its line unfolds
 
 A row that opens in place (the rest of a guest, a server's other figures, a dish's sizes and options, a
-print's paper, the parties seated earlier, the reservations that are over, the deliveries finished today)
-comes out from under its line, top down, and goes back up into it. The lines below go down and come up
+print's paper, the parties seated earlier, the reservations that are over, the deliveries finished today,
+the settings of a row in the print layout editor) comes out from under its line, top down, and goes back up
+into it. The lines below go down and come up
 with its edge.
 
 - **Only the edge moves.** What is on it neither fades nor slides: it is laid out whole from the first
@@ -58,6 +59,11 @@ asked for the room it takes.
 
 The categories of the menu's costs open to a list that can be hundreds of lines, built as it is scrolled:
 their arrow turns, and the lines are there at once.
+
+The settings of whichever field is picked inside a row of columns open under that row. Once none is picked
+there is nothing to build them of, so they fold away as they were with the last field's name still on them
+(`UnfoldLast`, beside `Unfold`). Another field picked while they are out is the same room with other
+settings in it: nothing folds for that.
 
 ## The window under a kitchen screen's name
 
@@ -178,8 +184,9 @@ the pickup board in `_draw` (`_came`).
 
 ## A pane comes up over its list on a phone
 
-On a phone a conversation comes up over the list of texts, and what is picked in the menu editor over the
-editor's list: `ComesOver` (`lib/screens/comes_over.dart`). It rises a little as it fades in, in the time a
+On a phone a conversation comes up over the list of texts, what is picked in the menu editor over the
+editor's list, and the paper of the print layout editor over its rows: `ComesOver`
+(`lib/screens/comes_over.dart`). It rises a little as it fades in, in the time a
 pushed screen takes, and goes back down faster. A tap on a row asked for it, or Back. The list is kept
 under it, scrolled where it was, and is not drawn or touched while it is covered.
 
@@ -188,6 +195,21 @@ under it, scrolled where it was, and is not drawn or touched while it is covered
 The tap on Save is answered where it was made: the button turns to the green of what is done and the mark
 of it springs in once, in under half a second (`ShapeBadge`; `menu-editor-look.md`). Nothing else on the
 screen moves for it, and the button is as wide as it was.
+
+## A paper comes out of its printer
+
+In the print layout editor the paper lies under a printer's slot, a dark bar across its top edge. As the
+screen opens the paper comes down out of the slot once, its cut edge first, in the time of the app's slow
+moves, and stands (`PaperFeed`, `lib/screens/paper_feed.dart`; `print-layouts-look.md`).
+
+- **It comes out again when another paper is asked for**: another kind, another layout, the other width,
+  another sample order. A tap asked for each. It says that what is shown now is another paper.
+- **It does not for a change to the layout it shows**, however many there are: that is the same paper, and
+  what is on it changes where it lies.
+- **It is drawn coming, not laid out coming.** Its box is the whole paper's from the first frame, so
+  nothing around it moves and a tap finds the paper where it stands. What is still in the printer is cut
+  off at the slot; the paper's shadow at its sides is not.
+- **A paper shorter than the travel** (a bag label) comes its own height.
 
 ## What is pressed
 
@@ -201,7 +223,9 @@ row is open at once, the count stands still.
 
 ## What is not done
 
-- **The print layout editor** keeps its own openers. It is a tool of its own, with dragging in it.
+- **A row that folds above the one that was tapped** takes the rows under it up with its edge, the tapped
+  one among them. One open row at a time is how the print layout editor works; the row tapped is not held
+  under the finger.
 - **Boxes that come up over the screen** (dialogs) and **sheets from the bottom edge** come as they did.
 
 ## What is tested
@@ -215,6 +239,10 @@ itself, on the menu's tile (and not on the tile beside it, and not for a count t
 and on the Check tab of a real order on a phone; a tap on a screen that drew nothing for most of a minute,
 which is as fresh as any other, and one nobody answered in its first frame. Each of them on a device set
 to reduce motion.
+`UnfoldLast` by itself: the edge coming down, another thing picked with nothing folding, and the fold with
+what was picked last still on it. `paper_feed_test.dart` holds the paper and its slot, and
+`print_layouts_look_test.dart` when the editor's paper comes out and when it does not, its rows unfolding,
+and the paper over the editor on a phone.
 `kitchen_stations_test.dart` measures the window's edge coming down and going back with its buttons and
 the tickets still. `grow_in_test.dart` holds the lengths that grow in, the tint and the bar, and
 `report_cards_test.dart` that a report's page grows its bars once.

@@ -7,7 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../print_layouts.dart';
 import '../print_log.dart';
+import 'comes_over.dart';
 import 'expressive.dart';
+import 'fold_away.dart';
+import 'paper_feed.dart';
 import 'paper_view.dart';
 import 'print_layouts_dialogs.dart';
 import 'save_bar.dart';
@@ -28,6 +31,9 @@ class PrintLayoutsScreen extends StatefulWidget {
 }
 
 class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
+  /// How round a row of the editor is, whichever kind it is and whether or not it is the one worked on.
+  static const _rowRadius = 16.0;
+
   PrintLayoutsSettings? _loaded;
   String? _loadError;
   List<LayoutProfile> _profiles = [];
@@ -989,17 +995,28 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                  child: SegmentedButton<bool>(
+                  // the app's buttons for one of two, as the order screen has them for its menus: no tick
+                  child: ExpressiveButtonGroup<bool>(
+                    key: const ValueKey('layout-mobile-view'),
+                    expand: true,
+                    height: 40,
+                    compactPadding: true,
                     segments: const [
-                      ButtonSegment(value: false, icon: Icon(Icons.tune_outlined), label: Text('Edit')),
-                      ButtonSegment(value: true, icon: Icon(Icons.receipt_long_outlined), label: Text('Preview')),
+                      ExpressiveSegment(value: false, label: 'Edit', icon: Icons.tune_outlined),
+                      ExpressiveSegment(value: true, label: 'Preview', icon: Icons.receipt_long_outlined),
                     ],
-                    selected: {_mobilePreview},
-                    onSelectionChanged: (s) => setState(() => _mobilePreview = s.first),
+                    selected: _mobilePreview,
+                    onSelected: (preview) => setState(() => _mobilePreview = preview),
                   ),
                 ),
                 Expanded(
-                  child: _mobilePreview ? _previewPane(context, profile) : _editorList(context, loaded, profile),
+                  // The paper comes up over the editor, which is kept under it: back from the paper, the
+                  // editor is scrolled where it was, with the row that was open still open.
+                  child: ComesOver(
+                    over: _mobilePreview,
+                    under: _editorList(context, loaded, profile),
+                    child: _mobilePreview ? _previewPane(context, profile) : null,
+                  ),
                 ),
               ],
             ),
@@ -1244,10 +1261,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                                             child: ActionChip(
                                               key: const ValueKey('toggle-match-rules'),
                                               visualDensity: VisualDensity.compact,
-                                              avatar: Icon(
-                                                _rulesExpanded ? Icons.expand_less : Icons.tune_outlined,
-                                                size: 15,
-                                              ),
+                                              avatar: const Icon(Icons.tune_outlined, size: 15),
                                               label: Text(_rulesExpanded ? 'Hide matching rules' : 'Edit when used'),
                                               onPressed: () => setState(() => _rulesExpanded = !_rulesExpanded),
                                             ),
@@ -1266,10 +1280,19 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                               ),
                             ),
                           ),
-                          if (selected && canEditRules && _rulesExpanded) ...[
-                            const Divider(height: 1),
-                            Padding(padding: const EdgeInsets.all(10), child: _matchRulesEditor(context, loaded, ov)),
-                          ],
+                          Unfold(
+                            open: selected && canEditRules && _rulesExpanded,
+                            builder: (context) => Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const Divider(height: 1),
+                                Padding(
+                                  padding: const EdgeInsets.all(10),
+                                  child: _matchRulesEditor(context, loaded, ov),
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     );
@@ -1836,12 +1859,14 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
       Card(
         key: ValueKey('element:${el.id}'),
         margin: const EdgeInsets.only(bottom: 6),
-        shape: focused
-            ? RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(color: scheme.primary.withAlpha(open ? 180 : 120), width: open ? 1.4 : 1.1),
-              )
-            : null,
+        // (the ring of the row worked on is drawn on the card's own edge: the card is no other shape for it)
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(_rowRadius),
+          side: focused
+              ? BorderSide(color: scheme.primary.withAlpha(open ? 180 : 120), width: open ? 1.4 : 1.1)
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1944,7 +1969,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                         onPressed: () => _removeElement(el.id),
                         icon: const Icon(Icons.delete_outline),
                       ),
-                    Icon(open ? Icons.expand_less : Icons.expand_more, size: 20, color: scheme.onSurfaceVariant),
+                    FoldArrow(out: open, size: 20, color: scheme.onSurfaceVariant),
                     Switch(
                       key: ValueKey('toggle:${el.id}'),
                       value: el.enabled,
@@ -1957,40 +1982,47 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                 ),
               ),
             ),
-            if (open) ...[
-              const Divider(height: 1),
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
+            // its settings come out from under its line, and go back the way they came (docs/motion.md)
+            Unfold(
+              open: open,
+              builder: (context) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (!showInlineSplit)
-                          ActionChip(
-                            key: ValueKey('split:${el.id}'),
-                            visualDensity: VisualDensity.compact,
-                            avatar: const Icon(Icons.view_column_outlined, size: 16),
-                            label: const Text('Split side by side'),
-                            onPressed: () => _splitElementSideBySide(profile, el.id),
-                          ),
-                        ActionChip(
-                          key: ValueKey('insert-below:${el.id}'),
-                          visualDensity: VisualDensity.compact,
-                          avatar: const Icon(Icons.playlist_add_outlined, size: 16),
-                          label: const Text('Add element below'),
-                          onPressed: () => _addElement(afterElementId: el.id),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            if (!showInlineSplit)
+                              ActionChip(
+                                key: ValueKey('split:${el.id}'),
+                                visualDensity: VisualDensity.compact,
+                                avatar: const Icon(Icons.view_column_outlined, size: 16),
+                                label: const Text('Split side by side'),
+                                onPressed: () => _splitElementSideBySide(profile, el.id),
+                              ),
+                            ActionChip(
+                              key: ValueKey('insert-below:${el.id}'),
+                              visualDensity: VisualDensity.compact,
+                              avatar: const Icon(Icons.playlist_add_outlined, size: 16),
+                              label: const Text('Add element below'),
+                              onPressed: () => _addElement(afterElementId: el.id),
+                            ),
+                          ],
                         ),
+                        const SizedBox(height: 8),
+                        _elementInspector(context, loaded, profile, el),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    _elementInspector(context, loaded, profile, el),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ],
         ),
       ),
@@ -2037,9 +2069,10 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
         key: ValueKey('element:${row.id}'),
         margin: const EdgeInsets.only(bottom: 8),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(_rowRadius),
           side: BorderSide(color: scheme.primary.withAlpha(rowFocused ? 170 : 90), width: rowFocused ? 1.4 : 1.0),
         ),
+        clipBehavior: Clip.antiAlias,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -2049,7 +2082,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                 _lastFocusedElementId = row.id;
                 _expandedElementId = rowOpen ? null : row.id;
               }),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(_rowRadius)),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
                 child: Row(
@@ -2162,7 +2195,8 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                       onPressed: () => _updateActiveProfile(profile.unsplitGridRow(row.id)),
                       icon: const Icon(Icons.view_agenda_outlined),
                     ),
-                    Icon(rowOpen ? Icons.expand_less : Icons.tune_outlined, size: 19, color: scheme.onSurfaceVariant),
+                    // (its columns are always out; this is the sign of its own settings, lit while they are)
+                    Icon(Icons.tune_outlined, size: 19, color: rowOpen ? scheme.primary : scheme.onSurfaceVariant),
                     Switch(
                       key: ValueKey('toggle:${row.id}'),
                       value: row.enabled,
@@ -2261,73 +2295,90 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
             ),
 
             // 3. Grid row style inspector (borders, vertical align, column ratio presets)
-            if (rowOpen) ...[
-              const Divider(height: 1),
-              Padding(padding: const EdgeInsets.all(12), child: _gridRowInspector(context, profile, row)),
-            ],
+            Unfold(
+              open: rowOpen,
+              builder: (context) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Divider(height: 1),
+                  Padding(padding: const EdgeInsets.all(12), child: _gridRowInspector(context, profile, row)),
+                ],
+              ),
+            ),
 
             // 4. Full-width inspector for whichever nested element inside a column is selected
-            if (selectedNested != null) ...[
-              const Divider(height: 1),
-              ColoredBox(
-                color: scheme.surfaceContainerLowest,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        alignment: WrapAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(_elementIcon(selectedNested), size: 18, color: scheme.primary),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  _elementTitle(loaded, profile.docType, selectedNested),
-                                  style: theme.textTheme.titleSmall,
+            // (they come out from under the row, and fold back with what was picked last still on them)
+            UnfoldLast(
+              child: selectedNested == null
+                  ? null
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Divider(height: 1),
+                        ColoredBox(
+                          color: scheme.surfaceContainerLowest,
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  alignment: WrapAlignment.spaceBetween,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(_elementIcon(selectedNested), size: 18, color: scheme.primary),
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            _elementTitle(loaded, profile.docType, selectedNested),
+                                            style: theme.textTheme.titleSmall,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      children: [
+                                        ActionChip(
+                                          key: ValueKey('extract:${selectedNested.id}'),
+                                          visualDensity: VisualDensity.compact,
+                                          avatar: const Icon(Icons.open_in_full_outlined, size: 15),
+                                          label: const Text('Full-width row'),
+                                          onPressed: () => _updateActiveProfile(
+                                            profile.moveToFullWidthRow(
+                                              selectedNested!.id,
+                                              beforeRowId: parentBoxId ?? row.id,
+                                            ),
+                                            focusElementId: selectedNested.id,
+                                          ),
+                                        ),
+                                        if (!selectedNested.isField)
+                                          ActionChip(
+                                            key: ValueKey('delete:${selectedNested.id}'),
+                                            visualDensity: VisualDensity.compact,
+                                            avatar: const Icon(Icons.delete_outline, size: 15),
+                                            label: const Text('Remove'),
+                                            onPressed: () => _removeElement(selectedNested!.id),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: 10),
+                                _elementInspector(context, loaded, profile, selectedNested),
+                              ],
+                            ),
                           ),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            children: [
-                              ActionChip(
-                                key: ValueKey('extract:${selectedNested.id}'),
-                                visualDensity: VisualDensity.compact,
-                                avatar: const Icon(Icons.open_in_full_outlined, size: 15),
-                                label: const Text('Full-width row'),
-                                onPressed: () => _updateActiveProfile(
-                                  profile.moveToFullWidthRow(selectedNested!.id, beforeRowId: parentBoxId ?? row.id),
-                                  focusElementId: selectedNested.id,
-                                ),
-                              ),
-                              if (!selectedNested.isField)
-                                ActionChip(
-                                  key: ValueKey('delete:${selectedNested.id}'),
-                                  visualDensity: VisualDensity.compact,
-                                  avatar: const Icon(Icons.delete_outline, size: 15),
-                                  label: const Text('Remove'),
-                                  onPressed: () => _removeElement(selectedNested!.id),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      _elementInspector(context, loaded, profile, selectedNested),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+                        ),
+                      ],
+                    ),
+            ),
           ],
         ),
       ),
@@ -2711,9 +2762,10 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
         key: ValueKey('element:${boxEl.id}'),
         margin: const EdgeInsets.only(bottom: 8),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(_rowRadius),
           side: BorderSide(color: scheme.tertiary.withAlpha(boxFocused ? 185 : 110), width: boxFocused ? 1.6 : 1.2),
         ),
+        clipBehavior: Clip.antiAlias,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -2723,7 +2775,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                 _lastFocusedElementId = boxEl.id;
                 _expandedElementId = boxOpen ? null : boxEl.id;
               }),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(_rowRadius)),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
                 child: Row(
@@ -2810,7 +2862,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                       onPressed: () => _removeElement(boxEl.id),
                       icon: const Icon(Icons.delete_outline),
                     ),
-                    Icon(boxOpen ? Icons.expand_less : Icons.tune_outlined, size: 19, color: scheme.onSurfaceVariant),
+                    Icon(Icons.tune_outlined, size: 19, color: boxOpen ? scheme.primary : scheme.onSurfaceVariant),
                     Switch(
                       key: ValueKey('toggle:${boxEl.id}'),
                       value: boxEl.enabled,
@@ -2899,80 +2951,94 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
             ),
 
             // 3. Bounding box outline & margin inspector
-            if (boxOpen) ...[
-              const Divider(height: 1),
-              Padding(padding: const EdgeInsets.all(12), child: _boxInspector(context, profile, boxEl)),
-            ],
+            Unfold(
+              open: boxOpen,
+              builder: (context) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Divider(height: 1),
+                  Padding(padding: const EdgeInsets.all(12), child: _boxInspector(context, profile, boxEl)),
+                ],
+              ),
+            ),
 
             // 4. Full-width inspector for whichever nested leaf element inside the box is selected
-            if (selectedNested != null) ...[
-              const Divider(height: 1),
-              ColoredBox(
-                color: scheme.surfaceContainerLowest,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        alignment: WrapAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(_elementIcon(selectedNested), size: 18, color: scheme.primary),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  _elementTitle(loaded, profile.docType, selectedNested),
-                                  style: theme.textTheme.titleSmall,
+            // (they come out from under the row, and fold back with what was picked last still on them)
+            UnfoldLast(
+              child: selectedNested == null
+                  ? null
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Divider(height: 1),
+                        ColoredBox(
+                          color: scheme.surfaceContainerLowest,
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  alignment: WrapAlignment.spaceBetween,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(_elementIcon(selectedNested), size: 18, color: scheme.primary),
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            _elementTitle(loaded, profile.docType, selectedNested),
+                                            style: theme.textTheme.titleSmall,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      children: [
+                                        ActionChip(
+                                          key: ValueKey('insert-below:${selectedNested.id}'),
+                                          visualDensity: VisualDensity.compact,
+                                          avatar: const Icon(Icons.playlist_add_outlined, size: 15),
+                                          label: const Text('Add element below'),
+                                          onPressed: () => _addElement(afterElementId: selectedNested!.id),
+                                        ),
+                                        ActionChip(
+                                          key: ValueKey('extract:${selectedNested.id}'),
+                                          visualDensity: VisualDensity.compact,
+                                          avatar: const Icon(Icons.open_in_full_outlined, size: 15),
+                                          label: const Text('Move out of box'),
+                                          onPressed: () => _updateActiveProfile(
+                                            profile.moveToFullWidthRow(selectedNested!.id, beforeRowId: boxEl.id),
+                                            focusElementId: selectedNested.id,
+                                          ),
+                                        ),
+                                        if (!selectedNested.isField)
+                                          ActionChip(
+                                            key: ValueKey('delete:${selectedNested.id}'),
+                                            visualDensity: VisualDensity.compact,
+                                            avatar: const Icon(Icons.delete_outline, size: 15),
+                                            label: const Text('Remove'),
+                                            onPressed: () => _removeElement(selectedNested!.id),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: 10),
+                                _elementInspector(context, loaded, profile, selectedNested),
+                              ],
+                            ),
                           ),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            children: [
-                              ActionChip(
-                                key: ValueKey('insert-below:${selectedNested.id}'),
-                                visualDensity: VisualDensity.compact,
-                                avatar: const Icon(Icons.playlist_add_outlined, size: 15),
-                                label: const Text('Add element below'),
-                                onPressed: () => _addElement(afterElementId: selectedNested!.id),
-                              ),
-                              ActionChip(
-                                key: ValueKey('extract:${selectedNested.id}'),
-                                visualDensity: VisualDensity.compact,
-                                avatar: const Icon(Icons.open_in_full_outlined, size: 15),
-                                label: const Text('Move out of box'),
-                                onPressed: () => _updateActiveProfile(
-                                  profile.moveToFullWidthRow(selectedNested!.id, beforeRowId: boxEl.id),
-                                  focusElementId: selectedNested.id,
-                                ),
-                              ),
-                              if (!selectedNested.isField)
-                                ActionChip(
-                                  key: ValueKey('delete:${selectedNested.id}'),
-                                  visualDensity: VisualDensity.compact,
-                                  avatar: const Icon(Icons.delete_outline, size: 15),
-                                  label: const Text('Remove'),
-                                  onPressed: () => _removeElement(selectedNested!.id),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      _elementInspector(context, loaded, profile, selectedNested),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+                        ),
+                      ],
+                    ),
+            ),
           ],
         ),
       ),
@@ -3673,12 +3739,12 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     };
 
     return ColoredBox(
-      color: scheme.surfaceContainerLowest,
+      color: theme.scaffoldBackgroundColor,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -3761,12 +3827,35 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
               ],
             ),
           ),
-          const Divider(height: 1),
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Center(
-                child: PaperView(key: const ValueKey('layout-live-paper'), pages: pages, width: 340),
+            // The paper lies in a tray of its own, darker than the screen, so that the paper is the brightest
+            // thing on the screen by day and in the dark. The tray takes the rest of the pane from edge to
+            // edge: the paper has the room across it had before there was a tray (phones first).
+            child: Container(
+              key: const ValueKey('layout-paper-stage'),
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHigh,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+                child: Center(
+                  // It comes out of the printer's slot once as the preview opens, and again when another
+                  // paper is asked for (another kind, layout, width or sample order). An edit to the layout
+                  // is the same paper: it changes where it lies.
+                  child: PaperFeed(
+                    feed: (
+                      profile.docType,
+                      profile.id,
+                      profile.paperWidth,
+                      _scenario,
+                      picked?.orderId,
+                      _selectedTicketStation,
+                    ),
+                    child: PaperView(key: const ValueKey('layout-live-paper'), pages: pages, width: 340),
+                  ),
+                ),
               ),
             ),
           ),

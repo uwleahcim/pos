@@ -184,6 +184,31 @@ class _UnfoldState extends State<Unfold> with SingleTickerProviderStateMixin {
   }
 }
 
+/// An [Unfold] of what may be gone when it folds: the settings of whichever thing is picked in the row above
+/// them. It is out while there is a [child], and folds away with the child it had last, as that was: once
+/// nothing is picked there is nothing left to build its settings of. One child after another (another thing
+/// picked while the first is out) is the same room with other words in it: nothing folds for that.
+class UnfoldLast extends StatefulWidget {
+  const UnfoldLast({super.key, required this.child});
+
+  /// What is out; null folds it away.
+  final Widget? child;
+
+  @override
+  State<UnfoldLast> createState() => _UnfoldLastState();
+}
+
+class _UnfoldLastState extends State<UnfoldLast> {
+  Widget? _last; // what was out last: it is what folds away
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.child != null) _last = widget.child;
+    final last = _last;
+    return Unfold(open: widget.child != null, builder: (context) => last ?? const SizedBox.shrink());
+  }
+}
+
 /// The move of a window that comes over the screen and goes again, handed down to what is in the window: 0
 /// while it is away, 1 once it is out. The window's ground comes out from under the line it belongs to with
 /// [ComingEdge], and what it dims fades with [of]. Where nothing hands a move down, the window is simply out.

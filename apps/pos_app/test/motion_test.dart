@@ -527,13 +527,64 @@ void main() {
       expect(turned(), closeTo(0, 0.001));
     });
 
+    testWidgets('the settings of whichever thing is picked fold away with the last one still on them', (tester) async {
+      // (UnfoldLast: once nothing is picked there is nothing left to build them of)
+      final theme = PosTheme.light(); // (one for every pump: a new theme is itself an animation)
+      Widget row(String? picked) => MaterialApp(
+        theme: theme,
+        home: Scaffold(
+          body: ListView(
+            children: [
+              const SizedBox(key: ValueKey('line'), height: 50, child: Text('Columns')),
+              UnfoldLast(
+                child: picked == null
+                    ? null
+                    : SizedBox(
+                        key: const ValueKey('more'),
+                        height: picked == 'Sent time' ? 140 : 100,
+                        child: Text(picked),
+                      ),
+              ),
+              const SizedBox(key: ValueKey('next'), height: 50, child: Text('Dishes')),
+            ],
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(row(null));
+      expect(find.byKey(const ValueKey('more')), findsNothing);
+      expect(top(tester, 'next'), 50);
+
+      await tester.pumpWidget(row('Ticket #'));
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(top(tester, 'next'), inExclusiveRange(50, 150), reason: 'its edge comes down');
+      await tester.pumpAndSettle();
+      expect(top(tester, 'next'), 150);
+
+      // another one picked while it is out: the same room with other words in it, at once
+      await tester.pumpWidget(row('Sent time'));
+      expect(find.text('Sent time'), findsOneWidget);
+      expect(find.text('Ticket #'), findsNothing);
+      expect(top(tester, 'next'), 190);
+      expect(tester.binding.transientCallbackCount, 0, reason: 'nothing folds for that');
+
+      // nothing picked: it folds away as it was
+      await tester.pumpWidget(row(null));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(top(tester, 'next'), inExclusiveRange(50, 190));
+      expect(find.text('Sent time'), findsOneWidget, reason: 'what was picked last is still on it on its way');
+      await tester.pumpAndSettle();
+      expect(top(tester, 'next'), 50);
+      expect(find.byKey(const ValueKey('more')), findsNothing);
+    });
+
     test('one arrow for it: no screen swaps one arrow for another to say that a row is open', () {
       expect(
         filesWith('Icons.expand_less'),
-        ['lib/screens/menu/tiles.dart', 'lib/screens/print_layouts_screen.dart'],
+        ['lib/screens/menu/tiles.dart'],
         reason:
-            'use FoldArrow (lib/screens/fold_away.dart), which turns. The print layout editor is a tool of its own, '
-            'and the tile of an open category of the menu says so with the arrow it always had.',
+            'use FoldArrow (lib/screens/fold_away.dart), which turns. The tile of an open category of the menu '
+            'says so with the arrow it always had.',
       );
     });
 
