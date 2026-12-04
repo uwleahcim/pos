@@ -44,11 +44,12 @@ class OverAim {
 int? _aim(Object? said) => said is num ? said.toInt() : null;
 
 /// What is said of a dish or a size that is [over] the [aim], whole percent: the price that would meet it
-/// and what one sold for. With [percent] ("food cost 84.6%") where the line does not say its food cost yet.
-String overAimWords(OverAim over, int aim, {String percent = ''}) => [
+/// and what one sold for. With [percent] ("food cost 84.6%") where the line does not say its food cost yet,
+/// and without what one sold for ([sold] false) where the line has just said that very figure.
+String overAimWords(OverAim over, int aim, {String percent = '', bool sold = true}) => [
   if (percent.isNotEmpty) '$percent, ',
   'over your $aim%: ${dollars(over.each)} each would meet it',
-  if (over.soldEach.isNotEmpty) ' (sold at ${dollars(over.soldEach)})',
+  if (sold && over.soldEach.isNotEmpty) ' (sold at ${dollars(over.soldEach)})',
 ].join();
 
 /// How many and for how much, in the span and in the days before: a dish, one of its sizes, one of its
@@ -161,6 +162,7 @@ class DishSold extends SoldRow {
     this.often = false,
     this.much = false,
     this.leftEach,
+    this.each,
   });
 
   factory DishSold.fromJson(Map<String, dynamic> json) => DishSold(
@@ -186,6 +188,7 @@ class DishSold extends SoldRow {
     often: json['often'] == true,
     much: json['much'] == true,
     leftEach: json['left_each'] is String ? json['left_each'] as String : null,
+    each: json['each'] is String ? json['each'] as String : null,
   );
 
   /// The dish's code on the menu; null for one the menu no longer has.
@@ -219,6 +222,11 @@ class DishSold extends SoldRow {
 
   /// What one of it leaves after what it costs to make ("8.75"); null where [advice] is.
   final String? leftEach;
+
+  /// What one of the dish sold for in these days, as the hub works it out: what all of them sold for over
+  /// how many, its options and every size in it. The hub says it of a dish's own week (docs/dishes-sold.md,
+  /// "A dish week after week") and nowhere else; null where it does not, and in a week none sold.
+  final String? each;
 
   /// What tells it apart from every other line of the list.
   String get id => item ?? 'gone:$name';
