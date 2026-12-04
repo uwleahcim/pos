@@ -1,11 +1,13 @@
 part of '../menu_editor.dart';
 
-/// English, Chinese and (for dishes) kitchen-ticket names. [renamed] hears each change: the language, the
-/// name it had and the name it has now.
+/// English, Chinese and (for dishes) kitchen-ticket names, two boxes to a line where the card has the room
+/// and one where it has not, with [more] after them in the same lines (a dish's category, a category's
+/// station). [renamed] hears each change: the language, the name it had and the name it has now.
 Widget _names(
   Map<String, dynamic> row,
   VoidCallback onChanged, {
   bool kitchen = false,
+  List<Widget> more = const [],
   void Function(String locale, String? was, String? now)? renamed,
 }) {
   final id = row['id'] ?? row['code'];
@@ -23,44 +25,25 @@ Widget _names(
   }
 
   final names = (row['names'] as Map?)?.cast<String, dynamic>() ?? const {};
-  return Padding(
-    padding: const EdgeInsets.only(top: 12),
-    child: Wrap(
-      spacing: 16,
-      runSpacing: 12,
-      children: [
-        SizedBox(width: 280, child: _text('$id/en', 'English name', names['en'] as String? ?? '', (t) => set('en', t))),
-        SizedBox(width: 220, child: _text('$id/zh', '中文名', names['zh'] as String? ?? '', (t) => set('zh', t))),
-        if (kitchen)
-          SizedBox(
-            width: 220,
-            child: _text(
-              '$id/kitchen',
-              'On the kitchen ticket',
-              names['kitchen'] as String? ?? '',
-              (t) => set('kitchen', t),
-              hint: 'same as the name',
-            ),
-          ),
-      ],
-    ),
-  );
+  final boxes = [
+    _text('$id/en', 'English name', names['en'] as String? ?? '', (t) => set('en', t)),
+    _text('$id/zh', '中文名', names['zh'] as String? ?? '', (t) => set('zh', t)),
+    if (kitchen)
+      _text(
+        '$id/kitchen',
+        'On the kitchen ticket',
+        names['kitchen'] as String? ?? '',
+        (t) => set('kitchen', t),
+        hint: 'same as the name',
+      ),
+    ...more,
+  ];
+  // (an odd one out keeps the width of the box over it: the lines are of two boxes each)
+  return _Boxes(least: [for (var i = 0; i < boxes.length + boxes.length % 2; i++) _half], children: boxes);
 }
 
-Widget _heading(BuildContext context, String text) {
-  final theme = Theme.of(context);
-  return Padding(
-    padding: const EdgeInsets.only(top: 28, bottom: 10),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(text, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 4),
-        const Divider(height: 1),
-      ],
-    ),
-  );
-}
+/// The least a box of names is wide: two of them stand side by side in a card on a tablet, one on a phone.
+const _half = 240.0;
 
 Widget _text(
   String key,
@@ -77,13 +60,16 @@ Widget _text(
   onChanged: onChanged,
 );
 
+/// A box to pick one of [items] in. It is [width] wide, or as wide as what holds it where that is null (a
+/// box in a line of boxes).
 Widget _dropdown<T>({
   required String label,
   required T value,
   required Map<T, String> items,
   required ValueChanged<T> onChanged,
+  double? width = 280,
 }) => SizedBox(
-  width: 280,
+  width: width,
   child: DropdownButtonFormField<T>(
     initialValue: items.containsKey(value) ? value : null,
     isExpanded: true,

@@ -93,10 +93,12 @@ on a device set to reduce motion it is simply there.
   made. It springs in only when a tap at that screen finished the last ticket.
 - **What a ticket is**, at its head on a kitchen screen: a table, a bag, a glass, each on a shape of its
   own (`kitchen-screens.md`).
+- **A menu just saved**, on the Save button of the menu editor: a tick, on the green of what is done,
+  until the next change is typed (`menu-editor-look.md`).
 
 It is not a second loading mark (`ExpressiveLoadingIndicator` is that) and not a button: nothing on it is
-tapped. A new "done" (a ticket sent out, a menu saved) takes this mark, not an icon in a circle of its own.
-`moment_test.dart` holds it.
+tapped. A new "done" (a ticket sent out, a layout saved) takes this mark, not an icon in a circle of its
+own. `moment_test.dart` holds it.
 
 ## How much of the most is a tint on the row
 
@@ -118,6 +120,37 @@ no card, heading, tile, tag or bar of its own.
   heading class or a rule between parts of its own, and neither they nor what they share size a bar
   themselves. A new report is added to the test's list.
 
+## What the menu editor has open is a page of the same cards
+
+A dish, a category, an option group and the page of what the words charge are laid out by `EditorParts`
+(`lib/screens/menu_editor/parts.dart`; `menu-editor-look.md`): each of their parts a `ReportCard` under a
+`ReportHeading`, as a report's are, in one column or in two that the page itself says. Which of the
+editor's two lists is up is said by the app's buttons for one of several (`ExpressiveButtonGroup`), and an
+option a dish comes with is a lit button.
+
+- The test reads the code of the four pages: each asks for `EditorParts` and `ReportCard`, none has a
+  `Card`, a rule between parts, a heading or a tick box of its own, and no part of the editor has a
+  `SegmentedButton`. A new page of the editor is added to the test's list.
+
+## A place with nothing in it says so in its middle
+
+A list a search emptied, a pane with nothing picked for it yet: a quiet sign over a line of words, in the
+middle of where the content will be. `MiddleWords` (`lib/screens/middle_words.dart`). The list of texts
+and the room beside it have it, and so have the menu editor's list and the room beside that.
+
+It is not the loading mark: that says the screen is reading, this says it has read and there is nothing.
+
+## On a phone a pane comes up over its list
+
+Where a wide screen has a list with what is picked beside it, a phone has the one over the other: what is
+picked comes up over the list as a screen does over the one before it, and goes back down to it.
+`ComesOver` (`lib/screens/comes_over.dart`). The list under it is kept as it was, scrolled where it was,
+and takes no tap while it is covered. A conversation over the list of texts and the menu editor over its
+list are this. On a device set to reduce motion it is there at once.
+
+- The test: no screen keeps a pane-over-list or an empty place of its own (`class _ComesOver`,
+  `class _Middle`), and both screens ask for the shared ones.
+
 ## The sign-in screen asks for the PIN once
 
 The words over the dots ask for it: **Enter your PIN**, or **Enter your PIN, then OK** where the location
@@ -132,7 +165,9 @@ Its room of two lines is kept all the same, so what the camera says later moves 
 `apps/pos_app/test/one_look_test.dart` holds each of these: the two scans of `lib/` for a plain route and
 a centred ring, a pushed screen with and without motion, a reading screen's mark, the twelve keys of both
 pads compared key by key in light and dark, the erase key, a key under a finger, the box's pad and the
-keyboard, a PIN on its way, the box on a small phone with large type, the scan for a tick, and the sign-in's
-one line with a PIN sent at its last digit and with one that waits for OK. `grow_in_test.dart` holds the
+keyboard, a PIN on its way, the box on a small phone with large type, the scan for a tick, the scans of
+the menu editor's pages and of a pane or an empty place of a screen's own, and the sign-in's one line with a
+PIN sent at its last digit and with one that waits for OK. `grow_in_test.dart` holds the
 tint and a chart's bar, `kitchen_screen_test.dart` the marks of a kitchen screen, and
-`report_cards_test.dart` the pieces of a report.
+`report_cards_test.dart` the pieces of a report. `menu_editor_look_test.dart` and `texts_look_test.dart`
+hold the pane over its list and the words in the middle on their screens.

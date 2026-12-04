@@ -176,6 +176,19 @@ figure) and `ShapeBadge` (`one-look.md`, "A moment for what was done"). The gues
 dishes are new in `_fetch` (`_freshFrom`, and `_watched`: the order was on the screen at the read before);
 the pickup board in `_draw` (`_came`).
 
+## A pane comes up over its list on a phone
+
+On a phone a conversation comes up over the list of texts, and what is picked in the menu editor over the
+editor's list: `ComesOver` (`lib/screens/comes_over.dart`). It rises a little as it fades in, in the time a
+pushed screen takes, and goes back down faster. A tap on a row asked for it, or Back. The list is kept
+under it, scrolled where it was, and is not drawn or touched while it is covered.
+
+## A menu just saved
+
+The tap on Save is answered where it was made: the button turns to the green of what is done and the mark
+of it springs in once, in under half a second (`ShapeBadge`; `menu-editor-look.md`). Nothing else on the
+screen moves for it, and the button is as wide as it was.
+
 ## What is pressed
 
 A row or a tile gives a little under the finger (`PressableScale`, `theme.dart`). On a device set to reduce
@@ -217,6 +230,10 @@ emptied, one that came up empty and one the hub emptied, a new ticket's mark wit
 measured still, and a ticket's size as its minutes gain a figure. `grow_in_test.dart` holds a length that
 grows in once, never past its place, with what stands on it measured still. Each on a device set to reduce
 motion.
+
+`apps/pos_app/test/menu_editor_look_test.dart` ("on a phone", "a menu just saved") holds the editor coming
+up over its list and the mark of a save, each also on a device set to reduce motion; `texts_look_test.dart`
+the conversation over the list of texts.
 
 `apps/pos_app/test/moment_test.dart` holds the three pieces of a watched screen by themselves: a badge that
 springs in drawn smaller and never laid out smaller; something fresh in its own room from the first frame
