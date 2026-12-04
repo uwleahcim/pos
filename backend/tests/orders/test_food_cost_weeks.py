@@ -5,23 +5,29 @@ as `GET /reports/dishes` reads those seven days beside the seven before them, wi
 a manager who changed a price or a portion sees in the weeks after it whether it worked. Nothing is reckoned
 anew: a week is the list's own reading of its days, and these tests hold it to that. Asked for one dish
 (`?dish=` and its code), each week also has that dish's own row of the list (docs/dishes-sold.md, "A dish
-week after week"), and with it what one of the dish sold for in that week (`each`).
+week after week"), and with it what one of the dish sold for in that week (`each`). A dish with sizes says
+each size by itself in every week (`sizes` of that row, "Each size week after week"): the same sizes in the
+same order in all of them, each with what one of that size sold for.
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 
 import pytest
 
 from pos import localtime
-from pos.orders.dishes import WEEK_DAYS, WEEKS, weeks_before
+from pos.menu.defs import Definitions
+from pos.menu.service import load_definitions
+from pos.orders.dishes import WEEK_DAYS, WEEKS, food_cost_weeks, sizes_said, weeks_before
+from pos.orders.sales import Sale, sale_of
 
-from .test_cost_per_dish import catalog, hub, type_costs
+from .test_cost_per_dish import QUART, catalog, hub, type_costs
 from .test_day import DSN, Hub, at
-from .test_dishes import dishes
+from .test_dishes import GTC, dishes
 from .test_food_cost_aim import BAR, aiming, bar_and_kitchen, session
-from .test_push_or_fix import APPS, night
+from .test_push_or_fix import APPS, DRAFT, night
 
 NOT_OF_A_WEEK = ("dishes", "max_days", "now_ms")
 """What `GET /reports/dishes` answers that a week does not carry: the dishes themselves, and what is said
@@ -254,16 +260,27 @@ def its_row(week: dict) -> dict:
     return row
 
 
+ONLY_OF_A_WEEK = ("each", "variant")
+"""What a week says of a dish or of a size that the list does not: what one sold for, and which size it is."""
+
+
 def as_listed(row: dict) -> dict:
-    """A week's row of a dish without what only a week says of it: what one sold for."""
-    return {key: value for key, value in row.items() if key != "each"}
+    """A week's row of a dish without what only a week says of it: what one sold for, and of its sizes the
+    ones the list has no row for, which sold none in the week and none in the week before."""
+    listed = {key: value for key, value in row.items() if key not in ONLY_OF_A_WEEK}
+    listed["sizes"] = [
+        {key: value for key, value in size.items() if key not in ONLY_OF_A_WEEK}
+        for size in row["sizes"]
+        if size["count"] or size["before_count"]
+    ]
+    return listed
 
 
-def reprice(h: Hub, variant: str, price: str) -> Hub:
-    """What the menu editor sends when a manager changes the price of a size."""
+def edit(h: Hub, kind: str, key: str, **changed: object) -> Hub:
+    """What the menu editor sends when a manager changes a dish or a size of the menu."""
     read = catalog(h)
-    rows = {v["key"]: {k: value for k, value in v.items() if k != "key"} for v in read["catalog"]["variant"]}
-    change = {"kind": "variant", "op": "put", "data": rows[variant] | {"base_price": price}}
+    rows = {row["key"]: {k: value for k, value in row.items() if k != "key"} for row in read["catalog"][kind]}
+    change = {"kind": kind, "op": "put", "data": rows[key] | changed}
     saved = h.c.post(
         "/admin/menu/changes", json={"changes": [change], "revision": read["revision"]}, headers=h.manager()
     )
@@ -271,11 +288,18 @@ def reprice(h: Hub, variant: str, price: str) -> Hub:
     return h
 
 
+def reprice(h: Hub, variant: str, price: str) -> Hub:
+    """A manager changes the price of a size."""
+    return edit(h, "variant", variant, base_price=price)
+
+
 def test_one_dish_week_after_week_is_its_own_row_of_each_week_as_dishes_sold_writes_it():
     h = read_on(aiming(four_weeks(), 30, {"sides": 20}), TUESDAY)
     got = of_dish(h, "WINGS")
     # the answer says the dish back: a hub from before it would not, and the app tells by that
-    assert set(got) == {"weeks", "dish", "now_ms"} and got["dish"] == "WINGS"
+    assert set(got) == {"weeks", "dish", "sizes", "now_ms"} and got["dish"] == "WINGS"
+    # (wings come in one size: there are none to tell apart, in the answer and in every week)
+    assert got["sizes"] == [] and all(its_row(week)["sizes"] == [] for week in got["weeks"])
     assert [days(week) for week in got["weeks"]] == [days(week) for week in weeks(h)]
     for week in got["weeks"]:
         listed = dishes(h, *days(week))
@@ -337,6 +361,256 @@ def test_what_one_sold_for_is_of_all_that_sold_every_size_and_with_a_cost_or_wit
     assert (row["count"], row["amount"], row["each"]) == (5, "50.00", "10.00")
     # the mark is of the four with a cost, which sold at 7.00: another figure, and the row says both
     assert (row["costed_count"], row["over_aim"], row["sold_each"]) == (4, True, "7.00")
+
+
+# --- each size week after week ----------------------------------------------------------------------------------
+
+PITCHER = {"variant_id": "DRAFT:pitcher", "entry_id": "dinner:B2"}  # 22.00; a pint is 7.00
+CHICKEN = {"GTC:pint": "4.00", "GTC:quart": "7.00"}  # of 13.95 and of 24.95: 28.7% and 28.1%
+
+
+def a_table(h: Hub, order_id: str, day: int, *sold: tuple[dict, int]) -> Hub:
+    """One table that evening with so many of each size, in the order given."""
+    h.table(order_id, at(18, day=day), table="4")
+    for n, (what, qty) in enumerate(sold):
+        h.ring(order_id, f"L{n}", what, at(18, n + 1, day=day), qty=qty)
+    return h
+
+
+def chicken_weeks() -> Hub:
+    """General Tso's chicken over three weeks, as they are read on Tuesday the 17th. Four pints on the 2nd;
+    two pints and two quarts on the 9th; then the pint goes from 13.95 to 14.95, and three pints and a quart
+    sell on the 10th. The menu has a third size, the lunch one, and nobody orders it."""
+    h = type_costs(hub(), CHICKEN)
+    a_table(h, "g2", 2, (GTC, 4))
+    a_table(h, "g9", 9, (GTC, 2), (QUART, 2))
+    reprice(h, "GTC:pint", "14.95")
+    return a_table(h, "g10", 10, (GTC, 3), (QUART, 1))
+
+
+def size(week: dict, variant: str) -> dict:
+    """The row a week has of one size of the dish asked for."""
+    return next(row for row in its_row(week)["sizes"] if row["variant"] == variant)
+
+
+def sold_as(row: dict) -> tuple:
+    return (row["count"], row["amount"], row.get("each"))
+
+
+def test_a_dish_with_sizes_says_each_size_by_itself_in_every_week():
+    got = of_dish(read_on(chicken_weeks(), TUESDAY), "GTC")
+    # the answer names the sizes once, in the order the menu has them: every size the menu has of the dish
+    assert got["sizes"] == [
+        {"variant": "GTC:pint", "name": "Pint"},
+        {"variant": "GTC:quart", "name": "Quart"},
+        {"variant": "GTC:lunch", "name": "Lunch"},
+    ]
+    # and every week has those sizes in that order, also a week none of a size sold and a week nothing did
+    for week in got["weeks"]:
+        assert [(row["variant"], row["name"]) for row in its_row(week)["sizes"]] == [
+            (one["variant"], one["name"]) for one in got["sizes"]
+        ]
+    newest, before, third, fourth = got["weeks"][:4]
+    # the dish as a whole: what one sold for goes from 13.95 to 19.45 with no price changed, only quarts sold
+    assert [sold_as(its_row(week)) for week in got["weeks"][:4]] == [
+        (4, "69.80", "17.45"),
+        (4, "77.80", "19.45"),
+        (4, "55.80", "13.95"),
+        (0, "0.00", None),
+    ]
+    # size by size the price is the price: a pint 13.95 until it went to 14.95, a quart 24.95 all along
+    assert [sold_as(size(week, "GTC:pint")) for week in got["weeks"][:4]] == [
+        (3, "44.85", "14.95"),
+        (2, "27.90", "13.95"),
+        (4, "55.80", "13.95"),
+        (0, "0.00", None),
+    ]
+    assert [sold_as(size(week, "GTC:quart")) for week in got["weeks"][:4]] == [
+        (1, "24.95", "24.95"),
+        (2, "49.90", "24.95"),
+        (0, "0.00", None),
+        (0, "0.00", None),
+    ]
+    # a size none of which sold says no price, in any week: a row that says how many, and no more
+    for week in got["weeks"]:
+        for row in its_row(week)["sizes"]:
+            assert ("each" in row) == (row["count"] > 0), row
+    assert all(sold_as(size(week, "GTC:lunch")) == (0, "0.00", None) for week in got["weeks"])
+    assert set(size(fourth, "GTC:pint")) == {"variant", "name", "count", "amount", "before_count", "before_amount"}
+    # each size beside itself the week before, as a dish is
+    assert (size(newest, "GTC:pint")["before_count"], size(newest, "GTC:quart")["before_count"]) == (2, 2)
+    assert (size(before, "GTC:pint")["before_count"], size(before, "GTC:quart")["before_count"]) == (4, 0)
+    assert size(third, "GTC:quart")["before_count"] == 0
+
+
+def test_the_sizes_of_a_week_add_up_to_the_dish_and_are_the_lists_own():
+    h = read_on(aiming(chicken_weeks(), 27, {}), TUESDAY)
+    got = of_dish(h, "GTC")
+    for week in got["weeks"]:
+        row = its_row(week)
+        for key in ("count", "before_count", "costed_count", "before_costed_count"):
+            assert sum(one.get(key, 0) for one in row["sizes"]) == row.get(key, 0), key
+        for key in ("amount", "before_amount", "cost", "before_cost"):
+            assert sum(float(one.get(key, "0")) for one in row["sizes"]) == pytest.approx(float(row.get(key, "0"))), key
+        # the dish's row and the rows of the sizes that sold are what Dishes sold says for those seven days
+        (listed,) = (one for one in dishes(h, *days(week))["dishes"] if one["item"] == "GTC")
+        assert as_listed(row) == listed
+        # (the list itself says neither: it answers as it did)
+        assert all("variant" not in one and "each" not in one for one in listed["sizes"])
+        # and the rest of the week is what it is with no dish asked for
+        assert {key: value for key, value in week.items() if key != "dishes"} == as_the_list_reads(h, *days(week))
+
+
+def test_each_size_has_its_own_food_cost_and_is_held_to_the_number_by_itself():
+    got = of_dish(read_on(aiming(chicken_weeks(), 27, {}), TUESDAY), "GTC")
+    newest, before = got["weeks"][:2]
+    # the pint at 14.95 is within 27 (4.00 of it: 26.8%); at 13.95 the week before it was over (28.7%)
+    pint = size(newest, "GTC:pint")
+    assert (pint["cost"], pint["cost_percent"], pint["before_cost_percent"]) == ("12.00", "26.8", "28.7")
+    assert "over_aim" not in pint
+    was = size(before, "GTC:pint")
+    assert (was["cost_percent"], was["over_aim"], was["sold_each"], was["aim_each"]) == ("28.7", True, "13.95", "14.82")
+    # the quart is over in both (7.00 of 24.95: 28.1%), and what would meet the number is its own figure
+    for week in (newest, before):
+        quart = size(week, "GTC:quart")
+        assert (quart["cost_percent"], quart["over_aim"], quart["sold_each"], quart["aim_each"]) == (
+            "28.1",
+            True,
+            "24.95",
+            "25.93",
+        )
+    # a size with no cost typed says none, and what one sold for all the same
+    h = bar_and_kitchen()
+    a_table(h, "p10", 10, (PITCHER, 1), (DRAFT, 2))
+    draft = of_dish(read_on(aiming(h, 30, {}), TUESDAY), "DRAFT")
+    assert draft["sizes"] == [
+        {"variant": "DRAFT:pint", "name": "Pint"},
+        {"variant": "DRAFT:pitcher", "name": "Pitcher"},
+    ]
+    pitcher, pint = size(draft["weeks"][0], "DRAFT:pitcher"), size(draft["weeks"][0], "DRAFT:pint")
+    assert sold_as(pitcher) == (1, "22.00", "22.00") and "cost" not in pitcher and "over_aim" not in pitcher
+    # six pints at 7.00 and 3.00 to pour: over 30, and the mark is the pint's own
+    assert sold_as(pint) == (6, "42.00", "7.00")
+    assert (pint["cost_percent"], pint["over_aim"], pint["sold_each"]) == ("42.9", True, "7.00")
+    # with no number nothing is held to one, and every other figure is the same
+    plain = of_dish(read_on(chicken_weeks(), TUESDAY), "GTC")
+    for marked, bare in zip(got["weeks"], plain["weeks"], strict=True):
+        for held, row in zip(its_row(marked)["sizes"], its_row(bare)["sizes"], strict=True):
+            assert "over_aim" not in row and {key: held[key] for key in row} == row
+
+
+def the_sales(h: Hub) -> list[Sale]:
+    """Every order in the log as the reports read it."""
+    state = h.c.app.state
+    states = [h.store.view(o) for o in h.store.order_ids()]
+    return [sale for sale in (sale_of(one, state.taxes, state.pricing) for one in states) if sale is not None]
+
+
+def straight_weeks(h: Hub, defs: Definitions, dish: str, sales: list[Sale] | None = None) -> list[dict]:
+    """A dish's weeks reckoned straight from every order in the log (or from `sales`), with the menu as given."""
+    sold = the_sales(h) if sales is None else sales
+    return food_cost_weeks(sold, TUESDAY, defs=defs, now_ms=noon(TUESDAY), dish=dish)
+
+
+PINT_NAMED = {"variant": "GTC:pint", "name": "Pint"}
+QUART_NAMED = {"variant": "GTC:quart", "name": "Quart"}
+LUNCH_NAMED = {"variant": "GTC:lunch", "name": "Lunch"}
+
+
+def test_a_size_the_menu_has_no_more_keeps_its_weeks_under_the_name_it_sold_by():
+    h = chicken_weeks()
+    today = load_definitions("restaurant")
+    del today.variants["GTC:quart"]
+    del today.variants["GTC:lunch"]
+    said = straight_weeks(h, today, "GTC")
+    # the pint the menu has, then the quart it has no more, by the name on its checks; the lunch size never
+    # sold and is gone, so nothing tells of it
+    assert sizes_said(said) == [{"variant": "GTC:pint", "name": "Pint"}, {"variant": "GTC:quart", "name": "Quart"}]
+    assert [sold_as(size(week, "GTC:quart")) for week in said[:3]] == [
+        (1, "24.95", "24.95"),
+        (2, "49.90", "24.95"),
+        (0, "0.00", None),
+    ]
+    # with the quart gone and never sold in these weeks, one size is left: none to tell apart
+    del today.variants["GTC:pint"]
+    today.variants["GTC:quart"] = load_definitions("restaurant").variants["GTC:quart"]
+    only = straight_weeks(a_table(type_costs(hub(), CHICKEN), "q9", 9, (QUART, 2)), today, "GTC")
+    assert sizes_said(only) == [] and all(its_row(week)["sizes"] == [] for week in only if week["dishes"])
+    # a size the menu has no more that last sold in the seven days the oldest week is held beside is told of
+    # all the same: it is in that week's figures of the week before
+    old = a_table(type_costs(hub(), CHICKEN), "old", 16, (GTC, 1))
+    first, _ = weeks_before(TUESDAY, WEEKS + 1)[-1]
+    old.table("q0", noon(first, 18), table="4")
+    old.ring("q0", "L0", QUART, noon(first, 18) + 60_000, qty=2)
+    gone = load_definitions("restaurant")
+    del gone.variants["GTC:quart"]
+    del gone.variants["GTC:lunch"]
+    told = straight_weeks(old, gone, "GTC")
+    assert sizes_said(told) == [PINT_NAMED, QUART_NAMED]
+    assert [sold_as(size(week, "GTC:quart")) for week in told] == [(0, "0.00", None)] * WEEKS
+    assert size(told[-1], "GTC:quart")["before_count"] == 2 and its_row(told[-1])["before_count"] == 2
+
+
+def test_a_size_gone_from_the_menu_reads_under_one_name_in_every_week():
+    # the quart was called "Family" on the checks of the 9th and "Quart" on those of the 10th; then it left the menu
+    h = chicken_weeks()
+    today = load_definitions("restaurant")
+    del today.variants["GTC:quart"]
+    ninth = date(2026, 11, 9)
+    sales = [
+        replace(
+            sale,
+            lines=tuple(
+                line._replace(size="Family") if line.variant == "GTC:quart" and sale.day == ninth else line
+                for line in sale.lines
+            ),
+        )
+        for sale in the_sales(h)
+    ]
+    assert {line.size for sale in sales for line in sale.lines if line.variant == "GTC:quart"} == {"Family", "Quart"}
+    said = straight_weeks(h, today, "GTC", sales)
+    # it is called what its newest checks call it, once in the answer and so in every week: also in the week
+    # all its checks say "Family", and in a week none of it sold
+    assert sizes_said(said) == [PINT_NAMED, LUNCH_NAMED, QUART_NAMED]  # (what the menu has first, in its order)
+    assert all(size(week, "GTC:quart")["name"] == "Quart" for week in said)
+    assert [sold_as(size(week, "GTC:quart")) for week in said[:2]] == [(1, "24.95", "24.95"), (2, "49.90", "24.95")]
+
+
+def test_a_size_switched_off_is_told_of_only_where_it_sold_in_these_weeks():
+    h = chicken_weeks()
+    for off in ("GTC:quart", "GTC:lunch"):
+        edit(h, "variant", off, active=False)
+    got = of_dish(read_on(h, TUESDAY), "GTC")
+    # the quart sold on the 9th and the 10th and keeps its weeks; the lunch size never sold, and nothing tells of it
+    assert got["sizes"] == [PINT_NAMED, QUART_NAMED]
+    assert [sold_as(size(week, "GTC:quart")) for week in got["weeks"][:2]] == [
+        (1, "24.95", "24.95"),
+        (2, "49.90", "24.95"),
+    ]
+    # switched off and never sold in these weeks, the two leave one size: none to tell apart, as of a dish of one
+    pints = a_table(type_costs(hub(), CHICKEN), "p9", 9, (GTC, 2))
+    for off in ("GTC:quart", "GTC:lunch"):
+        edit(pints, "variant", off, active=False)
+    alone = of_dish(read_on(pints, TUESDAY), "GTC")
+    assert alone["sizes"] == [] and all(its_row(week)["sizes"] == [] for week in alone["weeks"])
+    assert sold_as(its_row(alone["weeks"][1])) == (2, "27.90", "13.95")
+
+
+def test_a_dish_switched_off_the_menu_keeps_the_weeks_it_sold_in_and_names_its_sizes_from_them():
+    # four pints and a quart on the 2nd; then the dish is switched off the menu, and none of it sells
+    h = a_table(type_costs(hub(), CHICKEN), "g2", 2, (GTC, 4), (QUART, 1))
+    edit(h, "item", "GTC", active=False)
+    got = of_dish(read_on(h, TUESDAY), "GTC")
+    newest, before, third = got["weeks"][:3]
+    # the newest week has no row for it, as its list has none: none sold in its days or in the seven before
+    assert newest["dishes"] == [] and all(week["dishes"] == [] for week in got["weeks"][3:])
+    assert not any(row["item"] == "GTC" for row in dishes(h, *days(newest))["dishes"])
+    # the week it sold in has one, and so has the week that is held beside it
+    assert sold_as(its_row(third)) == (5, "80.75", "16.15") and its_row(before)["before_count"] == 5
+    # and the answer names the sizes all the same, from the first week that has a row
+    assert got["sizes"] == [PINT_NAMED, QUART_NAMED, LUNCH_NAMED]
+    assert sold_as(size(third, "GTC:quart")) == (1, "24.95", "24.95")
+    assert (size(before, "GTC:quart")["count"], size(before, "GTC:quart")["before_count"]) == (0, 1)
 
 
 def test_each_dish_has_its_own_weeks_and_a_number_changes_none_of_its_figures():
@@ -405,6 +679,11 @@ def test_the_weeks_read_the_same_from_postgres():
         assert [week["span"]["count"] for week in weeks(h)[:3]] == [28, 14, 21]
         assert of_dish(h, "WINGS")["weeks"] == of_dish(rung(), "WINGS")["weeks"]
         assert [its_row(week)["count"] for week in of_dish(h, "WINGS")["weeks"][:3]] == [6, 0, 1]
+        # and each size of a dish by itself: four pints on the 16th, six on the 9th, twenty on the 2nd
+        for key in ("weeks", "sizes"):
+            assert of_dish(h, "DRAFT")[key] == of_dish(rung(), "DRAFT")[key]
+        pints = [size(week, "DRAFT:pint") for week in of_dish(h, "DRAFT")["weeks"][:3]]
+        assert [sold_as(row) for row in pints] == [(4, "28.00", "7.00"), (6, "42.00", "7.00"), (20, "140.00", "7.00")]
     finally:
         h.store.close()
     drop()
