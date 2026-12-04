@@ -13,6 +13,7 @@ import 'contests_screen.dart';
 import 'day_report_screen.dart';
 import 'dishes_screen.dart';
 import 'eighty_six_board.dart';
+import 'expressive.dart';
 import 'guests_screen.dart';
 import 'kitchen_times_screen.dart';
 import 'location_search.dart';
@@ -55,6 +56,7 @@ class _ReportsHubScreenState extends State<ReportsHubScreen> {
   final _liveAnchor = GlobalKey();
   final _analyticsAnchor = GlobalKey();
   final _shiftAnchor = GlobalKey();
+  String? _selectedCategory;
 
   final TextEditingController _search = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
@@ -390,23 +392,18 @@ class _ReportsHubScreenState extends State<ReportsHubScreen> {
       ),
   ];
 
-  static Widget _cardFor(List<_ReportItem> items) => Card(
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      children: [
-        for (final (index, item) in items.indexed) ...[
-          if (index > 0) const Divider(height: 1),
-          ListTile(
-            key: ValueKey('reports-hub:${item.id}'),
-            leading: Icon(item.icon),
-            title: Text(item.title),
-            subtitle: Text(item.subtitle),
-            trailing: item.onTap == null ? null : const Icon(Icons.chevron_right),
-            onTap: item.onTap,
-          ),
-        ],
-      ],
-    ),
+  static Widget _cardFor(List<_ReportItem> items) => ExpressiveCardGroup(
+    children: [
+      for (final item in items)
+        ListTile(
+          key: ValueKey('reports-hub:${item.id}'),
+          leading: Icon(item.icon),
+          title: Text(item.title),
+          subtitle: Text(item.subtitle),
+          trailing: item.onTap == null ? null : const Icon(Icons.chevron_right),
+          onTap: item.onTap,
+        ),
+    ],
   );
 
   @override
@@ -484,6 +481,8 @@ class _ReportsHubScreenState extends State<ReportsHubScreen> {
       body: SettingsTwoPane(
         categories: categories,
         hideRail: query.isNotEmpty,
+        selectedCategory: _selectedCategory,
+        onSelectCategory: (id) => setState(() => _selectedCategory = id),
         child: query.isNotEmpty
             ? (filtered.isEmpty
                   ? Center(
@@ -499,36 +498,51 @@ class _ReportsHubScreenState extends State<ReportsHubScreen> {
             : ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  if (live.isNotEmpty) ...[
-                    SettingsSectionHeader(
-                      key: _liveAnchor,
-                      title: 'Live service & stock',
-                      icon: Icons.bolt_outlined,
-                      subtitle: 'Tonight in real time, 86 counts, and incoming website orders',
-                      first: true,
+                  if (live.isNotEmpty)
+                    SettingsCategorySection(
+                      id: 'live',
+                      selectedId: _selectedCategory,
+                      children: [
+                        SettingsSectionHeader(
+                          key: _liveAnchor,
+                          title: 'Live service & stock',
+                          icon: Icons.bolt_outlined,
+                          subtitle: 'Tonight in real time, 86 counts, and incoming website orders',
+                          first: true,
+                        ),
+                        _cardFor(live),
+                      ],
                     ),
-                    _cardFor(live),
-                  ],
-                  if (analytics.isNotEmpty) ...[
-                    SettingsSectionHeader(
-                      key: _analyticsAnchor,
-                      title: 'Sales, dishes & kitchen',
-                      icon: Icons.insights_outlined,
-                      subtitle: 'End-of-day totals, historical comparisons, menu mix, and ticket speed',
-                      first: live.isEmpty,
+                  if (analytics.isNotEmpty)
+                    SettingsCategorySection(
+                      id: 'analytics',
+                      selectedId: _selectedCategory,
+                      children: [
+                        SettingsSectionHeader(
+                          key: _analyticsAnchor,
+                          title: 'Sales, dishes & kitchen',
+                          icon: Icons.insights_outlined,
+                          subtitle: 'End-of-day totals, historical comparisons, menu mix, and ticket speed',
+                          first: live.isEmpty || _selectedCategory != null,
+                        ),
+                        _cardFor(analytics),
+                      ],
                     ),
-                    _cardFor(analytics),
-                  ],
-                  if (shift.isNotEmpty) ...[
-                    SettingsSectionHeader(
-                      key: _shiftAnchor,
-                      title: 'Guests, shift & logs',
-                      icon: Icons.assignment_outlined,
-                      subtitle: 'Guest directory, time clock hours, waste log, contests, and shift notes',
-                      first: live.isEmpty && analytics.isEmpty,
+                  if (shift.isNotEmpty)
+                    SettingsCategorySection(
+                      id: 'shift',
+                      selectedId: _selectedCategory,
+                      children: [
+                        SettingsSectionHeader(
+                          key: _shiftAnchor,
+                          title: 'Guests, shift & logs',
+                          icon: Icons.assignment_outlined,
+                          subtitle: 'Guest directory, time clock hours, waste log, contests, and shift notes',
+                          first: (live.isEmpty && analytics.isEmpty) || _selectedCategory != null,
+                        ),
+                        _cardFor(shift),
+                      ],
                     ),
-                    _cardFor(shift),
-                  ],
                 ],
               ),
       ),

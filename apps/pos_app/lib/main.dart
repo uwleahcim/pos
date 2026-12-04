@@ -284,8 +284,8 @@ class _PosAppState extends State<PosApp> {
           scaffoldMessengerKey: _messenger,
           title: 'POS',
           debugShowCheckedModeBanner: false,
-          theme: PosTheme.light(highContrast: prefs.highContrast),
-          darkTheme: PosTheme.dark(highContrast: prefs.highContrast),
+          theme: PosTheme.light(highContrast: prefs.highContrast, palette: settings.themePalette),
+          darkTheme: PosTheme.dark(highContrast: prefs.highContrast, palette: settings.themePalette),
           // The call banner and strip sit over every screen and dialog. So do the rules of the keyboard's
           // focus: a touch or a click takes it to what was touched, a badge reader's keys press none of the
           // buttons, and the arrows leave a text box once the cursor can go no further.

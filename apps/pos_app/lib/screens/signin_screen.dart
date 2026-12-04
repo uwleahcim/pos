@@ -14,6 +14,7 @@ import '../staff_list.dart' show pinLength;
 import '../tags.dart';
 import '../timeclock.dart';
 import 'compact.dart';
+import 'expressive.dart';
 import 'face_guide.dart';
 import 'pad_keys.dart';
 import 'text_arrows.dart';
@@ -356,10 +357,13 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(8)),
-              child: Icon(Icons.restaurant_rounded, size: 18, color: scheme.onPrimaryContainer),
+            ExpressiveIconBadge(
+              icon: Icons.restaurant_rounded,
+              shape: ExpressiveShape.cookie8,
+              size: 32,
+              iconSize: 17,
+              backgroundColor: scheme.primaryContainer,
+              foregroundColor: scheme.onPrimaryContainer,
             ),
             const SizedBox(width: 10),
             Flexible(child: Text('$heading · ${widget.settings.device}')),
@@ -411,10 +415,10 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
             padding: EdgeInsets.all(narrow ? 12 : 28),
             decoration: BoxDecoration(
               color: scheme.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: scheme.outlineVariant),
+              borderRadius: BorderRadius.circular(36),
+              border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.45)),
               boxShadow: [
-                BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 24, offset: const Offset(0, 8)),
+                BoxShadow(color: scheme.primary.withValues(alpha: 0.07), blurRadius: 32, offset: const Offset(0, 12)),
               ],
             ),
             child: atClock != null
@@ -446,13 +450,13 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
                               height: 210,
                               decoration: BoxDecoration(
                                 color: scheme.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(16),
+                                borderRadius: BorderRadius.circular(24),
                                 border: Border.all(color: scheme.outlineVariant, width: 1.5),
                               ),
                               child: Stack(
                                 fit: StackFit.expand,
                                 children: [
-                                  ClipRRect(borderRadius: BorderRadius.circular(14.5), child: widget.camera.preview()),
+                                  ClipRRect(borderRadius: BorderRadius.circular(22.5), child: widget.camera.preview()),
                                   if (_faces.state != FaceState.off) FaceGuide(color: _guideColor(scheme)),
                                   Positioned(
                                     left: 10,
@@ -460,7 +464,7 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                       decoration: BoxDecoration(
-                                        color: Colors.black.withValues(alpha: 0.55),
+                                        color: Colors.black.withValues(alpha: 0.58),
                                         borderRadius: BorderRadius.circular(20),
                                       ),
                                       child: Row(
@@ -562,8 +566,8 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
                                         mainAxisAlignment: MainAxisAlignment.center,
                                         children: [
                                           for (var i = 0; i < pinLength; i++)
-                                            // A dot grows as its digit is tapped, inside a box that does not:
-                                            // the row is as wide and as tall with four digits as with none.
+                                            // A dot morphs from a soft circle into an expressive polygon as its
+                                            // digit is tapped, inside a fixed 16x16 box so nothing shifts.
                                             Container(
                                               key: ValueKey('pin-dot:$i'),
                                               margin: const EdgeInsets.symmetric(horizontal: 7),
@@ -571,22 +575,24 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
                                               height: 16,
                                               alignment: Alignment.center,
                                               child: AnimatedContainer(
-                                                duration: const Duration(milliseconds: 160),
-                                                curve: Curves.easeOutBack,
-                                                width: i < _pin.length ? 16 : 13,
-                                                height: i < _pin.length ? 16 : 13,
-                                                decoration: BoxDecoration(
+                                                duration: PosMotion.fastDuration,
+                                                curve: PosMotion.fastSpatial,
+                                                width: i < _pin.length ? 16 : 12,
+                                                height: i < _pin.length ? 16 : 12,
+                                                decoration: ShapeDecoration(
                                                   color: i < _pin.length
                                                       ? scheme.primary
                                                       : (_message != null
                                                             ? scheme.errorContainer
                                                             : scheme.surfaceContainerHighest),
-                                                  shape: BoxShape.circle,
-                                                  border: Border.all(
-                                                    color: i < _pin.length
-                                                        ? scheme.primary
-                                                        : (_message != null ? scheme.error : scheme.outlineVariant),
-                                                    width: 1.5,
+                                                  shape: MorphPolygonBorder(
+                                                    i < _pin.length ? ExpressiveShape.cookie8 : ExpressiveShape.circle,
+                                                    side: BorderSide(
+                                                      color: i < _pin.length
+                                                          ? scheme.primary
+                                                          : (_message != null ? scheme.error : scheme.outlineVariant),
+                                                      width: 1.5,
+                                                    ),
                                                   ),
                                                 ),
                                               ),
@@ -603,18 +609,17 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
                                 child: AnimatedSwitcher(
                                   duration: const Duration(milliseconds: 180),
                                   child: _busy
-                                      ? SizedBox(
-                                          key: const ValueKey('busy'),
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(strokeWidth: 2.2, color: scheme.primary),
+                                      ? const ExpressiveLoadingIndicator(
+                                          key: ValueKey('busy'),
+                                          size: 22,
+                                          contained: false,
                                         )
                                       : Text(
                                           _message ?? '',
                                           key: ValueKey(_message ?? ''),
                                           style: theme.textTheme.labelMedium?.copyWith(
                                             color: scheme.error,
-                                            fontWeight: FontWeight.w600,
+                                            fontWeight: FontWeight.w700,
                                           ),
                                         ),
                                 ),
@@ -640,39 +645,72 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
                                             height: 62,
                                             child: key == 'C' || key == '⌫'
                                                 ? OutlinedButton(
-                                                    style: OutlinedButton.styleFrom(
-                                                      padding: EdgeInsets.zero,
-                                                      backgroundColor: scheme.surfaceContainerLow,
-                                                      foregroundColor: key == 'C'
-                                                          ? scheme.error
-                                                          : scheme.onSurfaceVariant,
-                                                      shape: RoundedRectangleBorder(
-                                                        borderRadius: BorderRadius.circular(14),
+                                                    style: ButtonStyle(
+                                                      padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+                                                      backgroundColor: WidgetStatePropertyAll(
+                                                        key == 'C'
+                                                            ? scheme.errorContainer.withValues(alpha: 0.45)
+                                                            : scheme.surfaceContainerHigh,
                                                       ),
+                                                      foregroundColor: WidgetStatePropertyAll(
+                                                        key == 'C' ? scheme.onErrorContainer : scheme.onSurfaceVariant,
+                                                      ),
+                                                      side: WidgetStatePropertyAll(
+                                                        BorderSide(
+                                                          color: key == 'C'
+                                                              ? scheme.error.withValues(alpha: 0.35)
+                                                              : scheme.outlineVariant.withValues(alpha: 0.6),
+                                                        ),
+                                                      ),
+                                                      shape: WidgetStateProperty.resolveWith(
+                                                        (states) => RoundedRectangleBorder(
+                                                          borderRadius: BorderRadius.circular(
+                                                            states.contains(WidgetState.pressed) ? 14 : 31,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      animationDuration: PosMotion.fastDuration,
                                                     ),
                                                     onPressed: _busy ? null : () => _tap(key),
                                                     child: Text(
                                                       key,
                                                       style: theme.textTheme.titleMedium?.copyWith(
                                                         fontWeight: FontWeight.w700,
-                                                        color: key == 'C' ? scheme.error : scheme.onSurfaceVariant,
+                                                        color: key == 'C'
+                                                            ? scheme.onErrorContainer
+                                                            : scheme.onSurfaceVariant,
                                                       ),
                                                     ),
                                                   )
                                                 : FilledButton.tonal(
-                                                    style: FilledButton.styleFrom(
-                                                      padding: EdgeInsets.zero,
-                                                      backgroundColor: scheme.surfaceContainer,
-                                                      foregroundColor: scheme.onSurface,
-                                                      shape: RoundedRectangleBorder(
-                                                        borderRadius: BorderRadius.circular(14),
+                                                    style: ButtonStyle(
+                                                      padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+                                                      backgroundColor: WidgetStateProperty.resolveWith(
+                                                        (states) => states.contains(WidgetState.pressed)
+                                                            ? scheme.primaryContainer
+                                                            : scheme.secondaryContainer,
                                                       ),
+                                                      foregroundColor: WidgetStateProperty.resolveWith(
+                                                        (states) => states.contains(WidgetState.pressed)
+                                                            ? scheme.onPrimaryContainer
+                                                            : scheme.onSecondaryContainer,
+                                                      ),
+                                                      shape: WidgetStateProperty.resolveWith(
+                                                        (states) => RoundedRectangleBorder(
+                                                          borderRadius: BorderRadius.circular(
+                                                            states.contains(WidgetState.pressed) ? 14 : 31,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      animationDuration: PosMotion.fastDuration,
                                                     ),
                                                     onPressed: _busy ? null : () => _tap(key),
                                                     child: Text(
                                                       key,
-                                                      style: theme.textTheme.titleLarge?.copyWith(
-                                                        fontWeight: FontWeight.w700,
+                                                      style: theme.textTheme.headlineSmall?.copyWith(
+                                                        fontSize: 22,
+                                                        fontWeight: FontWeight.w800,
+                                                        color: scheme.onSecondaryContainer,
                                                         fontFeatures: PosTheme.tabular,
                                                       ),
                                                     ),
@@ -691,10 +729,17 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
                                     height: 52,
                                     child: FilledButton(
                                       key: const ValueKey('pin-ok'),
-                                      style: FilledButton.styleFrom(
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                        // (the theme's own type; the button paints it in its own colours)
-                                        textStyle: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                                      style: ButtonStyle(
+                                        shape: WidgetStateProperty.resolveWith(
+                                          (states) => RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              states.contains(WidgetState.pressed) ? 12 : 26,
+                                            ),
+                                          ),
+                                        ),
+                                        textStyle: WidgetStatePropertyAll(
+                                          theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                                        ),
                                       ),
                                       onPressed: _busy || _pin.length < pinLength ? null : _submit,
                                       child: const Text('OK'),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'compact.dart';
+import 'expressive.dart';
 import 'home_bar.dart';
 import 'theme.dart';
 
@@ -37,7 +38,7 @@ Future<VoidCallback?> showHomeMenu(
     barrierDismissible: true,
     barrierLabel: 'More',
     barrierColor: Colors.black38,
-    transitionDuration: const Duration(milliseconds: 200),
+    transitionDuration: PosMotion.fastDuration,
     pageBuilder: (context, _, _) {
       final scheme = Theme.of(context).colorScheme;
       return SafeArea(
@@ -51,26 +52,27 @@ Future<VoidCallback?> showHomeMenu(
               elevation: 10,
               shadowColor: Colors.black54,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(22),
-                side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.7)),
+                borderRadius: BorderRadius.circular(28),
+                side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
               ),
               clipBehavior: Clip.antiAlias,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 580),
-                child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: menu(context)),
+                constraints: const BoxConstraints(maxWidth: 590),
+                child: SingleChildScrollView(padding: const EdgeInsets.all(18), child: menu(context)),
               ),
             ),
           ),
         ),
       );
     },
-    // it grows out of the corner its button is in
+    // it grows out of the corner its button is in with M3E spatial spring motion
     transitionBuilder: (context, animation, _, child) {
-      final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+      final fade = CurvedAnimation(parent: animation, curve: PosMotion.effects, reverseCurve: Curves.easeInCubic);
+      final scale = CurvedAnimation(parent: animation, curve: PosMotion.fastSpatial, reverseCurve: Curves.easeInCubic);
       return FadeTransition(
-        opacity: curved,
+        opacity: fade,
         child: ScaleTransition(
-          scale: Tween<double>(begin: 0.94, end: 1).animate(curved),
+          scale: Tween<double>(begin: 0.92, end: 1).animate(scale),
           alignment: Alignment.topRight,
           child: child,
         ),
@@ -111,60 +113,72 @@ class HomeMenu extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            CircleAvatar(
-              radius: 20,
-              backgroundColor: scheme.primaryContainer,
-              foregroundColor: scheme.onPrimaryContainer,
-              child: Text(
-                name.trim().isEmpty ? '?' : name.trim().characters.first.toUpperCase(),
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: scheme.onPrimaryContainer,
-                  fontWeight: FontWeight.w700,
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          decoration: BoxDecoration(color: scheme.surfaceContainerLow, borderRadius: BorderRadius.circular(22)),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: ShapeDecoration(
+                  color: scheme.primaryContainer,
+                  shape: const MorphPolygonBorder(ExpressiveShape.cookie8),
                 ),
-                textScaler: TextScaler.noScaling,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                alignment: Alignment.center,
+                child: Text(
+                  name.trim().isEmpty ? '?' : name.trim().characters.first.toUpperCase(),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: scheme.onPrimaryContainer,
+                    fontWeight: FontWeight.w800,
                   ),
-                  Text(
-                    [if (role.isNotEmpty) role, if (device.isNotEmpty) device].join(' · '),
-                    key: const ValueKey('home-menu-who'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                ],
+                  textScaler: TextScaler.noScaling,
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton.tonalIcon(
-              key: const ValueKey('home-menu-sign-out'),
-              onPressed: () => Navigator.of(context).pop(onSignOut),
-              icon: const Icon(Icons.logout_rounded, size: 18),
-              label: const Text('Sign out'),
-            ),
-          ],
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    Text(
+                      [if (role.isNotEmpty) role, if (device.isNotEmpty) device].join(' · '),
+                      key: const ValueKey('home-menu-who'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                flex: 0,
+                child: FilledButton.tonalIcon(
+                  key: const ValueKey('home-menu-sign-out'),
+                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10)),
+                  onPressed: () => Navigator.of(context).pop(onSignOut),
+                  icon: const Icon(Icons.logout_rounded, size: 18),
+                  label: const Text('Sign out', maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+              ),
+            ],
+          ),
         ),
         for (final section in HomeSection.values)
           if (entries.any((entry) => entry.section == section)) ...[
             Padding(
-              padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+              padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
               child: Text(
                 section.label,
                 style: theme.textTheme.labelMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
+                  color: scheme.primary,
+                  fontWeight: FontWeight.w800,
                   letterSpacing: 0.3,
                 ),
               ),
@@ -200,9 +214,10 @@ class HomeMenu extends StatelessWidget {
   }
 }
 
-/// A tile of the menu: the entry's icon in the colour of its group with its count on the corner, its name,
-/// and under the name what is going on behind it. A switch that is on is filled.
-class HomeTile extends StatelessWidget {
+/// A tile of the menu: the entry's icon in an expressive morphing polygon badge with its count on the
+/// corner, its name, and under the name what is going on behind it. A switch that is on morphs its tile
+/// corners and fills in primary container ink.
+class HomeTile extends StatefulWidget {
   const HomeTile({super.key, required this.entry, required this.onTap, this.autofocus = false});
 
   final HomeEntry entry;
@@ -210,7 +225,15 @@ class HomeTile extends StatelessWidget {
   final bool autofocus;
 
   @override
+  State<HomeTile> createState() => _HomeTileState();
+}
+
+class _HomeTileState extends State<HomeTile> {
+  bool _down = false;
+
+  @override
   Widget build(BuildContext context) {
+    final entry = widget.entry;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final pos = PosColors.of(context);
@@ -221,75 +244,95 @@ class HomeTile extends StatelessWidget {
             HomeSection.service => (scheme.primaryContainer, scheme.onPrimaryContainer),
             HomeSection.shift => (scheme.tertiaryContainer, scheme.onTertiaryContainer),
             HomeSection.manage => (pos.fired, pos.firedText),
-            HomeSection.device => (scheme.surfaceContainerHighest, scheme.onSurfaceVariant),
+            HomeSection.device => (scheme.secondaryContainer, scheme.onSecondaryContainer),
           };
     final note = entry.note;
     final (countFill, countInk) = levelColors(context, entry.level);
-    return PressableScale(
-      pressedScale: 0.97,
-      child: Material(
-        color: on ? scheme.primaryContainer : scheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: on ? scheme.primary : scheme.outlineVariant, width: on ? 1.6 : 1),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          autofocus: autofocus,
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 56),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(9, 8, 10, 8),
-              child: Row(
-                children: [
-                  // its count on the corner of its icon, as an app's icon carries one; a dot where
-                  // something wants a look and there is nothing to count
-                  Badge(
-                    key: entry.count > 0 ? ValueKey('home-count:${entry.id}:${entry.level.name}') : null,
-                    isLabelVisible: entry.count > 0 || entry.attention,
-                    label: entry.count > 0 ? Text(entry.count > 99 ? '99+' : '${entry.count}') : null,
-                    smallSize: 10,
-                    backgroundColor: entry.count > 0 ? countFill : scheme.error,
-                    textColor: countInk,
-                    child: Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(11)),
-                      child: Icon(entry.icon, size: 22, color: ink),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          entry.label,
-                          // a name alone may take the note's line too
-                          maxLines: note == null ? 2 : 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: on ? scheme.onPrimaryContainer : scheme.onSurface,
-                            fontWeight: FontWeight.w600,
-                            height: 1.2,
+    final radius = BorderRadius.circular(_down || on ? 12 : 20);
+    return Listener(
+      onPointerDown: (_) => setState(() => _down = true),
+      onPointerUp: (_) {
+        if (_down) setState(() => _down = false);
+      },
+      onPointerCancel: (_) {
+        if (_down) setState(() => _down = false);
+      },
+      child: PressableScale(
+        pressedScale: 0.97,
+        child: AnimatedContainer(
+          duration: PosMotion.fastDuration,
+          curve: PosMotion.fastSpatial,
+          decoration: BoxDecoration(
+            color: on ? scheme.primaryContainer : scheme.surfaceContainerLow,
+            borderRadius: radius,
+            border: Border.all(
+              color: on ? scheme.primary : scheme.outlineVariant.withValues(alpha: 0.45),
+              width: on ? 1.6 : 1,
+            ),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: radius,
+              autofocus: widget.autofocus,
+              onTap: widget.onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 54),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                  child: Row(
+                    children: [
+                      Badge(
+                        key: entry.count > 0 ? ValueKey('home-count:${entry.id}:${entry.level.name}') : null,
+                        isLabelVisible: entry.count > 0 || entry.attention,
+                        label: entry.count > 0 ? Text(entry.count > 99 ? '99+' : '${entry.count}') : null,
+                        smallSize: 10,
+                        backgroundColor: entry.count > 0 ? countFill : scheme.error,
+                        textColor: countInk,
+                        child: AnimatedContainer(
+                          duration: PosMotion.fastDuration,
+                          curve: PosMotion.fastSpatial,
+                          width: 38,
+                          height: 38,
+                          decoration: ShapeDecoration(
+                            color: tint,
+                            shape: MorphPolygonBorder(on ? ExpressiveShape.cookie8 : ExpressiveShape.squircle),
                           ),
+                          child: Icon(entry.icon, size: 21, color: ink),
                         ),
-                        if (note != null)
-                          Text(
-                            note,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: on ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
-                              height: 1.25,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              entry.label,
+                              maxLines: note == null ? 2 : 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: on ? scheme.onPrimaryContainer : scheme.onSurface,
+                                fontWeight: FontWeight.w700,
+                                height: 1.2,
+                              ),
                             ),
-                          ),
-                      ],
-                    ),
+                            if (note != null)
+                              Text(
+                                note,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: on ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+                                  height: 1.25,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),

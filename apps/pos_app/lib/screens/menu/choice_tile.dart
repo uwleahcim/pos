@@ -56,100 +56,106 @@ class ChoiceTile extends StatelessWidget {
     final borderColor = !available
         ? scheme.outlineVariant.withValues(alpha: 0.5)
         : (selected ? scheme.primary : scheme.outlineVariant);
+    final radius = BorderRadius.circular(selected ? 10 : 18);
     return PressableScale(
       enabled: available,
-      child: Material(
-        color: bg,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: borderColor, width: selected ? 2 : 1),
+      child: AnimatedContainer(
+        duration: PosMotion.fastDuration,
+        curve: PosMotion.fastSpatial,
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: radius,
+          border: Border.all(color: borderColor, width: selected ? 2 : 1),
         ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          focusNode: focusNode,
-          onTap: available ? onTap : null,
-          onLongPress: available ? onLongPress : null,
-          child: Padding(
-            padding: const EdgeInsets.all(9),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        groupLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: selected ? scheme.onPrimaryContainer : scheme.primary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    if (!available || priceLabel != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                        decoration: BoxDecoration(
-                          color: available ? scheme.secondaryContainer : scheme.errorContainer,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          available ? priceLabel! : '86',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: available ? scheme.onSecondaryContainer : scheme.onErrorContainer,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: PosTheme.tabular,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: radius,
+            focusNode: focusNode,
+            onTap: available ? onTap : null,
+            onLongPress: available ? onLongPress : null,
+            child: Padding(
+              padding: const EdgeInsets.all(9),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      if (dish)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 4, top: 1),
-                          child: Icon(
-                            changed ? Icons.tune : Icons.restaurant_menu,
-                            size: 14,
-                            color: selected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
-                          ),
-                        ),
                       Expanded(
                         child: Text(
-                          name,
-                          maxLines: 2,
+                          groupLabel,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            decoration: available ? null : TextDecoration.lineThrough,
-                            color: !available
-                                ? scheme.onSurfaceVariant
-                                : (selected ? scheme.onPrimaryContainer : scheme.onSurface),
-                            fontWeight: selected ? FontWeight.w700 : null,
-                            height: 1.15,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: selected ? scheme.onPrimaryContainer : scheme.primary,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
-                      if (onRemove != null)
-                        Align(
-                          alignment: Alignment.bottomRight,
-                          child: IconButton(
-                            tooltip: 'One fewer',
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                            icon: Icon(Icons.remove_circle_outline, size: 22, color: scheme.onPrimaryContainer),
-                            onPressed: onRemove,
+                      if (!available || priceLabel != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+                          decoration: BoxDecoration(
+                            color: available ? scheme.secondaryContainer : scheme.errorContainer,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            available ? priceLabel! : '86',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: available ? scheme.onSecondaryContainer : scheme.onErrorContainer,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: PosTheme.tabular,
+                            ),
                           ),
                         ),
                     ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: 4),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (dish)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 4, top: 1),
+                            child: Icon(
+                              changed ? Icons.tune : Icons.restaurant_menu,
+                              size: 14,
+                              color: selected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        Expanded(
+                          child: Text(
+                            name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              decoration: available ? null : TextDecoration.lineThrough,
+                              color: !available
+                                  ? scheme.onSurfaceVariant
+                                  : (selected ? scheme.onPrimaryContainer : scheme.onSurface),
+                              fontWeight: selected ? FontWeight.w700 : null,
+                              height: 1.15,
+                            ),
+                          ),
+                        ),
+                        if (onRemove != null)
+                          Align(
+                            alignment: Alignment.bottomRight,
+                            child: IconButton(
+                              tooltip: 'One fewer',
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                              icon: Icon(Icons.remove_circle_outline, size: 22, color: scheme.onPrimaryContainer),
+                              onPressed: onRemove,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

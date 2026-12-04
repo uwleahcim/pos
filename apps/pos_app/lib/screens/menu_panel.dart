@@ -16,6 +16,7 @@ import '../menu_search.dart';
 import '../money.dart';
 import 'compact.dart';
 import 'drill_down.dart';
+import 'expressive.dart';
 import 'tap_focus.dart';
 import 'text_arrows.dart';
 import 'theme.dart';

@@ -175,20 +175,25 @@ class _SectionButton extends StatelessWidget {
     final tint = categoryTint(scheme, hex: section.color, index: index);
     final bg = tint.fill;
     final fg = tint.text;
-    final border = selected ? scheme.primary : tint.border.withValues(alpha: 0.6);
+    final border = selected ? scheme.primary : tint.border.withValues(alpha: 0.65);
+    // M3 Expressive shape morph: rounded 20dp card at rest -> asymmetric 24dp top / 8dp bottom tab opening
+    // toward its dish grid when selected!
+    final radius = selected
+        ? const BorderRadius.vertical(top: Radius.circular(24), bottom: Radius.circular(8))
+        : BorderRadius.circular(20);
     return PressableScale(
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
+        duration: PosMotion.fastDuration,
+        curve: PosMotion.fastSpatial,
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: radius,
           border: Border.all(color: border, width: selected ? 2 : 1),
         ),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: radius,
             focusNode: focusNode,
             onTap: onTap,
             child: Padding(
@@ -211,13 +216,16 @@ class _SectionButton extends StatelessWidget {
                           count == 1 ? '1 dish' : '$count dishes',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(color: fg.withValues(alpha: 0.8)),
+                          style: theme.textTheme.labelSmall?.copyWith(color: fg.withValues(alpha: 0.82)),
                         ),
                       ),
                       Container(
                         key: selected ? const ValueKey('menu-back') : null,
-                        padding: const EdgeInsets.all(2),
-                        decoration: BoxDecoration(color: fg.withValues(alpha: 0.12), shape: BoxShape.circle),
+                        padding: const EdgeInsets.all(3),
+                        decoration: ShapeDecoration(
+                          color: fg.withValues(alpha: selected ? 0.18 : 0.12),
+                          shape: MorphPolygonBorder(selected ? ExpressiveShape.cookie8 : ExpressiveShape.circle),
+                        ),
                         child: Icon(selected ? Icons.expand_less : Icons.chevron_right, size: 15, color: fg),
                       ),
                     ],
@@ -264,17 +272,19 @@ class _EntryButton extends StatelessWidget {
         : (selected ? scheme.primaryContainer : scheme.surfaceContainerLowest);
     final borderColor = !available
         ? scheme.outlineVariant.withValues(alpha: 0.5)
-        : (selected ? scheme.primary : (qty > 0 ? scheme.primary.withValues(alpha: 0.55) : scheme.outlineVariant));
+        : (selected ? scheme.primary : (qty > 0 ? scheme.primary.withValues(alpha: 0.65) : scheme.outlineVariant));
+    // M3 Expressive shape morph: soft 18dp rounded card at rest -> crisp 10dp-12dp squircle when selected or rung!
+    final radius = BorderRadius.circular(selected ? 10 : (qty > 0 ? 12 : 18));
     return PressableScale(
       enabled: available,
       child: Material(
         color: bg,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: radius,
           side: BorderSide(color: borderColor, width: selected ? 2 : (qty > 0 ? 1.5 : 1)),
         ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: radius,
           focusNode: focusNode,
           onTap: available ? onTap : null,
           onLongPress: onLongPress,
@@ -300,13 +310,16 @@ class _EntryButton extends StatelessWidget {
                     if (qty > 0) ...[
                       Container(
                         key: ValueKey('entry-qty:${entry.entryId}:${entry.item}'),
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                        decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(6)),
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: ShapeDecoration(
+                          color: scheme.primary,
+                          shape: const MorphPolygonBorder(ExpressiveShape.cookie8),
+                        ),
                         child: Text(
                           '$qty×',
                           style: theme.textTheme.labelMedium?.copyWith(
                             color: scheme.onPrimary,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
                             fontFeatures: PosTheme.tabular,
                           ),
                         ),
@@ -315,12 +328,12 @@ class _EntryButton extends StatelessWidget {
                     ],
                     Container(
                       key: left == null ? null : ValueKey('entry-left:${entry.entryId}:${entry.item}'),
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
                       decoration: BoxDecoration(
                         color: !available
                             ? scheme.errorContainer
                             : (left != null ? scheme.tertiaryContainer : scheme.secondaryContainer),
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
                         !available ? '86' : (left != null ? '$left left' : entry.priceLabel),

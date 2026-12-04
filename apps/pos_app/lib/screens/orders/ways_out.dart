@@ -233,7 +233,7 @@ mixin _OrdersWaysOut on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking
 
   Future<void> _openDisplay([Spot? spot]) => showDialog<void>(
     context: context,
-    builder: (_) => DisplayDialog(session: widget.session, spot: spot),
+    builder: (_) => DisplayDialog(session: widget.session, settings: widget.settings, spot: spot),
   );
 
   Future<void> _openSettings([Spot? spot]) {

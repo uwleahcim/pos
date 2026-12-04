@@ -124,7 +124,10 @@ mixin _LocationSearch on _LocationSettingsCore {
       }
       return;
     }
+    final hadCategory = _selectedCategory != null;
+    if (hadCategory) setState(() => _selectedCategory = null);
     _closeSearch();
+    if (hadCategory) await WidgetsBinding.instance.endOfFrame;
     await _page.currentState?.show(Spot.key(key), focus: true);
   }
 
