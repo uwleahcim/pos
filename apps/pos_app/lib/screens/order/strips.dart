@@ -83,32 +83,37 @@ class _WhenStrip extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: InkWell(
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                child: Row(
-                  children: [
-                    Icon(
-                      later ? Icons.event_outlined : Icons.delivery_dining_outlined,
-                      size: 16,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      // A delivery's line has the room of its two lines whatever it says: a driver who
-                      // takes it and what Shipday says of it come by themselves, and may not make the line
-                      // taller under a finger (docs/nothing-shifts.md).
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: delivery ? linesTall(context, 2, style) : 0),
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text(words, maxLines: 2, overflow: TextOverflow.ellipsis, style: style),
+            // the tap opens the details' sheet, or leaves it open: it is not a tap elsewhere, which puts the
+            // sheet away
+            child: TapRegion(
+              groupId: OrderDetails.taps,
+              child: InkWell(
+                onTap: onTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                  child: Row(
+                    children: [
+                      Icon(
+                        later ? Icons.event_outlined : Icons.delivery_dining_outlined,
+                        size: 16,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        // A delivery's line has the room of its two lines whatever it says: a driver who
+                        // takes it and what Shipday says of it come by themselves, and may not make the line
+                        // taller under a finger (docs/nothing-shifts.md).
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: delivery ? linesTall(context, 2, style) : 0),
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(words, maxLines: 2, overflow: TextOverflow.ellipsis, style: style),
+                          ),
                         ),
                       ),
-                    ),
-                    if (onTap != null) Icon(Icons.edit_outlined, size: 14, color: scheme.onSurfaceVariant),
-                  ],
+                      if (onTap != null) Icon(Icons.edit_outlined, size: 14, color: scheme.onSurfaceVariant),
+                    ],
+                  ),
                 ),
               ),
             ),

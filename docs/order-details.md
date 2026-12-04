@@ -19,7 +19,7 @@ Across the top of the order, under its title, is one line:
 - **When it is for**: **ASAP**, a few times from now, and **Later** (see "When it is for" below).
 - **The arrow** at the end of the line opens the rest of the details, and closes them again. They lie over
   the top of the check and the menu while they are open, and nothing else on the screen is blocked: a dish
-  can still be tapped beside them.
+  can still be tapped beside them (and that tap puts the details away, see "Put away by a touch elsewhere").
 
 Under the arrow is everything the old form asked, and it works as it did there:
 
@@ -41,6 +41,36 @@ so the kitchen never has a dish ahead of the name that was typed before it.
 One fee waits for the details to close: on an order that carries a fee no button can put back (the one the
 website charged, or a price the list no longer has), a tap on another price is kept when the details
 close, and a tap on the order's own fee before that takes it back.
+
+### Put away by a touch elsewhere
+
+Since 4 December 2026 (the owner: "address fields should collapse if clicked outside"). App only.
+
+**A touch anywhere else on the screen puts the details away**, as the arrow does: on the menu, on the
+check, on the bar at the top. What was typed in them is kept, exactly as when the arrow closes them. The
+touch still does what it does where it landed: a dish that was tapped goes on the order, a category opens,
+the back arrow leaves. Nothing has to be closed first.
+
+What is not "elsewhere", so the details stay out:
+
+- The details themselves and the line over them (the name, the number, when it is for).
+- The list of addresses under an address being typed, the list of states, and Paste and the handles of a
+  selection: they belong to the box being typed in.
+- A box that came up over the screen: the day, the time.
+- The strip over the line ("Delivery · no address yet") and the **Pickup / Delivery** chip over the menu:
+  both open the details, so a tap on either leaves them open.
+
+The keyboard goes with the details. A box of the line that had the cursor (the name, the number) gives it
+up at a touch elsewhere too, on a tablet and a phone as it always did on a Mac.
+
+**The details come out from under their line and fold back into it**, and the arrow turns as they do, so
+it is plain where they came from and where what was typed went. It takes about a third of a second to come
+out and a fifth to go. Nothing else on the screen moves for it (`nothing-shifts.md`, "Motion"). A device
+set to reduce motion (Settings, Accessibility) shows and hides them at once.
+
+**What is asked in the details stays in its groups.** How the order came in (**Counter**, **Phone**,
+**Catering**) is one group, the language (**English**, **中文**) another. A row too narrow for both puts
+the language under the channel, whole; it used to leave **中文** alone on a row of its own.
 
 ### When the order becomes an order
 
@@ -125,7 +155,8 @@ the name and the number as they stand, or faintly "Name" and "Phone" while they 
   "Time?" in red for an order for Later with no time yet. A tap on it brings the buttons out under the
   row, over the top of the menu. A pick puts them back: **ASAP**, a time button, or the time of day picked
   for **Later**. So does a second tap on the word, or a tap anywhere else on the screen.
-- **The arrow** opens the rest of the details with the boxes over them and the buttons at their top.
+- **The arrow** opens the rest of the details with the boxes over them and the buttons at their top. A
+  touch below them, or on the bar, puts them away and the row is slim again.
 
 (The owner, 29 November 2026: "for mobile displays that don't have a lot of room, have relevant fields be
 hidden or just barely readable/visible and expand and editable when clicked on".) A screen 600 points wide
@@ -200,6 +231,21 @@ still shows its pop-ups and its For later switch.
   `promised_at`. The location's minutes are `Quotes.presets` (`lib/takeout.dart`), `presets` in the hub's
   `quotes` setting (`clean_presets`, `backend/src/pos/settings.py`); `Quotes.takesPresets` says whether
   the hub keeps them.
+- **Put away by a touch elsewhere**: the line and the sheet are `TapRegion`s of one group,
+  `OrderDetails.taps`; `_tapAway` is what a touch outside the group does. Anything new on the order screen
+  that opens the details joins the group (`TapRegion(groupId: OrderDetails.taps, ...)`, as `_WhenStrip` and
+  `_LeavingChip` do), or a tap on it closes them as the finger comes down and opens them again as it comes
+  up. `_floatsOverBox` is why the list under an address and Paste are not "elsewhere": they are drawn over
+  the whole screen, outside the sheet, in Flutter's own group for text boxes. A new thing that floats over
+  the screen for something on the sheet, and is neither a text box's nor a route (a dialog, a menu), has to
+  join `OrderDetails.taps` too.
+- **The sheet** is `FoldAway` (`lib/screens/fold_away.dart`): give it what lies on it, or null to fold it
+  away. While it folds it shows what it last held, takes no touch and holds no cursor, and then it is gone
+  from the tree; a test that closes the details waits for that (`pumpAndSettle`) before it says they are
+  closed. `FoldArrow` is the arrow that turns. Both are for anything else that folds under a line.
+- **A note about the customer** may still be on its way to the hub when the order is left (the tap on
+  the back arrow puts the sheet away first, which keeps the note): `_keepNote` remembers where to say that
+  it was not kept (`_left`).
 - **A new order is a draft**: `OrderScreen(opening: {...})` holds the fields the order would be created
   with and creates nothing. `_appendAll` leads the first batch with `create`; `_left` creates a draft that
   is worth keeping (`_worthKeeping`), and `SeatTab` always does. Whatever starts a to-go order or a tab
@@ -213,7 +259,8 @@ still shows its pop-ups and its For later switch.
   shows `_GuestsDialog` (`orders/guests_dialog.dart`) for a host and for a held table (`give: true`).
 - Tests: `test/details.dart` has what a test needs to drive the details (`newToGo`, `openDetails`,
   `closeDetails`, `pickWhen`, `whenLit`, `leaveOrder`, `ringDish`, `missing`, `written`);
-  `test/order_details_test.dart` is the behaviour above.
+  `test/order_details_test.dart` is the behaviour above, `test/details_fold_test.dart` the touch elsewhere,
+  the sheet's coming and going, and the groups.
 
 ## Not built
 

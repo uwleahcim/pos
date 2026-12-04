@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../address_list.dart';
@@ -12,6 +13,7 @@ import '../takeout.dart';
 import 'compact.dart';
 import 'event_fields.dart';
 import 'fee_lookup.dart';
+import 'fold_away.dart';
 import 'guest_tag_mark.dart';
 import 'theme.dart';
 
@@ -134,6 +136,11 @@ class OrderDetails extends StatefulWidget {
   /// The longest name a bar tab takes: a line of a ticket in big letters.
   static const tabNameMax = 24;
 
+  /// The line, the sheet that comes out from under it, and what else on the order screen opens that sheet
+  /// are one place (a [TapRegion.groupId]): a tap in any of them is not a tap elsewhere, which puts the
+  /// sheet away.
+  static final Object taps = Object();
+
   @override
   State<OrderDetails> createState() => OrderDetailsState();
 }
@@ -161,6 +168,7 @@ class OrderDetailsState extends State<OrderDetails> {
   String _noteWas = ''; // the note as the hub keeps it
   String? _noteProblem;
   bool _keeping = false;
+  ScaffoldMessengerState? _left; // the order was left: where a note that could not be kept is said
   Timer? _typing;
   int _asked = 0;
   String? _lookedUp; // the digits the hub was last asked about
@@ -505,6 +513,9 @@ class OrderDetailsState extends State<OrderDetails> {
   /// not be kept as the order was left is said there, since its box is gone.
   Future<void> _keepNote({ScaffoldMessengerState? leaving}) async {
     final customer = _customer;
+    // the order may be left while the note is still on its way (the tap that leaves it puts the sheet away
+    // first, and that keeps the note): what becomes of it is then said where it can still be read
+    _left = leaving ?? _left;
     if (customer == null || _keeping) return;
     final text = _noteText;
     if (mounted) setState(() => _keeping = true);
@@ -519,7 +530,7 @@ class OrderDetailsState extends State<OrderDetails> {
       });
     } on ApiException {
       if (mounted) setState(() => _noteProblem = 'Not saved. Try again.');
-      leaving?.showSnackBar(const SnackBar(content: Text('The note about the customer was not saved.')));
+      _left?.showSnackBar(const SnackBar(content: Text('The note about the customer was not saved.')));
     } finally {
       if (mounted) setState(() => _keeping = false);
     }
@@ -802,15 +813,52 @@ class OrderDetailsState extends State<OrderDetails> {
   // ---- what it shows
 
   void _toggle() {
+    if (_open) return _close();
+    setState(() => _open = true);
+    unawaited(_lookUp());
+  }
+
+  /// Puts the rest of the details away; what was typed in it is kept.
+  void _close() {
     setState(() {
-      _open = !_open;
-      if (!_open) _timing = false; // on a phone the buttons of when it is for close with the rest
+      _open = false;
+      _timing = false; // on a phone the buttons of when it is for close with the rest
     });
+    flush();
+  }
+
+  /// Something else on the screen was touched: the rest of the details folds away, a phone's buttons of
+  /// when it is for go back under the line, and a box of the line gives up the keyboard (Mike, 2026-12-04:
+  /// "address fields should collapse if clicked outside"). What was typed is kept, and the touch still does
+  /// what it does where it landed.
+  void _tapAway(PointerDownEvent event) {
+    // a box that came up over the screen (the day's, the time's, a list's) is not something else
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final typing = _nameFocus.hasFocus || _phoneFocus.hasFocus;
+    if (!_open && !_timing && !typing) return;
+    if (_floatsOverBox(event)) return;
+    if (typing) FocusManager.instance.primaryFocus?.unfocus();
     if (_open) {
-      unawaited(_lookUp());
-    } else {
-      flush(); // closed: what was typed in it is kept
+      _close();
+    } else if (_timing && compact(context)) {
+      setState(() => _timing = false);
     }
+  }
+
+  /// Whether the touch landed on what floats over the screen for a text box: the list under an address
+  /// being typed, the handles of a selection, Paste. They belong to the box, and the box is on the sheet.
+  /// (A text box of the screen underneath, the menu's search, is something else.)
+  bool _floatsOverBox(PointerDownEvent event) {
+    final hit = HitTestResult();
+    WidgetsBinding.instance.hitTestInView(hit, event.position, event.viewId);
+    final under = _under.currentContext?.findRenderObject();
+    var box = false;
+    for (final entry in hit.path) {
+      final target = entry.target;
+      if (target == under) return false;
+      if (target is RenderTapRegion && target.groupId == EditableText) box = true;
+    }
+    return box;
   }
 
   /// The line on a phone while nobody types in it: one slim row of small type, so the menu keeps the room.
@@ -1077,9 +1125,8 @@ class OrderDetailsState extends State<OrderDetails> {
     );
   }
 
-  /// The line and what a phone lays over the screen under it are one place: a tap in either is not a tap
-  /// elsewhere.
-  final Object _whenGroup = Object();
+  /// The check and the menu, which the sheet lies over: a touch that lands in them is a touch elsewhere.
+  final _under = GlobalKey();
 
   /// Whether the buttons of when it is for are out: always where there is the room, on a phone while
   /// somebody is at them or at the rest of the details.
@@ -1101,14 +1148,8 @@ class OrderDetailsState extends State<OrderDetails> {
     final when = _whenOut && !phone;
     final picker = _pickerOut && !phone;
     return TapRegion(
-      groupId: _whenGroup,
-      // On a phone the buttons go back under the line when something else on the screen is tapped. (A box
-      // that came up over the screen, the day's or the time's, is not something else.)
-      onTapOutside: (_) {
-        if (_timing && compact(context) && (ModalRoute.of(context)?.isCurrent ?? true)) {
-          setState(() => _timing = false);
-        }
-      },
+      groupId: OrderDetails.taps,
+      onTapOutside: _tapAway,
       child: Container(
         key: const ValueKey('order-details'),
         width: double.infinity,
@@ -1182,8 +1223,7 @@ class OrderDetailsState extends State<OrderDetails> {
                               tooltip: _open ? 'Close the details' : 'Channel, delivery, the customer',
                               visualDensity: VisualDensity.compact,
                               isSelected: _open,
-                              icon: const Icon(Icons.expand_more),
-                              selectedIcon: const Icon(Icons.expand_less),
+                              icon: FoldArrow(out: _open),
                               onPressed: _toggle,
                             ),
                           ],
@@ -1493,30 +1533,46 @@ class OrderDetailsState extends State<OrderDetails> {
         ],
         if (tables != null && tables.booked.isNotEmpty) _tablesCard(theme, tables),
         if (customer != null) ...[_customerCard(theme, customer), const SizedBox(height: 10)],
+        // Three things are asked here, each by its own buttons: how the order came in, the language of its
+        // papers, and (by phone) a table and no food. Each stays whole: a row too narrow for two of them
+        // puts the second under the first, never half of it.
         Wrap(
-          spacing: 8,
+          spacing: 20,
           runSpacing: 4,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             // an order that came in by itself (the website's) keeps the channel it came on
             if (byHand)
-              for (final c in handChannels)
-                ChoiceChip(
-                  key: ValueKey('channel:$c'),
-                  label: Text(channelLabel(c)),
-                  selected: _channel == c,
-                  onSelected: _sent ? null : (_) => _pickChannel(c),
-                ),
-            if (byHand) const SizedBox(width: 8),
-            for (final (code, label) in const [('en', 'English'), ('zh', '中文')])
-              ChoiceChip(
-                key: ValueKey('locale:$code'),
-                label: Text(label),
-                selected: (order.fields['locale'] ?? 'en') == code,
-                onSelected: (_) {
-                  if ((order.fields['locale'] ?? 'en') != code) widget.onFields({'locale': code});
-                },
+              Wrap(
+                key: const ValueKey('details-channel'),
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final c in handChannels)
+                    ChoiceChip(
+                      key: ValueKey('channel:$c'),
+                      label: Text(channelLabel(c)),
+                      selected: _channel == c,
+                      onSelected: _sent ? null : (_) => _pickChannel(c),
+                    ),
+                ],
               ),
+            Wrap(
+              key: const ValueKey('details-language'),
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final (code, label) in const [('en', 'English'), ('zh', '中文')])
+                  ChoiceChip(
+                    key: ValueKey('locale:$code'),
+                    label: Text(label),
+                    selected: (order.fields['locale'] ?? 'en') == code,
+                    onSelected: (_) {
+                      if ((order.fields['locale'] ?? 'en') != code) widget.onFields({'locale': code});
+                    },
+                  ),
+              ],
+            ),
             // somebody on the phone may want a table and not food
             // (its calendar alone on a phone, where the chips need the row)
             if (onBook != null && _channel == 'phone')
@@ -1573,9 +1629,9 @@ class OrderDetailsState extends State<OrderDetails> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     // a phone's buttons of when it is for: over the screen like the rest, and above it when both are out
     final over = compact(context) && _whenOut;
+    final more = _open && !_tab;
     return Column(
       children: [
         _line(theme),
@@ -1583,51 +1639,47 @@ class OrderDetailsState extends State<OrderDetails> {
           child: LayoutBuilder(
             builder: (context, room) => Stack(
               children: [
-                Positioned.fill(child: widget.child),
+                Positioned.fill(
+                  child: KeyedSubtree(key: _under, child: widget.child),
+                ),
                 // The rest of the details lies over the top of the check and the menu, as high as it needs
                 // and never past the screen; they stay as they are underneath, and in reach beside it on a
-                // screen wide enough.
-                if ((_open && !_tab) || over)
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: room.maxHeight,
-                        maxWidth: room.maxWidth < 560 ? room.maxWidth : 520,
-                        minWidth: room.maxWidth < 560 ? room.maxWidth : 520,
-                      ),
-                      child: TapRegion(
-                        groupId: _whenGroup,
-                        child: Material(
-                          key: ValueKey(_open && !_tab ? 'order-details-more' : 'order-details-when'),
-                          color: scheme.surfaceContainerLowest,
-                          elevation: 6,
-                          shape: RoundedRectangleBorder(
-                            side: BorderSide(color: scheme.outlineVariant),
-                            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(14)),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: SingleChildScrollView(
-                            padding: _open
-                                ? const EdgeInsets.fromLTRB(12, 10, 12, 12)
-                                : const EdgeInsets.fromLTRB(12, 6, 12, 10),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (over) _when(theme),
-                                if (over && _pickerOut)
-                                  Padding(padding: const EdgeInsets.only(top: 6), child: _whenPicker(theme)),
-                                if (over && _open) const SizedBox(height: 10),
-                                if (_open && !_tab) _more(theme),
-                              ],
-                            ),
-                          ),
-                        ),
+                // screen wide enough. It comes out from under the line and folds back into it ([FoldAway]).
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: room.maxHeight,
+                      maxWidth: room.maxWidth < 560 ? room.maxWidth : 520,
+                      minWidth: room.maxWidth < 560 ? room.maxWidth : 520,
+                    ),
+                    child: TapRegion(
+                      groupId: OrderDetails.taps,
+                      child: FoldAway(
+                        sheet: more || over
+                            ? SingleChildScrollView(
+                                key: ValueKey(more ? 'order-details-more' : 'order-details-when'),
+                                padding: _open
+                                    ? const EdgeInsets.fromLTRB(12, 10, 12, 12)
+                                    : const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (over) _when(theme),
+                                    if (over && _pickerOut)
+                                      Padding(padding: const EdgeInsets.only(top: 6), child: _whenPicker(theme)),
+                                    if (over && _open) const SizedBox(height: 10),
+                                    if (more) _more(theme),
+                                  ],
+                                ),
+                              )
+                            : null,
                       ),
                     ),
                   ),
+                ),
               ],
             ),
           ),
