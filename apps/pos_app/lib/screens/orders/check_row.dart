@@ -70,19 +70,35 @@ mixin _OrdersCheckRow on _OrdersCore, _OrdersRoster, _OrdersChecks {
     return PressableScale(
       pressedScale: 0.985,
       child: Card(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         child: ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
           leading: _marked(
-            CircleAvatar(
-              backgroundColor: order.isFired ? posColors.fired : scheme.primaryContainer,
-              foregroundColor: order.isFired ? posColors.firedText : scheme.onPrimaryContainer,
+            AnimatedContainer(
+              duration: PosMotion.fastDuration,
+              curve: PosMotion.fastSpatial,
+              width: 42,
+              height: 42,
+              alignment: Alignment.center,
+              decoration: ShapeDecoration(
+                color: order.isFired ? posColors.fired : scheme.primaryContainer,
+                shape: MorphPolygonBorder(order.isFired ? ExpressiveShape.cookie8 : ExpressiveShape.squircle),
+              ),
               child: isTab
                   // a tab has no table and no number: a glass, and the name beside it
-                  ? const Icon(Icons.local_bar, size: 20, semanticLabel: 'Bar tab')
+                  ? Icon(
+                      Icons.local_bar,
+                      size: 20,
+                      color: order.isFired ? posColors.firedText : scheme.onPrimaryContainer,
+                      semanticLabel: 'Bar tab',
+                    )
                   : Text(
                       isTakeout ? '${order.orderNo ?? '…'}' : order.table,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: order.isFired ? posColors.firedText : scheme.onPrimaryContainer,
+                      ),
                     ),
             ),
             order,

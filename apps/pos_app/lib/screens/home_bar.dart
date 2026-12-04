@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../table_timers.dart' show TimerLevel;
 import 'bar_note.dart';
 import 'compact.dart';
+import 'expressive.dart';
 import 'home_menu.dart';
 import 'theme.dart';
 
@@ -480,7 +481,7 @@ class ViewSwitch extends StatelessWidget {
       key: const ValueKey('home-view'),
       height: 40,
       padding: const EdgeInsets.all(_edge),
-      decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(22)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -501,7 +502,12 @@ class ViewSwitch extends StatelessWidget {
   }) {
     final scheme = Theme.of(context).colorScheme;
     final up = floor == forFloor;
-    final ink = up ? scheme.onSecondaryContainer : scheme.onSurfaceVariant;
+    final ink = up ? scheme.onPrimary : scheme.onSurfaceVariant;
+    final radius = up
+        ? BorderRadius.circular(19)
+        : (forFloor
+              ? const BorderRadius.horizontal(left: Radius.circular(19), right: Radius.circular(6))
+              : const BorderRadius.horizontal(left: Radius.circular(6), right: Radius.circular(19)));
     return Tooltip(
       message: tooltip,
       child: Semantics(
@@ -510,13 +516,13 @@ class ViewSwitch extends StatelessWidget {
         label: tooltip,
         excludeSemantics: true,
         // The half is as wide as it is at once: a screen turned on its side gains the words in one step,
-        // with no moment in which they do not fit. Only its raising is animated.
+        // with no moment in which they do not fit. Only its raising and corner morphing are animated.
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
+          duration: PosMotion.fastDuration,
+          curve: PosMotion.fastSpatial,
           decoration: BoxDecoration(
-            color: up ? scheme.secondaryContainer : scheme.secondaryContainer.withValues(alpha: 0),
-            borderRadius: BorderRadius.circular(17),
+            color: up ? scheme.primary : scheme.primary.withValues(alpha: 0),
+            borderRadius: radius,
             border: Border.all(color: Colors.transparent),
           ),
           child: SizedBox(
@@ -526,7 +532,7 @@ class ViewSwitch extends StatelessWidget {
               type: MaterialType.transparency,
               child: InkWell(
                 key: ValueKey(forFloor ? 'home-view:floor' : 'home-view:checks'),
-                borderRadius: BorderRadius.circular(17),
+                borderRadius: radius,
                 // a tap on the half that is up changes nothing
                 onTap: () => up ? null : onFloor(forFloor),
                 child: Row(
@@ -554,10 +560,10 @@ class ViewSwitch extends StatelessWidget {
   }
 }
 
-/// A button of the bar: an icon with its word beside it in a rounded tonal pill, or, not [labeled], the icon
-/// alone, which says its word when pointed at. [tooltip] is said instead where it says more than the word
-/// (the waitlist's counts).
-class HomePill extends StatelessWidget {
+/// A button of the bar: an icon with its word beside it in a rounded tonal pill that morphs its corners on
+/// touch, or, not [labeled], the icon alone, which says its word when pointed at. [tooltip] is said instead
+/// where it says more than the word (the waitlist's counts).
+class HomePill extends StatefulWidget {
   const HomePill({
     super.key,
     required this.icon,
@@ -589,55 +595,87 @@ class HomePill extends StatelessWidget {
       _pad * 2 + _iconRoom + _iconGap + _wide(context, label, _style(context)) + 2; // and its outline
 
   @override
+  State<HomePill> createState() => _HomePillState();
+}
+
+class _HomePillState extends State<HomePill> {
+  bool _down = false;
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    if (!labeled) {
+    if (!widget.labeled) {
       return IconButton(
-        tooltip: tooltip ?? label,
-        onPressed: onTap,
-        style: trouble
+        tooltip: widget.tooltip ?? widget.label,
+        onPressed: widget.onTap,
+        style: widget.trouble
             ? IconButton.styleFrom(backgroundColor: scheme.errorContainer, foregroundColor: scheme.onErrorContainer)
             : null,
-        icon: icon,
+        icon: widget.icon,
       );
     }
-    final button = Material(
-      color: trouble ? scheme.errorContainer : scheme.surfaceContainerHigh,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: trouble ? scheme.error : Colors.transparent),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
-        child: SizedBox(
-          height: 40,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: _pad),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: _iconRoom,
-                  child: IconTheme.merge(
-                    data: IconThemeData(color: trouble ? scheme.onErrorContainer : scheme.onSurfaceVariant),
-                    child: Center(child: icon),
-                  ),
+    final radius = BorderRadius.circular(_down ? 10 : 20);
+    final button = Listener(
+      onPointerDown: (_) => setState(() => _down = true),
+      onPointerUp: (_) {
+        if (_down) setState(() => _down = false);
+      },
+      onPointerCancel: (_) {
+        if (_down) setState(() => _down = false);
+      },
+      child: AnimatedContainer(
+        duration: PosMotion.fastDuration,
+        curve: PosMotion.fastSpatial,
+        decoration: BoxDecoration(
+          color: widget.trouble
+              ? scheme.errorContainer
+              : (_down ? scheme.secondaryContainer : scheme.surfaceContainerHigh),
+          borderRadius: radius,
+          border: Border.all(color: widget.trouble ? scheme.error : Colors.transparent),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: widget.onTap,
+            child: SizedBox(
+              height: 40,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: HomePill._pad),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: HomePill._iconRoom,
+                      child: IconTheme.merge(
+                        data: IconThemeData(
+                          color: widget.trouble
+                              ? scheme.onErrorContainer
+                              : (_down ? scheme.onSecondaryContainer : scheme.onSurfaceVariant),
+                        ),
+                        child: Center(child: widget.icon),
+                      ),
+                    ),
+                    const SizedBox(width: HomePill._iconGap),
+                    Text(
+                      widget.label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: HomePill._style(context)?.copyWith(
+                        color: widget.trouble
+                            ? scheme.onErrorContainer
+                            : (_down ? scheme.onSecondaryContainer : scheme.onSurface),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: _iconGap),
-                Text(
-                  label,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: _style(context)?.copyWith(color: trouble ? scheme.onErrorContainer : null),
-                ),
-              ],
+              ),
             ),
           ),
         ),
       ),
     );
-    return tooltip == null ? button : Tooltip(message: tooltip, child: button);
+    return widget.tooltip == null ? button : Tooltip(message: widget.tooltip!, child: button);
   }
 }
 

@@ -32,7 +32,7 @@ mixin _MenuView
     if (_menus == null) {
       return Center(
         child: _error == null
-            ? const CircularProgressIndicator()
+            ? const ExpressiveLoadingIndicator()
             : Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -394,8 +394,9 @@ mixin _MenuView
       Focus(focusNode: node, canRequestFocus: false, skipTraversal: true, includeSemantics: false, child: child);
 }
 
-/// The menus open now as tabs (Food, Drinks; Lunch at lunch), the one on screen filled in. One row shared
-/// with the search field: a tap switches the categories below, whatever was open on the other menu closes.
+/// The menus open now as M3 Expressive connected tabs (Food, Drinks; Lunch at lunch), the one on screen
+/// morphed into a stadium pill. One row shared with the search field: a tap switches the categories below,
+/// whatever was open on the other menu closes.
 class _MenuTabs extends StatelessWidget {
   const _MenuTabs({required this.menus, required this.selected, required this.onSelected});
 
@@ -404,21 +405,12 @@ class _MenuTabs extends StatelessWidget {
   final ValueChanged<String> onSelected;
 
   @override
-  Widget build(BuildContext context) => SegmentedButton<String>(
+  Widget build(BuildContext context) => ExpressiveButtonGroup<String>(
     key: const ValueKey('menu-tabs'),
-    segments: [
-      for (final m in menus)
-        ButtonSegment(
-          value: m.menu,
-          label: Text(m.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        ),
-    ],
-    selected: {selected},
-    showSelectedIcon: false,
-    style: const ButtonStyle(
-      visualDensity: VisualDensity.compact,
-      padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14)),
-    ),
-    onSelectionChanged: (chosen) => onSelected(chosen.first),
+    height: 40,
+    compactPadding: true,
+    segments: [for (final m in menus) ExpressiveSegment(value: m.menu, label: m.name)],
+    selected: selected,
+    onSelected: onSelected,
   );
 }

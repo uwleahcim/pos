@@ -881,6 +881,12 @@ final List<SettingEntry> terminalSettings = List.unmodifiable(const [
 /// Personal per-staff preferences (`DisplayDialog`), searchable across Settings.
 final List<SettingEntry> displaySettings = List.unmodifiable(const [
   SettingEntry(
+    'display:theme',
+    'Color theme',
+    about: 'Display · Material 3 Expressive color palette (Indigo, Terracotta, Emerald, Ocean, Berry)',
+    also: 'palette color theme seed indigo terracotta emerald ocean berry appearance display',
+  ),
+  SettingEntry(
     'display:text-size',
     'Text size',
     about: 'Personal display · your font scale across every terminal you sign in on',

@@ -151,22 +151,46 @@ class _PinPromptState extends State<PinPrompt> {
     _pin.clear();
   }
 
+  String? _pressedKey;
+
   Widget _padKey(BuildContext context, {required String label, required VoidCallback onTap, bool tonal = true}) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final down = _pressedKey == label;
+    final radius = BorderRadius.circular(down ? 8 : 16);
+    final bg = tonal
+        ? (down ? scheme.primaryContainer : scheme.secondaryContainer)
+        : (label == 'C' ? scheme.errorContainer.withValues(alpha: 0.5) : scheme.surfaceContainerHigh);
+    final fg = tonal
+        ? (down ? scheme.onPrimaryContainer : scheme.onSecondaryContainer)
+        : (label == 'C' ? scheme.onErrorContainer : scheme.onSurfaceVariant);
     return Expanded(
-      child: SizedBox(
-        height: 31,
-        child: Material(
-          color: tonal ? scheme.surfaceContainerHigh : scheme.surfaceContainer,
-          borderRadius: BorderRadius.circular(10),
+      child: Listener(
+        onPointerDown: (_) => setState(() => _pressedKey = label),
+        onPointerUp: (_) {
+          if (_pressedKey == label) setState(() => _pressedKey = null);
+        },
+        onPointerCancel: (_) {
+          if (_pressedKey == label) setState(() => _pressedKey = null);
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutBack,
+          height: 31,
+          decoration: BoxDecoration(color: bg, borderRadius: radius),
           clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            canRequestFocus: false,
-            borderRadius: BorderRadius.circular(10),
-            onTap: onTap,
-            child: Center(
-              child: Text(label, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              canRequestFocus: false,
+              borderRadius: radius,
+              onTap: onTap,
+              child: Center(
+                child: Text(
+                  label,
+                  style: theme.textTheme.titleSmall?.copyWith(color: fg, fontWeight: FontWeight.w800),
+                ),
+              ),
             ),
           ),
         ),

@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/screens/display_dialog.dart';
+import 'package:pos_app/screens/expressive.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/screens/menu_editor.dart';
 import 'package:pos_app/screens/pin_prompt.dart';
@@ -21,7 +22,7 @@ import 'hub.dart';
 import 'menu_editor_test.dart' show catalogJson;
 
 void main() {
-  testWidgets('SettingsScreen, LocationSettingsScreen, and ReportsHubScreen adapt between two-pane and compact', (
+  testWidgets('SettingsScreen, LocationSettingsScreen, and ReportsHubScreen isolate categories in two-pane & compact', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -30,7 +31,7 @@ void main() {
     final api = PosApi(settings, client: MockClient(hub.handle));
     addTearDown(tester.view.reset);
 
-    // Wide (>= 840dp): M3 left category rail pills appear.
+    // Wide (>= 840dp): M3E left category rail pills appear and isolate sections on tap.
     tester.view
       ..physicalSize = const Size(1100, 820)
       ..devicePixelRatio = 1;
@@ -41,16 +42,27 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-nav:all')), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-nav:network')), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-nav:phone')), findsOneWidget);
+    expect(find.text('Device name'), findsOneWidget);
+
     await tester.tap(find.byKey(const ValueKey('settings-nav:phone')));
     await tester.pumpAndSettle();
     expect(find.text('PBX address'), findsOneWidget);
+    expect(find.text('Device name'), findsNothing);
 
-    // Narrow (< 840dp): left rail collapses cleanly to single column.
+    await tester.tap(find.byKey(const ValueKey('settings-nav:all')));
+    await tester.pumpAndSettle();
+    expect(find.text('Device name'), findsOneWidget);
+    expect(find.text('PBX address'), findsOneWidget);
+
+    // Narrow (< 840dp): left rail collapses to M3E horizontal category chip bar.
     tester.view.physicalSize = const Size(500, 844);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('settings-nav:network')), findsNothing);
+    expect(find.byKey(const ValueKey('settings-chip:all')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-chip:network')), findsOneWidget);
 
     // LocationSettingsScreen & ReportsHubScreen also render two-pane rails at >= 840dp.
     tester.view.physicalSize = const Size(1100, 820);
@@ -290,5 +302,58 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(submitted, '1234');
+  });
+
+  testWidgets('M3 Expressive palettes, DisplayDialog swatches, spring curves, and polygon shape morphing', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = Settings(device: 't1', endpoints: ['http://hub:8000']);
+    expect(settings.themePalette, 'indigo');
+
+    // All 5 M3E palettes build distinct expressive schemes in light and dark modes.
+    final primaries = <Color>{};
+    for (final key in Settings.paletteChoices.keys) {
+      final light = PosTheme.light(palette: key);
+      final dark = PosTheme.dark(palette: key);
+      primaries.add(light.colorScheme.primary);
+      expect(light.colorScheme.primary, isNot(dark.colorScheme.primary));
+    }
+    expect(primaries.length, Settings.paletteChoices.length);
+
+    // PosSpringCurve satisfies strict f(0)=0, f(1)=1 endpoints with authentic spatial overshoot in between.
+    expect(PosMotion.fastSpatial.transform(0.0), 0.0);
+    expect(PosMotion.fastSpatial.transform(1.0), 1.0);
+    final midSamples = [for (var i = 1; i < 40; i++) PosMotion.fastSpatial.transform(i / 40)];
+    expect(midSamples.any((v) => v > 1.0), isTrue);
+
+    // MorphPolygonBorder lerps smoothly with CircleBorder and other ExpressiveShape polygons.
+    const cookie = MorphPolygonBorder(ExpressiveShape.cookie8);
+    final morphed = cookie.lerpFrom(const CircleBorder(), 0.5);
+    expect(morphed, isA<MorphPolygonBorder>());
+    final path = morphed!.getOuterPath(const Rect.fromLTWH(0, 0, 48, 48));
+    expect(path.getBounds().width, greaterThan(40));
+
+    // DisplayDialog renders palette swatches and persists themePalette immediately on tap.
+    final hub = Hub();
+    final api = PosApi(settings, client: MockClient(hub.handle));
+    final session = Session(api);
+    await session.signInWithPin('t1', '1234');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PosTheme.light(palette: settings.themePalette),
+        home: Scaffold(
+          body: DisplayDialog(session: session, settings: settings),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('display:theme')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('theme-palette:emerald')));
+    await tester.pumpAndSettle();
+    expect(settings.themePalette, 'emerald');
+    await tester.pumpWidget(const SizedBox());
   });
 }

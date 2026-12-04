@@ -43,6 +43,7 @@ abstract class _LocationSettingsCore extends State<LocationSettingsScreen> {
   final _loyaltyAnchor = GlobalKey();
   final _biometricsAnchor = GlobalKey();
   final _keysAnchor = GlobalKey();
+  String? _selectedCategory;
 
   /// Whether the PIN that opened this screen may do [power]: its rows show, the others do not.
   bool _may(String power) => widget.holds?.contains(power) ?? true;

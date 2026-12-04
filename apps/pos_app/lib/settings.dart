@@ -22,12 +22,14 @@ class Settings extends ChangeNotifier {
     this.kitchenPass = false,
     this.kitchenSound = true,
     String guestDisplayOf = '',
+    String themePalette = defaultPalette,
     this._phone = const PhoneSettings(),
     this._prefs,
   }) : _endpoints = List.of(endpoints),
        guestDisplayOf = cleanScreen(guestDisplayOf),
        lockMinutes = cleanLockMinutes(lockMinutes),
        opensOn = cleanOpensOn(opensOn),
+       themePalette = cleanPalette(themePalette),
        _kitchenStations = cleanStations(kitchenStations, pass: kitchenPass);
 
   static Future<Settings> load() async {
@@ -55,6 +57,7 @@ class Settings extends ChangeNotifier {
       kitchenPass: prefs.getBool('kitchen_pass') ?? false,
       kitchenSound: prefs.getBool('kitchen_sound') ?? true,
       guestDisplayOf: prefs.getString('guest_display_of') ?? '',
+      themePalette: prefs.getString('theme_palette') ?? defaultPalette,
       phone: phone,
       prefs: prefs,
     );
@@ -201,6 +204,30 @@ class Settings extends ChangeNotifier {
       await _prefs?.setBool('sign_out_after_send', true);
     } else {
       await _prefs?.remove('sign_out_after_send');
+    }
+    notifyListeners();
+  }
+
+  /// Material 3 Expressive color seed for this terminal (`indigo`, `terracotta`, `emerald`, `ocean`, `rose`).
+  String themePalette;
+
+  static const defaultPalette = 'indigo';
+  static const paletteChoices = {
+    'indigo': 'Indigo',
+    'terracotta': 'Terracotta',
+    'emerald': 'Emerald',
+    'ocean': 'Ocean',
+    'rose': 'Berry',
+  };
+
+  static String cleanPalette(String? value) => paletteChoices.containsKey(value) ? value! : defaultPalette;
+
+  Future<void> saveThemePalette(String value) async {
+    themePalette = cleanPalette(value);
+    if (themePalette == defaultPalette) {
+      await _prefs?.remove('theme_palette');
+    } else {
+      await _prefs?.setString('theme_palette', themePalette);
     }
     notifyListeners();
   }

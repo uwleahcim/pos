@@ -141,98 +141,89 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
     final missing = _stations?.missing.isNotEmpty ?? false;
     final words = _ticketWordsDraft ?? _ticketWords;
     void set(TicketWords next) => setState(() => _ticketWordsDraft = next);
-    return Card(
-      child: Column(
-        children: [
-          ListTile(
-            key: const ValueKey('printers'),
-            leading: Icon(
-              missing ? Icons.print_disabled_outlined : Icons.print_outlined,
-              color: missing ? scheme.error : null,
-            ),
-            title: const Text('Printers'),
-            subtitle: Text(_printersLine),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openPrinters,
+    return ExpressiveCardGroup(
+      children: [
+        ListTile(
+          key: const ValueKey('printers'),
+          leading: Icon(
+            missing ? Icons.print_disabled_outlined : Icons.print_outlined,
+            color: missing ? scheme.error : null,
           ),
-          if (_printLayouts != null) ...[
-            const Divider(height: 1),
-            ListTile(
-              key: const ValueKey('print-layouts'),
-              leading: const Icon(Icons.dashboard_customize_outlined),
-              title: const Text('Ticket and bill layouts'),
-              subtitle: Text(_printLayoutsLine),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: _openPrintLayouts,
-            ),
-          ],
-          if (_bill != null) ...[
-            const Divider(height: 1),
-            ListTile(
-              key: const ValueKey('bill'),
-              leading: const Icon(Icons.receipt_long_outlined),
-              title: const Text('The bill'),
-              subtitle: Text(_billLine),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: _openBill,
-            ),
-          ],
-          if (_ticketSkips case final skips?) ...[
-            const Divider(height: 1),
-            ListTile(
-              key: const ValueKey('ticket-skips'),
-              leading: const Icon(Icons.speaker_notes_off_outlined),
-              title: const Text('Screens that skip a station'),
-              subtitle: Text(ticketSkipsLine(skips, _stations)),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: _openTicketSkips,
-            ),
-          ],
-          if (words != null) ...[
-            const Divider(height: 1),
+          title: const Text('Printers'),
+          subtitle: Text(_printersLine),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _openPrinters,
+        ),
+        if (_printLayouts != null)
+          ListTile(
+            key: const ValueKey('print-layouts'),
+            leading: const Icon(Icons.dashboard_customize_outlined),
+            title: const Text('Ticket and bill layouts'),
+            subtitle: Text(_printLayoutsLine),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openPrintLayouts,
+          ),
+        if (_bill != null)
+          ListTile(
+            key: const ValueKey('bill'),
+            leading: const Icon(Icons.receipt_long_outlined),
+            title: const Text('The bill'),
+            subtitle: Text(_billLine),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openBill,
+          ),
+        if (_ticketSkips case final skips?)
+          ListTile(
+            key: const ValueKey('ticket-skips'),
+            leading: const Icon(Icons.speaker_notes_off_outlined),
+            title: const Text('Screens that skip a station'),
+            subtitle: Text(ticketSkipsLine(skips, _stations)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openTicketSkips,
+          ),
+        if (words != null) ...[
+          SwitchListTile(
+            key: const ValueKey('tickets-numbered'),
+            value: words.numbered,
+            onChanged: _saving ? null : (on) => set(words.copyWith(numbered: on)),
+            title: const Text('Number the tickets of one send'),
+            subtitle: const Text('"Ticket 2 of 3", when more than one station is cooking'),
+          ),
+          SwitchListTile(
+            key: const ValueKey('tickets-also-at'),
+            value: words.alsoAt,
+            onChanged: _saving ? null : (on) => set(words.copyWith(alsoAt: on)),
+            title: const Text('Name the other stations on each ticket'),
+            subtitle: const Text('"Also at: Wok 2, Sushi Bar", so a cook can time a dish against them'),
+          ),
+          if (words.paid case final paid?)
             SwitchListTile(
-              key: const ValueKey('tickets-numbered'),
-              value: words.numbered,
-              onChanged: _saving ? null : (on) => set(words.copyWith(numbered: on)),
-              title: const Text('Number the tickets of one send'),
-              subtitle: const Text('"Ticket 2 of 3", when more than one station is cooking'),
+              key: const ValueKey('tickets-paid'),
+              value: paid,
+              onChanged: _saving ? null : (on) => set(words.copyWith(paid: on)),
+              title: const Text('Print PAID or NOT PAID on to-go orders'),
+              subtitle: const Text("On the takeout station's ticket, with what is still to collect"),
             ),
+          if (words.moved case final moved?)
             SwitchListTile(
-              key: const ValueKey('tickets-also-at'),
-              value: words.alsoAt,
-              onChanged: _saving ? null : (on) => set(words.copyWith(alsoAt: on)),
-              title: const Text('Name the other stations on each ticket'),
-              subtitle: const Text('"Also at: Wok 2, Sushi Bar", so a cook can time a dish against them'),
+              key: const ValueKey('tickets-moved'),
+              value: moved,
+              onChanged: _saving ? null : (on) => set(words.copyWith(moved: on)),
+              title: const Text('Tell the kitchen when a table moves'),
+              subtitle: const Text('A MOVED slip at each station still cooking for it, with the new table'),
             ),
-            if (words.paid case final paid?)
-              SwitchListTile(
-                key: const ValueKey('tickets-paid'),
-                value: paid,
-                onChanged: _saving ? null : (on) => set(words.copyWith(paid: on)),
-                title: const Text('Print PAID or NOT PAID on to-go orders'),
-                subtitle: const Text("On the takeout station's ticket, with what is still to collect"),
+          if (words.pack case final pack?)
+            SwitchListTile(
+              key: const ValueKey('tickets-pack'),
+              value: pack,
+              onChanged: _saving ? null : (on) => set(words.copyWith(pack: on)),
+              title: const Text('Print a pack sheet with a catering order'),
+              subtitle: const Text(
+                'With its first tickets, where to-go orders are packed: every dish with a box to tick',
               ),
-            if (words.moved case final moved?)
-              SwitchListTile(
-                key: const ValueKey('tickets-moved'),
-                value: moved,
-                onChanged: _saving ? null : (on) => set(words.copyWith(moved: on)),
-                title: const Text('Tell the kitchen when a table moves'),
-                subtitle: const Text('A MOVED slip at each station still cooking for it, with the new table'),
-              ),
-            if (words.pack case final pack?)
-              SwitchListTile(
-                key: const ValueKey('tickets-pack'),
-                value: pack,
-                onChanged: _saving ? null : (on) => set(words.copyWith(pack: on)),
-                title: const Text('Print a pack sheet with a catering order'),
-                subtitle: const Text(
-                  'With its first tickets, where to-go orders are packed: every dish with a box to tick',
-                ),
-              ),
-          ],
+            ),
         ],
-      ),
+      ],
     );
   }
 }
