@@ -105,6 +105,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final List<String> _kitchen = [...widget.settings.kitchenStations];
   late bool _pass = widget.settings.kitchenPass;
   late bool _sound = widget.settings.kitchenSound;
+  late bool _large = widget.settings.kitchenLarge;
   StationList? _stations; // the location's stations, to pick a kitchen screen's from; null until the hub says
   bool _noStations = false; // the hub did not say
   late String _guestOf = widget.settings.guestDisplayOf; // the screen this one faces the guest of; '' for none
@@ -196,6 +197,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         !setEquals(_kitchen.toSet(), kept.kitchenStations.toSet()) ||
         _pass != kept.kitchenPass ||
         _sound != kept.kitchenSound ||
+        _large != kept.kitchenLarge ||
         _phoneOn != kept.phone.enabled ||
         _pbx.text.trim() != kept.phone.server ||
         _extension.text.trim() != kept.phone.extension ||
@@ -247,7 +249,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await widget.settings.saveSignOutAfterSend(_signOutAfterSend);
     await widget.settings.saveOpensOn(_opensOn);
     await widget.settings.savePickupBoard(_pickupBoard);
-    await widget.settings.saveKitchenStations(_kitchen, pass: _pass, sound: _sound);
+    await widget.settings.saveKitchenStations(_kitchen, pass: _pass, sound: _sound, large: _large);
     await widget.settings.saveGuestDisplayOf(_guestOf);
     await widget.settings.savePhone(
       PhoneSettings.clean(
@@ -896,6 +898,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             }
                           }),
                         ),
+                        // Larger tickets, for a screen that is read from across the kitchen: off, unless
+                        // this device is told so. (Over the sound, whose button to play it comes and goes
+                        // under its own switch: this one is never moved by it.)
+                        if (_kitchen.isNotEmpty || _pass)
+                          SwitchListTile(
+                            key: const ValueKey('kitchen-large-switch'),
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('Larger text'),
+                            subtitle: const Text(
+                              'For a screen that is read from across the kitchen. The tickets are a third '
+                              'larger, so fewer fit side by side.',
+                            ),
+                            value: _large,
+                            onChanged: (on) => setState(() => _large = on),
+                          ),
                         // The chime when a ticket comes in: on, unless this device is told to keep quiet.
                         if (_kitchen.isNotEmpty || _pass)
                           SwitchListTile(

@@ -9,12 +9,36 @@ import '../live.dart';
 import '../outbox.dart';
 import '../printers.dart';
 import 'bar_note.dart';
+import 'expressive.dart';
 import 'fold_away.dart';
+import 'grow_in.dart';
 import 'kitchen_stations.dart';
+import 'landed.dart';
+import 'moment.dart';
 import 'theme.dart';
 
 /// What a kitchen screen says in its bar while the hub is not answering: a ticket may be missing from it.
 const kitchenAwayWords = 'May be behind: the hub is not answering';
+
+/// How much larger a kitchen screen draws its tickets where its device was told "Larger text".
+const kitchenLargeScale = 1.35;
+
+/// The ground a kitchen screen's tickets lie on: tinted, so that the tickets are the brightest things on it.
+/// In the dark the ground is the darkest tone and the tickets are lighter than it.
+Color kitchenGround(ThemeData theme) =>
+    theme.brightness == Brightness.dark ? theme.colorScheme.surface : theme.colorScheme.surfaceContainer;
+
+/// The paper of a ticket, and of a row of the all-day counts, on [kitchenGround].
+Color kitchenPaper(ThemeData theme) => theme.brightness == Brightness.dark
+    ? theme.colorScheme.surfaceContainerHigh
+    : theme.colorScheme.surfaceContainerLowest;
+
+/// The edge of a ticket whose minutes ask for nothing: none, or the line every card has on a device set to
+/// high contrast.
+Color _plainEdge(ThemeData theme) => switch (theme.cardTheme.shape) {
+  RoundedRectangleBorder(:final side) when side.style != BorderStyle.none => side.color,
+  _ => Colors.transparent,
+};
 
 /// A station's screen (docs/kitchen-screens.md): the tickets the station still has to make, the longest in
 /// the kitchen first, each in the words its paper ticket uses and coloured by how long it has waited. A
@@ -46,6 +70,7 @@ class KitchenScreen extends StatefulWidget {
     this.pass = false,
     this.bell,
     this.sound = true,
+    this.large = false,
     this.onStaff,
     this.onStations,
     this.now = DateTime.now,
@@ -66,6 +91,11 @@ class KitchenScreen extends StatefulWidget {
 
   /// Whether this device is to be heard. With it off the bell only keeps up with what stands here.
   final bool sound;
+
+  /// The device was told "Larger text" (docs/kitchen-screens.md): a screen read from across the kitchen.
+  /// Everything under the bar is drawn [kitchenLargeScale] times larger, and as many tickets stand side by
+  /// side as still fit at that size.
+  final bool large;
 
   /// One of the staff wants the sign-in pad.
   final VoidCallback? onStaff;
@@ -90,6 +120,12 @@ class _KitchenScreenState extends State<KitchenScreen> {
   String _ages = ''; // every ticket's colour and minutes as drawn
   final _marked = <String>{}; // the orders this screen marked and the hub has not shown yet
   String _laid = ''; // its own marks as they were laid over the last picture
+  // What moves on this screen answers a tap at it (docs/motion.md, "A kitchen screen answers the tap"):
+  Arrival? _tap; // a dish or a ticket was just marked here, and the picture that shows it is still to come
+  Arrival? _answers; // the tap the picture on the screen answered: its tickets closed up for it
+  Arrival? _went; // the tap that finished a ticket: Recall, where it went, says so
+  (String, String)? _ticked; // the ticket and the dish that were tapped made
+  Arrival? _emptied; // the tap that finished the last ticket: the mark of everything made springs in for it
   StationList? _stations; // the location's stations, for the window under the name; null until the hub says
   bool _asking = false; // the hub is being asked for them
   // The window under the name, while it is open: what it offers, as the screen knew it when the name was
@@ -265,8 +301,19 @@ class _KitchenScreenState extends State<KitchenScreen> {
   void _draw() {
     final now = widget.now();
     final board = (_hub ?? const KitchenBoard()).withLocal(widget.outbox.localOps, nowMs: now.millisecondsSinceEpoch);
-    _laid = _own;
+    // The picture that lays a new mark of this screen's over the tickets is the one that answers the tap; a
+    // read of the hub that happens to land between the tap and its mark answers nothing.
+    final own = _own;
+    final tap = own != _laid ? _tap : null;
+    if (tap != null) _tap = null;
+    _laid = own;
     setState(() {
+      if (tap != null) {
+        _answers = tap;
+        // a ticket that this tap finished went to Recall
+        if (board.recent.isNotEmpty && board.recent.first.id != _board.recent.firstOrNull?.id) _went = tap;
+      }
+      if (tap != null && board.tickets.isEmpty && _board.tickets.isNotEmpty) _emptied = tap;
       _board = board;
       _ages = _said(board);
       if (board.recent.isEmpty) _recall = false;
@@ -275,11 +322,13 @@ class _KitchenScreenState extends State<KitchenScreen> {
   }
 
   /// Says these dishes of a ticket are made, or takes that back. Drawn at once; the hub hears as soon as it
-  /// can.
-  Future<void> _mark(KitchenTicket ticket, Iterable<KitchenLine> lines, {required bool made}) async {
+  /// can. [ticked] is the one dish that was tapped made, when it was one: its tick springs in.
+  Future<void> _mark(KitchenTicket ticket, Iterable<KitchenLine> lines, {required bool made, String? ticked}) async {
     final ops = markOps(lines, made: made);
     if (ops.isEmpty) return;
     _marked.add(ticket.orderId);
+    _tap = Arrival();
+    _ticked = ticked == null ? null : (ticket.id, ticked);
     await widget.outbox.addAll(ticket.orderId, ops);
     if (mounted) _draw();
   }
@@ -290,7 +339,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
       for (final other in ticket.lines)
         if (other.lineId == line.lineId) other,
     ];
-    unawaited(_mark(ticket, whole, made: !line.done));
+    unawaited(_mark(ticket, whole, made: !line.done, ticked: line.done ? null : line.lineId));
   }
 
   @override
@@ -304,13 +353,18 @@ class _KitchenScreenState extends State<KitchenScreen> {
     final shown = _recall ? board.recent : board.tickets;
     final counts = _counts ? board.counts : const <({String label, int qty})>[];
     final aside = _recall || _counts; // off the tickets, with Back to them
+    final colors = PosColors.of(context);
     return Scaffold(
+      // The tickets are paper on a counter: bright cards on a tinted ground, each told from the next by its
+      // own edge, with no rule drawn between them and none under the bar.
+      backgroundColor: kitchenGround(theme),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, box) {
             final narrow = box.maxWidth < 520;
+            final scale = widget.large ? kitchenLargeScale : 1.0;
             // as many columns as fit tickets a cook can read from where the food is: one on a phone
-            final columns = (box.maxWidth / 300).floor().clamp(1, 6);
+            final columns = (box.maxWidth / (300 * scale)).floor().clamp(1, 6);
             const gap = 10.0;
             // (whole pixels, so the last ticket of a row is never a hair too wide for it)
             final width = ((box.maxWidth - gap * (columns + 1)) / columns).floorToDouble();
@@ -433,24 +487,34 @@ class _KitchenScreenState extends State<KitchenScreen> {
                           ),
                         if (aside)
                           const SizedBox.shrink()
+                        // A ticket finished by a tap here went to Recall: the button gives one small jump
+                        // for it, which says where to find the ticket again ([Landed]).
                         else if (board.recent.isNotEmpty && narrow)
-                          IconButton(
-                            key: const ValueKey('kitchen-recall'),
-                            icon: const Icon(Icons.history, semanticLabel: 'Recall'),
-                            onPressed: () => setState(() {
-                              _recall = true;
-                              _picking = null;
-                            }),
+                          Landed(
+                            landing: _went,
+                            id: 'recall',
+                            child: IconButton(
+                              key: const ValueKey('kitchen-recall'),
+                              icon: const Icon(Icons.history, semanticLabel: 'Recall'),
+                              onPressed: () => setState(() {
+                                _recall = true;
+                                _picking = null;
+                              }),
+                            ),
                           )
                         else if (board.recent.isNotEmpty)
-                          TextButton.icon(
-                            key: const ValueKey('kitchen-recall'),
-                            icon: const Icon(Icons.history),
-                            label: const Text('Recall'),
-                            onPressed: () => setState(() {
-                              _recall = true;
-                              _picking = null;
-                            }),
+                          Landed(
+                            landing: _went,
+                            id: 'recall',
+                            child: TextButton.icon(
+                              key: const ValueKey('kitchen-recall'),
+                              icon: const Icon(Icons.history),
+                              label: const Text('Recall'),
+                              onPressed: () => setState(() {
+                                _recall = true;
+                                _picking = null;
+                              }),
+                            ),
                           ),
                         if (widget.onStaff != null)
                           TextButton(
@@ -463,7 +527,6 @@ class _KitchenScreenState extends State<KitchenScreen> {
                     ),
                   ),
                 ),
-                Divider(height: 1, color: scheme.outlineVariant),
                 Expanded(
                   child: Stack(
                     fit: StackFit.expand,
@@ -473,93 +536,119 @@ class _KitchenScreenState extends State<KitchenScreen> {
                         excluding: picking != null,
                         child: ExcludeSemantics(
                           excluding: picking != null,
-                          child: _counts
-                              ? SingleChildScrollView(
-                                  padding: const EdgeInsets.fromLTRB(gap, gap, gap, gap),
-                                  // The most wanted first, read across and then down, as wide as a ticket each.
-                                  child: Wrap(
-                                    spacing: gap,
-                                    runSpacing: 6,
-                                    children: [
-                                      for (final count in counts)
-                                        SizedBox(
-                                          width: width,
-                                          child: _CountRow(
-                                            key: ValueKey('kitchen-count-of:${count.label}'),
-                                            label: count.label,
-                                            qty: count.qty,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                )
-                              : shown.isEmpty
-                              ? Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(24),
-                                    child: Text(
-                                      _old
-                                          ? (widget.pass
-                                                ? 'This hub is older than the pass screen. Update the hub and the tickets '
-                                                      'show here.'
-                                                : 'This hub is older than the kitchen screens. Update the hub and the '
-                                                      'tickets show here.')
-                                          : !_asked
-                                          ? (_away ? 'The hub is not answering yet.' : '')
-                                          : widget.pass
-                                          ? 'Nothing at the pass right now.'
-                                          : 'Nothing to make right now.',
-                                      key: const ValueKey('kitchen-none'),
-                                      textAlign: TextAlign.center,
-                                      style: theme.textTheme.titleMedium?.copyWith(color: scheme.onSurfaceVariant),
+                          child: _Larger(
+                            by: scale,
+                            child: _counts
+                                ? SingleChildScrollView(
+                                    padding: const EdgeInsets.fromLTRB(gap, gap, gap, gap),
+                                    // The most wanted first, read across and then down, as wide as a ticket each.
+                                    // Each row is tinted by how much of the most wanted it is, and the tints
+                                    // grow in once as the list opens ([GrowIn]).
+                                    child: GrowIn(
+                                      child: Wrap(
+                                        spacing: gap,
+                                        runSpacing: 6,
+                                        children: [
+                                          for (final count in counts)
+                                            SizedBox(
+                                              width: width,
+                                              child: _CountRow(
+                                                key: ValueKey('kitchen-count-of:${count.label}'),
+                                                label: count.label,
+                                                qty: count.qty,
+                                                most: counts.first.qty,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                )
-                              : SingleChildScrollView(
-                                  padding: const EdgeInsets.fromLTRB(gap, gap, gap, 0),
-                                  // Across, then down: the first ticket of each column is the oldest of its row.
-                                  // Each column packs its own, so a short ticket leaves no gap under it.
-                                  child: Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      for (var column = 0; column < columns; column++) ...[
-                                        if (column > 0) const SizedBox(width: gap),
-                                        SizedBox(
-                                          width: width,
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              for (var i = column; i < shown.length; i += columns)
-                                                Padding(
-                                                  padding: const EdgeInsets.only(bottom: gap),
-                                                  child: KeyedSubtree(
-                                                    key: ValueKey('kitchen-ticket:${shown[i].id}'),
-                                                    child: _TicketCard(
-                                                      ticket: shown[i],
-                                                      pass: widget.pass,
-                                                      // one screen for two stations: each dish says whose it is
-                                                      stations: board.stations.length > 1 && !widget.pass
-                                                          ? {
-                                                              for (final station in board.stations)
-                                                                station.code: station.name,
-                                                            }
-                                                          : const {},
-                                                      age: _recall ? TicketAge.fresh : board.age(shown[i], now),
-                                                      minutes: shown[i].minutes(now),
-                                                      finished: _recall,
-                                                      onLine: _recall ? null : (line) => _tapped(shown[i], line),
-                                                      onAll: () =>
-                                                          unawaited(_mark(shown[i], shown[i].lines, made: !_recall)),
-                                                    ),
+                                  )
+                                : shown.isEmpty
+                                ? Center(
+                                    child: SingleChildScrollView(
+                                      padding: const EdgeInsets.all(24),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          // Everything is made: the one good news of an empty screen, in the
+                                          // green of what is done. It springs in when a tap here finished
+                                          // the last ticket, and is simply there otherwise (one-look.md, "A
+                                          // moment for what was done").
+                                          if (_asked && !_old)
+                                            Padding(
+                                              padding: const EdgeInsets.only(bottom: 14),
+                                              child: ExcludeSemantics(
+                                                child: ShapeBadge(
+                                                  key: const ValueKey('kitchen-all-made'),
+                                                  shape: ExpressiveShape.cookie8,
+                                                  size: 88 * scale,
+                                                  color: colors.fired,
+                                                  arrives: _emptied?.takes('all-made') ?? false,
+                                                  child: Icon(
+                                                    Icons.done_all_rounded,
+                                                    size: 42 * scale,
+                                                    color: colors.firedText,
                                                   ),
                                                 ),
-                                            ],
+                                              ),
+                                            ),
+                                          Text(
+                                            _old
+                                                ? (widget.pass
+                                                      ? 'This hub is older than the pass screen. Update the hub and the '
+                                                            'tickets show here.'
+                                                      : 'This hub is older than the kitchen screens. Update the hub and '
+                                                            'the tickets show here.')
+                                                : !_asked
+                                                ? (_away ? 'The hub is not answering yet.' : '')
+                                                : widget.pass
+                                                ? 'Nothing at the pass right now.'
+                                                : 'Nothing to make right now.',
+                                            key: const ValueKey('kitchen-none'),
+                                            textAlign: TextAlign.center,
+                                            style: theme.textTheme.titleMedium?.copyWith(
+                                              color: scheme.onSurfaceVariant,
+                                            ),
                                           ),
-                                        ),
+                                        ],
+                                      ),
+                                    ),
+                                  )
+                                : SingleChildScrollView(
+                                    padding: const EdgeInsets.fromLTRB(gap, gap, gap, 0),
+                                    // Across, then down: the first ticket of each column is the oldest of its row.
+                                    // Each column packs its own, so a short ticket leaves no gap under it.
+                                    // When a tap here finished one, the others glide to the places they now
+                                    // have ([ClosingUp]); a ticket the hub takes away or adds moves nothing
+                                    // but itself, at once.
+                                    child: ClosingUp(
+                                      columns: columns,
+                                      gap: gap,
+                                      answers: _answers,
+                                      ids: [for (final ticket in shown) ticket.id],
+                                      children: [
+                                        for (final ticket in shown)
+                                          KeyedSubtree(
+                                            key: ValueKey('kitchen-ticket:${ticket.id}'),
+                                            child: _TicketCard(
+                                              ticket: ticket,
+                                              pass: widget.pass,
+                                              // one screen for two stations: each dish says whose it is
+                                              stations: board.stations.length > 1 && !widget.pass
+                                                  ? {for (final station in board.stations) station.code: station.name}
+                                                  : const {},
+                                              age: _recall ? TicketAge.fresh : board.age(ticket, now),
+                                              minutes: ticket.minutes(now),
+                                              finished: _recall,
+                                              ticked: _ticked?.$1 == ticket.id ? (_ticked!.$2, _answers) : null,
+                                              onLine: _recall ? null : (line) => _tapped(ticket, line),
+                                              onAll: () => unawaited(_mark(ticket, ticket.lines, made: !_recall)),
+                                            ),
+                                          ),
                                       ],
-                                    ],
+                                    ),
                                   ),
-                                ),
+                          ),
                         ),
                       ),
                       // The window under the name, over the tickets: the screen's own, so it is there over
@@ -598,6 +687,38 @@ class _KitchenScreenState extends State<KitchenScreen> {
 
   /// "the pass · Wok": a title in the middle of a sentence.
   static String _lower(String title) => title.isEmpty ? title : '${title[0].toLowerCase()}${title.substring(1)}';
+}
+
+/// What is under it is drawn [by] times larger: its words through the size of text the device asks for,
+/// and what has a size of its own (a tick, a mark) by asking [_Larger.of]. With [by] 1 it changes nothing.
+class _Larger extends StatelessWidget {
+  const _Larger({required this.by, required this.child});
+
+  final double by;
+  final Widget child;
+
+  static double of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_Scale>()?.by ?? 1;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    return MediaQuery(
+      data: by == 1
+          ? media
+          // (the device's own size of text, taken as one factor: larger than whatever that is)
+          : media.copyWith(textScaler: TextScaler.linear(media.textScaler.scale(16) / 16 * by)),
+      child: _Scale(by: by, child: child),
+    );
+  }
+}
+
+class _Scale extends InheritedWidget {
+  const _Scale({required this.by, required super.child});
+
+  final double by;
+
+  @override
+  bool updateShouldNotify(_Scale old) => by != old.by;
 }
 
 /// The screen's name at the top, and the button it is where a tap opens the window to change the screen's
@@ -645,43 +766,67 @@ class _NameButton extends StatelessWidget {
   }
 }
 
-/// One dish of the all-day counts: how many of it the tickets still wait for.
+/// One dish of the all-day counts: how many of it the tickets still wait for. The row is tinted from its
+/// front by how much of the most wanted dish that is ([most]), so the dishes that fill the kitchen are seen
+/// before a figure is read; the tint takes no room, and a list of counts is as tall as it was.
 class _CountRow extends StatelessWidget {
-  const _CountRow({super.key, required this.label, required this.qty});
+  const _CountRow({super.key, required this.label, required this.qty, required this.most});
 
   final String label;
   final int qty;
+
+  /// The largest count of the list.
+  final int most;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final larger = _Larger.of(context);
     return Container(
+      clipBehavior: Clip.antiAlias,
       constraints: const BoxConstraints(minHeight: 44),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: scheme.outlineVariant),
+      decoration: BoxDecoration(color: kitchenPaper(theme), borderRadius: BorderRadius.circular(14)),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _plainEdge(theme)),
       ),
-      child: Row(
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 44),
-            child: Text(
-              '$qty',
-              textAlign: TextAlign.end,
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w800,
-                fontFeatures: PosTheme.tabular,
+      child: MeterFill(
+        key: ValueKey('kitchen-count-fill:$label'),
+        share: most <= 0 ? 0 : qty / most,
+        // (the theme's colour thinned over the paper: told from the paper and from the ground alike)
+        color: Color.alphaBlend(scheme.primary.withValues(alpha: 0.22), kitchenPaper(theme)),
+        radius: 14,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(minWidth: 44 * larger),
+                child: Text(
+                  '$qty',
+                  textAlign: TextAlign.end,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: PosTheme.tabular,
+                    color: scheme.onSurface,
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurface,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(label, style: theme.textTheme.titleMedium?.copyWith(fontSize: 18, fontWeight: FontWeight.w700)),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -696,6 +841,7 @@ class _TicketCard extends StatelessWidget {
     required this.age,
     required this.minutes,
     required this.finished,
+    this.ticked,
     required this.onLine,
     required this.onAll,
   });
@@ -712,8 +858,13 @@ class _TicketCard extends StatelessWidget {
 
   /// Among the last ones finished: the button brings it back.
   final bool finished;
+
+  /// The dish of this ticket that a tap here just marked made, and that tap: its tick springs in.
+  final (String, Arrival?)? ticked;
   final void Function(KitchenLine line)? onLine;
   final VoidCallback onAll;
+
+  static const radius = 18.0;
 
   @override
   Widget build(BuildContext context) {
@@ -723,16 +874,33 @@ class _TicketCard extends StatelessWidget {
     final (fill, ink) = switch (age) {
       TicketAge.late => (colors.timerLate, colors.timerLateText),
       TicketAge.warn => (colors.timerWarn, colors.timerWarnText),
-      TicketAge.fresh => (scheme.surfaceContainerHighest, scheme.onSurface),
+      TicketAge.fresh => (scheme.secondaryContainer, scheme.onSecondaryContainer),
     };
-    final edge = age == TicketAge.fresh ? scheme.outlineVariant : fill;
     final detail = ticket.detail;
+    final larger = _Larger.of(context);
+    // What it is, before a word of it is read: a table's plates, a bag to pack, a drink for the bar. Each
+    // has a shape of its own, which is told from across the kitchen when the sign on it is not.
+    final (shape, sign) = ticket.toGo
+        ? (ExpressiveShape.cookie8, Icons.shopping_bag_rounded)
+        : ticket.tab.isNotEmpty
+        ? (ExpressiveShape.circle, Icons.local_bar_rounded)
+        : (ExpressiveShape.squircle, Icons.table_restaurant_rounded);
+    // A ticket in its first minute is the one that just came in: its minutes stand on the theme's own
+    // colour. That is its news, a mark and no move: nothing on a kitchen screen comes in by itself
+    // (docs/nothing-shifts.md). The mark goes as the minutes turn to 1, in the same place.
+    final isNew = !finished && age == TicketAge.fresh && minutes == 0;
+    final minutesStyle = theme.textTheme.titleMedium?.copyWith(
+      fontWeight: FontWeight.w800,
+      fontFeatures: PosTheme.tabular,
+    );
     return Container(
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: edge, width: 2),
+      decoration: BoxDecoration(color: kitchenPaper(theme), borderRadius: BorderRadius.circular(radius)),
+      // The edge is drawn over the ticket, not laid out around it: a ticket that turns amber is not a hair
+      // larger than it was.
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: age == TicketAge.fresh ? _plainEdge(theme) : fill, width: 2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -741,10 +909,22 @@ class _TicketCard extends StatelessWidget {
           Container(
             key: ValueKey('kitchen-head:${ticket.id}:${age.name}'),
             color: fill,
-            padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2, right: 6),
+                  child: ExcludeSemantics(
+                    child: ShapeBadge(
+                      key: ValueKey('kitchen-kind:${ticket.id}'),
+                      shape: shape,
+                      size: 28 * larger,
+                      color: ink.withValues(alpha: 0.14),
+                      child: Icon(sign, size: 17 * larger, color: ink),
+                    ),
+                  ),
+                ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -757,15 +937,37 @@ class _TicketCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 if (!finished)
-                  Text(
-                    '$minutes min',
-                    key: ValueKey('kitchen-age:${ticket.id}'),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: ink,
-                      fontFeatures: PosTheme.tabular,
+                  Container(
+                    key: ValueKey('kitchen-age-pill:${ticket.id}:${isNew ? 'new' : 'old'}'),
+                    margin: const EdgeInsets.only(top: 2),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: isNew ? scheme.primary : ink.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // The room of three figures, kept from the first minute: the words beside the pill
+                        // are not a line longer when 9 min turns to 10, and no ticket is a line taller for
+                        // it (docs/nothing-shifts.md). Not a Text: it says nothing.
+                        ExcludeSemantics(
+                          child: Opacity(
+                            opacity: 0,
+                            child: RichText(
+                              textScaler: MediaQuery.textScalerOf(context),
+                              text: TextSpan(text: '000 min', style: minutesStyle),
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '$minutes min',
+                          key: ValueKey('kitchen-age:${ticket.id}'),
+                          style: minutesStyle?.copyWith(color: isNew ? scheme.onPrimary : ink),
+                        ),
+                      ],
                     ),
                   ),
               ],
@@ -795,7 +997,7 @@ class _TicketCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               child: Row(
                 children: [
-                  Icon(Icons.done_all, size: 18, color: colors.firedText),
+                  Icon(Icons.done_all, size: 18 * larger, color: colors.firedText),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
@@ -812,7 +1014,7 @@ class _TicketCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               child: Row(
                 children: [
-                  Icon(Icons.warning_amber_rounded, size: 18, color: scheme.onErrorContainer),
+                  Icon(Icons.warning_amber_rounded, size: 18 * larger, color: scheme.onErrorContainer),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
@@ -836,7 +1038,7 @@ class _TicketCard extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.sticky_note_2_outlined, size: 18, color: scheme.onInverseSurface),
+                  Icon(Icons.sticky_note_2_outlined, size: 18 * larger, color: scheme.onInverseSurface),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
@@ -866,26 +1068,31 @@ class _TicketCard extends StatelessWidget {
               pass: pass,
               where: [for (final code in line.stations) stations[code] ?? code].join(', '),
               named: stations.isNotEmpty,
+              landing: ticked != null && ticked!.$1 == line.lineId ? ticked!.$2 : null,
               onTap: onLine == null ? null : () => onLine!(line),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+            padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
             child: finished
                 ? OutlinedButton.icon(
                     key: ValueKey('kitchen-bring-back:${ticket.id}'),
-                    icon: const Icon(Icons.undo),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                    icon: Icon(Icons.undo_rounded, size: 18 * larger),
                     label: const Text('Bring back'),
                     onPressed: onAll,
                   )
-                // green, as a dish that went to the kitchen is on the check: the one colour here that is good news
+                // green, as a dish that went to the kitchen is on the check: the one colour here that is good
+                // news. The ticket's one large button: as tall as a thumb in a glove needs.
                 : FilledButton.icon(
                     key: ValueKey('kitchen-done:${ticket.id}'),
                     style: FilledButton.styleFrom(
                       backgroundColor: colors.fired,
                       foregroundColor: colors.firedText,
                       side: BorderSide(color: colors.firedBorder),
+                      minimumSize: const Size.fromHeight(48),
+                      textStyle: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
                     ),
-                    icon: const Icon(Icons.done_all),
+                    icon: Icon(Icons.done_all_rounded, size: 18 * larger),
                     label: Text(pass ? 'Sent out' : 'Done'),
                     onPressed: onAll,
                   ),
@@ -904,6 +1111,7 @@ class _LineRow extends StatelessWidget {
     required this.pass,
     required this.where,
     required this.named,
+    this.landing,
     required this.onTap,
   });
 
@@ -915,6 +1123,9 @@ class _LineRow extends StatelessWidget {
   /// The stations of this screen that make it, by name; said when [named] (a screen for several stations).
   final String where;
   final bool named;
+
+  /// The tap that just marked this dish made, when one did: the tick springs in under the finger.
+  final Arrival? landing;
   final VoidCallback? onTap;
 
   static const indent = 12.0;
@@ -924,6 +1135,7 @@ class _LineRow extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final made = line.done;
+    final larger = _Larger.of(context);
     final faint = scheme.onSurfaceVariant;
     final ink = made ? faint : scheme.onSurface;
     final struck = line.isVoid ? TextDecoration.lineThrough : null;
@@ -946,12 +1158,19 @@ class _LineRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.only(top: 1, right: 8),
-                child: Icon(
-                  made ? Icons.check_circle : Icons.radio_button_unchecked,
-                  size: 24,
-                  color: made ? PosColors.of(context).firedBorder : scheme.outline,
-                  semanticLabel: pass ? (made ? 'Went out' : 'To go out') : (made ? 'Made' : 'To make'),
+                padding: const EdgeInsets.only(right: 8),
+                // The tick of a dish tapped made gives one small jump: the tap was taken. A tick the hub
+                // brings (the pass sent the dish out, another screen of the station marked it) is simply
+                // there, as everything is that nobody at this screen asked for.
+                child: Landed(
+                  landing: made ? landing : null,
+                  id: ('tick', key), // (a dish of several parts has several rows: each jumps)
+                  child: Icon(
+                    made ? Icons.check_circle : Icons.radio_button_unchecked,
+                    size: 26 * larger,
+                    color: made ? PosColors.of(context).firedBorder : scheme.outline,
+                    semanticLabel: pass ? (made ? 'Went out' : 'To go out') : (made ? 'Made' : 'To make'),
+                  ),
                 ),
               ),
               Expanded(
@@ -1014,23 +1233,38 @@ class _LineRow extends StatelessWidget {
                     children: [
                       if (pass)
                         for (final cook in line.cooks)
-                          Row(
+                          // On a pill: green with a tick once that station has made it, plain with three
+                          // dots while it cooks. The dots keep the tick's room, so the pill is as wide
+                          // before as after, and the dish beside it is not a line longer when a station
+                          // says made (docs/nothing-shifts.md).
+                          Container(
                             key: ValueKey('kitchen-cook:${cook.code}:${cook.made ? 'made' : 'cooking'}'),
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (cook.made)
+                            margin: const EdgeInsets.only(bottom: 3),
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: cook.made ? PosColors.of(context).fired : scheme.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
                                 Padding(
                                   padding: const EdgeInsets.only(right: 3),
-                                  child: Icon(Icons.check, size: 15, color: PosColors.of(context).firedBorder),
+                                  child: Icon(
+                                    cook.made ? Icons.check_rounded : Icons.more_horiz_rounded,
+                                    size: 15 * larger,
+                                    color: cook.made ? PosColors.of(context).firedText : scheme.onSurfaceVariant,
+                                  ),
                                 ),
-                              Text(
-                                cook.name,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: cook.made ? PosColors.of(context).firedBorder : scheme.onSurface,
-                                  fontWeight: FontWeight.w700,
+                                Text(
+                                  cook.name,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: cook.made ? PosColors.of(context).firedText : scheme.onSurface,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                       if (named)
                         Text(

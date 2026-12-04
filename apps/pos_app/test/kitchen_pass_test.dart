@@ -299,10 +299,20 @@ void main() {
       final t = await pumpScreen(tester, stations: const [], pass: true);
       expect(cooks(tester, 'o4', 'a'), ['wok']);
       expect(find.text('All made'), findsNothing);
+      Finder pill(String code) => find.byWidgetPredicate((w) => '${w.key}'.contains('kitchen-cook:$code:'));
+      // (table 7's platter: the fryer makes its part, the wok has not yet)
+      final wide = tester.getSize(pill('wok').first), fryer = tester.getRect(pill('fryer').first);
+      final dish = tester.getRect(find.text('1 × Crab Rangoon'));
+      ((t.hub.kitchen![2]['lines'] as List).first as Map)['made'] = ['fryer'];
       ((t.hub.kitchen![3]['lines'] as List).single as Map)['made'] = ['wok'];
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
       expect(cooks(tester, 'o4', 'a'), ['wok✓']);
+      expect(cooks(tester, 'o3', 'a'), ['fryer✓']);
+      // the station's name is where it was and as wide: the tick stands where the dots stood
+      expect(tester.getRect(pill('fryer').first), fryer);
+      expect(tester.getRect(find.text('1 × Crab Rangoon')), dish);
+      expect(tester.getSize(pill('wok').first), wide);
       expect(button('ready', 'o4'), findsOneWidget);
       await away(tester);
     });

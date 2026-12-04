@@ -8,11 +8,15 @@ import 'package:pos_app/kitchen_screen.dart';
 import 'package:pos_app/main.dart';
 import 'package:pos_app/phone.dart';
 import 'package:pos_app/print_relay.dart';
+import 'package:pos_app/screens/grow_in.dart';
 import 'package:pos_app/screens/kitchen_screen.dart';
+import 'package:pos_app/screens/landed.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
+import 'package:pos_app/screens/moment.dart';
 import 'package:pos_app/screens/orders_screen.dart';
 import 'package:pos_app/screens/settings_screen.dart';
 import 'package:pos_app/screens/signin_screen.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -701,6 +705,482 @@ void main() {
     });
   });
 
+  group('the look, and what moves for a tap', () {
+    // (one theme for every pump of a test: a new one is itself an animation)
+    final light = PosTheme.light(), dark = PosTheme.dark();
+
+    Future<Terminal> pumpLook(
+      WidgetTester tester, {
+      List<Map<String, dynamic>>? kitchen,
+      Size? size,
+      bool reduce = false,
+      bool large = false,
+      ThemeData? theme,
+      DateTime Function()? now,
+    }) async {
+      final t = await terminal(tester);
+      t.session.signOut();
+      t.hub.stations = {...names};
+      t.hub.kitchen = kitchen ?? evening();
+      if (size != null) tester.view.physicalSize = size;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme ?? light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: reduce),
+            child: child!,
+          ),
+          home: KitchenScreen(
+            api: t.api,
+            outbox: t.outbox,
+            stations: const ['wok'],
+            large: large,
+            now: now ?? () => six,
+            onStaff: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      return t;
+    }
+
+    Finder card(String orderId) => find.byWidgetPredicate((w) => '${w.key}'.contains('kitchen-ticket:$orderId:'));
+    Finder pill(String orderId, String news) =>
+        find.byWidgetPredicate((w) => RegExp('kitchen-age-pill:$orderId:\\d+:$news\\b').hasMatch('${w.key}'));
+
+    /// How far from its place a ticket is drawn: nothing, unless it glides there after a tap.
+    Offset glides(WidgetTester tester, String orderId) {
+      final id = '${card(orderId).evaluate().single.widget.key}'.split('kitchen-ticket:').last.split("'").first;
+      return tester.renderObject<RenderClosingUp>(find.byType(ClosingUp)).awayOf(id);
+    }
+
+    double jump(WidgetTester tester, Finder of) =>
+        tester.widget<ScaleTransition>(find.ancestor(of: of, matching: find.byType(ScaleTransition)).first).scale.value;
+
+    /// The most [of] is drawn larger than itself over the next third of a second.
+    Future<double> mostJump(WidgetTester tester, Finder of) async {
+      var most = jump(tester, of);
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 30));
+        if (jump(tester, of) > most) most = jump(tester, of);
+      }
+      return most;
+    }
+
+    /// Three dishes of the wok on one ticket, and a second ticket.
+    List<Map<String, dynamic>> three() => [
+      ticket('o1', 5, [dish('a', 'Orange Chicken'), dish('b', 'Beef Lo Mein'), dish('c', 'Egg Drop Soup')], table: '3'),
+      ticket('o2', 2, [dish('a', 'Fried Rice')], table: '4'),
+    ];
+
+    testWidgets('tickets are bright cards on a tinted ground, by day and in the dark', (tester) async {
+      for (final theme in [light, dark]) {
+        await pumpLook(tester, theme: theme);
+        final scheme = theme.colorScheme;
+        final isDark = theme.brightness == Brightness.dark;
+        expect(
+          tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+          isDark ? scheme.surface : scheme.surfaceContainer,
+        );
+        final paper = tester.widget<Container>(find.descendant(of: card('o3'), matching: find.byType(Container)).first);
+        expect(
+          (paper.decoration! as BoxDecoration).color,
+          isDark ? scheme.surfaceContainerHigh : scheme.surfaceContainerLowest,
+        );
+        // no rule under the bar, none around a ticket whose minutes ask for nothing
+        expect(find.byType(Divider), findsNothing);
+        expect((paper.foregroundDecoration! as BoxDecoration).border!.top.color, Colors.transparent);
+        // the head of a ticket that waits too long is its colour, and so is the edge drawn around it
+        final late = tester.widget<Container>(find.descendant(of: card('o1'), matching: find.byType(Container)).first);
+        expect(
+          (late.foregroundDecoration! as BoxDecoration).border!.top.color,
+          PosColors.of(tester.element(card('o1'))).timerLate,
+        );
+        await away(tester);
+      }
+    });
+
+    testWidgets('a ticket that turns amber is where it was and as large: its edge is drawn over it', (tester) async {
+      var now = six;
+      await pumpLook(tester, now: () => now);
+      final before = {
+        for (final id in ['o1', 'o2', 'o3', 'o4']) id: tester.getRect(card(id)),
+      };
+      expect(head('o3', 'fresh'), findsOneWidget);
+      // the minutes have the room of three figures from the start: 1 min is as wide as 22 min
+      final minutes = {for (final id in before.keys) id: tester.getRect(pill(id, 'old'))};
+      expect({for (final at in minutes.values) at.width}, hasLength(1));
+      now = six.add(const Duration(minutes: 7, seconds: 5));
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump();
+      expect(head('o3', 'warn'), findsOneWidget);
+      expect(words(tester, 'o3'), contains('10 min'));
+      for (final id in before.keys) {
+        expect(tester.getRect(card(id)), before[id], reason: '$id has not moved or grown');
+        expect(tester.getRect(pill(id, 'old')), minutes[id], reason: 'nor have its minutes');
+      }
+      // nor when a ticket nobody looked at passes its hundredth minute
+      now = six.add(const Duration(minutes: 99, seconds: 5));
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump();
+      expect(words(tester, 'o4'), contains('100 min'));
+      for (final id in before.keys) {
+        expect(tester.getRect(card(id)), before[id], reason: '$id has not moved or grown');
+        expect(tester.getRect(pill(id, 'old')), minutes[id]);
+      }
+      await away(tester);
+    });
+
+    testWidgets('each ticket says what it is by a mark: a table, a bag to pack, a bar tab', (tester) async {
+      await pumpLook(tester);
+      Finder sign(String orderId, IconData icon) => find.descendant(of: card(orderId), matching: find.byIcon(icon));
+      expect(sign('o1', Icons.table_restaurant_rounded), findsOneWidget);
+      expect(sign('o2', Icons.shopping_bag_rounded), findsOneWidget);
+      expect(sign('o3', Icons.table_restaurant_rounded), findsOneWidget);
+      expect(sign('o4', Icons.local_bar_rounded), findsOneWidget);
+      // the mark adds no word: the ticket still reads as its paper does
+      expect(words(tester, 'o1').take(3), ['Table 12', 'Amy · 4 guests · Entrees', '22 min']);
+      expect(words(tester, 'o4').take(2), ['Tab Priya', '1 min']);
+      await away(tester);
+    });
+
+    testWidgets('a ticket in its first minute wears the theme\'s colour on its minutes: a mark, and no move', (
+      tester,
+    ) async {
+      var now = six;
+      final t = await pumpLook(tester, now: () => now);
+      expect(pill('o4', 'old'), findsOneWidget); // a minute old: no news
+      final before = {
+        for (final id in ['o1', 'o2', 'o3', 'o4']) id: tester.getRect(card(id)),
+      };
+      t.hub.kitchen!.add(ticket('o9', 0, [dish('a', 'Hot and Sour Soup')], table: '21'));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      // it comes in at the end, where nothing stood: no ticket moves for it, and it does not glide in
+      expect(standing(tester), ['o1', 'o2', 'o3', 'o4', 'o9']);
+      for (final id in before.keys) {
+        expect(tester.getRect(card(id)), before[id]);
+        expect(glides(tester, id), Offset.zero);
+      }
+      expect(glides(tester, 'o9'), Offset.zero);
+      expect(tester.hasRunningAnimations, isFalse);
+      final scheme = light.colorScheme;
+      final news = tester.widget<Container>(pill('o9', 'new'));
+      expect((news.decoration! as BoxDecoration).color, scheme.primary);
+      expect(tester.widget<Text>(find.descendant(of: pill('o9', 'new'), matching: find.byType(Text))).data, '0 min');
+      // a minute on, the mark is gone and the minutes stand where they stood
+      final stood = tester.getRect(pill('o9', 'new')), whole = tester.getRect(card('o9'));
+      now = six.add(const Duration(minutes: 1, seconds: 1));
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump();
+      expect(pill('o9', 'new'), findsNothing);
+      expect(tester.getRect(pill('o9', 'old')), stood);
+      expect(tester.getRect(card('o9')), whole);
+      await away(tester);
+    });
+
+    testWidgets('Done: the tickets left glide to where they now stand, and a tap finds each one there', (tester) async {
+      final t = await pumpLook(tester);
+      final stood = {
+        for (final id in ['o2', 'o3', 'o4']) id: tester.getTopLeft(card(id)),
+      };
+      await tester.tap(button('done', 'o1'));
+      await tester.pump();
+      await tester.pump();
+      // each is laid out in its new place at once, as it was before there was a glide
+      expect(standing(tester), ['o2', 'o3', 'o4']);
+      expect(tester.getTopLeft(card('o2')).dx, lessThan(stood['o2']!.dx));
+      // and drawn where it stood, to begin with
+      for (final id in stood.keys) {
+        expect(tester.getTopLeft(card(id)) + glides(tester, id), stood[id], reason: '$id sets out from where it was');
+        expect(glides(tester, id), isNot(Offset.zero));
+      }
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(glides(tester, 'o2').dx, greaterThan(0));
+      expect(glides(tester, 'o2').dy, 0, reason: 'along its row');
+      // a tap during the glide marks the ticket that stands under the finger, not one drawn passing by
+      await tester.tap(button('done', 'o2'));
+      await tester.pump();
+      await tester.pump();
+      expect(marks(t.hub), ['o1 wok a,b made', 'o2 wok a made']);
+      expect(standing(tester), ['o3', 'o4']);
+      await tester.pump(const Duration(milliseconds: 600));
+      for (final id in ['o3', 'o4']) {
+        expect(glides(tester, id), Offset.zero);
+      }
+      expect(tester.hasRunningAnimations, isFalse);
+      await away(tester);
+    });
+
+    testWidgets('on a screen that stood still between two tickets, the tap is answered all the same', (tester) async {
+      // (a screen nothing moves on draws no frames: the last one is most of a minute old when the cook taps)
+      await pumpLook(tester, kitchen: three());
+      await tester.binding.delayed(const Duration(seconds: 40));
+      await tester.tap(row('o1', 'a'));
+      await tester.pump();
+      await tester.pump();
+      expect(await mostJump(tester, find.byIcon(Icons.check_circle)), inExclusiveRange(1.2, 1.4));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.binding.delayed(const Duration(seconds: 40));
+      final stood = tester.getTopLeft(card('o2'));
+      await tester.tap(button('done', 'o1'));
+      await tester.pump();
+      await tester.pump();
+      expect(standing(tester), ['o2']);
+      expect(tester.getTopLeft(card('o2')) + glides(tester, 'o2'), stood, reason: 'it sets out from where it was');
+      expect(glides(tester, 'o2'), isNot(Offset.zero));
+      expect(await mostJump(tester, find.byKey(const ValueKey('kitchen-recall'))), inExclusiveRange(1.2, 1.4));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(glides(tester, 'o2'), Offset.zero);
+      await away(tester);
+    });
+
+    testWidgets('a ticket the hub takes away moves the others at once, with no glide', (tester) async {
+      final t = await pumpLook(tester);
+      t.hub.kitchen!.removeAt(0);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(standing(tester), ['o2', 'o3', 'o4']);
+      for (final id in ['o2', 'o3', 'o4']) {
+        expect(glides(tester, id), Offset.zero);
+      }
+      expect(tester.hasRunningAnimations, isFalse);
+      // and a ticket another screen finished, a moment after a dish was tapped here
+      await tester.tap(row('o3', 'a'));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      t.hub.kitchen!.removeAt(0);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(glides(tester, 'o4'), Offset.zero);
+      await away(tester);
+    });
+
+    testWidgets('a dish tapped made: its tick jumps once; a tick the hub brings stands still', (tester) async {
+      final t = await pumpLook(tester, kitchen: three());
+      final ticks = find.byIcon(Icons.check_circle);
+      await tester.tap(row('o1', 'a'));
+      await tester.pump();
+      await tester.pump();
+      expect(ticks, findsOneWidget);
+      final rows = {
+        for (final id in ['a', 'b', 'c']) id: tester.getRect(row('o1', id, ['a', 'b', 'c'].indexOf(id))),
+      };
+      expect(await mostJump(tester, ticks), inExclusiveRange(1.2, 1.4));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(jump(tester, ticks), 1);
+      for (final id in rows.keys) {
+        expect(tester.getRect(row('o1', id, ['a', 'b', 'c'].indexOf(id))), rows[id], reason: 'no row moved for it');
+      }
+      // another screen of the station marks the second dish
+      ((t.hub.kitchen![0]['lines'] as List)[1] as Map)['made'] = ['wok'];
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(ticks, findsNWidgets(2));
+      expect(await mostJump(tester, ticks.last), 1);
+      expect(await mostJump(tester, ticks.first), 1, reason: 'the first tick has had its jump');
+      // taken back, the ring it was does not jump either
+      await tester.tap(row('o1', 'a'));
+      await tester.pump();
+      await tester.pump();
+      expect(ticks, findsOneWidget);
+      expect(await mostJump(tester, find.byIcon(Icons.radio_button_unchecked).first), 1);
+      await away(tester);
+    });
+
+    testWidgets('Recall jumps for a ticket finished here, and not for one the hub finished', (tester) async {
+      final t = await pumpLook(tester);
+      final recall = find.byKey(const ValueKey('kitchen-recall'));
+      await tester.tap(button('done', 'o4'));
+      await tester.pump();
+      await tester.pump();
+      expect(recall, findsOneWidget);
+      expect(await mostJump(tester, recall), inExclusiveRange(1.2, 1.4));
+      await tester.pump(const Duration(milliseconds: 400));
+      // a dish tapped made finishes no ticket: Recall stands still
+      await tester.tap(row('o1', 'a'));
+      await tester.pump();
+      await tester.pump();
+      expect(await mostJump(tester, recall), 1);
+      await tester.pump(const Duration(seconds: 1));
+      // the pass sends out table 7's food: the ticket leaves this screen by the hub's word
+      for (final line in (t.hub.kitchen![2]['lines'] as List).cast<Map<String, dynamic>>()) {
+        line['made'] = line['stations'];
+        line['done_ms'] = ago(0) + 1000;
+      }
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(standing(tester), ['o1', 'o2']);
+      expect(await mostJump(tester, recall), 1);
+      await away(tester);
+    });
+
+    testWidgets('the last ticket finished here: the mark of everything made springs in', (tester) async {
+      await pumpLook(tester, kitchen: three().sublist(1));
+      final made = find.byKey(const ValueKey('kitchen-all-made'));
+      expect(made, findsNothing);
+      await tester.tap(button('done', 'o2'));
+      await tester.pump();
+      await tester.pump();
+      expect(tester.widget<Text>(find.byKey(const ValueKey('kitchen-none'))).data, 'Nothing to make right now.');
+      expect(tester.widget<ShapeBadge>(made).color, PosColors.of(tester.element(made)).fired);
+      final sign = find.byIcon(Icons.done_all_rounded);
+      final room = tester.getSize(made), words = tester.getRect(find.byKey(const ValueKey('kitchen-none')));
+      expect(tester.hasRunningAnimations, isTrue);
+      final small = tester.getRect(sign).width;
+      expect(small, lessThan(42 * 0.7), reason: 'it comes from small');
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.getRect(sign).width, greaterThan(small));
+      expect(tester.getSize(made), room, reason: 'it is drawn smaller as it comes, never laid out smaller');
+      expect(tester.getRect(find.byKey(const ValueKey('kitchen-none'))), words);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(tester.getRect(sign).size, const Size(42, 42));
+      expect(tester.hasRunningAnimations, isFalse);
+      await away(tester);
+      // a screen that comes up with nothing to make has the mark, standing still
+      await pumpLook(tester, kitchen: []);
+      expect(made, findsOneWidget);
+      expect(tester.getRect(sign).size, const Size(42, 42));
+      expect(tester.hasRunningAnimations, isFalse);
+      await away(tester);
+      // so has one the hub emptied: nobody at this screen finished its last ticket
+      final hubs = await pumpLook(tester, kitchen: three().sublist(1));
+      hubs.hub.kitchen!.clear();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(made, findsOneWidget);
+      expect(tester.getRect(sign).size, const Size(42, 42));
+      expect(tester.hasRunningAnimations, isFalse);
+      await away(tester);
+      // and a hub older than the screens has nothing made to say
+      final t = await terminal(tester);
+      t.hub.kitchen = null;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: light,
+          home: KitchenScreen(api: t.api, outbox: t.outbox, stations: const ['wok'], now: () => six),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('kitchen-none')), findsOneWidget);
+      expect(made, findsNothing);
+      await away(tester);
+    });
+
+    testWidgets('All day: each row is tinted by its share of the most wanted, and the tints grow in once', (
+      tester,
+    ) async {
+      final t = await pumpLook(
+        tester,
+        kitchen: [
+          ticket('o1', 5, [dish('a', 'Egg Roll', qty: 4), dish('b', 'Fried Rice')], table: '3'),
+          ticket('o2', 2, [dish('a', 'Fried Rice')], table: '4'),
+        ],
+      );
+      Finder fill(String label) => find.byKey(ValueKey('kitchen-count-fill:$label'));
+      await tester.tap(find.byKey(const ValueKey('kitchen-all-day')));
+      await tester.pump();
+      expect(tester.widget<MeterFill>(fill('Egg Roll')).share, 1);
+      expect(tester.widget<MeterFill>(fill('Fried Rice')).share, 0.5);
+      // as tall as a row with no tint, and nothing on it has moved when the tint is whole
+      final row = tester.getRect(find.byKey(const ValueKey('kitchen-count-of:Fried Rice')));
+      final words = tester.getRect(find.text('Fried Rice'));
+      expect(row.height, 44);
+      final grown = GrowIn.of(tester.element(fill('Fried Rice')));
+      expect(grown.value, 0);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(grown.value, inExclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(grown.value, 1);
+      expect(tester.hasRunningAnimations, isFalse);
+      expect(tester.getRect(find.byKey(const ValueKey('kitchen-count-of:Fried Rice'))), row);
+      expect(tester.getRect(find.text('Fried Rice')), words);
+      expect(
+        tester.renderObject(fill('Fried Rice')),
+        paints..rrect(
+          rrect: RRect.fromRectAndCorners(
+            Offset.zero & Size(row.width / 2, 44),
+            topRight: const Radius.circular(14),
+            bottomRight: const Radius.circular(14),
+          ),
+        ),
+      );
+      // a count the hub changes is the new length at once: the growing was the open's
+      t.hub.kitchen!.add(ticket('o3', 0, [dish('a', 'Fried Rice', qty: 2)], table: '5'));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(tester.widget<MeterFill>(fill('Fried Rice')).share, 1);
+      expect(GrowIn.of(tester.element(fill('Fried Rice'))).value, 1);
+      expect(tester.hasRunningAnimations, isFalse);
+      await away(tester);
+    });
+
+    testWidgets('on a device set to reduce motion nothing of it moves', (tester) async {
+      await pumpLook(tester, reduce: true);
+      await tester.tap(row('o1', 'a'));
+      await tester.pump();
+      await tester.pump();
+      expect(await mostJump(tester, find.byIcon(Icons.check_circle)), 1);
+      await tester.tap(find.byKey(const ValueKey('kitchen-all-day')));
+      await tester.pump();
+      expect(GrowIn.of(tester.element(find.byKey(const ValueKey('kitchen-count-fill:Beef Lo Mein')))).value, 1);
+      await tester.tap(find.byKey(const ValueKey('kitchen-back')));
+      await tester.pump();
+      await tester.tap(button('done', 'o2'));
+      await tester.pump();
+      await tester.pump();
+      expect(standing(tester), ['o1', 'o3', 'o4']);
+      for (final id in ['o1', 'o3', 'o4']) {
+        expect(glides(tester, id), Offset.zero);
+      }
+      expect(await mostJump(tester, find.byKey(const ValueKey('kitchen-recall'))), 1);
+      for (final id in ['o1', 'o3', 'o4']) {
+        await tester.tap(button('done', id));
+        await tester.pump();
+        await tester.pump();
+      }
+      expect(find.byKey(const ValueKey('kitchen-all-made')), findsOneWidget);
+      expect(tester.hasRunningAnimations, isFalse);
+      await away(tester);
+    });
+
+    testWidgets('Larger text: the tickets are a third larger, and fewer stand side by side', (tester) async {
+      await pumpLook(tester, size: const Size(1920, 1080));
+      // (a line of one word: the test's letters are wider than the app's, so a long line breaks elsewhere
+      // in a wider ticket and says nothing of its size)
+      final seat = find.text('Seat 1');
+      final plain = tester.getSize(seat);
+      final tick = tester.getSize(find.byIcon(Icons.radio_button_unchecked).first);
+      final title = tester.getSize(find.byKey(const ValueKey('kitchen-title')));
+      expect(tester.getSize(card('o1')).width, 308, reason: 'six tickets side by side on a television');
+      await away(tester);
+      await pumpLook(tester, size: const Size(1920, 1080), large: true);
+      expect(tester.getSize(card('o1')).width, 467, reason: 'four of them, each wider');
+      expect(tester.getSize(seat).height, closeTo(plain.height * kitchenLargeScale, 1));
+      expect(tester.getSize(seat).width, closeTo(plain.width * kitchenLargeScale, 1));
+      expect(tester.getSize(find.byIcon(Icons.radio_button_unchecked).first), tick * kitchenLargeScale);
+      // the bar is not what is read from across the kitchen: it is as it was
+      expect(tester.getSize(find.byKey(const ValueKey('kitchen-title'))), title);
+      expect(standing(tester), ['o1', 'o2', 'o3', 'o4']);
+      expect(tester.takeException(), isNull);
+      await away(tester);
+      // a small phone whose own text is large too: one column, and every word still fits
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpLook(tester, size: const Size(320, 568), large: true);
+      expect(tester.takeException(), isNull);
+      expect(tester.getTopLeft(card('o2')).dx, tester.getTopLeft(card('o1')).dx);
+      await tester.tap(find.byKey(const ValueKey('kitchen-all-day')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(tester.takeException(), isNull);
+      await away(tester);
+    });
+  });
+
   group('the device that is a kitchen screen', () {
     Future<Terminal> pumpDevice(
       WidgetTester tester, {
@@ -847,6 +1327,62 @@ void main() {
       await tester.pumpAndSettle();
       expect(t.settings.kitchenStations, ['wok', 'fryer']);
       expect((await SharedPreferences.getInstance()).getStringList('kitchen_stations'), ['wok', 'fryer']);
+    });
+
+    testWidgets('Larger text is a switch of the device, off to start, kept with Save and over a restart', (
+      tester,
+    ) async {
+      final t = await terminal(tester);
+      t.hub.stations = {...names};
+      expect(t.settings.kitchenLarge, isFalse);
+      tester.view.physicalSize = wholeSettings;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SettingsScreen(settings: t.settings, api: t.api),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final large = find.byKey(const ValueKey('kitchen-large-switch'));
+      expect(large, findsNothing); // a device that is no kitchen screen has nothing to enlarge
+      await tester.tap(find.byKey(const ValueKey('kitchen-station:wok')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(large).value, isFalse);
+      // it stands over the sound, whose button to play it comes and goes: that never moves this switch
+      final sound = find.byKey(const ValueKey('kitchen-sound-switch'));
+      expect(tester.getTopLeft(large).dy, lessThan(tester.getTopLeft(sound).dy));
+      final stood = tester.getRect(large);
+      await tester.tap(sound);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(large), stood);
+      await tester.tap(sound);
+      await tester.pumpAndSettle();
+      await tester.tap(large);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(large).value, isTrue);
+      expect(t.settings.kitchenLarge, isFalse); // not before Save
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(t.settings.kitchenLarge, isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('kitchen_large'), isTrue);
+      expect((await Settings.load()).kitchenLarge, isTrue);
+      // the stations picked at the screen itself leave it as it was, and so does the sound
+      await t.settings.saveKitchenStations(const ['wok', 'fryer']);
+      await t.settings.saveKitchenStations(const ['wok'], sound: false);
+      expect(t.settings.kitchenLarge, isTrue);
+      // off again: the device is as one that was never asked
+      await t.settings.saveKitchenStations(const ['wok'], large: false);
+      expect(prefs.containsKey('kitchen_large'), isFalse);
+      expect((await Settings.load()).kitchenLarge, isFalse);
+    });
+
+    testWidgets('the device\'s screen is drawn larger where it was told so', (tester) async {
+      final t = await pumpDevice(tester);
+      expect(tester.widget<KitchenScreen>(find.byType(KitchenScreen)).large, isFalse);
+      await t.settings.saveKitchenStations(const ['wok'], large: true);
+      await tester.pumpAndSettle();
+      expect(tester.widget<KitchenScreen>(find.byType(KitchenScreen)).large, isTrue);
+      await away(tester);
     });
 
     testWidgets('a screen is a kitchen screen or the pickup board, never both', (tester) async {

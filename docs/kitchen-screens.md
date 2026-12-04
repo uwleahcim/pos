@@ -26,16 +26,25 @@ hour, day and dish, over any days (`kitchen-times.md`).
 The station's name at the top with how many tickets are waiting, and under it the tickets, **the longest in
 the kitchen first**, read across and then down. **The name is a button**: a tap on it changes which stations
 the screen shows (see "Changing the stations at the screen"). A phone shows them one under the other; a tablet shows as
-many side by side as fit.
+many side by side as fit. Each ticket is a bright card on a tinted ground, by day and in the dark, so
+where one ends and the next begins is seen without a line drawn between them.
 
 Each ticket has:
 
+- **What it is**, by a mark at its top left, before a word of it is read: a table for a table's plates, a
+  bag for a to-go order to pack, a glass for a bar tab. Each mark has a shape of its own, which is told
+  from across the kitchen when the sign on it is not.
 - **Whose it is**: "Table 12", "Tab Priya", or a to-go order's number and name, "#14 Linda". Under it the
   server, the guests and the course of a table, or "Phone · ready 18:20" of a to-go order. Only a table
   has a course: a to-go order's ticket and a bar tab's never say one (`location-settings.md`, "Only a
   table's check is coursed").
-- **The minutes it has been in the kitchen**, and its colour: plain to start, **amber** after 10 minutes,
-  **red** after 20. A manager sets the two numbers (see "The colours").
+- **The minutes it has been in the kitchen**, on a pill at its top right, and its colour: plain to start,
+  **amber** after 10 minutes, **red** after 20. A manager sets the two numbers (see "The colours"). The
+  colour is the ticket's head and an edge drawn around it; a ticket that turns amber is where it was and as
+  large as it was.
+- **In its first minute the pill is in the theme's own colour**: that is the ticket that just came in. It
+  is a mark and not a move: a new ticket is simply there, at the end, and no other ticket moves for it.
+  The mark goes when the minutes turn to 1.
 - **An allergy told on the order**, in a red band before anything else, and again under the dish of the
   seat it was told for.
 - **The customer's note**, in a dark band under any allergy: what the customer wrote for the whole order
@@ -63,12 +72,28 @@ Each ticket has:
 A mark is the kitchen's own word. **It changes no dish, no price and no payment, prints nothing, and is not
 a step in the check's history.** The servers' screens show nothing of it yet (see "Not built").
 
+**What moves, and only for a tap at this screen** (`motion.md`, "A kitchen screen answers the tap"):
+
+- **The tick of a dish just tapped** gives one small jump under the finger.
+- **After Done** the ticket is gone at once and the ones left glide to the places they now have, in about
+  a third of a second, so the eye follows each one instead of reading the screen again from its top. Each
+  ticket is in its new place from the first moment for a finger: a tap during the glide marks the ticket
+  that stands there.
+- **Recall** gives one small jump: that is where the finished ticket went.
+- **When the last ticket is finished** a green mark springs in over "Nothing to make right now."
+
+A ticket that comes in, one that another screen finished, a tick another screen set: those are in their
+places at once, with no move (`nothing-shifts.md`). A device set to reduce motion has none of the moves.
+
 ## All day
 
 **All day**, at the top of a station's screen and of the pass, lists every dish the screen's tickets still
 wait for with how many, the most first: "4 Egg Roll, 2 General Tso Chicken". **Back** returns to the
 tickets.
 
+- **Each row is tinted from its front by its share of the most wanted dish**: the first row is tinted
+  whole, a dish wanted half as often to its middle. The tints grow in once as the list opens; a count that
+  changes while the list is looked at is its new length at once.
 - A dish marked made is counted no longer; nor is a voided one. At the pass a dish counts until it went
   out.
 - The count is by the dish's name alone: two General Tso Chicken, one of them extra spicy, are 2. The
@@ -81,8 +106,9 @@ The screen of whoever calls the orders and sends the plates out. Each ticket is 
 the dishes of every station on it**, the longest in the kitchen first, coloured by its minutes like a
 station's.
 
-- Each dish says **where it is cooked**, at its right: "Wok", "Fryer". Once that station has marked it
-  made, the name turns green with a tick.
+- Each dish says **where it is cooked**, on a pill at its right: "Wok", "Fryer", with three dots while it
+  cooks. Once that station has marked it made, the pill turns green and the dots turn to a tick, in the
+  same room: the pill is as wide before as after.
 - When every station has made its part, the ticket says **All made** in a green band under its head: it
   is ready to go.
 - **Tap a dish** when it went out: it gets the green tick. Tap again to take that back. **Sent out** says
@@ -233,6 +259,17 @@ Set the device itself never to sleep and keep it on its charger: the app does no
 (iPad: Settings › Display & Brightness › Auto-Lock › Never. Mac: System Settings › Lock Screen. Android:
 Settings › Display › Screen timeout.)
 
+## Larger text
+
+For a screen that is read from across the kitchen, a television on the wall: **Settings › Kitchen screen ›
+Larger text**, then **Save**. It is off to start, and each device keeps its own.
+
+- Everything under the bar is a third larger: the words, the ticks, the marks.
+- **Fewer tickets stand side by side**, since each is wider: four on a television where six stood.
+- The bar at the top is as it was: it is read by whoever stands at the screen.
+- It is added to the device's own text size, not put in its place.
+- It is the same for a station's screen and the pass.
+
 ## The sound
 
 A kitchen screen chimes when a ticket comes in: two short notes, a high one and a lower one, nothing like
@@ -302,10 +339,12 @@ The device is still a POS screen.
 - A setting for the quarter of an hour the ready mark shows.
 - All-day counts by the dish with its choices, or of the whole day's sales: they count what waits now.
 - **Ready by itself**: a to-go order is not marked Ready when its last dish is made; the staff tap Ready.
-- A flash when a ticket comes in, a choice of chimes, a chime that repeats until the ticket is looked at, or
-  a volume of its own in the app.
+- A flash when a ticket comes in, or a ticket that slides in (its first minute is a mark, and nothing
+  moves for it), a choice of chimes, a chime that repeats until the ticket is looked at, or a volume of its
+  own in the app.
 - A chime for a ticket that leaves because its order was voided whole.
-- Text as large as a television across the room needs: the screen follows the device's own text size.
+- A size of text between the two, or one of its own for each part of a ticket: **Larger text** is one
+  switch, a third larger.
 - Chinese for the words of the screen itself.
 
 ## For developers
@@ -376,6 +415,23 @@ The device is still a POS screen.
   kitchen screen, the guest display, the pickup board or the pad), `Settings.kitchenStations` and
   `Settings.kitchenPass` (the preferences `kitchen_stations` and `kitchen_pass`),
   `lib/screens/kitchen_minutes_dialog.dart`.
+- **The look, and what moves.** The ground and the cards are `kitchenGround` and `kitchenPaper`
+  (`lib/screens/kitchen_screen.dart`); a ticket's coloured edge is a `foregroundDecoration`, drawn over it
+  and never laid out around it. The minutes pill keeps the room of three figures from the start (a hidden
+  `RichText`, not a `Text`: the tests read a ticket's words off its `Text`s), and the pass's pill keeps the
+  tick's room with three dots, so neither is wider when what it says changes. The tickets stand in
+  `ClosingUp` (`lib/screens/landed.dart`): columns read across and then down, each packing its own, laid
+  out once; after a tap (`answers`, an `Arrival`) only the picture of the cards glides
+  (`RenderClosingUp.awayOf`), and hit testing stays at the laid-out places. The screen makes an `Arrival`
+  in `_mark` and hands it to the picture that lays the mark over the tickets (`_draw`: `_answers` for the
+  glide, `_went` for Recall's jump, `_emptied` for the mark of everything made); a read of the hub that
+  brings a change answers no tap, so nothing moves for it. `Arrival.takes` is true once for each thing that
+  asks and only for a second after the tap. All day's tints are `MeterFill` under a `GrowIn`
+  (`lib/screens/grow_in.dart`). The marks are `ShapeBadge` (`lib/screens/moment.dart`).
+- **Larger text** is `Settings.kitchenLarge` (the preference `kitchen_large`, kept only when it is on),
+  handed to `KitchenScreen.large` by `StandingGate`. `kitchenLargeScale` is the third; `_Larger` scales the
+  text of everything under the bar and tells the icons and marks, and the columns are counted at the
+  larger width. No part of it is a zoom: the screen is laid out again at the larger size.
 - **The camera.** The face sign-in runs for the whole app (`FaceSignIn`, `face-signin.md`), not for the
   pad, so it has to be told that a standing screen is up: `FaceSignIn.standing` is true on a device that
   stands as something (`Settings.stands`) with nobody signed in and no pad on the screen, and no frame goes
@@ -395,5 +451,6 @@ The device is still a POS screen.
   `apps/pos_app/test/kitchen_screen_test.dart`, `apps/pos_app/test/kitchen_pass_test.dart`,
   `apps/pos_app/test/kitchen_word_test.dart`, `apps/pos_app/test/kitchen_bell_test.dart`,
   `apps/pos_app/test/kitchen_stations_test.dart` (the name as a button and its window, over the lock
-  too). The sync simulations (`pos.sync.simulate`) mark dishes made,
+  too), `apps/pos_app/test/closing_up_test.dart` (the columns and the glide by themselves) and
+  `apps/pos_app/test/grow_in_test.dart` (a length that grows in once). The sync simulations (`pos.sync.simulate`) mark dishes made,
   and sent out, among their random operations.

@@ -99,6 +99,7 @@ class _StandingGateState extends State<StandingGate> {
           pass: settings.kitchenPass,
           bell: widget.bell,
           sound: settings.kitchenSound,
+          large: settings.kitchenLarge,
           onStaff: _toPad,
           // Its name is a button: the stations picked in the window under it are the device's own, kept
           // as Settings keeps them (the pass stays the pass, the sound as it was). Of none, a station's
