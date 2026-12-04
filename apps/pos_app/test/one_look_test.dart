@@ -451,6 +451,18 @@ void main() {
         reason: 'a picked button is highlighted as the theme has it: no tick, no colour of its own',
       );
     });
+
+    test('nor does a pair of the toolkit\'s joined buttons: each one in lib/ is told to show none', () {
+      // (left to itself a SegmentedButton puts a tick on the picked one, and is wider for it)
+      for (final file in filesWith('SegmentedButton<')) {
+        final code = File(file).readAsStringSync();
+        expect(
+          'showSelectedIcon: false'.allMatches(code).length,
+          'SegmentedButton<'.allMatches(code).length,
+          reason: '$file: pass showSelectedIcon: false, or use ExpressiveButtonGroup (lib/screens/expressive.dart)',
+        );
+      }
+    });
   });
 
   group('a report is a page of cards', () {
@@ -535,6 +547,19 @@ void main() {
         expect(code, contains("import 'comes_over.dart';"), reason: screen);
         expect(code, contains("import 'middle_words.dart';"), reason: screen);
       }
+    });
+
+    test('the print layout editor\'s paper is over its editor the same way on a phone', () {
+      final code = File('lib/screens/print_layouts_screen.dart').readAsStringSync();
+      expect(code, contains('ComesOver('));
+      expect(code, isNot(contains('SegmentedButton')), reason: 'Edit and Preview are ExpressiveButtonGroup');
+    });
+  });
+
+  group('a paper that is shown as it will print lies under a printer\'s slot', () {
+    test('the print layout editor\'s paper is fed by PaperFeed, keyed by which paper was asked for', () {
+      final code = File('lib/screens/print_layouts_screen.dart').readAsStringSync();
+      expect(code, contains('PaperFeed('), reason: 'lib/screens/paper_feed.dart: the slot, and the paper coming out');
     });
   });
 

@@ -59,6 +59,10 @@ is tapped (`docs/nothing-shifts.md`).
 - Nothing in `lib/` passes `showCheckmark: true` or a `checkmarkColor`: the test fails on the first.
 - The three that did until 2026-12-04: who holds a power (`docs/roles.md`), **Every year** on a date that
   earns more points (`docs/points.md`), and **On the tickets at** in the menu editor (`docs/modifiers.md`).
+- A pair of the toolkit's joined buttons (`SegmentedButton`) ticks the picked one unless it is told not
+  to. Every one in `lib/` passes `showSelectedIcon: false`: the test counts them file by file. The last
+  that did not, Edit and Preview in the print layout editor on a phone, are now the app's own buttons for
+  one of several (`ExpressiveButtonGroup`, `docs/print-layouts-look.md`).
 - A test of a look runs in `PosTheme.light()` or `PosTheme.dark()`: the toolkit's bare theme ticks a
   picked button, and would show another app than the devices do.
 
@@ -68,8 +72,9 @@ A row that opens in place has the arrow `FoldArrow` (`lib/screens/fold_away.dart
 opens is away, turned up while that is out. What it opens comes out from under the line with `Unfold`
 (`motion.md`).
 
-- No `Icons.expand_less` in `lib/` but in the print layout editor, a tool of its own, and on the tile of an
-  open category of the menu: the test fails on another.
+- No `Icons.expand_less` in `lib/` but on the tile of an open category of the menu: the test fails on
+  another. The print layout editor had its own until 2026-12-04; its rows now have this arrow
+  (`docs/print-layouts-look.md`).
 
 ## A row of a list is one card
 
@@ -145,11 +150,13 @@ It is not the loading mark: that says the screen is reading, this says it has re
 Where a wide screen has a list with what is picked beside it, a phone has the one over the other: what is
 picked comes up over the list as a screen does over the one before it, and goes back down to it.
 `ComesOver` (`lib/screens/comes_over.dart`). The list under it is kept as it was, scrolled where it was,
-and takes no tap while it is covered. A conversation over the list of texts and the menu editor over its
-list are this. On a device set to reduce motion it is there at once.
+and takes no tap while it is covered. A conversation over the list of texts, the menu editor over its
+list, and the paper of the print layout editor over its rows are this. On a device set to reduce motion it
+is there at once.
 
 - The test: no screen keeps a pane-over-list or an empty place of its own (`class _ComesOver`,
-  `class _Middle`), and both screens ask for the shared ones.
+  `class _Middle`), both screens ask for the shared ones, and the print layout editor's paper comes over
+  with `ComesOver`.
 
 ## The sign-in screen asks for the PIN once
 
@@ -166,8 +173,9 @@ Its room of two lines is kept all the same, so what the camera says later moves 
 a centred ring, a pushed screen with and without motion, a reading screen's mark, the twelve keys of both
 pads compared key by key in light and dark, the erase key, a key under a finger, the box's pad and the
 keyboard, a PIN on its way, the box on a small phone with large type, the scan for a tick, the scans of
-the menu editor's pages and of a pane or an empty place of a screen's own, and the sign-in's one line with a
-PIN sent at its last digit and with one that waits for OK. `grow_in_test.dart` holds the
+the menu editor's pages and of a pane or an empty place of a screen's own, the count of joined buttons told
+to show no tick, the print layout editor's paper under its slot and over its editor, and the sign-in's one
+line with a PIN sent at its last digit and with one that waits for OK. `grow_in_test.dart` holds the
 tint and a chart's bar, `kitchen_screen_test.dart` the marks of a kitchen screen, and
 `report_cards_test.dart` the pieces of a report. `menu_editor_look_test.dart` and `texts_look_test.dart`
 hold the pane over its list and the words in the middle on their screens.
