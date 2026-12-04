@@ -16,11 +16,13 @@ import 'package:pos_app/queue_store.dart';
 import 'package:pos_app/screens/guest_display_dialog.dart';
 import 'package:pos_app/screens/guest_display_screen.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
+import 'package:pos_app/screens/moment.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/orders_screen.dart';
 import 'package:pos_app/screens/pickup_board_screen.dart';
 import 'package:pos_app/screens/settings_screen.dart';
 import 'package:pos_app/screens/signin_screen.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -378,13 +380,24 @@ void main() {
       expect(const GuestDisplayRules(tips: true).summary, 'Suggests a tip of 18%, 20% and 25% before tax');
       expect(GuestDisplayRules.listed([20]), '20%');
     });
+    test('the letters a restaurant is known by, for the mark over its welcome', () {
+      expect(monogram('China Sky'), 'CS');
+      expect(monogram('Bamboo'), 'B');
+      expect(monogram('  the golden   wok '), 'TG'); // its first two words, however it was typed
+      expect(monogram('Salt & Pepper'), 'SP'); // a sign between them is not a word
+      expect(monogram('8 Immortals'), '8I');
+      expect(monogram('中华楼'), '中');
+      expect(monogram('Élan'), 'É');
+      expect(monogram(''), '');
+      expect(monogram('& ...'), ''); // nothing to call it by: the mark is drawn without letters
+    });
   });
 
   group('the screen', () {
     testWidgets('greets with the restaurant\'s name while no order is open', (tester) async {
       final t = await pumpDisplay(tester);
       expect(find.byKey(const ValueKey('guest-welcome')), findsOneWidget);
-      expect(words(tester), ['China Sky', 'Welcome', 'Linked to mac1', 'Staff']);
+      expect(words(tester), ['CS', 'China Sky', 'Welcome', 'Linked to mac1', 'Staff']);
       expect(t.hub.requests, contains('GET /guest-display?of=mac1&by=t1'));
       await away(tester);
     });
@@ -597,7 +610,7 @@ void main() {
       // a guest is not shown a total that may be behind
       expect(find.text('Jasmine Tea'), findsNothing);
       expect(find.byKey(const ValueKey('guest-welcome')), findsOneWidget);
-      expect(words(tester).first, 'China Sky'); // the name stays
+      expect(words(tester).take(2), ['CS', 'China Sky']); // the name stays, under its mark
       // the hub is back: so is the order
       t.hub.down = false;
       await nextRead(tester);
@@ -621,7 +634,7 @@ void main() {
       await tester.pump(const Duration(seconds: 10));
       await tester.pump(const Duration(milliseconds: 300));
       // whose order is open there now is not known: the next guest is not greeted as Linda
-      expect(words(tester), ['China Sky', 'Welcome', 'The hub is not answering.', 'Staff']);
+      expect(words(tester), ['CS', 'China Sky', 'Welcome', 'The hub is not answering.', 'Staff']);
       t.hub.down = false;
       await nextRead(tester);
       expect(words(tester).first, 'Welcome back, Linda');
@@ -734,7 +747,7 @@ void main() {
       // the order is left unpaid: the next guest is not greeted as Linda
       leaves(t.hub);
       await nextRead(tester);
-      expect(words(tester), ['China Sky', 'Welcome', 'Linked to mac1', 'Staff']);
+      expect(words(tester), ['CS', 'China Sky', 'Welcome', 'Linked to mac1', 'Staff']);
       await away(tester);
     });
 
@@ -755,7 +768,7 @@ void main() {
       // and the next guest is greeted as anyone is
       await tester.pump(const Duration(seconds: 8));
       await tester.pump(const Duration(milliseconds: 300));
-      expect(words(tester), ['China Sky', 'Welcome', 'Linked to mac1', 'Staff']);
+      expect(words(tester), ['CS', 'China Sky', 'Welcome', 'Linked to mac1', 'Staff']);
       await away(tester);
     });
 
@@ -1183,6 +1196,216 @@ void main() {
       expect(find.text('Paid in full.'), findsOneWidget);
       expect(tester.widget<Text>(find.byKey(const ValueKey('guest-paid-thanks'))).data, 'Thank you!');
       expect(tester.takeException(), isNull);
+      await away(tester);
+    });
+  });
+
+  group('what comes while the guest reads along', () {
+    /// The display reads by itself, and what it read is drawn for the first time.
+    Future<void> reads(WidgetTester tester) async {
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+    }
+
+    List<Map<String, dynamic>> came() => (counterOrder()['lines'] as List).cast<Map<String, dynamic>>();
+    final dumplings = dish(1, 'Pork Dumplings (6)', '9.50');
+
+    Fresh row(WidgetTester tester, int line) => tester.widget<Fresh>(
+      find.descendant(of: find.byKey(ValueKey('guest-line:$line')), matching: find.byType(Fresh)),
+    );
+
+    /// How strong the light on a dish is now; 0 for none.
+    double lit(WidgetTester tester, int line) {
+      final light = tester.widget<DecoratedBox>(
+        find.descendant(of: find.byKey(ValueKey('guest-line:$line')), matching: find.byType(DecoratedBox)).first,
+      );
+      return (light.decoration as BoxDecoration).color!.a;
+    }
+
+    Color ground(WidgetTester tester) =>
+        (tester.widget<AnimatedContainer>(find.byKey(const ValueKey('guest-sums'))).decoration! as BoxDecoration)
+            .color!;
+
+    final tick = find.descendant(of: find.byKey(const ValueKey('guest-paid-tick')), matching: find.byType(Icon));
+
+    testWidgets('a dish rung now rises and is lit; the dishes the order came up with stand still', (tester) async {
+      final t = await pumpDisplay(tester, hub: (hub) => opens(hub, counterOrder()));
+      expect([row(tester, 0).fresh, row(tester, 1).fresh], [false, false]);
+      expect([lit(tester, 0), lit(tester, 1)], [0, 0]);
+      expect(tester.hasRunningAnimations, isFalse);
+      final second = tester.getRect(find.byKey(const ValueKey('guest-line:1')));
+      final total = tester.getRect(find.text('Total'));
+      opens(t.hub, counterOrder(lines: [...came(), dumplings], total: '52.97'));
+      await reads(tester);
+      expect(row(tester, 2).fresh, isTrue);
+      // its room is its own from the first frame; in it the dish starts a little low, and clear
+      final room = tester.getRect(find.byKey(const ValueKey('guest-line:2')));
+      expect(room.top, greaterThanOrEqualTo(second.bottom));
+      final low = tester.getTopLeft(find.text('Pork Dumplings (6)')).dy;
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(low - tester.getTopLeft(find.text('Pork Dumplings (6)')).dy, closeTo(14, 0.01));
+      expect(lit(tester, 2), greaterThan(0));
+      expect(tester.getRect(find.byKey(const ValueKey('guest-line:2'))), room);
+      // nothing else on the screen moved for it, and the other dishes are not lit
+      expect(tester.getRect(find.byKey(const ValueKey('guest-line:1'))), second);
+      expect(tester.getRect(find.text('Total')), total);
+      expect([lit(tester, 0), lit(tester, 1)], [0, 0]);
+      // and it is over in a second and a half
+      await tester.pump(const Duration(milliseconds: 1100));
+      expect(lit(tester, 2), 0);
+      expect(tester.hasRunningAnimations, isFalse);
+      await away(tester);
+    });
+
+    testWidgets('a dish whose count went up is lit again where it stands; one that moved up a place is not', (
+      tester,
+    ) async {
+      final tea = dish(1, 'Jasmine Tea', '10.00');
+      final roll = dish(1, 'Egg Roll', '4.00');
+      final soup = dish(1, 'Wonton Soup', '6.00');
+      final t = await pumpDisplay(tester, hub: (hub) => opens(hub, counterOrder(lines: [tea, roll, soup])));
+      final at = tester.getTopLeft(find.text('Jasmine Tea'));
+      opens(t.hub, counterOrder(lines: [dish(2, 'Jasmine Tea', '20.00'), roll, soup]));
+      await reads(tester);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(lit(tester, 0), greaterThan(0));
+      expect(tester.getTopLeft(find.text('Jasmine Tea')), at);
+      expect([lit(tester, 1), lit(tester, 2)], [0, 0]);
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(lit(tester, 0), 0);
+      // the egg roll is taken off: the soup stands where the roll stood, and is not a dish that changed
+      opens(t.hub, counterOrder(lines: [dish(2, 'Jasmine Tea', '20.00'), soup]));
+      await reads(tester);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Egg Roll'), findsNothing);
+      expect([lit(tester, 0), lit(tester, 1)], [0, 0]);
+      await away(tester);
+    });
+
+    testWidgets('the total rolls to what it is now, and is on the screen once when it has', (tester) async {
+      final t = await pumpDisplay(tester, hub: (hub) => opens(hub, counterOrder()));
+      expect(tester.widget<Text>(find.byKey(const ValueKey('guest-total'))).data, r'$42.80');
+      opens(t.hub, counterOrder(lines: [...came(), dumplings], total: '52.97'));
+      await reads(tester);
+      expect(find.text(r'$42.80'), findsOneWidget); // on its way out
+      expect(tester.widget<Text>(find.byKey(const ValueKey('guest-total'))).data, r'$52.97');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(r'$42.80'), findsNothing);
+      expect(find.text(r'$52.97'), findsOneWidget);
+      expect(find.byKey(const ValueKey('guest-total')), findsOneWidget);
+      await away(tester);
+    });
+
+    testWidgets('the card of the sums turns to the green of what is paid, and the tick springs in', (tester) async {
+      final t = await pumpDisplay(tester, hub: (hub) => opens(hub, counterOrder()));
+      final here = tester.element(find.byKey(const ValueKey('guest-sums')));
+      final (scheme, colors) = (Theme.of(here).colorScheme, PosColors.of(here));
+      expect(ground(tester), scheme.primaryContainer);
+      expect(tester.widget<Text>(find.byKey(const ValueKey('guest-total'))).style!.color, scheme.onPrimaryContainer);
+      opens(t.hub, paidOrder());
+      await reads(tester);
+      expect(ground(tester), colors.fired);
+      expect(tester.widget<Text>(find.byKey(const ValueKey('guest-total'))).style!.color, colors.firedText);
+      // paid before the guest's eyes: the tick starts small and is itself within half a second
+      expect(tester.widget<ShapeBadge>(find.byKey(const ValueKey('guest-paid-tick'))).arrives, isTrue);
+      final small = tester.getRect(tick).width;
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.getRect(tick).width, greaterThan(small * 1.5));
+      expect(tester.hasRunningAnimations, isFalse);
+      await away(tester);
+
+      // an order that comes up paid (a paid check opened again): the card is green and the tick simply there
+      await pumpDisplay(tester, hub: (hub) => opens(hub, paidOrder()));
+      expect(ground(tester), colors.fired);
+      expect(tester.widget<ShapeBadge>(find.byKey(const ValueKey('guest-paid-tick'))).arrives, isFalse);
+      await away(tester);
+    });
+
+    testWidgets('the restaurant\'s letters stand on the mark over its welcome; a heart over the thank you', (
+      tester,
+    ) async {
+      final t = await pumpDisplay(tester);
+      final seal = find.byKey(const ValueKey('guest-seal'));
+      expect(tester.widget<Text>(find.byKey(const ValueKey('guest-seal-letters'))).data, 'CS');
+      expect(tester.widget<ShapeBadge>(seal).arrives, isFalse); // nothing has just happened
+      // over the words, and no wider than a phone
+      expect(tester.getRect(seal).bottom, lessThanOrEqualTo(tester.getRect(find.text('China Sky')).top));
+      // the thank you after a paid order: a heart, and it springs in
+      opens(t.hub, paidOrder());
+      await nextRead(tester);
+      leaves(t.hub);
+      await nextRead(tester);
+      expect(find.byKey(const ValueKey('guest-thanks')), findsOneWidget);
+      expect(tester.widget<ShapeBadge>(seal).arrives, isTrue);
+      expect(find.descendant(of: seal, matching: find.byIcon(Icons.favorite_rounded)), findsOneWidget);
+      expect(find.byKey(const ValueKey('guest-seal-letters')), findsNothing);
+      await away(tester);
+
+      // a location that never gave its name: a wave, no letters
+      await pumpDisplay(tester, hub: (hub) => hub.guestHead = const []);
+      expect(find.byKey(const ValueKey('guest-seal-letters')), findsNothing);
+      expect(find.descendant(of: seal, matching: find.byIcon(Icons.waving_hand_rounded)), findsOneWidget);
+      await away(tester);
+    });
+
+    testWidgets('the mark fits a small phone with large type, and is as large whatever the size of the type', (
+      tester,
+    ) async {
+      final t = await terminal(tester);
+      tester.view.physicalSize = const Size(320, 568);
+      for (final scale in [1.0, 1.6]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(size: const Size(320, 568), textScaler: TextScaler.linear(scale)),
+              child: GuestDisplayScreen(api: t.api, of: 'mac1', onStaff: () {}),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.takeException(), isNull);
+        expect(tester.getSize(find.byKey(const ValueKey('guest-seal'))), const Size(84, 84), reason: '$scale');
+        final letters = tester.getRect(find.byKey(const ValueKey('guest-seal-letters')));
+        expect(tester.getRect(find.byKey(const ValueKey('guest-seal'))).contains(letters.topLeft), isTrue);
+        expect(tester.getRect(find.byKey(const ValueKey('guest-seal'))).contains(letters.bottomRight), isTrue);
+      }
+      await away(tester);
+    });
+
+    testWidgets('on a device set to reduce motion nothing rises, rolls, fades or springs', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        disableAnimations: true,
+      );
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      final t = await pumpDisplay(tester, hub: (hub) => opens(hub, counterOrder()));
+      opens(t.hub, counterOrder(lines: [...came(), dumplings], total: '52.97'));
+      await reads(tester);
+      // the dish is in its place, unlit, and the total is the new one, from the first frame
+      final room = tester.getRect(find.byKey(const ValueKey('guest-line:2')));
+      final at = tester.getTopLeft(find.text('Pork Dumplings (6)'));
+      expect(lit(tester, 2), 0);
+      expect(find.text(r'$42.80'), findsNothing);
+      expect(tester.hasRunningAnimations, isFalse);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.getTopLeft(find.text('Pork Dumplings (6)')), at);
+      expect(tester.getRect(find.byKey(const ValueKey('guest-line:2'))), room);
+      // paid: the tick is there at its size, the card green, the thank you up at once when the order is left
+      opens(t.hub, {
+        ...paidOrder(),
+        'lines': [...came(), dumplings],
+      });
+      await reads(tester);
+      final size = tester.getRect(tick).width;
+      expect(tester.hasRunningAnimations, isFalse);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.getRect(tick).width, size);
+      leaves(t.hub);
+      await reads(tester);
+      expect(find.byKey(const ValueKey('guest-thanks')), findsOneWidget);
+      expect(find.byKey(const ValueKey('guest-order')), findsNothing);
+      expect(tester.hasRunningAnimations, isFalse);
       await away(tester);
     });
   });

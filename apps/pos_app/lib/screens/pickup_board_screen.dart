@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../live.dart';
 import '../pickup_board.dart';
+import 'expressive.dart';
+import 'moment.dart';
 import 'theme.dart';
 
 /// The pickup board (docs/pickup-board.md): a screen facing the pickup shelf. It lists the to-go orders the
@@ -31,6 +33,7 @@ class _PickupBoardScreenState extends State<PickupBoardScreen> {
   List<Order> _orders = const [];
   ({List<BoardOrder> made, List<BoardOrder> ready}) _board = (made: const [], ready: const []);
   String _drawn = ''; // what the board says now, to tell whether it has to be drawn again
+  Set<String> _came = const {}; // the orders that came to a list with the last draw: each rises as it does
   bool _away = false; // the last read got no answer: the board may be behind
   late final _poll = SafetyPoll(widget.api.live);
   late final _reader = Paced(const Duration(seconds: 1), _read);
@@ -82,7 +85,17 @@ class _PickupBoardScreenState extends State<PickupBoardScreen> {
     final board = boardOf(_orders, now);
     final says = '${_said(board.made)}\x1d${_said(board.ready)}';
     if (says != _drawn) {
+      final was = _board;
+      final first = _drawn.isEmpty; // the board's first picture is not news: nothing on it rises
       setState(() {
+        _came = first
+            ? const {}
+            : {
+                for (final order in board.made)
+                  if (!was.made.any((before) => before.orderId == order.orderId)) order.orderId,
+                for (final order in board.ready)
+                  if (!was.ready.any((before) => before.orderId == order.orderId)) order.orderId,
+              };
         _board = board;
         _drawn = says;
       });
@@ -110,45 +123,38 @@ class _PickupBoardScreenState extends State<PickupBoardScreen> {
             final wide = box.maxWidth >= 640;
             // the size of everything follows the screen: a television across the room, a tablet on the shelf
             final unit = ((wide ? box.maxWidth / 2 : box.maxWidth) / 16).clamp(18.0, 44.0);
-            final made = _BoardList(
-              key: const ValueKey('board-made'),
-              title: 'Being made',
-              none: 'Nothing is being made right now.',
-              orders: board.made,
+            _BoardList list({required bool ready}) => _BoardList(
+              key: ValueKey(ready ? 'board-ready' : 'board-made'),
+              title: ready ? 'Ready' : 'Being made',
+              none: ready ? 'Nothing is ready yet.' : 'Nothing is being made right now.',
+              orders: ready ? board.ready : board.made,
+              came: _came,
               unit: unit,
-              ready: false,
-            );
-            final ready = _BoardList(
-              key: const ValueKey('board-ready'),
-              title: 'Ready',
-              none: 'Nothing is ready yet.',
-              orders: board.ready,
-              unit: unit,
-              ready: true,
+              ready: ready,
+              fills: wide,
             );
             return Column(
               children: [
                 Expanded(
-                  child: wide
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(child: SingleChildScrollView(child: made)),
-                            VerticalDivider(width: 1, color: scheme.outlineVariant),
-                            Expanded(child: SingleChildScrollView(child: ready)),
-                          ],
-                        )
-                      // what a customer looks for first is whether theirs is ready
-                      : SingleChildScrollView(
-                          child: Column(
+                  child: Padding(
+                    padding: EdgeInsets.all(unit * 0.15),
+                    child: wide
+                        // each list a card as tall as the screen, with its own tiles to scroll
+                        ? Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              ready,
-                              Divider(height: 1, color: scheme.outlineVariant),
-                              made,
+                              Expanded(child: list(ready: false)),
+                              Expanded(child: list(ready: true)),
                             ],
+                          )
+                        // what a customer looks for first is whether theirs is ready
+                        : SingleChildScrollView(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [list(ready: true), list(ready: false)],
+                            ),
                           ),
-                        ),
+                  ),
                 ),
                 Divider(height: 1, color: scheme.outlineVariant),
                 Padding(
@@ -183,55 +189,108 @@ class _PickupBoardScreenState extends State<PickupBoardScreen> {
   }
 }
 
-/// One of the board's two lists: its title with how many, and a tile for each order.
+/// One of the board's two lists, on a card of its own: its title under its mark, and a tile for each order.
+/// The ready ones stand on the green of what is done, their tiles dark on it: the side of the board a
+/// customer looks at is the one that is seen from across the room.
 class _BoardList extends StatelessWidget {
   const _BoardList({
     super.key,
     required this.title,
     required this.none,
     required this.orders,
+    required this.came,
     required this.unit,
     required this.ready,
+    required this.fills,
   });
 
   final String title;
   final String none;
   final List<BoardOrder> orders;
+
+  /// The orders that have just come to a list: the tile of one rises as it is first drawn, and one that
+  /// turned ready has a ring of light for a moment.
+  final Set<String> came;
   final double unit;
   final bool ready;
 
+  /// The card is as tall as the room it is given and its tiles scroll in it (side by side on a wide
+  /// screen); otherwise it is as tall as what is on it.
+  final bool fills;
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
     final colors = PosColors.of(context);
-    final gap = unit * 0.5;
+    // (three tiles and what is around them are as wide as a phone, or as half of a wide screen)
+    final gap = unit * 0.45;
+    final ink = ready ? colors.firedText : scheme.onSurface;
+    final ground = ready ? colors.fired : scheme.surfaceContainerLow;
+    final Widget tiles = orders.isEmpty
+        ? Text(
+            none,
+            style: TextStyle(fontSize: unit * 0.6, color: ready ? ink.withValues(alpha: 0.8) : scheme.onSurfaceVariant),
+          )
+        : Wrap(
+            spacing: unit * 0.3,
+            runSpacing: unit * 0.3,
+            children: [
+              for (final order in orders)
+                Fresh(
+                  key: ValueKey('board-came:${order.orderId}'),
+                  fresh: came.contains(order.orderId),
+                  radius: unit * 0.7,
+                  ring: ready ? unit * 0.14 : 0,
+                  color: ready ? colors.firedBorder : Colors.transparent,
+                  child: _BoardTile(order: order, unit: unit, ready: ready),
+                ),
+            ],
+          );
     return Padding(
-      padding: EdgeInsets.all(gap),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: unit * 1.1,
-              fontWeight: FontWeight.w700,
-              color: ready ? (theme.brightness == Brightness.dark ? colors.firedBorder : colors.firedText) : null,
+      padding: EdgeInsets.all(unit * 0.15),
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(color: ground, borderRadius: BorderRadius.circular(unit * 0.9)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: fills ? MainAxisSize.max : MainAxisSize.min,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(gap, gap, gap, gap * 0.6),
+              child: Row(
+                children: [
+                  ExcludeSemantics(
+                    child: ShapeBadge(
+                      shape: ready ? ExpressiveShape.softBurst : ExpressiveShape.cookie8,
+                      size: unit * 1.5,
+                      color: ready ? ink : scheme.secondaryContainer,
+                      child: Icon(
+                        ready ? Icons.shopping_bag_rounded : Icons.soup_kitchen_rounded,
+                        size: unit * 0.85,
+                        color: ready ? ground : scheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: gap * 0.6),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: unit * 1.1, fontWeight: FontWeight.w800, color: ink),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          SizedBox(height: gap * 0.6),
-          if (orders.isEmpty)
-            Text(
-              none,
-              style: TextStyle(fontSize: unit * 0.6, color: scheme.onSurfaceVariant),
-            )
-          else
-            Wrap(
-              spacing: gap * 0.6,
-              runSpacing: gap * 0.6,
-              children: [for (final order in orders) _BoardTile(order: order, unit: unit, ready: ready)],
-            ),
-        ],
+            if (fills)
+              Expanded(
+                child: SingleChildScrollView(padding: EdgeInsets.fromLTRB(gap, gap * 0.3, gap, gap), child: tiles),
+              )
+            else
+              Padding(padding: EdgeInsets.fromLTRB(gap, gap * 0.3, gap, gap), child: tiles),
+          ],
+        ),
       ),
     );
   }
@@ -249,17 +308,16 @@ class _BoardTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final colors = PosColors.of(context);
-    final text = ready ? colors.firedText : scheme.onSurface;
+    final text = ready ? colors.fired : scheme.onSurface;
     final number = order.number;
     return Container(
       key: ValueKey('board-order:${order.orderId}'),
       // every tile as wide as the next, so the numbers stand in columns a customer can run an eye down
       width: unit * 4.6,
-      padding: EdgeInsets.symmetric(horizontal: unit * 0.3, vertical: unit * 0.25),
+      padding: EdgeInsets.symmetric(horizontal: unit * 0.3, vertical: unit * 0.3),
       decoration: BoxDecoration(
-        color: ready ? colors.fired : scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(unit * 0.4),
-        border: Border.all(color: ready ? colors.firedBorder : scheme.outlineVariant, width: ready ? 2 : 1),
+        color: ready ? colors.firedText : scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(unit * 0.7),
       ),
       child: Column(
         children: [
@@ -281,7 +339,7 @@ class _BoardTile extends StatelessWidget {
             number != null ? order.name : '',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: unit * 0.7, fontWeight: FontWeight.w500, color: text),
+            style: TextStyle(fontSize: unit * 0.7, fontWeight: FontWeight.w600, color: text),
           ),
         ],
       ),

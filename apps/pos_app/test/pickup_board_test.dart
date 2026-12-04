@@ -9,9 +9,11 @@ import 'package:pos_app/phone.dart';
 import 'package:pos_app/pickup_board.dart';
 import 'package:pos_app/print_relay.dart';
 import 'package:pos_app/screens/orders_screen.dart';
+import 'package:pos_app/screens/moment.dart';
 import 'package:pos_app/screens/pickup_board_screen.dart';
 import 'package:pos_app/screens/settings_screen.dart';
 import 'package:pos_app/screens/signin_screen.dart';
+import 'package:pos_app/screens/theme.dart';
 
 import 'counter_test.dart' show cash;
 import 'hub.dart';
@@ -212,6 +214,99 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
       expect(identical(tester.firstElement(find.byKey(const ValueKey('board-order:o4'))).widget, before), isTrue);
+      await away(tester);
+    });
+
+    testWidgets('an order that turns ready rises onto the ready list in a ring of light', (tester) async {
+      final t = await pumpBoard(tester);
+      Fresh came(String id) => tester.widget<Fresh>(find.byKey(ValueKey('board-came:$id')));
+      double ring(String id) =>
+          (tester
+                      .widget<DecoratedBox>(
+                        find
+                            .descendant(of: find.byKey(ValueKey('board-came:$id')), matching: find.byType(DecoratedBox))
+                            .first,
+                      )
+                      .decoration
+                  as BoxDecoration)
+              .boxShadow!
+              .single
+              .color
+              .a;
+      // the board's first picture is not news: nothing on it rises
+      expect([
+        for (final id in ['o4', 'o9', 'o12', 'o3', 'o5']) came(id).fresh,
+      ], everyElement(isFalse));
+      expect(tester.hasRunningAnimations, isFalse);
+      (t.hub.orders[3]['fields'] as Map)['stage'] = 'ready'; // Linda's
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(tiles(tester, 'board-ready'), ['3 ana', '4 Linda', '5 Sam']);
+      expect([came('o4').fresh, came('o3').fresh, came('o5').fresh], [true, false, false]);
+      // its place on the list is its own from the first frame; in it the tile starts a little low
+      final room = tester.getRect(find.byKey(const ValueKey('board-came:o4')));
+      expect(tester.getTopLeft(find.byKey(const ValueKey('board-order:o4'))).dy, closeTo(room.top + 14, 0.01));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.getRect(find.byKey(const ValueKey('board-order:o4'))), room);
+      // a tile has a ground of its own: the light is a ring around it, and only around the one that came
+      expect(came('o4').ring, greaterThan(0));
+      expect(ring('o4'), greaterThan(0));
+      expect(ring('o3'), 0);
+      await tester.pump(const Duration(milliseconds: 1100));
+      expect(ring('o4'), 0);
+      expect(tester.hasRunningAnimations, isFalse);
+      await away(tester);
+    });
+
+    testWidgets('on a device set to reduce motion an order that turns ready is simply there', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        disableAnimations: true,
+      );
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      final t = await pumpBoard(tester);
+      (t.hub.orders[3]['fields'] as Map)['stage'] = 'ready';
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(
+        tester.getRect(find.byKey(const ValueKey('board-order:o4'))),
+        tester.getRect(find.byKey(const ValueKey('board-came:o4'))),
+      );
+      expect(tester.hasRunningAnimations, isFalse);
+      await away(tester);
+    });
+
+    testWidgets('three tiles stand in a row: on a phone, and in each half of a wide screen', (tester) async {
+      for (final size in const [Size(320, 568), Size(390, 844), Size(640, 480), Size(1180, 820), Size(1920, 1080)]) {
+        await pumpBoard(tester, size: size);
+        expect(tester.takeException(), isNull, reason: '$size');
+        final tops = {
+          for (final id in ['o4', 'o9', 'o12']) tester.getTopLeft(find.byKey(ValueKey('board-order:$id'))).dy,
+        };
+        expect(tops, hasLength(1), reason: '$size');
+        await away(tester);
+      }
+    });
+
+    testWidgets('each list stands on a card of its own; the ready one on the green of what is done', (tester) async {
+      await pumpBoard(tester);
+      Rect card(String list) =>
+          tester.getRect(find.descendant(of: find.byKey(ValueKey(list)), matching: find.byType(Container)).first);
+      Color ground(String list) =>
+          (tester
+                      .widget<Container>(
+                        find.descendant(of: find.byKey(ValueKey(list)), matching: find.byType(Container)).first,
+                      )
+                      .decoration!
+                  as BoxDecoration)
+              .color!;
+      final here = tester.element(find.byKey(const ValueKey('board-ready')));
+      expect(ground('board-ready'), PosColors.of(here).fired);
+      expect(ground('board-made'), Theme.of(here).colorScheme.surfaceContainerLow);
+      // side by side, as tall as each other, and neither touches the other or the edge of the screen
+      final (made, ready) = (card('board-made'), card('board-ready'));
+      expect((made.top, made.bottom), (ready.top, ready.bottom));
+      expect(ready.left, greaterThan(made.right));
+      expect(made.left, greaterThan(0));
       await away(tester);
     });
 
