@@ -3,17 +3,24 @@ part of '../menu_editor.dart';
 /// The right side: the editor of what is picked in the list (a dish, a category, an option group, or what
 /// the one-tap words charge).
 mixin _MenuEditorDetail on _MenuEditorCore {
+  /// The room around an editor's cards, as a report's page has it around its own.
+  static const _aroundParts = EdgeInsets.fromLTRB(12, 12, 12, 24);
+
   Widget _detail(MenuCatalog catalog) {
     final s = _selected;
     final Widget child;
     if (s?.kind == 'words') {
       child = SingleChildScrollView(
         key: ValueKey('words/${catalog.revision}'),
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 96),
+        padding: _aroundParts,
         child: WordsEditor(catalog: catalog, onChanged: _changed),
       );
     } else if (s == null || catalog.get(s.kind, s.key) == null) {
-      child = const Center(key: ValueKey('empty-detail'), child: Text('Pick a dish, a category or an option group.'));
+      child = const MiddleWords(
+        key: ValueKey('empty-detail'),
+        icon: Icons.restaurant_menu,
+        words: 'Pick a dish, a category or an option group.',
+      );
     } else {
       final Widget editor = switch (s.kind) {
         'item' => ItemEditor(
@@ -30,7 +37,7 @@ mixin _MenuEditorDetail on _MenuEditorCore {
       };
       child = SingleChildScrollView(
         key: ValueKey('${s.kind}/${s.key}/${catalog.revision}'),
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 96),
+        padding: _aroundParts,
         child: editor,
       );
     }

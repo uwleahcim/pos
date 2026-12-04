@@ -12,26 +12,34 @@ class CategoryEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     final category = catalog.get('category', categoryKey)!;
     final attached = catalog.attachmentsOf('category', categoryKey);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final names = ReportCard(
+      key: const ValueKey('part:names'),
+      head: 14,
+      foot: 14,
       children: [
-        Text('Category: ${nameOf(category)}', style: Theme.of(context).textTheme.headlineSmall),
         _names(
           category,
           onChanged,
           renamed: (locale, was, now) => renameCategorySections(catalog, categoryKey, locale, was, now),
+          more: [
+            _dropdown<String?>(
+              label: 'Its dishes cook at',
+              width: null,
+              value: category['station'] as String?,
+              items: {null: 'No station', for (final s in catalog.stations()) s['code'] as String: nameOf(s)},
+              onChanged: (v) {
+                category['station'] = v;
+                onChanged();
+              },
+            ),
+          ],
         ),
-        const SizedBox(height: 12),
-        _dropdown<String?>(
-          label: 'Its dishes cook at',
-          value: category['station'] as String?,
-          items: {null: 'No station', for (final s in catalog.stations()) s['code'] as String: nameOf(s)},
-          onChanged: (v) {
-            category['station'] = v;
-            onChanged();
-          },
-        ),
-        _heading(context, 'On the menus'),
+      ],
+    );
+    final onTheMenus = ReportCard(
+      key: const ValueKey('part:on-the-menus'),
+      children: [
+        const ReportHeading('On the menus'),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -52,16 +60,18 @@ class CategoryEditor extends StatelessWidget {
               ),
           ],
         ),
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            'Each menu is a tab on the order screen. A category on two menus (the soft drinks, with the food and '
-            'at the bar) sells the same dishes from both. Where a dish prints is its station, whatever menu it '
-            'was ordered from.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
+        _note(
+          context,
+          'Each menu is a tab on the order screen. A category on two menus (the soft drinks, with the food and '
+          'at the bar) sells the same dishes from both. Where a dish prints is its station, whatever menu it '
+          'was ordered from.',
         ),
-        _heading(context, 'Option groups every dish here asks for'),
+      ],
+    );
+    final groups = ReportCard(
+      key: const ValueKey('part:groups'),
+      children: [
+        const ReportHeading('Option groups every dish here asks for'),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -119,5 +129,6 @@ class CategoryEditor extends StatelessWidget {
         ),
       ],
     );
+    return EditorParts(lead: [_Title('Category: ${nameOf(category)}')], first: [names, onTheMenus], second: [groups]);
   }
 }

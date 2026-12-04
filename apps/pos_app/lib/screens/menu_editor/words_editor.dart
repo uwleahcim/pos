@@ -19,15 +19,10 @@ class WordsEditor extends StatelessWidget {
       for (final g in catalog.groups())
         if (g['word_factors'] != null) nameOf(g),
     ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final charges = ReportCard(
+      key: const ValueKey('part:words'),
+      head: 14,
       children: [
-        Text(pricedWords.values.join(', '), style: theme.textTheme.headlineSmall),
-        const Text(
-          'What a choice costs with one of these words on it, as times the option\'s own price. '
-          'It holds for every option group that does not say otherwise.',
-        ),
-        const SizedBox(height: 16),
         for (final word in pricedWords.keys)
           _FactorChips(
             id: 'words',
@@ -54,6 +49,17 @@ class WordsEditor extends StatelessWidget {
             ),
           ),
       ],
+    );
+    return EditorParts(
+      lead: [
+        _Title(
+          pricedWords.values.join(', '),
+          under:
+              'What a choice costs with one of these words on it, as times the option\'s own price. '
+              'It holds for every option group that does not say otherwise.',
+        ),
+      ],
+      first: [charges],
     );
   }
 }

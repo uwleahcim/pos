@@ -24,39 +24,31 @@ class GroupEditor extends StatelessWidget {
         .map((a) => nameOf(catalog.get(a['owner_kind'] == 'item' ? 'item' : 'category', a['owner'] as String)))
         .toList();
     int? whole(String t) => t.trim().isEmpty ? null : int.tryParse(t.trim());
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final rules = ReportCard(
+      key: const ValueKey('part:rules'),
+      head: 14,
       children: [
-        Text(nameOf(group), style: Theme.of(context).textTheme.headlineSmall),
-        if (usedBy.isNotEmpty) Text('Asked for by ${usedBy.join(', ')}'),
         _names(group, onChanged),
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 16,
+        // (three to a line in a card on a tablet, two on a phone, where three would cut their names short)
+        _Boxes(
+          least: const [150, 150, 150, 150],
           children: [
-            SizedBox(
-              width: 140,
-              child: _text('$groupKey/min', 'Pick at least', '${group['min_select'] ?? 0}', (t) {
-                group['min_select'] = whole(t) ?? 0;
-                onChanged();
-              }, number: true),
-            ),
-            SizedBox(
-              width: 140,
-              child: _text('$groupKey/max', 'Pick at most', '${group['max_select'] ?? ''}', (t) {
-                group['max_select'] = whole(t);
-                onChanged();
-              }, number: true),
-            ),
-            SizedBox(
-              width: 140,
-              child: _text('$groupKey/free', 'Free picks', '${group['free_count'] ?? 0}', (t) {
-                group['free_count'] = whole(t) ?? 0;
-                onChanged();
-              }, number: true),
-            ),
+            _text('$groupKey/min', 'Pick at least', '${group['min_select'] ?? 0}', (t) {
+              group['min_select'] = whole(t) ?? 0;
+              onChanged();
+            }, number: true),
+            _text('$groupKey/max', 'Pick at most', '${group['max_select'] ?? ''}', (t) {
+              group['max_select'] = whole(t);
+              onChanged();
+            }, number: true),
+            _text('$groupKey/free', 'Free picks', '${group['free_count'] ?? 0}', (t) {
+              group['free_count'] = whole(t) ?? 0;
+              onChanged();
+            }, number: true),
           ],
         ),
+        const SizedBox(height: 4),
         SwitchListTile(
           key: ValueKey('$groupKey/quantity'),
           contentPadding: EdgeInsets.zero,
@@ -71,80 +63,91 @@ class GroupEditor extends StatelessWidget {
             onChanged();
           },
         ),
-        const SizedBox(height: 12),
-        _dropdown<String?>(
-          label: 'Options come from',
-          value: source,
-          items: {
-            null: 'Options typed here',
-            for (final c in catalog.categories()) c['code'] as String: 'The dishes of ${nameOf(c)}',
-          },
-          onChanged: (v) {
-            group['source_category'] = v;
-            syncSourcedOptions(catalog, groupKey);
-            onChanged();
-          },
-        ),
-        if (sourceCategory != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              'Every dish on sale in ${nameOf(sourceCategory)} is an option here, kept in step with the category '
-              'each time the menu is saved. Options added by hand stay beside them.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-        if (hubHidesGroups(catalog)) ...[
-          _heading(context, 'On the tickets at'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final s in catalog.stations())
-                FilterChip(
-                  key: ValueKey('$groupKey/ticket:${s['code']}'),
-                  label: Text(nameOf(s)),
-                  // lit: this station's ticket lists the group
-                  selected: !hiddenAt(group).contains(s['code']),
-                  onSelected: (shown) {
-                    showOnTickets(catalog, groupKey, s['code'] as String, shown);
-                    onChanged();
-                  },
-                ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              ticketsLine(catalog, groupKey),
-              key: ValueKey('$groupKey/tickets-line'),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-        ],
-        if (catalog.pricesWords) ...[
-          _heading(context, pricedWords.values.join(', ')),
-          for (final word in pricedWords.keys)
-            _FactorChips(
-              id: groupKey,
-              word: word,
-              value: catalog.groupFactor(groupKey, word),
-              location: catalog.locationFactor(word),
-              onPicked: (factor) {
-                catalog.setGroupFactor(groupKey, word, factor);
+        const SizedBox(height: 8),
+        _Boxes(
+          least: const [_half, _half],
+          children: [
+            _dropdown<String?>(
+              label: 'Options come from',
+              width: null,
+              value: source,
+              items: {
+                null: 'Options typed here',
+                for (final c in catalog.categories()) c['code'] as String: 'The dishes of ${nameOf(c)}',
+              },
+              onChanged: (v) {
+                group['source_category'] = v;
+                syncSourcedOptions(catalog, groupKey);
                 onChanged();
               },
             ),
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              'On a choice picked here: ${wordsLine(catalog, groupKey)} $_wordsSmallPrint',
-              key: ValueKey('$groupKey/words-line'),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+          ],
+        ),
+        if (sourceCategory != null)
+          _note(
+            context,
+            'Every dish on sale in ${nameOf(sourceCategory)} is an option here, kept in step with the category '
+            'each time the menu is saved. Options added by hand stay beside them.',
           ),
-        ],
-        _heading(context, 'Options'),
+      ],
+    );
+    final tickets = !hubHidesGroups(catalog)
+        ? null
+        : ReportCard(
+            key: const ValueKey('part:tickets'),
+            children: [
+              const ReportHeading('On the tickets at'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final s in catalog.stations())
+                    FilterChip(
+                      key: ValueKey('$groupKey/ticket:${s['code']}'),
+                      label: Text(nameOf(s)),
+                      // lit: this station's ticket lists the group
+                      selected: !hiddenAt(group).contains(s['code']),
+                      onSelected: (shown) {
+                        showOnTickets(catalog, groupKey, s['code'] as String, shown);
+                        onChanged();
+                      },
+                    ),
+                ],
+              ),
+              _note(context, ticketsLine(catalog, groupKey), key: ValueKey('$groupKey/tickets-line')),
+            ],
+          );
+    final words = !catalog.pricesWords
+        ? null
+        : ReportCard(
+            key: const ValueKey('part:words'),
+            children: [
+              ReportHeading(pricedWords.values.join(', ')),
+              for (final word in pricedWords.keys)
+                _FactorChips(
+                  id: groupKey,
+                  word: word,
+                  value: catalog.groupFactor(groupKey, word),
+                  location: catalog.locationFactor(word),
+                  onPicked: (factor) {
+                    catalog.setGroupFactor(groupKey, word, factor);
+                    onChanged();
+                  },
+                ),
+              _note(
+                context,
+                'On a choice picked here: ${wordsLine(catalog, groupKey)} $_wordsSmallPrint',
+                key: ValueKey('$groupKey/words-line'),
+                top: 0,
+              ),
+            ],
+          );
+    final optionsCard = ReportCard(
+      key: const ValueKey('part:options'),
+      foot: 4,
+      children: [
+        const ReportHeading('Options'),
+        const SizedBox(height: 6),
         for (final o in options)
           Padding(
             padding: const EdgeInsets.only(bottom: 14),
@@ -158,8 +161,8 @@ class GroupEditor extends StatelessWidget {
               children: [
                 if (o['linked_variant'] != null)
                   // a choice that is a dish is called what the dish is called; a rename follows
-                  SizedBox(
-                    width: 352,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 352),
                     child: InputDecorator(
                       decoration: InputDecoration(
                         labelText: sourceCategory != null ? 'Dish of ${nameOf(sourceCategory)}' : 'Dish',
@@ -175,21 +178,25 @@ class GroupEditor extends StatelessWidget {
                     ),
                   )
                 else
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(
-                        width: 200,
-                        child: _text('${o['id']}/en', 'Option', nameOf(o), (t) => _setName(o, 'en', t)),
-                      ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: 140,
-                        child: _text('${o['id']}/zh', '中文', (o['names'] as Map?)?['zh'] as String? ?? '', (t) {
-                          _setName(o, 'zh', t);
-                        }),
-                      ),
-                    ],
+                  // (352 across where the card has that, and the card's width on a phone that has less: the
+                  // two boxes share what there is and neither runs past the edge)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 352),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 200,
+                          child: _text('${o['id']}/en', 'Option', nameOf(o), (t) => _setName(o, 'en', t)),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 140,
+                          child: _text('${o['id']}/zh', '中文', (o['names'] as Map?)?['zh'] as String? ?? '', (t) {
+                            _setName(o, 'zh', t);
+                          }),
+                        ),
+                      ],
+                    ),
                   ),
                 SizedBox(
                   width: 110,
@@ -208,17 +215,19 @@ class GroupEditor extends StatelessWidget {
                       onChanged();
                     }),
                   ),
+                // lit: a dish comes with this option unless somebody picks otherwise
+                FilterChip(
+                  key: ValueKey('${o['id']}/default'),
+                  label: const Text('Default'),
+                  selected: o['is_default'] == true,
+                  onSelected: (v) {
+                    o['is_default'] = v;
+                    onChanged();
+                  },
+                ),
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('Default'),
-                    Checkbox(
-                      value: o['is_default'] == true,
-                      onChanged: (v) {
-                        o['is_default'] = v == true;
-                        onChanged();
-                      },
-                    ),
                     const Text('On sale'),
                     Switch(
                       value: o['active'] != false,
@@ -300,45 +309,53 @@ class GroupEditor extends StatelessWidget {
             ),
           ),
         if (catalog.keepsOptionCosts)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Text(
-              'Costs you is what one portion of the option adds to what a dish costs you to make: the extra '
-              'shrimp. It is counted each time the option goes out on a dish, also where the dish comes with '
-              'it, twice for Extra and not for No. Leave it empty where the option is already in the dish\'s own '
-              'cost, or where you do not know. Only this editor and a manager\'s reports show it.',
-              key: const ValueKey('option-costs-note'),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+          _note(
+            context,
+            'Costs you is what one portion of the option adds to what a dish costs you to make: the extra '
+            'shrimp. It is counted each time the option goes out on a dish, also where the dish comes with '
+            'it, twice for Extra and not for No. Leave it empty where the option is already in the dish\'s own '
+            'cost, or where you do not know. Only this editor and a manager\'s reports show it.',
+            key: const ValueKey('option-costs-note'),
+            top: 0,
           ),
-        TextButton.icon(
-          icon: const Icon(Icons.add),
-          label: const Text('Add an option'),
-          onPressed: () {
-            final code = _uniqueCode(catalog, 'option', 'opt', prefix: '$groupKey:');
-            catalog.put('option', {
-              'id': '$groupKey:$code',
-              'group': groupKey,
-              'code': code,
-              'names': {'en': 'New option'},
-              'kitchen_label': null,
-              'price_mode': 'delta',
-              'price': '0.00',
-              'is_default': false,
-              'max_qty': null,
-              'effects': <dynamic>[],
-              'linked_variant': null,
-              'child_groups': <String>[],
-              'station': null,
-              'routes_to': null,
-              'sort': options.length,
-              'active': true,
-              if (catalog.keepsOptionCosts) 'cost': null,
-            });
-            onChanged();
-          },
+        _left(
+          TextButton.icon(
+            icon: const Icon(Icons.add),
+            label: const Text('Add an option'),
+            onPressed: () {
+              final code = _uniqueCode(catalog, 'option', 'opt', prefix: '$groupKey:');
+              catalog.put('option', {
+                'id': '$groupKey:$code',
+                'group': groupKey,
+                'code': code,
+                'names': {'en': 'New option'},
+                'kitchen_label': null,
+                'price_mode': 'delta',
+                'price': '0.00',
+                'is_default': false,
+                'max_qty': null,
+                'effects': <dynamic>[],
+                'linked_variant': null,
+                'child_groups': <String>[],
+                'station': null,
+                'routes_to': null,
+                'sort': options.length,
+                'active': true,
+                if (catalog.keepsOptionCosts) 'cost': null,
+              });
+              onChanged();
+            },
+          ),
         ),
       ],
+    );
+    return EditorParts(
+      lead: [_Title(nameOf(group), under: usedBy.isEmpty ? '' : 'Asked for by ${usedBy.join(', ')}')],
+      first: [rules],
+      second: [?tickets, ?words],
+      // its options are the widest thing an editor has: they close the page across both columns
+      foot: [optionsCard],
+      across: true,
     );
   }
 

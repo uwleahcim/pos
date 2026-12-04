@@ -39,7 +39,13 @@ getting the address boxes) may make room for it: that is the person's own doing,
   (the change due in the pay dialog) is drawn empty the rest of the time.
 - **A card keeps its column.** Where a report has two columns on a tablet, the report says which card
   stands in which (`reports-look.md`). It is never worked out from how tall the cards are, so a longer
-  list in one card, or a card that is there only some days, moves no card to the other side.
+  list in one card, or a card that is there only some days, moves no card to the other side. The menu
+  editor's pages say theirs the same way: a size added to a dish moves no card across
+  (`menu-editor-look.md`).
+- **A mark that comes while typing has its room from the start.** A row of the menu editor's list keeps
+  the room of the pencil that says "changed, not saved yet" at its end, so the dish's words are no
+  narrower once it is there. The Save button there is as wide saying "Saved" as saying "Save 12", so the
+  buttons before it in the bar stay where they are as the first change is typed.
 - **A screen that can no longer read** (Today, once the PIN's hour is over) says so in its bar as well,
   with the button to go on where the bar's own button was.
 - **News that is not trouble with the hub stands on the button it belongs to**, as a mark over the
@@ -229,7 +235,8 @@ says so with `BarTitle` and adds its case.
 says so, and measures the title, both boxes and the buttons before, with and after every line; it opens the
 box a second time to see the kept room is there from the start. The other boxes are measured where they
 were already tested: `delivery_fee_far_test.dart` (a custom fee), `typed_dish_test.dart` (a typed price),
-`cost_per_dish_test.dart` (the menu editor), `order_details_test.dart` (an email address),
+`cost_per_dish_test.dart` (the menu editor; `menu_editor_look_test.dart` measures its list's rows and its
+bar through a change typed and a save), `order_details_test.dart` (an email address),
 `guest_display_test.dart`, `points_by_hand_test.dart`, `spend_points_test.dart`, `slow_names_test.dart` and
 `date_names_test.dart`. Each was seen to fail with its fix taken out.
 

@@ -23,7 +23,13 @@ mixin _MenuEditorView
         catalog != null &&
         _selected != null &&
         (_selected!.kind == 'words' || catalog.get(_selected!.kind, _selected!.key) != null);
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    // Saved a moment ago and nothing changed since: the button says so with the mark of what was just done.
+    final saved = _justSaved && count == 0;
+    final colors = PosColors.of(context);
+    final revision = catalog == null ? '' : 'revision ${catalog.revision}';
+    final name = costs ? 'All the costs' : 'Menu editor';
     return PopScope(
       canPop: count == 0 && !costs && !(!split && hasDetail),
       onPopInvokedWithResult: (didPop, _) async {
@@ -44,13 +50,26 @@ mixin _MenuEditorView
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(
-            catalog == null
-                ? 'Menu editor'
-                : costs
-                ? 'All the costs · revision ${catalog.revision}'
-                : 'Menu editor · revision ${catalog.revision}',
-          ),
+          // On a phone the four buttons leave the title little room: the revision goes under the name there,
+          // where on a wider bar it stands beside it.
+          title: catalog == null
+              ? const Text('Menu editor')
+              : small
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(
+                      revision,
+                      key: const ValueKey('menu-revision'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                )
+              : Text('$name · $revision'),
           actions: [
             IconButton(
               tooltip: 'History',
@@ -71,13 +90,18 @@ mixin _MenuEditorView
                   key: const ValueKey('menu-save'),
                   tooltip: count == 0 ? 'Saved' : 'Save $count',
                   // (said here: the bar colours its buttons' icons its own way, which is not this button's)
-                  style: IconButton.styleFrom(foregroundColor: scheme.onPrimary, backgroundColor: scheme.primary),
+                  style: IconButton.styleFrom(
+                    foregroundColor: scheme.onPrimary,
+                    backgroundColor: scheme.primary,
+                    // just saved: on the green of what is done, until the next change
+                    disabledBackgroundColor: saved ? colors.fired : null,
+                  ),
                   onPressed: count == 0 || _busy ? null : _save,
                   icon: Badge(
                     key: const ValueKey('menu-save-count'),
                     isLabelVisible: count > 0,
                     label: Text('$count'),
-                    child: const Icon(Icons.save),
+                    child: saved ? const _SavedMark() : const Icon(Icons.save),
                   ),
                 ),
               ),
@@ -90,9 +114,17 @@ mixin _MenuEditorView
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: FilledButton.icon(
+                  key: const ValueKey('menu-save-words'),
+                  // just saved: on the green of what is done, until the next change
+                  style: saved
+                      ? FilledButton.styleFrom(
+                          disabledBackgroundColor: colors.fired,
+                          disabledForegroundColor: colors.firedText,
+                        )
+                      : null,
                   onPressed: count == 0 || _busy ? null : _save,
-                  icon: const Icon(Icons.save),
-                  label: Text(count == 0 ? 'Saved' : 'Save $count'),
+                  icon: saved ? const _SavedMark(room: 18) : const Icon(Icons.save),
+                  label: _SaveWords(count),
                 ),
               ),
             ],
@@ -132,35 +164,43 @@ mixin _MenuEditorView
                         ? Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              SizedBox(width: 340, child: _list(catalog)),
-                              const VerticalDivider(width: 1),
+                              SizedBox(width: _listPane, child: _list(catalog)),
+                              VerticalDivider(width: 1, color: scheme.outlineVariant),
                               Expanded(child: _detail(catalog)),
                             ],
                           )
-                        : hasDetail
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: Padding(
-                                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-                                  child: TextButton.icon(
-                                    key: const ValueKey('menu-editor-back'),
-                                    onPressed: () => setState(() => _selected = null),
-                                    icon: const Icon(Icons.arrow_back),
-                                    label: Text(_pane == _Pane.dishes ? 'All dishes' : 'Option groups'),
+                        // On a phone what is picked comes up over the list as a screen does over the one
+                        // before it, and goes back down to it: the list is kept under it, scrolled where it was.
+                        : ComesOver(
+                            over: hasDetail,
+                            under: KeyedSubtree(key: const ValueKey('editor-under'), child: _list(catalog)),
+                            child: !hasDetail
+                                ? null
+                                : Column(
+                                    key: const ValueKey('editor-over'),
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Padding(
+                                          padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                                          child: TextButton.icon(
+                                            key: const ValueKey('menu-editor-back'),
+                                            onPressed: () => setState(() => _selected = null),
+                                            icon: const Icon(Icons.arrow_back),
+                                            label: Text(_pane == _Pane.dishes ? 'All dishes' : 'Option groups'),
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(child: _detail(catalog)),
+                                    ],
                                   ),
-                                ),
-                              ),
-                              const Divider(height: 1),
-                              Expanded(child: _detail(catalog)),
-                            ],
-                          )
-                        : _list(catalog),
+                          ),
                   ),
                 ],
               ),
+        // beside an editor the button stands at the foot of the list it adds to, never over the editor
+        floatingActionButtonLocation: split ? const _InListPane(_listPane) : null,
         floatingActionButton: catalog == null || costs || (!split && hasDetail)
             ? null
             : FloatingActionButton.extended(
@@ -170,5 +210,64 @@ mixin _MenuEditorView
               ),
       ),
     );
+  }
+}
+
+/// How wide the list is where an editor stands beside it.
+const _listPane = 340.0;
+
+/// What the Save button says, in the room of the longest it says with up to 99 changes waiting: the
+/// buttons before it in the bar are where they were as the first change is typed, and once a save has
+/// taken the count away (docs/nothing-shifts.md).
+class _SaveWords extends StatelessWidget {
+  const _SaveWords(this.count);
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    alignment: Alignment.center,
+    children: [
+      const Visibility(
+        visible: false,
+        maintainSize: true,
+        maintainAnimation: true,
+        maintainState: true,
+        child: Text('Save 00'),
+      ),
+      Text(count == 0 ? 'Saved' : 'Save $count'),
+    ],
+  );
+}
+
+/// The mark of a menu just saved, where the Save button's sign was: the app's mark for what was just done
+/// (docs/one-look.md, "A moment for what was done"), springing in once.
+class _SavedMark extends StatelessWidget {
+  const _SavedMark({this.room});
+
+  /// The room of the sign it stands in for, where that is less than the mark: the button with words is
+  /// no wider for it.
+  final double? room;
+
+  static const _size = 22.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PosColors.of(context);
+    // (on the button's green: the shape in the ink of the words beside it, the tick in the green)
+    final mark = ShapeBadge(
+      key: const ValueKey('menu-saved'),
+      shape: ExpressiveShape.cookie8,
+      size: _size,
+      color: colors.firedText,
+      arrives: true,
+      child: Icon(Icons.check_rounded, size: 15, color: colors.fired),
+    );
+    return room == null
+        ? mark
+        : SizedBox.square(
+            dimension: room,
+            child: OverflowBox(maxWidth: _size, maxHeight: _size, child: mark),
+          );
   }
 }

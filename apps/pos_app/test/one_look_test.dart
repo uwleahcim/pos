@@ -8,6 +8,9 @@
 //   erase key is drawn;
 // - a picked button is lit, with no tick;
 // - a report is a page of cards, with one card, one heading and one bar for every report;
+// - what the menu editor has open is a page of the same cards, and its list has rows of one make;
+// - a place with nothing in it says so in its middle, and a phone's pane comes up over its list, each
+//   with one widget;
 // - the sign-in screen asks for the PIN once.
 
 import 'dart:async';
@@ -489,6 +492,48 @@ void main() {
           isNot(contains(RegExp(r'FractionallySizedBox|widthFactor|LinearProgressIndicator\(\s*value'))),
           reason: file,
         );
+      }
+    });
+  });
+
+  group('what the menu editor has open is a page of cards', () {
+    // The editor's four pages (docs/menu-editor-look.md). A new one is added here.
+    const editors = ['item_editor', 'category_editor', 'group_editor', 'words_editor'];
+    String code(String part) => File('lib/screens/menu_editor/$part.dart').readAsStringSync();
+
+    test('each is laid out by EditorParts, its parts the cards of a report', () {
+      for (final editor in editors) {
+        expect(code(editor), contains('EditorParts('), reason: editor);
+        expect(code(editor), contains('ReportCard('), reason: editor);
+      }
+    });
+
+    test('and none has a card, a heading, a rule between parts or a tick box of its own', () {
+      for (final part in [...editors, 'blocks', 'parts']) {
+        expect(
+          code(part),
+          isNot(contains(RegExp(r'\bCard\(|\bDivider\(|_heading\(|Checkbox(ListTile)?\('))),
+          reason: '$part: a part is a ReportCard under a ReportHeading, and what is picked is lit',
+        );
+      }
+    });
+
+    test('which of its lists is up is said by the app\'s buttons for it, in every part of the editor', () {
+      final parts = Directory('lib/screens/menu_editor').listSync().whereType<File>();
+      expect(parts, isNotEmpty);
+      for (final part in parts) {
+        expect(part.readAsStringSync(), isNot(contains('SegmentedButton')), reason: part.path);
+      }
+    });
+  });
+
+  group('an empty place and a pane over its list are each of one make', () {
+    test('the texting screen and the menu editor share them: neither keeps one of its own', () {
+      expect(filesWith(RegExp(r'class _Middle\b|class _ComesOver\b')), isEmpty);
+      for (final screen in ['texts_screen', 'menu_editor']) {
+        final code = File('lib/screens/$screen.dart').readAsStringSync();
+        expect(code, contains("import 'comes_over.dart';"), reason: screen);
+        expect(code, contains("import 'middle_words.dart';"), reason: screen);
       }
     });
   });
