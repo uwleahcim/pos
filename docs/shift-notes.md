@@ -44,8 +44,9 @@ Either way leads to the same screen:
 
 The manager who writes a note is counted as having seen it. Twelve notes can be up at once.
 
-Under each note the screen says **Seen by 3 of 8 · not yet: Ben, Holly**. A tap lists who has seen it and
-when, and who has not.
+Under each note the screen says **Seen by 3 of 8 · not yet: Ben, Holly**, on a band that is tinted as far
+as the staff have seen the note (`one-look.md`, "How much of the most is a tint on the row"). A tap lists
+who has seen it and when, and who has not.
 
 - **Change**: new words show the note to everybody again, once (not to the manager who changed it). Changing
   only how long it is up shows it to nobody again.
@@ -59,8 +60,9 @@ Orders screen › **Location** (manager PIN) › **Manager's log**. Only a manag
 
 - **Write in the log**: pick what it is about, then type (2,000 letters at most). The subjects are
   **Guests, Staff, Kitchen, Bar, Repairs, Deliveries, Money, Other**. The hub stamps who wrote it and when.
-- **Reading it**: the newest entry first, under the day it was written in. An entry written after midnight
-  is under the night before, until 4 AM.
+- **Reading it**: the newest entry first, under the day it was written in, each day on a card of its own
+  (`one-look.md`, "A list to read keeps to a column"). An entry written after midnight is under the night
+  before, until 4 AM.
 - **By subject**: a chip for each subject that has entries, with how many. A tap narrows the log to it;
   **All** shows every entry again.
 - **Finding**: the box finds the entries holding every word typed, in the entry or in the name of who wrote

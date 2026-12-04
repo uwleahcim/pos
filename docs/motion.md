@@ -65,6 +65,37 @@ there is nothing to build them of, so they fold away as they were with the last 
 (`UnfoldLast`, beside `Unfold`). Another field picked while they are out is the same room with other
 settings in it: nothing folds for that.
 
+## What was tapped stays under the finger
+
+Where one row is open at a time (the print layout editor), a tap on a row folds whatever is open above it
+as the tapped row's own settings come out. The rows between would go up with that edge, the tapped one
+among them: away from the finger, and off the top of the screen where what folds is tall.
+
+So **the list is scrolled back by what folds above the tap, in the same frames**. The tapped row stands
+where it was touched; what is above it comes down instead, and what the tap asked for opens under the
+finger.
+
+- **Only for a fold the tap asked for.** `Unfold` knows where a finger was lifted for the one frame that
+  follows, which is the frame the fold begins in. A row folded later by anything else moves no list.
+- **Only what folds above the tap.** A row's own settings, and anything under the finger, fold as they
+  did.
+- **At the top of a list there is nothing to scroll back.** The row goes up by as much as the list is
+  short of it: it stands still for the first of the fold and goes up for the rest, never back down.
+- **Settings in settings go as one.** Where a row's settings fold while the settings of a field in them are
+  asked to fold too, those go away with the row's, whole: one edge moves, and what the list goes back by is
+  what the row's settings stood. If the row is asked for again before it is gone, what was put away in it
+  is away.
+- **The list is told once it is over**, so the bar at the top is no longer tinted over a list that now
+  stands at its top.
+- **A device set to reduce motion** has the fold gone at once and the tapped row where it was, in the next
+  frame.
+
+It is in `Unfold` itself (`lib/screens/fold_away.dart`), so every list that opens rows has it and none
+asks for it. Today only the print layout editor folds a row above the one tapped. The guests, the sales by
+server, the dishes sold and the print log leave a row open until it is tapped again, so a tap there folds
+nothing above it and they are as they were. A new list that keeps one row open at a time has this from
+the start.
+
 ## The window under a kitchen screen's name
 
 The window that changes a kitchen screen's stations comes out from under the screen's name, top down, and
@@ -136,7 +167,10 @@ simply that one. Nothing is laid out by it: a length is drawn in room it has fro
 `MeterFill` is the tint that fills a row from its front by a share, and `MeterBar` the bar of a chart
 (`lib/screens/grow_in.dart`). All day on a kitchen screen was the first use. A report's page
 (`ReportPage`, `reports-look.md`) is a `GrowIn` too, and the list of Dishes sold another, so the bars of
-every report grow in as it opens: by day and by hour, of the kitchen's times, under each dish.
+every report grow in as it opens: by day and by hour, of the kitchen's times, under each dish. The lists of
+Contests and of the notes for the shift are each one as well: the tints on a board's rows, and on the band
+that says how far a note is seen, grow in as the screen opens. A board a manager asks for later ("Show the
+board") is simply there.
 
 Other days of a report, or the round arrow, were asked for with a tap: the report is read and opens anew,
 and its bars grow in again. **Today, which reads again by itself, keeps its page**: its bars grew in when
@@ -202,6 +236,10 @@ In the print layout editor the paper lies under a printer's slot, a dark bar acr
 screen opens the paper comes down out of the slot once, its cut edge first, in the time of the app's slow
 moves, and stands (`PaperFeed`, `lib/screens/paper_feed.dart`; `print-layouts-look.md`).
 
+The paper of a print that is opened in the print log comes out the same way, once the hub has given it:
+the tap on the print asked for it. It comes out again only if the print came out at another printer since,
+which is another paper.
+
 - **It comes out again when another paper is asked for**: another kind, another layout, the other width,
   another sample order. A tap asked for each. It says that what is shown now is another paper.
 - **It does not for a change to the layout it shows**, however many there are: that is the same paper, and
@@ -223,9 +261,9 @@ row is open at once, the count stands still.
 
 ## What is not done
 
-- **A row that folds above the one that was tapped** takes the rows under it up with its edge, the tapped
-  one among them. One open row at a time is how the print layout editor works; the row tapped is not held
-  under the finger.
+- **A row that opens above the one that was tapped** (nothing in the app does so today) would push the
+  tapped row down: only a fold is made up for, since how tall a row will stand is not known before it is
+  laid out.
 - **Boxes that come up over the screen** (dialogs) and **sheets from the bottom edge** come as they did.
 
 ## What is tested
@@ -239,6 +277,10 @@ itself, on the menu's tile (and not on the tile beside it, and not for a count t
 and on the Check tab of a real order on a phone; a tap on a screen that drew nothing for most of a minute,
 which is as fresh as any other, and one nobody answered in its first frame. Each of them on a device set
 to reduce motion.
+`held_under_finger_test.dart` holds the tapped row: where it stands in every frame while a row above it
+folds, in a list built whole and in one built as it is scrolled, at the top of a list and a little under
+it, a fold under the tap and a fold nobody tapped for, settings in settings, and a device set to reduce
+motion; `print_layouts_look_test.dart` holds it in the editor itself.
 `UnfoldLast` by itself: the edge coming down, another thing picked with nothing folding, and the fold with
 what was picked last still on it. `paper_feed_test.dart` holds the paper and its slot, and
 `print_layouts_look_test.dart` when the editor's paper comes out and when it does not, its rows unfolding,

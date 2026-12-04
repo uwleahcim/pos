@@ -7,6 +7,7 @@ import '../money.dart';
 import 'fold_away.dart';
 import 'menu_editor.dart'
     show asksPrice, leavesLine, leavesOfAPriceTyped, leavesWords, longestLeavesWords, meetsAimWords, optionName;
+import 'middle_words.dart';
 import 'theme.dart' show markedInk;
 
 /// Every cost on one page (docs/cost-per-dish.md, "All the costs on one page"): each dish and size of the
@@ -438,21 +439,16 @@ class _CostsPageState extends State<CostsPage> {
             const Divider(height: 1),
             Expanded(
               child: lines.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          searching
-                              ? _missing != null
-                                    ? 'No dish matches "${_query.trim()}" among the sizes with no cost.'
-                                    : 'No dish${groups.isEmpty ? '' : ' or option'} matches "${_query.trim()}".'
-                              : _missing != null
-                              ? 'Every size has a cost.'
-                              : 'The menu has no dishes yet.',
-                          key: const ValueKey('costs-none'),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
+                  ? MiddleWords(
+                      icon: searching ? Icons.search_off : Icons.payments_outlined,
+                      words: searching
+                          ? _missing != null
+                                ? 'No dish matches "${_query.trim()}" among the sizes with no cost.'
+                                : 'No dish${groups.isEmpty ? '' : ' or option'} matches "${_query.trim()}".'
+                          : _missing != null
+                          ? 'Every size has a cost.'
+                          : 'The menu has no dishes yet.',
+                      wordsKey: const ValueKey('costs-none'),
                     )
                   : ListView.builder(
                       key: const ValueKey('costs-list'),

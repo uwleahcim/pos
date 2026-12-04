@@ -6,12 +6,16 @@ import '../api.dart';
 import '../contests.dart';
 import '../live.dart';
 import '../menu.dart';
+import '../money.dart' show cents;
 import '../powers.dart';
 import '../session.dart' show Staff;
 import '../shift_notes.dart' show whenWords;
 import 'dish_finder.dart';
 import 'expressive.dart';
+import 'grow_in.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
+import 'middle_words.dart';
+import 'reading_column.dart';
 import 'span_report.dart' show reportError;
 
 /// Contests for the staff (docs/contests.md).
@@ -296,18 +300,32 @@ class _ContestsScreenState extends State<ContestsScreen> {
                 color: contest.isOver ? scheme.onSurfaceVariant : scheme.primary,
               ),
             ),
+            // The name, and how the contest stands as a tag at the end of its line, lit while it runs. Where
+            // the two do not fit one line (a long name, large type) the tag goes under the name.
             Expanded(
-              child: Text(contest.name, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-            ),
-            const SizedBox(width: 8),
-            Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: Text(
-                stateWords(contest, today),
-                key: ValueKey('contest-state:${contest.id}'),
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: contest.state == 'running' ? scheme.primary : scheme.onSurfaceVariant,
-                ),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  Text(contest.name, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: contest.state == 'running' ? scheme.primaryContainer : scheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Text(
+                      stateWords(contest, today),
+                      key: ValueKey('contest-state:${contest.id}'),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: contest.state == 'running' ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -327,43 +345,68 @@ class _ContestsScreenState extends State<ContestsScreen> {
     );
   }
 
-  /// A board's rows: place, name, the figure it goes by and, where there is room, the other one.
+  /// What a row's place goes by, as a number: the money in cents, or the count.
+  static int _figure(Contest contest, ContestRow row) =>
+      row.place == null ? 0 : (contest.byMoney ? cents(row.amount) : row.count);
+
+  /// A board's rows: place, name, the figure it goes by and, where there is room, the other one. Each row
+  /// is tinted from its front as far as its figure is of the first one's, so how far apart the places are
+  /// is seen before a number is read (docs/one-look.md, "How much of the most is a tint on the row").
   Widget _rows(Contest contest, List<ContestRow> rows, {bool both = false}) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final mine = widget.staff?.staffId;
+    var most = 0;
+    for (final row in rows) {
+      final figure = _figure(contest, row);
+      if (figure > most) most = figure;
+    }
+    // (a contest that is over is told from one that runs by its tint, too)
+    final tint = contest.isOver ? scheme.onSurface.withValues(alpha: 0.08) : scheme.primary.withValues(alpha: 0.18);
     return Column(
       key: ValueKey('contest-rows:${contest.id}'),
       children: [
         for (final row in rows)
           Padding(
             key: ValueKey('contest-row:${contest.id}:${row.staffId}'),
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            child: DefaultTextStyle.merge(
-              style: theme.textTheme.bodyLarge?.copyWith(
-                fontWeight: _token == null && row.staffId == mine ? FontWeight.w700 : null,
-                color: row.place == null ? scheme.onSurfaceVariant : null,
-              ),
-              child: Row(
-                children: [
-                  SizedBox(width: 30, child: Text(row.place == null ? '–' : '${row.place}')),
-                  Expanded(
-                    child: Text(
-                      _token == null && row.staffId == mine ? '${row.name} (you)' : row.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+            padding: const EdgeInsets.symmetric(vertical: 1),
+            child: MeterFill(
+              key: ValueKey('contest-fill:${contest.id}:${row.staffId}'),
+              share: most <= 0 ? 0 : _figure(contest, row) / most,
+              color: tint,
+              radius: 8,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: DefaultTextStyle.merge(
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontWeight: _token == null && row.staffId == mine ? FontWeight.w700 : null,
+                    color: row.place == null ? scheme.onSurfaceVariant : null,
                   ),
-                  if (both && row.place != null)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 10),
-                      child: Text(
-                        otherFigureWords(contest, row),
-                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  child: Row(
+                    children: [
+                      SizedBox(width: 30, child: Text(row.place == null ? '–' : '${row.place}')),
+                      Expanded(
+                        child: Text(
+                          _token == null && row.staffId == mine ? '${row.name} (you)' : row.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                  Text(figureWords(contest, row), style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()])),
-                ],
+                      if (both && row.place != null)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 10),
+                          child: Text(
+                            otherFigureWords(contest, row),
+                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ),
+                      Text(
+                        figureWords(contest, row),
+                        style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -507,16 +550,10 @@ class _ContestsScreenState extends State<ContestsScreen> {
     final mine = _token == null ? _mine : null;
     final Widget body;
     if (_old) {
-      body = Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            'This hub is older than contests. Update the hub to use them.',
-            key: const ValueKey('contests-old'),
-            textAlign: TextAlign.center,
-            style: small,
-          ),
-        ),
+      body = const MiddleWords(
+        icon: Icons.system_update_alt,
+        words: 'This hub is older than contests. Update the hub to use them.',
+        wordsKey: ValueKey('contests-old'),
       );
     } else if (_error != null && list == null && mine == null) {
       body = Center(
@@ -537,84 +574,70 @@ class _ContestsScreenState extends State<ContestsScreen> {
     } else {
       final contests = list?.contests ?? mine!.contests;
       final today = _today(list?.today ?? mine!.today);
-      body = ListView(
-        key: const ValueKey('contests-list'),
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
-        children: [
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Text(_error!, key: const ValueKey('contests-error'), style: small),
-            ),
-          if (contests.isEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 12, 4, 12),
-              child: Text(
-                list == null
-                    ? 'No contest is running.'
-                    : _edits
-                    ? 'No contest is set up. A contest ranks the staff by what they ring in: the most sales, '
-                          'or the most of one dish or one category, between two days. It is a board to look '
-                          'at: it changes no sale and nobody\'s pay.'
-                    : 'No contest is set up.',
-                key: const ValueKey('contests-none'),
-                style: small,
+      final none = list == null
+          ? 'No contest is running.'
+          : _edits
+          ? 'No contest is set up. A contest ranks the staff by what they ring in: the most sales, '
+                'or the most of one dish or one category, between two days. It is a board to look '
+                'at: it changes no sale and nobody\'s pay.'
+          : 'No contest is set up.';
+      body = contests.isEmpty && _error == null
+          // nothing to list: it is said in the middle of the screen, as every empty place says it
+          ? MiddleWords(icon: Icons.emoji_events_outlined, words: none, wordsKey: const ValueKey('contests-none'))
+          : GrowIn(
+              // (the tints of the boards grow in once, as the screen opens: docs/motion.md)
+              child: ListView(
+                key: const ValueKey('contests-list'),
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+                children: [
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(_error!, key: const ValueKey('contests-error'), style: small),
+                    ),
+                  if (contests.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 12, 4, 12),
+                      child: Text(none, key: const ValueKey('contests-none'), style: small),
+                    ),
+                  for (final contest in contests) list != null ? _managed(contest, today) : _read(contest, today),
+                  if (contests.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+                      child: Text(
+                        'A dish counts for whoever rang it in, on the day of its check. Voided dishes do not count.',
+                        key: const ValueKey('contests-how'),
+                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                    ),
+                ],
               ),
-            ),
-          for (final contest in contests) list != null ? _managed(contest, today) : _read(contest, today),
-          if (contests.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-              child: Text(
-                'A dish counts for whoever rang it in, on the day of its check. Voided dishes do not count.',
-                key: const ValueKey('contests-how'),
-                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
-            ),
-        ],
-      );
+            );
     }
     final full = list != null && list.contests.length >= list.most;
     return Scaffold(
       appBar: AppBar(title: const Text('Contests')),
       // a tablet keeps a board as wide as it reads well: a name stays beside its number
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: _wide),
-            child: body,
-          ),
-        ),
+        child: ReadingColumn(width: _wide, child: body),
       ),
       bottomNavigationBar: !_mayManage || _old || (list == null && mine == null)
           ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: Center(
-                  heightFactor: 1,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: _wide - 32),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: list != null
-                          ? FilledButton.icon(
-                              key: const ValueKey('contest-new'),
-                              onPressed: full ? null : _new,
-                              icon: const Icon(Icons.add),
-                              label: Text(full ? 'Take one away to set up another' : 'Set up a contest'),
-                            )
-                          : FilledButton.tonalIcon(
-                              key: const ValueKey('contests-unlock'),
-                              onPressed: _unlock,
-                              icon: const Icon(Icons.lock_outline),
-                              label: const Text('Set up or change contests'),
-                            ),
+          : ReadingColumn.foot(
+              width: _wide,
+              button: list != null
+                  ? FilledButton.icon(
+                      key: const ValueKey('contest-new'),
+                      onPressed: full ? null : _new,
+                      icon: const Icon(Icons.add),
+                      label: Text(full ? 'Take one away to set up another' : 'Set up a contest'),
+                    )
+                  : FilledButton.tonalIcon(
+                      key: const ValueKey('contests-unlock'),
+                      onPressed: _unlock,
+                      icon: const Icon(Icons.lock_outline),
+                      label: const Text('Set up or change contests'),
                     ),
-                  ),
-                ),
-              ),
             ),
     );
   }

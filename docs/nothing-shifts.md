@@ -189,7 +189,9 @@ same thing, a screen that can be trusted under a finger, so motion is held to it
   neighbours while it grows is not animated to make the push look better: it is given kept room, or laid
   over. A row of a list that the person opens with a tap is another matter: the tap asked for the room it
   takes, so the lines below go down with its edge instead of jumping (`Unfold`, `motion.md`), and never
-  further than they will stand.
+  further than they will stand. Where that tap also folds what is open above the row, the list goes back
+  by what folds, so the row that was tapped stays under the finger (`motion.md`, "What was tapped stays
+  under the finger").
 - **Motion says where a thing came from and where it went.** A sheet comes out of the line it belongs to;
   an arrow turns towards what it opened; a screen comes out of the row that was touched and goes back
   into it; the count of a dish just rung gives a small jump where the dish went. A move that says nothing
