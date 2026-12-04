@@ -16,6 +16,7 @@ import 'package:pos_app/photos.dart';
 import 'package:pos_app/powers.dart';
 import 'package:pos_app/print_layouts.dart';
 import 'package:pos_app/print_log.dart';
+import 'package:pos_app/print_sizes.dart';
 import 'package:pos_app/printers.dart' show PrinterConfig;
 import 'package:pos_app/queue_store.dart';
 import 'package:pos_app/restaurant.dart';
@@ -4520,6 +4521,10 @@ class Hub {
   final billSamples = <Map<String, dynamic>>[];
 
   Map<String, dynamic>? printLayouts = defaultPrintLayouts();
+
+  /// Whether the hub prints the scale of ten sizes and makes a line tall or wide; false is a hub from before
+  /// them, which takes six sizes and lists no scale.
+  bool textScale = true;
   String? printLayoutsAuth;
   String? refusePrintLayouts;
   final layoutSamples = <Map<String, dynamic>>[];
@@ -7467,6 +7472,12 @@ class Hub {
         ];
         return json({
           ...printLayouts!,
+          if (textScale)
+            'catalog': {
+              ...(printLayouts!['catalog'] as Map? ?? const {}).cast<String, dynamic>(),
+              'text_scale': [for (final step in textSteps) step.name],
+              'text_stretches': ['tall', 'wide'],
+            },
           'restaurant': ?sampledRestaurant,
           'existing_tickets': printLayouts!['existing_tickets'] ?? autoTickets,
         });

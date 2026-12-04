@@ -81,6 +81,8 @@ merges after any disconnect.
   screen's own printer, the restaurant's lines at the top and the foot): `docs/bill.md`; the restaurant's
   own details (name, address, phone, fax, email, website, hours), typed once and printed piece by piece:
   `docs/restaurant-details.md`
+- How big a line of a ticket or a bill prints (ten sizes on a slider in Ticket and bill layouts, and Tall and
+  Wide, which stretch any of them; what an Epson and a Star do with each): `docs/print-sizes.md`
 - Splitting a check (by seat in one tap, dishes moved or shared between checks, evenly; what each check
   comes to and its bill; one order all along): `docs/split.md`
 - Moving a table, merging two checks, moving dishes to another table's check and giving all of a server's

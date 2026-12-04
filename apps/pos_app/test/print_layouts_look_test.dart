@@ -214,7 +214,7 @@ void main() {
       await stands('a field switched off', key('toggle:field:server'));
       await stands('a row moved down', key('down:field:station_header'));
       await stands('a row opened', head(dishes));
-      await stands('its size changed', key('size:$dishes:xlarge'));
+      await stands('its size changed', key('size-tall:$dishes'));
       await stands('its words put in the middle', key('align:$dishes:center'));
     });
 
@@ -237,7 +237,7 @@ void main() {
       FoldArrow arrow() => tester.widget(find.descendant(of: key('element:$dishes'), matching: find.byType(FoldArrow)));
       expect(arrow().out, isFalse);
       expect(find.descendant(of: key('element:$dishes'), matching: find.byType(Unfold)), findsOneWidget);
-      expect(key('size:$dishes:medium'), findsNothing, reason: 'shut, its settings are not built');
+      expect(key('size-slider:$dishes'), findsNothing, reason: 'shut, its settings are not built');
 
       await tester.tap(head(dishes));
       await tester.pump();
@@ -248,7 +248,7 @@ void main() {
       final open = tester.getSize(key('element:$dishes')).height;
       expect(open, greaterThan(shut + 100));
       expect(midway, inExclusiveRange(shut, open), reason: 'its edge comes down: it is not there at once');
-      expect(key('size:$dishes:medium'), findsOneWidget);
+      expect(key('size-slider:$dishes'), findsOneWidget);
 
       await tester.tap(head(dishes));
       await tester.pump();
@@ -257,7 +257,7 @@ void main() {
       expect(tester.getSize(key('element:$dishes')).height, inExclusiveRange(shut, open));
       await tester.pumpAndSettle();
       expect(tester.getSize(key('element:$dishes')).height, shut);
-      expect(key('size:$dishes:medium'), findsNothing);
+      expect(key('size-slider:$dishes'), findsNothing);
     });
 
     testWidgets('tapped under an open one, stays under the finger while that one folds', (tester) async {
@@ -290,7 +290,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(head(below)).dy, closeTo(was, 0.01));
       expect(from - position.pixels, greaterThanOrEqualTo(lost), reason: 'the list went back by what folded');
-      expect(key('size:$dishes:medium'), findsNothing, reason: 'the row above is shut');
+      expect(key('size-slider:$dishes'), findsNothing, reason: 'the row above is shut');
     });
 
     testWidgets('is there and gone at once on a device set to reduce motion', (tester) async {
@@ -476,7 +476,7 @@ void main() {
       await reach(tester, key('element:$dishes'));
       await tester.tap(head(dishes));
       await tester.pumpAndSettle();
-      await reach(tester, key('size:$dishes:medium'));
+      await reach(tester, key('size-slider:$dishes'));
       final at = editorScroll(tester).position.pixels;
       expect(at, greaterThan(200));
 
@@ -487,14 +487,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(raised(tester), 0);
       expect(key('layout-live-paper'), findsOneWidget);
-      expect(key('size:$dishes:medium'), findsNothing, reason: 'the editor is under the paper');
-      expect(find.byKey(const ValueKey('size:$dishes:medium'), skipOffstage: false), findsOneWidget);
+      expect(key('size-slider:$dishes'), findsNothing, reason: 'the editor is under the paper');
+      expect(find.byKey(const ValueKey('size-slider:$dishes'), skipOffstage: false), findsOneWidget);
 
       await tester.tap(find.text('Edit'));
       await tester.pumpAndSettle();
       expect(key('layout-live-paper'), findsNothing);
       expect(editorScroll(tester).position.pixels, at, reason: 'scrolled where it was');
-      expect(key('size:$dishes:medium'), findsOneWidget, reason: 'the row that was open is open');
+      expect(key('size-slider:$dishes'), findsOneWidget, reason: 'the row that was open is open');
     });
 
     testWidgets('nothing runs off a small phone with large type, editing or looking at the paper', (tester) async {

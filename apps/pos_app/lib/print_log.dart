@@ -10,6 +10,8 @@ import 'dart:ui' show TextRange;
 
 import 'package:flutter/foundation.dart';
 
+import 'print_sizes.dart';
+
 /// One thing that happened to a print: a try that failed ([text] says why, [times] how often running), a
 /// move to a fallback printer, that it printed, that it was printed again.
 @immutable
@@ -302,7 +304,8 @@ class PaperStep {
   /// How many lines a feed feeds.
   final int count;
 
-  /// Text size override (`small`, `normal`, `medium`, `tall`, `large`, `xlarge`); null means `large` if [big] else `normal`.
+  /// Text size override: a word of the scale (`lib/print_sizes.dart`: `small`, `medium`, `size7`, `xlarge`,
+  /// with `-tall` and `-wide` where the line is stretched); null means `large` if [big] else `normal`.
   final String? size;
 
   /// Horizontal alignment (`left`, `center`, `right`); null means `center` if [center] else `left`.
@@ -334,10 +337,11 @@ class PaperStep {
   final int margin;
   final int padding;
 
-  String get effectiveSize => switch (size) {
-    'small' || 'normal' || 'medium' || 'tall' || 'large' || 'xlarge' => size!,
-    _ => big ? 'large' : 'normal',
-  };
+  /// The size the line is in: its step of the scale, and whether it is tall, wide or both. A word this app
+  /// does not know is large where the step says [big], and normal otherwise.
+  TextSize get textSize => TextSize.of(size, big: big);
+
+  String get effectiveSize => textSize.word;
 
   String get effectiveAlign => switch (align) {
     'left' || 'center' || 'right' => align!,
