@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../shipday.dart';
+import 'compact.dart';
 
 /// What Shipday is told of the restaurant with a delivery the POS sends it (docs/shipday.md, "Sending a POS
 /// delivery to Shipday"): its name, and the address a driver picks up at. Left empty, the hub's own name
@@ -65,9 +66,10 @@ class _ShipdayPickupDialogState extends State<ShipdayPickupDialog> {
     String empty(String has, String from, String none) => has.isEmpty ? none : 'Left empty: $has ($from)';
     return AlertDialog(
       title: const Text('Shipday pickup'),
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
-        width: 380,
+        width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 500, expandedWidth: 580),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

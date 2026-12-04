@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../kitchen_notes.dart';
+import 'compact.dart';
 
 /// The one-tap notes to the kitchen a manager lists for the location (docs/kitchen-notes.md): short words,
 /// in the order a dish's sheet shows them as buttons. Saved on the hub; every screen offers them on the next
@@ -85,9 +86,9 @@ class _KitchenNotesDialogState extends State<KitchenNotesDialog> {
     return AlertDialog(
       title: const Text('Kitchen notes'),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
-        width: 360,
+        width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 480, expandedWidth: 540),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -102,33 +103,51 @@ class _KitchenNotesDialogState extends State<KitchenNotesDialog> {
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
                   child: Text('No note is listed: a note to the kitchen is typed.', style: theme.textTheme.bodyMedium),
-                ),
-              for (final note in _notes)
-                Padding(
-                  key: ValueKey('kitchen-note-row:${note.key}'),
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          key: ValueKey('kitchen-note-words:${note.key}'),
-                          controller: note.controller,
-                          maxLength: KitchenNotes.noteMax,
-                          textCapitalization: TextCapitalization.sentences,
-                          decoration: const InputDecoration(isDense: true, counterText: '', hintText: 'Note'),
-                        ),
+                )
+              else
+                ReorderableListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  buildDefaultDragHandles: false,
+                  itemCount: _notes.length,
+                  onReorderItem: (from, to) => setState(() => _notes.insert(to, _notes.removeAt(from))),
+                  itemBuilder: (context, index) {
+                    final note = _notes[index];
+                    return Padding(
+                      key: ValueKey('kitchen-note-row:${note.key}'),
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Row(
+                        children: [
+                          if (_notes.length > 1)
+                            ReorderableDragStartListener(
+                              index: index,
+                              child: Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: Icon(Icons.drag_handle, size: 20, color: scheme.onSurfaceVariant),
+                              ),
+                            ),
+                          Expanded(
+                            child: TextField(
+                              key: ValueKey('kitchen-note-words:${note.key}'),
+                              controller: note.controller,
+                              maxLength: KitchenNotes.noteMax,
+                              textCapitalization: TextCapitalization.sentences,
+                              decoration: const InputDecoration(isDense: true, counterText: '', hintText: 'Note'),
+                            ),
+                          ),
+                          IconButton(
+                            key: ValueKey('kitchen-note-remove:${note.key}'),
+                            tooltip: 'Remove this note',
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () => setState(() {
+                              _notes.remove(note);
+                              _removed.add(note);
+                            }),
+                          ),
+                        ],
                       ),
-                      IconButton(
-                        key: ValueKey('kitchen-note-remove:${note.key}'),
-                        tooltip: 'Remove this note',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () => setState(() {
-                          _notes.remove(note);
-                          _removed.add(note);
-                        }),
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               Align(
                 alignment: Alignment.centerLeft,

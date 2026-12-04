@@ -480,7 +480,7 @@ class ViewSwitch extends StatelessWidget {
       key: const ValueKey('home-view'),
       height: 40,
       padding: const EdgeInsets.all(_edge),
-      decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(13)),
+      decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(20)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -501,7 +501,7 @@ class ViewSwitch extends StatelessWidget {
   }) {
     final scheme = Theme.of(context).colorScheme;
     final up = floor == forFloor;
-    final ink = up ? scheme.primary : scheme.onSurfaceVariant;
+    final ink = up ? scheme.onSecondaryContainer : scheme.onSurfaceVariant;
     return Tooltip(
       message: tooltip,
       child: Semantics(
@@ -515,9 +515,9 @@ class ViewSwitch extends StatelessWidget {
           duration: const Duration(milliseconds: 180),
           curve: Curves.easeOutCubic,
           decoration: BoxDecoration(
-            color: up ? scheme.surfaceContainerLowest : scheme.surfaceContainerLowest.withValues(alpha: 0),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: up ? scheme.outlineVariant : scheme.outlineVariant.withValues(alpha: 0)),
+            color: up ? scheme.secondaryContainer : scheme.secondaryContainer.withValues(alpha: 0),
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(color: Colors.transparent),
           ),
           child: SizedBox(
             // less the outline, which is drawn inside it
@@ -526,7 +526,7 @@ class ViewSwitch extends StatelessWidget {
               type: MaterialType.transparency,
               child: InkWell(
                 key: ValueKey(forFloor ? 'home-view:floor' : 'home-view:checks'),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(17),
                 // a tap on the half that is up changes nothing
                 onTap: () => up ? null : onFloor(forFloor),
                 child: Row(
@@ -554,7 +554,7 @@ class ViewSwitch extends StatelessWidget {
   }
 }
 
-/// A button of the bar: an icon with its word beside it in a rounded outline, or, not [labeled], the icon
+/// A button of the bar: an icon with its word beside it in a rounded tonal pill, or, not [labeled], the icon
 /// alone, which says its word when pointed at. [tooltip] is said instead where it says more than the word
 /// (the waitlist's counts).
 class HomePill extends StatelessWidget {
@@ -602,13 +602,13 @@ class HomePill extends StatelessWidget {
       );
     }
     final button = Material(
-      color: trouble ? scheme.errorContainer : scheme.surfaceContainerLowest,
+      color: trouble ? scheme.errorContainer : scheme.surfaceContainerHigh,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: trouble ? scheme.error : scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: trouble ? scheme.error : Colors.transparent),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(20),
         onTap: onTap,
         child: SizedBox(
           height: 40,

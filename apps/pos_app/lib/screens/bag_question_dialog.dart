@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../bag.dart';
+import 'compact.dart';
 
 /// The to-go question a manager sets for the location (docs/to-go-question.md): whether a to-go order is
 /// asked about before it is sent, the question's words, and what it offers, in the order the buttons show.
@@ -96,9 +97,9 @@ class _BagQuestionDialogState extends State<BagQuestionDialog> {
     return AlertDialog(
       title: const Text('To-go question'),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
-        width: 360,
+        width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 480, expandedWidth: 540),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -135,33 +136,50 @@ class _BagQuestionDialogState extends State<BagQuestionDialog> {
                 "One button each, in this order. The answer prints on the takeout station's ticket.",
                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
-              for (final choice in _choices)
-                Padding(
-                  key: ValueKey('bag-choice-row:${choice.key}'),
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          key: ValueKey('bag-choice-name:${choice.key}'),
-                          controller: choice.controller,
-                          maxLength: BagQuestion.nameMax,
-                          textCapitalization: TextCapitalization.sentences,
-                          decoration: const InputDecoration(isDense: true, counterText: '', hintText: 'Choice'),
+              ReorderableListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                itemCount: _choices.length,
+                onReorderItem: (from, to) => setState(() => _choices.insert(to, _choices.removeAt(from))),
+                itemBuilder: (context, index) {
+                  final choice = _choices[index];
+                  return Padding(
+                    key: ValueKey('bag-choice-row:${choice.key}'),
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(
+                      children: [
+                        if (_choices.length > 1)
+                          ReorderableDragStartListener(
+                            index: index,
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: Icon(Icons.drag_handle, size: 20, color: scheme.onSurfaceVariant),
+                            ),
+                          ),
+                        Expanded(
+                          child: TextField(
+                            key: ValueKey('bag-choice-name:${choice.key}'),
+                            controller: choice.controller,
+                            maxLength: BagQuestion.nameMax,
+                            textCapitalization: TextCapitalization.sentences,
+                            decoration: const InputDecoration(isDense: true, counterText: '', hintText: 'Choice'),
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        key: ValueKey('bag-choice-remove:${choice.key}'),
-                        tooltip: 'Remove this choice',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () => setState(() {
-                          _choices.remove(choice);
-                          _removed.add(choice);
-                        }),
-                      ),
-                    ],
-                  ),
-                ),
+                        IconButton(
+                          key: ValueKey('bag-choice-remove:${choice.key}'),
+                          tooltip: 'Remove this choice',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () => setState(() {
+                            _choices.remove(choice);
+                            _removed.add(choice);
+                          }),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(

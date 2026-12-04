@@ -201,8 +201,20 @@ class _FoodCostCategoriesScreenState extends State<FoodCostCategoriesScreen> {
                       key: const ValueKey('food-cost-categories-intro'),
                       style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
                     ),
-                    const SizedBox(height: 8),
-                    for (final (:category, :depth) in categoriesInOrder(catalog)) _line(context, category, depth),
+                    const SizedBox(height: 12),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        child: Column(
+                          children: [
+                            for (final (index, (:category, :depth)) in categoriesInOrder(catalog).indexed) ...[
+                              if (index > 0) const Divider(height: 1),
+                              _line(context, category, depth),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
                   ],
                 ),
         ),

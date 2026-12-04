@@ -172,21 +172,23 @@ mixin _OrderView
             ),
           );
     // The check and the menu. They keep their place in the tree when the details come to stand over them.
+    final activeItems = order?.activeLines.fold<int>(0, (n, l) => n + l.qty) ?? 0;
     final split = KeyedSubtree(
       key: _splitKey,
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (constraints.maxWidth >= 720) {
-            // Mac and iPad: the check on the left, the menu on the right.
+            // Mac and iPad: the check on the left (clamped so tablets aren't squeezed and wide monitors
+            // give extra room to the dish grid), the menu on the right.
             return Row(
               children: [
-                SizedBox(width: constraints.maxWidth * 0.38, child: ticket),
+                SizedBox(width: (constraints.maxWidth * 0.38).clamp(310.0, 420.0), child: ticket),
                 const VerticalDivider(width: 1),
                 Expanded(child: menu),
               ],
             );
           }
-          // iPhone: the check and the menu as two tabs.
+          // iPhone and narrow portrait: the check and the menu as two tabs, with tabular total & item pill.
           return DefaultTabController(
             length: 2,
             initialIndex: 1,
@@ -194,7 +196,40 @@ mixin _OrderView
               children: [
                 TabBar(
                   tabs: [
-                    Tab(text: 'Check ${check == null ? '' : '\$${check.total}'}'),
+                    Tab(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Check ${check == null ? '' : '\$${check.total}'}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontFeatures: PosTheme.tabular),
+                            ),
+                          ),
+                          if (activeItems > 0) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: scheme.secondaryContainer,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '$activeItems',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: scheme.onSecondaryContainer,
+                                  fontFeatures: PosTheme.tabular,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                     const Tab(text: 'Menu'),
                   ],
                 ),
@@ -285,8 +320,8 @@ mixin _OrderView
               if (order != null && open) _Action('Discount', Icons.percent, _discount),
               if (order != null && open) _Action('Close', Icons.check, () => _append('close')),
               if (order != null && order.status == 'closed') _Action('Reopen', Icons.undo, _reopen),
-              // Where the bar has room for it: a phone holds the title instead.
-              if (order != null && !compact(context)) _Action('History', Icons.history, _history),
+              // Where the bar has room for it: narrow screens (< 720dp) hold the title instead.
+              if (order != null && MediaQuery.sizeOf(context).width >= 720) _Action('History', Icons.history, _history),
             ],
           ),
         ),

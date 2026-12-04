@@ -34,6 +34,16 @@ abstract class _LocationSettingsCore extends State<LocationSettingsScreen> {
   ClockSetting? _clock; // the time clock as the hub has it; null from an older hub, which has none
   ClockSetting? _clockDraft; // as it stands on the screen while it waits to be saved
 
+  final _opsAnchor = GlobalKey();
+  final _teamAnchor = GlobalKey();
+  final _diningAnchor = GlobalKey();
+  final _takeoutAnchor = GlobalKey();
+  final _kitchenAnchor = GlobalKey();
+  final _printersAnchor = GlobalKey();
+  final _loyaltyAnchor = GlobalKey();
+  final _biometricsAnchor = GlobalKey();
+  final _keysAnchor = GlobalKey();
+
   /// Whether the PIN that opened this screen may do [power]: its rows show, the others do not.
   bool _may(String power) => widget.holds?.contains(power) ?? true;
 }

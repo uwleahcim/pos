@@ -267,7 +267,8 @@ abstract final class PosTheme {
       ],
       appBarTheme: AppBarTheme(
         elevation: 0,
-        scrolledUnderElevation: 0,
+        scrolledUnderElevation: 2,
+        surfaceTintColor: baseScheme.surfaceTint,
         centerTitle: false,
         backgroundColor: baseScheme.surface,
         foregroundColor: baseScheme.onSurface,
@@ -280,16 +281,21 @@ abstract final class PosTheme {
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: baseScheme.surfaceContainerLowest,
+        color: baseScheme.surfaceContainerLow,
+        surfaceTintColor: Colors.transparent,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: baseScheme.outlineVariant, width: lineWidth),
+          borderRadius: BorderRadius.circular(16),
+          side: highContrast ? BorderSide(color: strongLine, width: lineWidth) : BorderSide.none,
         ),
+      ),
+      listTileTheme: ListTileThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        iconColor: baseScheme.onSurfaceVariant,
       ),
       chipTheme: ChipThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        side: BorderSide(color: baseScheme.outlineVariant, width: lineWidth),
+        side: BorderSide(color: highContrast ? strongLine : baseScheme.outlineVariant, width: lineWidth),
         selectedColor: baseScheme.primaryContainer,
         backgroundColor: baseScheme.surfaceContainerLow,
         labelStyle: textTheme.labelLarge?.copyWith(color: baseScheme.onSurface),
@@ -299,8 +305,49 @@ abstract final class PosTheme {
         ),
         showCheckmark: false,
       ),
+      switchTheme: SwitchThemeData(
+        thumbIcon: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? const Icon(Icons.check_rounded) : null,
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: SegmentedButton.styleFrom(
+          selectedBackgroundColor: baseScheme.secondaryContainer,
+          selectedForegroundColor: baseScheme.onSecondaryContainer,
+          foregroundColor: baseScheme.onSurfaceVariant,
+          textStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+          side: BorderSide(color: highContrast ? strongLine : baseScheme.outlineVariant, width: lineWidth),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
+      searchBarTheme: SearchBarThemeData(
+        elevation: const WidgetStatePropertyAll(0),
+        backgroundColor: WidgetStatePropertyAll(baseScheme.surfaceContainerHigh),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        constraints: const BoxConstraints(minHeight: 44, maxHeight: 48),
+        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14)),
+        shape: WidgetStatePropertyAll(
+          StadiumBorder(
+            side: highContrast ? BorderSide(color: strongLine, width: lineWidth) : BorderSide.none,
+          ),
+        ),
+        hintStyle: WidgetStatePropertyAll(textTheme.bodyMedium?.copyWith(color: baseScheme.onSurfaceVariant)),
+        textStyle: WidgetStatePropertyAll(textTheme.bodyMedium?.copyWith(color: baseScheme.onSurface)),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: baseScheme.surfaceContainerLow,
+        indicatorColor: baseScheme.secondaryContainer,
+        selectedIconTheme: IconThemeData(color: baseScheme.onSecondaryContainer),
+        unselectedIconTheme: IconThemeData(color: baseScheme.onSurfaceVariant),
+        selectedLabelTextStyle: textTheme.labelMedium?.copyWith(
+          color: baseScheme.onSurface,
+          fontWeight: FontWeight.w700,
+        ),
+        unselectedLabelTextStyle: textTheme.labelMedium?.copyWith(color: baseScheme.onSurfaceVariant),
+      ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          minimumSize: const Size(64, 44),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           textStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
@@ -308,14 +355,16 @@ abstract final class PosTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          minimumSize: const Size(64, 44),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          side: BorderSide(color: baseScheme.outlineVariant),
+          side: BorderSide(color: highContrast ? strongLine : baseScheme.outlineVariant, width: lineWidth),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          minimumSize: const Size(48, 44),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           textStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
         ),
       ),
@@ -332,30 +381,47 @@ abstract final class PosTheme {
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: baseScheme.outlineVariant),
+          borderSide: BorderSide(color: baseScheme.outlineVariant, width: lineWidth),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: baseScheme.outlineVariant),
+          borderSide: BorderSide(color: baseScheme.outlineVariant, width: lineWidth),
+        ),
+        disabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: baseScheme.outlineVariant.withValues(alpha: 0.5)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: baseScheme.primary, width: 1.8),
         ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: baseScheme.error, width: 1.4),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: baseScheme.error, width: 1.8),
+        ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: baseScheme.surfaceContainerLowest,
-        elevation: 8,
+        backgroundColor: baseScheme.surfaceContainerLow,
+        surfaceTintColor: Colors.transparent,
+        elevation: 6,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: baseScheme.outlineVariant.withValues(alpha: 0.6)),
+          borderRadius: BorderRadius.circular(28),
+          side: highContrast ? BorderSide(color: strongLine, width: lineWidth) : BorderSide.none,
         ),
-        titleTextStyle: textTheme.titleLarge?.copyWith(color: baseScheme.onSurface, fontWeight: FontWeight.w700),
+        titleTextStyle: textTheme.headlineSmall?.copyWith(
+          color: baseScheme.onSurface,
+          fontWeight: FontWeight.w700,
+          fontSize: 20,
+        ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: baseScheme.surfaceContainerLowest,
+        backgroundColor: baseScheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,

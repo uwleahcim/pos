@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../menu.dart';
 import '../points.dart';
+import 'compact.dart';
 import 'dish_finder.dart';
 
 /// The rules of the points, as a manager sets them for the location (docs/points.md): how many points a
@@ -698,7 +699,7 @@ class _PointsDialogState extends State<PointsDialog> {
       title: const Text('Points'),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
       content: SizedBox(
-        width: 380,
+        width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 560, expandedWidth: 680),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1346,6 +1347,23 @@ class _PointsDialogState extends State<PointsDialog> {
                     _message!,
                     key: const ValueKey('points-problem'),
                     style: TextStyle(color: scheme.error),
+                  ),
+                ),
+              if (_message == null &&
+                  (_typedRate == null ||
+                      _typedDays == null ||
+                      _typedWorth == null ||
+                      _typedFirst == null ||
+                      _nothingEarns ||
+                      _rewardsBad ||
+                      _slowBad ||
+                      _backBad))
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    'Check the highlighted field above before saving.',
+                    key: const ValueKey('points-invalid-summary'),
+                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
                   ),
                 ),
             ],

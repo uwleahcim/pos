@@ -106,7 +106,11 @@ mixin _LocationCourses on _LocationSettingsCore, _LocationWaiting {
               key: ValueKey('course-name:${row.key}'),
               controller: row.controller,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(isDense: true, hintText: 'Course name'),
+              decoration: const InputDecoration(
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                hintText: 'Course name',
+              ),
             ),
           ),
           IconButton(

@@ -18,7 +18,7 @@ mixin _LocationStaff on _LocationSettingsCore, _LocationSearch, _LocationFaces, 
   Future<void> _whoMayDoWhat() async {
     final lit = _lit;
     final saved = await Navigator.of(context).push(
-      MaterialPageRoute<Powers>(
+      PosPageRoute<Powers>(
         builder: (_) => lit(PowersScreen(api: widget.api, token: widget.token, powers: _powers!)),
       ),
     );
@@ -38,7 +38,7 @@ mixin _LocationStaff on _LocationSettingsCore, _LocationSearch, _LocationFaces, 
   Future<void> _keysAndConnections() async {
     final lit = _lit;
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      PosPageRoute<void>(
         builder: (_) => lit(
           HubKeysScreen(
             api: widget.api,
@@ -70,7 +70,7 @@ mixin _LocationStaff on _LocationSettingsCore, _LocationSearch, _LocationFaces, 
   Future<void> _staffAndPins() async {
     final lit = _lit;
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      PosPageRoute<void>(
         builder: (_) => lit(
           StaffScreen(
             api: widget.api,

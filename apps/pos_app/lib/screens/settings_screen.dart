@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
@@ -14,10 +15,14 @@ import '../phone.dart';
 import '../print_relay.dart';
 import '../printers.dart';
 import '../push.dart';
+import '../setting_search.dart';
 import '../settings.dart';
 import 'kitchen_stations.dart';
+import 'location_search.dart';
 import 'save_bar.dart';
+import 'settings_pane.dart';
 import 'smoothness_card.dart';
+import 'spotlight.dart';
 
 /// Device name, backend addresses and the phone. Shown on first start, and from the orders screen afterwards.
 /// With an [api] it also says how face sign-in stands, so a terminal that is not looking for faces says why.
@@ -36,6 +41,9 @@ class SettingsScreen extends StatefulWidget {
     this.camera,
     this.frames,
     this.bell,
+    this.spot,
+    this.onOpenDisplay,
+    this.onOpenLocation,
   });
 
   final Settings settings;
@@ -57,14 +65,37 @@ class SettingsScreen extends StatefulWidget {
   /// The device's own part in calls: what it still needs allowed (Android), and the way to ask.
   final CallScreen? screen;
 
+  /// Optional setting spot to scroll to and highlight on entry (from cross-settings search).
+  final Spot? spot;
+
+  /// Opens the signed-in person's Display preferences dialog when picked from cross-settings search.
+  final Future<void> Function(Spot? spot)? onOpenDisplay;
+
+  /// Opens Location settings when picked from cross-settings search.
+  final Future<void> Function(SettingEntry entry)? onOpenLocation;
+
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  final _networkAnchor = GlobalKey();
+  final _printingAnchor = GlobalKey();
+  final _roleAnchor = GlobalKey();
+  final _securityAnchor = GlobalKey();
+  final _phoneAnchor = GlobalKey();
+  final _perfAnchor = GlobalKey();
+  final _spotlight = GlobalKey<SpotlightState>();
+
+  final TextEditingController _find = TextEditingController();
+  final FocusNode _findFocus = FocusNode();
+  bool _searching = false;
+
   late final TextEditingController _device = TextEditingController(text: widget.settings.device);
   late final TextEditingController _endpoints = TextEditingController(text: widget.settings.endpoints.join('\n'));
   late bool _relay = widget.settings.printRelay;
+  late String _billPrinter = widget.settings.billPrinter;
+  BillSettings? _billSettings;
   late int _lockMinutes = widget.settings.lockMinutes;
   late bool _signOutAfterSend = widget.settings.signOutAfterSend;
   late String _opensOn = widget.settings.opensOn;
@@ -95,6 +126,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_searchKey);
     for (final field in _typedFields) {
       field.addListener(_typed);
     }
@@ -102,11 +134,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
     unawaited(_askFaces());
     unawaited(_askStations());
     unawaited(_askScreens());
+    unawaited(_askBillSettings());
     unawaited(_checkReadiness());
   }
 
   void _changed() {
     if (mounted) setState(() {});
+  }
+
+  bool _searchKey(KeyEvent event) {
+    if (widget.firstRun) return false;
+    if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.keyF) return false;
+    final kb = HardwareKeyboard.instance;
+    if (!(kb.isMetaPressed || kb.isControlPressed) || kb.isAltPressed) return false;
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    _openSearch();
+    return true;
+  }
+
+  void _openSearch() {
+    if (_searching) {
+      _findFocus.requestFocus();
+      return;
+    }
+    setState(() => _searching = true);
+  }
+
+  void _closeSearch() {
+    if (!_searching) return;
+    setState(() {
+      _searching = false;
+      _find.clear();
+    });
   }
 
   /// A letter was typed: the bar comes up, or goes once the field reads as it is kept. (Not a rebuild a
@@ -126,6 +185,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return _device.text.trim() != kept.device ||
         _endpoints.text.trim() != kept.endpoints.join('\n') ||
         _relay != kept.printRelay ||
+        _billPrinter != kept.billPrinter ||
         _lockMinutes != kept.lockMinutes ||
         _signOutAfterSend != kept.signOutAfterSend ||
         _opensOn != kept.opensOn ||
@@ -164,7 +224,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_searchKey);
     widget.camera?.removeListener(_changed);
+    _find.dispose();
+    _findFocus.dispose();
     _device.dispose();
     _endpoints.dispose();
     _pbx.dispose();
@@ -177,6 +240,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (_saving) return;
     setState(() => _saving = true);
     await widget.settings.save(device: _device.text, endpoints: _endpoints.text.split('\n'), printRelay: _relay);
+    await widget.settings.saveBillPrinter(_billPrinter);
     await widget.settings.saveLockMinutes(_lockMinutes);
     await widget.settings.saveSignOutAfterSend(_signOutAfterSend);
     await widget.settings.saveOpensOn(_opensOn);
@@ -198,6 +262,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Saved')));
     } else {
       Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _askBillSettings() async {
+    final api = widget.api;
+    if (api == null) return;
+    try {
+      final bill = await api.billSettings();
+      if (mounted && bill != null) setState(() => _billSettings = bill);
+    } catch (_) {
+      // older hub or unmocked endpoint: keep local setting as-is
     }
   }
 
@@ -296,518 +371,802 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  /// Active standby mode when nobody is signed in on this terminal.
+  String get _standbyMode {
+    if (_pickupBoard) return 'pickup';
+    if (_guestOf.isNotEmpty) return 'guest';
+    if (_kitchen.isNotEmpty || _pass) return 'kitchen';
+    return 'pos';
+  }
+
+  void _selectStandbyMode(String mode) {
+    setState(() {
+      switch (mode) {
+        case 'pos':
+          _pickupBoard = false;
+          _guestOf = '';
+          _kitchen.clear();
+          _pass = false;
+        case 'pickup':
+          _pickupBoard = true;
+          _guestOf = '';
+          _kitchen.clear();
+          _pass = false;
+        case 'guest':
+          _pickupBoard = false;
+          _kitchen.clear();
+          _pass = false;
+          if (_guestOf.isEmpty && _linkable.isNotEmpty) _guestOf = _linkable.first;
+        case 'kitchen':
+          _pickupBoard = false;
+          _guestOf = '';
+          if (_kitchen.isEmpty && !_pass) {
+            if (_offered.isNotEmpty) {
+              _kitchen.add(_offered.first.code);
+            } else {
+              _pass = true;
+            }
+          }
+      }
+    });
+  }
+
+  List<SettingEntry> get _searchable => [
+    for (final entry in terminalSettings)
+      if ((entry.row != 'terminal:face-status' || widget.api != null) &&
+          (entry.row != 'terminal:smoothness' || !widget.firstRun) &&
+          (entry.row != 'terminal:bill-printer' || (_billSettings?.printers.isNotEmpty ?? false)))
+        entry,
+    if (widget.onOpenDisplay != null) ...displaySettings,
+    if (widget.onOpenLocation != null)
+      for (final entry in locationSettings)
+        if (entry.isRow && entry.row != 'time-clock-none') entry,
+  ];
+
+  Map<String, RowSeen> get _searchRows => {
+    for (final entry in terminalSettings) entry.row: (icon: Icons.devices_outlined, opens: false),
+    for (final entry in displaySettings) entry.row: (icon: Icons.text_fields, opens: true),
+    if (widget.onOpenLocation != null)
+      for (final entry in locationSettings)
+        if (entry.isRow) entry.row: (icon: Icons.storefront_outlined, opens: true),
+  };
+
+  Future<void> _pickSearchResult(SettingEntry entry) async {
+    if (entry.row.startsWith('display:')) {
+      final spot = switch (entry.row) {
+        'display:high-contrast' => const Spot.key('high-contrast'),
+        'display:my-tables' => const Spot.key('my-tables'),
+        _ => Spot.key(entry.row),
+      };
+      await widget.onOpenDisplay?.call(spot);
+      return;
+    }
+    if (!entry.row.startsWith('terminal:')) {
+      await widget.onOpenLocation?.call(entry);
+      return;
+    }
+    _closeSearch();
+    await _spotlight.currentState?.show(Spot.key(entry.row), focus: true);
+  }
+
+  Widget _billPrinterSection(ThemeData theme, ColorScheme scheme) {
+    final bill = _billSettings;
+    if (bill == null || bill.printers.isEmpty) return const SizedBox.shrink();
+    final own = bill.nameOf(_billPrinter) == null ? '' : _billPrinter;
+    final usual = bill.nameOf(bill.printsAt);
+    return Column(
+      key: const ValueKey('terminal:bill-printer'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.receipt_long_outlined, size: 20, color: scheme.onSurfaceVariant),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text('Bills printed from this terminal', style: theme.textTheme.titleSmall)),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                own.isEmpty
+                    ? "Follows the location's bill printer${usual == null ? '' : ' ($usual)'}."
+                    : "This terminal sends its guest bills to ${bill.nameOf(own) ?? own}.",
+                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ChoiceChip(
+                    key: const ValueKey('settings-bill-at:'),
+                    label: Text(usual == null ? "Location's printer" : "Location's: $usual"),
+                    selected: own.isEmpty,
+                    onSelected: (_) => setState(() => _billPrinter = ''),
+                  ),
+                  for (final p in bill.printers)
+                    ChoiceChip(
+                      key: ValueKey('settings-bill-at:${p.id}'),
+                      label: Text(p.name),
+                      selected: own == p.id,
+                      onSelected: (_) => setState(() => _billPrinter = p.id),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     _waits = _differs;
+    final categories = <SettingsCategory>[
+      SettingsCategory(
+        id: 'network',
+        label: 'Terminal & network',
+        icon: Icons.devices_outlined,
+        anchor: _networkAnchor,
+      ),
+      SettingsCategory(id: 'printing', label: 'Printing & bills', icon: Icons.print_outlined, anchor: _printingAnchor),
+      SettingsCategory(id: 'role', label: 'Screen role', icon: Icons.tv_outlined, anchor: _roleAnchor),
+      SettingsCategory(
+        id: 'security',
+        label: 'Security & sign-in',
+        icon: Icons.lock_clock_outlined,
+        anchor: _securityAnchor,
+      ),
+      SettingsCategory(id: 'phone', label: 'Phone & calls', icon: Icons.phone_in_talk_outlined, anchor: _phoneAnchor),
+      if (!widget.firstRun)
+        SettingsCategory(id: 'perf', label: 'Performance', icon: Icons.speed_outlined, anchor: _perfAnchor),
+    ];
+
+    final finding = _searching && _find.text.trim().isNotEmpty;
+    final found = finding ? findSettings(_find.text, _searchable) : const <SettingEntry>[];
+
+    final listContent = SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SettingsSectionHeader(
+            key: _networkAnchor,
+            title: 'Terminal & network',
+            icon: Icons.devices_outlined,
+            first: true,
+          ),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    key: const ValueKey('terminal:device'),
+                    controller: _device,
+                    decoration: const InputDecoration(
+                      labelText: 'Device name',
+                      helperText: 'Letters and digits, unique per terminal, e.g. bar1 or ipad3',
+                      prefixIcon: Icon(Icons.devices_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  TextField(
+                    key: const ValueKey('terminal:endpoints'),
+                    controller: _endpoints,
+                    minLines: 3,
+                    maxLines: 6,
+                    decoration: InputDecoration(
+                      labelText: 'Backend addresses, one per line, in failover order',
+                      helperText: 'Hub first, then the standby hub, then the cloud. e.g. http://172.19.1.179:8000',
+                      errorText: _unused.isEmpty
+                          ? null
+                          : "Not used: $_unused. Plain http is for the restaurant's own network; "
+                                'an address outside it starts with https://',
+                      errorMaxLines: 4,
+                      alignLabelWithHint: true,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          SettingsSectionHeader(key: _printingAnchor, title: 'Printing & bills', icon: Icons.print_outlined),
+          Card(
+            key: const ValueKey('terminal:print-relay'),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                children: [
+                  SwitchListTile(
+                    value: _relay,
+                    onChanged: (v) => setState(() => _relay = v),
+                    title: const Text('Print relay'),
+                    subtitle: Text(
+                      widget.relay == null
+                          ? 'This terminal prints queued tickets when the hub cannot reach the printers'
+                          : 'Printed ${widget.relay!.printed}, failed ${widget.relay!.failed}'
+                                '${widget.relay!.lastError == null ? '' : ' · ${widget.relay!.lastError}'}',
+                    ),
+                  ),
+                  if (widget.api != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _testPrint,
+                            icon: const Icon(Icons.print_outlined),
+                            label: const Text('Test print on every printer'),
+                          ),
+                          if (_printMessage != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 10),
+                              child: Text(
+                                _printMessage!,
+                                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  _billPrinterSection(theme, scheme),
+                ],
+              ),
+            ),
+          ),
+          SettingsSectionHeader(key: _roleAnchor, title: 'Screen role & opening', icon: Icons.tv_outlined),
+          // What this screen shows first when somebody signs in, as buttons; kept with Save.
+          Card(
+            key: const ValueKey('terminal:opens-on'),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.start_rounded, color: scheme.onSurfaceVariant),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text('This screen opens on', style: theme.textTheme.titleMedium)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _opensOn == Settings.listOfChecks
+                        ? 'Whoever signs in here starts on the list of checks, where the to-go orders are by '
+                              'stage. The floor map is one tap away.'
+                        : 'Whoever signs in here starts on the floor map. The list of checks, with the to-go '
+                              'orders, is one tap away.',
+                    key: const ValueKey('opens-on-line'),
+                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final MapEntry(key: value, value: label) in Settings.opensOnChoices.entries)
+                        ChoiceChip(
+                          key: ValueKey('opens-on:$value'),
+                          label: Text(label),
+                          selected: _opensOn == value,
+                          onSelected: (_) => setState(() => _opensOn = value),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          // Unified M3 standby mode selector: makes the mutually exclusive signed-out roles obvious at a glance.
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('While nobody is signed in', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 4),
+                  Text(
+                    'A terminal plays one standby role at a time: sign-in pad, pickup shelf board, guest display, or '
+                    'kitchen station.',
+                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: SegmentedButton<String>(
+                        key: const ValueKey('standby-role-selector'),
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(value: 'pos', icon: Icon(Icons.dialpad, size: 18), label: Text('POS pad')),
+                          ButtonSegment(
+                            value: 'pickup',
+                            icon: Icon(Icons.view_module_outlined, size: 18),
+                            label: Text('Pickup'),
+                          ),
+                          ButtonSegment(value: 'guest', icon: Icon(Icons.tv_outlined, size: 18), label: Text('Guest')),
+                          ButtonSegment(
+                            value: 'kitchen',
+                            icon: Icon(Icons.soup_kitchen_outlined, size: 18),
+                            label: Text('Kitchen'),
+                          ),
+                        ],
+                        selected: {_standbyMode},
+                        onSelectionChanged: (picked) => _selectStandbyMode(picked.first),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          // The pickup board: what this screen shows while nobody is signed in; kept with Save.
+          Card(
+            key: const ValueKey('terminal:pickup-board'),
+            child: SwitchListTile(
+              key: const ValueKey('pickup-board-switch'),
+              contentPadding: const EdgeInsets.fromLTRB(20, 8, 12, 10),
+              secondary: Icon(Icons.view_module_outlined, color: scheme.onSurfaceVariant),
+              title: Text('Pickup board', style: theme.textTheme.titleMedium),
+              subtitle: Text(
+                _pickupBoard
+                    ? 'While nobody is signed in, this screen lists the to-go orders being made and the ones '
+                          'ready, by number and first name. Staff, in its corner, brings up the sign-in pad.'
+                    : 'For a screen facing the pickup shelf: while nobody is signed in it lists the to-go '
+                          'orders being made and the ones ready, by number and first name.',
+                key: const ValueKey('pickup-board-line'),
+              ),
+              value: _pickupBoard,
+              // (one thing only: a board for the customers shows no kitchen tickets, and no guest's order)
+              onChanged: (on) => setState(() {
+                _pickupBoard = on;
+                if (on) {
+                  _kitchen.clear();
+                  _pass = false;
+                  _guestOf = '';
+                }
+              }),
+            ),
+          ),
+          const SizedBox(height: 12),
+          // A guest display: what this screen shows while nobody is signed in, turned to the customer;
+          // the screen it is linked to is picked from the ones the hub hears from; kept with Save.
+          Card(
+            key: const ValueKey('terminal:guest-display'),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.tv_outlined, color: scheme.onSurfaceVariant),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text('Guest display', style: theme.textTheme.titleMedium)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _guestOf.isNotEmpty
+                        ? 'While nobody is signed in, this screen faces the guest: it shows the order open on '
+                              '$_guestOf as it is rung up, dish by dish, with the total. Staff, in its corner, '
+                              'brings up the sign-in pad.'
+                        : _linkable.isNotEmpty
+                        ? 'For a screen turned to the guest at a register: while nobody is signed in it shows '
+                              'the order being rung up on the screen it is linked to, dish by dish, with the '
+                              'total. Pick that screen.'
+                        : _screens != null
+                        ? 'For a screen turned to the guest at a register. No other screen is up right now: '
+                              'start the app on the register\'s screen, then come back here.'
+                        : _noScreens || widget.api == null
+                        ? 'For a screen turned to the guest at a register. The screens could not be read from '
+                              'the hub: come back here once it answers.'
+                        : 'For a screen turned to the guest at a register. Asking the hub for the screens…',
+                    key: const ValueKey('guest-display-line'),
+                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  if (_linkable.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final screen in _linkable)
+                          ChoiceChip(
+                            key: ValueKey('guest-display-of:$screen'),
+                            label: Text(screen),
+                            selected: _guestOf.toLowerCase() == screen.toLowerCase(),
+                            // (tapped again, it is a guest display no longer; and it is one thing only:
+                            // no pickup board, no kitchen screen)
+                            onSelected: (on) => setState(() {
+                              _guestOf = on ? screen : '';
+                              if (on) {
+                                _pickupBoard = false;
+                                _kitchen.clear();
+                                _pass = false;
+                              }
+                            }),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          // A kitchen screen: what this screen shows while nobody is signed in, at a station; kept with Save.
+          Card(
+            key: const ValueKey('terminal:kitchen-screen'),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.soup_kitchen_outlined, color: scheme.onSurfaceVariant),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text('Kitchen screen', style: theme.textTheme.titleMedium)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _pass
+                        ? 'While nobody is signed in, this screen is the pass: it lists every dish of each '
+                              'ticket with what each station has made, and a tap says a dish went out. It '
+                              'watches ${_kitchen.isEmpty ? 'every station' : _kitchenNames}. Staff, in its '
+                              'corner, brings up the sign-in pad.'
+                        : _kitchen.isNotEmpty
+                        ? 'While nobody is signed in, this screen lists what $_kitchenNames '
+                              '${_kitchen.length == 1 ? 'has' : 'have'} to make, and a tap marks a dish made. '
+                              'Staff, in its corner, brings up the sign-in pad.'
+                        : _offered.isNotEmpty
+                        ? 'For a screen at a station in the kitchen: while nobody is signed in it lists what '
+                              'the station has to make, and a tap marks a dish made. Pick the station it '
+                              'stands at.'
+                        : _stations != null
+                        ? 'For a screen at a station in the kitchen. The menu names no station yet.'
+                        : _noStations || widget.api == null
+                        ? 'For a screen at a station in the kitchen. The stations could not be read from '
+                              'the hub: come back here once it answers.'
+                        : 'For a screen at a station in the kitchen. Asking the hub for the stations…',
+                    key: const ValueKey('kitchen-screen-line'),
+                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  if (_offered.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    // (the same buttons a kitchen screen offers under its own name)
+                    KitchenStationChips(
+                      offered: _offered,
+                      picked: _kitchen,
+                      most: _pass ? Settings.kitchenPassMax : Settings.kitchenStationsMax,
+                      onChanged: (code, on) => setState(() {
+                        if (on) {
+                          _kitchen.add(code);
+                          _pickupBoard = false;
+                          _guestOf = '';
+                        } else {
+                          _kitchen.remove(code);
+                        }
+                      }),
+                    ),
+                  ],
+                  // The pass: the screen of whoever calls the orders, in place of a station's.
+                  SwitchListTile(
+                    key: const ValueKey('kitchen-pass-switch'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('This screen is the pass'),
+                    subtitle: Text(
+                      _pass
+                          ? (_kitchen.isEmpty
+                                ? 'Pick stations to watch those alone.'
+                                : 'It leaves out the stations not picked.')
+                          : 'For whoever calls the orders: each ticket whole, with what every station has made.',
+                    ),
+                    value: _pass,
+                    onChanged: (on) => setState(() {
+                      _pass = on;
+                      if (on) {
+                        _pickupBoard = false;
+                        _guestOf = '';
+                      }
+                    }),
+                  ),
+                  // The chime when a ticket comes in: on, unless this device is told to keep quiet.
+                  if (_kitchen.isNotEmpty || _pass)
+                    SwitchListTile(
+                      key: const ValueKey('kitchen-sound-switch'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Sound when a ticket comes in'),
+                      subtitle: const Text(
+                        'A chime for a new ticket, and for a dish voided or changed after it was sent. '
+                        'The device\'s own volume sets how loud.',
+                      ),
+                      value: _sound,
+                      onChanged: (on) => setState(() => _sound = on),
+                    ),
+                  if ((_kitchen.isNotEmpty || _pass) && _sound && widget.bell != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        key: const ValueKey('kitchen-sound-try'),
+                        icon: const Icon(Icons.volume_up_outlined),
+                        label: const Text('Play it'),
+                        onPressed: () => unawaited(widget.bell!.play()),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          SettingsSectionHeader(key: _securityAnchor, title: 'Security & sign-in', icon: Icons.lock_clock_outlined),
+          // The idle lock: the minutes this screen may go untouched, as buttons; kept with Save.
+          Card(
+            key: const ValueKey('terminal:idle-lock'),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.lock_clock_outlined, color: scheme.onSurfaceVariant),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text('Lock this screen when idle', style: theme.textTheme.titleMedium)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _lockMinutes == 0
+                        ? 'This screen never locks itself. Pick the minutes it may go untouched before it '
+                              'asks who is there.'
+                        : 'After ${_lockMinutes == 1 ? '1 minute' : '$_lockMinutes minutes'} without a touch '
+                              'this screen asks who is there (PIN, face or tag). Nothing is closed: an open '
+                              'order is still there after signing in.',
+                    key: const ValueKey('lock-line'),
+                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final minutes in {0, ...Settings.lockChoices, _lockMinutes}.toList()..sort())
+                        ChoiceChip(
+                          key: ValueKey('lock:$minutes'),
+                          label: Text(minutes == 0 ? 'Never' : '$minutes min'),
+                          selected: _lockMinutes == minutes,
+                          onSelected: (_) => setState(() => _lockMinutes = minutes),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          // A screen several people share: after a send, leaving the check signs out.
+          Card(
+            key: const ValueKey('terminal:sign-out-after-send'),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: SwitchListTile(
+                key: const ValueKey('sign-out-after-send'),
+                value: _signOutAfterSend,
+                onChanged: (v) => setState(() => _signOutAfterSend = v),
+                secondary: const Icon(Icons.logout),
+                title: const Text('Back to sign-in after sending'),
+                subtitle: Text(
+                  _signOutAfterSend
+                      ? 'Once dishes are sent from a check, leaving that check signs out, so the next person '
+                            'signs in. For a screen several people share.'
+                      : 'Leaving a check goes back to the tables, still signed in. Turn on for a screen '
+                            'several people share.',
+                ),
+              ),
+            ),
+          ),
+          if (widget.api != null) ...[
+            const SizedBox(height: 12),
+            Card(
+              key: const ValueKey('terminal:face-status'),
+              child: ListTile(
+                leading: const Icon(Icons.face_outlined),
+                title: const Text('Face sign-in'),
+                subtitle: Text(_faceLine(), key: const ValueKey('face-line')),
+              ),
+            ),
+          ],
+          SettingsSectionHeader(key: _phoneAnchor, title: 'Phone & calls', icon: Icons.phone_in_talk_outlined),
+          Card(
+            key: const ValueKey('terminal:phone'),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _phoneOn,
+                    onChanged: (v) => setState(() => _phoneOn = v),
+                    title: const Text('Phone'),
+                    subtitle: widget.phone == null
+                        ? const Text('Take the restaurant\'s calls in this app: ring, answer, mute, hang up')
+                        : ListenableBuilder(
+                            listenable: widget.phone!,
+                            builder: (context, _) => Text(phoneStatusLine(widget.phone!)),
+                          ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _pbx,
+                    decoration: const InputDecoration(
+                      labelText: 'PBX address',
+                      helperText: 'The FreePBX host, e.g. freepbx.chinasky.org (port 8089 unless written as host:port)',
+                      prefixIcon: Icon(Icons.dns_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _extension,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Extension',
+                            helperText: 'This terminal\'s own, e.g. 301',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: TextField(
+                          controller: _secret,
+                          obscureText: true,
+                          decoration: const InputDecoration(labelText: 'Secret', helperText: 'From the extension'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (widget.push != null)
+                    ListenableBuilder(
+                      listenable: widget.push!,
+                      builder: (context, _) {
+                        final line = widget.push!.line;
+                        if (line == null) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 14),
+                          child: Text(
+                            line,
+                            key: const ValueKey('push-line'),
+                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        );
+                      },
+                    ),
+                  if (_missing != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'For calls and desk-phone pick-ups with the screen off, this device must allow: $_missing.',
+                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            onPressed: _prepare,
+                            icon: const Icon(Icons.notifications_active_outlined),
+                            label: const Text('Allow'),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          if (!widget.firstRun) ...[
+            SettingsSectionHeader(key: _perfAnchor, title: 'Performance', icon: Icons.speed_outlined),
+            KeyedSubtree(
+              key: const ValueKey('terminal:smoothness'),
+              child: SmoothnessCard(frames: widget.frames ?? FrameWatch.shared),
+            ),
+          ],
+        ],
+      ),
+    );
+
     return SaveBarScaffold(
-      appBar: AppBar(title: Text(widget.firstRun ? 'Set up this terminal' : 'Settings')),
+      appBar: AppBar(
+        titleSpacing: _searching ? 0 : null,
+        title: _searching
+            ? SettingSearchBox(
+                controller: _find,
+                focusNode: _findFocus,
+                hint: 'Search settings',
+                onChanged: (_) => setState(() {}),
+                onSubmitted: () {
+                  if (found.isNotEmpty) unawaited(_pickSearchResult(found.first));
+                },
+                onClose: _closeSearch,
+              )
+            : Text(widget.firstRun ? 'Set up this terminal' : 'Settings'),
+        actions: [
+          if (!widget.firstRun)
+            if (_searching)
+              IconButton(
+                key: const ValueKey('settings-search-close'),
+                tooltip: 'Close search',
+                icon: const Icon(Icons.close),
+                onPressed: _closeSearch,
+              )
+            else
+              IconButton(
+                key: const ValueKey('settings-search'),
+                tooltip: 'Search settings',
+                icon: const Icon(Icons.search),
+                onPressed: _openSearch,
+              ),
+          if (!widget.firstRun) const SizedBox(width: 4),
+        ],
+      ),
       // On first start nothing is kept yet and there is no screen to go back to: Save is there from the
       // beginning, and nothing asks about leaving.
       changed: _waits && !widget.firstRun,
       always: widget.firstRun,
       onSave: _saving ? null : _save,
+      onBack: _searching ? _closeSearch : null,
       saveKey: const ValueKey('settings-save'),
       waiting: widget.firstRun ? 'Not saved yet' : 'Changes not saved',
       unsaved: 'Your changes to this terminal\'s settings are not saved.',
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      TextField(
-                        controller: _device,
-                        decoration: const InputDecoration(
-                          labelText: 'Device name',
-                          helperText: 'Letters and digits, unique per terminal, e.g. bar1 or ipad3',
-                          prefixIcon: Icon(Icons.devices_outlined),
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      TextField(
-                        controller: _endpoints,
-                        minLines: 3,
-                        maxLines: 6,
-                        decoration: InputDecoration(
-                          labelText: 'Backend addresses, one per line, in failover order',
-                          helperText: 'Hub first, then the standby hub, then the cloud. e.g. http://172.19.1.179:8000',
-                          errorText: _unused.isEmpty
-                              ? null
-                              : "Not used: $_unused. Plain http is for the restaurant's own network; "
-                                    'an address outside it starts with https://',
-                          errorMaxLines: 4,
-                          alignLabelWithHint: true,
-                        ),
-                      ),
-                    ],
+      child: SettingsTwoPane(
+        categories: categories,
+        hideRail: finding,
+        child: Stack(
+          children: [
+            Offstage(
+              offstage: finding,
+              child: ExcludeFocus(
+                excluding: finding,
+                child: Spotlight(key: _spotlight, spot: widget.spot, child: listContent),
+              ),
+            ),
+            if (finding)
+              NotificationListener<ScrollMetricsNotification>(
+                onNotification: (_) => true,
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: (_) => true,
+                  child: SettingResults(
+                    typed: _find.text,
+                    found: found,
+                    rows: _searchRows,
+                    onPick: (entry) => unawaited(_pickSearchResult(entry)),
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Column(
-                    children: [
-                      SwitchListTile(
-                        value: _relay,
-                        onChanged: (v) => setState(() => _relay = v),
-                        title: const Text('Print relay'),
-                        subtitle: Text(
-                          widget.relay == null
-                              ? 'This terminal prints queued tickets when the hub cannot reach the printers'
-                              : 'Printed ${widget.relay!.printed}, failed ${widget.relay!.failed}'
-                                    '${widget.relay!.lastError == null ? '' : ' · ${widget.relay!.lastError}'}',
-                        ),
-                      ),
-                      if (widget.api != null)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              OutlinedButton.icon(
-                                onPressed: _testPrint,
-                                icon: const Icon(Icons.print_outlined),
-                                label: const Text('Test print on every printer'),
-                              ),
-                              if (_printMessage != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 10),
-                                  child: Text(
-                                    _printMessage!,
-                                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              // What this screen shows first when somebody signs in, as buttons; kept with Save.
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.start_rounded, color: scheme.onSurfaceVariant),
-                          const SizedBox(width: 12),
-                          Expanded(child: Text('This screen opens on', style: theme.textTheme.titleMedium)),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        _opensOn == Settings.listOfChecks
-                            ? 'Whoever signs in here starts on the list of checks, where the to-go orders are by '
-                                  'stage. The floor map is one tap away.'
-                            : 'Whoever signs in here starts on the floor map. The list of checks, with the to-go '
-                                  'orders, is one tap away.',
-                        key: const ValueKey('opens-on-line'),
-                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final MapEntry(key: value, value: label) in Settings.opensOnChoices.entries)
-                            ChoiceChip(
-                              key: ValueKey('opens-on:$value'),
-                              label: Text(label),
-                              selected: _opensOn == value,
-                              onSelected: (_) => setState(() => _opensOn = value),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              // The pickup board: what this screen shows while nobody is signed in; kept with Save.
-              Card(
-                child: SwitchListTile(
-                  key: const ValueKey('pickup-board-switch'),
-                  contentPadding: const EdgeInsets.fromLTRB(20, 8, 12, 10),
-                  secondary: Icon(Icons.view_module_outlined, color: scheme.onSurfaceVariant),
-                  title: Text('Pickup board', style: theme.textTheme.titleMedium),
-                  subtitle: Text(
-                    _pickupBoard
-                        ? 'While nobody is signed in, this screen lists the to-go orders being made and the ones '
-                              'ready, by number and first name. Staff, in its corner, brings up the sign-in pad.'
-                        : 'For a screen facing the pickup shelf: while nobody is signed in it lists the to-go '
-                              'orders being made and the ones ready, by number and first name.',
-                    key: const ValueKey('pickup-board-line'),
-                  ),
-                  value: _pickupBoard,
-                  // (one thing only: a board for the customers shows no kitchen tickets, and no guest's order)
-                  onChanged: (on) => setState(() {
-                    _pickupBoard = on;
-                    if (on) {
-                      _kitchen.clear();
-                      _pass = false;
-                      _guestOf = '';
-                    }
-                  }),
-                ),
-              ),
-              const SizedBox(height: 16),
-              // A guest display: what this screen shows while nobody is signed in, turned to the customer;
-              // the screen it is linked to is picked from the ones the hub hears from; kept with Save.
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.tv_outlined, color: scheme.onSurfaceVariant),
-                          const SizedBox(width: 12),
-                          Expanded(child: Text('Guest display', style: theme.textTheme.titleMedium)),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        _guestOf.isNotEmpty
-                            ? 'While nobody is signed in, this screen faces the guest: it shows the order open on '
-                                  '$_guestOf as it is rung up, dish by dish, with the total. Staff, in its corner, '
-                                  'brings up the sign-in pad.'
-                            : _linkable.isNotEmpty
-                            ? 'For a screen turned to the guest at a register: while nobody is signed in it shows '
-                                  'the order being rung up on the screen it is linked to, dish by dish, with the '
-                                  'total. Pick that screen.'
-                            : _screens != null
-                            ? 'For a screen turned to the guest at a register. No other screen is up right now: '
-                                  'start the app on the register\'s screen, then come back here.'
-                            : _noScreens || widget.api == null
-                            ? 'For a screen turned to the guest at a register. The screens could not be read from '
-                                  'the hub: come back here once it answers.'
-                            : 'For a screen turned to the guest at a register. Asking the hub for the screens…',
-                        key: const ValueKey('guest-display-line'),
-                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                      if (_linkable.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final screen in _linkable)
-                              ChoiceChip(
-                                key: ValueKey('guest-display-of:$screen'),
-                                label: Text(screen),
-                                selected: _guestOf.toLowerCase() == screen.toLowerCase(),
-                                // (tapped again, it is a guest display no longer; and it is one thing only:
-                                // no pickup board, no kitchen screen)
-                                onSelected: (on) => setState(() {
-                                  _guestOf = on ? screen : '';
-                                  if (on) {
-                                    _pickupBoard = false;
-                                    _kitchen.clear();
-                                    _pass = false;
-                                  }
-                                }),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              // A kitchen screen: what this screen shows while nobody is signed in, at a station; kept with Save.
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.soup_kitchen_outlined, color: scheme.onSurfaceVariant),
-                          const SizedBox(width: 12),
-                          Expanded(child: Text('Kitchen screen', style: theme.textTheme.titleMedium)),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        _pass
-                            ? 'While nobody is signed in, this screen is the pass: it lists every dish of each '
-                                  'ticket with what each station has made, and a tap says a dish went out. It '
-                                  'watches ${_kitchen.isEmpty ? 'every station' : _kitchenNames}. Staff, in its '
-                                  'corner, brings up the sign-in pad.'
-                            : _kitchen.isNotEmpty
-                            ? 'While nobody is signed in, this screen lists what $_kitchenNames '
-                                  '${_kitchen.length == 1 ? 'has' : 'have'} to make, and a tap marks a dish made. '
-                                  'Staff, in its corner, brings up the sign-in pad.'
-                            : _offered.isNotEmpty
-                            ? 'For a screen at a station in the kitchen: while nobody is signed in it lists what '
-                                  'the station has to make, and a tap marks a dish made. Pick the station it '
-                                  'stands at.'
-                            : _stations != null
-                            ? 'For a screen at a station in the kitchen. The menu names no station yet.'
-                            : _noStations || widget.api == null
-                            ? 'For a screen at a station in the kitchen. The stations could not be read from '
-                                  'the hub: come back here once it answers.'
-                            : 'For a screen at a station in the kitchen. Asking the hub for the stations…',
-                        key: const ValueKey('kitchen-screen-line'),
-                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                      if (_offered.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        // (the same buttons a kitchen screen offers under its own name)
-                        KitchenStationChips(
-                          offered: _offered,
-                          picked: _kitchen,
-                          most: _pass ? Settings.kitchenPassMax : Settings.kitchenStationsMax,
-                          onChanged: (code, on) => setState(() {
-                            if (on) {
-                              _kitchen.add(code);
-                              _pickupBoard = false;
-                              _guestOf = '';
-                            } else {
-                              _kitchen.remove(code);
-                            }
-                          }),
-                        ),
-                      ],
-                      // The pass: the screen of whoever calls the orders, in place of a station's.
-                      SwitchListTile(
-                        key: const ValueKey('kitchen-pass-switch'),
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('This screen is the pass'),
-                        subtitle: Text(
-                          _pass
-                              ? (_kitchen.isEmpty
-                                    ? 'Pick stations to watch those alone.'
-                                    : 'It leaves out the stations not picked.')
-                              : 'For whoever calls the orders: each ticket whole, with what every station has made.',
-                        ),
-                        value: _pass,
-                        onChanged: (on) => setState(() {
-                          _pass = on;
-                          if (on) {
-                            _pickupBoard = false;
-                            _guestOf = '';
-                          }
-                        }),
-                      ),
-                      // The chime when a ticket comes in: on, unless this device is told to keep quiet.
-                      if (_kitchen.isNotEmpty || _pass)
-                        SwitchListTile(
-                          key: const ValueKey('kitchen-sound-switch'),
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Sound when a ticket comes in'),
-                          subtitle: const Text(
-                            'A chime for a new ticket, and for a dish voided or changed after it was sent. '
-                            'The device\'s own volume sets how loud.',
-                          ),
-                          value: _sound,
-                          onChanged: (on) => setState(() => _sound = on),
-                        ),
-                      if ((_kitchen.isNotEmpty || _pass) && _sound && widget.bell != null)
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: TextButton.icon(
-                            key: const ValueKey('kitchen-sound-try'),
-                            icon: const Icon(Icons.volume_up_outlined),
-                            label: const Text('Play it'),
-                            onPressed: () => unawaited(widget.bell!.play()),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              // The idle lock: the minutes this screen may go untouched, as buttons; kept with Save.
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.lock_clock_outlined, color: scheme.onSurfaceVariant),
-                          const SizedBox(width: 12),
-                          Expanded(child: Text('Lock this screen when idle', style: theme.textTheme.titleMedium)),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        _lockMinutes == 0
-                            ? 'This screen never locks itself. Pick the minutes it may go untouched before it '
-                                  'asks who is there.'
-                            : 'After ${_lockMinutes == 1 ? '1 minute' : '$_lockMinutes minutes'} without a touch '
-                                  'this screen asks who is there (PIN, face or tag). Nothing is closed: an open '
-                                  'order is still there after signing in.',
-                        key: const ValueKey('lock-line'),
-                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final minutes in {0, ...Settings.lockChoices, _lockMinutes}.toList()..sort())
-                            ChoiceChip(
-                              key: ValueKey('lock:$minutes'),
-                              label: Text(minutes == 0 ? 'Never' : '$minutes min'),
-                              selected: _lockMinutes == minutes,
-                              onSelected: (_) => setState(() => _lockMinutes = minutes),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              // A screen several people share: after a send, leaving the check signs out.
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: SwitchListTile(
-                    key: const ValueKey('sign-out-after-send'),
-                    value: _signOutAfterSend,
-                    onChanged: (v) => setState(() => _signOutAfterSend = v),
-                    secondary: const Icon(Icons.logout),
-                    title: const Text('Back to sign-in after sending'),
-                    subtitle: Text(
-                      _signOutAfterSend
-                          ? 'Once dishes are sent from a check, leaving that check signs out, so the next person '
-                                'signs in. For a screen several people share.'
-                          : 'Leaving a check goes back to the tables, still signed in. Turn on for a screen '
-                                'several people share.',
-                    ),
-                  ),
-                ),
-              ),
-              if (widget.api != null) ...[
-                const SizedBox(height: 16),
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.face_outlined),
-                    title: const Text('Face sign-in'),
-                    subtitle: Text(_faceLine(), key: const ValueKey('face-line')),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 16),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        value: _phoneOn,
-                        onChanged: (v) => setState(() => _phoneOn = v),
-                        title: const Text('Phone'),
-                        subtitle: widget.phone == null
-                            ? const Text('Take the restaurant\'s calls in this app: ring, answer, mute, hang up')
-                            : ListenableBuilder(
-                                listenable: widget.phone!,
-                                builder: (context, _) => Text(phoneStatusLine(widget.phone!)),
-                              ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: _pbx,
-                        decoration: const InputDecoration(
-                          labelText: 'PBX address',
-                          helperText:
-                              'The FreePBX host, e.g. freepbx.chinasky.org (port 8089 unless written as host:port)',
-                          prefixIcon: Icon(Icons.dns_outlined),
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _extension,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Extension',
-                                helperText: 'This terminal\'s own, e.g. 301',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: TextField(
-                              controller: _secret,
-                              obscureText: true,
-                              decoration: const InputDecoration(labelText: 'Secret', helperText: 'From the extension'),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (widget.push != null)
-                        ListenableBuilder(
-                          listenable: widget.push!,
-                          builder: (context, _) {
-                            final line = widget.push!.line;
-                            if (line == null) return const SizedBox.shrink();
-                            return Padding(
-                              padding: const EdgeInsets.only(top: 14),
-                              child: Text(
-                                line,
-                                key: const ValueKey('push-line'),
-                                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                              ),
-                            );
-                          },
-                        ),
-                      if (_missing != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                'For calls and desk-phone pick-ups with the screen off, this device must allow: $_missing.',
-                                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                              ),
-                              const SizedBox(height: 8),
-                              OutlinedButton.icon(
-                                onPressed: _prepare,
-                                icon: const Icon(Icons.notifications_active_outlined),
-                                label: const Text('Allow'),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              if (!widget.firstRun) ...[
-                const SizedBox(height: 16),
-                SmoothnessCard(frames: widget.frames ?? FrameWatch.shared),
-              ],
-            ],
-          ),
+          ],
         ),
       ),
     );

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../delivery_fee.dart';
 import '../drive_lookups.dart';
+import 'compact.dart';
 import 'drive_services.dart';
 
 /// Live traffic for deliveries, as a manager sets it for the location (docs/delivery.md, "Live traffic"):
@@ -137,9 +138,9 @@ class _LiveDriveDialogState extends State<LiveDriveDialog> {
     return AlertDialog(
       title: const Text('Live traffic'),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
-        width: 360,
+        width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 500, expandedWidth: 580),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

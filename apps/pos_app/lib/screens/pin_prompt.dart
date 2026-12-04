@@ -123,45 +123,136 @@ class _PinPromptState extends State<PinPrompt> {
     _focus.requestFocus(); // the next try is typed at once, with no tap on the box first
   }
 
+  void _tapDigit(String digit, {required bool auto}) {
+    if (_busy) return;
+    if (auto && _pin.text.length >= pinLength) return;
+    _pace.reset();
+    final next = '${_pin.text}$digit';
+    _pin.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+    _typed(next);
+  }
+
+  void _tapBackspace() {
+    if (_busy || _pin.text.isEmpty) return;
+    _pace.reset();
+    final next = _pin.text.substring(0, _pin.text.length - 1);
+    _pin.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+  }
+
+  void _tapClear() {
+    if (_busy || _pin.text.isEmpty) return;
+    _pace.reset();
+    _pin.clear();
+  }
+
+  Widget _padKey(BuildContext context, {required String label, required VoidCallback onTap, bool tonal = true}) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Expanded(
+      child: SizedBox(
+        height: 31,
+        child: Material(
+          color: tonal ? scheme.surfaceContainerHigh : scheme.surfaceContainer,
+          borderRadius: BorderRadius.circular(10),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            canRequestFocus: false,
+            borderRadius: BorderRadius.circular(10),
+            onTap: onTap,
+            child: Center(
+              child: Text(label, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
     valueListenable: widget.api.pinAuto,
     builder: (context, auto, _) {
       final about = widget.about;
       return AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        titlePadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+        contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 6),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
         title: Text(widget.title),
         content: SizedBox(
           width: 280,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (about != null) ...[Text(about), const SizedBox(height: 10)],
-              TextField(
-                key: widget.boxKey,
-                controller: _pin,
-                focusNode: _focus,
-                autofocus: true,
-                obscureText: true,
-                keyboardType: TextInputType.number,
-                // sent on its last digit, a PIN is digits and no longer than one
-                inputFormatters: [
-                  _watch,
-                  if (auto) ...[FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(pinLength)],
-                ],
-                // The line under the box is there from the start, empty: "Wrong PIN" is said in it and goes
-                // from it at the next digit, and neither makes the box taller or moves its buttons.
-                decoration: InputDecoration(
-                  labelText: widget.label,
-                  helperText: ' ',
-                  errorText: _message,
-                  errorMaxLines: 3,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (about != null) ...[Text(about), const SizedBox(height: 8)],
+                TextField(
+                  key: widget.boxKey,
+                  controller: _pin,
+                  focusNode: _focus,
+                  autofocus: true,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  // sent on its last digit, a PIN is digits and no longer than one
+                  inputFormatters: [
+                    _watch,
+                    if (auto) ...[FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(pinLength)],
+                  ],
+                  // The line under the box is there from the start, empty: "Wrong PIN" is said in it and goes
+                  // from it at the next digit, and neither makes the box taller or moves its buttons.
+                  decoration: InputDecoration(
+                    isDense: true,
+                    labelText: widget.label,
+                    helperText: ' ',
+                    errorText: _message,
+                    errorMaxLines: 3,
+                  ),
+                  onChanged: _typed,
+                  // (not onSubmitted, which would give the keyboard up: a refused PIN is typed again)
+                  onEditingComplete: _entered,
                 ),
-                onChanged: _typed,
-                // (not onSubmitted, which would give the keyboard up: a refused PIN is typed again)
-                onEditingComplete: _entered,
-              ),
-            ],
+                const SizedBox(height: 4),
+                for (final row in const [
+                  ['1', '2', '3'],
+                  ['4', '5', '6'],
+                  ['7', '8', '9'],
+                ]) ...[
+                  Row(
+                    children: [
+                      for (final (i, d) in row.indexed) ...[
+                        if (i > 0) const SizedBox(width: 6),
+                        _padKey(
+                          context,
+                          label: d,
+                          onTap: () => _tapDigit(d, auto: auto),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                ],
+                Row(
+                  children: [
+                    _padKey(context, label: 'C', tonal: false, onTap: _tapClear),
+                    const SizedBox(width: 6),
+                    _padKey(
+                      context,
+                      label: '0',
+                      onTap: () => _tapDigit('0', auto: auto),
+                    ),
+                    const SizedBox(width: 6),
+                    _padKey(context, label: '⌫', tonal: false, onTap: _tapBackspace),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
         actions: [

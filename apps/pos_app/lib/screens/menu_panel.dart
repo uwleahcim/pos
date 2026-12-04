@@ -14,6 +14,7 @@ import '../local_order.dart' show localPrice;
 import '../menu.dart';
 import '../menu_search.dart';
 import '../money.dart';
+import 'compact.dart';
 import 'drill_down.dart';
 import 'tap_focus.dart';
 import 'text_arrows.dart';

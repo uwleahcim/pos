@@ -66,29 +66,38 @@ mixin _MenuEditorSaving on _MenuEditorCore, _MenuEditorLoading {
   Future<void> _showProblems(String title, List<Problem> errors, List<Problem> warnings, {String? ok}) =>
       showDialog<void>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: Text(title),
-          content: SizedBox(
-            width: 520,
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                if (errors.isEmpty && ok != null) ListTile(leading: const Icon(Icons.check_circle), title: Text(ok)),
-                for (final p in errors)
-                  ListTile(
-                    leading: const Icon(Icons.error, color: Colors.red),
-                    title: Text(p.message),
-                  ),
-                for (final p in warnings)
-                  ListTile(
-                    leading: const Icon(Icons.warning_amber, color: Colors.orange),
-                    title: Text(p.message),
-                  ),
-              ],
+        builder: (context) {
+          final scheme = Theme.of(context).colorScheme;
+          final warn = PosColors.of(context).timerWarn;
+          return AlertDialog(
+            title: Text(title),
+            insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            content: SizedBox(
+              width: adaptiveDialogWidth(context, compactWidth: 340, mediumWidth: 480, expandedWidth: 540),
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  if (errors.isEmpty && ok != null)
+                    ListTile(
+                      leading: Icon(Icons.check_circle, color: scheme.primary),
+                      title: Text(ok),
+                    ),
+                  for (final p in errors)
+                    ListTile(
+                      leading: Icon(Icons.error, color: scheme.error),
+                      title: Text(p.message),
+                    ),
+                  for (final p in warnings)
+                    ListTile(
+                      leading: Icon(Icons.warning_amber, color: warn),
+                      title: Text(p.message),
+                    ),
+                ],
+              ),
             ),
-          ),
-          actions: [FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('OK'))],
-        ),
+            actions: [FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('OK'))],
+          );
+        },
       );
 
   Future<bool> _confirmLeave() async {

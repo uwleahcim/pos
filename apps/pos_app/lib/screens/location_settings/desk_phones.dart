@@ -71,13 +71,14 @@ mixin _LocationDeskPhones on _LocationSettingsCore, _LocationWaiting {
   /// "Other"), and the bin.
   Widget _phoneRow(BuildContext context, int i) {
     final phone = _phones[i];
+    final narrow = MediaQuery.sizeOf(context).width < 380;
     return Padding(
       key: ValueKey('desk-phone:${phone.key}'),
-      padding: const EdgeInsets.fromLTRB(16, 2, 8, 2),
+      padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
       child: Row(
         children: [
           SizedBox(
-            width: 136,
+            width: narrow ? 108 : 136,
             child: _extensions.isEmpty || phone.extensionTyped
                 ? TextField(
                     key: ValueKey('desk-ext:$i'),
@@ -102,7 +103,7 @@ mixin _LocationDeskPhones on _LocationSettingsCore, _LocationWaiting {
                     typing: phone.extensionFocus,
                   ),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: narrow ? 8 : 12),
           Expanded(
             child: phone.deviceTyped
                 ? TextField(

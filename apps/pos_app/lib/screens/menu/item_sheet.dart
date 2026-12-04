@@ -250,22 +250,10 @@ class _ItemSheetState extends State<ItemSheet> {
       chineseFirst: DishLanguage.chineseOf(context),
     );
     return AlertDialog(
-      title: Row(
-        children: [
-          Expanded(child: Text(second == null ? name : '$name  $second')),
-          if (widget.onEightySix != null)
-            IconButton(
-              tooltip: '86 ${widget.entry.name}',
-              icon: const Icon(Icons.block, size: 18),
-              onPressed: () {
-                Navigator.of(context).pop();
-                widget.onEightySix!();
-              },
-            ),
-        ],
-      ),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      title: Text(second == null ? name : '$name  $second'),
       content: SizedBox(
-        width: 490,
+        width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 500, expandedWidth: 540),
         child: detail == null
             ? Center(heightFactor: 2, child: _error == null ? const CircularProgressIndicator() : Text(_error!))
             : SingleChildScrollView(
@@ -403,6 +391,18 @@ class _ItemSheetState extends State<ItemSheet> {
               ),
       ),
       actions: [
+        if (widget.onEightySix != null)
+          Tooltip(
+            message: '86 ${widget.entry.name}',
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.block, size: 16),
+              label: const Text('86'),
+              onPressed: () {
+                Navigator.of(context).pop();
+                widget.onEightySix!();
+              },
+            ),
+          ),
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         FilledButton(
           onPressed: priced != null && priced.ok && _typed ? _done : null,

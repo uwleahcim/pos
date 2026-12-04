@@ -1,15 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../dish_names.dart';
+import '../setting_search.dart';
 import '../session.dart';
+import 'compact.dart';
+import 'spotlight.dart';
 
-/// A staff member's own text size, contrast, and which name of a dish they read (English or Chinese:
-/// docs/dish-names.md). Each tap applies on this screen at once and is kept by the backend, so the same
-/// settings follow them to any device they sign in on.
+/// A staff member's own text size, contrast, floor-map focus, and which name of a dish they read (English or
+/// Chinese: docs/dish-names.md). Each tap applies on this screen at once and is kept by the backend, so the
+/// same settings follow them to any device they sign in on.
 class DisplayDialog extends StatelessWidget {
-  const DisplayDialog({super.key, required this.session});
+  const DisplayDialog({super.key, required this.session, this.spot});
 
   final Session session;
+  final Spot? spot;
 
   /// The offered size nearest to what is stored (another app may have saved a size in between).
   static double closest(double scale) {
@@ -36,28 +40,33 @@ class DisplayDialog extends StatelessWidget {
           }
         }
 
-        return AlertDialog(
-          title: const Text('Display'),
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), // a phone keeps its width and height
+        final content = SizedBox(
+          width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 460, expandedWidth: 500),
           // a small phone with large text scrolls to the last of them
-          content: SingleChildScrollView(
+          child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Text size', style: theme.textTheme.titleSmall),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
+                Column(
+                  key: const ValueKey('display:text-size'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (final (scale, name) in DisplayPrefs.textScales)
-                      ChoiceChip(
-                        key: ValueKey('text-scale:$scale'),
-                        label: Text(name),
-                        selected: closest(prefs.textScale) == scale,
-                        onSelected: (_) => save(prefs.copyWith(textScale: scale)),
-                      ),
+                    Text('Text size', style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        for (final (scale, name) in DisplayPrefs.textScales)
+                          ChoiceChip(
+                            key: ValueKey('text-scale:$scale'),
+                            label: Text(name),
+                            selected: closest(prefs.textScale) == scale,
+                            onSelected: (_) => save(prefs.copyWith(textScale: scale)),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -69,19 +78,34 @@ class DisplayDialog extends StatelessWidget {
                   value: prefs.highContrast,
                   onChanged: (on) => save(prefs.copyWith(highContrast: on)),
                 ),
-                Text('Dish names', style: theme.textTheme.titleSmall),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
+                SwitchListTile(
+                  key: const ValueKey('my-tables'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Highlight my tables on the floor map'),
+                  subtitle: const Text('Keep your own tables bright and fade other servers'),
+                  value: prefs.myTables,
+                  onChanged: (on) => save(prefs.copyWith(myTables: on)),
+                ),
+                const SizedBox(height: 4),
+                Column(
+                  key: const ValueKey('display:dish-names'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (final (code, name) in const [(englishNames, 'English'), (chineseNames, '中文')])
-                      ChoiceChip(
-                        key: ValueKey('dish-names:$code'),
-                        label: Text(name),
-                        selected: readsChinese(prefs.locale) == (code == chineseNames),
-                        onSelected: (_) => save(prefs.copyWith(locale: code)),
-                      ),
+                    Text('Dish names', style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        for (final (code, name) in const [(englishNames, 'English'), (chineseNames, '中文')])
+                          ChoiceChip(
+                            key: ValueKey('dish-names:$code'),
+                            label: Text(name),
+                            selected: readsChinese(prefs.locale) == (code == chineseNames),
+                            onSelected: (_) => save(prefs.copyWith(locale: code)),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
                 const SizedBox(height: 4),
@@ -97,6 +121,12 @@ class DisplayDialog extends StatelessWidget {
               ],
             ),
           ),
+        );
+
+        return AlertDialog(
+          title: const Text('Display'),
+          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), // a phone keeps its width and height
+          content: spot == null ? content : Spotlight(spot: spot, child: content),
           actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done'))],
         );
       },

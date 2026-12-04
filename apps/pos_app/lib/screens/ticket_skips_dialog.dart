@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../printers.dart';
+import 'compact.dart';
 
 /// A device name as the app keeps it: letters and digits only.
 final _deviceName = RegExp(r'^[A-Za-z0-9]{1,40}$');
@@ -141,9 +142,10 @@ class _TicketSkipsDialogState extends State<TicketSkipsDialog> {
     final toAdd = _toAdd;
     return AlertDialog(
       title: const Text('Screens that skip a station'),
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
-        width: 380,
+        width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 500, expandedWidth: 580),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../phone.dart';
 import 'guest_tag_mark.dart';
+import 'theme.dart';
 
 /// How far from the top of the screen (under the status bar) a form that opens during a call starts, so
 /// that its title is not behind the call strip.
@@ -225,7 +226,10 @@ class _RingingBanner extends StatelessWidget {
               children: [
                 FilledButton.icon(
                   onPressed: waiting ? null : client.answer,
-                  style: FilledButton.styleFrom(backgroundColor: Colors.green.shade700, foregroundColor: Colors.white),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: PosColors.of(context).firedBorder,
+                    foregroundColor: Colors.white,
+                  ),
                   icon: const Icon(Icons.call),
                   label: Text(waiting ? 'Answering…' : 'Answer'),
                 ),
@@ -292,7 +296,10 @@ class _CallStrip extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 client.held ? 'On hold' : _clock(client.callDuration),
-                style: theme.textTheme.bodySmall?.copyWith(color: client.held ? scheme.inversePrimary : onDark),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: client.held ? scheme.inversePrimary : onDark,
+                  fontFeatures: PosTheme.tabular,
+                ),
               ),
               const SizedBox(width: 4),
               // No tooltips: the strip sits above the navigator (MaterialApp.builder), where a tooltip finds no
@@ -313,7 +320,7 @@ class _CallStrip extends StatelessWidget {
               ),
               IconButton(
                 onPressed: client.hangUp,
-                color: Colors.red.shade300,
+                color: PosColors.dark.timerLate,
                 icon: const Icon(Icons.call_end, semanticLabel: 'Hang up'),
               ),
               IconButton(

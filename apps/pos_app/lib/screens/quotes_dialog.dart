@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../takeout.dart';
+import 'compact.dart';
 
 /// The quote times a manager sets by hand per channel until kitchen pacing quotes them (architecture
 /// section 12, "Quote times"), which channels may pay at pickup, how many more minutes a big order is
@@ -116,7 +117,7 @@ class _QuotesDialogState extends State<QuotesDialog> {
       title: const Text('Quote times'),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
       content: SizedBox(
-        width: 340,
+        width: adaptiveDialogWidth(context, compactWidth: 340, mediumWidth: 500, expandedWidth: 580),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

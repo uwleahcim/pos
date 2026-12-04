@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../kitchen_screen.dart';
+import 'compact.dart';
 import 'theme.dart';
 
 /// The colours of a ticket on the stations' screens, as a manager sets them for the location: the minutes a
@@ -96,9 +97,10 @@ class _KitchenMinutesDialogState extends State<KitchenMinutesDialog> {
         );
     return AlertDialog(
       title: const Text('Kitchen screens'),
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
-        width: 340,
+        width: adaptiveDialogWidth(context, compactWidth: 340, mediumWidth: 460, expandedWidth: 520),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

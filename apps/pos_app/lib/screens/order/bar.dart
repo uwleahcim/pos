@@ -1,6 +1,6 @@
 part of '../order_screen.dart';
 
-/// An app bar button: icon and label, or the icon alone on a phone.
+/// An app bar button: icon and label on wide screens, or the icon alone below 720dp.
 class _Action extends StatelessWidget {
   const _Action(this.label, this.icon, this.onPressed);
 
@@ -9,7 +9,7 @@ class _Action extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => compact(context)
+  Widget build(BuildContext context) => MediaQuery.sizeOf(context).width < 720
       ? IconButton(tooltip: label, onPressed: onPressed, icon: Icon(icon))
       : TextButton.icon(onPressed: onPressed, icon: Icon(icon), label: Text(label));
 }
@@ -96,6 +96,7 @@ class _FireMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final posColors = PosColors.of(context);
+    final narrow = MediaQuery.sizeOf(context).width < 720;
     final toSend = [
       for (final l in order.activeLines)
         if (!l.fired && !l.onHold) l,
@@ -168,26 +169,31 @@ class _FireMenu extends StatelessWidget {
           ),
         ),
       ],
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: compact(context)
-            ? Badge(
-                isLabelVisible: anyHeld,
-                label: Text(
-                  '${held.isNotEmpty
-                      ? held.length
-                      : unsent > 0
-                      ? unsent
-                      : kept}',
+      child: narrow
+          ? ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: Center(
+                child: Badge(
+                  isLabelVisible: anyHeld,
+                  label: Text(
+                    '${held.isNotEmpty
+                        ? held.length
+                        : unsent > 0
+                        ? unsent
+                        : kept}',
+                  ),
+                  child: const Icon(Icons.local_fire_department),
                 ),
-                child: const Icon(Icons.local_fire_department),
-              )
-            : AnimatedContainer(
+              ),
+            )
+          : Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
                   color: anyHeld ? posColors.waiting : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(20),
                   border: anyHeld ? Border.all(color: posColors.waitingBorder.withValues(alpha: 0.6)) : null,
                 ),
                 child: Row(
@@ -201,7 +207,7 @@ class _FireMenu extends StatelessWidget {
                   ],
                 ),
               ),
-      ),
+            ),
     );
   }
 }

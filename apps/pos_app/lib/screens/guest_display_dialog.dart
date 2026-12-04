@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../guest_display.dart';
+import 'compact.dart';
 import 'under_a_box.dart';
 
 /// The tip rules of the guest displays, as a manager sets them (docs/guest-display.md): whether a tip is
@@ -460,7 +461,7 @@ class _GuestDisplayDialogState extends State<GuestDisplayDialog> {
       title: const Text('Guest display'),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
       content: SizedBox(
-        width: 380,
+        width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 540, expandedWidth: 640),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

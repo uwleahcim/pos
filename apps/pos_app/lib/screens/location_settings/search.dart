@@ -76,17 +76,41 @@ mixin _LocationSearch on _LocationSettingsCore {
     });
   }
 
-  /// What the search finds for what is typed, among the settings whose row is on the screen.
+  /// What the search finds for what is typed, among the settings whose row is on the screen (and, when
+  /// opened from the home screen, this terminal's own settings and personal display preferences).
   List<SettingEntry> get _found => findSettings(_find.text, [
     for (final entry in locationSettings)
       if (_there.containsKey(entry.row) || (entry.under != null && _there.containsKey(entry.under))) entry,
+    if (widget.onOpenTerminalSettings != null && _may(settingsPower)) ...terminalSettings,
+    if (widget.onOpenDisplay != null) ...displaySettings,
   ]);
+
+  Map<String, RowSeen> get _allRows => {
+    ..._there,
+    if (widget.onOpenTerminalSettings != null && _may(settingsPower))
+      for (final entry in terminalSettings) entry.row: (icon: Icons.devices_outlined, opens: true),
+    if (widget.onOpenDisplay != null)
+      for (final entry in displaySettings) entry.row: (icon: Icons.text_fields, opens: true),
+  };
 
   /// Goes to a setting the search found. One that is set on this screen: the search closes, the screen
   /// scrolls to its row and the row is lit. One on a page or in a dialog: that opens over the results, at
   /// the setting, which is lit there; closed again, the results are still here. A row that cannot open
   /// yet (the hub has not answered for it) is shown where it stands, where it says why.
   Future<void> _goTo(SettingEntry entry) async {
+    if (entry.row.startsWith('terminal:')) {
+      await widget.onOpenTerminalSettings?.call(Spot.key(entry.row));
+      return;
+    }
+    if (entry.row.startsWith('display:')) {
+      final spot = switch (entry.row) {
+        'display:high-contrast' => const Spot.key('high-contrast'),
+        'display:my-tables' => const Spot.key('my-tables'),
+        _ => Spot.key(entry.row),
+      };
+      await widget.onOpenDisplay?.call(spot);
+      return;
+    }
     final there = _readRows();
     final key = there.containsKey(entry.row) ? entry.row : entry.under;
     if (key == null || !there.containsKey(key)) return;
