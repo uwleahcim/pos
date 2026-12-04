@@ -10,7 +10,8 @@ Since 1 December 2026 (the Toast comparison). It builds on the costs typed in th
 it (see "A category's own"), and on 2 December a category held as a whole (see "A category as a whole"),
 with what it was in the days before (see "Beside the days before") and the dishes that put it over (see
 "The dishes that put a category over"). Today says it for the seven days before (see "On Today"), and
-since 4 December Dishes sold says it for the last eight weeks in a row (see "Week after week").
+since 4 December Dishes sold says it for the last eight weeks in a row (see "Week after week"), and for
+one dish by itself (`dishes-sold.md`, "A dish week after week").
 
 ## Setting it
 
@@ -294,6 +295,9 @@ after week**. It opens the last eight weeks in a row, the newest first:
   typed your costs, a change is what sold and what it sold for, not what you paid for it then.
 - **Nothing moves.** The sheet is as high, and its heading in the same place, while the hub is asked and
   after. The weeks are read when you tap, and again each time you open it.
+- **One dish has its own weeks.** Open the dish in the list and tap **Week after week** at the end of what
+  it opens to: how many sold, for how much and its food cost, week by week (`dishes-sold.md`, "A dish week
+  after week").
 - Whoever may see the reports sees it, as Dishes sold. No ordering screen is told anything of it.
 
 ## Good to know
@@ -334,8 +338,8 @@ after week**. It opens the last eight weeks in a row, the newest first:
   would all look alike. More or fewer than eight weeks, weeks by the calendar (Monday to Sunday) and
   months are not built either.
 - Another category picked inside the sheet of weeks: pick it in the list, then tap the button.
-- The dishes that put a category over, week by week, and one dish week after week. The list names the
-  dishes for the days you read.
+- The dishes that put a category over, week by week: the list names them for the days you read. (One dish
+  has its own weeks: `dishes-sold.md`, "A dish week after week".)
 - The weeks on Today, in Sales or on paper.
 - A price rounded to one you would print ($6.95 for $6.67).
 - Options held against it by themselves.
@@ -474,7 +478,8 @@ Week after week:
 
 - Hub: `weeks_before(day, weeks)` and `food_cost_weeks(sales, day, ...)` in `pos/orders/dishes.py`
   (`WEEKS` = 8, `WEEK_DAYS` = 7), and the route `GET /reports/dishes/weeks` (`read_dish_weeks` in
-  `pos/api/sales.py`): a manager's token, no parameters. It answers `{weeks: [{aim_percent?, span, before,
+  `pos/api/sales.py`): a manager's token, and no parameter but `dish` (one dish's own weeks:
+  `dishes-sold.md`, "A dish week after week"). Without it, it answers `{weeks: [{aim_percent?, span, before,
   categories}], now_ms}`, the newest first; the first ends the day before the hub's service day. **Each
   week is `dishes_report` for its seven days beside the seven before, without `dishes`**, so a week and
   Dishes sold for its days cannot disagree. The sales of the nine weeks are read once (`sold_in`), and

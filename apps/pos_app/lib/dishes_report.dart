@@ -403,14 +403,25 @@ class DishCategory extends SoldRow {
 /// reads Dishes sold for those seven days beside the seven before them, without the dishes
 /// ([DishesReport.dishes] is empty). So a week says what the list of categories by food cost says of its
 /// days, to the cent, and nothing is reckoned here.
+///
+/// Asked for one dish (`?dish=` and its code; docs/dishes-sold.md, "A dish week after week"), each week also
+/// has that dish's own row of the list in [DishesReport.dishes], or none in a week whose list has no such
+/// dish, and the hub says the code back ([dish]). A hub from before that says no code: its weeks are of no
+/// dish.
 class FoodCostWeeks {
-  const FoodCostWeeks({this.weeks = const []});
+  const FoodCostWeeks({this.weeks = const [], this.dish});
 
-  factory FoodCostWeeks.fromJson(Map<String, dynamic> json) =>
-      FoodCostWeeks(weeks: [for (final week in _rows(json['weeks'])) DishesReport.fromJson(week)]);
+  factory FoodCostWeeks.fromJson(Map<String, dynamic> json) => FoodCostWeeks(
+    weeks: [for (final week in _rows(json['weeks'])) DishesReport.fromJson(week)],
+    dish: json['dish'] is String ? json['dish'] as String : null,
+  );
 
   /// The newest first: the first ends the day before today.
   final List<DishesReport> weeks;
+
+  /// The code of the dish these weeks were read for, as the hub says it back; null where it read them for
+  /// no dish.
+  final String? dish;
 }
 
 /// The days of a span and what all their dishes come to.

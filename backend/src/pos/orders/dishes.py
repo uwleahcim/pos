@@ -575,6 +575,7 @@ def food_cost_weeks(
     aim: int | None = None,
     aims: Mapping[str, int] | None = None,
     weeks: int = WEEKS,
+    dish: str | None = None,
 ) -> list[dict[str, Any]]:
     """The food cost week after week, as it stands on `day`: for each of the last `weeks` spans of seven
     whole days before `day` (`weeks_before`), the newest first, what `dishes_report` says of those seven days
@@ -582,7 +583,11 @@ def food_cost_weeks(
     (`aim_percent`) and `categories`, every category with what its dishes sold for and cost and, where it is
     held to a number, its `whole`. Every figure is that report's own, so a week here and Dishes sold read
     for its days can never disagree. `sales` are those of the orders given: at least every order that counts
-    on a day of any of the weeks or of the seven days before the oldest."""
+    on a day of any of the weeks or of the seven days before the oldest.
+
+    With `dish`, the code of a dish of the menu, each week also says that dish alone (`dishes`, its one row
+    as the report writes it: how many, for how much, what it cost and whether it is over its number), and
+    `dishes` is empty in a week whose report has no row for it."""
     spans = weeks_before(day, weeks + 1)  # one more: the days the oldest week is held beside
     of: list[list[Sale]] = [[] for _ in spans]
     for sale in sales:
@@ -594,6 +599,9 @@ def food_cost_weeks(
         report = dishes_report(
             chain(of[at], of[at + 1]), spans[at], spans[at + 1], defs=defs, now_ms=now_ms, aim=aim, aims=aims
         )
-        del report["dishes"]
+        if dish is None:
+            del report["dishes"]
+        else:
+            report["dishes"] = [row for row in report["dishes"] if row.get("item") == dish]
         said.append(report)
     return said
