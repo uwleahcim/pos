@@ -60,8 +60,8 @@ and the guests.
 It opens on the **Totals** of the seven days just gone. **Today**, **Yesterday**, **7 days**, **4 weeks**
 and **Other days** work as they do on the sales (92 days at most at a time).
 
-- **The span in one line:** how many things, what they would have sold for at the menu's prices, and how
-  many have no price.
+- **The span on two tiles** (`reports-look.md`): how many things, with how many of them have no price,
+  and what they would have sold for at the menu's prices. A span with nothing wasted says so in one line.
 - **By reason** and **by dish**, the most money first, and **by day**, in the order of the days. What has
   no price says "no price"; a day with nothing still has its line.
 - How many entries were struck out, when some were. They are counted nowhere.

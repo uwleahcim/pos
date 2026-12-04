@@ -4,6 +4,7 @@ import '../api.dart';
 import '../voids.dart';
 import 'check_history_screen.dart';
 import 'expressive.dart';
+import 'report_cards.dart';
 import 'theme.dart';
 
 /// What came off the checks and why, for a manager: the dishes voided after the kitchen had them, and the
@@ -104,136 +105,157 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
     } else if (report == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else {
-      body = ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        children: [
-          _Heading('Voids', report.voidTotal, '${report.voids.length} ${report.voids.length == 1 ? 'dish' : 'dishes'}'),
-          if (!report.hasVoids)
-            const Text('This hub is older than the void report. Update the hub to see voids here.')
-          else if (report.voids.isEmpty)
-            const Text('No dish was voided after it went to the kitchen.')
-          else ...[
-            _Totals('By reason', report.voidsByReason, blank: 'No reason given'),
-            _Totals('By who voided', report.voidsByStaff, blank: 'Not recorded'),
-            _Totals('By manager', report.voidsByApprover, blank: 'No manager'),
-            const SizedBox(height: 6),
-            Text(
-              "Each void (tap one for its check's history)",
-              style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
-            ),
-            for (final (i, v) in report.voids.indexed)
-              ListTile(
-                key: ValueKey('void-row:$i'),
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                onTap: _history(v.orderId),
-                title: Text('${v.qty} × ${v.item}'),
-                subtitle: Text(
-                  [
-                    _when(v.atMs),
-                    if (v.where.isNotEmpty) v.where,
-                    v.reason.isEmpty ? 'No reason given' : v.reason,
-                    if (v.by.isNotEmpty) 'by ${v.by}',
-                    if (v.approvedBy.isNotEmpty) '${v.approvedBy} approved',
-                  ].join(' · '),
-                ),
-                trailing: Text('\$${v.amount}', style: const TextStyle(fontFeatures: PosTheme.tabular)),
-              ),
-          ],
-          const Divider(height: 28),
-          _Heading(
-            'Taken off before sending',
-            report.takenOffTotal,
-            '${report.takenOffDishes} ${report.takenOffDishes == 1 ? 'dish' : 'dishes'}',
+      // nothing at all comes from the hub as a bare 0
+      String money(String amount) => '\$${amount.contains('.') ? amount : '$amount.00'}';
+      final voids = [
+        ReportHeading(
+          'Voids',
+          total: money(report.voidTotal),
+          note: '${report.voids.length} ${report.voids.length == 1 ? 'dish' : 'dishes'}',
+        ),
+        if (!report.hasVoids)
+          const Text('This hub is older than the void report. Update the hub to see voids here.')
+        else if (report.voids.isEmpty)
+          const Text('No dish was voided after it went to the kitchen.')
+        else ...[
+          _Totals('By reason', report.voidsByReason, blank: 'No reason given'),
+          _Totals('By who voided', report.voidsByStaff, blank: 'Not recorded'),
+          _Totals('By manager', report.voidsByApprover, blank: 'No manager'),
+          const SizedBox(height: 6),
+          Text(
+            "Each void (tap one for its check's history)",
+            style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
           ),
-          if (!report.hasTakenOff)
-            const Text('This hub is older than this list. Update the hub to see it here.')
-          else if (report.takenOff.isEmpty)
-            const Text('No dish was taken off a check before it was sent.')
+          for (final (i, v) in report.voids.indexed)
+            ListTile(
+              key: ValueKey('void-row:$i'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              onTap: _history(v.orderId),
+              title: Text('${v.qty} × ${v.item}'),
+              subtitle: Text(
+                [
+                  _when(v.atMs),
+                  if (v.where.isNotEmpty) v.where,
+                  v.reason.isEmpty ? 'No reason given' : v.reason,
+                  if (v.by.isNotEmpty) 'by ${v.by}',
+                  if (v.approvedBy.isNotEmpty) '${v.approvedBy} approved',
+                ].join(' · '),
+              ),
+              trailing: Text('\$${v.amount}', style: const TextStyle(fontFeatures: PosTheme.tabular)),
+            ),
+        ],
+      ];
+      final takenOff = [
+        ReportHeading(
+          'Taken off before sending',
+          total: money(report.takenOffTotal),
+          note: '${report.takenOffDishes} ${report.takenOffDishes == 1 ? 'dish' : 'dishes'}',
+        ),
+        if (!report.hasTakenOff)
+          const Text('This hub is older than this list. Update the hub to see it here.')
+        else if (report.takenOff.isEmpty)
+          const Text('No dish was taken off a check before it was sent.')
+        else ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              'Rung in and taken off again before the kitchen saw them. Nothing printed, so no other '
+              'report shows them. A dish changed for another is not counted.',
+              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ),
+          _Totals('By who took it off', report.takenOffByStaff, blank: 'Not recorded'),
+          _Totals('By check', report.takenOffByCheck, blank: 'No table or number'),
+          const SizedBox(height: 6),
+          Text(
+            'Each one, longest on the check first',
+            style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
+          ),
+          for (final (i, t) in report.takenOffLongestFirst.indexed)
+            ListTile(
+              key: ValueKey('taken-off-row:$i'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              onTap: _history(t.orderId),
+              title: Text('${t.qty} × ${t.item}'),
+              subtitle: Text(
+                [_when(t.atMs), if (t.where.isNotEmpty) t.where, if (t.who.isNotEmpty) t.who, t.onCheck].join(' · '),
+              ),
+              trailing: Text('\$${t.amount}', style: const TextStyle(fontFeatures: PosTheme.tabular)),
+            ),
+        ],
+      ];
+      final typed = [
+        if (report.hasTyped) ...[
+          ReportHeading(
+            'Typed prices',
+            total: money(report.typedTotal),
+            note: '${report.typedDishes} ${report.typedDishes == 1 ? 'dish' : 'dishes'}',
+          ),
+          if (report.typed.isEmpty)
+            const Text('No off-menu dish and no market price was rung.')
           else ...[
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Text(
-                'Rung in and taken off again before the kitchen saw them. Nothing printed, so no other '
-                'report shows them. A dish changed for another is not counted.',
+                'Off-menu dishes and market prices: the price was typed by whoever rang the dish in, so '
+                'the menu could not check it. Each is on its check and in the sales like any dish.',
                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ),
-            _Totals('By who took it off', report.takenOffByStaff, blank: 'Not recorded'),
-            _Totals('By check', report.takenOffByCheck, blank: 'No table or number'),
+            _Totals('By who rang it in', report.typedByStaff, blank: 'Not recorded'),
             const SizedBox(height: 6),
-            Text(
-              'Each one, longest on the check first',
-              style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
-            ),
-            for (final (i, t) in report.takenOffLongestFirst.indexed)
+            Text('Each one', style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary)),
+            for (final (i, t) in report.typed.indexed)
               ListTile(
-                key: ValueKey('taken-off-row:$i'),
+                key: ValueKey('typed-row:$i'),
                 dense: true,
                 contentPadding: EdgeInsets.zero,
-                onTap: _history(t.orderId),
                 title: Text('${t.qty} × ${t.item}'),
                 subtitle: Text(
-                  [_when(t.atMs), if (t.where.isNotEmpty) t.where, if (t.who.isNotEmpty) t.who, t.onCheck].join(' · '),
+                  [
+                    _when(t.atMs),
+                    if (t.where.isNotEmpty) t.where,
+                    if (t.named && t.menuName.isNotEmpty) 'rung as ${t.menuName}',
+                    if (t.qty > 1) '\$${t.unitPrice} each',
+                    if (t.by.isNotEmpty) 'by ${t.by}',
+                    if (t.voided) 'voided since',
+                  ].join(' · '),
                 ),
                 trailing: Text('\$${t.amount}', style: const TextStyle(fontFeatures: PosTheme.tabular)),
               ),
           ],
-          if (report.hasTyped) ...[
-            const Divider(height: 28),
-            _Heading(
-              'Typed prices',
-              report.typedTotal,
-              '${report.typedDishes} ${report.typedDishes == 1 ? 'dish' : 'dishes'}',
-            ),
-            if (report.typed.isEmpty)
-              const Text('No off-menu dish and no market price was rung.')
-            else ...[
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Text(
-                  'Off-menu dishes and market prices: the price was typed by whoever rang the dish in, so '
-                  'the menu could not check it. Each is on its check and in the sales like any dish.',
-                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ),
-              _Totals('By who rang it in', report.typedByStaff, blank: 'Not recorded'),
-              const SizedBox(height: 6),
-              Text('Each one', style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary)),
-              for (final (i, t) in report.typed.indexed)
-                ListTile(
-                  key: ValueKey('typed-row:$i'),
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('${t.qty} × ${t.item}'),
-                  subtitle: Text(
-                    [
-                      _when(t.atMs),
-                      if (t.where.isNotEmpty) t.where,
-                      if (t.named && t.menuName.isNotEmpty) 'rung as ${t.menuName}',
-                      if (t.qty > 1) '\$${t.unitPrice} each',
-                      if (t.by.isNotEmpty) 'by ${t.by}',
-                      if (t.voided) 'voided since',
-                    ].join(' · '),
-                  ),
-                  trailing: Text('\$${t.amount}', style: const TextStyle(fontFeatures: PosTheme.tabular)),
-                ),
-            ],
-          ],
-          const Divider(height: 28),
-          _Heading(
-            'Comps and discounts',
-            report.discountTotal,
-            '${report.discounts.length} on ${report.discounts.length == 1 ? 'a check' : 'checks'}',
-          ),
-          if (report.discounts.isEmpty)
-            const Text('No comp or discount is on a check.')
-          else ...[
-            _Totals('By reason', report.discountsByReason, blank: 'No reason given', name: report.discountReason),
-            _Totals('By who put it on', report.discountsByStaff, blank: 'Not recorded'),
-            _Totals('By manager', report.discountsByApprover, blank: 'No manager'),
-          ],
         ],
+      ];
+      final comps = [
+        ReportHeading(
+          'Comps and discounts',
+          total: money(report.discountTotal),
+          note: '${report.discounts.length} on ${report.discounts.length == 1 ? 'a check' : 'checks'}',
+        ),
+        if (report.discounts.isEmpty)
+          const Text('No comp or discount is on a check.')
+        else ...[
+          _Totals('By reason', report.discountsByReason, blank: 'No reason given', name: report.discountReason),
+          _Totals('By who put it on', report.discountsByStaff, blank: 'Not recorded'),
+          _Totals('By manager', report.discountsByApprover, blank: 'No manager'),
+        ],
+      ];
+      // What was voided and what was taken off in the first column, the typed prices and the comps in the
+      // second; on a phone in that order, one under the other.
+      body = KeyedSubtree(
+        key: ValueKey(_days),
+        child: ReportPage(
+          first: [
+            ReportCard(children: voids),
+            ReportCard(children: takenOff),
+          ],
+          second: [
+            if (typed.isNotEmpty) ReportCard(children: typed),
+            ReportCard(children: comps),
+          ],
+        ),
       );
     }
     return Scaffold(
@@ -241,12 +263,12 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
         title: const Text('Voids and comps'),
         actions: [IconButton(tooltip: 'Read again', icon: const Icon(Icons.refresh), onPressed: _load)],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Column(
-            children: [
-              Padding(
+      body: Column(
+        children: [
+          ReportTop(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
                 child: Wrap(
                   spacing: 8,
@@ -261,39 +283,9 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
                   ],
                 ),
               ),
-              Expanded(child: body),
-            ],
+            ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A section's name with what it came to on the right.
-class _Heading extends StatelessWidget {
-  const _Heading(this.title, this.amount, this.count);
-
-  final String title;
-  final String amount;
-  final String count;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(child: Text(title, style: theme.textTheme.titleLarge)),
-          Text(count, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-          const SizedBox(width: 10),
-          // nothing at all comes from the hub as a bare 0
-          Text(
-            '\$${amount.contains('.') ? amount : '$amount.00'}',
-            style: theme.textTheme.titleLarge?.copyWith(fontFeatures: PosTheme.tabular),
-          ),
+          Expanded(child: body),
         ],
       ),
     );

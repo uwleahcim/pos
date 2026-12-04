@@ -74,6 +74,16 @@ categories), a phone of 390 by 844 and a tablet of 1180 by 820:
 | Categories on a phone, before scrolling | 10 | 14 |
 | Categories on a tablet, before scrolling | 16 | all 27 |
 
+## A report's figures
+
+The figures a report opens with are tiles (`reports-look.md`), two across on a phone. A tile is taller
+than the line it replaced, so on a phone they are set closer (`FigureTiles`, under 200 across each: less
+room around the words and a figure one size smaller) and all eight figures of Sales still stand on the
+first screen of a phone of 390 by 844. The Sales card under them starts five lines further down than it
+did. On a tablet of 1180 by 820 the eight are two rows of four, and under them the first screen holds the
+whole of Sales and the first of the days beside the categories and the kinds of order, where one column 640
+wide held the figures and Sales alone.
+
 ## The keyboard
 
 The arrows move over short tiles as over tall ones. A category that closes gives the focus back to its

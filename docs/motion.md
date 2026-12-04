@@ -127,8 +127,14 @@ read as measures of one thing.
 simply that one. Nothing is laid out by it: a length is drawn in room it has from the start.
 
 `GrowIn` goes around a list of lengths and each of them asks `GrowIn.of` how far they have grown;
-`MeterFill` is the tint that fills a row from its front by a share (`lib/screens/grow_in.dart`). All day
-on a kitchen screen is its first use; a chart's bars are to ask the same `GrowIn`, not one of their own.
+`MeterFill` is the tint that fills a row from its front by a share, and `MeterBar` the bar of a chart
+(`lib/screens/grow_in.dart`). All day on a kitchen screen was the first use. A report's page
+(`ReportPage`, `reports-look.md`) is a `GrowIn` too, and the list of Dishes sold another, so the bars of
+every report grow in as it opens: by day and by hour, of the kitchen's times, under each dish.
+
+Other days of a report, or the round arrow, were asked for with a tap: the report is read and opens anew,
+and its bars grow in again. **Today, which reads again by itself, keeps its page**: its bars grew in when
+it opened and are simply other lengths at each reading, its own or one asked for (`today_test.dart`).
 
 ## What comes to a screen that is watched
 
@@ -197,7 +203,8 @@ and on the Check tab of a real order on a phone; a tap on a screen that drew not
 which is as fresh as any other, and one nobody answered in its first frame. Each of them on a device set
 to reduce motion.
 `kitchen_stations_test.dart` measures the window's edge coming down and going back with its buttons and
-the tickets still.
+the tickets still. `grow_in_test.dart` holds the lengths that grow in, the tint and the bar, and
+`report_cards_test.dart` that a report's page grows its bars once.
 
 `apps/pos_app/test/closing_up_test.dart` holds the columns of a kitchen screen by themselves: where each
 card stands, the glide after a tap frame by frame (drawn where it stood, laid out where it stands, a tap

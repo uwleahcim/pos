@@ -24,7 +24,8 @@ where the round arrow was, reads on.
 
 ## What it shows
 
-On a phone the cards stand under each other in this order; on a tablet in two columns.
+On a phone the cards stand under each other in this order; on a tablet in two columns, on the page every
+report has (`reports-look.md`).
 
 **Net sales so far**, in large figures: today's dishes less comps and discounts, as The day reckons them.
 Under it the checks, the guests and the net sales for each check.

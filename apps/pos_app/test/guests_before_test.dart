@@ -488,9 +488,11 @@ void main() {
         scroll.jumpTo(scroll.position.maxScrollExtent);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        // further down each time, a few hundred rows and never the thousands
+        // further down each time, a few hundred rows and never the thousands: where the far end was reckoned
+        // past the last row laid out, the list stands at that row (it does not spring back and slide up)
         expect(lowest(), greaterThan(reached));
-        expect(lowest(), lessThan(600 * (jump + 1)));
+        expect(lowest(), lessThan(650 + 300 * jump));
+        expect(lowest(), greaterThan(250 * (jump + 1)));
         reached = lowest();
         // and never at an end: rows are laid out ahead, and the words at the foot wait for the last guest
         expect(scroll.position.extentAfter, greaterThanOrEqualTo(3000));
@@ -502,13 +504,21 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('guests-find')), 'guest 18999');
       await tester.pumpAndSettle();
       expect(listed(tester), ['Guest 18999']);
+      // (under the head and the one row: scrolled to, where the head leaves no room for it on the screen)
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('guests-note')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.byKey(const ValueKey('guests-note')), findsOneWidget);
+      scroll.jumpTo(0);
+      await tester.pumpAndSettle();
       // another order is a new list, laid out from its top
       await tapKey(tester, 'guests-find-clear');
       await tapKey(tester, 'guests-by:visits');
       scroll.jumpTo(scroll.position.maxScrollExtent);
       await tester.pumpAndSettle();
-      expect(lowest(), lessThan(600));
+      expect(lowest(), lessThan(650));
       expect(tester.takeException(), isNull);
       await stop(tester);
     });

@@ -5,6 +5,8 @@ import '../day_report.dart' show dollars, isMoney;
 import '../dishes_report.dart';
 import '../sales_report.dart';
 import 'fold_away.dart';
+import 'grow_in.dart';
+import 'report_cards.dart';
 import 'span_report.dart';
 import 'theme.dart';
 
@@ -514,45 +516,54 @@ class _DishesScreenState extends State<DishesScreen> {
           running: span.running,
           nowMs: report.nowMs,
         ),
-        const SizedBox(height: 6),
-        ReportLine(
-          key: const ValueKey('dishes-total'),
-          'Dishes sold',
-          _many(span.count),
-          under: byCount.before,
-          change: byCount.change,
-          strong: true,
+        const SizedBox(height: 10),
+        // The figures the list is under, each on a tile (docs/reports-look.md): how many is the one the
+        // report is about.
+        FigureTiles(
+          key: const ValueKey('dishes-figures'),
+          tiles: [
+            FigureTile(
+              key: const ValueKey('dishes-total'),
+              label: 'Dishes sold',
+              figure: _many(span.count),
+              before: byCount.before,
+              change: byCount.change,
+              headline: true,
+            ),
+            FigureTile(
+              key: const ValueKey('dishes-money'),
+              label: 'They were sold for',
+              figure: dollars(span.amount),
+              before: byMoney.before,
+              change: byMoney.change,
+            ),
+            if (span.cost case final cost?) ...[
+              FigureTile(
+                key: const ValueKey('dishes-cost'),
+                label: 'They cost to make',
+                figure: dollars(cost.cost),
+                // a cost for some of them only: the figures below are of those, and say so
+                before: cost.count < span.count
+                    ? '${_many(cost.count)} of them have a cost: those sold for ${dollars(cost.sales)}'
+                    : '',
+              ),
+              FigureTile(
+                key: const ValueKey('dishes-left'),
+                label: 'That leaves',
+                figure: dollars(cost.left),
+                before: [
+                  // beside the food cost of all of them, the one aimed for where they all go by one
+                  aim == null || cost.percentWords.isEmpty
+                      ? cost.percentWords
+                      : '${cost.percentWords} (you aim for $aim%)',
+                  leftBeside(cost, before.cost).before,
+                ].where((words) => words.isNotEmpty).join(' · '),
+                change: leftBeside(cost, before.cost).change,
+              ),
+            ],
+          ],
         ),
-        ReportLine(
-          key: const ValueKey('dishes-money'),
-          'They were sold for',
-          dollars(span.amount),
-          under: byMoney.before,
-          change: byMoney.change,
-          strong: true,
-        ),
-        if (span.cost case final cost?) ...[
-          ReportLine(
-            key: const ValueKey('dishes-cost'),
-            'They cost to make',
-            dollars(cost.cost),
-            // a cost for some of them only: the figures below are of those, and say so
-            under: cost.count < span.count
-                ? '${_many(cost.count)} of them have a cost: those sold for ${dollars(cost.sales)}'
-                : '',
-          ),
-          ReportLine(
-            key: const ValueKey('dishes-left'),
-            'That leaves',
-            dollars(cost.left),
-            under: [
-              // beside the food cost of all of them, the one aimed for where they all go by one
-              aim == null || cost.percentWords.isEmpty ? cost.percentWords : '${cost.percentWords} (you aim for $aim%)',
-              leftBeside(cost, before.cost).before,
-            ].where((words) => words.isNotEmpty).join(' · '),
-            change: leftBeside(cost, before.cost).change,
-            strong: true,
-          ),
+        if (span.cost != null) ...[
           // The same food cost in each of the eight weeks before today, of what the list is showing. It is
           // there with the two lines over it, from the first time they are laid out.
           Align(
@@ -572,7 +583,7 @@ class _DishesScreenState extends State<DishesScreen> {
             ),
           ),
         ],
-        const SizedBox(height: 10),
+        const SizedBox(height: 2),
         Wrap(
           spacing: 8,
           runSpacing: 6,
@@ -844,15 +855,13 @@ class _DishesScreenState extends State<DishesScreen> {
                         change: sorted != null ? null : beside.change,
                         underWide: true,
                       ),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: FractionallySizedBox(
-                          widthFactor: most <= 0 ? 0 : (measure / most).clamp(0.0, 1.0).toDouble(),
-                          child: Container(
-                            key: ValueKey('dish-bar:${dish.id}'),
-                            height: 4,
-                            decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(2)),
-                          ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: MeterBar(
+                          key: ValueKey('dish-bar:${dish.id}'),
+                          share: most <= 0 ? 0 : (measure / most).clamp(0.0, 1.0).toDouble(),
+                          color: scheme.primary,
+                          height: 6,
                         ),
                       ),
                     ],
@@ -965,40 +974,43 @@ class _DishesScreenState extends State<DishesScreen> {
       ];
       body = KeyedSubtree(
         key: ValueKey(_laid),
-        child: ListView.builder(
-          key: const ValueKey('dishes-list'),
-          controller: _scroll,
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          itemCount: lines.length + 2,
-          itemBuilder: (context, index) {
-            if (index == 0) return _head(context, report, shown);
-            if (index <= lines.length) {
-              final line = lines[index - 1];
-              final dish = line.dish;
-              if (dish == null) return _groupHead(context, line.group!);
-              return _dish(context, dish, line.rank, most, sorted: groups == null ? null : report, aim: aim);
-            }
-            return Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(
-                'What a dish was sold for has its options in it and is before comps and discounts: together the '
-                'dishes are the "Dishes sold" of Sales. Under a dish, an option counts what the dish comes with '
-                'as well as what was picked, and its money is part of the dish\'s, not on top. A dish chosen '
-                'inside another (the soup of a lunch special) is counted under that dish. A dish voided or taken '
-                'off is not counted. A day runs from 4 AM to 4 AM.'
-                '${_costs(report) ? _costNote : ''}${report.sorts ? _adviceNote : ''}'
-                '${report.ownAims
-                    ? _aimsNote(aim)
-                    : aim == null
-                    ? ''
-                    : _aimNote(aim)}'
-                '${report.holdsWholes ? _wholeNote : ''}'
-                '${report.namesOver ? _fromNote : ''}',
-                key: const ValueKey('dishes-note'),
-                style: small,
-              ),
-            );
-          },
+        // (the bars of the dishes in sight grow in as the list opens; one scrolled to later is whole)
+        child: GrowIn(
+          child: ListView.builder(
+            key: const ValueKey('dishes-list'),
+            controller: _scroll,
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            itemCount: lines.length + 2,
+            itemBuilder: (context, index) {
+              if (index == 0) return _head(context, report, shown);
+              if (index <= lines.length) {
+                final line = lines[index - 1];
+                final dish = line.dish;
+                if (dish == null) return _groupHead(context, line.group!);
+                return _dish(context, dish, line.rank, most, sorted: groups == null ? null : report, aim: aim);
+              }
+              return Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  'What a dish was sold for has its options in it and is before comps and discounts: together the '
+                  'dishes are the "Dishes sold" of Sales. Under a dish, an option counts what the dish comes with '
+                  'as well as what was picked, and its money is part of the dish\'s, not on top. A dish chosen '
+                  'inside another (the soup of a lunch special) is counted under that dish. A dish voided or taken '
+                  'off is not counted. A day runs from 4 AM to 4 AM.'
+                  '${_costs(report) ? _costNote : ''}${report.sorts ? _adviceNote : ''}'
+                  '${report.ownAims
+                      ? _aimsNote(aim)
+                      : aim == null
+                      ? ''
+                      : _aimNote(aim)}'
+                  '${report.holdsWholes ? _wholeNote : ''}'
+                  '${report.namesOver ? _fromNote : ''}',
+                  key: const ValueKey('dishes-note'),
+                  style: small,
+                ),
+              );
+            },
+          ),
         ),
       );
     }
@@ -1016,7 +1028,7 @@ class _DishesScreenState extends State<DishesScreen> {
       ),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
+          constraints: const BoxConstraints(maxWidth: ReportPage.columnAtMost),
           child: Column(
             children: [
               SpanChips(prefix: 'dishes', choice: _choice, other: _other, onPick: _pick, onOther: _pickOther),

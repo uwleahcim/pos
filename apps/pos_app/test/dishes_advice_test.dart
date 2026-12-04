@@ -261,7 +261,7 @@ void main() {
         'no cost typed, or nothing to hold the dish against',
       ]);
       // the figures above the list are not touched
-      expect(row(tester, 'dishes-total'), ['Dishes sold', '480 before · up 4%', '499']);
+      expect(row(tester, 'dishes-total'), ['Dishes sold', '499', 'up 4%', '480 before']);
       expect(find.text('14 dishes · 3 on the menu sold none'), findsOneWidget);
       // and off again it is the one list it was
       await tapKey(tester, 'dishes-advice');
@@ -471,8 +471,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(offset(), 0);
       // far down a long list the second heading stands over its own dishes, numbered from one
-      await tester.tap(find.byKey(const ValueKey('dishes-advice')));
-      await tester.pumpAndSettle();
+      // (in the test's wide letters the figures' tiles are tall enough to put the button under the fold)
+      await tapKey(tester, 'dishes-advice');
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('dishes-group:rethink')),
         400,
@@ -548,6 +548,7 @@ void main() {
         );
         expect(find.byKey(const ValueKey('dishes-group:keep')), findsOneWidget);
         expect(tester.takeException(), isNull);
+        await tester.pump(); // (the row is laid out where the list was scrolled to before its top is tapped)
         // (in the test's wide letters a row at large type is taller than a small phone: its top is tapped)
         await tester.tapAt(tester.getTopLeft(find.byKey(const ValueKey('dish-row:D0'))) + const Offset(60, 12));
         await tester.pumpAndSettle();

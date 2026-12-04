@@ -5,6 +5,7 @@ import '../day_report.dart' show dollars;
 import '../sales_report.dart';
 import '../waste.dart';
 import 'expressive.dart';
+import 'report_cards.dart';
 import 'span_report.dart';
 import 'theme.dart';
 import 'waste_dialog.dart';
@@ -379,12 +380,9 @@ class _WasteScreenState extends State<WasteScreen> {
         !days ? child : InkWell(key: ValueKey('waste-day:${row.name}'), onTap: () => _showDay(row.name), child: child);
     return Column(
       key: ValueKey('waste-by-$key'),
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 14, bottom: 2),
-          child: Text(title, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary)),
-        ),
+        ReportHeading(title),
         if (days)
           Text(
             'A tap on a day opens its entries.',
@@ -418,42 +416,91 @@ class _WasteScreenState extends State<WasteScreen> {
     final report = _report;
     final error = _reportError;
     final (first, last) = spanOf(_choice, widget.now(), first: _other?.start, last: _other?.end);
+    final Widget body;
+    if (error != null) {
+      body = SpanError(prefix: 'waste', message: error, onRetry: _loadReport);
+    } else if (report == null) {
+      body = SpanReading(prefix: 'waste', many: first != last);
+    } else {
+      final total = report.total;
+      final priced = total.count - total.unpriced;
+      // The page (docs/reports-look.md): the days and the two figures across the top, why and which dish in
+      // the first column, each day in the second.
+      body = KeyedSubtree(
+        key: ValueKey('${report.from}..${report.to}'),
+        child: ReportPage(
+          listKey: const ValueKey('waste-totals'),
+          lead: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    spanDays(context, DateTime.parse(report.from), DateTime.parse(report.to)),
+                    key: const ValueKey('waste-days'),
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  Text(
+                    "The menu's prices, not what the food cost. Nothing here is in the sales or out of them."
+                    '${report.struck > 0 ? ' ${report.struck} struck out, not counted.' : ''}',
+                    key: const ValueKey('waste-about'),
+                    style: small,
+                  ),
+                ],
+              ),
+            ),
+            if (total.count == 0)
+              ReportCard(
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.check_circle, size: 20, color: PosColors.of(context).firedBorder),
+                      const SizedBox(width: 8),
+                      // (the words of the summary, as on the day's entries)
+                      Expanded(child: Text(wasteSummary(total), key: const ValueKey('waste-total'))),
+                    ],
+                  ),
+                ],
+              )
+            else
+              FigureTiles(
+                key: const ValueKey('waste-total'),
+                tiles: [
+                  FigureTile(
+                    key: const ValueKey('waste-figure:count'),
+                    label: 'Wasted',
+                    figure: '${total.count}',
+                    before: total.unpriced > 0 && priced > 0 ? '${total.unpriced} with no price' : '',
+                    headline: true,
+                  ),
+                  FigureTile(
+                    key: const ValueKey('waste-figure:value'),
+                    label: 'At menu prices',
+                    figure: priced > 0 ? dollars(total.value) : 'no price',
+                  ),
+                ],
+              ),
+          ],
+          first: [
+            if (total.count > 0) ...[
+              ReportCard(children: [_rows(context, 'reason', 'By reason', report.reasons)]),
+              ReportCard(children: [_rows(context, 'dish', 'By dish', report.dishes)]),
+            ],
+          ],
+          second: [
+            if (total.count > 0 && report.days.length > 1)
+              ReportCard(children: [_rows(context, 'day', 'By day', report.days, days: true)]),
+          ],
+        ),
+      );
+    }
     return Column(
       children: [
-        SpanChips(prefix: 'waste', choice: _choice, other: _other, onPick: _pick, onOther: _pickOther),
-        Expanded(
-          child: error != null
-              ? SpanError(prefix: 'waste', message: error, onRetry: _loadReport)
-              : report == null
-              ? SpanReading(prefix: 'waste', many: first != last)
-              : ListView(
-                  key: const ValueKey('waste-totals'),
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                  children: [
-                    Text(
-                      spanDays(context, DateTime.parse(report.from), DateTime.parse(report.to)),
-                      key: const ValueKey('waste-days'),
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    Text(
-                      wasteSummary(report.total),
-                      key: const ValueKey('waste-total'),
-                      style: theme.textTheme.bodyLarge,
-                    ),
-                    Text(
-                      "The menu's prices, not what the food cost. Nothing here is in the sales or out of them."
-                      '${report.struck > 0 ? ' ${report.struck} struck out, not counted.' : ''}',
-                      key: const ValueKey('waste-about'),
-                      style: small,
-                    ),
-                    if (report.total.count > 0) ...[
-                      _rows(context, 'reason', 'By reason', report.reasons),
-                      _rows(context, 'dish', 'By dish', report.dishes),
-                      if (report.days.length > 1) _rows(context, 'day', 'By day', report.days, days: true),
-                    ],
-                  ],
-                ),
+        ReportTop(
+          child: SpanChips(prefix: 'waste', choice: _choice, other: _other, onPick: _pick, onOther: _pickOther),
         ),
+        Expanded(child: body),
       ],
     );
   }
@@ -496,15 +543,14 @@ class _WasteScreenState extends State<WasteScreen> {
               icon: const Icon(Icons.add),
               label: const Text('Log waste'),
             ),
-      // a tablet keeps the rows as wide as they read well
+      // a tablet keeps the rows of the entries as wide as they read well; the totals are a report's page
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: manager && _totals ? _totalsView(context) : _log(context),
-          ),
-        ),
+        child: manager && _totals
+            ? _totalsView(context)
+            : Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: _log(context)),
+              ),
       ),
     );
   }

@@ -37,6 +37,9 @@ getting the address boxes) may make room for it: that is the person's own doing,
   the dots under it say how far it is, each in a box that does not grow with its dot. The line under the
   camera's picture has room for two lines whatever it says. A line that only sometimes has something to say
   (the change due in the pay dialog) is drawn empty the rest of the time.
+- **A card keeps its column.** Where a report has two columns on a tablet, the report says which card
+  stands in which (`reports-look.md`). It is never worked out from how tall the cards are, so a longer
+  list in one card, or a card that is there only some days, moves no card to the other side.
 - **A screen that can no longer read** (Today, once the PIN's hour is over) says so in its bar as well,
   with the button to go on where the bar's own button was.
 - **News that is not trouble with the hub stands on the button it belongs to**, as a mark over the

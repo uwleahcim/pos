@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/kitchen_times.dart';
+import 'package:pos_app/screens/grow_in.dart';
 import 'package:pos_app/screens/kitchen_times_screen.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
+import 'package:pos_app/screens/report_cards.dart';
 import 'package:pos_app/screens/theme.dart';
 
 import 'hub.dart';
@@ -224,12 +226,19 @@ List<String> keyed(WidgetTester tester, String begins) => [
 
 /// The bar of an hour or a day: how long it is drawn, and in what colour.
 (double, Color?) bar(WidgetTester tester, String key) {
-  final box = find.descendant(
-    of: find.byKey(ValueKey('kitchen-times-$key')),
-    matching: find.byType(FractionallySizedBox),
+  final drawn = tester.widget<MeterBar>(
+    find.descendant(of: find.byKey(ValueKey('kitchen-times-$key')), matching: find.byType(MeterBar)),
   );
-  final drawn = tester.widget<Container>(find.descendant(of: box, matching: find.byType(Container)));
-  return (tester.widget<FractionallySizedBox>(box).widthFactor!, (drawn.decoration! as BoxDecoration).color);
+  return (drawn.share, drawn.color);
+}
+
+/// The ground of the tag on a tile: the green of good news, the red of bad, or neither.
+Color? tag(WidgetTester tester, String key) {
+  final tag = find.descendant(of: find.byKey(ValueKey('kitchen-times-$key')), matching: find.byType(ChangeTag));
+  if (tag.evaluate().isEmpty) return null;
+  return (tester.widget<Container>(find.descendant(of: tag, matching: find.byType(Container))).decoration!
+          as BoxDecoration)
+      .color;
 }
 
 void main() {
@@ -352,11 +361,15 @@ void main() {
       expect(find.text('Mon, Nov 9 to Sun, Nov 15, 2026'), findsOneWidget);
       expect(find.text('Beside the same days a week before: Mon, Nov 2 to Sun, Nov 8.'), findsOneWidget);
       expect(find.byKey(const ValueKey('kitchen-times-running')), findsNothing);
-      expect(row(tester, 'made-avg'), ['Average ticket', '13 min before · 2 min quicker', '11 min']);
-      expect(row(tester, 'made-median'), ['Half were made within', '10 min before · 1 min quicker', '9 min']);
-      expect(row(tester, 'made-longest'), ['Longest', '55 min before · 8 min quicker', '47 min']);
-      expect(row(tester, 'made-late'), ['Took 20 min or more', '8% of them · 11% before', '31']);
-      expect(row(tester, 'made-count'), ['Tickets timed', '390 before · up 5.6%', '412']);
+      // each on a tile: what it is, the figure, how far it is from the one before, and that one
+      expect(row(tester, 'made-avg'), ['Average ticket', '11 min', '2 min quicker', '13 min before']);
+      expect(row(tester, 'made-median'), ['Half were made within', '9 min', '1 min quicker', '10 min before']);
+      expect(row(tester, 'made-longest'), ['Longest', '47 min', '8 min quicker', '55 min before']);
+      expect(row(tester, 'made-late'), ['Took 20 min or more', '31', '8% of them · 11% before']);
+      expect(row(tester, 'made-count'), ['Tickets timed', '412', 'up 5.6%', '390 before']);
+      // the average ticket is the figure the report is about
+      expect(tester.widget<FigureTile>(find.byKey(const ValueKey('kitchen-times-made-avg'))).headline, isTrue);
+      expect(tester.widgetList<FigureTile>(find.byType(FigureTile)).where((tile) => tile.headline), hasLength(1));
       expect(row(tester, 'made-open'), ['6 more were sent and not marked made: in none of these times.']);
       expect(find.byKey(const ValueKey('kitchen-times-nothing')), findsNothing);
       expect(find.byKey(const ValueKey('kitchen-times-note')), findsOneWidget);
@@ -400,7 +413,7 @@ void main() {
     testWidgets('each hour and each day: a bar against the slowest, red where the average is late', (tester) async {
       await pumpTimes(tester);
       final heading = tester.element(find.byKey(const ValueKey('kitchen-times-by-hour')));
-      final quiet = Theme.of(heading).colorScheme.outline, red = PosColors.of(heading).timerLate;
+      final quiet = Theme.of(heading).colorScheme.primary, red = PosColors.of(heading).timerLate;
       // in the order of a night: the hour after midnight is the last
       expect(keyed(tester, 'hour:'), ['11', '18', '19', '0']);
       expect(row(tester, 'hour:19'), ['7 PM', '21 min', '200 tickets']);
@@ -455,19 +468,21 @@ void main() {
         return ((line.textSpan! as TextSpan).children!.last as TextSpan).style!.color;
       }
 
-      final error = Theme.of(tester.element(find.byKey(const ValueKey('kitchen-times-made-avg')))).colorScheme.error;
-      final quicker = moved('made-avg');
-      expect(quicker, isNotNull);
-      expect(quicker, isNot(error));
-      expect(moved('made-longest'), quicker);
-      expect(moved('made-count'), isNull);
-      expect(moved('out-avg'), isNull);
+      // on a tile it is the ground of the tag that says so
+      final context = tester.element(find.byKey(const ValueKey('kitchen-times-made-avg')));
+      final scheme = Theme.of(context).colorScheme;
+      final quicker = PosColors.of(context).fired, plain = scheme.surfaceContainerHighest;
+      expect(tag(tester, 'made-avg'), quicker);
+      expect(tag(tester, 'made-longest'), quicker);
+      expect(tag(tester, 'made-count'), plain);
+      expect(tag(tester, 'made-late'), isNull); // a count with its share: no tag
+      expect(moved('out-avg'), isNull); // (a row: nothing before to hold it against)
       await tapKey(tester, 'kitchen-times:today');
-      expect(row(tester, 'made-avg'), ['Average ticket', '8 min before · 2 min slower', '10 min']);
-      expect(moved('made-avg'), error);
-      expect(row(tester, 'made-median'), ['Half were made within', '9 min before · the same', '9 min']);
-      expect(moved('made-median'), isNull);
-      expect(moved('made-longest'), quicker);
+      expect(row(tester, 'made-avg'), ['Average ticket', '10 min', '2 min slower', '8 min before']);
+      expect(tag(tester, 'made-avg'), scheme.errorContainer);
+      expect(row(tester, 'made-median'), ['Half were made within', '9 min', 'the same', '9 min before']);
+      expect(tag(tester, 'made-median'), plain);
+      expect(tag(tester, 'made-longest'), quicker);
     });
 
     testWidgets('Today is the day running; Yesterday and 4 weeks ask for whole days by name', (tester) async {
@@ -564,7 +579,7 @@ void main() {
       expect(find.byKey(const ValueKey('kitchen-times-out-late')), findsNothing);
       expect(row(tester, 'station:wok').last, 'half within 11 min · longest 47 min · 4 not marked');
       final scheme = Theme.of(tester.element(find.byKey(const ValueKey('kitchen-times-by-hour')))).colorScheme;
-      expect(bar(tester, 'hour:19'), (1, scheme.outline));
+      expect(bar(tester, 'hour:19'), (1, scheme.primary));
       expect(find.textContaining('A red bar'), findsNothing);
     });
 
@@ -637,7 +652,7 @@ void main() {
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('kitchen-times-error')), findsNothing);
-      expect(row(tester, 'made-count').last, '412');
+      expect(row(tester, 'made-count')[1], '412');
       final down = await pumpTimes(tester, before: (hub) => hub.down = true);
       expect(find.text('The hub is not answering'), findsOneWidget);
       down.t.hub.down = false;

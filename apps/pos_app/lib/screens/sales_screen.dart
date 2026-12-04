@@ -8,6 +8,7 @@ import '../sales_report.dart';
 import '../timeclock.dart' show hoursMinutes;
 import 'dishes_screen.dart';
 import 'fold_away.dart';
+import 'report_cards.dart';
 import 'span_report.dart';
 import 'theme.dart';
 
@@ -155,14 +156,15 @@ class _SalesScreenState extends State<SalesScreen> {
     required Change change,
     String note = '',
     bool judged = true,
-  }) => ReportLine(
+    bool headline = false,
+  }) => FigureTile(
     key: ValueKey(key),
-    words,
-    now,
-    under: [if (note.isNotEmpty) note, if (before != '–' && change.words != _nothing) '$before before'].join(' · '),
+    label: words,
+    figure: now,
+    before: [if (note.isNotEmpty) note, if (before != '–' && change.words != _nothing) '$before before'].join(' · '),
     change: change,
     judged: judged,
-    strong: true,
+    headline: headline,
   );
 
   static const _nothing = 'nothing before';
@@ -193,7 +195,12 @@ class _SalesScreenState extends State<SalesScreen> {
     );
   }
 
-  List<Widget> _body(BuildContext context, SalesReport report) {
+  /// The report as a page of cards (`ReportPage`): the days and the figures it opens with across the top,
+  /// then what was sold and when in the first column, and who sold it and how it was paid in the second.
+  ({List<Widget> lead, List<Widget> first, List<Widget> second, List<Widget> foot}) _body(
+    BuildContext context,
+    SalesReport report,
+  ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
@@ -209,23 +216,14 @@ class _SalesScreenState extends State<SalesScreen> {
       ..sort((a, b) => _place(a.hour).compareTo(_place(b.hour)));
     final spanHours = {for (final row in span.hours) row.hour: row};
 
-    return [
-      SpanHeading(
-        prefix: 'sales',
-        first: span.first,
-        last: span.last,
-        beforeFirst: before.first,
-        beforeLast: before.last,
-        running: span.running,
-        nowMs: report.nowMs,
-      ),
-      const SizedBox(height: 6),
+    final figures = [
       _figure(
         'sales-net',
         'Net sales',
         now: dollars(span.net),
         before: dollars(before.net),
         change: changeWords(_n(span.net), _n(before.net)),
+        headline: true,
       ),
       _figure(
         'sales-checks',
@@ -281,19 +279,35 @@ class _SalesScreenState extends State<SalesScreen> {
           before: orDash(clockBefore?.netPerHour),
           change: changeWords(_n(clock.netPerHour), _n(clockBefore?.netPerHour)),
         ),
-        if (clock.unended > 0)
-          Padding(
-            key: const ValueKey('sales-unended'),
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              '${count(clock.unended, 'shift', 'shifts')} nobody clocked out of: '
-              'the hours are too many until ${clock.unended == 1 ? 'it is' : 'they are'} corrected under Hours.',
-              style: TextStyle(color: scheme.error),
-            ),
-          ),
       ],
-      const Divider(height: 28),
-      _Heading('Sales', dollars(span.total), key: const ValueKey('sales-sales')),
+    ];
+    final lead = [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+        child: SpanHeading(
+          prefix: 'sales',
+          first: span.first,
+          last: span.last,
+          beforeFirst: before.first,
+          beforeLast: before.last,
+          running: span.running,
+          nowMs: report.nowMs,
+        ),
+      ),
+      FigureTiles(key: const ValueKey('sales-figures'), tiles: figures),
+      if (clock != null && clock.unended > 0)
+        Padding(
+          key: const ValueKey('sales-unended'),
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+          child: Text(
+            '${count(clock.unended, 'shift', 'shifts')} nobody clocked out of: '
+            'the hours are too many until ${clock.unended == 1 ? 'it is' : 'they are'} corrected under Hours.',
+            style: TextStyle(color: scheme.error),
+          ),
+        ),
+    ];
+    final sold = <Widget>[
+      ReportHeading('Sales', total: dollars(span.total), key: const ValueKey('sales-sales')),
       ReportLine('Dishes sold', dollars(span.gross), key: const ValueKey('sales-gross')),
       if (isMoney(span.discountTotal))
         ReportLine('Comps and discounts', dollars('-${span.discountTotal}'), key: const ValueKey('sales-discounts')),
@@ -333,123 +347,145 @@ class _SalesScreenState extends State<SalesScreen> {
               ),
         onTap: _copying ? null : () => _copy(span),
       ),
-      if (span.foodCost case final cost?) ..._leaves(context, report, cost),
-      if (span.days.length > 1) ...[
-        const Divider(height: 28),
-        _Heading('By day', dollars(span.net), key: const ValueKey('sales-by-day')),
-        Text(
-          'Net sales of each day. The thin bar and the small figure are the same day '
-          '${weeks == 1 ? 'a week' : '$weeks weeks'} before.',
-          style: small,
+    ];
+    final first = <Widget>[
+      ReportCard(foot: 4, children: sold),
+      if (span.foodCost case final cost?) ReportCard(children: _leaves(context, report, cost)),
+      if (span.days.length > 1)
+        ReportCard(
+          children: [
+            ReportHeading('By day', total: dollars(span.net), key: const ValueKey('sales-by-day')),
+            Text(
+              'Net sales of each day. The thin bar and the small figure are the same day '
+              '${weeks == 1 ? 'a week' : '$weeks weeks'} before.',
+              style: small,
+            ),
+            const SizedBox(height: 4),
+            ...pairedBars(context, [
+              for (final (i, day) in span.days.indexed)
+                (
+                  key: 'sales-day:${dayName(day.day)}',
+                  label: MaterialLocalizations.of(context).formatMediumDate(day.day),
+                  now: day.net,
+                  before: i < before.days.length ? before.days[i].net : '0.00',
+                ),
+            ], labelWidth: 92),
+          ],
         ),
-        const SizedBox(height: 4),
-        ...pairedBars(context, [
-          for (final (i, day) in span.days.indexed)
-            (
-              key: 'sales-day:${dayName(day.day)}',
-              label: MaterialLocalizations.of(context).formatMediumDate(day.day),
-              now: day.net,
-              before: i < before.days.length ? before.days[i].net : '0.00',
+      if (hours.isNotEmpty)
+        ReportCard(
+          children: [
+            ReportHeading('By hour', total: dollars(span.gross), key: const ValueKey('sales-by-hour')),
+            Text(
+              'This and each list below splits the dishes sold, before comps and tax'
+              '${many ? ': every day of the span added up by the hour of the day' : ''}.',
+              style: small,
             ),
-        ], labelWidth: 92),
-      ],
-      if (hours.isNotEmpty) ...[
-        const Divider(height: 28),
-        _Heading('By hour', dollars(span.gross), key: const ValueKey('sales-by-hour')),
-        Text(
-          'This and each list below splits the dishes sold, before comps and tax'
-          '${many ? ': every day of the span added up by the hour of the day' : ''}.',
-          style: small,
+            const SizedBox(height: 4),
+            ...pairedBars(context, [
+              for (final row in hours)
+                (
+                  key: 'sales-hour:${row.hour}',
+                  label: hourLabel(row.hour),
+                  now: spanHours[row.hour]?.amount ?? '0.00',
+                  before: beforeHours[row.hour]?.amount ?? '0.00',
+                ),
+            ], labelWidth: 64),
+          ],
         ),
-        const SizedBox(height: 4),
-        ...pairedBars(context, [
-          for (final row in hours)
-            (
-              key: 'sales-hour:${row.hour}',
-              label: hourLabel(row.hour),
-              now: spanHours[row.hour]?.amount ?? '0.00',
-              before: beforeHours[row.hour]?.amount ?? '0.00',
-            ),
-        ], labelWidth: 64),
-      ],
-      if (span.categories.isNotEmpty) ...[
-        const Divider(height: 28),
-        _Heading('By category', dollars(span.gross), key: const ValueKey('sales-categories')),
-        for (final menu in span.menus) ...[
-          if (span.menus.length > 1) _Label(menu.name.isEmpty ? 'Other' : menu.name, amount: dollars(menu.amount)),
-          for (final row in span.categoriesOf(menu.group))
-            _split(
-              'sales-category:${menu.group}:${row.name}',
-              row,
-              before.categories,
-              words: row.name,
-              count: '${row.count}×',
-            ),
-        ],
-        ListTile(
-          key: const ValueKey('sales-dishes'),
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.format_list_numbered),
-          title: const Text('Each dish of these days, best to worst'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(context).push(
-            PosPageRoute<void>(
-              builder: (_) => DishesScreen(
-                api: widget.api,
-                token: widget.token,
-                now: widget.now,
-                pickSpan: widget.pickSpan,
-                choice: _choice,
-                other: _other,
+    ];
+    final second = <Widget>[
+      if (span.categories.isNotEmpty)
+        ReportCard(
+          children: [
+            ReportHeading('By category', total: dollars(span.gross), key: const ValueKey('sales-categories')),
+            for (final menu in span.menus) ...[
+              if (span.menus.length > 1) _Label(menu.name.isEmpty ? 'Other' : menu.name, amount: dollars(menu.amount)),
+              for (final row in span.categoriesOf(menu.group))
+                _split(
+                  'sales-category:${menu.group}:${row.name}',
+                  row,
+                  before.categories,
+                  words: row.name,
+                  count: '${row.count}×',
+                ),
+            ],
+            ListTile(
+              key: const ValueKey('sales-dishes'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.format_list_numbered),
+              title: const Text('Each dish of these days, best to worst'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                PosPageRoute<void>(
+                  builder: (_) => DishesScreen(
+                    api: widget.api,
+                    token: widget.token,
+                    now: widget.now,
+                    pickSpan: widget.pickSpan,
+                    choice: _choice,
+                    other: _other,
+                  ),
+                ),
               ),
             ),
-          ),
+            const SizedBox(height: 4),
+            const _Label('By kind of order'),
+            for (final row in span.kinds)
+              _split(
+                'sales-kind:${row.name}',
+                row,
+                before.kinds,
+                words: kindLabel(row.name),
+                about: [count(row.count, 'check', 'checks'), if (row.guests > 0) count(row.guests, 'guest', 'guests')],
+              ),
+          ],
         ),
-        const SizedBox(height: 4),
-        const _Label('By kind of order'),
-        for (final row in span.kinds)
-          _split(
-            'sales-kind:${row.name}',
-            row,
-            before.kinds,
-            words: kindLabel(row.name),
-            about: [count(row.count, 'check', 'checks'), if (row.guests > 0) count(row.guests, 'guest', 'guests')],
+      if (span.servers.isNotEmpty) ReportCard(children: _servers(context, report)),
+      ReportCard(
+        children: [
+          ReportHeading('Money taken', total: dollars(span.takenTotal), key: const ValueKey('sales-taken')),
+          Text(
+            'Every payment recorded in ${many ? 'these days' : 'the day'}, whatever check it was for.',
+            style: small,
           ),
-      ],
-      if (span.servers.isNotEmpty) ..._servers(context, report),
-      const Divider(height: 28),
-      _Heading('Money taken', dollars(span.takenTotal), key: const ValueKey('sales-taken')),
-      Text('Every payment recorded in ${many ? 'these days' : 'the day'}, whatever check it was for.', style: small),
-      if (span.taken.isEmpty) const Text('No payment was recorded.'),
-      for (final row in span.taken)
-        _split(
-          'sales-taken:${row.name}',
-          row,
-          before.taken,
-          words: methodLabel(row.name),
-          about: [count(row.count, 'payment', 'payments')],
-          judged: false,
-        ),
-      const Divider(height: 28),
-      _Heading(
-        'Comps and discounts',
-        isMoney(span.discountTotal) ? dollars('-${span.discountTotal}') : '',
-        key: const ValueKey('sales-off'),
+          if (span.taken.isEmpty) const Text('No payment was recorded.'),
+          for (final row in span.taken)
+            _split(
+              'sales-taken:${row.name}',
+              row,
+              before.taken,
+              words: methodLabel(row.name),
+              about: [count(row.count, 'payment', 'payments')],
+              judged: false,
+            ),
+        ],
       ),
-      if (span.discounts.isEmpty) const Text('No comp and no discount.'),
-      for (final row in span.discounts)
-        _split(
-          'sales-discount:${row.name}',
-          row,
-          before.discounts,
-          words: row.name,
-          count: '${row.count}×',
-          minus: true,
-          judged: false,
-        ),
+      ReportCard(
+        children: [
+          ReportHeading(
+            'Comps and discounts',
+            total: isMoney(span.discountTotal) ? dollars('-${span.discountTotal}') : '',
+            key: const ValueKey('sales-off'),
+          ),
+          if (span.discounts.isEmpty) const Text('No comp and no discount.'),
+          for (final row in span.discounts)
+            _split(
+              'sales-discount:${row.name}',
+              row,
+              before.discounts,
+              words: row.name,
+              count: '${row.count}×',
+              minus: true,
+              judged: false,
+            ),
+        ],
+      ),
+    ];
+    final foot = [
       Padding(
-        padding: const EdgeInsets.only(top: 16),
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
         child: Text(
           'A day runs from 4 AM to 4 AM. A check counts on the day it was opened, or on the day it is for when '
           'that is later; a check voided whole is no sale. Every sale and every payment is in these figures. '
@@ -460,6 +496,7 @@ class _SalesScreenState extends State<SalesScreen> {
         ),
       ),
     ];
+    return (lead: lead, first: first, second: second, foot: foot);
   }
 
   /// What the dishes sold leave after what they cost to make (docs/cost-per-dish.md), where the menu says
@@ -473,8 +510,7 @@ class _SalesScreenState extends State<SalesScreen> {
     final some = rest >= 0.005; // dishes were sold that no cost is known for
     final days = span.days.length > 1 && span.days.any((day) => day.foodCost != null);
     return [
-      const Divider(height: 28),
-      _Heading('After cost', dollars(cost.left), key: const ValueKey('sales-cost')),
+      ReportHeading('After cost', total: dollars(cost.left), key: const ValueKey('sales-cost')),
       ReportLine(
         key: const ValueKey('sales-costed'),
         some ? 'Dishes sold that have a cost' : 'Dishes sold',
@@ -546,8 +582,7 @@ class _SalesScreenState extends State<SalesScreen> {
     final theme = Theme.of(context);
     final small = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     return [
-      const Divider(height: 28),
-      _Heading('By server', dollars(report.span.net), key: const ValueKey('sales-servers')),
+      ReportHeading('By server', total: dollars(report.span.net), key: const ValueKey('sales-servers')),
       Text(
         'Net sales by whose check it is: the person who opened it, or the one it was given to. '
         'A row opens to the rest of their figures.',
@@ -734,13 +769,16 @@ class _SalesScreenState extends State<SalesScreen> {
     } else if (report == null) {
       body = SpanReading(prefix: 'sales', many: _choice == SalesChoice.fourWeeks || _choice == SalesChoice.other);
     } else {
+      final page = _body(context, report);
       body = KeyedSubtree(
         key: ValueKey(_picked),
-        child: ListView(
-          key: const ValueKey('sales-list'),
+        child: ReportPage(
+          listKey: const ValueKey('sales-list'),
           controller: _scroll,
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          children: _body(context, report),
+          lead: page.lead,
+          first: page.first,
+          second: page.second,
+          foot: page.foot,
         ),
       );
     }
@@ -756,38 +794,13 @@ class _SalesScreenState extends State<SalesScreen> {
           ),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Column(
-            children: [
-              SpanChips(prefix: 'sales', choice: _choice, other: _other, onPick: _pick, onOther: _pickOther),
-              Expanded(child: body),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A section's name with what it came to on the right.
-class _Heading extends StatelessWidget {
-  const _Heading(this.title, this.total, {super.key});
-
-  final String title;
-  final String total;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+      // The buttons that pick the days stand over the page's own edge, whichever width it is drawn at.
+      body: Column(
         children: [
-          Expanded(child: Text(title, style: theme.textTheme.titleLarge)),
-          Text(total, style: theme.textTheme.titleLarge?.copyWith(fontFeatures: PosTheme.tabular)),
+          ReportTop(
+            child: SpanChips(prefix: 'sales', choice: _choice, other: _other, onPick: _pick, onOther: _pickOther),
+          ),
+          Expanded(child: body),
         ],
       ),
     );

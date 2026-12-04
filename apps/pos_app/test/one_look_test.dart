@@ -7,6 +7,7 @@
 // - a PIN is tapped on keys of one make, on the sign-in pad and in every box that asks for one, and the
 //   erase key is drawn;
 // - a picked button is lit, with no tick;
+// - a report is a page of cards, with one card, one heading and one bar for every report;
 // - the sign-in screen asks for the PIN once.
 
 import 'dart:async';
@@ -446,6 +447,49 @@ void main() {
         isEmpty,
         reason: 'a picked button is highlighted as the theme has it: no tick, no colour of its own',
       );
+    });
+  });
+
+  group('a report is a page of cards', () {
+    // The reports of figures (docs/reports-look.md). A new one is added here.
+    const reports = [
+      'adjustments',
+      'day_report',
+      'dishes',
+      'guests',
+      'kitchen_times',
+      'sales',
+      'suggestions',
+      'time_clock',
+      'today',
+      'waste',
+    ];
+    String code(String report) => File('lib/screens/${report}_screen.dart').readAsStringSync();
+
+    test('every report is built of the shared pieces', () {
+      for (final report in reports) {
+        expect(code(report), contains("import 'report_cards.dart';"), reason: report);
+      }
+    });
+
+    test('and none has a card, a heading or a rule between parts of its own', () {
+      for (final report in reports) {
+        expect(
+          code(report),
+          isNot(contains(RegExp(r'\bCard\(|class _Heading|Divider\(height: 28\)'))),
+          reason: '$report: a part is a ReportCard under a ReportHeading',
+        );
+      }
+    });
+
+    test('a bar of a chart is MeterBar: no report, and nothing the reports share, sizes one of its own', () {
+      for (final file in [for (final report in reports) '${report}_screen', 'span_report', 'report_cards']) {
+        expect(
+          File('lib/screens/$file.dart').readAsStringSync(),
+          isNot(contains(RegExp(r'FractionallySizedBox|widthFactor|LinearProgressIndicator\(\s*value'))),
+          reason: file,
+        );
+      }
     });
   });
 

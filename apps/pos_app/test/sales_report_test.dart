@@ -3,8 +3,11 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/sales_report.dart';
+import 'package:pos_app/screens/grow_in.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
+import 'package:pos_app/screens/report_cards.dart';
 import 'package:pos_app/screens/sales_screen.dart';
+import 'package:pos_app/screens/theme.dart';
 
 import 'hub.dart';
 
@@ -390,16 +393,21 @@ void main() {
       expect(find.text('Mon, Nov 9 to Sun, Nov 15, 2026'), findsOneWidget);
       expect(find.text('Beside the same days a week before: Mon, Nov 2 to Sun, Nov 8.'), findsOneWidget);
       expect(find.byKey(const ValueKey('sales-running')), findsNothing);
-      expect(row(tester, 'sales-net'), ['Net sales', r'$12,410.00 before · up 12%', r'$13,900.25']);
-      expect(row(tester, 'sales-checks'), ['Checks', '398 before · up 3.5%', '412']);
-      expect(row(tester, 'sales-guests'), ['Guests', '921 before · down 2%', '903']);
-      expect(row(tester, 'sales-per-check'), ['Average check', r'$31.18 before · up 8.2%', r'$33.74']);
-      expect(row(tester, 'sales-per-guest'), ['Average per guest', r'$13.47 before · up 4.1%', r'$14.02']);
+      // each figure on a tile of its own: what it is, the figure, how far it is from the one before, and that one
+      expect(row(tester, 'sales-net'), ['Net sales', r'$13,900.25', 'up 12%', r'$12,410.00 before']);
+      expect(row(tester, 'sales-checks'), ['Checks', '412', 'up 3.5%', '398 before']);
+      expect(row(tester, 'sales-guests'), ['Guests', '903', 'down 2%', '921 before']);
+      expect(row(tester, 'sales-per-check'), ['Average check', r'$33.74', 'up 8.2%', r'$31.18 before']);
+      expect(row(tester, 'sales-per-guest'), ['Average per guest', r'$14.02', 'up 4.1%', r'$13.47 before']);
       expect(row(tester, 'sales-turn'), [
         'A table, opened to closed',
-        '268 tables · 58 min before · up 6.9%',
         '1 h 2 min',
+        'up 6.9%',
+        '268 tables · 58 min before',
       ]);
+      // the net sales are the figure the report is about: its tile is the one on the theme's colour
+      expect(tester.widget<FigureTile>(find.byKey(const ValueKey('sales-net'))).headline, isTrue);
+      expect(tester.widgetList<FigureTile>(find.byType(FigureTile)).where((tile) => tile.headline), hasLength(1));
     });
 
     testWidgets('what the checks come to', (tester) async {
@@ -440,10 +448,8 @@ void main() {
       expect(find.byKey(const ValueKey('sales-day:2026-11-16')), findsNothing);
       // both bars of every row are drawn to one scale: the longest is the best day of either week
       double width(String key, int which) => tester
-          .widget<FractionallySizedBox>(
-            find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(FractionallySizedBox)).at(which),
-          )
-          .widthFactor!;
+          .widget<MeterBar>(find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(MeterBar)).at(which))
+          .share;
       expect(width('sales-day:2026-11-14', 1), 1.0); // the Saturday before, 3,600.00
       expect(width('sales-day:2026-11-14', 0), closeTo(3498.25 / 3600, 0.0001));
       expect(width('sales-day:2026-11-15', 1), 0.25);
@@ -542,19 +548,31 @@ void main() {
         return ((line.textSpan! as TextSpan).children!.last as TextSpan).style!.color;
       }
 
+      // on a tile it is the ground of the tag that says so, and the words say which way all the same
+      Color tag(String key) {
+        final tag = find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(ChangeTag));
+        final ground = tester.widget<Container>(find.descendant(of: tag, matching: find.byType(Container)));
+        return (ground.decoration! as BoxDecoration).color!;
+      }
+
       final context = tester.element(find.byKey(const ValueKey('sales-net')));
-      expect(moved('sales-net'), isNot(Theme.of(context).colorScheme.error));
-      expect(moved('sales-net'), isNotNull);
-      expect(moved('sales-guests'), Theme.of(context).colorScheme.error);
-      expect(moved('sales-turn'), isNull);
+      final scheme = Theme.of(context).colorScheme;
+      expect(tag('sales-net'), PosColors.of(context).fired);
+      expect(tag('sales-guests'), scheme.errorContainer);
+      expect(tag('sales-turn'), scheme.surfaceContainerHighest);
+      expect(tag('sales-hours'), scheme.surfaceContainerHighest); // more hours worked is not better or worse
+      // in a row of a list it is the colour of the words, as it was
+      expect(moved('sales-category:dinner:Rolls'), isNot(scheme.error));
+      expect(moved('sales-category:dinner:Rolls'), isNotNull);
+      expect(moved('sales-category:drinks:Beer'), scheme.error);
       expect(moved('sales-discount:Manager comp'), isNull);
       expect(moved('sales-taken:cash'), isNull);
     });
 
     testWidgets('where the time clock is used: the hours worked and the sales for each', (tester) async {
       await pumpSales(tester);
-      expect(row(tester, 'sales-hours'), ['Hours worked', '14 people · 300 h before · up 4%', '312 h']);
-      expect(row(tester, 'sales-per-hour'), ['Net sales per hour worked', r'$41.37 before · up 7.7%', r'$44.55']);
+      expect(row(tester, 'sales-hours'), ['Hours worked', '312 h', 'up 4%', '14 people · 300 h before']);
+      expect(row(tester, 'sales-per-hour'), ['Net sales per hour worked', r'$44.55', 'up 7.7%', r'$41.37 before']);
       expect(find.byKey(const ValueKey('sales-unended')), findsNothing);
       // a shift nobody clocked out of makes the hours too many: said, with where to correct it
       final unended = week();
@@ -574,11 +592,12 @@ void main() {
       expect(find.text('Monday, November 16, 2026'), findsOneWidget);
       expect(find.text('Beside the same day a week before: Mon, Nov 9.'), findsOneWidget);
       expect(find.text('The day is still running: read at 9:00 PM. Its figures will still move.'), findsOneWidget);
-      expect(row(tester, 'sales-net'), ['Net sales', r'$41.35 before · up 36.9%', r'$56.60']);
+      expect(row(tester, 'sales-net'), ['Net sales', r'$56.60', 'up 36.9%', r'$41.35 before']);
       expect(row(tester, 'sales-turn'), [
         'A table, opened to closed',
-        '2 tables · 50 min before · up 22%',
         '1 h 1 min',
+        'up 22%',
+        '2 tables · 50 min before',
       ]);
       expect(find.byKey(const ValueKey('sales-by-day')), findsNothing);
       expect(find.text('Every payment recorded in the day, whatever check it was for.'), findsOneWidget);
@@ -659,10 +678,11 @@ void main() {
     testWidgets('days with nothing on them read as zeroes, and what cannot be said is a dash', (tester) async {
       await pumpSales(tester, sales: {});
       expect(tester.takeException(), isNull);
-      expect(row(tester, 'sales-net'), ['Net sales', r'$0.00 before', r'$0.00']);
-      expect(row(tester, 'sales-checks'), ['Checks', '0 before', '0']);
+      expect(row(tester, 'sales-net'), ['Net sales', r'$0.00', r'$0.00 before']);
+      expect(row(tester, 'sales-checks'), ['Checks', '0', '0 before']);
       expect(row(tester, 'sales-per-check'), ['Average check', '–']);
-      expect(row(tester, 'sales-turn'), ['A table, opened to closed', '0 tables', '–']);
+      expect(row(tester, 'sales-turn'), ['A table, opened to closed', '–', '0 tables']);
+      expect(find.byType(ChangeTag), findsNothing); // nothing beside nothing: no tag says "the same"
       expect(find.text('No payment was recorded.'), findsOneWidget);
       expect(find.text('No comp and no discount.'), findsOneWidget);
       expect(find.byKey(const ValueKey('sales-by-hour')), findsNothing);
@@ -708,7 +728,7 @@ void main() {
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('sales-error')), findsNothing);
-      expect(row(tester, 'sales-net').last, r'$13,900.25');
+      expect(row(tester, 'sales-net')[1], r'$13,900.25');
       final down = await pumpSales(tester, before: (hub) => hub.down = true);
       expect(find.text('The hub is not answering'), findsOneWidget);
       down.t.hub.down = false;

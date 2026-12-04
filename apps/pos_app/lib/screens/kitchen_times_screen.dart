@@ -4,6 +4,8 @@ import '../api.dart';
 import '../day_report.dart' show dayName, hourLabel;
 import '../kitchen_times.dart';
 import '../sales_report.dart';
+import 'grow_in.dart';
+import 'report_cards.dart';
 import 'span_report.dart';
 import 'theme.dart';
 
@@ -113,8 +115,46 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
     strong: strong,
   );
 
-  /// The figures of some tickets, or of the sends that went out: the average, the middle one, the longest,
-  /// how many were late and how many were timed, then the ones nobody finished marking.
+  /// The figures the report opens with, each on a tile: the average ticket (the one the report is about), the
+  /// middle one, the longest, how many were late and how many were timed.
+  List<Widget> _tiles(Took now, Took before, {required int lateMin}) {
+    String share(Took took) => '${(took.late * 100 / took.tickets).round()}%';
+    final counted = changeWords(now.tickets, before.tickets);
+    Widget time(String key, String words, int? took, int? earlier, {bool headline = false}) => FigureTile(
+      key: ValueKey('$_prefix-made-$key'),
+      label: words,
+      figure: tookWords(took),
+      before: took != null && earlier != null ? '${tookWords(earlier)} before' : '',
+      change: tookChange(took, earlier),
+      headline: headline,
+    );
+    return [
+      time('avg', 'Average ticket', now.avgMs, before.avgMs, headline: true),
+      time('median', 'Half were made within', now.medianMs, before.medianMs),
+      time('longest', 'Longest', now.longestMs, before.longestMs),
+      if (lateMin > 0)
+        FigureTile(
+          key: const ValueKey('$_prefix-made-late'),
+          label: 'Took ${minutesWords(lateMin)} or more',
+          figure: '${now.late}',
+          before: [
+            if (now.tickets > 0) '${share(now)} of them',
+            if (before.tickets > 0) '${share(before)} before',
+          ].join(' · '),
+        ),
+      FigureTile(
+        key: const ValueKey('$_prefix-made-count'),
+        label: 'Tickets timed',
+        figure: '${now.tickets}',
+        before: counted.words == 'nothing before' ? '' : '${before.tickets} before',
+        change: counted,
+        judged: false, // more tickets are neither better nor worse
+      ),
+    ];
+  }
+
+  /// The figures of the sends that went out, as rows: the average, the middle one, the longest, how many
+  /// were late and how many were timed, then the ones nobody finished marking.
   List<Widget> _took(
     BuildContext context,
     String key,
@@ -163,7 +203,7 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
 
   /// A row for each hour or day: its name, a bar as long as its average stands against the slowest, the
   /// average and how many tickets it is of. The bar is the red of a late ticket on the kitchen screens where
-  /// the average is late, and quiet otherwise.
+  /// the average is late, and the colour of every report's bars otherwise.
   List<Widget> _bars(
     BuildContext context,
     List<({String key, String label, Took took})> rows, {
@@ -188,18 +228,9 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
             children: [
               SizedBox(width: labelWidth, child: Text(row.label)),
               Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: FractionallySizedBox(
-                    widthFactor: most <= 0 ? 0 : ((row.took.avgMs ?? 0) / most).clamp(0.0, 1.0).toDouble(),
-                    child: Container(
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: lateMin > 0 && (row.took.avgMs ?? 0) >= lateMin * 60000 ? late : scheme.outline,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  ),
+                child: MeterBar(
+                  share: most <= 0 ? 0 : ((row.took.avgMs ?? 0) / most).clamp(0.0, 1.0).toDouble(),
+                  color: lateMin > 0 && (row.took.avgMs ?? 0) >= lateMin * 60000 ? late : scheme.primary,
                 ),
               ),
               SizedBox(
@@ -226,7 +257,12 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
     ];
   }
 
-  List<Widget> _body(BuildContext context, KitchenTimes report) {
+  /// The page: the days and the tickets' figures across the top, then the sends, the stations and the dishes
+  /// in the first column, the hours, the days and the longest tickets in the second.
+  ({List<Widget> lead, List<Widget> first, List<Widget> second, List<Widget> foot}) _body(
+    BuildContext context,
+    KitchenTimes report,
+  ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
@@ -243,55 +279,62 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
       return many ? '${local.formatMediumDate(at)}, $time' : time;
     }
 
-    return [
-      SpanHeading(
-        prefix: _prefix,
-        first: span.first,
-        last: span.last,
-        beforeFirst: before.first,
-        beforeLast: before.last,
-        running: span.running,
-        nowMs: report.nowMs,
-      ),
-      const SizedBox(height: 6),
-      if (span.made.tickets > 0)
-        ..._took(
-          context,
-          'made',
-          span.made,
-          before.made,
-          lateMin: late,
-          average: 'Average ticket',
-          half: 'Half were made within',
-          timed: 'Tickets timed',
-          open: span.made.open == 1 ? 'was sent and not marked made' : 'were sent and not marked made',
-        )
-      else
-        Padding(
-          key: const ValueKey('$_prefix-nothing'),
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                // where the servers say what went out and no cook marks, the sends below still have times
-                'No ticket was marked made on $days, so '
-                '${span.out.tickets > 0 ? 'no station has a time' : 'there is nothing to time'}.'
-                '${unmarked == 0 ? '' : ' ${_count(unmarked, 'ticket was', 'tickets were')} sent.'}',
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'The times come from the kitchen screens, where a cook taps each dish when it is made. A kitchen '
-                'that works off paper alone has none. A screen is set up on its own device, under Settings › '
-                'Kitchen screen.',
-                style: small,
-              ),
-            ],
-          ),
+    final lead = <Widget>[
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+        child: SpanHeading(
+          prefix: _prefix,
+          first: span.first,
+          last: span.last,
+          beforeFirst: before.first,
+          beforeLast: before.last,
+          running: span.running,
+          nowMs: report.nowMs,
         ),
+      ),
+      if (span.made.tickets > 0) ...[
+        FigureTiles(
+          key: const ValueKey('$_prefix-figures'),
+          tiles: _tiles(span.made, before.made, lateMin: late),
+        ),
+        if (span.made.open > 0)
+          Padding(
+            key: const ValueKey('$_prefix-made-open'),
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+            child: Text(
+              '${span.made.open} more ${span.made.open == 1 ? 'was' : 'were'} sent and not marked made: '
+              'in none of these times.',
+              style: small,
+            ),
+          ),
+      ] else
+        ReportCard(
+          key: const ValueKey('$_prefix-nothing'),
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  // where the servers say what went out and no cook marks, the sends below still have times
+                  'No ticket was marked made on $days, so '
+                  '${span.out.tickets > 0 ? 'no station has a time' : 'there is nothing to time'}.'
+                  '${unmarked == 0 ? '' : ' ${_count(unmarked, 'ticket was', 'tickets were')} sent.'}',
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'The times come from the kitchen screens, where a cook taps each dish when it is made. A kitchen '
+                  'that works off paper alone has none. A screen is set up on its own device, under Settings › '
+                  'Kitchen screen.',
+                  style: small,
+                ),
+              ],
+            ),
+          ],
+        ),
+    ];
+    final out = [
       if (span.out.tickets > 0) ...[
-        const Divider(height: 28),
-        _Heading('Until it went out', tookWords(span.out.avgMs), key: const ValueKey('$_prefix-out')),
+        ReportHeading('Until it went out', total: tookWords(span.out.avgMs), key: const ValueKey('$_prefix-out')),
         Text(
           'A send is each time an order goes to the kitchen. It is timed from then until the last dish of it was '
           'marked gone out, at the pass or by its server.',
@@ -310,9 +353,10 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
           open: span.out.open == 1 ? 'was not marked gone out' : 'were not marked gone out',
         ),
       ],
+    ];
+    final stations = [
       if (span.stations.isNotEmpty || span.silent.isNotEmpty) ...[
-        const Divider(height: 28),
-        const _Heading('By station', '', key: ValueKey('$_prefix-by-station')),
+        const ReportHeading('By station', key: ValueKey('$_prefix-by-station')),
         for (final row in span.stations)
           ReportLine(
             key: ValueKey('$_prefix-station:${row.code}'),
@@ -338,9 +382,10 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
             ),
           ),
       ],
+    ];
+    final hours = [
       if (span.hours.isNotEmpty) ...[
-        const Divider(height: 28),
-        const _Heading('By hour', '', key: ValueKey('$_prefix-by-hour')),
+        const ReportHeading('By hour', key: ValueKey('$_prefix-by-hour')),
         Text(
           'The average ticket by the hour it was sent in'
           '${many ? ': every day of the span together' : ''}.'
@@ -358,9 +403,10 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
           lateMin: late,
         ),
       ],
+    ];
+    final byDay = [
       if (span.days.length > 1) ...[
-        const Divider(height: 28),
-        const _Heading('By day', '', key: ValueKey('$_prefix-by-day')),
+        const ReportHeading('By day', key: ValueKey('$_prefix-by-day')),
         const SizedBox(height: 4),
         ..._bars(
           context,
@@ -373,9 +419,10 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
           lateMin: late,
         ),
       ],
+    ];
+    final slowDishes = [
       if (span.dishes.isNotEmpty) ...[
-        const Divider(height: 28),
-        const _Heading('Dishes, slowest first', '', key: ValueKey('$_prefix-dishes')),
+        const ReportHeading('Dishes, slowest first', key: ValueKey('$_prefix-dishes')),
         Text(
           'Each dish from when it was sent until the last station that cooks it marked it made: its average, '
           'and how many times it was timed.',
@@ -400,9 +447,11 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
             ),
           ),
       ],
+    ];
+    final more = !_everyDish && span.dishes.length > _dishesShown;
+    final slowest = [
       if (span.slowest.isNotEmpty) ...[
-        const Divider(height: 28),
-        const _Heading('Longest tickets', '', key: ValueKey('$_prefix-slowest')),
+        const ReportHeading('Longest tickets', key: ValueKey('$_prefix-slowest')),
         for (final (place, row) in span.slowest.indexed)
           ReportLine(
             key: ValueKey('$_prefix-slow:$place'),
@@ -412,8 +461,10 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
             underWide: true,
           ),
       ],
+    ];
+    final foot = [
       Padding(
-        padding: const EdgeInsets.only(top: 16),
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
         child: Text(
           "A ticket is one station's dishes of one send of an order, as on that station's screen. It is timed "
           'from when it was sent (an order sent ahead: from when its time came) until the station marked the '
@@ -425,6 +476,20 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
         ),
       ),
     ];
+    return (
+      lead: lead,
+      first: [
+        if (out.isNotEmpty) ReportCard(children: out),
+        if (stations.isNotEmpty) ReportCard(children: stations),
+        if (slowDishes.isNotEmpty) ReportCard(foot: more ? 4 : 12, children: slowDishes),
+      ],
+      second: [
+        if (hours.isNotEmpty) ReportCard(children: hours),
+        if (byDay.isNotEmpty) ReportCard(children: byDay),
+        if (slowest.isNotEmpty) ReportCard(children: slowest),
+      ],
+      foot: foot,
+    );
   }
 
   @override
@@ -436,13 +501,16 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
     } else if (report == null) {
       body = SpanReading(prefix: _prefix, many: _choice == SalesChoice.fourWeeks || _choice == SalesChoice.other);
     } else {
+      final page = _body(context, report);
       body = KeyedSubtree(
         key: ValueKey(_picked),
-        child: ListView(
-          key: const ValueKey('$_prefix-list'),
+        child: ReportPage(
+          listKey: const ValueKey('$_prefix-list'),
           controller: _scroll,
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          children: _body(context, report),
+          lead: page.lead,
+          first: page.first,
+          second: page.second,
+          foot: page.foot,
         ),
       );
     }
@@ -458,39 +526,12 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
           ),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Column(
-            children: [
-              SpanChips(prefix: _prefix, choice: _choice, other: _other, onPick: _pick, onOther: _pickOther),
-              Expanded(child: body),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A section's name, with a figure on the right where one sums it up.
-class _Heading extends StatelessWidget {
-  const _Heading(this.title, this.total, {super.key});
-
-  final String title;
-  final String total;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+      body: Column(
         children: [
-          Expanded(child: Text(title, style: theme.textTheme.titleLarge)),
-          if (total.isNotEmpty)
-            Text(total, style: theme.textTheme.titleLarge?.copyWith(fontFeatures: PosTheme.tabular)),
+          ReportTop(
+            child: SpanChips(prefix: _prefix, choice: _choice, other: _other, onPick: _pick, onOther: _pickOther),
+          ),
+          Expanded(child: body),
         ],
       ),
     );

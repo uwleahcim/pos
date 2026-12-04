@@ -14,6 +14,7 @@ import 'fold_away.dart';
 import 'guest_edit_dialog.dart';
 import 'guest_tag_mark.dart';
 import 'points_by_hand_dialog.dart';
+import 'report_cards.dart';
 import 'span_report.dart';
 import 'theme.dart';
 import 'who_paid.dart';
@@ -114,6 +115,16 @@ class _GuestsScreenState extends State<GuestsScreen> {
     if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
       // told while a frame is being laid out: once it is
       SchedulerBinding.instance.addPostFrameCallback((_) => mounted ? _further() : null);
+      return;
+    }
+    final position = _scroll.position;
+    if (position.pixels > position.maxScrollExtent) {
+      // Put past the last row laid out. How far the list goes is reckoned from the rows in sight, and with
+      // the head among them (as tall as many rows) the far end is reckoned too far: the bar at the side,
+      // dragged to its end, puts the list there. It stands at the last row instead of springing back, which
+      // slid it far up the list while more rows were laid out under it. (This tells the listeners, so the
+      // rows are added from there.)
+      position.jumpTo(position.maxScrollExtent);
       return;
     }
     setState(() => _rows += _rowsAtOnce);
@@ -546,41 +557,43 @@ class _GuestsScreenState extends State<GuestsScreen> {
           key: const ValueKey('guests-span'),
           style: small,
         ),
-        const SizedBox(height: 6),
-        ReportLine(
-          key: const ValueKey('guests-total'),
-          'Guests',
-          _many(report.shown),
-          under: [
-            _count(totals.regulars, 'regular', 'regulars'),
-            '${_many(totals.lapsed)} stopped coming',
-            '${_many(totals.fresh)} new',
-            if (report.tagged.isNotEmpty) '${_many(report.tagged.length)} with no order',
-            if (report.before.isNotEmpty) '${_many(report.before.length)} from before this POS',
-          ].join(' · '),
-          strong: true,
-          underWide: true,
+        const SizedBox(height: 10),
+        // The figures the list is under, each on a tile (docs/reports-look.md): how many guests is the one
+        // the report is about.
+        FigureTiles(
+          key: const ValueKey('guests-figures'),
+          tiles: [
+            FigureTile(
+              key: const ValueKey('guests-total'),
+              label: 'Guests',
+              figure: _many(report.shown),
+              before: [
+                _count(totals.regulars, 'regular', 'regulars'),
+                '${_many(totals.lapsed)} stopped coming',
+                '${_many(totals.fresh)} new',
+                if (report.tagged.isNotEmpty) '${_many(report.tagged.length)} with no order',
+                if (report.before.isNotEmpty) '${_many(report.before.length)} from before this POS',
+              ].join(' · '),
+              headline: true,
+            ),
+            FigureTile(
+              key: const ValueKey('guests-spent'),
+              label: 'They spent',
+              figure: dollars(totals.spent),
+              before: [
+                _count(totals.visits, 'visit', 'visits'),
+                if (totals.perVisit != null) '${dollars(totals.perVisit!)} a visit',
+              ].join(' · '),
+            ),
+            if (report.hasPoints)
+              FigureTile(
+                key: const ValueKey('guests-points'),
+                label: 'Their points',
+                figure: _many(totals.points),
+                before: _pointsRule(report.points!, totals.pointsSpent),
+              ),
+          ],
         ),
-        ReportLine(
-          key: const ValueKey('guests-spent'),
-          'They spent',
-          dollars(totals.spent),
-          under: [
-            _count(totals.visits, 'visit', 'visits'),
-            if (totals.perVisit != null) '${dollars(totals.perVisit!)} a visit',
-          ].join(' · '),
-          strong: true,
-          underWide: true,
-        ),
-        if (report.hasPoints)
-          ReportLine(
-            key: const ValueKey('guests-points'),
-            'Their points',
-            _many(totals.points),
-            under: _pointsRule(report.points!, totals.pointsSpent),
-            strong: true,
-            underWide: true,
-          ),
         // what the managers gave and took by hand in the year: a tap reads every change
         if (report.handRules != null && (report.byHand?.changes ?? 0) > 0)
           Align(
@@ -1161,7 +1174,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
       ),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
+          constraints: const BoxConstraints(maxWidth: ReportPage.columnAtMost),
           child: Column(
             children: [
               _chips(report),

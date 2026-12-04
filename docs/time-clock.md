@@ -88,6 +88,8 @@ Location › Time clock › **Hours**:
   whole log: every punch with its time and screen, and every change by a manager with the reason and the
   times before and after.
 
+Each of the three is a card. On a tablet the shifts stand beside the other two (`reports-look.md`).
+
 Times are to the minute as punched, with no rounding.
 
 ### Correcting a shift
