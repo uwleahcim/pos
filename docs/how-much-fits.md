@@ -3,8 +3,8 @@
 The owner, 2026-10-29: "device screen space is a premium".
 
 A list that somebody looks down during a rush shows as many of its rows as can still be read and touched,
-and a wide screen is given more of them, not bigger ones. This page says how tall the rows are, where
-they stand side by side, and what was left as it was.
+and a wide screen is given more of them, not bigger ones. This page says how tall the rows and the tiles
+are, where they stand side by side, and what was left as it was.
 
 ## A row of a list
 
@@ -40,16 +40,51 @@ two columns.
 The waitlist and the book of reservations stay one column on every screen. They are read in order (who is
 next, which table is booked first), and both already keep to a column 720 wide on a tablet.
 
+## A category's tile is short where a grid holds categories alone
+
+The menu opens on its categories. A category's tile says a name and how many dishes it has; a dish's tile
+says a name, a price, how many are on the check and how many are left. So a category's tile is 72 high
+where a dish's is as tall as its width asks (a dish's tile is 1.55 times as wide as tall).
+
+- **As wide as a dish's tile, on every screen.** The grid has as many tiles across as before, on a phone,
+  an iPad and a Mac, so a category stands where it stood. Only its height changed.
+- **The dish tiles keep their size**, and so do the tiles of a dish's sizes and choices.
+- **A grid that holds dishes as well keeps a dish's height for every tile**: a menu of one category, which
+  shows that category's dishes at the top (`docs/menus.md`), and a category that holds categories and
+  dishes of its own. Tiles of two heights never stand in one grid.
+- **A category that holds only categories** shows them short as well, and they are the same tiles when one
+  of them is opened and they go to the top.
+- **With larger type the tile is taller** by as much as the type is larger, and never taller than a
+  dish's.
+- **A name takes two lines at the most**, with the count of dishes under it.
+- **An open category keeps its tile's size**, with the way back on it, and the categories fold away only
+  as far as the dishes under them need. With shorter tiles they fold less: on a phone ten of them stay in
+  view over an open category where six did.
+
 ## What it comes to
 
-Counted on pictures of a busy evening (24 open checks, 9 parties waiting), a phone of 390 by 844 and a
-tablet of 1180 by 820:
+Counted on pictures of a busy evening (24 open checks, 9 parties waiting, the restaurant's own 27
+categories), a phone of 390 by 844 and a tablet of 1180 by 820:
 
 | | before | now |
 |---|---|---|
 | Checks on a phone | 7 | 10 |
 | Checks on a tablet | 7 | 22 |
 | Parties waiting, on a phone | 8 | 9 |
+| Categories on a phone, before scrolling | 10 | 14 |
+| Categories on a tablet, before scrolling | 16 | all 27 |
+
+## The keyboard
+
+The arrows move over short tiles as over tall ones. A category that closes gives the focus back to its
+tile, and Down from the search field goes to the first category; either is scrolled into view where its
+row had left it.
+
+Until 2026-12-04 such a tile could take the focus without being shown: a grid keeps the tiles just beyond
+what it shows ready, and one of those was given the focus and left where it was, out of view. With tall
+tiles few rows were that near; with short ones the first row often is, so it was put right in the same
+change (`_show` in `lib/screens/menu/motion.dart`). The test is the long menu of
+`apps/pos_app/test/keyboard_test.dart`.
 
 ## What is tested
 
@@ -57,5 +92,11 @@ tablet of 1180 by 820:
 is 48 high and in the middle of the row; a row whose words wrap grows and cuts nothing; the step under the
 words on a small phone with large type, and beside them on a phone of the usual size; the same row for a
 party that waits and for a booked table; all three lists on a small phone with large type; one column at
-839 across and two at 840, in the same order, with rows side by side of one height; and a tap on either
-column.
+839 across and two at 840, in the same order, with rows side by side of one height; a tap on either
+column; a category's tile at 72 on a phone, a tablet and a Mac, closed and open, as wide as a dish's; its
+height with larger type; a name of two lines over its count; the categories a category holds; a grid that
+holds dishes as well; and how many of twenty-seven categories show at once.
+
+Two older tests of the menu (`compact_layout_test.dart`) fold the categories on a screen 420 high where
+they used a screen 560 high: with shorter tiles a screen of 560 has room for all of them over two rows of
+dishes, so nothing folded there any more.

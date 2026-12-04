@@ -48,7 +48,7 @@ mixin _MenuTiles on _MenuPanelCore, _MenuFocus, _MenuTrays, _MenuRinging {
         if (sameTiles && (s == selected) == (s == last.selected))
           last.widgets[i]
         else
-          _sectionTile(focus, depth, s, i, selected: s == selected),
+          _sectionTile(focus, depth, s, i, selected: s == selected, short: entries.isEmpty),
       for (final (i, e) in entries.indexed)
         if (sameTiles && qty[i] == last.qty[i] && (i == asking) == (i == last.asking))
           last.widgets[sections.length + i]
@@ -69,13 +69,14 @@ mixin _MenuTiles on _MenuPanelCore, _MenuFocus, _MenuTrays, _MenuRinging {
     return widgets;
   }
 
-  Widget _sectionTile(String grid, int depth, MenuSection s, int index, {required bool selected}) {
+  Widget _sectionTile(String grid, int depth, MenuSection s, int index, {required bool selected, required bool short}) {
     final node = _focusOf(grid, _sectionKey(s));
     return _SectionButton(
       key: ValueKey(_sectionKey(s)),
       section: s,
       index: index,
       selected: selected,
+      short: short,
       focusNode: node,
       onTap: selected ? () => _close(from: node) : () => _openAt(depth, s, from: node),
     );
@@ -157,12 +158,17 @@ class _SectionButton extends StatelessWidget {
     required this.index,
     required this.onTap,
     this.selected = false,
+    this.short = false,
     this.focusNode,
   });
 
   final MenuSection section;
   final int index;
   final bool selected;
+
+  /// In a grid of categories alone ([_categoryTileHeight]): the name and the count stand together at the
+  /// middle of a low tile. Among dishes the tile is as tall as theirs, the name at its top.
+  final bool short;
   final VoidCallback onTap;
   final FocusNode? focusNode;
 
@@ -181,6 +187,27 @@ class _SectionButton extends StatelessWidget {
     final radius = selected
         ? const BorderRadius.vertical(top: Radius.circular(24), bottom: Radius.circular(8))
         : BorderRadius.circular(20);
+    Widget title(int lines) => Text(
+      name,
+      maxLines: lines,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.titleSmall?.copyWith(color: fg, fontWeight: FontWeight.w700),
+    );
+    final dishes = Text(
+      count == 1 ? '1 dish' : '$count dishes',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.labelSmall?.copyWith(color: fg.withValues(alpha: 0.82)),
+    );
+    final arrow = Container(
+      key: selected ? const ValueKey('menu-back') : null,
+      padding: const EdgeInsets.all(3),
+      decoration: ShapeDecoration(
+        color: fg.withValues(alpha: selected ? 0.18 : 0.12),
+        shape: MorphPolygonBorder(selected ? ExpressiveShape.cookie8 : ExpressiveShape.circle),
+      ),
+      child: Icon(selected ? Icons.expand_less : Icons.chevron_right, size: 15, color: fg),
+    );
     return PressableScale(
       child: AnimatedContainer(
         duration: PosMotion.fastDuration,
@@ -196,43 +223,41 @@ class _SectionButton extends StatelessWidget {
             borderRadius: radius,
             focusNode: focusNode,
             onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      name,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(color: fg, fontWeight: FontWeight.w700),
+            child: short
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 6, 10, 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Flexible(child: title(2)),
+                              dishes,
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        arrow,
+                      ],
+                    ),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: title(3)),
+                        Row(
+                          children: [
+                            Expanded(child: dishes),
+                            arrow,
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          count == 1 ? '1 dish' : '$count dishes',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(color: fg.withValues(alpha: 0.82)),
-                        ),
-                      ),
-                      Container(
-                        key: selected ? const ValueKey('menu-back') : null,
-                        padding: const EdgeInsets.all(3),
-                        decoration: ShapeDecoration(
-                          color: fg.withValues(alpha: selected ? 0.18 : 0.12),
-                          shape: MorphPolygonBorder(selected ? ExpressiveShape.cookie8 : ExpressiveShape.circle),
-                        ),
-                        child: Icon(selected ? Icons.expand_less : Icons.chevron_right, size: 15, color: fg),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
           ),
         ),
       ),

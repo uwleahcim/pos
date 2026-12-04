@@ -1,15 +1,22 @@
 // How much fits (docs/how-much-fits.md). The owner, 2026-10-29: "device screen space is a premium".
 //
-// The lists of things to tap (checks, the waitlist, reservations) have rows of one measure, and the checks
-// stand two side by side on a wide screen.
+// The lists of things to tap (checks, the waitlist, reservations) have rows of one measure, the checks stand
+// two side by side on a wide screen, and a category's tile is short in a grid that holds categories alone.
+
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pos_app/api.dart';
+import 'package:pos_app/screens/menu_panel.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/reservations_screen.dart';
 import 'package:pos_app/screens/row_card.dart';
 import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/screens/waitlist_screen.dart';
+import 'package:pos_app/settings.dart';
 
 import 'counter_test.dart' show takeout;
 import 'hub.dart';
@@ -21,8 +28,9 @@ import 'waitlist_test.dart' show seven, three;
 const phone = Size(390, 844);
 const smallPhone = Size(320, 568);
 const tablet = Size(1180, 820);
+const mac = Size(1440, 900);
 
-/// The edge of a list of rows.
+/// The edge of a list of rows, and of the menu's grid.
 const edge = 16.0;
 
 Finder key(String name) => find.byKey(ValueKey(name));
@@ -99,6 +107,76 @@ Future<Terminal> pumpBook(
     ..clockNow = five
     ..bookings = bookings ?? week(),
 );
+
+/// The menu by itself in the app's own look.
+Future<void> pumpMenu(WidgetTester tester, Map<String, dynamic> menu, {required Size size, double? type}) async {
+  tester.view
+    ..physicalSize = size
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  if (type != null) largeType(tester, type);
+  final api = PosApi(
+    Settings(device: 't1', endpoints: ['http://hub:8000']),
+    client: MockClient(
+      (request) async =>
+          http.Response.bytes(utf8.encode(jsonEncode(request.url.path == '/menu' ? menu : {'revision': 0})), 200),
+    ),
+  );
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: PosTheme.light(),
+      home: Scaffold(
+        body: MenuPanel(api: api, onChosen: (_) {}),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+/// A dish of a made-up menu.
+Map<String, dynamic> dish(String id, String name) => {
+  'entry_id': 'e$id',
+  'item': 'I$id',
+  'name': name,
+  'variants': [
+    {'variant_id': 'I$id:r', 'name': 'Regular', 'price': '1.00', 'status': 'available'},
+  ],
+  'has_options': false,
+  'needs_choice': false,
+};
+
+Map<String, dynamic> category(String id, String name, {int dishes = 0, List<Map<String, dynamic>> holds = const []}) =>
+    {
+      'section_id': id,
+      'name': name,
+      'entries': [for (var d = 0; d < dishes; d++) dish('$id-$d', '$name $d')],
+      'sections': holds,
+    };
+
+Map<String, dynamic> menuOf(List<Map<String, dynamic>> categories) => {
+  'menus': [
+    {'menu': 'food', 'name': 'Food', 'sections': categories},
+  ],
+};
+
+/// The tile of a category, and the tiles of the dishes on show.
+Size tile(WidgetTester tester, String id) => tester.getSize(key('s:$id'));
+List<Size> dishTiles(WidgetTester tester) => [
+  for (final dish
+      in find
+          .byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('e:'))
+          .evaluate())
+    tester.getSize(find.byWidget(dish.widget)),
+];
+
+/// What a dish's tile measures in a grid as wide as the screen: so many across as fit at 185 and a gap, and
+/// 1.55 times as wide as tall.
+Size dishTile(double screen) {
+  final room = screen - 20;
+  final across = (room / 195).ceil();
+  final width = (room - 10 * (across - 1)) / across;
+  return Size(width, width / 1.55);
+}
 
 void main() {
   group('a row of a list', () {
@@ -291,6 +369,142 @@ void main() {
         expect('Table ${opened.orderId.replaceFirst('o', 'A')}', name);
         await stop(tester);
       }
+    });
+  });
+
+  group('a category\'s tile', () {
+    final six = fixture('menu');
+
+    testWidgets('is 72 high in a grid of categories alone, and as wide as a dish\'s on every screen', (tester) async {
+      for (final size in [phone, tablet, mac]) {
+        await pumpMenu(tester, six, size: size);
+        final dishSize = dishTile(size.width);
+        expect(tile(tester, 'dinner/apps'), Size(dishSize.width, 72), reason: '$size');
+        // open, it keeps its size and has the way back on it; its dishes keep theirs
+        await tester.tap(key('s:dinner/apps'));
+        await tester.pumpAndSettle();
+        expect(tile(tester, 'dinner/apps'), Size(dishSize.width, 72), reason: '$size');
+        expect(tile(tester, 'dinner/chefs'), Size(dishSize.width, 72), reason: '$size');
+        expect(find.descendant(of: key('s:dinner/apps'), matching: key('menu-back')), findsOneWidget);
+        final dishes = dishTiles(tester);
+        expect(dishes, isNotEmpty);
+        for (final each in dishes) {
+          expect(each.width, closeTo(dishSize.width, 0.01), reason: '$size');
+          expect(each.height, closeTo(dishSize.height, 0.01), reason: '$size');
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('grows with larger type, and is never taller than a dish\'s', (tester) async {
+      await pumpMenu(tester, six, size: phone, type: 1.4);
+      expect(tile(tester, 'dinner/apps').height, closeTo(72 * 1.4, 0.01));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+
+      await pumpMenu(tester, six, size: phone, type: 2);
+      expect(tile(tester, 'dinner/apps').height, closeTo(dishTile(phone.width).height, 0.01));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('holds a name of two lines and how many dishes it has', (tester) async {
+      await pumpMenu(
+        tester,
+        menuOf([category('a', 'Sushi & Sashimi Entrees', dishes: 12), category('b', 'Soup', dishes: 1)]),
+        size: phone,
+      );
+      expect(tester.takeException(), isNull);
+      final at = tester.getRect(key('s:a'));
+      final name = tester.getRect(find.text('Sushi & Sashimi Entrees'));
+      final count = tester.getRect(find.text('12 dishes'));
+      expect(name.height, greaterThan(tester.getRect(find.text('Soup')).height), reason: 'two lines');
+      expect(at.top <= name.top && name.bottom <= count.top && count.bottom <= at.bottom, isTrue);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('is short among the categories a category holds, too', (tester) async {
+      await pumpMenu(
+        tester,
+        menuOf([
+          category(
+            'bar',
+            'Bar',
+            holds: [category('bar/beer', 'Beer', dishes: 2), category('bar/wine', 'Wine', dishes: 2)],
+          ),
+          category('soup', 'Soup', dishes: 3),
+        ]),
+        size: phone,
+      );
+      await tester.tap(key('s:bar'));
+      await tester.pumpAndSettle();
+      final wide = dishTile(phone.width).width;
+      expect(tile(tester, 'bar/beer'), Size(wide, 72));
+      expect(tile(tester, 'bar/wine'), Size(wide, 72));
+      // and where they go to the top, with their dishes under them, they are the same tiles
+      await tester.tap(key('s:bar/beer'));
+      await tester.pumpAndSettle();
+      expect(tile(tester, 'bar/beer'), Size(wide, 72));
+      expect(dishTiles(tester).first.height, closeTo(dishTile(phone.width).height, 0.01));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('is as tall as a dish\'s in a grid that holds dishes as well', (tester) async {
+      final dishSize = dishTile(phone.width);
+      // a menu of one category shows what it holds at the top: its categories beside its own dishes
+      await pumpMenu(
+        tester,
+        menuOf([
+          {
+            ...category('lunch', 'Lunch', dishes: 3),
+            'sections': [category('lunch/soups', 'Soups', dishes: 2)],
+          },
+        ]),
+        size: phone,
+      );
+      expect(tile(tester, 'lunch/soups').height, closeTo(dishSize.height, 0.01));
+      for (final each in dishTiles(tester)) {
+        expect(each.height, closeTo(dishSize.height, 0.01));
+      }
+      await tester.pumpWidget(const SizedBox());
+
+      // and so does a category that holds categories and dishes of its own
+      await pumpMenu(
+        tester,
+        menuOf([
+          {
+            ...category('bar', 'Bar', dishes: 2),
+            'sections': [category('bar/beer', 'Beer', dishes: 2)],
+          },
+          category('soup', 'Soup', dishes: 3),
+        ]),
+        size: phone,
+      );
+      expect(tile(tester, 'bar').height, 72);
+      await tester.tap(key('s:bar'));
+      await tester.pumpAndSettle();
+      expect(tile(tester, 'bar/beer').height, closeTo(dishSize.height, 0.01));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('lets twenty-seven categories show fourteen at once on a phone, and all on a tablet', (tester) async {
+      final many = menuOf([for (var c = 0; c < 27; c++) category('c$c', 'Category $c', dishes: 2)]);
+      int whole(WidgetTester tester) {
+        final grid = tester.getRect(key('categories-0'));
+        return [
+          for (var c = 0; c < 27; c++)
+            if (key('s:c$c').evaluate().isNotEmpty) tester.getRect(key('s:c$c')),
+        ].where((at) => at.top >= grid.top && at.bottom <= grid.bottom).length;
+      }
+
+      // (the menu's share of a phone's order screen is about 600 high)
+      await pumpMenu(tester, many, size: const Size(390, 640));
+      expect(whole(tester), 14);
+      await tester.pumpWidget(const SizedBox());
+      await pumpMenu(tester, many, size: const Size(1180, 500));
+      expect(whole(tester), 27);
+      await tester.pumpWidget(const SizedBox());
     });
   });
 }

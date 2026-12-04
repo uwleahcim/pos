@@ -42,12 +42,14 @@ mixin _MenuMotion on _MenuPanelCore, _MenuMenus {
     });
   }
 
-  /// Scrolls the tile that took the focus into view, if its grid shows only part of it.
-  void _show() {
+  /// Scrolls the tile that took the focus into view, if its grid shows only part of it, or none: a grid keeps
+  /// tiles ready a little beyond what it shows, so a tile can be given the focus while it is out of view.
+  /// [asked] is a tile the focus was sent to this moment, which has it only once the frame is over.
+  void _show({bool asked = false}) {
     final node = _toShow;
     _toShow = null;
     final context = node?.context;
-    if (node == null || context == null || !context.mounted || !node.hasPrimaryFocus || _touched) return;
+    if (node == null || context == null || !context.mounted || !(asked || node.hasPrimaryFocus) || _touched) return;
     for (final policy in const [
       ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
       ScrollPositionAlignmentPolicy.keepVisibleAtStart,

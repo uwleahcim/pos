@@ -64,13 +64,33 @@ mixin _MenuView
         final siblings = depth == 0 ? _top : open[depth - 1].sections;
         final topEntries = depth == 0 ? _topEntries : const <MenuEntry>[]; // a single category's own dishes
 
+        // A grid of categories alone has their short tiles ([_categoryTileHeight], taller with larger type,
+        // never taller than a dish's). A grid that holds dishes as well keeps a dish's height for every tile:
+        // the top grid of a menu with one category, which shows that category's dishes, and the grid under an
+        // open category that has dishes of its own beside its categories (docs/how-much-fits.md).
+        final shortTileHeight = math.min(
+          tileHeight,
+          math.max(_categoryTileHeight, MediaQuery.textScalerOf(context).scale(_categoryTileHeight)),
+        );
+        final categoriesTileHeight = topEntries.isEmpty ? shortTileHeight : tileHeight;
+        double tileHeightUnder(MenuSection open) =>
+            open.entries.isEmpty && open.sections.isNotEmpty ? shortTileHeight : tileHeight;
+        _categoriesTileHeight = categoriesTileHeight;
+        double categoriesHeightForRows(int rows) =>
+            rows <= 0 ? 0.0 : _gridPadding * 2 + rows * categoriesTileHeight + (rows - 1) * _gridSpacing;
+        double heightUnder(MenuSection open, int rows) =>
+            _gridPadding * 2 + rows * tileHeightUnder(open) + (rows - 1) * _gridSpacing;
+
         final found = searching ? _found : const <MenuEntry>[];
         final totalCategoryRows = ((siblings.length + topEntries.length) / crossAxisCount).ceil();
-        final totalCategoriesContentHeight = gridHeightForRows(math.max(1, totalCategoryRows));
+        final totalCategoriesContentHeight = categoriesHeightForRows(math.max(1, totalCategoryRows));
         final totalSearchRows = (found.length / crossAxisCount).ceil();
         final totalSearchContentHeight = gridHeightForRows(math.max(1, totalSearchRows));
         final topContentHeight = searching ? totalSearchContentHeight : totalCategoriesContentHeight;
-        final minCategoriesHeight = math.min(topContentHeight, gridHeightForRows(1));
+        final minCategoriesHeight = math.min(
+          topContentHeight,
+          searching ? gridHeightForRows(1) : categoriesHeightForRows(1),
+        );
 
         // The tray under the dishes: a dish's size and choices while one asks, else the dishes that go with
         // the dish rung last ([_rung]). One tray, so the two never stack on a phone.
@@ -91,7 +111,7 @@ mixin _MenuView
           }
           _trayOffered = pending == null;
           final minTopReserve = searching ? (_searchBarHeight + gridHeightForRows(1)) : minCategoriesHeight;
-          final minItemsReserve = here != null ? (_itemsDividerHeight + gridHeightForRows(1)) : 0.0;
+          final minItemsReserve = here != null ? (_itemsDividerHeight + heightUnder(here, 1)) : 0.0;
           final maxRequiredHeight = math.max(0.0, constraints.maxHeight - minTopReserve - minItemsReserve);
           targetRequiredHeight = neededRequiredHeight.clamp(0.0, maxRequiredHeight);
         }
@@ -100,7 +120,7 @@ mixin _MenuView
         if (here != null) {
           final itemCount = here.sections.length + here.entries.length;
           final itemRows = itemCount == 0 ? 1 : (itemCount / crossAxisCount).ceil();
-          final neededItemsHeight = _itemsDividerHeight + gridHeightForRows(itemRows);
+          final neededItemsHeight = _itemsDividerHeight + heightUnder(here, itemRows);
           final maxItemsHeight = math.max(0.0, constraints.maxHeight - minCategoriesHeight - targetRequiredHeight);
           targetItemsHeight = neededItemsHeight.clamp(0.0, maxItemsHeight);
         }
@@ -163,7 +183,7 @@ mixin _MenuView
               ? siblings.length + pendingTopIndex
               : -1,
           crossAxisCount: crossAxisCount,
-          tileHeight: tileHeight,
+          tileHeight: categoriesTileHeight,
           gridPadding: _gridPadding,
           gridSpacing: _gridSpacing,
           currentViewportHeight: currentCategoriesHeight,
@@ -189,13 +209,14 @@ mixin _MenuView
         double itemsExtraBottomSpace = 0.0;
         if (displayHere != null) {
           itemsScroll = _itemsScrollFor(displayHere.sectionId);
+          _itemsTileHeight = tileHeightUnder(displayHere);
           final entryIdx = subject != null ? displayHere.entries.indexWhere((e) => _sameEntry(e, subject)) : -1;
           final selectedItemTileIndex = entryIdx >= 0 ? displayHere.sections.length + entryIdx : -1;
           itemsExtraBottomSpace = itemsScroll.syncViewport(
             totalTileCount: displayHere.sections.length + displayHere.entries.length,
             selectedTileIndex: selectedItemTileIndex,
             crossAxisCount: crossAxisCount,
-            tileHeight: tileHeight,
+            tileHeight: tileHeightUnder(displayHere),
             gridPadding: _gridPadding,
             gridSpacing: _gridSpacing,
             currentViewportHeight: math.max(0.0, currentItemsHeight - _itemsDividerHeight),
@@ -283,7 +304,7 @@ mixin _MenuView
                         depth: depth,
                         selected: here,
                         crossAxisCount: crossAxisCount,
-                        tileHeight: tileHeight,
+                        tileHeight: categoriesTileHeight,
                       ),
               ),
             ),
@@ -317,7 +338,7 @@ mixin _MenuView
                               entries: displayHere.entries,
                               depth: displayOpen.length,
                               crossAxisCount: crossAxisCount,
-                              tileHeight: tileHeight,
+                              tileHeight: tileHeightUnder(displayHere),
                             ),
                           ),
                         ),
