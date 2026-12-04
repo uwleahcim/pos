@@ -8,6 +8,7 @@ import '../prep_list.dart';
 import '../takeout.dart';
 import 'bar_note.dart';
 import 'expressive.dart';
+import 'middle_words.dart';
 import 'theme.dart';
 
 /// The prep list of one day (docs/catering.md): what the day's orders ahead need made, added up dish by
@@ -107,11 +108,20 @@ class _PrepListScreenState extends State<PrepListScreen> {
     final list = _list;
     final Widget body;
     if (_old) {
-      body = const _Says('This hub does not make prep lists yet. Update the hub.');
+      body = const MiddleWords(
+        icon: Icons.system_update_alt,
+        words: 'This hub does not make prep lists yet. Update the hub.',
+      );
     } else if (list == null) {
-      body = _away ? const _Says('The hub is not answering.') : const Center(child: ExpressiveLoadingIndicator());
+      body = _away
+          ? const MiddleWords(icon: Icons.cloud_off_outlined, words: 'The hub is not answering.')
+          : const Center(child: ExpressiveLoadingIndicator());
     } else if (list.dishes == 0) {
-      body = const _Says('No dishes are on an order for this day.', key: ValueKey('prep-none'));
+      body = const MiddleWords(
+        key: ValueKey('prep-none'),
+        icon: Icons.checklist_rtl_outlined,
+        words: 'No dishes are on an order for this day.',
+      );
     } else {
       final faint = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant, fontFeatures: PosTheme.tabular);
       body = ListView(
@@ -177,20 +187,6 @@ class _PrepListScreenState extends State<PrepListScreen> {
       body: body,
     );
   }
-}
-
-class _Says extends StatelessWidget {
-  const _Says(this.words, {super.key});
-
-  final String words;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Text(words, textAlign: TextAlign.center),
-    ),
-  );
 }
 
 /// Something the reader must not miss: dishes on the day's orders that nobody sent.

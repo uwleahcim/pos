@@ -113,6 +113,12 @@ so the list is as tall as one without it, and it is not a second bar under the w
 tints grow in once as the list opens (`motion.md`, "A length grows in once"). A new list of counts takes
 this, not a bar of its own make.
 
+A contest's board is such a list: each row is tinted as far as its figure (the count, or the money in a
+contest on sales) is of the first place's, so how far apart the places are is seen before a number is
+read. A board that is over is tinted in grey. How much **of all** is said the same way: under a note for
+the shift the words "Seen by 2 of 4" stand on a band that is tinted as far as the staff have seen the note
+(`seenShare`, `lib/shift_notes.dart`). The words say it; the tint only repeats them.
+
 ## A report is a page of cards
 
 Every report is built of the same pieces (`lib/screens/report_cards.dart`; `reports-look.md` says each of
@@ -139,11 +145,32 @@ option a dish comes with is a lit button.
 
 ## A place with nothing in it says so in its middle
 
-A list a search emptied, a pane with nothing picked for it yet: a quiet sign over a line of words, in the
-middle of where the content will be. `MiddleWords` (`lib/screens/middle_words.dart`). The list of texts
-and the room beside it have it, and so have the menu editor's list and the room beside that.
+A list a search emptied, a pane with nothing picked for it yet, a list with nothing in it, a screen the hub
+could not fill: a quiet sign over a line of words, in the middle of where the content will be.
+`MiddleWords` (`lib/screens/middle_words.dart`). Where there is a way out of the empty place (the hub is
+asked again, a search is let go) its one button stands under the words.
+
+Every screen says it this way: the list of texts and the room beside it, the menu editor's list and the
+room beside that, the menu's costs, Contests, the notes for the shift, the manager's log, the print log,
+the orders ahead, the prep list and the drivers' runs. No screen has a way of its own to put one line of
+words in its middle. Where a screen is not empty but one part of it is (no note is up, over the notes that
+came down), the words head that part as a line, as they did.
 
 It is not the loading mark: that says the screen is reading, this says it has read and there is nothing.
+
+## A list to read keeps to a column
+
+A list of words to read and work in (the notes for the shift, the manager's log, the contests) is not
+stretched across a tablet: it stands in the middle, no wider than one column of a report, and the button
+under it ends where the column does. `ReadingColumn` and `ReadingColumn.foot`
+(`lib/screens/reading_column.dart`). On a phone it is the whole width, as it was.
+
+The manager's log is a card for each day of service, as a note and a contest are cards: the day's name
+heads its card and what was written that day stands in it, the newest first, a thin line between two
+entries. A day takes little more room than its name over a line did.
+
+How a contest stands ("14 days left", "Ends today") is a tag at the end of its name's line, lit while the
+contest runs and plain before and after. Where the name leaves it no room, the tag goes under the name.
 
 ## On a phone a pane comes up over its list
 
@@ -178,4 +205,8 @@ to show no tick, the print layout editor's paper under its slot and over its edi
 line with a PIN sent at its last digit and with one that waits for OK. `grow_in_test.dart` holds the
 tint and a chart's bar, `kitchen_screen_test.dart` the marks of a kitchen screen, and
 `report_cards_test.dart` the pieces of a report. `menu_editor_look_test.dart` and `texts_look_test.dart`
-hold the pane over its list and the words in the middle on their screens.
+hold the pane over its list and the words in the middle on their screens. `carry_back_test.dart` holds the
+words in the middle with their button, the scan for a screen's own way to say one thing, the empty Contests,
+notes and log, the column on a tablet and on a phone with its button, the tint of a board's rows and of the
+band under a note, a contest's tag lit and plain and under a long name, the log's card for each day, and the
+print log's paper coming out of its slot.

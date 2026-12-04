@@ -260,6 +260,39 @@ void main() {
       expect(key('size:$dishes:medium'), findsNothing);
     });
 
+    testWidgets('tapped under an open one, stays under the finger while that one folds', (tester) async {
+      // (docs/motion.md, "What was tapped stays under the finger": the list goes back by what folds above)
+      await showLayouts(tester, size: phone);
+      await reach(tester, key('element:$dishes'));
+      final shut = tester.getSize(key('element:$dishes')).height;
+      await tester.tap(head(dishes));
+      await tester.pumpAndSettle();
+      final lost = tester.getSize(key('element:$dishes')).height - shut;
+      expect(lost, greaterThan(100));
+
+      const below = 'field:bottom_rule';
+      await reach(tester, key('element:$below'));
+      final position = editorScroll(tester).position;
+      final from = position.pixels;
+      expect(from, greaterThan(lost), reason: 'the list is far enough down to go back by all of it');
+      expect(
+        tester.getTopLeft(key('element:$below')).dy,
+        greaterThan(tester.getBottomLeft(key('element:$dishes')).dy - 1),
+        reason: 'it is under the open row',
+      );
+      final was = tester.getTopLeft(head(below)).dy;
+
+      await tester.tap(head(below));
+      for (var frame = 0; frame < 20; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.getTopLeft(head(below)).dy, closeTo(was, 0.01), reason: 'frame $frame');
+      }
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(head(below)).dy, closeTo(was, 0.01));
+      expect(from - position.pixels, greaterThanOrEqualTo(lost), reason: 'the list went back by what folded');
+      expect(key('size:$dishes:medium'), findsNothing, reason: 'the row above is shut');
+    });
+
     testWidgets('is there and gone at once on a device set to reduce motion', (tester) async {
       await showLayouts(tester, still: true);
       await reach(tester, key('element:$dishes'));

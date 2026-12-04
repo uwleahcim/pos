@@ -151,6 +151,17 @@ Future<void> pumpLog(WidgetTester tester, Terminal t, {Size size = const Size(39
   await tester.pumpAndSettle();
 }
 
+/// A phone tall enough for every day of a short log to be laid out at once: the list builds only what is
+/// on the screen or near it.
+const tall = Size(390, 1500);
+
+/// Scrolls the log down until what is keyed [key] is on the screen.
+Future<void> logTo(WidgetTester tester, String key) async {
+  final list = find.descendant(of: find.byKey(const ValueKey('log-list')), matching: find.byType(Scrollable)).first;
+  await tester.scrollUntilVisible(find.byKey(ValueKey(key)), 120, scrollable: list);
+  await tester.pumpAndSettle();
+}
+
 Future<void> tapKey(WidgetTester tester, String key) async {
   await tester.tap(find.byKey(ValueKey(key)));
   await tester.pumpAndSettle();
@@ -764,7 +775,7 @@ void main() {
     ) async {
       final t = await terminal(tester);
       t.hub.logbook = fiveEntries();
-      await pumpLog(tester, t);
+      await pumpLog(tester, t, size: tall); // (every day of the log laid out at once)
       expect(t.hub.logAuth, 'Bearer tok-admin');
       for (final chip in ['All 5', 'Guests 1', 'Staff 1', 'Repairs 2', 'Deliveries 1']) {
         expect(find.text(chip), findsOneWidget, reason: chip);
@@ -784,7 +795,7 @@ void main() {
     testWidgets('a chip narrows the log to its subject, and the box finds every word in the whole log', (tester) async {
       final t = await terminal(tester);
       t.hub.logbook = fiveEntries();
-      await pumpLog(tester, t);
+      await pumpLog(tester, t, size: tall);
       await tapKey(tester, 'log-of:repairs');
       expect(t.hub.logAsks.last, {'subject': 'repairs'});
       expect(find.byKey(const ValueKey('log:e5')), findsOneWidget);
@@ -880,11 +891,11 @@ void main() {
       await tapKey(tester, 'log-older');
       expect(t.hub.logAsks.last, {'before': 'e4'});
       expect(find.byKey(const ValueKey('log:e2')), findsOneWidget);
-      await tester.ensureVisible(find.byKey(const ValueKey('log-older')));
+      await logTo(tester, 'log-older');
       await tapKey(tester, 'log-older');
       expect(t.hub.logAsks.last, {'before': 'e2'});
       expect(find.byKey(const ValueKey('log-older')), findsNothing);
-      await tester.ensureVisible(find.byKey(const ValueKey('log:e1')));
+      await logTo(tester, 'log:e1');
       expect(find.byKey(const ValueKey('log:e1')), findsOneWidget);
     });
 

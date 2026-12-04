@@ -4,7 +4,10 @@ import '../api.dart';
 import '../session.dart' show Staff;
 import '../shift_notes.dart';
 import 'expressive.dart';
+import 'grow_in.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
+import 'middle_words.dart';
+import 'reading_column.dart';
 import 'shift_notes_dialog.dart' show NoteWords;
 import 'span_report.dart' show reportError;
 
@@ -229,6 +232,8 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
     },
   );
 
+  static const _seenRadius = 10.0;
+
   Widget _managed(ShiftNote note, NotesBoard board) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -246,25 +251,41 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
               padding: const EdgeInsets.only(right: 8),
               child: NoteWords(note: note, now: _now),
             ),
-            InkWell(
-              key: ValueKey('note-seen:${note.id}'),
-              onTap: () => _whoSaw(note, board),
-              borderRadius: BorderRadius.circular(6),
-              child: Padding(
-                padding: const EdgeInsets.only(top: 6, bottom: 4, right: 8),
-                child: Row(
-                  children: [
-                    Icon(Icons.visibility_outlined, size: 16, color: scheme.primary),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        seen,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.primary),
+            // How many have seen it is said by the band the words stand on, too: it is tinted as far as
+            // the staff have seen the note (docs/one-look.md, "How much of the most is a tint on the row").
+            Padding(
+              padding: const EdgeInsets.only(top: 8, right: 8),
+              child: Material(
+                color: scheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(_seenRadius),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: ValueKey('note-seen:${note.id}'),
+                  onTap: () => _whoSaw(note, board),
+                  child: MeterFill(
+                    key: ValueKey('note-seen-fill:${note.id}'),
+                    share: seenShare(note, board.staff),
+                    // (the theme's colour thinned over the band: told from the band by day and in the dark)
+                    color: Color.alphaBlend(scheme.primary.withValues(alpha: 0.24), scheme.surfaceContainerHighest),
+                    radius: _seenRadius,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      child: Row(
+                        children: [
+                          Icon(Icons.visibility_outlined, size: 16, color: scheme.onSurface),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              seen,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurface),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -329,78 +350,74 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
     } else if (board == null && mine == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else if (_old) {
-      body = Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            'This hub is older than the notes for the shift. Update the hub to use them.',
-            key: const ValueKey('notes-old'),
-            textAlign: TextAlign.center,
-            style: small,
-          ),
-        ),
+      body = const MiddleWords(
+        icon: Icons.system_update_alt,
+        words: 'This hub is older than the notes for the shift. Update the hub to use them.',
+        wordsKey: ValueKey('notes-old'),
       );
     } else {
       final up = board?.notes ?? mine!.notes;
+      final earlier = board?.earlier ?? const <ShiftNote>[];
       final now = _now;
-      body = ListView(
-        key: const ValueKey('notes-list'),
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
-        children: [
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Text(_error!, key: const ValueKey('notes-error'), style: small),
-            ),
-          if (up.isEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 12, 4, 12),
-              child: Text(
-                _mayManage
-                    ? 'No note is up. Write one, and everybody sees it once, the next time they sign in.'
-                    : 'No note is up.',
-                key: const ValueKey('notes-none'),
-                style: small,
+      final none = _mayManage
+          ? 'No note is up. Write one, and everybody sees it once, the next time they sign in.'
+          : 'No note is up.';
+      body = up.isEmpty && earlier.isEmpty && _error == null
+          // nothing to list: it is said in the middle of the screen, as every empty place says it
+          ? MiddleWords(icon: Icons.sticky_note_2_outlined, words: none, wordsKey: const ValueKey('notes-none'))
+          : GrowIn(
+              // (how far each note is seen grows in once, as the screen opens: docs/motion.md)
+              child: ListView(
+                key: const ValueKey('notes-list'),
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+                children: [
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(_error!, key: const ValueKey('notes-error'), style: small),
+                    ),
+                  if (up.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 12, 4, 12),
+                      child: Text(none, key: const ValueKey('notes-none'), style: small),
+                    ),
+                  for (final note in up) board != null ? _managed(note, board) : _read(note),
+                  if (board != null && earlier.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+                      child: Text(
+                        'Came down in the last ${board.earlierDays} days',
+                        key: const ValueKey('notes-earlier'),
+                        style: theme.textTheme.titleSmall,
+                      ),
+                    ),
+                    for (final note in earlier)
+                      _read(note, faded: true, under: [endedWords(note, now), 'seen by ${note.seenCount}'].join(' · ')),
+                  ],
+                ],
               ),
-            ),
-          for (final note in up) board != null ? _managed(note, board) : _read(note),
-          if (board != null && board.earlier.isNotEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
-              child: Text(
-                'Came down in the last ${board.earlierDays} days',
-                key: const ValueKey('notes-earlier'),
-                style: theme.textTheme.titleSmall,
-              ),
-            ),
-            for (final note in board.earlier)
-              _read(note, faded: true, under: [endedWords(note, now), 'seen by ${note.seenCount}'].join(' · ')),
-          ],
-        ],
-      );
+            );
     }
     return Scaffold(
       appBar: AppBar(title: const Text('Notes for the shift')),
-      body: body,
+      // a tablet keeps a note as wide as it reads well
+      body: ReadingColumn(child: body),
       bottomNavigationBar: !_mayManage || _old || (board == null && mine == null)
           ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: board != null
-                    ? FilledButton.icon(
-                        key: const ValueKey('note-write'),
-                        onPressed: _write,
-                        icon: const Icon(Icons.add),
-                        label: const Text('Write a note'),
-                      )
-                    : FilledButton.tonalIcon(
-                        key: const ValueKey('notes-unlock'),
-                        onPressed: _unlock,
-                        icon: const Icon(Icons.lock_outline),
-                        label: const Text('Write or change notes'),
-                      ),
-              ),
+          : ReadingColumn.foot(
+              button: board != null
+                  ? FilledButton.icon(
+                      key: const ValueKey('note-write'),
+                      onPressed: _write,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Write a note'),
+                    )
+                  : FilledButton.tonalIcon(
+                      key: const ValueKey('notes-unlock'),
+                      onPressed: _unlock,
+                      icon: const Icon(Icons.lock_outline),
+                      label: const Text('Write or change notes'),
+                    ),
             ),
     );
   }

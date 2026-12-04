@@ -72,11 +72,15 @@ is held by its own tests (`apps/pos_app/test/print_layouts_test.dart`).
   gone at once, the pane is up at once.
 - **The paper is still paper in the dark**: a picture of what the printer makes.
 
+## The tapped row stays under the finger
+
+When a row is opened while another row above it is open, that one folds as this one unfolds. The list is
+scrolled back by what folds, in the same frames, so the row that was tapped stands where it was touched and
+its settings open under the finger (`motion.md`, "What was tapped stays under the finger"). At the top of
+the list, where there is nothing to scroll back, the row goes up as it did.
+
 ## Left as it was
 
-- **When a row is opened while another row above it is open**, that one folds as this one unfolds, and the
-  rows between move up by what folded. They used to jump up by as much; now they are seen going. The row
-  that was tapped is not held under the finger.
 - **The boxes that come up over the screen** (add an element, a new layout, pick a real ticket, a logo)
   and the menu at the top of the screen.
 - **Dragging** a row, a column's edge, and the marks of where a dragged field would land.

@@ -11,6 +11,8 @@ import '../print_log.dart';
 import 'compact.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
+import 'middle_words.dart';
+import 'paper_feed.dart';
 import 'paper_view.dart';
 
 /// The print log, for a manager: every paper the hub made, newest first, with the printer it was for and
@@ -334,12 +336,21 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
   Widget build(BuildContext context) {
     final Widget body;
     if (_old) {
-      body = const _Says('This hub does not keep a print log yet. Update the hub.', key: ValueKey('log-old'));
+      body = const MiddleWords(
+        key: ValueKey('log-old'),
+        icon: Icons.system_update_alt,
+        words: 'This hub does not keep a print log yet. Update the hub.',
+      );
     } else if (!_read) {
       final words = _refused ?? (_away ? 'The hub is not answering.' : null);
       body = words == null
           ? const Center(child: ExpressiveLoadingIndicator())
-          : _Says(words, key: const ValueKey('log-away'), again: () => unawaited(_reader.now()));
+          : MiddleWords(
+              key: const ValueKey('log-away'),
+              icon: Icons.cloud_off_outlined,
+              words: words,
+              under: OutlinedButton(onPressed: () => unawaited(_reader.now()), child: const Text('Try again')),
+            );
     } else {
       body = _list(context);
     }
@@ -531,11 +542,13 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
             ? 'Nothing was printed at this printer in the last $_keeps days.'
             : 'Nothing was printed in the last $_keeps days.';
       }
-      return _Says(
-        words,
+      return MiddleWords(
         key: const ValueKey('log-none'),
-        again: _q.isNotEmpty || _type != null ? _everything : null,
-        againSays: 'Show all prints',
+        icon: _q.isNotEmpty ? Icons.search_off : Icons.receipt_long_outlined,
+        words: words,
+        under: _q.isNotEmpty || _type != null
+            ? OutlinedButton(onPressed: _everything, child: const Text('Show all prints'))
+            : null,
       );
     }
     // The rows of the list are its prints, each with its day's name above it where the day changes, and
@@ -989,7 +1002,11 @@ class _PaperState extends State<_Paper> {
     builder: (context, read, _) {
       final paper = read?.paper;
       if (paper != null) {
-        return PaperView(key: ValueKey('paper:${widget.entry.jobId}'), pages: paper.pages, find: widget.find);
+        // (it comes out of its printer's slot as it arrives, and again if it printed at another one since)
+        return PaperFeed(
+          feed: PaperShelf.keyOf(widget.entry),
+          child: PaperView(key: ValueKey('paper:${widget.entry.jobId}'), pages: paper.pages, find: widget.find),
+        );
       }
       final problem = read?.problem;
       if (problem == null) {
@@ -1010,33 +1027,4 @@ class _PaperState extends State<_Paper> {
       );
     },
   );
-}
-
-/// A screen with one thing to say.
-class _Says extends StatelessWidget {
-  const _Says(this.words, {super.key, this.again, this.againSays = 'Try again'});
-
-  final String words;
-  final VoidCallback? again;
-  final String againSays;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(words, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
-            if (again != null) ...[
-              const SizedBox(height: 12),
-              OutlinedButton(onPressed: again, child: Text(againSays)),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
 }
