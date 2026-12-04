@@ -18,6 +18,8 @@ from pos.orders.sales import aim_price, over_aim, percent
 from pos.settings import (
     AIM_CATEGORIES_MAX,
     AIM_CATEGORY_CODE_MAX,
+    AIM_DISH_CODE_MAX,
+    AIM_DISHES_MAX,
     AIM_LEAST,
     AIM_MOST,
     DEFAULTS,
@@ -25,6 +27,7 @@ from pos.settings import (
     clean_food_cost,
     food_cost_aim,
     food_cost_aims,
+    food_cost_dishes,
 )
 
 from .test_cost_per_dish import QUART, hub, type_costs
@@ -37,29 +40,35 @@ from .test_today import today
 
 AIM_KEYS = ("over_aim", "aim_each", "sold_each")
 """What a dish or a size says where it is over the aim; the report itself says `aim_percent`."""
-OF_AN_AIM = (*AIM_KEYS, "aim_percent", "whole")
-"""Every key an answer has only because of an aim: those, the number itself, and what a category says of its
-dishes together (`whole`)."""
+OF_AN_AIM = (*AIM_KEYS, "aim_percent", "aim_own", "whole")
+"""Every key an answer has only because of an aim: those, the number itself, a dish's own number, and what a
+category says of its dishes together (`whole`)."""
 PITCHER = {"variant_id": "DRAFT:pitcher", "entry_id": "dinner:B2"}  # 22.00; a pint is 7.00
 
 
-def aim(h: Hub, percent: object, categories: object = None, **headers: str):
+def aim(h: Hub, percent: object, categories: object = None, dishes: object = None, **headers: str):
     """What Location settings sends when a manager types a food cost to aim for (None: the box emptied).
     `categories`: the categories with one of their own, by code; left out, as an app from before they had
-    any leaves it out."""
+    any leaves it out. `dishes`: the dishes with one of their own, in the same way."""
     asked = {"aim_percent": percent} | ({} if categories is None else {"categories": categories})
+    asked |= {} if dishes is None else {"dishes": dishes}
     return h.c.put("/settings/food_cost", json=asked, headers=headers or h.manager())
 
 
-def aiming(h: Hub, percent: object, categories: object = None) -> Hub:
-    saved = aim(h, percent, categories)
+def aiming(h: Hub, percent: object, categories: object = None, dishes: object = None) -> Hub:
+    saved = aim(h, percent, categories, dishes)
     assert saved.status_code == 200, saved.text
     return h
 
 
 def only(percent: object) -> dict:
-    """What the hub answers where the location aims for `percent` and no category for one of its own."""
-    return {"aim_percent": percent, "categories": {}}
+    """What the hub answers where the location aims for `percent` and no category or dish for one of its own."""
+    return {"aim_percent": percent, "categories": {}, "dishes": {}}
+
+
+def with_own(percent: object, categories: dict, dishes: dict | None = None) -> dict:
+    """What the hub answers where categories, or dishes, aim for a food cost of their own."""
+    return {"aim_percent": percent, "categories": categories, "dishes": dishes or {}}
 
 
 def own(h: Hub) -> object:
@@ -410,7 +419,7 @@ def unmarked(report: object) -> object:
 
 def test_a_category_takes_a_food_cost_of_its_own_and_the_hub_reads_it_back():
     h = hub()
-    both = {"aim_percent": 30, "categories": {"beer": 22, "rolls": 35}}
+    both = with_own(30, {"beer": 22, "rolls": 35})
     assert aim(h, 30, {"rolls": 35, "beer": 22}).json() == both
     assert (kept(h), own(h)) == (30, {"beer": 22, "rolls": 35})
     # all of them are said each time: one left out, or sent with nothing, has none of its own any more
@@ -418,13 +427,13 @@ def test_a_category_takes_a_food_cost_of_its_own_and_the_hub_reads_it_back():
     assert own(aiming(h, 30, {"sides": AIM_LEAST, "beer": AIM_MOST})) == {"beer": AIM_MOST, "sides": AIM_LEAST}
     assert aim(h, 30, {}).json() == only(30)
     # a category may have one where the location has none
-    assert aim(h, None, {"beer": 22}).json() == {"aim_percent": None, "categories": {"beer": 22}}
+    assert aim(h, None, {"beer": 22}).json() == with_own(None, {"beer": 22})
 
 
 def test_an_app_from_before_says_nothing_of_the_categories_and_they_keep_theirs():
     h = aiming(hub(), 30, {"beer": 22})
-    assert aim(h, 28).json() == {"aim_percent": 28, "categories": {"beer": 22}}
-    assert aim(h, None).json() == {"aim_percent": None, "categories": {"beer": 22}}
+    assert aim(h, 28).json() == with_own(28, {"beer": 22})
+    assert aim(h, None).json() == with_own(None, {"beer": 22})
     assert h.c.put("/settings/food_cost", json={}, headers=h.manager()).json()["categories"] == {"beer": 22}
     assert own(h) == {"beer": 22}
 
@@ -455,7 +464,7 @@ def test_a_food_cost_for_a_category_that_is_no_whole_percent_is_refused_and_noth
 
 def test_what_the_hub_takes_for_the_categories():
     asked = {"aim_percent": 30, "categories": {"rolls": 35, "beer": 22.0, "sides": None}}
-    assert clean_food_cost(asked) == {"aim_percent": 30, "categories": {"beer": 22, "rolls": 35}}
+    assert clean_food_cost(asked) == with_own(30, {"beer": 22, "rolls": 35})
     assert clean_food_cost({"categories": None}) == clean_food_cost({"categories": {}}) == only(None)
     long = "x" * AIM_CATEGORY_CODE_MAX
     assert clean_food_cost({"categories": {long: 22}})["categories"] == {long: 22}
@@ -598,6 +607,254 @@ def test_a_category_under_another_goes_by_the_one_above_it_until_it_has_its_own(
     # and with none above it either, the location's
     report = dishes(aiming(h, 30, {}))
     assert (over(dish(report, "House draft")), held_at(dish(report, "House draft"))) == (("10.00", "7.00"), None)
+
+
+# --- a dish with a food cost of its own ---------------------------------------------------------------------
+
+
+def own_dishes(h: Hub) -> object:
+    """The dishes the hub keeps a food cost of their own for."""
+    answer = h.c.get("/settings/food_cost", headers=h.manager())
+    assert answer.status_code == 200, answer.text
+    return answer.json()["dishes"]
+
+
+def its_own(row: dict) -> object:
+    """The number of its own a dish says; None where it has none, or says nothing of it."""
+    return row.get("aim_own")
+
+
+def test_a_dish_takes_a_food_cost_of_its_own_and_the_hub_reads_it_back():
+    h = hub()
+    all_three = with_own(30, {"beer": 22}, {"DRAFT": 45, "SPRINGROLL": 85})
+    assert aim(h, 30, {"beer": 22}, {"SPRINGROLL": 85, "DRAFT": 45}).json() == all_three
+    assert (kept(h), own(h), own_dishes(h)) == (30, {"beer": 22}, {"DRAFT": 45, "SPRINGROLL": 85})
+    # all of them are said each time: one left out, or sent with nothing, has none of its own any more
+    assert aim(h, 30, {"beer": 22}, {"SPRINGROLL": 85, "DRAFT": None}).json()["dishes"] == {"SPRINGROLL": 85}
+    assert own_dishes(aiming(h, 30, {}, {"WINGS": AIM_LEAST, "DRAFT": AIM_MOST})) == {
+        "DRAFT": AIM_MOST,
+        "WINGS": AIM_LEAST,
+    }
+    assert aim(h, 30, {}, {}).json() == only(30)
+    # a dish may have one where neither the location nor its category has any
+    assert aim(h, None, {}, {"DRAFT": 45}).json() == with_own(None, {}, {"DRAFT": 45})
+
+
+def test_whoever_says_nothing_of_the_dishes_leaves_them_theirs():
+    # the box for the restaurant's number says neither the categories nor the dishes, and an app from before
+    # a dish had its own says the categories alone
+    h = aiming(hub(), 30, {"beer": 22}, {"DRAFT": 45})
+    assert aim(h, 28).json() == with_own(28, {"beer": 22}, {"DRAFT": 45})
+    assert aim(h, 28, {"rolls": 35}).json() == with_own(28, {"rolls": 35}, {"DRAFT": 45})
+    assert h.c.put("/settings/food_cost", json={}, headers=h.manager()).json()["dishes"] == {"DRAFT": 45}
+    # and whoever says the dishes alone leaves the categories theirs
+    saved = h.c.put("/settings/food_cost", json={"aim_percent": 28, "dishes": {"WINGS": 40}}, headers=h.manager())
+    assert saved.json() == with_own(28, {"rolls": 35}, {"WINGS": 40})
+    assert (kept(h), own(h), own_dishes(h)) == (28, {"rolls": 35}, {"WINGS": 40})
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"DRAFT": 0},
+        {"DRAFT": 100},
+        {"DRAFT": -3},
+        {"DRAFT": 22.5},
+        {"DRAFT": "abc"},
+        {"DRAFT": [22]},
+        {"": 22},
+        {" DRAFT": 22},
+        {"DRAFT": 22, "WINGS": 0},
+        ["DRAFT"],
+        "DRAFT",
+        22,
+    ],
+)
+def test_a_food_cost_for_a_dish_that_is_no_whole_percent_is_refused_and_nothing_of_it_is_kept(bad):
+    h = aiming(hub(), 30, {"rolls": 35}, {"WINGS": 40})
+    refused = aim(h, 25, {"beer": 22}, bad)
+    assert refused.status_code == 422, refused.text
+    assert (kept(h), own(h), own_dishes(h)) == (30, {"rolls": 35}, {"WINGS": 40})
+
+
+def test_what_the_hub_takes_for_the_dishes():
+    asked = {"aim_percent": 30, "dishes": {"WINGS": 35, "DRAFT": 22.0, "PUPU": None}}
+    assert clean_food_cost(asked) == with_own(30, {}, {"DRAFT": 22, "WINGS": 35})
+    assert clean_food_cost({"dishes": None}) == clean_food_cost({"dishes": {}}) == only(None)
+    long = "x" * AIM_DISH_CODE_MAX
+    assert clean_food_cost({"dishes": {long: 22}})["dishes"] == {long: 22}
+    for bad in (
+        {"DRAFT": True},
+        {"DRAFT": 0},
+        {"DRAFT": 100},
+        {"DRAFT": 22.5},
+        {"DRAFT": "22"},
+        {"DRAFT": float("nan")},
+        {7: 22},
+        {"": 22},
+        {"DRAFT ": 22},
+        {long + "x": 22},
+        ["DRAFT"],
+        "DRAFT",
+        22,
+    ):
+        with pytest.raises(ValueError, match="dish|food cost to aim for"):
+            clean_food_cost({"aim_percent": 30, "dishes": bad})
+    most = {f"d{n:04}": 30 for n in range(AIM_DISHES_MAX)}
+    assert clean_food_cost({"dishes": most})["dishes"] == most
+    with pytest.raises(ValueError, match="dishes"):
+        clean_food_cost({"dishes": most | {"one-more": 30}})
+    # (a menu has more dishes than categories, and may give more of them a number)
+    assert AIM_DISHES_MAX > AIM_CATEGORIES_MAX
+    # what the reports go by
+    store = SettingStore()
+    assert food_cost_dishes(None) == food_cost_dishes(store) == {}
+    assert DEFAULTS["food_cost"] == only(None)
+    store.put("food_cost", {"aim_percent": 30, "categories": {"beer": 22}, "dishes": {"DRAFT": 45}})
+    assert food_cost_dishes(store) == {"DRAFT": 45} and food_cost_aims(store) == (30, {"beer": 22})
+    # kept by a hub from before a dish had its own: the location's and the categories', and no dish's
+    store.put("food_cost", {"aim_percent": 30, "categories": {"beer": 22}})
+    assert food_cost_dishes(store) == {} and food_cost_aims(store) == (30, {"beer": 22})
+    # (and the app is answered "no dish yet", not left without the word: it then offers the boxes for them)
+    assert store.get("food_cost") == {"aim_percent": 30, "categories": {"beer": 22}, "dishes": {}}
+    # a value no manager could have saved is trusted for nothing, the rest of it neither
+    store.put("food_cost", {"aim_percent": 30, "categories": {"beer": 22}, "dishes": {"DRAFT": 0}})
+    assert food_cost_dishes(store) == {} and food_cost_aims(store) == (None, {})
+
+
+def test_a_dish_is_held_to_its_own_number_and_says_which():
+    h = bar_and_kitchen()
+    # by the location's 30 alone the spring roll (84.6%) and the draft (42.9%) are over, and no dish has its own
+    report = dishes(aiming(h, 30))
+    assert sorted(row["name"] for row in report["dishes"] if over(row)) == ["House draft", "Spring roll"]
+    assert not any("aim_own" in row for row in report["dishes"])
+    # a dish kept cheap on purpose: the spring roll aims for 85 and is within it. It says its number all the
+    # same; the draft goes by 30 as before
+    report = dishes(aiming(h, 30, {}, {"SPRINGROLL": 85}))
+    roll = dish(report, "Spring roll")
+    assert (over(roll), its_own(roll), held_at(roll)) == (None, 85, None)
+    assert [row["name"] for row in report["dishes"] if over(row)] == ["House draft"]
+    assert [row["name"] for row in report["dishes"] if "aim_own" in row] == ["Spring roll"]
+    assert held_at(dish(report, "House draft")) is None and report["aim_percent"] == 30
+    # held to 84 it is over, and says the number it was held to: 2.75 is 84% of 3.28 (3.2738: up)
+    roll = dish(dishes(aiming(h, 30, {}, {"SPRINGROLL": 84})), "Spring roll")
+    assert (over(roll), its_own(roll), held_at(roll)) == (("3.28", "3.25"), 84, 84)
+    # a dish that must earn more: the egg roll (14.3%) aims for 10, and 0.50 is 10% of 5.00
+    report = dishes(aiming(h, 30, {}, {"EGGROLL": 10}))
+    egg = dish(report, "Egg roll")
+    assert (over(egg), its_own(egg), held_at(egg)) == (("5.00", "3.50"), 10, 10)
+    assert sorted(row["name"] for row in report["dishes"] if over(row)) == ["Egg roll", "House draft", "Spring roll"]
+    # the dish's sizes go by the dish's number, and say it where they are over
+    report = dishes(aiming(h, 30, {}, {"DRAFT": 15}))
+    draft = dish(report, "House draft")
+    assert (over(draft), its_own(draft), held_at(draft)) == (("20.00", "7.00"), 15, 15)
+    assert (over(size_of(draft, "Pint")), held_at(size_of(draft, "Pint"))) == (("20.00", "7.00"), 15)
+    assert "aim_own" not in size_of(draft, "Pint")  # (the number is the dish's, said once on the dish)
+    draft = dish(dishes(aiming(h, 30, {}, {"DRAFT": 45})), "House draft")
+    assert over(draft) is None and over(size_of(draft, "Pint")) is None and its_own(draft) == 45
+
+
+def test_a_dish_s_own_number_counts_before_its_category_s():
+    h = bar_and_kitchen()
+    # the bar aims for 45 and the draft (42.9%) for 15: the draft is over, the Tsingtao (19.2%) within the bar's
+    report = dishes(aiming(h, 30, {"beer": 45}, {"DRAFT": 15}))
+    draft, bottle = dish(report, "House draft"), dish(report, "Tsingtao")
+    assert (over(draft), its_own(draft), held_at(draft)) == (("20.00", "7.00"), 15, 15)
+    assert (over(bottle), its_own(bottle)) == (None, None)
+    assert category(report, "beer")["aim_percent"] == 45
+    # the other way round: the bar aims for 15, and the draft for 45 is within its own while the Tsingtao is over
+    report = dishes(aiming(h, 30, {"beer": 15}, {"DRAFT": 45}))
+    draft, bottle = dish(report, "House draft"), dish(report, "Tsingtao")
+    assert (over(draft), its_own(draft)) == (None, 45)
+    assert (over(bottle), held_at(bottle), its_own(bottle)) == (("8.34", "6.50"), 15, None)
+    # and a category above its category plays no part either
+    today = h.c.app.state.menu.defs
+    today.categories["beer"] = replace(today.categories["beer"], parent="drinks")
+    report = dishes(aiming(h, 30, {"drinks": 15}, {"DRAFT": 45}))
+    assert over(dish(report, "House draft")) is None and held_at(dish(report, "Tsingtao")) == 15
+
+
+def test_a_dish_of_its_own_is_held_where_nothing_else_aims_for_anything():
+    h = bar_and_kitchen()
+    report = dishes(aiming(h, None, {}, {"DRAFT": 30}))
+    assert "aim_percent" not in report
+    draft = dish(report, "House draft")
+    assert (over(draft), its_own(draft), held_at(draft)) == (("10.00", "7.00"), 30, 30)
+    # nothing else is held: no other dish, and no category as a whole
+    assert [row["name"] for row in report["dishes"] if over(row) or "aim_own" in row] == ["House draft"]
+    assert not any(key in its for its in report["categories"] for key in ("aim_percent", "whole"))
+    # taken away again: not a word of an aim
+    assert not says_an_aim(dishes(aiming(h, None, {}, {})))
+
+
+def test_with_no_dish_of_its_own_the_list_reads_as_it_did():
+    h = bar_and_kitchen()
+    plain = dishes(aiming(h, 30, {"beer": 22}))
+    # a dish the menu does not have is kept and holds nothing; one given a number and taken back too
+    assert dishes(aiming(h, 30, {"beer": 22}, {"NOPE": 12})) == plain
+    assert own_dishes(h) == {"NOPE": 12}
+    assert dishes(aiming(aiming(h, 30, {"beer": 22}, {"DRAFT": 45}), 30, {"beer": 22}, {})) == plain
+    # the number the dish would go by anyway, typed for the dish, is its own all the same, and is said
+    same = dishes(aiming(h, 30, {}, {"SPRINGROLL": 30}))
+    roll = dish(same, "Spring roll")
+    assert (over(roll), its_own(roll), held_at(roll)) == (("9.17", "3.25"), 30, 30)
+
+
+def test_a_dish_the_menu_no_longer_shows_says_nothing_of_its_own_number():
+    h = aiming(bar_and_kitchen(), 30, {}, {"DRAFT": 15})
+    today = h.c.app.state.menu.defs
+    today.items["DRAFT"] = replace(today.items["DRAFT"], active=False)
+    gone = dish(dishes(h), "House draft")
+    assert (gone["on_menu"], gone["cost_percent"], over(gone), held_at(gone), its_own(gone)) == (
+        False,
+        "42.9",
+        None,
+        None,
+        None,
+    )
+    assert all(over(size) is None for size in gone["sizes"])
+
+
+def test_a_dish_s_own_number_leaves_its_category_as_a_whole_as_it_was():
+    h = bar_and_kitchen()
+    # the appetizers aim for 20 and are over, and the spring roll, the wings and the platter put them there
+    plain = dishes(aiming(h, 30, {"sides": 20}))
+    assert [one["item"] for one in category(plain, "sides")["whole"]["over_from"]] == ["SPRINGROLL", "WINGS", "PUPU"]
+    # the spring roll gets 90 of its own and is within it: its category is held as before, every dish of it
+    # against the category's number, and it still names the spring roll first
+    report = dishes(aiming(h, 30, {"sides": 20}, {"SPRINGROLL": 90}))
+    assert over(dish(report, "Spring roll")) is None and its_own(dish(report, "Spring roll")) == 90
+    assert report["categories"] == plain["categories"]
+    assert report["aim_percent"] == plain["aim_percent"] == 30
+    # and what Today says of the food cost is of the categories: it is the same
+    assert own_dishes(h) == {"SPRINGROLL": 90}
+    with_its_own = today(h)
+    assert with_its_own == today(aiming(h, 30, {"sides": 20}, {})) and own_dishes(h) == {}
+
+
+def test_a_dish_s_own_number_changes_no_figure_only_what_is_marked():
+    def rung() -> Hub:
+        return week_before(evening(type_costs(hub(), APPS | BAR | {"GTC:quart": "6.00"})))
+
+    plain = rung()
+    aimed = aiming(rung(), 30, {"beer": 15}, {"DRAFT": 45, "EGGROLL": 10, "GTC": 20, "SPRINGROLL": 85})
+    for first, last in ((None, None), ("2026-11-09", "2026-11-17")):
+        told = dishes(aimed, first, last)
+        assert any("aim_own" in row for row in told["dishes"])
+        assert unmarked(told) == dishes(plain, first, last)
+        assert sales(aimed, first, last) == sales(plain, first, last)
+        assert sheet(aimed, first, last) == sheet(plain, first, last)
+    assert aimed.c.get("/menu").json() == plain.c.get("/menu").json()
+    for row, was in zip(dishes(aimed)["dishes"], dishes(plain)["dishes"], strict=True):
+        assert said(row) == said(was), row["name"]
+
+
+def test_no_ordering_screen_is_told_a_dish_s_own():
+    h = aiming(night(type_costs(hub(), APPS), eggroll=2, spring=2), 30, {}, {"SPRINGROLL": 85})
+    for path in ("/menu", "/orders", "/orders/a1", "/orders/a1/check", "/settings/quotes", "/settings/pin_entry"):
+        answer = h.c.get(path)
+        assert answer.status_code == 200, path
+        assert "aim" not in answer.text and "food_cost" not in answer.text, path
 
 
 # --- a category's dishes together -----------------------------------------------------------------------------

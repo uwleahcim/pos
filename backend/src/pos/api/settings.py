@@ -95,10 +95,12 @@ class PinEntryIn(BaseModel):
 class FoodCostIn(BaseModel):
     """The food cost the location aims for, in whole hundredths of the price; null or left out for none.
     `categories`: the categories with one of their own, by code (null for a category: none of its own). Left
-    out, the categories keep what they have: an app from before they had any says nothing of them."""
+    out, the categories keep what they have: an app from before they had any says nothing of them.
+    `dishes`: the dishes with one of their own, by code, in the same way; left out, the dishes keep theirs."""
 
     aim_percent: int | None = None
     categories: dict[str, int | None] | None = None
+    dishes: dict[str, int | None] | None = None
 
 
 class TextPreviewsIn(BaseModel):
@@ -278,9 +280,10 @@ def add_settings(app: FastAPI) -> None:
     @app.get("/settings/food_cost")
     def read_food_cost(authorization: str | None = Header(None)) -> dict[str, Any]:
         """The food cost the location aims for (docs/food-cost-aim.md): `aim_percent`, the hundredths of its
-        price a dish may cost to make, or null where nobody set one, and `categories`: the categories that
-        aim for one of their own, by code. For whoever may change the menu or read the reports: the menu
-        editor holds each size against it. No ordering screen asks, and none is told."""
+        price a dish may cost to make, or null where nobody set one; `categories`: the categories that aim
+        for one of their own, by code; and `dishes`: the dishes that do, by code. For whoever may change the
+        menu or read the reports: the menu editor holds each size against it. No ordering screen asks, and
+        none is told."""
         holder_of_any(app.state, authorization, ("menu", "reports"))
         settings: SettingStore = app.state.settings
         return settings.get("food_cost")
@@ -288,14 +291,16 @@ def add_settings(app: FastAPI) -> None:
     @app.put("/settings/food_cost")
     def write_food_cost(body: FoodCostIn, authorization: str | None = Header(None)) -> dict[str, Any]:
         """A manager says what food cost the location aims for (`aim_percent`, 1 to 99), or takes the aim away
-        (null), and which categories aim for one of their own (`categories`, by code; all of them each time,
-        and `{}` for none). The menu editor's page of every cost and Dishes sold then mark what is over it
-        and say the price that would meet it. No price, no sale and no other figure changes."""
+        (null), which categories aim for one of their own (`categories`, by code; all of them each time,
+        and `{}` for none), and which dishes do (`dishes`, in the same way). The menu editor's page of every
+        cost and Dishes sold then mark what is over it and say the price that would meet it. No price, no
+        sale and no other figure changes."""
         manager_from(app.state.tokens, authorization)
         asked = body.model_dump()
-        if asked["categories"] is None:  # said by an app from before a category had its own: they stay
-            settings: SettingStore = app.state.settings
-            asked["categories"] = settings.get("food_cost").get("categories") or {}
+        settings: SettingStore = app.state.settings
+        for own in ("categories", "dishes"):
+            if asked[own] is None:  # said by an app from before a category, or a dish, had its own: they stay
+                asked[own] = settings.get("food_cost").get(own) or {}
         return write_setting(app, "food_cost", asked, clean_food_cost)
 
     @app.get("/settings/text_previews")

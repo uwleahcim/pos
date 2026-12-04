@@ -504,9 +504,11 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
     'food-cost-categories',
     'Food cost for each category',
     about:
-        'A percent of its own for a category that is not like the rest (the bar, the sushi); its dishes are '
-        'held to that, and the others to the restaurant\'s',
-    also: 'target goal margin percentage percent bar sushi kitchen drinks beer wine each category own',
+        'A percent of its own for a category that is not like the rest (the bar, the sushi), or for one dish; '
+        'its dishes are held to that, and the others to the restaurant\'s',
+    also:
+        'target goal margin percentage percent bar sushi kitchen drinks beer wine each category own one dish '
+        'single dish cheap on purpose loss leader',
   ),
 
   // the floor

@@ -185,7 +185,7 @@ DELETE /settings/floor_plan  200  reset_floor_plan  0712caa798fc
 GET    /settings/floor_plan  200  read_floor_plan  beabf319bbca
 PUT    /settings/floor_plan  200  write_floor_plan  a10d8aec738c
 GET    /settings/food_cost  200  read_food_cost  eae8fb6d9f26
-PUT    /settings/food_cost  200  write_food_cost  d41b253fa98e
+PUT    /settings/food_cost  200  write_food_cost  954967ba23a5
 GET    /settings/guest_display  200  read_guest_display_setting  afb50339bb00
 PUT    /settings/guest_display  200  write_guest_display_setting  63f932959e25
 GET    /settings/kitchen_notes  200  read_kitchen_notes  feabccfeba07

@@ -16,7 +16,8 @@ import 'theme.dart' show markedInk;
 /// costs ("What an option costs"). It is a part of the menu editor and edits the editor's own catalog: a
 /// cost typed here is the one the dish's or the group's own page shows, and the editor's Save, Check and
 /// History are this page's too. Where the location has a food cost to aim for (docs/food-cost-aim.md), a
-/// size over it says the price that would meet it, and its category's heading counts the sizes that are.
+/// size over it says the price that would meet it, and its category's heading counts the sizes that are. A
+/// dish that aims for one of its own says so after its name, and its sizes are held to that.
 
 /// A dish as the page lists it: the dish and its sizes, in menu order.
 class CostDish {
@@ -55,11 +56,22 @@ class CostCategory {
   /// Whether that is a category's own number, and not the location's.
   bool ownAim(FoodCostAim? aim) => aim != null && aim.ownOf([code, ...above]);
 
-  /// How many of its sizes are over what they are held to under [aim]; none where they are held to nothing.
-  int overOf(FoodCostAim? aim) => switch (aimOf(aim)) {
-    final held? => over(held),
-    null => 0,
-  };
+  /// What one of its dishes is held to under [aim], and the dish's sizes with it: the dish's own number, else
+  /// what the category's dishes are ([aimOf]).
+  int? aimOfDish(CostDish dish, FoodCostAim? aim) => aim?.ofDish(dish.item['code'] as String, [code, ...above]);
+
+  /// Whether one of its dishes aims for a food cost of its own: its dishes then do not all go by one number.
+  bool dishOwn(FoodCostAim? aim) => aim != null && dishes.any((dish) => aim.dishes.containsKey(dish.item['code']));
+
+  /// How many of its sizes are over what they are held to under [aim], each dish by its own number where it
+  /// has one; none where they are held to nothing.
+  int overOf(FoodCostAim? aim) => dishes.fold(
+    0,
+    (n, dish) => switch (aimOfDish(dish, aim)) {
+      final held? => n + dish.over(held),
+      null => n,
+    },
+  );
 }
 
 /// Whether somebody said what a size (or an option) costs. Nothing typed is "not known", never free; 0.00
@@ -131,7 +143,7 @@ List<CostCategory> costCategories(MenuCatalog catalog) {
 /// With a cost typed for some options it says how many, "and 3 options", and never of how many: an option
 /// with no cost adds nothing, which is right for most of them. Where the location aims for a food cost
 /// ([aim]), the page's line ends with how many sizes are over it: "· 5 over your 30%", or, where a category
-/// aims for one of its own and there is no one number to name, "· 5 over the aim".
+/// or a dish aims for one of its own and there is no one number to name, "· 5 over the aim".
 String costsLine(Iterable<CostCategory> categories, [Iterable<CostGroup> groups = const [], FoodCostAim? aim]) {
   final all = categories.fold(0, (n, category) => n + category.sizes);
   final costed = categories.fold(0, (n, category) => n + category.costed);
@@ -143,7 +155,7 @@ String costsLine(Iterable<CostCategory> categories, [Iterable<CostGroup> groups 
 
 /// How [costsLine] ends where [over] sizes are over what [aim] holds them to.
 String _overWords(int over, FoodCostAim aim) =>
-    aim.categories.isEmpty ? ' · $over over your ${aim.percent}%' : ' · $over over the aim';
+    aim.categories.isEmpty && aim.dishes.isEmpty ? ' · $over over your ${aim.percent}%' : ' · $over over the aim';
 
 /// The longest [costsLine] can become for this menu, with a cost typed for every size and every option, and
 /// every figure written in the digit that is widest in most type. The page keeps the room this takes from
@@ -181,12 +193,26 @@ const aimsNote =
     'for each category){rest}: a size over what its category aims for says the price that would meet it, and the '
     'flag on a category counts its sizes that are over. No price changes by itself.';
 
-/// The page's note of the food cost aimed for, by what is set.
-String aimNoteWords(FoodCostAim aim) => aim.categories.isEmpty
-    ? aimNote.replaceAll('{aim}', '${aim.percent}')
-    : aimsNote.replaceAll('{rest}', aim.percent == null ? '' : ', and the others aim for ${aim.percent}%');
+/// What the note says more where a dish aims for a food cost of its own.
+const dishAimNote = ' A dish that aims for a food cost of its own says so after its name, and its sizes go by that.';
 
-/// What a category's heading says after its count where it is held to a category's own number.
+/// What the note says where dishes alone aim for a food cost, each for its own.
+const dishAimsNote =
+    'A dish that aims for a food cost of its own says so after its name (Location settings, Food cost for '
+    'each category): a size of it over that says the price that would meet it, and the flag on a category '
+    'counts its sizes that are over. No price changes by itself.';
+
+/// The page's note of the food cost aimed for, by what is set.
+String aimNoteWords(FoodCostAim aim) {
+  if (aim.categories.isEmpty && aim.percent == null) return dishAimsNote;
+  final said = aim.categories.isEmpty
+      ? aimNote.replaceAll('{aim}', '${aim.percent}')
+      : aimsNote.replaceAll('{rest}', aim.percent == null ? '' : ', and the others aim for ${aim.percent}%');
+  return aim.dishes.isEmpty ? said : said + dishAimNote;
+}
+
+/// What a category's heading says after its count where it is held to a category's own number, and a dish
+/// after its name where it is held to its own.
 String ownAimWords(int aim) => ' · aims for $aim%';
 
 /// What the line beside a box says while the box holds no amount.
@@ -348,6 +374,8 @@ class _CostsPageState extends State<CostsPage> {
     final searching = _query.trim().isNotEmpty;
     final aim = widget.aim;
     final heldTo = {for (final category in categories) category.code: category.aimOf(aim)};
+    // the dishes that aim for a food cost of their own, by code: a dish and its sizes go by that first
+    final ownTo = aim?.dishes ?? const <String, int>{};
     return LayoutBuilder(
       builder: (context, box) {
         final wide = box.maxWidth >= 700; // a line for each size; under that, what it leaves goes under its name
@@ -492,7 +520,8 @@ class _CostsPageState extends State<CostsPage> {
                             // category held to nothing: the headings stand in one line
                             over: aim == null ? null : category.overOf(aim),
                             overKey: ValueKey('costs-category-over:${category.code}'),
-                            aim: held,
+                            // (no one number to name where a dish of it goes by its own)
+                            aim: category.dishOwn(aim) ? null : held,
                             open: line.open,
                             countWidth: box.maxWidth * 0.55,
                             // while a search shows what it found, a heading has nothing to open or close
@@ -554,14 +583,18 @@ class _CostsPageState extends State<CostsPage> {
                         }
                         final item = line.dish!.item, size = line.size!;
                         final asks = asksPrice(item);
-                        // what its category is held to: its own, the one above it, or the location's
-                        final held = heldTo[item['category']];
+                        // what it is held to: the dish's own number, else what its category is (its own, the
+                        // one above it, or the location's)
+                        final own = ownTo[item['code']];
+                        final held = own ?? heldTo[item['category']];
                         return _CostRow(
                           key: line.key,
                           row: size,
                           boxKey: ValueKey('costs/${size['id']}'),
                           saidKey: ValueKey('costs-leaves/${size['id']}'),
                           name: line.first ? nameOf(item) : null,
+                          nameKey: ValueKey('costs-dish/${item['code']}'),
+                          aims: own == null ? '' : ownAimWords(own),
                           struck: item['active'] == false,
                           what: nameOf(size) + (size['active'] == false ? ' (off sale)' : ''),
                           price: asks ? 'price typed when rung' : '\$${size['base_price']}',
@@ -612,9 +645,10 @@ class _HeadRow extends StatelessWidget {
   final String? longestCount;
   final Key countKey;
 
-  /// How many of its sizes are over the food cost the location aims for ([aim], whole percent). Null where
-  /// there is no aim, and for an option group: the heading then keeps no place for the flag. With an aim the
-  /// place is there from the start, flag or none, so the first size to go over it moves nothing.
+  /// How many of its sizes are over the food cost the location aims for ([aim], whole percent; null where
+  /// its dishes do not all go by one number). Null where there is no aim, and for an option group: the
+  /// heading then keeps no place for the flag. With an aim the place is there from the start, flag or none,
+  /// so the first size to go over it moves nothing.
   final int? over;
   final Key? overKey;
   final int? aim;
@@ -691,7 +725,11 @@ class _HeadRow extends StatelessWidget {
                   child: Opacity(
                     opacity: over == 0 ? 0 : 1,
                     child: Semantics(
-                      label: over == 0 ? null : '$over over your $aim%',
+                      label: over == 0
+                          ? null
+                          : aim == null
+                          ? '$over over the aim'
+                          : '$over over your $aim%',
                       child: ExcludeSemantics(
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
@@ -729,6 +767,8 @@ class _CostRow extends StatefulWidget {
     required this.boxKey,
     required this.saidKey,
     required this.name,
+    this.nameKey,
+    this.aims = '',
     required this.struck,
     required this.what,
     required this.price,
@@ -746,6 +786,11 @@ class _CostRow extends StatefulWidget {
 
   /// The dish's name on the first of its sizes, or the option's own; null on a dish's later sizes.
   final String? name;
+  final Key? nameKey;
+
+  /// What the name says after it, quieter, of a dish that aims for a food cost of its own (" · aims for
+  /// 85%"); nothing of any other.
+  final String aims;
 
   /// Off sale: the name is struck through.
   final bool struck;
@@ -813,8 +858,19 @@ class _CostRowState extends State<_CostRow> {
     final first = widget.name != null;
     final sizeName = widget.what, price = widget.price;
 
-    final name = Text(
-      widget.name ?? '',
+    final name = Text.rich(
+      TextSpan(
+        text: widget.name ?? '',
+        children: [
+          // (its own number is no part of its name: quieter, and never struck through)
+          if (widget.aims.isNotEmpty)
+            TextSpan(
+              text: widget.aims,
+              style: small.copyWith(color: scheme.onSurfaceVariant, decoration: TextDecoration.none),
+            ),
+        ],
+      ),
+      key: widget.nameKey,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
       style: widget.struck
