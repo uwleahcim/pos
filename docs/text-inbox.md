@@ -13,14 +13,16 @@ a hub that has the account has the conversations.
 - **Texts**, a tile behind **More** on the home screen, under Guests & orders (`home-screen.md`). Its icon
   carries the number of conversations that hold something nobody has read, the tile says "2 not read", and
   **More** itself shows a red dot while one waits, on a phone and on a tablet alike.
-- **The list**: one line for each customer, the one with the newest text on top: their name where the POS
-  knows the number (from an order, a reservation or the guest list), the number otherwise, the newest text,
-  and a dot while something of theirs is not read. The box above it finds a name, a number or a word of a
-  text.
+- **The list**: one card for each customer, the one with the newest text on top: a mark with the first
+  letters of their name where the POS knows the number (from an order, a reservation or the guest list), a
+  person and the number otherwise, the newest text, and a dot on the mark while something of theirs is not
+  read. The card of the conversation that is open beside the list is lit. The box above the list finds a
+  name, a number or a word of a text.
 - **A conversation**: the customer's texts on the left, the restaurant's on the right, the newest at the
-  bottom. Under each of ours: who sent it, when, and what became of it (Sending, Sent, Delivered, Read, or
-  Not sent with the reason). A picture the customer sent shows small; a tap shows it large. On a Mac or an
-  iPad the list stays beside the conversation; on a phone the conversation comes over the list.
+  bottom. Under ours: who sent it, the time, and what became of it (Sending, Sent, Delivered, Read, or
+  Not sent with the reason); under the customer's, the time. A picture the customer sent shows small; a
+  tap shows it large. On a Mac or an iPad the list stays beside the conversation; on a phone the
+  conversation comes over the list. How it is drawn is under [How it reads](#how-it-reads).
 - **What else a customer sends** shows as what it is: a voice clip plays, a video plays, a contact, a
   shared place, an invitation, a PDF and a text file are read out
   ([What a text can carry](#what-a-text-can-carry)). A link in a text gets a card of what it leads to: a
@@ -31,9 +33,9 @@ a hub that has the account has the conversations.
   photos" or "Take a photo"; on a Mac it opens a file. What was chosen shows small over the box, each with
   a cross that takes it off again, and goes with Send, with or without words. See
   [Instant delivery and pictures](#instant-delivery-and-pictures): it has to be set up once.
-- **Start order** and **Book a table**, at the top of a conversation: a new to-go order
-  (`order-details.md`), or the reservation form, comes up with that customer's number and name filled in. This is how an order or a table is taken
-  by text: read what they want, tap, ring it in.
+- **Start order** and **Book a table**, over the box of a conversation: a new to-go order
+  (`order-details.md`), or the reservation form, comes up with that customer's number and name filled in.
+  This is how an order or a table is taken by text: read what they want, tap, ring it in.
 - **On a to-go order**: a line under the title, "Text Pat". It opens the conversation with that order's
   customer, and says "New text: ..." in colour while they wrote something nobody has read. The line is
   there with the order, so a text that arrives changes its words and moves nothing. Where the hub also
@@ -44,6 +46,40 @@ a hub that has the account has the conversations.
   is answering in a place somebody reads.
 
 Opening a conversation reads it for everybody: the dot goes on every screen.
+
+### How it reads
+
+Mike, 2026-12-04: "Places that need focus is the text screen", "Animations should be used to help guide
+function". The screen is the same on a phone, a tablet and a Mac; only the room differs.
+
+- **Texts that go on from one another stand close.** A second text from the same side within five minutes
+  of the one before it, on the same day, is drawn against it with the corners between them tight, and what
+  is said under them is said once, under the last (`goesOn` in `lib/texts.dart`). Ours go on only while the
+  same person sent them, the same way, and the same became of them: "Amy · 15:45 · Delivered" under two
+  texts means both. **A text that was not sent never joins another**: why is always said under it.
+- **The day stands once over the first text of each day**: "Today", "Yesterday", "Sat Nov 14"
+  (`dayHeading`). No text says its day again, so what is under a text is short and the same on every day.
+- **A conversation keeps to a column 720 wide down the middle of a wide screen**, and the box and the two
+  buttons keep to it with the texts. On a phone it has the whole width. A text is at most four fifths of
+  the column.
+- **Start order and Book a table stand over the box**, as wide as their words, on every screen. They are
+  where the newest text is read and where the thumb is; at the top they stood over every conversation, each
+  stretched to half the screen.
+- **The box is one thing**: the picture's button stands inside its edge, and Send beside it. The edge is
+  lit while the keyboard is in the box and red while the text is too long; it is drawn inside the box's own
+  room, so lighting it moves nothing.
+- **What moves, and why** (`nothing-shifts.md`, "Motion"):
+  - On a phone the conversation **comes up over the list** as a screen does over the one before it, and
+    goes back down to it. A tap on a card asked for it, or Back. The list under it is kept as it was,
+    scrolled where it was (`_ComesOver`).
+  - A text that comes, or is sent, **while the conversation is open comes in softly**: it is not there in
+    one frame and whole in the next. It does not slide, and the older texts go up by its height at once, as
+    they always did. The texts a conversation opens with are simply there (`_Arrives`).
+  - A card of the list gives a little under the finger, as the app's other cards do (`PressableScale`).
+  - A device set to reduce motion shows all of it at once.
+- **Nothing comes while typing.** What the first text to a number goes as is said from the moment its
+  conversation is up, in words that do not change with what is typed (see below). Still listed as not done
+  in `nothing-shifts.md`: the count of letters near the limit and "Too long for one text".
 
 ## Who may
 
@@ -85,8 +121,11 @@ out with who it is from in front and how to stop it behind:
     China Sky: Your order is on the shelf.
     Reply STOP to opt out.
 
-The screen shows it that way before Send is tapped. Every text after it, and every answer to a customer
-who wrote first, goes exactly as typed. The POS's own order texts are not changed: they are the words they
+The screen says so over the box from the moment such a conversation is up, before a letter is typed: "The
+first text to a number says who it is from and how to stop them. It goes as: China Sky: … Reply STOP to opt
+out." The words do not follow the typing (a line that came with the first letter and grew with the rest
+pushed the conversation up under the eye), and they go once the first text has gone. Every text after it,
+and every answer to a customer who wrote first, goes exactly as typed. The POS's own order texts are not changed: they are the words they
 always were.
 
 ## STOP
@@ -533,8 +572,8 @@ a sound, the tiles and cards, and `TextFiles`, which asks the hub once and owns 
 `lib/screens/text_video.dart` (the video over the screen).
 Tests: `backend/tests/test_text_inbox.py`, `backend/tests/test_text_way.py`, `test_text_media.py`,
 `test_text_links.py`, `test_text_attachments.py` (with the made-up files of `tests/textfiles.py`),
-`apps/pos_app/test/texts_test.dart`, `text_pictures_test.dart`, `texts_way_test.dart`,
-`text_files_test.dart`.
+`apps/pos_app/test/texts_test.dart`, `texts_look_test.dart` (how it reads and what moves),
+`text_pictures_test.dart`, `texts_way_test.dart`, `text_files_test.dart`.
 
 ## An older hub, an older app
 
