@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../settings.dart';
+import 'fold_away.dart';
 
 /// The stations a kitchen screen can stand at, as buttons to tap on and off (docs/kitchen-screens.md): the
 /// one picker of them, in the device's Settings and in the window a kitchen screen opens under its own name.
@@ -202,7 +203,10 @@ class _KitchenStationsWindowState extends State<KitchenStationsWindow> {
                   key: const ValueKey('kitchen-stations-beside'),
                   behavior: HitTestBehavior.opaque,
                   onTap: widget.onClose,
-                  child: const ColoredBox(color: Colors.black38),
+                  child: FadeTransition(
+                    opacity: Coming.of(context),
+                    child: const ColoredBox(color: Colors.black38),
+                  ),
                 ),
               ),
               Align(
@@ -226,88 +230,93 @@ class _KitchenStationsWindowState extends State<KitchenStationsWindow> {
                           side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.7)),
                         ),
                         clipBehavior: Clip.antiAlias,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                widget.pass ? 'Stations the pass watches' : 'Stations on this screen',
-                                key: const ValueKey('kitchen-stations-title'),
-                                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                              ),
-                              const SizedBox(height: 12),
-                              // (a kitchen of a great many stations, or a small phone set to large type:
-                              // the buttons and the line under them scroll, Cancel and Save stay)
-                              Flexible(
-                                // (its bar shows while there is more than fits: words cut at the edge
-                                // are words to scroll to, and look it)
-                                child: Scrollbar(
-                                  controller: _scroll,
-                                  thumbVisibility: true,
-                                  child: SingleChildScrollView(
+                        // It comes out from under the screen's name, top down, and goes back up into it
+                        // (docs/motion.md): only its edge moves, the buttons on it are where they will be.
+                        child: ComingEdge(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  widget.pass ? 'Stations the pass watches' : 'Stations on this screen',
+                                  key: const ValueKey('kitchen-stations-title'),
+                                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 12),
+                                // (a kitchen of a great many stations, or a small phone set to large type:
+                                // the buttons and the line under them scroll, Cancel and Save stay)
+                                Flexible(
+                                  // (its bar shows while there is more than fits: words cut at the edge
+                                  // are words to scroll to, and look it)
+                                  child: Scrollbar(
                                     controller: _scroll,
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                                      children: [
-                                        KitchenStationChips(
-                                          offered: widget.offered,
-                                          picked: _picked,
-                                          most: _most,
-                                          keyOf: 'kitchen-pick',
-                                          autofocus: true,
-                                          onChanged: (code, on) =>
-                                              setState(() => on ? _picked.add(code) : _picked.remove(code)),
-                                        ),
-                                        const SizedBox(height: 10),
-                                        // What it says changes with what is picked; the room is that of the
-                                        // longest it can come to say, so Cancel and Save stay where they are.
-                                        LayoutBuilder(
-                                          builder: (context, box) => ConstrainedBox(
-                                            constraints: BoxConstraints(
-                                              minHeight: [
-                                                for (final words in _sayings) _tall(context, words, hint, box.maxWidth),
-                                              ].reduce(math.max),
-                                            ),
-                                            child: Align(
-                                              alignment: AlignmentDirectional.topStart,
-                                              heightFactor: 1,
-                                              child: Text(
-                                                _saying,
-                                                key: const ValueKey('kitchen-stations-line'),
-                                                style: hint,
+                                    thumbVisibility: true,
+                                    child: SingleChildScrollView(
+                                      controller: _scroll,
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          KitchenStationChips(
+                                            offered: widget.offered,
+                                            picked: _picked,
+                                            most: _most,
+                                            keyOf: 'kitchen-pick',
+                                            autofocus: true,
+                                            onChanged: (code, on) =>
+                                                setState(() => on ? _picked.add(code) : _picked.remove(code)),
+                                          ),
+                                          const SizedBox(height: 10),
+                                          // What it says changes with what is picked; the room is that of the
+                                          // longest it can come to say, so Cancel and Save stay where they are.
+                                          LayoutBuilder(
+                                            builder: (context, box) => ConstrainedBox(
+                                              constraints: BoxConstraints(
+                                                minHeight: [
+                                                  for (final words in _sayings)
+                                                    _tall(context, words, hint, box.maxWidth),
+                                                ].reduce(math.max),
+                                              ),
+                                              child: Align(
+                                                alignment: AlignmentDirectional.topStart,
+                                                heightFactor: 1,
+                                                child: Text(
+                                                  _saying,
+                                                  key: const ValueKey('kitchen-stations-line'),
+                                                  style: hint,
+                                                ),
                                               ),
                                             ),
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(height: 10),
-                              // (side by side; one over the other where the type is too large for that)
-                              OverflowBar(
-                                alignment: MainAxisAlignment.end,
-                                overflowAlignment: OverflowBarAlignment.end,
-                                spacing: 8,
-                                overflowSpacing: 4,
-                                children: [
-                                  TextButton(
-                                    key: const ValueKey('kitchen-stations-cancel'),
-                                    onPressed: widget.onClose,
-                                    child: const Text('Cancel'),
-                                  ),
-                                  FilledButton(
-                                    key: const ValueKey('kitchen-stations-save'),
-                                    onPressed: _saving || _none || !_differs ? null : () => unawaited(_save()),
-                                    child: const Text('Save'),
-                                  ),
-                                ],
-                              ),
-                            ],
+                                const SizedBox(height: 10),
+                                // (side by side; one over the other where the type is too large for that)
+                                OverflowBar(
+                                  alignment: MainAxisAlignment.end,
+                                  overflowAlignment: OverflowBarAlignment.end,
+                                  spacing: 8,
+                                  overflowSpacing: 4,
+                                  children: [
+                                    TextButton(
+                                      key: const ValueKey('kitchen-stations-cancel'),
+                                      onPressed: widget.onClose,
+                                      child: const Text('Cancel'),
+                                    ),
+                                    FilledButton(
+                                      key: const ValueKey('kitchen-stations-save'),
+                                      onPressed: _saving || _none || !_differs ? null : () => unawaited(_save()),
+                                      child: const Text('Save'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),

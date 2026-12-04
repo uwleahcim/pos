@@ -68,6 +68,9 @@ mixin _OrdersCheckRow on _OrdersCore, _OrdersRoster, _OrdersChecks {
         ? '\$${money(subtotalCents)}'
         : null;
     return PressableScale(
+      // Its own check's, wherever it stands in the list: the screen it opened goes back into this row, and
+      // into no other that has taken its place by then (docs/motion.md).
+      key: ValueKey('order-row:${order.orderId}'),
       pressedScale: 0.985,
       child: RowCard(
         leading: _marked(

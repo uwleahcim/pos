@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../food_cost_aim.dart';
 import '../menu_admin.dart';
 import '../money.dart';
+import 'fold_away.dart';
 import 'menu_editor.dart'
     show asksPrice, leavesLine, leavesOfAPriceTyped, leavesWords, longestLeavesWords, meetsAimWords, optionName;
 import 'theme.dart' show markedInk;
@@ -655,7 +656,7 @@ class _HeadRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
             children: [
-              Icon(open ? Icons.expand_less : Icons.expand_more, size: 20, color: scheme.primary),
+              FoldArrow(out: open, size: 20, color: scheme.primary),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

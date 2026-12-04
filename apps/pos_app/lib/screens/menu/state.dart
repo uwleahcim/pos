@@ -7,6 +7,8 @@ part of '../menu_panel.dart';
 abstract class _MenuPanelCore extends State<MenuPanel> with SingleTickerProviderStateMixin {
   final _localCounts = <String, int>{}; // fallback item counts when widget.qtyOf is not provided
   var _counted = 0; // goes up whenever the count on a tile may have changed: see [_tilesOf]
+  Arrival? _landing; // the dish rung here last: the count on its tile gives a small jump ([Landed])
+  String? _landed; // which dish that was, as [_localCounts] names it
   _PendingItemSelection? _pending;
   _PendingItemSelection? _lastPending; // kept while the required-selections tray animates closed
   _Offer? _offer; // the dishes that go with the dish rung last, in the same tray once it asks nothing: [_rung]
@@ -18,6 +20,8 @@ abstract class _MenuPanelCore extends State<MenuPanel> with SingleTickerProvider
     setState(() {
       _localCounts[key] = (_localCounts[key] ?? 0) + chosen.qty;
       _counted++;
+      _landing = Arrival();
+      _landed = key;
     });
     widget.onChosen(chosen);
   }

@@ -9,10 +9,11 @@ then has to learn it twice. This page lists the jobs that have one look, and the
 
 ## A screen comes in one way
 
-Every screen the app pushes is pushed with `PosPageRoute` (`lib/screens/theme.dart`): it rises a little
-and fades in, in about a third of a second, and leaves faster. A screen opened from a report arrives as
-one opened from the home screen does. On a device set to reduce motion the screen is there at once and
-nothing moves.
+Every screen the app pushes is pushed with `PosPageRoute` (`lib/screens/theme.dart`): it comes out of what
+was touched to open it (a row, a table, a button) and goes back into it, in about a third of a second and
+faster on the way back (`motion.md`). A screen nothing was touched for rises a little and fades in. A
+screen opened from a report arrives as one opened from the home screen does: no screen asks for its own
+way. On a device set to reduce motion the screen is there at once and nothing moves.
 
 - No `MaterialPageRoute` in `lib/`: the test fails on the first one.
 - On an iPad or an iPhone a screen is left with its back arrow. A swipe from the edge goes back on no
@@ -60,6 +61,15 @@ is tapped (`docs/nothing-shifts.md`).
   earns more points (`docs/points.md`), and **On the tickets at** in the menu editor (`docs/modifiers.md`).
 - A test of a look runs in `PosTheme.light()` or `PosTheme.dark()`: the toolkit's bare theme ticks a
   picked button, and would show another app than the devices do.
+
+## What opens under its line has one arrow
+
+A row that opens in place has the arrow `FoldArrow` (`lib/screens/fold_away.dart`): down while what it
+opens is away, turned up while that is out. What it opens comes out from under the line with `Unfold`
+(`motion.md`).
+
+- No `Icons.expand_less` in `lib/` but in the print layout editor, a tool of its own, and on the tile of an
+  open category of the menu: the test fails on another.
 
 ## A row of a list is one card
 

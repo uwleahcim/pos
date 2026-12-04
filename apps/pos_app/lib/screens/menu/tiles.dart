@@ -90,6 +90,9 @@ mixin _MenuTiles on _MenuPanelCore, _MenuFocus, _MenuTrays, _MenuRinging {
       key: ValueKey(_entryKey(e)),
       entry: e,
       qty: qty,
+      // (the tap that rang it here, if one just did: its count jumps once, on this grid's tile of it)
+      landing: _landed == '${e.entryId}:${e.item}' ? _landing : null,
+      grid: grid,
       selected: selected,
       focusNode: node,
       onTap: () => _tap(e, from: node, offered: offered),
@@ -272,12 +275,20 @@ class _EntryButton extends StatelessWidget {
     required this.onTap,
     required this.onLongPress,
     this.qty = 0,
+    this.landing,
+    this.grid = '',
     this.selected = false,
     this.focusNode,
   });
 
   final MenuEntry entry;
   final int qty;
+
+  /// The tap at this screen that just rang the dish, where one did: its count gives one small jump.
+  final Arrival? landing;
+
+  /// Which of the menu's grids the tile is in: a dish on two of them has a count on each.
+  final String grid;
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
@@ -333,19 +344,23 @@ class _EntryButton extends StatelessWidget {
                       ),
                     ),
                     if (qty > 0) ...[
-                      Container(
-                        key: ValueKey('entry-qty:${entry.entryId}:${entry.item}'),
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                        decoration: ShapeDecoration(
-                          color: scheme.primary,
-                          shape: const MorphPolygonBorder(ExpressiveShape.cookie8),
-                        ),
-                        child: Text(
-                          '$qty×',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: scheme.onPrimary,
-                            fontWeight: FontWeight.w800,
-                            fontFeatures: PosTheme.tabular,
+                      Landed(
+                        landing: landing,
+                        id: 'tile:$grid:${entry.entryId}:${entry.item}',
+                        child: Container(
+                          key: ValueKey('entry-qty:${entry.entryId}:${entry.item}'),
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: ShapeDecoration(
+                            color: scheme.primary,
+                            shape: const MorphPolygonBorder(ExpressiveShape.cookie8),
+                          ),
+                          child: Text(
+                            '$qty×',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: scheme.onPrimary,
+                              fontWeight: FontWeight.w800,
+                              fontFeatures: PosTheme.tabular,
+                            ),
                           ),
                         ),
                       ),

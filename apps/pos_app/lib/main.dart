@@ -25,6 +25,7 @@ import 'push.dart';
 import 'queue_store.dart';
 import 'ringer.dart';
 import 'screens/lock_layer.dart';
+import 'screens/opened_from.dart';
 import 'screens/orders_screen.dart';
 import 'screens/phone_bar.dart';
 import 'screens/reader_keys.dart';
@@ -300,34 +301,37 @@ class _PosAppState extends State<PosApp> {
               // is above the sign-in screen.
               child: Touches(
                 lock: widget.idleLock,
-                child: TapTakesFocus(
-                  child: ReaderKeysPressNothing(
-                    typed: tags is WedgeTagReader ? tags.typed : null,
-                    child: ArrowsLeaveTextBoxes(
-                      child: PhoneBar(
-                        client: phone,
-                        onOrder: canOrder ? _orderForCaller : null,
-                        // somebody is signed in: they see the caller's tags while it rings
-                        tagsOf: canOrder ? api.customerTags : null,
-                        child: LockLayer(
-                          session: session,
-                          // (a pickup board, a kitchen screen or a guest display stands over the pad too:
-                          // the screen on the wall locked itself)
-                          pad: (context) => StandingGate(
-                            settings: settings,
-                            api: api,
-                            outbox: widget.outbox,
-                            bell: widget.bell,
-                            pad: (context, toBoard) => SignInScreen(
-                              session: session,
+                // What was touched last, for the screen it opens to come out of (docs/motion.md).
+                child: OpenedFrom(
+                  child: TapTakesFocus(
+                    child: ReaderKeysPressNothing(
+                      typed: tags is WedgeTagReader ? tags.typed : null,
+                      child: ArrowsLeaveTextBoxes(
+                        child: PhoneBar(
+                          client: phone,
+                          onOrder: canOrder ? _orderForCaller : null,
+                          // somebody is signed in: they see the caller's tags while it rings
+                          tagsOf: canOrder ? api.customerTags : null,
+                          child: LockLayer(
+                            session: session,
+                            // (a pickup board, a kitchen screen or a guest display stands over the pad too:
+                            // the screen on the wall locked itself)
+                            pad: (context) => StandingGate(
                               settings: settings,
-                              camera: camera,
-                              faces: widget.faces,
-                              lockedNote: lockedNote(settings.lockMinutes, session.lockedFrom?.name ?? ''),
-                              onBoard: toBoard,
+                              api: api,
+                              outbox: widget.outbox,
+                              bell: widget.bell,
+                              pad: (context, toBoard) => SignInScreen(
+                                session: session,
+                                settings: settings,
+                                camera: camera,
+                                faces: widget.faces,
+                                lockedNote: lockedNote(settings.lockMinutes, session.lockedFrom?.name ?? ''),
+                                onBoard: toBoard,
+                              ),
                             ),
+                            child: child ?? const SizedBox.shrink(),
                           ),
-                          child: child ?? const SizedBox.shrink(),
                         ),
                       ),
                     ),

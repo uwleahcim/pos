@@ -10,6 +10,7 @@ import '../guests_report.dart';
 import '../points.dart';
 import '../sales_report.dart' show Change;
 import 'check_history_screen.dart';
+import 'fold_away.dart';
 import 'guest_edit_dialog.dart';
 import 'guest_tag_mark.dart';
 import 'points_by_hand_dialog.dart';
@@ -1058,8 +1059,8 @@ class _GuestsScreenState extends State<GuestsScreen> {
                   width: 28,
                   child: Padding(
                     padding: const EdgeInsets.only(top: 3, left: 4),
-                    child: Icon(
-                      open ? Icons.expand_less : Icons.expand_more,
+                    child: FoldArrow(
+                      out: open,
                       size: 22,
                       color: scheme.onSurfaceVariant,
                       semanticLabel: open ? 'Close' : 'Tags, note, favourite dishes and visits',
@@ -1070,7 +1071,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
             ),
           ),
         ),
-        if (open) _more(context, guest, report, room),
+        Unfold(open: open, builder: (context) => _more(context, guest, report, room)),
         const Divider(height: 9),
       ],
     );

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'expressive.dart';
@@ -104,24 +105,222 @@ class _FoldAwayState extends State<FoldAway> with SingleTickerProviderStateMixin
   }
 }
 
-/// The arrow of something that folds away: it points down while that is away, and turns to point up as it
-/// comes out.
+/// What a tap opens under its own line in a list: the rest of a guest, a server's other figures, the parties
+/// seated earlier. It comes out from under the line from the top down and goes back the way it came, and the
+/// lines below go down and come up with its edge: the tap asked for that room, so it is seen being made
+/// instead of the list jumping (docs/motion.md). Only the edge moves. What is on it neither fades nor slides,
+/// and its edge does not run past its place, so nothing under it is pushed further than it will stand.
+///
+/// [builder] is asked only while it is open or on its way: closed, it costs nothing. While it folds away it
+/// takes no tap and holds no cursor. One that is open when it is first on the screen (a list scrolled back to
+/// a row left open) is simply there. Where the device asks for less motion it is there and gone at once.
+class Unfold extends StatefulWidget {
+  const Unfold({super.key, required this.open, required this.builder});
+
+  final bool open;
+  final WidgetBuilder builder;
+
+  @override
+  State<Unfold> createState() => _UnfoldState();
+}
+
+class _UnfoldState extends State<Unfold> with SingleTickerProviderStateMixin {
+  late final AnimationController _fold;
+  late final Animation<double> _height;
+
+  @override
+  void initState() {
+    super.initState();
+    _fold = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+      reverseDuration: const Duration(milliseconds: 200),
+      value: widget.open ? 1 : 0,
+    )..addStatusListener(_moved);
+    _height = CurvedAnimation(parent: _fold, curve: Curves.easeOutCubic, reverseCurve: Curves.easeOutCubic);
+  }
+
+  void _moved(AnimationStatus status) {
+    if (status.isDismissed && mounted) setState(() {}); // folded: it is gone
+  }
+
+  @override
+  void didUpdateWidget(Unfold old) {
+    super.didUpdateWidget(old);
+    if (widget.open == old.open) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _fold.value = widget.open ? 1 : 0;
+    } else if (widget.open) {
+      _fold.forward();
+    } else {
+      _fold.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _fold.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final away = !widget.open;
+    if (away && _fold.isDismissed) return const SizedBox.shrink();
+    return IgnorePointer(
+      ignoring: away,
+      child: ExcludeFocus(
+        excluding: away,
+        child: ExcludeSemantics(
+          excluding: away,
+          child: AnimatedBuilder(
+            animation: _height,
+            builder: (context, child) => _Edge(shown: _height.value.clamp(0.0, 1.0), child: child),
+            child: widget.builder(context),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The move of a window that comes over the screen and goes again, handed down to what is in the window: 0
+/// while it is away, 1 once it is out. The window's ground comes out from under the line it belongs to with
+/// [ComingEdge], and what it dims fades with [of]. Where nothing hands a move down, the window is simply out.
+class Coming extends InheritedWidget {
+  const Coming({super.key, required this.move, required super.child});
+
+  final Animation<double> move;
+
+  static Animation<double> of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<Coming>()?.move ?? kAlwaysCompleteAnimation;
+
+  @override
+  bool updateShouldNotify(Coming old) => move != old.move;
+}
+
+/// What is on a window that comes out from under its line ([Coming]): shown from its top down as far as the
+/// window is out, laid out at its whole size from the first frame, so that a button on it is where it will
+/// be as soon as it is seen.
+class ComingEdge extends StatelessWidget {
+  const ComingEdge({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final move = Coming.of(context);
+    return AnimatedBuilder(
+      animation: move,
+      builder: (context, child) => _Edge(shown: move.value.clamp(0.0, 1.0), child: child),
+      child: child,
+    );
+  }
+}
+
+/// What is in it, laid out as if nothing were around it (the same room across, the same height asked), and
+/// shown from its top down as far as [shown] of its height: the rest is cut off, and takes no room.
+class _Edge extends SingleChildRenderObjectWidget {
+  const _Edge({required this.shown, super.child});
+
+  final double shown;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderEdge(shown);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderEdge renderObject) => renderObject.shown = shown;
+}
+
+class _RenderEdge extends RenderProxyBox {
+  _RenderEdge(this._shown);
+
+  double _shown;
+  set shown(double value) {
+    if (value == _shown) return;
+    _shown = value;
+    markNeedsLayout();
+  }
+
+  Size _sized(Size whole) => constraints.constrain(Size(whole.width, whole.height * _shown));
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(constraints, parentUsesSize: true);
+    size = _sized(child.size);
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final child = this.child;
+    if (child == null) return constraints.smallest;
+    final whole = child.getDryLayout(constraints);
+    return constraints.constrain(Size(whole.width, whole.height * _shown));
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) => super.computeMinIntrinsicHeight(width) * _shown;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => super.computeMaxIntrinsicHeight(width) * _shown;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null || size.isEmpty) return;
+    if (size.height >= child.size.height) {
+      layer = null;
+      context.paintChild(child, offset);
+      return;
+    }
+    layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      (context, offset) => context.paintChild(child, offset),
+      oldLayer: layer as ClipRectLayer?,
+    );
+  }
+}
+
+/// The arrow of something that opens under its line: it points down while that is away, and turns to point
+/// up as it comes out. The one arrow for it across the app ([FoldAway], [Unfold], and a list too long to
+/// unfold, whose arrow turns all the same).
 class FoldArrow extends StatelessWidget {
-  const FoldArrow({super.key, required this.out, this.size});
+  const FoldArrow({
+    super.key,
+    required this.out,
+    this.size,
+    this.color,
+    this.semanticLabel,
+    this.icon = Icons.expand_more,
+  });
 
   /// Whether what the arrow opens is out.
   final bool out;
   final double? size;
+  final Color? color;
+  final String? semanticLabel;
+
+  /// The arrow as it points while what it opens is away: down.
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
+    final turned = out ? 0.5 : 0.0;
     return TweenAnimationBuilder<double>(
-      // an arrow that comes on the screen with its sheet already asked for turns as the sheet comes out
-      tween: Tween(begin: 0, end: out ? 0.5 : 0),
+      // It turns when what it opens is asked for or put away. An arrow first seen with that already out (a
+      // list scrolled back to a row left open) points up from the start: nobody asked it to move.
+      tween: Tween(begin: turned, end: turned),
       duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : PosMotion.fastDuration,
       curve: PosMotion.fastSpatial,
       builder: (context, turns, child) => Transform.rotate(angle: turns * 2 * math.pi, child: child),
-      child: Icon(Icons.expand_more, size: size),
+      child: Icon(icon, size: size, color: color, semanticLabel: semanticLabel),
     );
   }
 }

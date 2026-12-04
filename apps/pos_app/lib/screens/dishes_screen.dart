@@ -4,6 +4,7 @@ import '../api.dart';
 import '../day_report.dart' show dollars, isMoney;
 import '../dishes_report.dart';
 import '../sales_report.dart';
+import 'fold_away.dart';
 import 'span_report.dart';
 import 'theme.dart';
 
@@ -860,8 +861,8 @@ class _DishesScreenState extends State<DishesScreen> {
                   child: dish.hasMore
                       ? Padding(
                           padding: const EdgeInsets.only(top: 3, left: 4),
-                          child: Icon(
-                            open ? Icons.expand_less : Icons.expand_more,
+                          child: FoldArrow(
+                            out: open,
                             size: 22,
                             color: scheme.onSurfaceVariant,
                             semanticLabel: open ? 'Close' : 'Sizes and options',
@@ -873,8 +874,9 @@ class _DishesScreenState extends State<DishesScreen> {
             ),
           ),
         ),
-        if (open)
-          Padding(
+        Unfold(
+          open: open,
+          builder: (context) => Padding(
             key: ValueKey('dish-more:${dish.id}'),
             padding: const EdgeInsets.only(left: 30, right: 28, bottom: 6),
             child: Column(
@@ -896,6 +898,7 @@ class _DishesScreenState extends State<DishesScreen> {
               ],
             ),
           ),
+        ),
         const Divider(height: 9),
       ],
     );

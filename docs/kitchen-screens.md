@@ -222,6 +222,8 @@ ones Settings has, as everywhere in the app: a station picked is a highlighted b
   are; ticking a station moves no other button, and what the window says under the buttons has its room
   from the start. It offers the stations the screen knew when the name was tapped: if the hub had not
   said them yet, it offers the screen's own and says so, and the rest are there at the next tap.
+- **It comes out from under the name**, top down, and goes back up into it, which says where it belongs
+  (`motion.md`). Only its edge moves: its buttons are where they will be from the first frame.
 - It chimes for nothing that already stood at the new stations; the next ticket there chimes as always.
 - The window opens over a screen that locked itself too (`idle-lock.md`), and unlocks nothing.
 - Recall and All day have a heading, not a button: go **Back** to the tickets first.

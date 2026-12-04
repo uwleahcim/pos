@@ -10,6 +10,7 @@ import '../takeout.dart' show clockTime, dayName;
 import 'bar_note.dart';
 import 'bonus_due.dart';
 import 'booking_dialog.dart';
+import 'fold_away.dart';
 import 'guest_tag_mark.dart';
 import 'guests_picker.dart';
 import 'row_card.dart';
@@ -484,37 +485,44 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
                             ].join(' · '),
                             style: theme.textTheme.titleSmall,
                           ),
-                          trailing: Icon(_earlier ? Icons.expand_less : Icons.expand_more),
+                          trailing: FoldArrow(out: _earlier),
                           onTap: () => setState(() => _earlier = !_earlier),
                         ),
-                        if (_earlier)
-                          for (final booking in earlier)
-                            ListTile(
-                              key: ValueKey('earlier:${booking.id}'),
-                              dense: true,
-                              contentPadding: const EdgeInsets.only(left: 12, right: 4),
-                              leading: GuestsBadge(size: booking.size, muted: true),
-                              title: Text(
-                                booking.name.isEmpty ? 'Name not kept' : booking.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              subtitle: Text(
-                                [
-                                  endedWords(booking),
-                                  'booked for ${booking.time}',
-                                  if (booking.endedBy.isNotEmpty) booking.endedBy,
-                                ].join(' · '),
-                              ),
-                              onTap: () => _open(booking),
-                              trailing: over
-                                  ? null
-                                  : TextButton(
-                                      key: ValueKey('booking-back:${booking.id}'),
-                                      onPressed: _busy != null ? null : () => _back(booking),
-                                      child: const Text('Put back'),
-                                    ),
-                            ),
+                        Unfold(
+                          open: _earlier,
+                          builder: (context) => Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final booking in earlier)
+                                ListTile(
+                                  key: ValueKey('earlier:${booking.id}'),
+                                  dense: true,
+                                  contentPadding: const EdgeInsets.only(left: 12, right: 4),
+                                  leading: GuestsBadge(size: booking.size, muted: true),
+                                  title: Text(
+                                    booking.name.isEmpty ? 'Name not kept' : booking.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  subtitle: Text(
+                                    [
+                                      endedWords(booking),
+                                      'booked for ${booking.time}',
+                                      if (booking.endedBy.isNotEmpty) booking.endedBy,
+                                    ].join(' · '),
+                                  ),
+                                  onTap: () => _open(booking),
+                                  trailing: over
+                                      ? null
+                                      : TextButton(
+                                          key: ValueKey('booking-back:${booking.id}'),
+                                          onPressed: _busy != null ? null : () => _back(booking),
+                                          child: const Text('Put back'),
+                                        ),
+                                ),
+                            ],
+                          ),
+                        ),
                       ],
                     ],
                   ),

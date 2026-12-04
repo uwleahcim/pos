@@ -10,6 +10,7 @@ import '../paper_shelf.dart';
 import '../print_log.dart';
 import 'compact.dart';
 import 'expressive.dart';
+import 'fold_away.dart';
 import 'paper_view.dart';
 
 /// The print log, for a manager: every paper the hub made, newest first, with the printer it was for and
@@ -771,8 +772,8 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
                 ),
                 Padding(
                   padding: const EdgeInsets.only(left: 4),
-                  child: Icon(
-                    opened ? Icons.expand_less : Icons.expand_more,
+                  child: FoldArrow(
+                    out: opened,
                     color: scheme.onSurfaceVariant,
                     semanticLabel: opened ? 'Close' : 'Open',
                   ),
@@ -781,7 +782,7 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
             ),
           ),
         ),
-        if (opened) _opened(context, entry),
+        Unfold(open: opened, builder: (context) => _opened(context, entry)),
         Divider(height: 1, color: scheme.outlineVariant),
       ],
     );
