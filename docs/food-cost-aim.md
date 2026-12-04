@@ -297,7 +297,8 @@ after week**. It opens the last eight weeks in a row, the newest first:
   after. The weeks are read when you tap, and again each time you open it.
 - **One dish has its own weeks.** Open the dish in the list and tap **Week after week** at the end of what
   it opens to: how many sold, for how much, what one sold for and its food cost, week by week
-  (`dishes-sold.md`, "A dish week after week").
+  (`dishes-sold.md`, "A dish week after week"), and of a dish with sizes each size by itself ("Each size
+  week after week").
 - Whoever may see the reports sees it, as Dishes sold. No ordering screen is told anything of it.
 
 ## Good to know

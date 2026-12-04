@@ -65,6 +65,8 @@ class SoldRow {
     this.cost,
     this.beforeCost,
     this.over,
+    this.each,
+    this.variant,
   });
 
   factory SoldRow.fromJson(Map<String, dynamic> json) => SoldRow(
@@ -77,6 +79,8 @@ class SoldRow {
     cost: FoodCost.of(json),
     beforeCost: FoodCost.of(json, 'before_'),
     over: OverAim.of(json),
+    each: json['each'] is String ? json['each'] as String : null,
+    variant: json['variant'] is String ? json['variant'] as String : null,
   );
 
   final String name;
@@ -100,6 +104,16 @@ class SoldRow {
   /// Set where its food cost in the span is over the one the location aims for: a dish the menu shows, or
   /// a size of one. Null everywhere else, and wherever no aim is set.
   final OverAim? over;
+
+  /// What one of them sold for in these days, as the hub works it out: what all of them sold for over how
+  /// many, their options in it; of a dish every size in it, of a size that size alone. The hub says it of a
+  /// dish's own week and of each of its sizes there (docs/dishes-sold.md, "A dish week after week", "Each
+  /// size week after week") and nowhere else; null where it does not, and in a week none sold.
+  final String? each;
+
+  /// Which size of its dish this is, by the size's code on the menu: said of a size in a dish's own weeks,
+  /// where the same size is found again week after week by it. Null everywhere else.
+  final String? variant;
 
   num get money => double.tryParse(amount) ?? 0;
   num get beforeMoney => double.tryParse(beforeAmount) ?? 0;
@@ -162,7 +176,7 @@ class DishSold extends SoldRow {
     this.often = false,
     this.much = false,
     this.leftEach,
-    this.each,
+    super.each,
   });
 
   factory DishSold.fromJson(Map<String, dynamic> json) => DishSold(
@@ -222,11 +236,6 @@ class DishSold extends SoldRow {
 
   /// What one of it leaves after what it costs to make ("8.75"); null where [advice] is.
   final String? leftEach;
-
-  /// What one of the dish sold for in these days, as the hub works it out: what all of them sold for over
-  /// how many, its options and every size in it. The hub says it of a dish's own week (docs/dishes-sold.md,
-  /// "A dish week after week") and nowhere else; null where it does not, and in a week none sold.
-  final String? each;
 
   /// What tells it apart from every other line of the list.
   String get id => item ?? 'gone:$name';
@@ -417,11 +426,16 @@ class DishCategory extends SoldRow {
 /// dish, and the hub says the code back ([dish]). A hub from before that says no code: its weeks are of no
 /// dish.
 class FoodCostWeeks {
-  const FoodCostWeeks({this.weeks = const [], this.dish});
+  const FoodCostWeeks({this.weeks = const [], this.dish, this.sizes = const []});
 
   factory FoodCostWeeks.fromJson(Map<String, dynamic> json) => FoodCostWeeks(
     weeks: [for (final week in _rows(json['weeks'])) DishesReport.fromJson(week)],
     dish: json['dish'] is String ? json['dish'] as String : null,
+    sizes: [
+      for (final size in _rows(json['sizes']))
+        if (size['variant'] case final String variant when variant.isNotEmpty)
+          (variant: variant, name: _s(size['name'], variant)),
+    ],
   );
 
   /// The newest first: the first ends the day before today.
@@ -430,6 +444,15 @@ class FoodCostWeeks {
   /// The code of the dish these weeks were read for, as the hub says it back; null where it read them for
   /// no dish.
   final String? dish;
+
+  /// The sizes of that dish its weeks tell apart, in the hub's order, each with its code on the menu and
+  /// its name: every week's row of the dish has a row of each ([DishSold.sizes], found by
+  /// [SoldRow.variant]). Empty for a dish of one size, for no dish, and from a hub older than each size
+  /// week after week.
+  final List<({String variant, String name})> sizes;
+
+  /// Whether the dish has sizes to pick between: more than one.
+  bool get tellsSizes => sizes.length > 1;
 }
 
 /// The days of a span and what all their dishes come to.

@@ -1519,6 +1519,12 @@ class Hub {
   final List<String?> weeksDishes = [];
   String? weeksDishSaid;
 
+  /// Each size week after week: the sizes the hub names of a dish asked for with `?dish=`, by the dish's
+  /// code, each with its `variant` and its `name` (none for a dish of one size). A dish that is not here
+  /// is answered by a hub from before it, which names no sizes at all. What is under `''` is named with
+  /// no dish asked for, which no hub does: the app is to take no notice of it.
+  Map<String, List<Map<String, dynamic>>> dishSizes = {};
+
   /// Suggestions taken over a span of days (docs/goes-with.md). [suggestions] answers
   /// `GET /reports/suggestions` by the days asked for, written as [sales] writes them; a span it has nothing
   /// for took nothing, and null is a hub older than the report. Each ask is in [suggestionsAsks] and the
@@ -6788,9 +6794,9 @@ class Hub {
             'detail': {'error': 'unknown_dish', 'message': 'The menu has no such dish now.'},
           }, 422);
         }
-        return json({'weeks': its, 'dish': weeksDishSaid ?? dish, 'now_ms': 0});
+        return json({'weeks': its, 'dish': weeksDishSaid ?? dish, 'sizes': ?dishSizes[dish], 'now_ms': 0});
       }
-      return json({'weeks': weeks, 'now_ms': 0});
+      return json({'weeks': weeks, 'sizes': ?dishSizes[''], 'now_ms': 0});
     }
     if (path == '/reports/dishes') {
       if (dishes == null) return json({'detail': 'Not Found'}, 404);

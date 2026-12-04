@@ -21,6 +21,10 @@ import 'hub.dart';
 /// One dish week after week (docs/dishes-sold.md, "A dish week after week"): every dish of the menu opens,
 /// and a button under what it opens to shows the same eight weeks of that dish alone: how many sold and for
 /// how much, and its food cost. The hub says the dish's own row of each week; the app lays it out.
+///
+/// Each size week after week (docs/dishes-sold.md, "Each size week after week"): a dish with sizes has them to
+/// pick between over its weeks, and a size picked shows the same eight weeks of that size alone. The hub names
+/// the sizes and says each one's row of every week; the app finds the size picked in each week and lays it out.
 
 Finder key(String name) => find.byKey(ValueKey(name));
 
@@ -306,6 +310,144 @@ List<Map<String, dynamic>> eggRollWeeks({int? aim = 30, bool each = true}) {
   ];
 }
 
+/// The sizes the hub names of General Tso's chicken, in the menu's order.
+const chickenSizes = [
+  {'variant': 'GTC:pint', 'name': 'Pint'},
+  {'variant': 'GTC:quart', 'name': 'Quart'},
+  {'variant': 'GTC:lunch', 'name': 'Lunch'},
+];
+
+/// General Tso's chicken in the eight weeks of [eightWeeks], the newest first, each week with every size by
+/// itself. A pint sold for 13.95 until it went to 14.95 in the newest week, a quart for 24.95 all along; what
+/// one of the dish sold for moves with how many of each went out (17.45 after 19.45 after 13.95). Held to
+/// [aim], the pint at 13.95 and the quart are over 27% and the pint at 14.95 is within it. In the fourth week
+/// two of the four quarts have a cost and those sold at another price; in the fifth only the lunch size sold,
+/// which has no cost typed; in the sixth none; the seventh names no sizes; and the last has no row of the dish.
+List<Map<String, dynamic>> chickenWeeks({int? aim = 27}) {
+  Map<String, dynamic> size(
+    String code,
+    String name,
+    int count,
+    String amount, [
+    String? each,
+    Map<String, dynamic> more = const {},
+  ]) => {...sold.sold(name, count, amount, 0, '0.00'), 'variant': 'GTC:$code', 'each': ?each, ...more};
+  Map<String, dynamic> chicken(
+    int count,
+    String amount,
+    String? each,
+    List<Map<String, dynamic>> sizes, [
+    Map<String, dynamic> more = const {},
+  ]) => {
+    ...sold.dish('GTC', "General Tso's Chicken", 'chefs', count, amount, 0, '0.00', sizes: sizes),
+    'each': ?each,
+    ...more,
+  };
+  Map<String, dynamic> marked(String each, String soldEach) => aim == null ? const {} : over(each, soldEach);
+  final nonePint = size('pint', 'Pint', 0, '0.00');
+  final noneQuart = size('quart', 'Quart', 0, '0.00');
+  final noneLunch = size('lunch', 'Lunch', 0, '0.00');
+  return [
+    dishWeek(
+      '2026-11-09',
+      '2026-11-15',
+      chicken(
+        40,
+        '698.00',
+        '17.45',
+        [
+          size('pint', 'Pint', 30, '448.50', '14.95', {
+            ...cost('120.00', 30, '448.50', '26.8'),
+            ...was('80.00', 20, '279.00', '28.7'),
+          }),
+          size('quart', 'Quart', 10, '249.50', '24.95', {
+            ...cost('70.00', 10, '249.50', '28.1'),
+            ...was('140.00', 20, '499.00', '28.1'),
+            ...marked('25.93', '24.95'),
+          }),
+          noneLunch,
+        ],
+        {...cost('190.00', 40, '698.00', '27.2'), ...was('220.00', 40, '778.00', '28.3'), ...marked('17.60', '17.45')},
+      ),
+      aim: aim,
+    ),
+    dishWeek(
+      '2026-11-02',
+      '2026-11-08',
+      chicken(
+        40,
+        '778.00',
+        '19.45',
+        [
+          size('pint', 'Pint', 20, '279.00', '13.95', {
+            ...cost('80.00', 20, '279.00', '28.7'),
+            ...was('160.00', 40, '558.00', '28.7'),
+            ...marked('14.82', '13.95'),
+          }),
+          size('quart', 'Quart', 20, '499.00', '24.95', {
+            ...cost('140.00', 20, '499.00', '28.1'),
+            ...marked('25.93', '24.95'),
+          }),
+          noneLunch,
+        ],
+        {...cost('220.00', 40, '778.00', '28.3'), ...was('160.00', 40, '558.00', '28.7'), ...marked('20.38', '19.45')},
+      ),
+      aim: aim,
+    ),
+    dishWeek(
+      '2026-10-26',
+      '2026-11-01',
+      chicken(
+        40,
+        '558.00',
+        '13.95',
+        [
+          size('pint', 'Pint', 40, '558.00', '13.95', {
+            ...cost('160.00', 40, '558.00', '28.7'),
+            ...marked('14.82', '13.95'),
+          }),
+          noneQuart,
+          noneLunch,
+        ],
+        {...cost('160.00', 40, '558.00', '28.7'), ...marked('14.82', '13.95')},
+      ),
+      aim: aim,
+    ),
+    dishWeek(
+      '2026-10-19',
+      '2026-10-25',
+      chicken(
+        14,
+        '243.30',
+        '17.38',
+        [
+          size('pint', 'Pint', 10, '139.50', '13.95', {
+            ...cost('40.00', 10, '139.50', '28.7'),
+            ...marked('14.82', '13.95'),
+          }),
+          // four quarts, two with options that cost nothing and two plain ones with a cost: those sold at 24.95
+          size('quart', 'Quart', 4, '103.80', '25.95', {
+            ...cost('14.00', 2, '49.90', '28.1'),
+            ...marked('25.93', '24.95'),
+          }),
+          noneLunch,
+        ],
+        {...cost('54.00', 12, '189.40', '28.5'), ...marked('16.67', '15.78')},
+      ),
+      aim: aim,
+    ),
+    dishWeek(
+      '2026-10-12',
+      '2026-10-18',
+      chicken(5, '47.50', '9.50', [nonePint, noneQuart, size('lunch', 'Lunch', 5, '47.50', '9.50')]),
+      aim: aim,
+    ),
+    dishWeek('2026-10-05', '2026-10-11', chicken(0, '0.00', null, [nonePint, noneQuart, noneLunch]), aim: aim),
+    dishWeek('2026-09-28', '2026-10-04', chicken(3, '41.85', '13.95', const []), aim: aim),
+    dishWeek('2026-09-21', '2026-09-27', null, aim: aim),
+  ];
+}
+
 /// Opens a dish of Dishes sold, and with [weeks] its weeks.
 Future<void> openDish(WidgetTester tester, String id, {bool weeks = true}) async {
   await sold.tapKey(tester, 'dish-row:$id');
@@ -321,6 +463,7 @@ Future<sold.Dishes> pumpWeeks(
   bool older = false,
   Map<String, dynamic>? week,
   Map<String, List<Map<String, dynamic>>>? ofDish,
+  Map<String, List<Map<String, dynamic>>>? sizes,
   bool noDish = false,
   Size size = const Size(1100, 3600),
   double scale = 1.0,
@@ -331,7 +474,9 @@ Future<sold.Dishes> pumpWeeks(
   t.hub.dishes = {sold.theWeek: week ?? held.namedWeek(), '': sold.today()};
   t.hub.weeks = older ? null : (weeks ?? eightWeeks());
   // (with [noDish] the hub reads the weeks and not yet a dish's own)
-  t.hub.dishWeeks = noDish ? null : (ofDish ?? {'EGGROLL': eggRollWeeks()});
+  t.hub.dishWeeks = noDish ? null : (ofDish ?? {'EGGROLL': eggRollWeeks(), 'GTC': chickenWeeks()});
+  // (the egg roll comes in one size: the hub names none of it)
+  t.hub.dishSizes = sizes ?? {'EGGROLL': const [], 'GTC': chickenSizes};
   before?.call(t.hub);
   tester.view.physicalSize = size;
   final d = sold.Dishes(t);
@@ -375,6 +520,23 @@ Future<void> show(WidgetTester tester, String id) async {
 }
 
 const allDishes = 'All dishes · each row is seven days, the newest first';
+
+const chicken = "General Tso's Chicken · each row is seven days, the newest first";
+
+/// The buttons of the sizes in the sheet, left to right and top to bottom: what each says, and whether it is
+/// the one picked.
+List<(String, bool)> sizeButtons(WidgetTester tester) => [
+  for (final chip in tester.widgetList<ChoiceChip>(
+    find.descendant(of: key('weeks-sizes'), matching: find.byType(ChoiceChip)),
+  ))
+    ((chip.label as Text).data ?? '', chip.selected),
+];
+
+/// Picks a size in the sheet: its code, or "all" for all of them together.
+Future<void> pickSize(WidgetTester tester, String id) async {
+  await tester.tap(key('weeks-size:$id'));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   group('what the app reads', () {
@@ -981,6 +1143,277 @@ void main() {
     });
   });
 
+  group('each size week after week', () {
+    const overPint = r'food cost 28.7%, over your 27%: $14.82 each would meet it';
+    const overQuart = r'food cost 28.1%, over your 27%: $25.93 each would meet it';
+    const noneSold = ['–', 'none sold'];
+
+    test('the app reads the sizes the hub names, and each size\'s row of every week', () {
+      final read = FoodCostWeeks.fromJson({'weeks': chickenWeeks(), 'dish': 'GTC', 'sizes': chickenSizes});
+      expect(read.sizes, [
+        (variant: 'GTC:pint', name: 'Pint'),
+        (variant: 'GTC:quart', name: 'Quart'),
+        (variant: 'GTC:lunch', name: 'Lunch'),
+      ]);
+      expect(read.tellsSizes, isTrue);
+      final newest = read.weeks.first.dishes.single;
+      expect([for (final size in newest.sizes) size.variant], ['GTC:pint', 'GTC:quart', 'GTC:lunch']);
+      // what one of a size sold for is the size's own, beside the dish's
+      expect(newest.each, '17.45');
+      expect([for (final size in newest.sizes) size.each], ['14.95', '24.95', null]);
+      final quart = newest.sizes[1];
+      expect((quart.count, quart.amount, quart.cost?.percent, quart.over?.each), (10, '249.50', '28.1', '25.93'));
+      expect(SoldRow.fromJson({'name': 'Pint', 'variant': 7, 'each': 13.95}).variant, isNull);
+      expect(SoldRow.fromJson({'name': 'Pint', 'variant': 7, 'each': 13.95}).each, isNull);
+      // a hub from before it names none, and so does one that says something else there
+      for (final said in <Object?>[null, 'Pint', 7, <Object>[]]) {
+        final none = FoodCostWeeks.fromJson({'weeks': chickenWeeks(), 'dish': 'GTC', 'sizes': said});
+        expect(none.sizes, isEmpty, reason: '$said');
+        expect(none.tellsSizes, isFalse, reason: '$said');
+      }
+      expect(FoodCostWeeks.fromJson({'weeks': chickenWeeks(), 'dish': 'GTC'}).tellsSizes, isFalse);
+      // what is no size is left out, a size with no name goes by its code, and one size is none to pick between
+      final some = FoodCostWeeks.fromJson({
+        'weeks': chickenWeeks(),
+        'dish': 'GTC',
+        'sizes': [
+          7,
+          {'name': 'Pint'},
+          {'variant': '', 'name': 'Pint'},
+          {'variant': 'GTC:quart'},
+        ],
+      });
+      expect(some.sizes, [(variant: 'GTC:quart', name: 'GTC:quart')]);
+      expect(some.tellsSizes, isFalse);
+    });
+
+    testWidgets('a dish with sizes has them to pick between over its weeks, all of them together at first', (
+      tester,
+    ) async {
+      final d = await pumpWeeks(tester);
+      await openDish(tester, 'GTC');
+      expect((said(tester, 'weeks-title'), said(tester, 'weeks-whose')), ('Week after week', chicken));
+      // in the hub's order, after all of them together, which is the one picked
+      expect(sizeButtons(tester), [('All sizes', true), ('Pint', false), ('Quart', false), ('Lunch', false)]);
+      // over the first week, within the list
+      final buttons = tester.getRect(key('weeks-sizes'));
+      expect(buttons.bottom, lessThanOrEqualTo(tester.getRect(key('weeks-row:0')).top));
+      expect(buttons.top, greaterThanOrEqualTo(tester.getRect(key('weeks-list')).top));
+      expect(find.descendant(of: key('weeks-list'), matching: key('weeks-sizes')), findsOneWidget);
+      // the rows are the dish's own, as they were: what one sold for moved with the sizes, no price changed
+      expect(rows(tester).take(3), [
+        [
+          'Nov 9 to Nov 15',
+          '40×',
+          r'$698.00',
+          '\$17.45 each · food cost 27.2%, over your 27%: \$17.60 each would meet it · cost \$190.00 · '
+              '${together('down from 28.3%')}',
+        ],
+        [
+          'Nov 2 to Nov 8',
+          '40×',
+          r'$778.00',
+          '\$19.45 each · food cost 28.3%, over your 27%: \$20.38 each would meet it · cost \$220.00 · '
+              '${together('down from 28.7%')}',
+        ],
+        ['Oct 26 to Nov 1', '40×', r'$558.00', '\$13.95 each · $overPint · cost \$160.00'],
+      ]);
+      expect(d.t.hub.weeksAsks, 1);
+      expect(d.t.hub.weeksDishes, ['GTC']);
+      // the way the buttons of the days are made: the one picked is filled, and none has a check mark
+      final chip = tester.element(key('weeks-size:all'));
+      expect(ChipTheme.of(chip).showCheckmark, isFalse);
+      expect(find.descendant(of: key('weeks-sizes'), matching: find.byIcon(Icons.check)), findsNothing);
+      await stop(tester);
+    });
+
+    testWidgets('a size picked shows the eight weeks of that size alone, and the hub is not asked again', (
+      tester,
+    ) async {
+      final d = await pumpWeeks(tester);
+      await openDish(tester, 'GTC');
+      await pickSize(tester, 'GTC:pint');
+      expect(sizeButtons(tester), [('All sizes', false), ('Pint', true), ('Quart', false), ('Lunch', false)]);
+      // the pint's price is the price: 14.95 in the newest week and 13.95 before, however many quarts sold
+      expect(rows(tester), [
+        [
+          'Nov 9 to Nov 15',
+          '30×',
+          r'$448.50',
+          '\$14.95 each · food cost 26.8% · cost \$120.00 · ${together('down from 28.7%')}',
+        ],
+        [
+          'Nov 2 to Nov 8',
+          '20×',
+          r'$279.00',
+          '\$13.95 each · $overPint · cost \$80.00 · ${together('the same as before')}',
+        ],
+        ['Oct 26 to Nov 1', '40×', r'$558.00', '\$13.95 each · $overPint · cost \$160.00'],
+        ['Oct 19 to Oct 25', '10×', r'$139.50', '\$13.95 each · $overPint · cost \$40.00'],
+        // none of this size in a week the dish sold; none of anything; a week that names no sizes; no dish
+        ['Oct 12 to Oct 18', ...noneSold],
+        ['Oct 5 to Oct 11', ...noneSold],
+        ['Sep 28 to Oct 4', ...noneSold],
+        ['Sep 21 to Sep 27', ...noneSold],
+      ]);
+      await pickSize(tester, 'GTC:quart');
+      expect(sizeButtons(tester), [('All sizes', false), ('Pint', false), ('Quart', true), ('Lunch', false)]);
+      expect(rows(tester).take(5), [
+        [
+          'Nov 9 to Nov 15',
+          '10×',
+          r'$249.50',
+          '\$24.95 each · $overQuart · cost \$70.00 · ${together('the same as before')}',
+        ],
+        // (no cost known the week before: nothing to hold it beside)
+        ['Nov 2 to Nov 8', '20×', r'$499.00', '\$24.95 each · $overQuart · cost \$140.00'],
+        ['Oct 26 to Nov 1', ...noneSold],
+        // the mark is of the two with a cost, which sold at another price than the four did: the row says both
+        [
+          'Oct 19 to Oct 25',
+          '4×',
+          r'$103.80',
+          '\$25.95 each · $overQuart (sold at \$24.95) · cost \$14.00 · a cost for 2 of 4',
+        ],
+        ['Oct 12 to Oct 18', ...noneSold],
+      ]);
+      // a size with no cost typed says what one sold for all the same
+      await pickSize(tester, 'GTC:lunch');
+      expect(rows(tester)[4], ['Oct 12 to Oct 18', '5×', r'$47.50', r'$9.50 each · no cost typed']);
+      expect([
+        for (final (at, row) in rows(tester).indexed)
+          if (at != 4) row.skip(1),
+      ], everyElement(noneSold));
+      // and all of them together again: the dish's own rows, the week that names no sizes among them
+      await pickSize(tester, 'all');
+      expect(sizeButtons(tester).first, ('All sizes', true));
+      expect(rows(tester)[0].take(3), ['Nov 9 to Nov 15', '40×', r'$698.00']);
+      expect(rows(tester)[4], ['Oct 12 to Oct 18', '5×', r'$47.50', r'$9.50 each · no cost typed']);
+      expect(rows(tester)[6], ['Sep 28 to Oct 4', '3×', r'$41.85', r'$13.95 each · no cost typed']);
+      // every one of them from the one answer
+      expect(d.t.hub.weeksAsks, 1);
+      expect(d.t.hub.weeksDishes, ['GTC']);
+      await stop(tester);
+    });
+
+    testWidgets('a size over its number is said in amber, and with no number nothing is', (tester) async {
+      await pumpWeeks(tester);
+      await openDish(tester, 'GTC');
+      await pickSize(tester, 'GTC:pint');
+      final context = tester.element(key('weeks-row:1'));
+      final amber = markedInk(context);
+      expect(
+        [for (final part in parts(tester, 1)) part.words],
+        [r'$13.95 each', overPint, r'cost $80.00', together('the same as before')],
+      );
+      expect([for (final part in parts(tester, 1)) part.color == amber], [false, true, false, false]);
+      // within its number in the newest week: nothing in amber
+      expect([for (final part in parts(tester, 0)) part.color == amber], everyElement(isFalse));
+      await stop(tester);
+      await pumpWeeks(tester, ofDish: {'GTC': chickenWeeks(aim: null)});
+      await openDish(tester, 'GTC');
+      await pickSize(tester, 'GTC:pint');
+      expect(rows(tester)[1].last, '\$13.95 each · food cost 28.7% · cost \$80.00 · ${together('the same as before')}');
+      await stop(tester);
+    });
+
+    testWidgets('a dish of one size has nothing to pick, and neither has a hub from before it', (tester) async {
+      // the egg roll: the hub names no sizes of it
+      await pumpWeeks(tester);
+      await openDish(tester, 'EGGROLL');
+      expect(key('weeks-sizes'), findsNothing);
+      expect(find.byType(ChoiceChip).hitTestable(), findsNothing);
+      expect(rows(tester)[0].take(3), ['Nov 9 to Nov 15', '140×', r'$490.00']);
+      expect(said(tester, 'weeks-note'), isNot(contains('With a size picked')));
+      await stop(tester);
+      // a hub that names none of the chicken's either (one from before it): the dish's weeks as they were
+      await pumpWeeks(tester, sizes: {});
+      await openDish(tester, 'GTC');
+      expect(key('weeks-sizes'), findsNothing);
+      expect(rows(tester)[0].take(3), ['Nov 9 to Nov 15', '40×', r'$698.00']);
+      expect(rows(tester), hasLength(8));
+      expect(said(tester, 'weeks-note'), isNot(contains('With a size picked')));
+      await stop(tester);
+      // and one size named is none to pick between
+      await pumpWeeks(
+        tester,
+        sizes: {
+          'GTC': [chickenSizes.first],
+        },
+      );
+      await openDish(tester, 'GTC');
+      expect(key('weeks-sizes'), findsNothing);
+      await stop(tester);
+      // the weeks of all the dishes have none either, whatever sizes a hub may name with no dish asked for
+      await pumpWeeks(tester, sizes: {'': chickenSizes});
+      await sold.tapKey(tester, 'dishes-weeks');
+      expect(key('weeks-list'), findsOneWidget);
+      expect(key('weeks-sizes'), findsNothing);
+      expect(rows(tester), hasLength(8));
+      await stop(tester);
+    });
+
+    testWidgets('the note says what a size picked reads, where there are sizes to pick', (tester) async {
+      await pumpWeeks(tester);
+      await openDish(tester, 'GTC');
+      final note = said(tester, 'weeks-note');
+      expect(note, contains('what one sold for, its options and sizes in it'));
+      expect(
+        note,
+        endsWith(
+          'With a size picked, the rows are of that size alone: what one sold for then moves with its price and '
+          'its options, and not with how many of each size went out.',
+        ),
+      );
+      // the same words whichever is picked: nothing more changes than the rows
+      await pickSize(tester, 'GTC:quart');
+      expect(said(tester, 'weeks-note'), note);
+      await stop(tester);
+    });
+
+    testWidgets('the sizes come with the weeks and move nothing, and picking one leaves the buttons where they are', (
+      tester,
+    ) async {
+      final held_ = Completer<void>();
+      final d = await pumpWeeks(tester, size: const Size(390, 844));
+      await openDish(tester, 'GTC', weeks: false);
+      d.t.hub.weeksHeld = held_;
+      await tester.tap(key('dish-weeks:GTC'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(key('weeks-reading'), findsOneWidget);
+      expect(key('weeks-sizes'), findsNothing);
+      final title = tester.getRect(key('weeks-title')), whose = tester.getRect(key('weeks-whose'));
+      final reading = tester.getRect(find.ancestor(of: key('weeks-reading'), matching: find.byType(Expanded)).first);
+      held_.complete();
+      d.t.hub.weeksHeld = null;
+      await tester.pumpAndSettle();
+      // the heading is where it was, and the buttons and the rows are in the room the waiting stood in
+      expect((tester.getRect(key('weeks-title')), tester.getRect(key('weeks-whose'))), (title, whose));
+      expect(tester.getRect(find.ancestor(of: key('weeks-list'), matching: find.byType(Expanded)).first), reading);
+      expect(tester.getRect(key('weeks-sizes')).top, greaterThanOrEqualTo(reading.top));
+      // a size picked: the heading and every button stand where they stood
+      Map<String, Rect> places() => {
+        for (final id in ['all', 'GTC:pint', 'GTC:quart', 'GTC:lunch']) id: tester.getRect(key('weeks-size:$id')),
+      };
+      final before = places();
+      await pickSize(tester, 'GTC:quart');
+      expect(places(), before);
+      expect((tester.getRect(key('weeks-title')), tester.getRect(key('weeks-whose'))), (title, whose));
+      expect(said(tester, 'weeks-whose'), chicken);
+      await pickSize(tester, 'GTC:quart'); // tapped again it stays picked
+      expect(sizeButtons(tester)[2], ('Quart', true));
+      // put away and opened again, it opens on all of them together, read fresh
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(key('weeks-title'), findsNothing);
+      await sold.tapKey(tester, 'dish-weeks:GTC');
+      expect(sizeButtons(tester).first, ('All sizes', true));
+      expect(d.t.hub.weeksDishes, ['GTC', 'GTC']);
+      await stop(tester);
+    });
+  });
+
   group('nothing moves', () {
     testWidgets('the sheet is as high, and its heading where it was, when the weeks come', (tester) async {
       final held_ = Completer<void>();
@@ -1099,10 +1532,19 @@ void main() {
       ('a small phone at large type', const Size(320, 568), 1.6),
     ]) {
       testWidgets('every row is within the sheet and no figure is cut, on $name', (tester) async {
-        for (final id in [null, 'dinner:sides', 'EGGROLL']) {
+        for (final id in [null, 'dinner:sides', 'EGGROLL', 'GTC']) {
           await pumpWeeks(tester, size: size, scale: scale);
           if (id == 'EGGROLL') {
             await openDish(tester, 'EGGROLL');
+          } else if (id == 'GTC') {
+            // a dish with sizes, one of them picked: the buttons are within the sheet, each whole
+            await openDish(tester, 'GTC');
+            await pickSize(tester, 'GTC:quart');
+            final sheet = tester.getRect(key('weeks-list'));
+            for (final one in ['all', 'GTC:pint', 'GTC:quart', 'GTC:lunch']) {
+              final button = tester.getRect(key('weeks-size:$one'));
+              expect(button.left >= sheet.left && button.right <= sheet.right + 0.01, isTrue, reason: '$name, $one');
+            }
           } else {
             if (id != null) await show(tester, id);
             await sold.tapKey(tester, 'dishes-weeks');

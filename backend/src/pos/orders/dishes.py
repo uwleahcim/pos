@@ -370,12 +370,20 @@ def dishes_report(
     now_ms: int,
     aim: int | None = None,
     aims: Mapping[str, int] | None = None,
+    sizes_of: Mapping[str, Mapping[str, str]] | None = None,
 ) -> dict[str, Any]:
     """The dishes sold in `span` (first day, last day) and in the days `before`, from the sales of the
     orders given: at least every order that counts on a day of either. `aim` is the food cost the location
     aims for, in hundredths of the price, where it set one; `aims` the categories that aim for one of their
-    own, by code."""
+    own, by code.
+
+    `sizes_of` is for a dish read span after span (`food_cost_weeks`): the sizes to tell apart of a dish of
+    the menu, by its code, each by its variant with the name it was sold under (`sizes_told`). Such a dish
+    says every one of them, also one none of which sold in these days, each with its `variant`, and says
+    them wherever they are more than one: so every span lists the same sizes in the same order. It changes
+    no figure, and the dish is listed or not as it would be without."""
     aims = aims or {}
+    sizes_of = sizes_of or {}
     spans = (span, before)
     dishes: dict[Any, _Dish] = {}
     totals = _Sold()
@@ -401,6 +409,12 @@ def dishes_report(
     for code, item in defs.items.items():
         if item.active and code in shown:
             dishes.setdefault(code, _Dish())  # on the menu and nobody ordered it: listed all the same
+    for code, told in sizes_of.items():
+        asked = dishes.get(code)
+        if asked is not None:  # (a dish these days have no row for gets none for its sizes' sake)
+            for variant_id, said in told.items():
+                # under the name it is told by, so that a size reads the same in every span
+                asked.sizes[variant_id] = (said, asked.sizes[variant_id][1] if variant_id in asked.sizes else _Sold())
 
     def option_name(option: str, word: str, label: str) -> str:
         known = defs.options.get(option)
@@ -436,12 +450,14 @@ def dishes_report(
 
         sizes: list[tuple[Any, dict[str, Any]]] = []
         known_sizes = len(defs.variants_of(item.code)) if item is not None else 0
-        if len(dish.sizes) > 1 or (dish.sizes and known_sizes > 1):
+        told_apart = isinstance(key, str) and key in sizes_of  # its sizes are said whatever these days sold
+        if len(dish.sizes) > 1 or (dish.sizes and known_sizes > 1 and not told_apart):
             for variant_id, (said, sold) in dish.sizes.items():
                 variant = defs.variants.get(variant_id)
                 size_name = (loc.text(variant.names, "en") if variant is not None else "") or said or variant_id
                 place = (variant.sort, variant.code) if variant is not None else (LAST, size_name)
-                sizes.append((place, sold.row(name=size_name, **sold.aimed(held, own=own))))
+                which_size = {"variant": variant_id} if told_apart else {}
+                sizes.append((place, sold.row(name=size_name, **which_size, **sold.aimed(held, own=own))))
 
         # the groups in the order the dish asks them, then any it no longer has
         asked = {group.code: i for i, (group, _) in enumerate(defs.attachments_for(item.code))} if item else {}
@@ -588,17 +604,31 @@ def food_cost_weeks(
     With `dish`, the code of a dish of the menu, each week also says that dish alone (`dishes`, its one row
     as the report writes it: how many, for how much, what it cost and whether it is over its number), and
     `dishes` is empty in a week whose report has no row for it. That row also says what one of the dish
-    sold for in the week (`each`, see `_with_each`), which the report itself does not."""
+    sold for in the week (`each`, see `_with_each`), which the report itself does not.
+
+    And it says each size of the dish by itself in every week (`sizes` of that row; docs/dishes-sold.md,
+    "Each size week after week"): the same sizes in the same order in all of them (`sizes_told`: every size
+    the menu has of the dish and every size any of these weeks sold), each with its `variant`, also in a
+    week none of that size sold, and each with what one of that size sold for (`each`). They add up to the
+    dish, as in the report. A dish of one size has none to tell apart."""
     spans = weeks_before(day, weeks + 1)  # one more: the days the oldest week is held beside
     of: list[list[Sale]] = [[] for _ in spans]
     for sale in sales:
         back = (day - sale.day).days
         if 1 <= back <= WEEK_DAYS * len(spans):
             of[(back - 1) // WEEK_DAYS].append(sale)
+    sizes_of = {dish: sizes_told(chain.from_iterable(of), dish, defs)} if dish is not None else None
     said = []
     for at in range(weeks):
         report = dishes_report(
-            chain(of[at], of[at + 1]), spans[at], spans[at + 1], defs=defs, now_ms=now_ms, aim=aim, aims=aims
+            chain(of[at], of[at + 1]),
+            spans[at],
+            spans[at + 1],
+            defs=defs,
+            now_ms=now_ms,
+            aim=aim,
+            aims=aims,
+            sizes_of=sizes_of,
         )
         if dish is None:
             del report["dishes"]
@@ -608,12 +638,38 @@ def food_cost_weeks(
     return said
 
 
+def sizes_told(sales: Iterable[Sale], dish: str, defs: Definitions) -> dict[str, str]:
+    """The sizes of a dish of the menu that its weeks tell apart, each by its variant with the name it was
+    sold under: every size the menu has of the dish today, and every size any of `sales` has of it, also one
+    the menu has no more. (A size the menu has is called what the menu calls it today, whatever this says.)
+    Of the names a size the menu has no more was sold under, the first that `sales` come to."""
+    sizes = {variant.id: "" for variant in defs.variants_of(dish) if variant.active}
+    for sale in sales:
+        for line in sale.lines:  # (a check voided whole has none)
+            if line.item == dish and not sizes.get(line.variant):
+                sizes[line.variant] = line.size
+    return sizes
+
+
+def sizes_said(weeks: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
+    """The sizes the weeks of a dish tell apart (`food_cost_weeks` with `dish`), as its rows list them: each
+    with its `variant` and its `name`, in the order every week has them. None for a dish of one size, and
+    none where no week has a row for the dish."""
+    for week in weeks:
+        for row in week.get("dishes", ()):
+            return [{"variant": size["variant"], "name": size["name"]} for size in row["sizes"]]
+    return []
+
+
 def _with_each(row: dict[str, Any]) -> dict[str, Any]:
     """A dish's row of a week with what one of it sold for in that week (`each`): what all of them sold for
     over how many there were, to the cent. It is of the row's own `amount`, so the options they went out
     with and every size are in it, and it is before comps and discounts. Nothing where none sold: a week
-    without a sale has no price to say."""
-    count = row["count"]
-    if not count:
-        return row
-    return {**row, "each": str((Decimal(row["amount"]) / count).quantize(CENT, ROUND_HALF_UP))}
+    without a sale has no price to say. Each of its sizes says its own in the same way: what that size sold
+    for over how many of that size there were."""
+    said = dict(row)
+    if row["count"]:
+        said["each"] = str((Decimal(row["amount"]) / row["count"]).quantize(CENT, ROUND_HALF_UP))
+    if row.get("sizes"):
+        said["sizes"] = [_with_each(size) for size in row["sizes"]]
+    return said
