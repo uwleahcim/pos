@@ -103,6 +103,7 @@ Future<void> tapKey(WidgetTester tester, String key) async {
     await tester.scrollUntilVisible(find.byKey(ValueKey(key)), 150, scrollable: find.byType(Scrollable).first);
   }
   await tester.ensureVisible(find.byKey(ValueKey(key)));
+  await tester.pump(); // where it scrolled to is laid out before the tap is aimed
   await tester.tap(find.byKey(ValueKey(key)));
   await tester.pumpAndSettle();
 }

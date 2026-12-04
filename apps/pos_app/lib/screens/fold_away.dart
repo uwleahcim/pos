@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'expressive.dart';
@@ -114,6 +116,16 @@ class _FoldAwayState extends State<FoldAway> with SingleTickerProviderStateMixin
 /// [builder] is asked only while it is open or on its way: closed, it costs nothing. While it folds away it
 /// takes no tap and holds no cursor. One that is open when it is first on the screen (a list scrolled back to
 /// a row left open) is simply there. Where the device asks for less motion it is there and gone at once.
+///
+/// What was tapped stays under the finger. Where a tap on a row folds what is out above it (another row's
+/// settings, as this one's come out), the rows between would go up with that edge and take the tapped row
+/// from under the finger, off the screen if what folds is tall. So the list is scrolled back by what is
+/// lost above the tap, in the same frames: the tapped row stands still and the rows above it come down
+/// (docs/motion.md, "What was tapped stays under the finger"). At the top of a list there is nothing to
+/// scroll back, and the row goes up as far as that is short.
+///
+/// One that is asked to fold while what it is in folds too (a field's settings in a row's settings) goes
+/// away with that, whole: one edge moves, not two.
 class Unfold extends StatefulWidget {
   const Unfold({super.key, required this.open, required this.builder});
 
@@ -128,26 +140,57 @@ class _UnfoldState extends State<Unfold> with SingleTickerProviderStateMixin {
   late final AnimationController _fold;
   late final Animation<double> _height;
 
+  /// The list that is scrolled back as this folds above the tap, so the tapped row stands still.
+  ScrollableState? _held;
+  double _whole = 0; // how tall it stood, whole, as it began to fold
+  double _from = 0; // how far out it was then
+  double _given = 0; // what it has lost since
+
+  /// It was asked to fold while what it is in was folding: it goes with that, as it stood.
+  bool _goesWithIt = false;
+
   @override
   void initState() {
     super.initState();
+    _LastTap.listen();
     _fold = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 260),
       reverseDuration: const Duration(milliseconds: 200),
       value: widget.open ? 1 : 0,
     )..addStatusListener(_moved);
-    _height = CurvedAnimation(parent: _fold, curve: Curves.easeOutCubic, reverseCurve: Curves.easeOutCubic);
+    _height = CurvedAnimation(parent: _fold, curve: Curves.easeOutCubic, reverseCurve: Curves.easeOutCubic)
+      ..addListener(_lost);
   }
 
   void _moved(AnimationStatus status) {
+    if (!status.isAnimating) _letGo();
     if (status.isDismissed && mounted) setState(() {}); // folded: it is gone
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // what it is in came out again before it was gone: this one is as it was asked to be
+    if (_goesWithIt && !_Folding.of(context)) {
+      _goesWithIt = false;
+      _fold.value = widget.open ? 1 : 0;
+    }
   }
 
   @override
   void didUpdateWidget(Unfold old) {
     super.didUpdateWidget(old);
     if (widget.open == old.open) return;
+    _letGo();
+    if (widget.open) {
+      _goesWithIt = false;
+    } else if (_Folding.of(context)) {
+      _goesWithIt = true;
+      return;
+    } else {
+      _hold();
+    }
     if (MediaQuery.disableAnimationsOf(context)) {
       _fold.value = widget.open ? 1 : 0;
     } else if (widget.open) {
@@ -157,8 +200,69 @@ class _UnfoldState extends State<Unfold> with SingleTickerProviderStateMixin {
     }
   }
 
+  /// As it begins to fold: whether it stands above what was just tapped, in a list that can be scrolled
+  /// back. If so that list is [_held] until it is folded.
+  void _hold() {
+    final tapped = _LastTap.at;
+    final box = context.findRenderObject();
+    if (tapped == null || box is! RenderBox || !box.attached || !box.hasSize || box.size.height <= 0) return;
+    final shown = _height.value.clamp(0.0, 1.0);
+    if (shown <= 0) return;
+    if (box.localToGlobal(Offset(0, box.size.height)).dy > tapped.dy) return; // it is the tapped row's own
+    ScrollableState? list;
+    context.visitAncestorElements((element) {
+      if (element case StatefulElement(state: final ScrollableState state)) {
+        final position = state.position;
+        if (position.axis == Axis.vertical &&
+            position.hasPixels &&
+            position.hasContentDimensions &&
+            position.pixels > position.minScrollExtent) {
+          list = state;
+          return false;
+        }
+      }
+      return true;
+    });
+    if (list == null) return;
+    _held = list;
+    _whole = box.size.height / shown;
+    _from = shown;
+    _given = 0;
+  }
+
+  /// Its edge moved: the list it is held in goes back by what it lost. It is done here, as the edge is
+  /// told to move and before the frame is laid out, so the list and the edge move in one frame.
+  void _lost() {
+    final list = _held;
+    if (list == null) return;
+    final lost = _whole * (_from - _height.value.clamp(0.0, 1.0)) - _given;
+    if (lost <= 0) return;
+    _given += lost;
+    if (!list.mounted) return;
+    final position = list.position;
+    if (!position.hasPixels || !position.hasContentDimensions) return;
+    final room = position.pixels - position.minScrollExtent;
+    if (room > 0) position.correctBy(-math.min(lost, room));
+  }
+
+  /// It is folded, or asked for again: the list is no longer held. What listens to the list (the bar at the
+  /// top, which is tinted while something is scrolled under it) is told where it stands now.
+  void _letGo() {
+    final list = _held;
+    if (list == null) return;
+    _held = null;
+    final given = _given;
+    if (given <= 0) return;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!list.mounted) return;
+      final position = list.position;
+      if (position.hasPixels && position.hasContentDimensions) position.didUpdateScrollPositionBy(-given);
+    });
+  }
+
   @override
   void dispose() {
+    _held = null;
     _fold.dispose();
     super.dispose();
   }
@@ -173,14 +277,77 @@ class _UnfoldState extends State<Unfold> with SingleTickerProviderStateMixin {
         excluding: away,
         child: ExcludeSemantics(
           excluding: away,
-          child: AnimatedBuilder(
-            animation: _height,
-            builder: (context, child) => _Edge(shown: _height.value.clamp(0.0, 1.0), child: child),
-            child: widget.builder(context),
+          child: _Folding(
+            folding: away,
+            child: AnimatedBuilder(
+              animation: _height,
+              builder: (context, child) => _Edge(shown: _height.value.clamp(0.0, 1.0), child: child),
+              child: widget.builder(context),
+            ),
           ),
         ),
       ),
     );
+  }
+}
+
+/// Whether what is under it is in an [Unfold] that is folding away.
+class _Folding extends InheritedWidget {
+  const _Folding({required this.folding, required super.child});
+
+  final bool folding;
+
+  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_Folding>()?.folding ?? false;
+
+  @override
+  bool updateShouldNotify(_Folding old) => folding != old.folding;
+}
+
+/// Where the finger that was just lifted is: known for the one frame that follows the tap, which is the
+/// frame an [Unfold] the tap asked to fold begins in. Later (the hub said something, a timer ran) nothing
+/// was tapped, and nothing is held for it.
+abstract final class _LastTap {
+  static Offset? at;
+  static bool _listening = false;
+
+  static void listen() {
+    if (_listening) return;
+    _listening = true;
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_seen);
+  }
+
+  static void _seen(PointerEvent event) {
+    if (event is! PointerUpEvent) return;
+    final here = event.position;
+    at = here;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (identical(at, here)) at = null;
+    });
+  }
+}
+
+/// An [Unfold] of what may be gone when it folds: the settings of whichever thing is picked in the row above
+/// them. It is out while there is a [child], and folds away with the child it had last, as that was: once
+/// nothing is picked there is nothing left to build its settings of. One child after another (another thing
+/// picked while the first is out) is the same room with other words in it: nothing folds for that.
+class UnfoldLast extends StatefulWidget {
+  const UnfoldLast({super.key, required this.child});
+
+  /// What is out; null folds it away.
+  final Widget? child;
+
+  @override
+  State<UnfoldLast> createState() => _UnfoldLastState();
+}
+
+class _UnfoldLastState extends State<UnfoldLast> {
+  Widget? _last; // what was out last: it is what folds away
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.child != null) _last = widget.child;
+    final last = _last;
+    return Unfold(open: widget.child != null, builder: (context) => last ?? const SizedBox.shrink());
   }
 }
 

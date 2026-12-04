@@ -32,11 +32,15 @@ The same number of days, **whole weeks earlier**, so that a Friday always stands
 | 4 weeks | the 4 weeks before them |
 | 10 days | the same 10 days two weeks before |
 
-The second line of the screen names those days. Under each figure is the figure of those days ("$12,410.00
+The second line of the screen names those days. With each figure is the figure of those days ("$12,410.00
 before") and how far apart the two are ("up 12%", "down 2%", "the same"). Where there was nothing before,
 it says "nothing before". Up is green and down is red where more is better (sales, checks, guests, the
 averages); a table's time, the hours worked, the money by how it was paid and the comps are in plain
 letters, because more of those is not simply better.
+
+The headline figures are each on a tile of their own, net sales the largest, and how far a figure moved is
+a small tag on its tile: on green, on red, or on a plain ground. The parts under them are cards, in two
+columns on a tablet (`reports-look.md`).
 
 ## What it shows
 
@@ -238,7 +242,9 @@ finished.
 - App: `lib/sales_report.dart` (`SalesReport`, `SalesSpan`, `changeWords`, `spanOf`),
   `lib/screens/sales_screen.dart` (`SalesScreen`), its row in `lib/screens/location_settings/view.dart`,
   `PosApi.salesReport` (which waits 90 seconds, not 2). The day chips, the heading, the calendar and the
-  rows (`ReportLine`) are in `lib/screens/span_report.dart`, shared with Dishes sold.
+  rows (`ReportLine`) are in `lib/screens/span_report.dart`, shared with Dishes sold. The page, its cards,
+  the tiles and the tag are in `lib/screens/report_cards.dart`, shared with every report
+  (`reports-look.md`).
 - `food_cost` on a span and on each of its days (`cost`, `costed_count`, `costed_amount`, `left`,
   `cost_percent`), only where a cost is known for a dish sold: `cost-per-dish.md`.
 - By server: `servers` on a span (and on `before`), a list of `{staff_id, name, checks, guests, gross,

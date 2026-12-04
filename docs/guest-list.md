@@ -46,8 +46,8 @@ again.
 
 ## The list
 
-At the top: how many guests there are, how many of them are regulars, stopped coming or new, and what all
-of them spent, over how many visits and how much a visit.
+At the top, on tiles (`reports-look.md`): how many guests there are, how many of them are regulars,
+stopped coming or new, and what all of them spent, over how many visits and how much a visit.
 
 When checks wait for who paid, a coloured line under that says how many and what they come to
 (**3 checks wait for who paid**). A tap on it opens them
@@ -848,7 +848,9 @@ the hub's terminal), they are **guests of this list**: one list, not a second on
   within `_rowsAhead` of the last (`_further`), because a list lays out every row down to where it is
   moved to and a jump to the end of 19,000 took minutes; and keeps the room of the number before each
   name as wide as the longest number of the whole list (`_rankRoom`), so that no name moves as the list
-  is narrowed.
+  is narrowed. A list put past the last row laid out (the bar at its side dragged to the end: how far the
+  list goes is reckoned from the rows in sight) stands at that row and takes its next rows from there
+  (`_further`); until 2026-12-04 it sprang back while they were laid out, which slid it far up the list.
 - Wire (`backend/src/pos/api/guests.py`), all with the token of a session that holds `guests`:
   `GET /reports/guests` answers `{first, last, days, regular_visits, regular_days, lapsed_days, new_days,
   note_max, tag_max, tags_most, now_ms, guests, totals, tags}`, each guest `{phone, name, note, tags,

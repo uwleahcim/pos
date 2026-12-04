@@ -6,6 +6,8 @@ import '../timeclock.dart' show hoursMinutes;
 import 'adjustments_screen.dart';
 import 'check_history_screen.dart';
 import 'expressive.dart';
+import 'grow_in.dart';
+import 'report_cards.dart';
 import 'theme.dart';
 import 'time_clock_screen.dart';
 
@@ -25,8 +27,9 @@ enum _Which { today, yesterday, other }
 /// The day's report, for a manager (docs/day-report.md): what is still open before going home, what the day
 /// sold and what its checks come to, the money taken by how it was paid, the sales by category, by kind of
 /// order, by who rang them in and by hour, and what came off the checks. For the day that is running,
-/// yesterday or any other day; Print puts it on paper where the bills print. The hub does every sum. One
-/// column, so it reads the same on a phone.
+/// yesterday or any other day; Print puts it on paper where the bills print. The hub does every sum. It
+/// opens on the day's four figures on tiles and reads on in cards, in one column on a phone and two on a
+/// tablet (docs/reports-look.md).
 class DayReportScreen extends StatefulWidget {
   const DayReportScreen({
     super.key,
@@ -160,9 +163,9 @@ class _DayReportScreenState extends State<DayReportScreen> {
     final clock = report.clock;
     final local = MaterialLocalizations.of(context);
     return [
-      _Heading(
+      ReportHeading(
         report.today ? 'Still open' : 'Still open from this day',
-        report.allClosed ? '' : dollars(report.due),
+        total: report.allClosed ? '' : dollars(report.due),
         key: const ValueKey('day-open'),
       ),
       if (report.allClosed)
@@ -231,7 +234,9 @@ class _DayReportScreenState extends State<DayReportScreen> {
     ];
   }
 
-  List<Widget> _body(BuildContext context, DayReport report) {
+  /// The page: the day and its four figures across the top, then what to see to and the money in the first
+  /// column, how the sales split and what came off in the second.
+  ({List<Widget> lead, List<Widget> first, List<Widget> second}) _body(BuildContext context, DayReport report) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
@@ -245,21 +250,61 @@ class _DayReportScreenState extends State<DayReportScreen> {
         report.voids.count > 0 ||
         report.takenOff.count > 0 ||
         report.voidedChecks.count > 0;
-    return [
-      Text(
-        MaterialLocalizations.of(context).formatFullDate(report.day),
-        key: const ValueKey('day-date'),
-        style: theme.textTheme.titleMedium,
+    final owing = report.open.length + report.unpaid.length;
+    final payments = report.taken.fold<int>(0, (sum, row) => sum + row.count);
+    final lead = <Widget>[
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              MaterialLocalizations.of(context).formatFullDate(report.day),
+              key: const ValueKey('day-date'),
+              style: theme.textTheme.titleMedium,
+            ),
+            Text(
+              report.today
+                  ? 'The day is still running: read at ${_time(report.nowMs)}. A day runs from 4 AM to 4 AM.'
+                  : 'From 4 AM that morning to 4 AM the next.',
+              style: small,
+            ),
+          ],
+        ),
       ),
-      Text(
-        report.today
-            ? 'The day is still running: read at ${_time(report.nowMs)}. A day runs from 4 AM to 4 AM.'
-            : 'From 4 AM that morning to 4 AM the next.',
-        style: small,
+      FigureTiles(
+        key: const ValueKey('day-figures'),
+        tiles: [
+          FigureTile(
+            key: const ValueKey('day-figure:net'),
+            label: 'Net sales',
+            figure: dollars(report.net),
+            headline: true,
+          ),
+          FigureTile(
+            key: const ValueKey('day-figure:checks'),
+            label: 'Checks',
+            figure: '${report.checks}',
+            before: '${report.guests} ${report.guests == 1 ? 'guest' : 'guests'}',
+          ),
+          FigureTile(
+            key: const ValueKey('day-figure:taken'),
+            label: 'Money taken',
+            figure: dollars(report.takenTotal),
+            before: '$payments ${payments == 1 ? 'payment' : 'payments'}',
+          ),
+          FigureTile(
+            key: const ValueKey('day-figure:due'),
+            label: 'Still owed',
+            figure: dollars(report.due),
+            before: owing == 0 ? '' : '$owing ${owing == 1 ? 'check' : 'checks'}',
+            warn: isMoney(report.due),
+          ),
+        ],
       ),
-      ..._stillOpen(context, report),
-      const Divider(height: 28),
-      _Heading('Sales', dollars(report.total), key: const ValueKey('day-sales')),
+    ];
+    final sales = [
+      ReportHeading('Sales', total: dollars(report.total), key: const ValueKey('day-sales')),
       _Line('Dishes sold', dollars(report.gross), key: const ValueKey('day-gross')),
       if (isMoney(report.discountTotal))
         _Line('Comps and discounts', dollars('-${report.discountTotal}'), key: const ValueKey('day-discounts')),
@@ -282,8 +327,9 @@ class _DayReportScreenState extends State<DayReportScreen> {
           style: small,
         ),
       ),
-      const Divider(height: 28),
-      _Heading('Money taken', dollars(report.takenTotal), key: const ValueKey('day-taken')),
+    ];
+    final taken = [
+      ReportHeading('Money taken', total: dollars(report.takenTotal), key: const ValueKey('day-taken')),
       Text('Every payment recorded during the day, whatever check it was for.', style: small),
       if (report.taken.isEmpty) const Text('No payment was recorded.'),
       for (final row in report.taken)
@@ -331,9 +377,10 @@ class _DayReportScreenState extends State<DayReportScreen> {
           style: small,
         ),
       ),
+    ];
+    final categories = [
       if (report.categories.isNotEmpty) ...[
-        const Divider(height: 28),
-        _Heading('By category', dollars(report.gross), key: const ValueKey('day-categories')),
+        ReportHeading('By category', total: dollars(report.gross), key: const ValueKey('day-categories')),
         Text('This and each list below splits the dishes sold, before comps and tax.', style: small),
         for (final menu in report.menus) ...[
           if (report.menus.length > 1) _Label(menu.name.isEmpty ? 'Other' : menu.name, amount: dollars(menu.amount)),
@@ -371,20 +418,14 @@ class _DayReportScreenState extends State<DayReportScreen> {
         for (final row in report.hours)
           Padding(
             key: ValueKey('day-hour:${row.hour}'),
-            padding: const EdgeInsets.symmetric(vertical: 2),
+            padding: const EdgeInsets.symmetric(vertical: 3),
             child: Row(
               children: [
                 SizedBox(width: 64, child: Text(hourLabel(row.hour))),
                 Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: FractionallySizedBox(
-                      widthFactor: most <= 0 ? 0 : ((double.tryParse(row.amount) ?? 0) / most).clamp(0.0, 1.0),
-                      child: Container(
-                        height: 8,
-                        decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(4)),
-                      ),
-                    ),
+                  child: MeterBar(
+                    share: most <= 0 ? 0 : ((double.tryParse(row.amount) ?? 0) / most).clamp(0.0, 1.0),
+                    color: scheme.primary,
                   ),
                 ),
                 SizedBox(
@@ -399,8 +440,9 @@ class _DayReportScreenState extends State<DayReportScreen> {
             ),
           ),
       ],
-      const Divider(height: 28),
-      _Heading('Came off the checks', '', key: const ValueKey('day-off')),
+    ];
+    final off = [
+      const ReportHeading('Came off the checks', key: ValueKey('day-off')),
       if (!cameOff) const Text('No comp, no discount and no void.'),
       for (final row in report.discounts)
         _Line(key: ValueKey('day-discount:${row.name}'), row.name, dollars('-${row.amount}'), count: '${row.count}×'),
@@ -437,9 +479,10 @@ class _DayReportScreenState extends State<DayReportScreen> {
           child: const Text('Each one, with who and why'),
         ),
       ),
+    ];
+    final exempt = [
       if (report.exempt.count > 0) ...[
-        const Divider(height: 28),
-        _Heading('Tax exempt', dollars(report.exempt.sales), key: const ValueKey('day-exempt')),
+        ReportHeading('Tax exempt', total: dollars(report.exempt.sales), key: const ValueKey('day-exempt')),
         Text(
           'Checks a manager marked exempt from sales tax. Their sales are in the figures above; '
           'only the tax was not charged.',
@@ -458,9 +501,10 @@ class _DayReportScreenState extends State<DayReportScreen> {
             ].join(' · '),
           ),
       ],
+    ];
+    final also = [
       if (report.typed.count > 0 || report.later.count > 0 || clock != null) ...[
-        const Divider(height: 28),
-        _Heading('Also', '', key: const ValueKey('day-also')),
+        const ReportHeading('Also', key: ValueKey('day-also')),
         if (report.typed.count > 0)
           _Line(
             'Typed prices',
@@ -494,6 +538,20 @@ class _DayReportScreenState extends State<DayReportScreen> {
           ),
       ],
     ];
+    return (
+      lead: lead,
+      first: [
+        ReportCard(children: _stillOpen(context, report)),
+        ReportCard(children: sales),
+        ReportCard(children: taken),
+      ],
+      second: [
+        if (categories.isNotEmpty) ReportCard(children: categories),
+        ReportCard(foot: 4, children: off),
+        if (exempt.isNotEmpty) ReportCard(children: exempt),
+        if (also.isNotEmpty) ReportCard(children: also),
+      ],
+    );
   }
 
   @override
@@ -517,10 +575,11 @@ class _DayReportScreenState extends State<DayReportScreen> {
     } else if (report == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else {
-      body = ListView(
-        key: const ValueKey('day-list'),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        children: _body(context, report),
+      final page = _body(context, report);
+      // (a page of its own for each day read: its bars grow in as it opens)
+      body = KeyedSubtree(
+        key: ValueKey(report.day),
+        child: ReportPage(listKey: const ValueKey('day-list'), lead: page.lead, first: page.first, second: page.second),
       );
     }
     return Scaffold(
@@ -541,72 +600,46 @@ class _DayReportScreenState extends State<DayReportScreen> {
           ),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      ChoiceChip(
-                        key: const ValueKey('day:today'),
-                        label: const Text('Today'),
-                        selected: _which == _Which.today,
-                        onSelected: (_) => _pick(_Which.today),
+      body: Column(
+        children: [
+          ReportTop(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    ChoiceChip(
+                      key: const ValueKey('day:today'),
+                      label: const Text('Today'),
+                      selected: _which == _Which.today,
+                      onSelected: (_) => _pick(_Which.today),
+                    ),
+                    ChoiceChip(
+                      key: const ValueKey('day:yesterday'),
+                      label: const Text('Yesterday'),
+                      selected: _which == _Which.yesterday,
+                      onSelected: (_) => _pick(_Which.yesterday),
+                    ),
+                    ChoiceChip(
+                      key: const ValueKey('day:other'),
+                      avatar: const Icon(Icons.calendar_month_outlined, size: 18),
+                      label: Text(
+                        _which == _Which.other && _other != null
+                            ? MaterialLocalizations.of(context).formatShortMonthDay(_other!)
+                            : 'Another day',
                       ),
-                      ChoiceChip(
-                        key: const ValueKey('day:yesterday'),
-                        label: const Text('Yesterday'),
-                        selected: _which == _Which.yesterday,
-                        onSelected: (_) => _pick(_Which.yesterday),
-                      ),
-                      ChoiceChip(
-                        key: const ValueKey('day:other'),
-                        avatar: const Icon(Icons.calendar_month_outlined, size: 18),
-                        label: Text(
-                          _which == _Which.other && _other != null
-                              ? MaterialLocalizations.of(context).formatShortMonthDay(_other!)
-                              : 'Another day',
-                        ),
-                        selected: _which == _Which.other,
-                        onSelected: (_) => _pickOther(),
-                      ),
-                    ],
-                  ),
+                      selected: _which == _Which.other,
+                      onSelected: (_) => _pickOther(),
+                    ),
+                  ],
                 ),
               ),
-              Expanded(child: body),
-            ],
+            ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A section's name with what it came to on the right.
-class _Heading extends StatelessWidget {
-  const _Heading(this.title, this.total, {super.key});
-
-  final String title;
-  final String total;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(child: Text(title, style: theme.textTheme.titleLarge)),
-          Text(total, style: theme.textTheme.titleLarge?.copyWith(fontFeatures: PosTheme.tabular)),
+          Expanded(child: body),
         ],
       ),
     );

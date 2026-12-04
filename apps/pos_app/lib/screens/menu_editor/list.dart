@@ -1,9 +1,17 @@
 part of '../menu_editor.dart';
 
 /// The list on the left: the dishes by category or the option groups, narrowed by what is typed in Search,
-/// with the page of every cost and what the one-tap words charge ahead of them.
+/// with the page of every cost and what the one-tap words charge ahead of them. Its rows are cards of one
+/// make ([_ListRow]), laid out as they come into view.
 mixin _MenuEditorList on _MenuEditorCore {
+  final _find = TextEditingController();
   String _query = '';
+
+  @override
+  void dispose() {
+    _find.dispose();
+    super.dispose();
+  }
 
   Widget _list(MenuCatalog catalog) {
     final theme = Theme.of(context);
@@ -13,77 +21,54 @@ mixin _MenuEditorList on _MenuEditorCore {
         q.isEmpty ||
         '${row['code']}'.toLowerCase().contains(q) ||
         ((row['names'] as Map?)?.values.any((n) => '$n'.toLowerCase().contains(q)) ?? false);
-    final tiles = <Widget>[];
+    void pick(String kind, String key) => setState(() => _selected = _Selection(kind, key));
+    bool picked(String kind, String key) => _selected?.kind == kind && _selected?.key == key;
+    final rows = <Widget>[];
+    var found = 0; // dishes or groups listed: none, and the list says so in its middle
     if (_pane == _Pane.dishes) {
       if (catalog.keepsCosts && q.isEmpty) {
         // every dish's cost on one page, ahead of the dishes (docs/cost-per-dish.md)
-        tiles.add(
-          ListTile(
+        rows.add(
+          _ListRow(
             key: const ValueKey('costs-tile'),
-            dense: true,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            leading: const Icon(Icons.request_quote_outlined, size: 20),
-            title: Text(
-              'All the costs on one page',
-              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(
-              costsLine(costCategories(catalog), costGroups(catalog)),
-              key: const ValueKey('costs-tile-count'),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: const Icon(Icons.chevron_right, size: 18),
+            icon: Icons.request_quote_outlined,
+            title: 'All the costs on one page',
+            subtitle: costsLine(costCategories(catalog), costGroups(catalog)),
+            subtitleKey: const ValueKey('costs-tile-count'),
+            lines: 2,
+            end: Icon(Icons.chevron_right, size: 18, color: scheme.onSurfaceVariant),
             onTap: () => setState(() => _costs = true),
           ),
         );
       }
       for (final category in catalog.categories()) {
-        final items = catalog.itemsIn(category['code'] as String).where(matches).toList();
+        final code = category['code'] as String;
+        final items = catalog.itemsIn(code).where(matches).toList();
         if (items.isEmpty && q.isNotEmpty) continue;
-        tiles.add(
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: ListTile(
-              dense: true,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.55),
-              title: Text(
-                nameOf(category).toUpperCase(),
-                style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary, letterSpacing: 0.6),
-              ),
-              trailing: const Icon(Icons.tune, size: 18),
-              selected: _selected?.kind == 'category' && _selected?.key == category['code'],
-              onTap: () => setState(() => _selected = _Selection('category', category['code'] as String)),
-            ),
+        rows.add(
+          _CategoryRow(
+            key: ValueKey('editor-row:category:$code'),
+            name: nameOf(category),
+            picked: picked('category', code),
+            onTap: () => pick('category', code),
           ),
         );
+        found += items.length;
         for (final item in items) {
           final key = item['code'] as String;
           final sizes = catalog.variantsOf(key);
-          tiles.add(
-            ListTile(
-              dense: true,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.55),
-              contentPadding: const EdgeInsets.only(left: 28, right: 14),
-              title: Text(
-                nameOf(item),
-                style: item['active'] == false
-                    ? TextStyle(color: scheme.outline, decoration: TextDecoration.lineThrough)
-                    : theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              subtitle: Text(
-                [
-                  if (nameOf(item, 'zh') != nameOf(item)) nameOf(item, 'zh'),
-                  sizes.map((v) => '\$${v['base_price']}').join(' / '),
-                ].join(' · '),
-              ),
-              trailing: catalog.isChanged('item', key) || sizes.any((v) => catalog.isChanged('variant', v['id']))
-                  ? Icon(Icons.edit, size: 16, color: scheme.primary)
-                  : null,
-              selected: _selected?.kind == 'item' && _selected?.key == key,
-              onTap: () => setState(() => _selected = _Selection('item', key)),
+          rows.add(
+            _ListRow(
+              key: ValueKey('editor-row:item:$key'),
+              title: nameOf(item),
+              off: item['active'] == false,
+              subtitle: [
+                if (nameOf(item, 'zh') != nameOf(item)) nameOf(item, 'zh'),
+                sizes.map((v) => '\$${v['base_price']}').join(' / '),
+              ].join(' · '),
+              changed: catalog.isChanged('item', key) || sizes.any((v) => catalog.isChanged('variant', v['id'])),
+              picked: picked('item', key),
+              onTap: () => pick('item', key),
             ),
           );
         }
@@ -91,72 +76,271 @@ mixin _MenuEditorList on _MenuEditorCore {
     } else {
       if (catalog.pricesWords && q.isEmpty) {
         // what the one-tap words charge on every group, ahead of the groups
-        tiles.add(
-          ListTile(
+        rows.add(
+          _ListRow(
             key: const ValueKey('words-tile'),
-            dense: true,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.55),
-            leading: const Icon(Icons.price_change_outlined, size: 20),
-            title: Text(
-              pricedWords.values.join(', '),
-              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(wordsLine(catalog), maxLines: 2, overflow: TextOverflow.ellipsis),
-            trailing: pricedWords.keys.any((word) => catalog.isChanged('word', word))
-                ? Icon(Icons.edit, size: 16, color: scheme.primary)
-                : null,
-            selected: _selected?.kind == 'words',
+            icon: Icons.price_change_outlined,
+            title: pricedWords.values.join(', '),
+            subtitle: wordsLine(catalog),
+            lines: 2,
+            changed: pricedWords.keys.any((word) => catalog.isChanged('word', word)),
+            picked: _selected?.kind == 'words',
             onTap: () => setState(() => _selected = const _Selection('words', '')),
           ),
         );
       }
       for (final group in catalog.groups().where(matches)) {
         final key = group['code'] as String;
-        tiles.add(
-          ListTile(
-            dense: true,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.55),
-            title: Text(nameOf(group), style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-            subtitle: Text(
-              catalog.optionsOf(key).map((o) => optionName(catalog, o)).join(', '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            selected: _selected?.kind == 'group' && _selected?.key == key,
-            onTap: () => setState(() => _selected = _Selection('group', key)),
+        found++;
+        rows.add(
+          _ListRow(
+            key: ValueKey('editor-row:group:$key'),
+            title: nameOf(group),
+            subtitle: catalog.optionsOf(key).map((o) => optionName(catalog, o)).join(', '),
+            picked: picked('group', key),
+            onTap: () => pick('group', key),
           ),
         );
       }
     }
-    return Material(
-      color: scheme.surfaceContainerLowest,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: SegmentedButton<_Pane>(
-              segments: const [
-                ButtonSegment(value: _Pane.dishes, label: Text('Dishes'), icon: Icon(Icons.restaurant_menu)),
-                ButtonSegment(value: _Pane.options, label: Text('Option groups'), icon: Icon(Icons.checklist)),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+          // the app's buttons for which of two lists is up, as the order screen has them for its menus
+          child: ExpressiveButtonGroup<_Pane>(
+            key: const ValueKey('editor-lists'),
+            expand: true,
+            height: 40,
+            compactPadding: true,
+            segments: const [
+              ExpressiveSegment(value: _Pane.dishes, label: 'Dishes', icon: Icons.restaurant_menu),
+              ExpressiveSegment(value: _Pane.options, label: 'Option groups', icon: Icons.checklist),
+            ],
+            selected: _pane,
+            onSelected: (pane) => setState(() => _pane = pane),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+          child: TextField(
+            key: const ValueKey('editor-find'),
+            controller: _find,
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              isDense: true,
+              prefixIcon: const Icon(Icons.search, size: 20),
+              hintText: 'Search',
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear',
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () {
+                        _find.clear();
+                        setState(() => _query = '');
+                      },
+                    ),
+            ),
+            onChanged: (v) => setState(() => _query = v),
+          ),
+        ),
+        Expanded(
+          child: found == 0 && q.isNotEmpty
+              ? MiddleWords(
+                  key: const ValueKey('editor-none'),
+                  icon: Icons.search_off,
+                  words: _pane == _Pane.dishes
+                      ? 'No dish has that in its name.'
+                      : 'No option group has that in its name.',
+                )
+              : ListView.builder(
+                  // (one list for each of the two: each keeps where it was scrolled to)
+                  key: PageStorageKey('editor-list:${_pane.name}'),
+                  // the room under the last row is the button's that adds a dish or a group
+                  padding: const EdgeInsets.fromLTRB(8, 2, 8, 88),
+                  itemCount: rows.length,
+                  itemBuilder: (context, i) => rows[i],
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A row of the editor's list: a dish with its prices, an option group with its options, or one of the two
+/// pages that stand ahead of them. A card as the app's other rows are, lit while it is the one open beside
+/// the list. The mark of a change not saved yet has its room at the row's end from the start, so the words
+/// of a row are no narrower once it is there.
+class _ListRow extends StatelessWidget {
+  const _ListRow({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.subtitleKey,
+    this.icon,
+    this.end,
+    this.lines = 1,
+    this.off = false,
+    this.changed = false,
+    this.picked = false,
+  });
+
+  final String title;
+  final String subtitle;
+  final Key? subtitleKey;
+  final VoidCallback onTap;
+
+  /// A sign at its front: the two pages have one, a dish and a group none.
+  final IconData? icon;
+
+  /// What stands at its end in place of the mark of a change.
+  final Widget? end;
+
+  /// How many lines the words under the name may take.
+  final int lines;
+
+  /// Not on sale: its name is struck through.
+  final bool off;
+  final bool changed;
+  final bool picked;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final name = theme.textTheme.bodyMedium;
+    return PressableScale(
+      pressedScale: 0.985,
+      child: Card(
+        color: picked ? scheme.secondaryContainer : null,
+        margin: const EdgeInsets.symmetric(vertical: 3),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 9, 10, 9),
+            child: Row(
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 20, color: picked ? scheme.onSecondaryContainer : scheme.onSurfaceVariant),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: off
+                            ? name?.copyWith(color: scheme.outline, decoration: TextDecoration.lineThrough)
+                            : name?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: picked ? scheme.onSecondaryContainer : null,
+                              ),
+                      ),
+                      if (subtitle.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            subtitle,
+                            key: subtitleKey,
+                            maxLines: lines,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: picked ? scheme.onSecondaryContainer : scheme.onSurfaceVariant,
+                              fontFeatures: PosTheme.tabular,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  width: 24,
+                  child:
+                      end ??
+                      (changed
+                          ? Tooltip(
+                              message: 'Changed, not saved yet',
+                              child: Icon(Icons.edit, size: 16, color: scheme.primary),
+                            )
+                          : null),
+                ),
               ],
-              selected: {_pane},
-              onSelectionChanged: (s) => setState(() => _pane = s.first),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: TextField(
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search', isDense: true),
-              onChanged: (v) => setState(() => _query = v),
-            ),
-          ),
-          Expanded(
-            child: ListView(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), children: tiles),
-          ),
-        ],
+        ),
       ),
     );
   }
+}
+
+/// A category's name over its dishes in the list. A tap opens the category itself, and it is lit while
+/// that is what is open beside the list.
+class _CategoryRow extends StatelessWidget {
+  const _CategoryRow({super.key, required this.name, required this.picked, required this.onTap});
+
+  final String name;
+  final bool picked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final ink = picked ? scheme.onSecondaryContainer : scheme.primary;
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, bottom: 1),
+      child: Material(
+        color: picked ? scheme.secondaryContainer : Colors.transparent,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    name.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(color: ink, letterSpacing: 0.6),
+                  ),
+                ),
+                SizedBox(width: 24, child: Icon(Icons.tune, size: 18, color: ink)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Where the button that adds a dish or an option group stands while the list has an editor beside it: at
+/// the foot of the list it adds to, [pane] wide, and never over the editor.
+class _InListPane extends StandardFabLocation with FabFloatOffsetY {
+  const _InListPane(this.pane);
+
+  final double pane;
+
+  @override
+  double getOffsetX(ScaffoldPrelayoutGeometry scaffoldGeometry, double adjustment) {
+    final button = scaffoldGeometry.floatingActionButtonSize.width;
+    final left = pane - kFloatingActionButtonMargin - button;
+    return switch (scaffoldGeometry.textDirection) {
+      TextDirection.ltr => left + scaffoldGeometry.minInsets.left,
+      TextDirection.rtl => scaffoldGeometry.scaffoldSize.width - pane + kFloatingActionButtonMargin,
+    };
+  }
+
+  @override
+  bool operator ==(Object other) => other is _InListPane && other.pane == pane;
+
+  @override
+  int get hashCode => pane.hashCode;
 }

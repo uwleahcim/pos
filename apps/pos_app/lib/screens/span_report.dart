@@ -4,6 +4,7 @@ import '../api.dart';
 import '../day_report.dart' show dollars;
 import '../sales_report.dart';
 import 'expressive.dart';
+import 'grow_in.dart';
 import 'theme.dart';
 
 /// What the reports over a span of days share (Sales, Dishes sold): the buttons that pick the days, the
@@ -404,7 +405,8 @@ class ReportLine extends StatelessWidget {
 
 num _amount(String? amount) => double.tryParse(amount ?? '') ?? 0;
 
-/// Rows of two bars, the span's over the thin one of the days before, drawn to the same scale.
+/// Rows of two bars, the span's thick one over the thin one of the days before, drawn to the same scale
+/// ([MeterBar]: under a [GrowIn] they grow in once as the report opens).
 List<Widget> pairedBars(
   BuildContext context,
   List<({String key, String label, String now, String before})> rows, {
@@ -419,16 +421,8 @@ List<Widget> pairedBars(
       if (amount > most) most = amount.toDouble();
     }
   }
-  Widget bar(String amount, double height, Color color) => Align(
-    alignment: Alignment.centerLeft,
-    child: FractionallySizedBox(
-      widthFactor: most <= 0 ? 0 : (_amount(amount) / most).clamp(0.0, 1.0).toDouble(),
-      child: Container(
-        height: height,
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(height / 2)),
-      ),
-    ),
-  );
+  Widget bar(String amount, double height, Color color) =>
+      MeterBar(share: most <= 0 ? 0 : _amount(amount) / most, height: height, color: color);
   return [
     for (final row in rows)
       Padding(
@@ -440,9 +434,9 @@ List<Widget> pairedBars(
             Expanded(
               child: Column(
                 children: [
-                  bar(row.now, 8, scheme.primary),
+                  bar(row.now, 12, scheme.primary),
                   const SizedBox(height: 3),
-                  bar(row.before, 4, scheme.outline),
+                  bar(row.before, 5, scheme.outlineVariant),
                 ],
               ),
             ),

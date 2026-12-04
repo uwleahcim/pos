@@ -4,8 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/dishes_report.dart';
 import 'package:pos_app/screens/dishes_screen.dart';
+import 'package:pos_app/screens/grow_in.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
+import 'package:pos_app/screens/report_cards.dart';
 import 'package:pos_app/screens/sales_screen.dart';
+import 'package:pos_app/screens/theme.dart';
 
 import 'hub.dart';
 import 'location_rows.dart';
@@ -226,11 +229,7 @@ List<String> listed(WidgetTester tester) => [
 
 bool _isRow(Key key) => (key as ValueKey<String>).value.startsWith('dish-row:');
 
-double bar(WidgetTester tester, String id) => tester
-    .widget<FractionallySizedBox>(
-      find.ancestor(of: find.byKey(ValueKey('dish-bar:$id')), matching: find.byType(FractionallySizedBox)).first,
-    )
-    .widthFactor!;
+double bar(WidgetTester tester, String id) => tester.widget<MeterBar>(find.byKey(ValueKey('dish-bar:$id'))).share;
 
 void main() {
   group('what the list reads', () {
@@ -405,8 +404,12 @@ void main() {
       expect(find.text('Mon, Nov 9 to Sun, Nov 15, 2026'), findsOneWidget);
       expect(find.text('Beside the same days a week before: Mon, Nov 2 to Sun, Nov 8.'), findsOneWidget);
       expect(find.byKey(const ValueKey('dishes-running')), findsNothing);
-      expect(row(tester, 'dishes-total'), ['Dishes sold', '1,150 before · up 4.7%', '1,204']);
-      expect(row(tester, 'dishes-money'), ['They were sold for', r'$12,700.00 before · up 11.9%', r'$14,210.50']);
+      // each on a tile: what it is, the figure, how far it is from the one before, and that one
+      expect(row(tester, 'dishes-total'), ['Dishes sold', '1,204', 'up 4.7%', '1,150 before']);
+      expect(row(tester, 'dishes-money'), ['They were sold for', r'$14,210.50', 'up 11.9%', r'$12,700.00 before']);
+      // how many is the figure the report is about
+      expect(tester.widget<FigureTile>(find.byKey(const ValueKey('dishes-total'))).headline, isTrue);
+      expect(tester.widget<FigureTile>(find.byKey(const ValueKey('dishes-money'))).headline, isFalse);
       expect(listed(tester), [
         'Egg roll',
         'Tsingtao',
@@ -652,7 +655,7 @@ void main() {
       expect(find.text('3 dishes'), findsOneWidget);
       expect(bar(tester, 'GTC'), 1); // the best of what is shown
       // the totals above stay those of all the dishes
-      expect(row(tester, 'dishes-total').last, '1,204');
+      expect(row(tester, 'dishes-total')[1], '1,204');
       await tapKey(tester, 'dishes-category');
       await tapKey(tester, 'dishes-category:all');
       expect(listed(tester), hasLength(9));
@@ -700,16 +703,26 @@ void main() {
         return ((line.textSpan! as TextSpan).children!.last as TextSpan).style!.color;
       }
 
-      final error = Theme.of(tester.element(find.byKey(const ValueKey('dishes-total')))).colorScheme.error;
-      expect(moved('dishes-total'), isNot(error));
-      expect(moved('dishes-total'), isNotNull);
-      expect(moved('dish-row:GTC'), moved('dishes-total'));
+      final context = tester.element(find.byKey(const ValueKey('dishes-total')));
+      final error = Theme.of(context).colorScheme.error;
+      // on a tile it is the ground of the tag that says so
+      final tag = find.descendant(of: find.byKey(const ValueKey('dishes-total')), matching: find.byType(ChangeTag));
+      expect(
+        (tester.widget<Container>(find.descendant(of: tag, matching: find.byType(Container))).decoration!
+                as BoxDecoration)
+            .color,
+        PosColors.of(context).fired,
+      );
+      // in a row of the list it is the colour of the words
+      final more = moved('dish-row:GTC');
+      expect(more, isNot(error));
+      expect(more, isNotNull);
       expect(moved('dish-row:EGGROLL'), error);
       expect(moved('dish-row:TSINGTAO'), isNull);
       expect(moved('dish-row:DRAGON'), isNull);
       // under a dish: more of a size is more sold; more of one choice is only how the dish went out
       await tapKey(tester, 'dish-row:GTC');
-      expect(moved('dish-size:GTC:Quart'), moved('dishes-total'));
+      expect(moved('dish-size:GTC:Quart'), more);
       expect(moved('dish-option:GTC:Spice level:Extra spicy'), isNull);
     });
 
@@ -720,7 +733,7 @@ void main() {
       expect(find.text('Monday, November 16, 2026'), findsOneWidget);
       expect(find.text('Beside the same day a week before: Mon, Nov 9.'), findsOneWidget);
       expect(find.byKey(const ValueKey('dishes-running')), findsOneWidget);
-      expect(row(tester, 'dishes-total'), ['Dishes sold', 'nothing before', '3']);
+      expect(row(tester, 'dishes-total'), ['Dishes sold', '3', 'nothing before']);
       expect(listed(tester), ['Egg roll', 'Chicken wings']);
       await tapKey(tester, 'dishes:yesterday');
       await tapKey(tester, 'dishes:four-weeks');
@@ -830,7 +843,7 @@ void main() {
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('dishes-error')), findsNothing);
-      expect(row(tester, 'dishes-total').last, '1,204');
+      expect(row(tester, 'dishes-total')[1], '1,204');
       final down = await pumpDishes(tester, before: (hub) => hub.down = true);
       expect(find.text('The hub is not answering'), findsOneWidget);
       down.t.hub.down = false;

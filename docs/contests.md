@@ -48,8 +48,9 @@ Either way leads to the same screen:
 - **What the winner gets**, if you want to say: 80 letters at most.
 
 The manager's screen lists every contest with its **whole board**: each person who takes part, the one in
-front first, with both figures (how many, and for how much). Under the board it says what the people who are
-**not in it** rang of the same, so nothing that was sold is out of sight. It also says who set the contest up
+front first, with both figures (how many, and for how much). Each row is tinted as far as its figure is of
+the first place's (`one-look.md`, "How much of the most is a tint on the row"). Under the board it says what
+the people who are **not in it** rang of the same, so nothing that was sold is out of sight. It also says who set the contest up
 and when.
 
 - **Change**: any part of it. The board is added up again from the checks; nothing is lost.

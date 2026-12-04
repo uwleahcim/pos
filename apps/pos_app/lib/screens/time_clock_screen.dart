@@ -4,6 +4,7 @@ import '../api.dart';
 import '../roster.dart';
 import '../timeclock.dart';
 import 'expressive.dart';
+import 'report_cards.dart';
 import 'theme.dart';
 
 /// Asks for a day, or a time of day, starting from the one given: the pickers of the device, or a test's.
@@ -221,156 +222,169 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else {
       final shifts = report.newestFirst;
-      body = ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        children: [
-          if (!report.enabled)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                'The time clock is off: nobody can clock in. Turn it on under Location settings.',
-                key: const ValueKey('clock-off'),
-                style: TextStyle(color: scheme.error),
-              ),
-            ),
-          _Heading(
-            'On the clock now',
-            report.onNow.isEmpty ? '' : '${report.onNow.length}',
-            key: const ValueKey('on-now'),
-          ),
-          if (report.onNow.isEmpty)
-            const Text('Nobody is on the clock.')
-          else
-            for (final shift in report.onNow)
-              ListTile(
-                key: ValueKey('on-now:${shift.staffId}'),
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(shift.state == 'break' ? Icons.free_breakfast_outlined : Icons.schedule),
-                title: Text(shift.role.isEmpty ? shift.name : '${shift.name} · ${shift.role}'),
-                subtitle: Text(
-                  shift.state == 'break' && shift.breaks.isNotEmpty
-                      ? 'In at ${_time(shift.inMs)} · on a break since ${_time(shift.breaks.last.startMs)}'
-                      : 'In at ${_time(shift.inMs)}',
-                ),
-                trailing: Text(hoursMinutes(shift.workedMs), style: const TextStyle(fontFeatures: PosTheme.tabular)),
-                onTap: () => _openShift(shift),
-              ),
-          const Divider(height: 28),
-          _Heading('Hours', hoursMinutes(report.workedMs), key: const ValueKey('hours')),
+      final lead = [
+        if (!report.enabled)
           Padding(
-            padding: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
             child: Text(
-              report.breaksPaid
-                  ? 'Breaks count as time worked. Each time is to the minute, with no rounding.'
-                  : 'Breaks are taken out. Each time is to the minute, with no rounding.',
-              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              'The time clock is off: nobody can clock in. Turn it on under Location settings.',
+              key: const ValueKey('clock-off'),
+              style: TextStyle(color: scheme.error),
             ),
           ),
-          if (report.unended > 0)
-            Container(
-              key: const ValueKey('unended-note'),
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: scheme.errorContainer, borderRadius: BorderRadius.circular(10)),
-              child: Text(
-                '${report.unended == 1 ? 'One shift was' : '${report.unended} shifts were'} never clocked out. '
-                'The hub closed ${report.unended == 1 ? 'it' : 'them'} when the night ended, so '
-                '${report.unended == 1 ? 'its hours are' : 'their hours are'} too long: open '
-                '${report.unended == 1 ? 'it' : 'each'} below and put the real time on it.',
-                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onErrorContainer),
+      ];
+      final onNow = [
+        ReportHeading(
+          'On the clock now',
+          total: report.onNow.isEmpty ? '' : '${report.onNow.length}',
+          key: const ValueKey('on-now'),
+        ),
+        if (report.onNow.isEmpty)
+          const Text('Nobody is on the clock.')
+        else
+          for (final shift in report.onNow)
+            ListTile(
+              key: ValueKey('on-now:${shift.staffId}'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(shift.state == 'break' ? Icons.free_breakfast_outlined : Icons.schedule),
+              title: Text(shift.role.isEmpty ? shift.name : '${shift.name} · ${shift.role}'),
+              subtitle: Text(
+                shift.state == 'break' && shift.breaks.isNotEmpty
+                    ? 'In at ${_time(shift.inMs)} · on a break since ${_time(shift.breaks.last.startMs)}'
+                    : 'In at ${_time(shift.inMs)}',
               ),
+              trailing: Text(hoursMinutes(shift.workedMs), style: const TextStyle(fontFeatures: PosTheme.tabular)),
+              onTap: () => _openShift(shift),
             ),
-          if (report.people.isEmpty)
-            const Text('No shift began in this time.')
-          else
-            for (final person in report.people)
-              Padding(
-                key: ValueKey('person:${person.staffId}'),
-                padding: const EdgeInsets.symmetric(vertical: 5),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(person.role.isEmpty ? person.name : '${person.name} · ${person.role}'),
-                          Text(
-                            [
-                              '${person.shifts} ${person.shifts == 1 ? 'shift' : 'shifts'}',
-                              if (person.breakMs >= 60000) '${hoursMinutes(person.breakMs)} on breaks',
-                              if (person.open > 0) 'on the clock now',
-                              if (person.unended > 0) '${person.unended} not clocked out',
-                            ].join(' · '),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: person.unended > 0 ? scheme.error : scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+      ];
+      final hours = [
+        ReportHeading('Hours', total: hoursMinutes(report.workedMs), key: const ValueKey('hours')),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(
+            report.breaksPaid
+                ? 'Breaks count as time worked. Each time is to the minute, with no rounding.'
+                : 'Breaks are taken out. Each time is to the minute, with no rounding.',
+            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ),
+        if (report.unended > 0)
+          Container(
+            key: const ValueKey('unended-note'),
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: scheme.errorContainer, borderRadius: BorderRadius.circular(10)),
+            child: Text(
+              '${report.unended == 1 ? 'One shift was' : '${report.unended} shifts were'} never clocked out. '
+              'The hub closed ${report.unended == 1 ? 'it' : 'them'} when the night ended, so '
+              '${report.unended == 1 ? 'its hours are' : 'their hours are'} too long: open '
+              '${report.unended == 1 ? 'it' : 'each'} below and put the real time on it.',
+              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onErrorContainer),
+            ),
+          ),
+        if (report.people.isEmpty)
+          const Text('No shift began in this time.')
+        else
+          for (final person in report.people)
+            Padding(
+              key: ValueKey('person:${person.staffId}'),
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(hoursMinutes(person.workedMs), style: const TextStyle(fontFeatures: PosTheme.tabular)),
+                        Text(person.role.isEmpty ? person.name : '${person.name} · ${person.role}'),
                         Text(
-                          '${decimalHours(person.workedMs)} hours',
+                          [
+                            '${person.shifts} ${person.shifts == 1 ? 'shift' : 'shifts'}',
+                            if (person.breakMs >= 60000) '${hoursMinutes(person.breakMs)} on breaks',
+                            if (person.open > 0) 'on the clock now',
+                            if (person.unended > 0) '${person.unended} not clocked out',
+                          ].join(' · '),
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                            fontFeatures: PosTheme.tabular,
+                            color: person.unended > 0 ? scheme.error : scheme.onSurfaceVariant,
                           ),
                         ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(hoursMinutes(person.workedMs), style: const TextStyle(fontFeatures: PosTheme.tabular)),
+                      Text(
+                        '${decimalHours(person.workedMs)} hours',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontFeatures: PosTheme.tabular,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-          const Divider(height: 28),
-          Row(
-            children: [
-              Expanded(child: Text('Each shift', style: theme.textTheme.titleLarge)),
-              TextButton.icon(
-                key: const ValueKey('shift-add'),
-                onPressed: _addShift,
-                icon: const Icon(Icons.add),
-                label: const Text('Add a shift'),
+            ),
+      ];
+      final each = [
+        Row(
+          children: [
+            Expanded(child: Text('Each shift', style: theme.textTheme.titleLarge)),
+            TextButton.icon(
+              key: const ValueKey('shift-add'),
+              onPressed: _addShift,
+              icon: const Icon(Icons.add),
+              label: const Text('Add a shift'),
+            ),
+          ],
+        ),
+        if (shifts.isEmpty)
+          const Text('No shift began in this time.')
+        else
+          for (final shift in shifts)
+            ListTile(
+              key: ValueKey('shift:${shift.shiftId}'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                '${shift.name} · ${_day(shift.inMs)}',
+                style: shift.removed ? TextStyle(color: scheme.onSurfaceVariant) : null,
               ),
-            ],
-          ),
-          if (shifts.isEmpty)
-            const Text('No shift began in this time.')
-          else
-            for (final shift in shifts)
-              ListTile(
-                key: ValueKey('shift:${shift.shiftId}'),
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  '${shift.name} · ${_day(shift.inMs)}',
-                  style: shift.removed ? TextStyle(color: scheme.onSurfaceVariant) : null,
-                ),
-                subtitle: Text(
-                  [
-                    _fromTo(shift),
-                    if (shift.breakMs >= 60000) '${hoursMinutes(shift.breakMs)} on breaks',
-                    if (shift.removed)
-                      'taken off'
-                    else if (shift.unended)
-                      'not clocked out'
-                    else if (shift.writtenIn)
-                      'written in'
-                    else if (shift.edited)
-                      'corrected',
-                  ].join(' · '),
-                  style: shift.unended ? TextStyle(color: scheme.error) : null,
-                ),
-                trailing: Text(
-                  shift.removed ? '–' : hoursMinutes(shift.workedMs),
-                  style: const TextStyle(fontFeatures: PosTheme.tabular),
-                ),
-                onTap: () => _openShift(shift),
+              subtitle: Text(
+                [
+                  _fromTo(shift),
+                  if (shift.breakMs >= 60000) '${hoursMinutes(shift.breakMs)} on breaks',
+                  if (shift.removed)
+                    'taken off'
+                  else if (shift.unended)
+                    'not clocked out'
+                  else if (shift.writtenIn)
+                    'written in'
+                  else if (shift.edited)
+                    'corrected',
+                ].join(' · '),
+                style: shift.unended ? TextStyle(color: scheme.error) : null,
               ),
+              trailing: Text(
+                shift.removed ? '–' : hoursMinutes(shift.workedMs),
+                style: const TextStyle(fontFeatures: PosTheme.tabular),
+              ),
+              onTap: () => _openShift(shift),
+            ),
+      ];
+      // Who is on the clock and each person's hours in the first column, every shift in the second
+      // (docs/reports-look.md); on a phone in that order, one under the other.
+      body = ReportPage(
+        lead: lead,
+        first: [
+          ReportCard(children: onNow),
+          ReportCard(children: hours),
         ],
+        // its heading is as tall as its button, with the words in the middle: 10 less over it puts them
+        // level with "On the clock now" beside them.
+        second: [ReportCard(head: 2, children: each)],
       );
     }
     final other = _other;
@@ -379,71 +393,45 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
         title: const Text('Time clock'),
         actions: [IconButton(tooltip: 'Read again', icon: const Icon(Icons.refresh), onPressed: _load)],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      for (final (span, label) in const [
-                        (_Span.today, 'Today'),
-                        (_Span.week, 'This week'),
-                        (_Span.lastWeek, 'Last week'),
-                      ])
-                        ChoiceChip(
-                          key: ValueKey('clock-span:${span.name}'),
-                          label: Text(label),
-                          selected: _span == span,
-                          onSelected: (_) => _pick(span),
-                        ),
+      body: Column(
+        children: [
+          ReportTop(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final (span, label) in const [
+                      (_Span.today, 'Today'),
+                      (_Span.week, 'This week'),
+                      (_Span.lastWeek, 'Last week'),
+                    ])
                       ChoiceChip(
-                        key: const ValueKey('clock-span:other'),
-                        avatar: const Icon(Icons.date_range, size: 18),
-                        label: Text(
-                          _span == _Span.other && other != null
-                              ? '${_shortDay(other.start)} – ${_shortDay(other.end)}'
-                              : 'Other days',
-                        ),
-                        selected: _span == _Span.other,
-                        onSelected: (_) => _pickOther(),
+                        key: ValueKey('clock-span:${span.name}'),
+                        label: Text(label),
+                        selected: _span == span,
+                        onSelected: (_) => _pick(span),
                       ),
-                    ],
-                  ),
+                    ChoiceChip(
+                      key: const ValueKey('clock-span:other'),
+                      avatar: const Icon(Icons.date_range, size: 18),
+                      label: Text(
+                        _span == _Span.other && other != null
+                            ? '${_shortDay(other.start)} – ${_shortDay(other.end)}'
+                            : 'Other days',
+                      ),
+                      selected: _span == _Span.other,
+                      onSelected: (_) => _pickOther(),
+                    ),
+                  ],
                 ),
               ),
-              Expanded(child: body),
-            ],
+            ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A section's name with what it came to on the right.
-class _Heading extends StatelessWidget {
-  const _Heading(this.title, this.total, {super.key});
-
-  final String title;
-  final String total;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(child: Text(title, style: theme.textTheme.titleLarge)),
-          Text(total, style: theme.textTheme.titleLarge?.copyWith(fontFeatures: PosTheme.tabular)),
+          Expanded(child: body),
         ],
       ),
     );

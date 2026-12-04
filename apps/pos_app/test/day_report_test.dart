@@ -503,7 +503,7 @@ void main() {
       await pumpDay(tester, days: {'': closedUp()});
       expect(find.byKey(const ValueKey('day-all-closed')), findsOneWidget);
       expect(find.text('Nothing: every check is closed and paid.'), findsOneWidget);
-      expect(row(tester, 'day-open'), ['Still open', '']);
+      expect(row(tester, 'day-open'), ['Still open']);
       expect(row(tester, 'day-due'), ['Still owed', r'$0.00']);
     });
 

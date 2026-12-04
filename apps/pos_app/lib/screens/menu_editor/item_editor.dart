@@ -34,30 +34,19 @@ class ItemEditor extends StatelessWidget {
     final inherited = catalog.attachmentsOf('category', item['category'] as String);
     final with_ = goesWith(catalog, item);
     final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final names = ReportCard(
+      key: const ValueKey('part:names'),
+      head: 14,
+      foot: 14,
       children: [
-        Row(
-          children: [
-            Expanded(child: Text(nameOf(item), style: theme.textTheme.headlineSmall)),
-            Text('On sale'),
-            Switch(
-              value: item['active'] != false,
-              onChanged: (v) {
-                item['active'] = v;
-                onChanged();
-              },
-            ),
-          ],
-        ),
-        _names(item, onChanged, kitchen: true),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 16,
-          runSpacing: 12,
-          children: [
+        _names(
+          item,
+          onChanged,
+          kitchen: true,
+          more: [
             _dropdown<String>(
               label: 'Category',
+              width: null,
               value: item['category'] as String,
               items: {for (final c in catalog.categories()) c['code'] as String: nameOf(c)},
               onChanged: (v) {
@@ -67,35 +56,51 @@ class ItemEditor extends StatelessWidget {
             ),
           ],
         ),
-        _heading(context, 'Prints at'),
-        _dropdown<String?>(
-          label: 'Station',
-          value: item['station'] as String?,
-          items: {
-            null: 'Category\'s station (${_stationName(catalog, category?['station'] as String?)})',
-            for (final s in catalog.stations()) s['code'] as String: nameOf(s),
-            _newStation: 'A new station…',
-          },
-          onChanged: (v) async {
-            if (v == _newStation) {
-              final code = await newStation(context, catalog);
-              if (code == null) return;
-              item['station'] = code;
-            } else {
-              item['station'] = v;
-            }
-            onChanged();
-          },
+      ],
+    );
+    final printsAt = ReportCard(
+      key: const ValueKey('part:prints-at'),
+      children: [
+        const ReportHeading('Prints at'),
+        const SizedBox(height: 6),
+        // (as wide as the box of a name over it on a tablet, and as the card on a phone)
+        _Boxes(
+          least: const [_half, _half],
+          children: [
+            _dropdown<String?>(
+              label: 'Station',
+              width: null,
+              value: item['station'] as String?,
+              items: {
+                null: 'Category\'s station (${_stationName(catalog, category?['station'] as String?)})',
+                for (final s in catalog.stations()) s['code'] as String: nameOf(s),
+                _newStation: 'A new station…',
+              },
+              onChanged: (v) async {
+                if (v == _newStation) {
+                  final code = await newStation(context, catalog);
+                  if (code == null) return;
+                  item['station'] = code;
+                } else {
+                  item['station'] = v;
+                }
+                onChanged();
+              },
+            ),
+          ],
         ),
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(
-            _printsAtLine(catalog, (item['station'] ?? category?['station']) as String?, stations),
-            key: const ValueKey('prints-at'),
-            style: theme.textTheme.bodySmall,
-          ),
+        _note(
+          context,
+          _printsAtLine(catalog, (item['station'] ?? category?['station']) as String?, stations),
+          key: const ValueKey('prints-at'),
         ),
-        _heading(context, 'Sizes and prices'),
+      ],
+    );
+    final sizesAndPrices = ReportCard(
+      key: const ValueKey('part:sizes'),
+      foot: 4,
+      children: [
+        const ReportHeading('Sizes and prices'),
         SwitchListTile(
           key: ValueKey('$itemKey/asks-price'),
           contentPadding: EdgeInsets.zero,
@@ -196,29 +201,36 @@ class ItemEditor extends StatelessWidget {
             ),
         ],
         if (catalog.keepsCosts)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Text(
-              'Cost to make is what one of that size costs you. Only this editor and a manager\'s reports show '
-              'it: Sales and Dishes sold then say what the dishes leave. Leave it empty where you do not know.',
-              key: const ValueKey('costs-note'),
-              style: theme.textTheme.bodySmall,
-            ),
+          _note(
+            context,
+            'Cost to make is what one of that size costs you. Only this editor and a manager\'s reports show '
+            'it: Sales and Dishes sold then say what the dishes leave. Leave it empty where you do not know.',
+            key: const ValueKey('costs-note'),
+            top: 0,
           ),
-        TextButton.icon(
-          icon: const Icon(Icons.add),
-          label: const Text('Add a size'),
-          onPressed: () {
-            final code = _uniqueCode(catalog, 'variant', 'size', prefix: '$itemKey:');
-            final price = sizes.isEmpty ? '0.00' : sizes.last['base_price'] as String;
-            catalog.put(
-              'variant',
-              newVariant(itemKey, code, 'New size', price, sizes.length, costs: catalog.keepsCosts),
-            );
-            onChanged();
-          },
+        _left(
+          TextButton.icon(
+            icon: const Icon(Icons.add),
+            label: const Text('Add a size'),
+            onPressed: () {
+              final code = _uniqueCode(catalog, 'variant', 'size', prefix: '$itemKey:');
+              final price = sizes.isEmpty ? '0.00' : sizes.last['base_price'] as String;
+              catalog.put(
+                'variant',
+                newVariant(itemKey, code, 'New size', price, sizes.length, costs: catalog.keepsCosts),
+              );
+              onChanged();
+            },
+          ),
         ),
-        _heading(context, 'On the menu'),
+      ],
+    );
+    final onTheMenu = ReportCard(
+      key: const ValueKey('part:on-the-menu'),
+      foot: 4,
+      children: [
+        const ReportHeading('On the menu'),
+        const SizedBox(height: 6),
         for (final e in entries)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -271,26 +283,33 @@ class ItemEditor extends StatelessWidget {
               ],
             ),
           ),
-        TextButton.icon(
-          icon: const Icon(Icons.add),
-          label: const Text('Put on a menu'),
-          onPressed: () async {
-            final section = await showDialog<String>(
-              context: context,
-              builder: (_) => _PickDialog(
-                title: 'Which section?',
-                options: {
-                  for (final s in catalog.sections())
-                    s['id'] as String: '${nameOf(catalog.get('menu', s['menu'] as String))} › ${nameOf(s)}',
-                },
-              ),
-            );
-            if (section == null) return;
-            catalog.put('entry', newEntry(catalog, itemKey, catalog.get('section', section)!, ''));
-            onChanged();
-          },
+        _left(
+          TextButton.icon(
+            icon: const Icon(Icons.add),
+            label: const Text('Put on a menu'),
+            onPressed: () async {
+              final section = await showDialog<String>(
+                context: context,
+                builder: (_) => _PickDialog(
+                  title: 'Which section?',
+                  options: {
+                    for (final s in catalog.sections())
+                      s['id'] as String: '${nameOf(catalog.get('menu', s['menu'] as String))} › ${nameOf(s)}',
+                  },
+                ),
+              );
+              if (section == null) return;
+              catalog.put('entry', newEntry(catalog, itemKey, catalog.get('section', section)!, ''));
+              onChanged();
+            },
+          ),
         ),
-        _heading(context, 'Option groups'),
+      ],
+    );
+    final optionGroups = ReportCard(
+      key: const ValueKey('part:groups'),
+      children: [
+        const ReportHeading('Option groups'),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -351,13 +370,19 @@ class ItemEditor extends StatelessWidget {
             ),
           ],
         ),
-        _heading(context, 'Goes with'),
+      ],
+    );
+    final goesWithCard = ReportCard(
+      key: const ValueKey('part:goes-with'),
+      children: [
+        const ReportHeading('Goes with'),
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: Text(
+          child: _note(
+            context,
             'Once this dish is rung, the order screen shows these under the dishes, one tap each. '
             'Nothing is added unless somebody taps it. Up to $goesWithMost, shown in this order.',
-            style: theme.textTheme.bodySmall,
+            top: 0,
           ),
         ),
         Wrap(
@@ -397,30 +422,59 @@ class ItemEditor extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: 32),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(foregroundColor: theme.colorScheme.error),
-          icon: const Icon(Icons.delete_forever),
-          label: const Text('Delete this dish'),
-          onPressed: () async {
-            final sure = await showDialog<bool>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: Text('Delete ${nameOf(item)}?'),
-                content: const Text(
-                  'It goes from every menu with its sizes. Old checks keep it. '
-                  'To stop selling it for now, switch "On sale" off instead.',
-                ),
-                actions: [
-                  TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-                  FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Delete')),
-                ],
+      ],
+    );
+    return EditorParts(
+      lead: [
+        _Title(
+          nameOf(item),
+          end: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('On sale'),
+              const SizedBox(width: 6),
+              Switch(
+                value: item['active'] != false,
+                onChanged: (v) {
+                  item['active'] = v;
+                  onChanged();
+                },
               ),
-            );
-            if (sure != true) return;
-            removeItem(catalog, itemKey);
-            onDeleted();
-          },
+            ],
+          ),
+        ),
+      ],
+      first: [names, sizesAndPrices],
+      second: [printsAt, onTheMenu, optionGroups, goesWithCard],
+      // in one column the parts stand in the order a dish is set up in: where it prints before what it costs
+      single: [names, printsAt, sizesAndPrices, onTheMenu, optionGroups, goesWithCard],
+      foot: [
+        const SizedBox(height: 8),
+        _left(
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(foregroundColor: theme.colorScheme.error),
+            icon: const Icon(Icons.delete_forever),
+            label: const Text('Delete this dish'),
+            onPressed: () async {
+              final sure = await showDialog<bool>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: Text('Delete ${nameOf(item)}?'),
+                  content: const Text(
+                    'It goes from every menu with its sizes. Old checks keep it. '
+                    'To stop selling it for now, switch "On sale" off instead.',
+                  ),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+                    FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Delete')),
+                  ],
+                ),
+              );
+              if (sure != true) return;
+              removeItem(catalog, itemKey);
+              onDeleted();
+            },
+          ),
         ),
       ],
     );

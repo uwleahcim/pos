@@ -39,8 +39,9 @@ call picked up on the desk phone) does not come out of a button somebody happene
 ## What a tap opens under its line unfolds
 
 A row that opens in place (the rest of a guest, a server's other figures, a dish's sizes and options, a
-print's paper, the parties seated earlier, the reservations that are over, the deliveries finished today)
-comes out from under its line, top down, and goes back up into it. The lines below go down and come up
+print's paper, the parties seated earlier, the reservations that are over, the deliveries finished today,
+the settings of a row in the print layout editor) comes out from under its line, top down, and goes back up
+into it. The lines below go down and come up
 with its edge.
 
 - **Only the edge moves.** What is on it neither fades nor slides: it is laid out whole from the first
@@ -58,6 +59,42 @@ asked for the room it takes.
 
 The categories of the menu's costs open to a list that can be hundreds of lines, built as it is scrolled:
 their arrow turns, and the lines are there at once.
+
+The settings of whichever field is picked inside a row of columns open under that row. Once none is picked
+there is nothing to build them of, so they fold away as they were with the last field's name still on them
+(`UnfoldLast`, beside `Unfold`). Another field picked while they are out is the same room with other
+settings in it: nothing folds for that.
+
+## What was tapped stays under the finger
+
+Where one row is open at a time (the print layout editor), a tap on a row folds whatever is open above it
+as the tapped row's own settings come out. The rows between would go up with that edge, the tapped one
+among them: away from the finger, and off the top of the screen where what folds is tall.
+
+So **the list is scrolled back by what folds above the tap, in the same frames**. The tapped row stands
+where it was touched; what is above it comes down instead, and what the tap asked for opens under the
+finger.
+
+- **Only for a fold the tap asked for.** `Unfold` knows where a finger was lifted for the one frame that
+  follows, which is the frame the fold begins in. A row folded later by anything else moves no list.
+- **Only what folds above the tap.** A row's own settings, and anything under the finger, fold as they
+  did.
+- **At the top of a list there is nothing to scroll back.** The row goes up by as much as the list is
+  short of it: it stands still for the first of the fold and goes up for the rest, never back down.
+- **Settings in settings go as one.** Where a row's settings fold while the settings of a field in them are
+  asked to fold too, those go away with the row's, whole: one edge moves, and what the list goes back by is
+  what the row's settings stood. If the row is asked for again before it is gone, what was put away in it
+  is away.
+- **The list is told once it is over**, so the bar at the top is no longer tinted over a list that now
+  stands at its top.
+- **A device set to reduce motion** has the fold gone at once and the tapped row where it was, in the next
+  frame.
+
+It is in `Unfold` itself (`lib/screens/fold_away.dart`), so every list that opens rows has it and none
+asks for it. Today only the print layout editor folds a row above the one tapped. The guests, the sales by
+server, the dishes sold and the print log leave a row open until it is tapped again, so a tap there folds
+nothing above it and they are as they were. A new list that keeps one row open at a time has this from
+the start.
 
 ## The window under a kitchen screen's name
 
@@ -127,8 +164,17 @@ read as measures of one thing.
 simply that one. Nothing is laid out by it: a length is drawn in room it has from the start.
 
 `GrowIn` goes around a list of lengths and each of them asks `GrowIn.of` how far they have grown;
-`MeterFill` is the tint that fills a row from its front by a share (`lib/screens/grow_in.dart`). All day
-on a kitchen screen is its first use; a chart's bars are to ask the same `GrowIn`, not one of their own.
+`MeterFill` is the tint that fills a row from its front by a share, and `MeterBar` the bar of a chart
+(`lib/screens/grow_in.dart`). All day on a kitchen screen was the first use. A report's page
+(`ReportPage`, `reports-look.md`) is a `GrowIn` too, and the list of Dishes sold another, so the bars of
+every report grow in as it opens: by day and by hour, of the kitchen's times, under each dish. The lists of
+Contests and of the notes for the shift are each one as well: the tints on a board's rows, and on the band
+that says how far a note is seen, grow in as the screen opens. A board a manager asks for later ("Show the
+board") is simply there.
+
+Other days of a report, or the round arrow, were asked for with a tap: the report is read and opens anew,
+and its bars grow in again. **Today, which reads again by itself, keeps its page**: its bars grew in when
+it opened and are simply other lengths at each reading, its own or one asked for (`today_test.dart`).
 
 ## What comes to a screen that is watched
 
@@ -170,6 +216,39 @@ figure) and `ShapeBadge` (`one-look.md`, "A moment for what was done"). The gues
 dishes are new in `_fetch` (`_freshFrom`, and `_watched`: the order was on the screen at the read before);
 the pickup board in `_draw` (`_came`).
 
+## A pane comes up over its list on a phone
+
+On a phone a conversation comes up over the list of texts, what is picked in the menu editor over the
+editor's list, and the paper of the print layout editor over its rows: `ComesOver`
+(`lib/screens/comes_over.dart`). It rises a little as it fades in, in the time a
+pushed screen takes, and goes back down faster. A tap on a row asked for it, or Back. The list is kept
+under it, scrolled where it was, and is not drawn or touched while it is covered.
+
+## A menu just saved
+
+The tap on Save is answered where it was made: the button turns to the green of what is done and the mark
+of it springs in once, in under half a second (`ShapeBadge`; `menu-editor-look.md`). Nothing else on the
+screen moves for it, and the button is as wide as it was.
+
+## A paper comes out of its printer
+
+In the print layout editor the paper lies under a printer's slot, a dark bar across its top edge. As the
+screen opens the paper comes down out of the slot once, its cut edge first, in the time of the app's slow
+moves, and stands (`PaperFeed`, `lib/screens/paper_feed.dart`; `print-layouts-look.md`).
+
+The paper of a print that is opened in the print log comes out the same way, once the hub has given it:
+the tap on the print asked for it. It comes out again only if the print came out at another printer since,
+which is another paper.
+
+- **It comes out again when another paper is asked for**: another kind, another layout, the other width,
+  another sample order. A tap asked for each. It says that what is shown now is another paper.
+- **It does not for a change to the layout it shows**, however many there are: that is the same paper, and
+  what is on it changes where it lies.
+- **It is drawn coming, not laid out coming.** Its box is the whole paper's from the first frame, so
+  nothing around it moves and a tap finds the paper where it stands. What is still in the printer is cut
+  off at the slot; the paper's shadow at its sides is not.
+- **A paper shorter than the travel** (a bag label) comes its own height.
+
 ## What is pressed
 
 A row or a tile gives a little under the finger (`PressableScale`, `theme.dart`). On a device set to reduce
@@ -182,7 +261,9 @@ row is open at once, the count stands still.
 
 ## What is not done
 
-- **The print layout editor** keeps its own openers. It is a tool of its own, with dragging in it.
+- **A row that opens above the one that was tapped** (nothing in the app does so today) would push the
+  tapped row down: only a fold is made up for, since how tall a row will stand is not known before it is
+  laid out.
 - **Boxes that come up over the screen** (dialogs) and **sheets from the bottom edge** come as they did.
 
 ## What is tested
@@ -196,8 +277,17 @@ itself, on the menu's tile (and not on the tile beside it, and not for a count t
 and on the Check tab of a real order on a phone; a tap on a screen that drew nothing for most of a minute,
 which is as fresh as any other, and one nobody answered in its first frame. Each of them on a device set
 to reduce motion.
+`held_under_finger_test.dart` holds the tapped row: where it stands in every frame while a row above it
+folds, in a list built whole and in one built as it is scrolled, at the top of a list and a little under
+it, a fold under the tap and a fold nobody tapped for, settings in settings, and a device set to reduce
+motion; `print_layouts_look_test.dart` holds it in the editor itself.
+`UnfoldLast` by itself: the edge coming down, another thing picked with nothing folding, and the fold with
+what was picked last still on it. `paper_feed_test.dart` holds the paper and its slot, and
+`print_layouts_look_test.dart` when the editor's paper comes out and when it does not, its rows unfolding,
+and the paper over the editor on a phone.
 `kitchen_stations_test.dart` measures the window's edge coming down and going back with its buttons and
-the tickets still.
+the tickets still. `grow_in_test.dart` holds the lengths that grow in, the tint and the bar, and
+`report_cards_test.dart` that a report's page grows its bars once.
 
 `apps/pos_app/test/closing_up_test.dart` holds the columns of a kitchen screen by themselves: where each
 card stands, the glide after a tap frame by frame (drawn where it stood, laid out where it stands, a tap
@@ -210,6 +300,10 @@ emptied, one that came up empty and one the hub emptied, a new ticket's mark wit
 measured still, and a ticket's size as its minutes gain a figure. `grow_in_test.dart` holds a length that
 grows in once, never past its place, with what stands on it measured still. Each on a device set to reduce
 motion.
+
+`apps/pos_app/test/menu_editor_look_test.dart` ("on a phone", "a menu just saved") holds the editor coming
+up over its list and the mark of a save, each also on a device set to reduce motion; `texts_look_test.dart`
+the conversation over the list of texts.
 
 `apps/pos_app/test/moment_test.dart` holds the three pieces of a watched screen by themselves: a badge that
 springs in drawn smaller and never laid out smaller; something fresh in its own room from the first frame

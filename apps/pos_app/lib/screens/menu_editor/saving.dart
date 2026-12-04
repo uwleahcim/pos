@@ -3,6 +3,16 @@ part of '../menu_editor.dart';
 /// Check and Save: the changes sent to the hub in one go (or only held against its rules), what the hub
 /// says is wrong with them, a menu somebody else saved meanwhile, and leaving with changes not saved.
 mixin _MenuEditorSaving on _MenuEditorCore, _MenuEditorLoading {
+  /// The menu was saved from this screen and nothing was changed since: the Save button shows the mark of
+  /// what was just done until the next change.
+  bool _justSaved = false;
+
+  @override
+  void _changed() {
+    _justSaved = false;
+    super._changed();
+  }
+
   Future<void> _save({bool dryRun = false}) async {
     final catalog = _catalog;
     if (!mounted || catalog == null || _busy) return; // (not mounted: signed in again for a screen that is gone)
@@ -19,9 +29,16 @@ mixin _MenuEditorSaving on _MenuEditorCore, _MenuEditorLoading {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Saved ${changes.length} changes. Every terminal has the new menu within seconds.')),
+        SnackBar(
+          content: Text(
+            'Saved ${changes.length} ${changes.length == 1 ? 'change' : 'changes'}. '
+            'Every terminal has the new menu within seconds.',
+          ),
+        ),
       );
       await _load();
+      // (after the menu was read again: the mark comes with the button's "Saved")
+      if (mounted) setState(() => _justSaved = true);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() => _busy = false); // no spinner behind a dialog

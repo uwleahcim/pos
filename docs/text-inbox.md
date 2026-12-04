@@ -71,7 +71,7 @@ function". The screen is the same on a phone, a tablet and a Mac; only the room 
 - **What moves, and why** (`nothing-shifts.md`, "Motion"):
   - On a phone the conversation **comes up over the list** as a screen does over the one before it, and
     goes back down to it. A tap on a card asked for it, or Back. The list under it is kept as it was,
-    scrolled where it was (`_ComesOver`).
+    scrolled where it was (`ComesOver`, `lib/screens/comes_over.dart`, which the menu editor shares).
   - A text that comes, or is sent, **while the conversation is open comes in softly**: it is not there in
     one frame and whole in the next. It does not slide, and the older texts go up by its height at once, as
     they always did. The texts a conversation opens with are simply there (`_Arrives`).

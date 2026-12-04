@@ -9,6 +9,7 @@ import '../session.dart';
 import '../shipday.dart';
 import 'bar_note.dart';
 import 'expressive.dart';
+import 'middle_words.dart';
 import 'theme.dart';
 
 /// The drivers' runs of a day of service (docs/delivery.md, "Runs"): for each driver who took a delivery
@@ -105,9 +106,15 @@ class _RunsScreenState extends State<RunsScreen> {
     final shown = _day ?? today;
     final Widget body;
     if (_old) {
-      body = const _Says('This hub does not list runs yet. Update the hub.', key: ValueKey('runs-old'));
+      body = const MiddleWords(
+        key: ValueKey('runs-old'),
+        icon: Icons.system_update_alt,
+        words: 'This hub does not list runs yet. Update the hub.',
+      );
     } else if (report == null) {
-      body = _away ? const _Says('The hub is not answering.') : const Center(child: ExpressiveLoadingIndicator());
+      body = _away
+          ? const MiddleWords(icon: Icons.cloud_off_outlined, words: 'The hub is not answering.')
+          : const Center(child: ExpressiveLoadingIndicator());
     } else {
       final me = widget.session.staff?.staffId;
       final drivers = report.mineFirst(me);
@@ -219,20 +226,6 @@ String _dayTitle(String day, String today) {
   final called = runsDayWords(day, today);
   final dated = runsDayWords(day, '');
   return called == dated ? dated : '$called · $dated';
-}
-
-class _Says extends StatelessWidget {
-  const _Says(this.words, {super.key});
-
-  final String words;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Text(words, textAlign: TextAlign.center),
-    ),
-  );
 }
 
 /// One driver: who, what their day came to, and their runs in the order they left.

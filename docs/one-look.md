@@ -59,6 +59,10 @@ is tapped (`docs/nothing-shifts.md`).
 - Nothing in `lib/` passes `showCheckmark: true` or a `checkmarkColor`: the test fails on the first.
 - The three that did until 2026-12-04: who holds a power (`docs/roles.md`), **Every year** on a date that
   earns more points (`docs/points.md`), and **On the tickets at** in the menu editor (`docs/modifiers.md`).
+- A pair of the toolkit's joined buttons (`SegmentedButton`) ticks the picked one unless it is told not
+  to. Every one in `lib/` passes `showSelectedIcon: false`: the test counts them file by file. The last
+  that did not, Edit and Preview in the print layout editor on a phone, are now the app's own buttons for
+  one of several (`ExpressiveButtonGroup`, `docs/print-layouts-look.md`).
 - A test of a look runs in `PosTheme.light()` or `PosTheme.dark()`: the toolkit's bare theme ticks a
   picked button, and would show another app than the devices do.
 
@@ -68,8 +72,9 @@ A row that opens in place has the arrow `FoldArrow` (`lib/screens/fold_away.dart
 opens is away, turned up while that is out. What it opens comes out from under the line with `Unfold`
 (`motion.md`).
 
-- No `Icons.expand_less` in `lib/` but in the print layout editor, a tool of its own, and on the tile of an
-  open category of the menu: the test fails on another.
+- No `Icons.expand_less` in `lib/` but on the tile of an open category of the menu: the test fails on
+  another. The print layout editor had its own until 2026-12-04; its rows now have this arrow
+  (`docs/print-layouts-look.md`).
 
 ## A row of a list is one card
 
@@ -93,10 +98,12 @@ on a device set to reduce motion it is simply there.
   made. It springs in only when a tap at that screen finished the last ticket.
 - **What a ticket is**, at its head on a kitchen screen: a table, a bag, a glass, each on a shape of its
   own (`kitchen-screens.md`).
+- **A menu just saved**, on the Save button of the menu editor: a tick, on the green of what is done,
+  until the next change is typed (`menu-editor-look.md`).
 
 It is not a second loading mark (`ExpressiveLoadingIndicator` is that) and not a button: nothing on it is
-tapped. A new "done" (a ticket sent out, a menu saved) takes this mark, not an icon in a circle of its own.
-`moment_test.dart` holds it.
+tapped. A new "done" (a ticket sent out, a layout saved) takes this mark, not an icon in a circle of its
+own. `moment_test.dart` holds it.
 
 ## How much of the most is a tint on the row
 
@@ -105,6 +112,78 @@ itself is tinted from its front by that share: `MeterFill` (`lib/screens/grow_in
 so the list is as tall as one without it, and it is not a second bar under the words. Under a `GrowIn` the
 tints grow in once as the list opens (`motion.md`, "A length grows in once"). A new list of counts takes
 this, not a bar of its own make.
+
+A contest's board is such a list: each row is tinted as far as its figure (the count, or the money in a
+contest on sales) is of the first place's, so how far apart the places are is seen before a number is
+read. A board that is over is tinted in grey. How much **of all** is said the same way: under a note for
+the shift the words "Seen by 2 of 4" stand on a band that is tinted as far as the staff have seen the note
+(`seenShare`, `lib/shift_notes.dart`). The words say it; the tint only repeats them.
+
+## A report is a page of cards
+
+Every report is built of the same pieces (`lib/screens/report_cards.dart`; `reports-look.md` says each of
+them): a `ReportPage` of `ReportCard`s with a `ReportHeading` each, in one column on a phone and two on a
+tablet; the figures a report opens with on `FigureTiles`; how far a figure moved as a `ChangeTag`; and a
+chart's bar as `MeterBar`. A new report takes these and says which card stands in which column. It makes
+no card, heading, tile, tag or bar of its own.
+
+- The test reads the code of the ten reports: each asks for the shared pieces, none has a `Card`, a
+  heading class or a rule between parts of its own, and neither they nor what they share size a bar
+  themselves. A new report is added to the test's list.
+
+## What the menu editor has open is a page of the same cards
+
+A dish, a category, an option group and the page of what the words charge are laid out by `EditorParts`
+(`lib/screens/menu_editor/parts.dart`; `menu-editor-look.md`): each of their parts a `ReportCard` under a
+`ReportHeading`, as a report's are, in one column or in two that the page itself says. Which of the
+editor's two lists is up is said by the app's buttons for one of several (`ExpressiveButtonGroup`), and an
+option a dish comes with is a lit button.
+
+- The test reads the code of the four pages: each asks for `EditorParts` and `ReportCard`, none has a
+  `Card`, a rule between parts, a heading or a tick box of its own, and no part of the editor has a
+  `SegmentedButton`. A new page of the editor is added to the test's list.
+
+## A place with nothing in it says so in its middle
+
+A list a search emptied, a pane with nothing picked for it yet, a list with nothing in it, a screen the hub
+could not fill: a quiet sign over a line of words, in the middle of where the content will be.
+`MiddleWords` (`lib/screens/middle_words.dart`). Where there is a way out of the empty place (the hub is
+asked again, a search is let go) its one button stands under the words.
+
+Every screen says it this way: the list of texts and the room beside it, the menu editor's list and the
+room beside that, the menu's costs, Contests, the notes for the shift, the manager's log, the print log,
+the orders ahead, the prep list and the drivers' runs. No screen has a way of its own to put one line of
+words in its middle. Where a screen is not empty but one part of it is (no note is up, over the notes that
+came down), the words head that part as a line, as they did.
+
+It is not the loading mark: that says the screen is reading, this says it has read and there is nothing.
+
+## A list to read keeps to a column
+
+A list of words to read and work in (the notes for the shift, the manager's log, the contests) is not
+stretched across a tablet: it stands in the middle, no wider than one column of a report, and the button
+under it ends where the column does. `ReadingColumn` and `ReadingColumn.foot`
+(`lib/screens/reading_column.dart`). On a phone it is the whole width, as it was.
+
+The manager's log is a card for each day of service, as a note and a contest are cards: the day's name
+heads its card and what was written that day stands in it, the newest first, a thin line between two
+entries. A day takes little more room than its name over a line did.
+
+How a contest stands ("14 days left", "Ends today") is a tag at the end of its name's line, lit while the
+contest runs and plain before and after. Where the name leaves it no room, the tag goes under the name.
+
+## On a phone a pane comes up over its list
+
+Where a wide screen has a list with what is picked beside it, a phone has the one over the other: what is
+picked comes up over the list as a screen does over the one before it, and goes back down to it.
+`ComesOver` (`lib/screens/comes_over.dart`). The list under it is kept as it was, scrolled where it was,
+and takes no tap while it is covered. A conversation over the list of texts, the menu editor over its
+list, and the paper of the print layout editor over its rows are this. On a device set to reduce motion it
+is there at once.
+
+- The test: no screen keeps a pane-over-list or an empty place of its own (`class _ComesOver`,
+  `class _Middle`), both screens ask for the shared ones, and the print layout editor's paper comes over
+  with `ComesOver`.
 
 ## The sign-in screen asks for the PIN once
 
@@ -120,6 +199,14 @@ Its room of two lines is kept all the same, so what the camera says later moves 
 `apps/pos_app/test/one_look_test.dart` holds each of these: the two scans of `lib/` for a plain route and
 a centred ring, a pushed screen with and without motion, a reading screen's mark, the twelve keys of both
 pads compared key by key in light and dark, the erase key, a key under a finger, the box's pad and the
-keyboard, a PIN on its way, the box on a small phone with large type, the scan for a tick, and the sign-in's
-one line with a PIN sent at its last digit and with one that waits for OK. `grow_in_test.dart` holds the
-tint, and `kitchen_screen_test.dart` the marks of a kitchen screen.
+keyboard, a PIN on its way, the box on a small phone with large type, the scan for a tick, the scans of
+the menu editor's pages and of a pane or an empty place of a screen's own, the count of joined buttons told
+to show no tick, the print layout editor's paper under its slot and over its editor, and the sign-in's one
+line with a PIN sent at its last digit and with one that waits for OK. `grow_in_test.dart` holds the
+tint and a chart's bar, `kitchen_screen_test.dart` the marks of a kitchen screen, and
+`report_cards_test.dart` the pieces of a report. `menu_editor_look_test.dart` and `texts_look_test.dart`
+hold the pane over its list and the words in the middle on their screens. `carry_back_test.dart` holds the
+words in the middle with their button, the scan for a screen's own way to say one thing, the empty Contests,
+notes and log, the column on a tablet and on a phone with its button, the tint of a board's rows and of the
+band under a note, a contest's tag lit and plain and under a long name, the log's card for each day, and the
+print log's paper coming out of its slot.

@@ -277,6 +277,13 @@ String seenWords(ShiftNote note, int staff) {
   return 'Seen by ${note.seenBy.length} of $of';
 }
 
+/// How much of the staff has seen a note, from 0 to 1: what [seenWords] says, as a share.
+double seenShare(ShiftNote note, int staff) {
+  if (note.waiting.isEmpty && note.seenBy.isNotEmpty) return 1;
+  final of = staff > 0 ? staff : note.seenBy.length + note.waiting.length;
+  return of <= 0 ? 0 : (note.seenBy.length / of).clamp(0.0, 1.0).toDouble();
+}
+
 /// How a note that has come down ended: "Taken down by Mike, today 19:00" or "Came down yesterday 04:00".
 String endedWords(ShiftNote note, DateTime now) {
   final ended = note.endedMs;

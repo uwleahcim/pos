@@ -4,6 +4,7 @@ import '../api.dart';
 import '../day_report.dart' show dollars;
 import '../sales_report.dart';
 import '../suggestions_report.dart';
+import 'report_cards.dart';
 import 'span_report.dart';
 
 /// Suggestions taken over any days, for a manager (docs/goes-with.md, "Suggestions taken"): how many dishes
@@ -90,58 +91,87 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
     _pick(SalesChoice.other);
   }
 
-  /// The rows of the report, top to bottom: the list builds only the ones near the screen.
-  List<Widget> _rows(BuildContext context, SuggestionsReport report) {
+  /// The page: the days and the two figures across the top, who added them in the first column, each dish
+  /// with what was added to it and then the dishes sold with nothing added in the second (on a phone: in
+  /// that order, one under the other). A card is built when it comes near the screen; its rows are as many
+  /// as the menu has dishes that suggest something.
+  ({List<Widget> lead, List<Widget> first, List<Widget> second, List<Widget> foot}) _rows(
+    BuildContext context,
+    SuggestionsReport report,
+  ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
-    Widget heading(String key, String words, String under) => Padding(
+    Widget heading(String key, String words, String under) => Column(
       key: ValueKey(key),
-      padding: const EdgeInsets.only(top: 18, bottom: 2),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(words, style: theme.textTheme.titleSmall?.copyWith(color: scheme.primary)),
-          Text(under, style: small),
-        ],
-      ),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ReportHeading(words),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(under, style: small),
+        ),
+      ],
     );
     final read = TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(report.nowMs)).format(context);
     final many = calendarDays(report.first, report.last) > 1;
     final took = report.took, nothing = report.tookNothing;
-    return [
-      Text(
-        spanDays(context, report.first, report.last),
-        key: const ValueKey('suggestions-days'),
-        style: theme.textTheme.titleMedium,
-      ),
-      if (report.running)
-        Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Text(
-            '${many ? 'The last day' : 'The day'} is still running: read at $read. Its figures will still move.',
-            key: const ValueKey('suggestions-running'),
-            style: small,
-          ),
+    final lead = <Widget>[
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              spanDays(context, report.first, report.last),
+              key: const ValueKey('suggestions-days'),
+              style: theme.textTheme.titleMedium,
+            ),
+            if (report.running)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  '${many ? 'The last day' : 'The day'} is still running: read at $read. '
+                  'Its figures will still move.',
+                  key: const ValueKey('suggestions-running'),
+                  style: small,
+                ),
+              ),
+          ],
         ),
-      const SizedBox(height: 6),
-      ReportLine(
-        key: const ValueKey('suggestions-total'),
-        'Suggested dishes added',
-        manyWords(report.taken),
-        strong: true,
       ),
-      ReportLine(key: const ValueKey('suggestions-money'), 'They were sold for', dollars(report.amount), strong: true),
+      FigureTiles(
+        key: const ValueKey('suggestions-figures'),
+        tiles: [
+          FigureTile(
+            key: const ValueKey('suggestions-total'),
+            label: 'Suggested dishes added',
+            figure: manyWords(report.taken),
+            headline: true,
+          ),
+          FigureTile(
+            key: const ValueKey('suggestions-money'),
+            label: 'They were sold for',
+            figure: dollars(report.amount),
+          ),
+        ],
+      ),
       if (report.dishes.isEmpty && report.staff.isEmpty)
-        Padding(
-          key: const ValueKey('suggestions-none'),
-          padding: const EdgeInsets.symmetric(vertical: 20),
-          child: const Text(
-            'Nothing was added from "Goes with" in these days, and no dish that suggests something was sold. '
-            'A manager says what goes with a dish in the menu editor, on the dish.',
-            textAlign: TextAlign.center,
-          ),
+        const ReportCard(
+          key: ValueKey('suggestions-none'),
+          children: [
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'Nothing was added from "Goes with" in these days, and no dish that suggests something was sold. '
+                'A manager says what goes with a dish in the menu editor, on the dish.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
         ),
+    ];
+    final byStaff = [
       if (report.staff.isNotEmpty) ...[
         heading('suggestions-by-staff', 'Who added them', 'Whoever rang the suggested dish in, the most first.'),
         for (final person in report.staff)
@@ -152,10 +182,12 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
             count: '${manyWords(person.taken)}×',
           ),
       ],
+    ];
+    final byDish = [
       if (took.isNotEmpty) ...[
         heading('suggestions-by-dish', 'With which dish', 'Under each dish, what was added from its suggestions.'),
-        for (final dish in took) ...[
-          const Divider(height: 9),
+        for (final (place, dish) in took.indexed) ...[
+          if (place > 0) const Divider(height: 9),
           ReportLine(
             key: ValueKey('suggestion-dish:${dish.item}'),
             dish.name,
@@ -177,6 +209,8 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
             ),
         ],
       ],
+    ];
+    final withNothing = [
       if (nothing.isNotEmpty) ...[
         heading(
           'suggestions-nothing',
@@ -191,8 +225,10 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
             under: dish.added.isEmpty ? '' : 'Suggests ${dish.added.map((added) => added.name).join(', ')}',
           ),
       ],
+    ];
+    final foot = [
       Padding(
-        padding: const EdgeInsets.only(top: 16),
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
         child: Text(
           'A dish counts here when it was added from the tray "Goes with" on the order screen, at its menu '
           'price, on the day of its check. The same dish rung from the menu is not counted, and neither is one '
@@ -205,6 +241,15 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
         ),
       ),
     ];
+    return (
+      lead: lead,
+      first: [if (byStaff.isNotEmpty) ReportCard(children: byStaff)],
+      second: [
+        if (byDish.isNotEmpty) ReportCard(children: byDish),
+        if (withNothing.isNotEmpty) ReportCard(children: withNothing),
+      ],
+      foot: foot,
+    );
   }
 
   @override
@@ -216,13 +261,14 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
     } else if (report == null) {
       body = SpanReading(prefix: 'suggestions', many: _choice == SalesChoice.fourWeeks || _choice == SalesChoice.other);
     } else {
-      final rows = _rows(context, report);
-      body = ListView.builder(
-        key: const ValueKey('suggestions-list'),
+      final page = _rows(context, report);
+      body = ReportPage(
+        listKey: const ValueKey('suggestions-list'),
         controller: _scroll,
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        itemCount: rows.length,
-        itemBuilder: (context, index) => rows[index],
+        lead: page.lead,
+        first: page.first,
+        second: page.second,
+        foot: page.foot,
       );
     }
     return Scaffold(
@@ -237,16 +283,13 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
           ),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Column(
-            children: [
-              SpanChips(prefix: 'suggestions', choice: _choice, other: _other, onPick: _pick, onOther: _pickOther),
-              Expanded(child: body),
-            ],
+      body: Column(
+        children: [
+          ReportTop(
+            child: SpanChips(prefix: 'suggestions', choice: _choice, other: _other, onPick: _pick, onOther: _pickOther),
           ),
-        ),
+          Expanded(child: body),
+        ],
       ),
     );
   }

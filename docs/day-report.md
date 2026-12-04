@@ -20,7 +20,11 @@ midnight belongs to the evening before.
 
 ## What it shows
 
-**Still open** comes first, because it is what has to be dealt with before going home:
+Four figures head the screen, each on a tile of its own (`reports-look.md`): **net sales**, the **checks**
+with their guests, the **money taken** over how many payments, and what is **still owed**, in red when
+there is any. Under them the parts are cards, in two columns on a tablet.
+
+**Still open** comes first of them, because it is what has to be dealt with before going home:
 
 - the checks of the day that are still open, each with what it owes and any dish on it that was never sent
   to the kitchen;

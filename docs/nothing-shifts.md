@@ -37,6 +37,15 @@ getting the address boxes) may make room for it: that is the person's own doing,
   the dots under it say how far it is, each in a box that does not grow with its dot. The line under the
   camera's picture has room for two lines whatever it says. A line that only sometimes has something to say
   (the change due in the pay dialog) is drawn empty the rest of the time.
+- **A card keeps its column.** Where a report has two columns on a tablet, the report says which card
+  stands in which (`reports-look.md`). It is never worked out from how tall the cards are, so a longer
+  list in one card, or a card that is there only some days, moves no card to the other side. The menu
+  editor's pages say theirs the same way: a size added to a dish moves no card across
+  (`menu-editor-look.md`).
+- **A mark that comes while typing has its room from the start.** A row of the menu editor's list keeps
+  the room of the pencil that says "changed, not saved yet" at its end, so the dish's words are no
+  narrower once it is there. The Save button there is as wide saying "Saved" as saying "Save 12", so the
+  buttons before it in the bar stay where they are as the first change is typed.
 - **A screen that can no longer read** (Today, once the PIN's hour is over) says so in its bar as well,
   with the button to go on where the bar's own button was.
 - **News that is not trouble with the hub stands on the button it belongs to**, as a mark over the
@@ -180,7 +189,9 @@ same thing, a screen that can be trusted under a finger, so motion is held to it
   neighbours while it grows is not animated to make the push look better: it is given kept room, or laid
   over. A row of a list that the person opens with a tap is another matter: the tap asked for the room it
   takes, so the lines below go down with its edge instead of jumping (`Unfold`, `motion.md`), and never
-  further than they will stand.
+  further than they will stand. Where that tap also folds what is open above the row, the list goes back
+  by what folds, so the row that was tapped stays under the finger (`motion.md`, "What was tapped stays
+  under the finger").
 - **Motion says where a thing came from and where it went.** A sheet comes out of the line it belongs to;
   an arrow turns towards what it opened; a screen comes out of the row that was touched and goes back
   into it; the count of a dish just rung gives a small jump where the dish went. A move that says nothing
@@ -204,6 +215,11 @@ same thing, a screen that can be trusted under a finger, so motion is held to it
   no new room: its minutes have the room of three figures from the start, its coloured edge is drawn over
   it, and the pass's station pill keeps the room of its tick.
 
+- **A paper that comes out of its printer is drawn coming, not laid out coming.** In the print layout
+  editor the paper comes down out of a slot when another paper is asked for (`motion.md`, "A paper comes
+  out of its printer"). Its box is the whole paper's from the first frame, so nothing beside it or under
+  it moves, and a change to the layout, which the hub answers a moment later, moves nothing at all.
+
 Every move the app has, and what each one says: `motion.md`.
 
 ## What is tested
@@ -226,7 +242,8 @@ says so with `BarTitle` and adds its case.
 says so, and measures the title, both boxes and the buttons before, with and after every line; it opens the
 box a second time to see the kept room is there from the start. The other boxes are measured where they
 were already tested: `delivery_fee_far_test.dart` (a custom fee), `typed_dish_test.dart` (a typed price),
-`cost_per_dish_test.dart` (the menu editor), `order_details_test.dart` (an email address),
+`cost_per_dish_test.dart` (the menu editor; `menu_editor_look_test.dart` measures its list's rows and its
+bar through a change typed and a save), `order_details_test.dart` (an email address),
 `guest_display_test.dart`, `points_by_hand_test.dart`, `spend_points_test.dart`, `slow_names_test.dart` and
 `date_names_test.dart`. Each was seen to fail with its fix taken out.
 

@@ -9,6 +9,7 @@ import '../orders_ahead.dart';
 import '../takeout.dart';
 import 'bar_note.dart';
 import 'expressive.dart';
+import 'middle_words.dart';
 import 'prep_list_screen.dart';
 import 'theme.dart';
 
@@ -100,11 +101,20 @@ class _OrdersAheadScreenState extends State<OrdersAheadScreen> {
     final list = _list;
     final Widget body;
     if (_old) {
-      body = const _Says('This hub does not list the orders ahead yet. Update the hub.');
+      body = const MiddleWords(
+        icon: Icons.system_update_alt,
+        words: 'This hub does not list the orders ahead yet. Update the hub.',
+      );
     } else if (list == null) {
-      body = _away ? const _Says('The hub is not answering.') : const Center(child: ExpressiveLoadingIndicator());
+      body = _away
+          ? const MiddleWords(icon: Icons.cloud_off_outlined, words: 'The hub is not answering.')
+          : const Center(child: ExpressiveLoadingIndicator());
     } else if (list.days.isEmpty) {
-      body = const _Says('No orders are waiting for a later time.', key: ValueKey('ahead-none'));
+      body = const MiddleWords(
+        key: ValueKey('ahead-none'),
+        icon: Icons.event_available_outlined,
+        words: 'No orders are waiting for a later time.',
+      );
     } else {
       body = ListView(
         key: const ValueKey('ahead-list'),
@@ -139,20 +149,6 @@ class _OrdersAheadScreenState extends State<OrdersAheadScreen> {
       body: body,
     );
   }
-}
-
-class _Says extends StatelessWidget {
-  const _Says(this.words, {super.key});
-
-  final String words;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Text(words, textAlign: TextAlign.center),
-    ),
-  );
 }
 
 /// A day's heading: the day, how many orders and guests, what its orders add up to, and the way to the

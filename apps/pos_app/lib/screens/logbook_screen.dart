@@ -6,6 +6,8 @@ import '../api.dart';
 import '../shift_notes.dart';
 import '../takeout.dart' show clockTime;
 import 'expressive.dart';
+import 'middle_words.dart';
+import 'reading_column.dart';
 import 'span_report.dart' show reportError;
 
 /// What a manager typed for the log: what it is about, and the words.
@@ -175,16 +177,7 @@ class _LogbookScreenState extends State<LogbookScreen> {
       onSelected: (_) => _pick(id),
     );
     final shown = _entries.length;
-    final String told;
-    if (shown == 0) {
-      told = finding
-          ? 'No entry holds that.'
-          : _subject == null
-          ? 'Nothing is written yet. Write what the next manager should know.'
-          : 'No entry under this subject.';
-    } else {
-      told = finding ? 'Entries holding every word, the newest first.' : 'The newest first.';
-    }
+    final told = finding ? 'Entries holding every word, the newest first.' : 'The newest first.';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -232,10 +225,12 @@ class _LogbookScreenState extends State<LogbookScreen> {
             _load();
           },
         ),
-        Padding(
-          padding: const EdgeInsets.only(top: 8, bottom: 2),
-          child: Text(told, key: const ValueKey('log-told'), style: small),
-        ),
+        // (with nothing to list, the words stand in the middle of the room under the box: `build`)
+        if (shown > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 2),
+            child: Text(told, key: const ValueKey('log-told'), style: small),
+          ),
       ],
     );
   }
@@ -321,27 +316,47 @@ class _LogbookScreenState extends State<LogbookScreen> {
       // the day of service the hub's clock is in: an entry after midnight is still last night's
       final today = now.subtract(const Duration(hours: 4));
       final rows = <Widget>[
-        _head(context, log),
+        // (what narrows the log stands in line with the words on the cards under it)
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: _head(context, log)),
         if (_error != null)
           Padding(
-            padding: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
             child: Text(_error!, key: const ValueKey('log-error'), style: theme.textTheme.bodySmall),
           ),
       ];
-      String? day;
+      // Each day of the log is a card: its name, then what was written that day, the newest first.
+      final days = <String, List<LogEntry>>{};
       for (final entry in _entries) {
-        if (entry.day != day) {
-          day = entry.day;
-          rows.add(
-            Padding(
-              key: ValueKey('log-day:$day'),
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(logDayWords(entry.day, today), style: theme.textTheme.titleSmall),
+        days.putIfAbsent(entry.day, () => []).add(entry);
+      }
+      for (final MapEntry(key: day, value: written) in days.entries) {
+        rows.add(
+          Card(
+            key: ValueKey('log-card:$day'),
+            // (set close: a day takes little more room than its name over a line did)
+            margin: const EdgeInsets.only(top: 8),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 6, 2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    key: ValueKey('log-day:$day'),
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Text(
+                      logDayWords(day, today),
+                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  for (final (n, entry) in written.indexed) ...[
+                    if (n > 0) const Divider(height: 1, endIndent: 8),
+                    _entry(context, entry, now),
+                  ],
+                ],
+              ),
             ),
-          );
-          rows.add(const Divider(height: 10));
-        }
-        rows.add(_entry(context, entry, now));
+          ),
+        );
       }
       if (_more) {
         rows.add(
@@ -357,26 +372,45 @@ class _LogbookScreenState extends State<LogbookScreen> {
           ),
         );
       }
-      body = ListView(
+      final none = _entries.isEmpty;
+      final finding = _find.text.trim().isNotEmpty;
+      // One list with or without entries, so the box keeps the keyboard when a search finds nothing.
+      body = CustomScrollView(
         key: const ValueKey('log-list'),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-        children: rows,
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(12, 12, 12, none ? 0 : 16),
+            sliver: SliverList.list(children: rows),
+          ),
+          if (none)
+            // nothing to list: it is said in the middle of the room under the box, as every empty place says it
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: MiddleWords(
+                icon: finding ? Icons.search_off : Icons.menu_book_outlined,
+                words: finding
+                    ? 'No entry holds that.'
+                    : _subject == null
+                    ? 'Nothing is written yet. Write what the next manager should know.'
+                    : 'No entry under this subject.',
+                wordsKey: const ValueKey('log-told'),
+              ),
+            ),
+        ],
       );
     }
     return Scaffold(
       appBar: AppBar(title: const Text("Manager's log")),
-      body: body,
+      // a tablet keeps an entry as wide as it reads well
+      body: ReadingColumn(child: body),
       bottomNavigationBar: log == null
           ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: FilledButton.icon(
-                  key: const ValueKey('log-write'),
-                  onPressed: _write,
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Write in the log'),
-                ),
+          : ReadingColumn.foot(
+              button: FilledButton.icon(
+                key: const ValueKey('log-write'),
+                onPressed: _write,
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Write in the log'),
               ),
             ),
     );
