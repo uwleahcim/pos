@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Written by tool/make_icons.py: the red along the edge of the app icon's picture, which lies behind
-     the picture in the icon (res/mipmap-anydpi-v26/ic_launcher.xml). -->
+<!-- Written by tool/make_icons.py: the red of the app icon's frame, which lies behind the picture in
+     the icon (res/mipmap-anydpi-v26/ic_launcher.xml). -->
 <resources>
     <color name="ic_launcher_background">#871114</color>
 </resources>
