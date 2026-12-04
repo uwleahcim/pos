@@ -176,7 +176,8 @@ merges after any disconnect.
   is not like the rest, the bar or the sushi, may have its own; Dishes sold also holds each category's
   dishes together against its number and lists the categories by food cost, the furthest over first, each
   beside what it was in the days before, and one over its number with the dishes that put it there; Today
-  names the categories over in the seven days before; it changes no price and no sale):
+  names the categories over in the seven days before, and Dishes sold says the food cost of each of the
+  last eight weeks in a row, for all the dishes or for one category; it changes no price and no sale):
   `docs/food-cost-aim.md`
 - Kitchen times (how long the kitchen takes over the same days, read off what the kitchen screens mark:
   the average ticket, the middle one, the longest and how many were late, beside the days before; each

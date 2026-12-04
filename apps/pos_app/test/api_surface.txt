@@ -186,6 +186,7 @@ PosApi.failbackAfter: static const failbackAfter
 PosApi.floor: Future<FloorPlan> floor()
 PosApi.floorPlan: Future<FloorPlanEdit> floorPlan()
 PosApi.foodCostAim: Future<FoodCostAim?> foodCostAim(String token)
+PosApi.foodCostWeeks: Future<FoodCostWeeks> foodCostWeeks(String token)
 PosApi.forgetFace: Future<int> forgetFace(String token, String staffId)
 PosApi.forgetTag: Future<int> forgetTag(String token, String staffId)
 PosApi.guestDetail: Future<GuestDetail> guestDetail(String token, String phone)

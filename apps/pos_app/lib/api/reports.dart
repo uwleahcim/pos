@@ -73,6 +73,13 @@ mixin _ReportsApi on PosTransport {
     ),
   );
 
+  /// The food cost week after week (manager token; docs/food-cost-aim.md): the eight weeks before today, the
+  /// newest first, each as [dishesReport] reads its seven days, without the dishes. It waits as long: the
+  /// first reading adds up nine weeks of checks. 404 from a hub older than it.
+  Future<FoodCostWeeks> foodCostWeeks(String token) async => FoodCostWeeks.fromJson(
+    await _get('/reports/dishes/weeks', headers: _bearer(token), timeout: const Duration(seconds: 90)),
+  );
+
   /// How long the kitchen took in a span of days, and in as many days whole weeks earlier (manager token):
   /// its tickets as the kitchen screens marked them, by station, hour, day and dish (docs/kitchen-times.md).
   /// The days are asked as [salesReport] asks them, and it waits as long. 404 from a hub older than it.

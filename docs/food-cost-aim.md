@@ -9,7 +9,8 @@ Since 1 December 2026 (the Toast comparison). It builds on the costs typed in th
 (`cost-per-dish.md`) and on Dishes sold (`dishes-sold.md`). A number of a category's own followed
 it (see "A category's own"), and on 2 December a category held as a whole (see "A category as a whole"),
 with what it was in the days before (see "Beside the days before") and the dishes that put it over (see
-"The dishes that put a category over"). Today says it for the seven days before (see "On Today").
+"The dishes that put a category over"). Today says it for the seven days before (see "On Today"), and
+since 4 December Dishes sold says it for the last eight weeks in a row (see "Week after week").
 
 ## Setting it
 
@@ -257,6 +258,44 @@ first, so it says the same thing in three lines, for **the seven whole days befo
   typed for something that sold in those days. Otherwise Today has no such card and is as it was.
 - Whoever may see the reports sees it, as in Dishes sold. No ordering screen is told anything of it.
 
+## Week after week
+
+Today says a category is over, and the list names the dishes that put it there. After you change a price
+or a portion, what you want to know is whether it worked, and one week beside the week before is too
+little to tell by. So under the food cost at the top of Dishes sold there is a button, **Food cost week
+after week**. It opens the last eight weeks in a row, the newest first:
+
+| Row | Under it |
+| --- | --- |
+| Nov 9 to Nov 15 · 32.6% | 2 categories over their number · sold for $2,740.90 · cost $893.20 · a cost for 348 of 499 · **up from 31.9%** |
+| Nov 2 to Nov 8 · 31.9% | 3 categories over their number · sold for $2,734.00 · cost $872.20 · a cost for 342 of 480 · the same as before |
+| Oct 26 to Nov 1 · 31.9% | 2 categories over their number · sold for $2,700.00 · cost $861.30 · a cost for 330 of 470 · **down from 33.0%** |
+
+- **Each row is seven whole days**, and the first ends yesterday: it is the seven days the button **7
+  days** reads, and the card on Today. The rows do not follow the days Dishes sold is showing: they are
+  always the eight weeks before today.
+- **They are of what the list is showing.** With **All dishes** the rows are of every dish, and each says
+  in amber how many categories were over their number in that week. Pick a category first, with the
+  button beside "Find a dish", and the rows are that category's: "over your 30% by $142.55" in amber where
+  it was over, "you aim for 30%" where it was within it. The line under the heading says whose they are.
+- **Up or down from the week before**, as in the list by food cost: "up from 31.9%" in red (for a food
+  cost, up is the worse way), "down from 33.0%" in green, "the same as before" where both read the same.
+  The oldest row is held beside the seven days before it, which have no row of their own.
+- **The same figures as Dishes sold.** The hub reads each week as it reads Dishes sold for those seven
+  days: pick a week with **Other days** and the top of the screen says that row's food cost.
+- **A week with nothing to say says so**: "none sold", or "no cost typed" where nothing that sold had a
+  cost. It has a dash for its figure and is a row all the same, so there are always eight.
+- **Your number is named** beside all the dishes where the whole menu goes by one ("you aim for 30%").
+  Where a category has its own, no one number is true of every dish, and none is named.
+- **It needs no number to aim for.** Without one the rows say the food cost and hold it against nothing.
+  The button is there wherever the days you are reading have a food cost.
+- **A dish rung since its cost was typed keeps that cost**, whatever you type later. One rung before that
+  is reckoned at what the menu says it costs today (`cost-per-dish.md`). So in weeks from before you
+  typed your costs, a change is what sold and what it sold for, not what you paid for it then.
+- **Nothing moves.** The sheet is as high, and its heading in the same place, while the hub is asked and
+  after. The weeks are read when you tap, and again each time you open it.
+- Whoever may see the reports sees it, as Dishes sold. No ordering screen is told anything of it.
+
 ## Good to know
 
 - **Nothing changes by itself.** No price moves, no dish is taken off, nothing is hidden. It is a mark and
@@ -291,7 +330,13 @@ first, so it says the same thing in three lines, for **the seven whole days befo
 - More than three dishes named under a category, the dishes within the number with what they give back,
   and the dishes named in the list in the order of the menu, in Sales, on Today or on paper. Which dishes
   rose since the days before is not said either: the dishes named are the ones over in the days you read.
-- More spans than the one before: week after week in a row, or a chart.
+- A chart or bars of the weeks: the food costs of eight weeks are a few points apart, and bars of them
+  would all look alike. More or fewer than eight weeks, weeks by the calendar (Monday to Sunday) and
+  months are not built either.
+- Another category picked inside the sheet of weeks: pick it in the list, then tap the button.
+- The dishes that put a category over, week by week, and one dish week after week. The list names the
+  dishes for the days you read.
+- The weeks on Today, in Sales or on paper.
 - A price rounded to one you would print ($6.95 for $6.67).
 - Options held against it by themselves.
 - A dish that sold none, in Dishes sold: the page of every cost holds its menu price against the aim.
@@ -424,6 +469,30 @@ On Today:
 - An answer without `food_cost` (a hub from before it, or nothing to say) has no card.
 - Tests: the part "what Today says of it" of the hub file, and
   `apps/pos_app/test/today_food_cost_test.dart`.
+
+Week after week:
+
+- Hub: `weeks_before(day, weeks)` and `food_cost_weeks(sales, day, ...)` in `pos/orders/dishes.py`
+  (`WEEKS` = 8, `WEEK_DAYS` = 7), and the route `GET /reports/dishes/weeks` (`read_dish_weeks` in
+  `pos/api/sales.py`): a manager's token, no parameters. It answers `{weeks: [{aim_percent?, span, before,
+  categories}], now_ms}`, the newest first; the first ends the day before the hub's service day. **Each
+  week is `dishes_report` for its seven days beside the seven before, without `dishes`**, so a week and
+  Dishes sold for its days cannot disagree. The sales of the nine weeks are read once (`sold_in`), and
+  each sale goes to its week by its service day.
+- **One route more** (`backend/tests/contract/routes.txt`, and `PosApi.foodCostWeeks` in the app's
+  `test/api_surface.txt`). No setting, no model and no migration. `/reports/dishes` answers as it did.
+- App: `FoodCostWeeks` and `wholesOverWords` (`lib/dishes_report.dart`); `PosApi.foodCostWeeks`
+  (`lib/api/reports.dart`, which waits 90 seconds); in `lib/screens/dishes_screen.dart` the button
+  `dishes-weeks` and the sheet `_WeeksSheet`: `weeks-title`, `weeks-whose`, `weeks-list`, `weeks-row:<n>`,
+  `weeks-note`, and `SpanReading` and `SpanError` with the prefix `weeks`. A row is a `ReportLine`, with
+  `foodCostBeside` and `overWholeWords` as in the list by food cost. **The hub reads and holds; the app
+  only lays out.**
+- Nothing shifts (`nothing-shifts.md`): the button comes with the lines of the food cost over it, and the
+  sheet has its height (eight tenths of the screen) and its heading before the hub answers.
+- A hub from before it answers 404, and the sheet says "This hub is older than the food cost week after
+  week. Update the hub to see it here."
+- Tests: `backend/tests/orders/test_food_cost_weeks.py` and
+  `apps/pos_app/test/food_cost_weeks_test.dart`.
 
 ## To install
 

@@ -1500,6 +1500,15 @@ class Hub {
   String? dishesAuth;
   int? refuseDishes;
 
+  /// The food cost week after week (docs/food-cost-aim.md). [weeks] answers `GET /reports/dishes/weeks`, each
+  /// week written as [dishes] writes a span, without its dishes; null is a hub older than it. The asks are
+  /// counted in [weeksAsks] and the token of the last one is in [weeksAuth]. While [weeksHeld] is set no
+  /// answer goes out until a test completes it, and the answer is of what [weeks] is by then.
+  List<Map<String, dynamic>>? weeks = [];
+  Completer<void>? weeksHeld;
+  int weeksAsks = 0;
+  String? weeksAuth;
+
   /// Suggestions taken over a span of days (docs/goes-with.md). [suggestions] answers
   /// `GET /reports/suggestions` by the days asked for, written as [sales] writes them; a span it has nothing
   /// for took nothing, and null is a hub older than the report. Each ask is in [suggestionsAsks] and the
@@ -6674,6 +6683,15 @@ class Hub {
       // a hub that keeps what is typed about a guest says how they are reached, and what of it was typed
       if (_types) return json({'email': '', 'address': '', 'typed': guestTyped[phone] ?? const {}, ...detail});
       return json(detail);
+    }
+    if (path == '/reports/dishes/weeks') {
+      if (weeks == null) return json({'detail': 'Not Found'}, 404);
+      weeksAsks += 1;
+      weeksAuth = request.headers['authorization'];
+      if (weeksHeld != null) await weeksHeld!.future;
+      // (a test may take the weeks away while the answer is held: the asking then fails)
+      if (weeks == null) return json({'detail': 'Not Found'}, 404);
+      return json({'weeks': weeks, 'now_ms': 0});
     }
     if (path == '/reports/dishes') {
       if (dishes == null) return json({'detail': 'Not Found'}, 404);

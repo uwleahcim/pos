@@ -329,6 +329,15 @@ Change? foodCostBeside(FoodCost? now, FoodCost? was) {
 /// [words] with no place to break a line in: they are written on one line, or all on the next.
 String together(String words) => words.replaceAll(' ', '\u00A0');
 
+/// How many categories were, as a whole, over the number they are held to, for the line of all the dishes
+/// in a week (docs/food-cost-aim.md, "Week after week"): "2 categories over their number", "1 category over
+/// its number"; nothing where none is.
+String wholesOverWords(int over) => switch (over) {
+  <= 0 => '',
+  1 => '1 category over its number',
+  _ => '$over categories over their number',
+};
+
 /// A category of a menu with what its dishes came to.
 class DishCategory extends SoldRow {
   const DishCategory({
@@ -387,6 +396,21 @@ class DishCategory extends SoldRow {
   final String? leftEachFrom;
 
   String get id => '$menu:$code';
+}
+
+/// The food cost week after week as the hub says it (`GET /reports/dishes/weeks`, docs/food-cost-aim.md, "Week
+/// after week"): the last eight spans of seven whole days before today, the newest first, each as the hub
+/// reads Dishes sold for those seven days beside the seven before them, without the dishes
+/// ([DishesReport.dishes] is empty). So a week says what the list of categories by food cost says of its
+/// days, to the cent, and nothing is reckoned here.
+class FoodCostWeeks {
+  const FoodCostWeeks({this.weeks = const []});
+
+  factory FoodCostWeeks.fromJson(Map<String, dynamic> json) =>
+      FoodCostWeeks(weeks: [for (final week in _rows(json['weeks'])) DishesReport.fromJson(week)]);
+
+  /// The newest first: the first ends the day before today.
+  final List<DishesReport> weeks;
 }
 
 /// The days of a span and what all their dishes come to.

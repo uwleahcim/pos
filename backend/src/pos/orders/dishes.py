@@ -60,6 +60,10 @@ How it adds up:
   from their report here, so that the two can never disagree: the food cost of all the dishes, how many
   categories were held to a number and how many are over theirs, and the first `OVER_NAMED` of those as the
   list by food cost has them.
+- The food cost week after week (`food_cost_weeks`, docs/food-cost-aim.md): the last `WEEKS` spans of seven
+  whole days (`weeks_before`), the newest first, each as this report reads those seven days beside the seven
+  before them, without its list of dishes: the days, what all the dishes came to and cost, and every
+  category with its food cost and what it is held to. A week there is this report's own reading of it.
 
 A dish is one line however many menus it is on, under the first menu it stands on today. Every dish on the
 menu is listed, sold or not, so that worst first begins with what nobody ordered. Dishes, sizes, options and
@@ -70,8 +74,9 @@ under and stands under "Off the menu now".
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
+from itertools import chain
 from typing import Any
 
 from ..menu.defs import Definitions, Item
@@ -91,6 +96,9 @@ OVER_FROM = 3
 """How many of the dishes that put a category over its number the category names, the most money first."""
 OVER_NAMED = 3
 """How many of the categories over their number Today names (`food_cost_of`), the furthest over first."""
+WEEKS = 8
+"""How many weeks the food cost week after week goes back (`food_cost_weeks`)."""
+WEEK_DAYS = 7
 
 KEEP, RAISE_PRICE, PROMOTE, RETHINK = "keep", "raise_price", "promote", "rethink"
 ADVICE = {(True, True): KEEP, (True, False): RAISE_PRICE, (False, True): PROMOTE, (False, False): RETHINK}
@@ -546,3 +554,46 @@ def dishes_report(
             for place, its in sorted(categories.items(), key=lambda pair: pair[1]["place"])
         ],
     }
+
+
+def weeks_before(day: date, weeks: int = WEEKS) -> list[tuple[date, date]]:
+    """The last `weeks` spans of seven whole days before `day` (first day, last day), the newest first: the
+    first of them ends the day before `day`, and each of the others the day before the one above it begins.
+    They are the days the app's "7 days" reads, and the same days a week, two weeks, ... earlier."""
+    return [
+        (day - timedelta(days=WEEK_DAYS * (back + 1)), day - timedelta(days=WEEK_DAYS * back + 1))
+        for back in range(weeks)
+    ]
+
+
+def food_cost_weeks(
+    sales: Iterable[Sale],
+    day: date,
+    *,
+    defs: Definitions,
+    now_ms: int,
+    aim: int | None = None,
+    aims: Mapping[str, int] | None = None,
+    weeks: int = WEEKS,
+) -> list[dict[str, Any]]:
+    """The food cost week after week, as it stands on `day`: for each of the last `weeks` spans of seven
+    whole days before `day` (`weeks_before`), the newest first, what `dishes_report` says of those seven days
+    beside the seven before them, without its list of dishes: `span`, `before`, the number aimed for
+    (`aim_percent`) and `categories`, every category with what its dishes sold for and cost and, where it is
+    held to a number, its `whole`. Every figure is that report's own, so a week here and Dishes sold read
+    for its days can never disagree. `sales` are those of the orders given: at least every order that counts
+    on a day of any of the weeks or of the seven days before the oldest."""
+    spans = weeks_before(day, weeks + 1)  # one more: the days the oldest week is held beside
+    of: list[list[Sale]] = [[] for _ in spans]
+    for sale in sales:
+        back = (day - sale.day).days
+        if 1 <= back <= WEEK_DAYS * len(spans):
+            of[(back - 1) // WEEK_DAYS].append(sale)
+    said = []
+    for at in range(weeks):
+        report = dishes_report(
+            chain(of[at], of[at + 1]), spans[at], spans[at + 1], defs=defs, now_ms=now_ms, aim=aim, aims=aims
+        )
+        del report["dishes"]
+        said.append(report)
+    return said

@@ -138,6 +138,7 @@ GET    /reports/contests/{contest_id}  200  read_contest  fdd7f6671209
 GET    /reports/day  200  read_day  3d48d663b808
 POST   /reports/day/print  202  print_day  8e4c6a60d713
 GET    /reports/dishes  200  read_dishes  fb58742e8857
+GET    /reports/dishes/weeks  200  read_dish_weeks  6ee632b4cf54
 GET    /reports/guests  200  read_guests  663ee9e1b781
 GET    /reports/guests/payers  200  read_waiting  cff130a9fe8f
 GET    /reports/guests/payers/{order_id}  200  read_paid  f996061cce0d
