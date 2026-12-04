@@ -294,7 +294,7 @@ void main() {
         said(tester, 'points-slow-how'),
         endsWith(
           'A date counts like a slow time, on that day alone: one of today from the first check of the day. It goes '
-          'off this list by itself once it is past. Tick Every year on one and it stays, and counts on that day of '
+          'off this list by itself once it is past. Tap Every year on one and it stays, and counts on that day of '
           'every year.',
         ),
       );

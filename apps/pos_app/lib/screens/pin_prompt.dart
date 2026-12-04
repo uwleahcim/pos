@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../staff_list.dart' show pinLength;
 import '../tags.dart';
+import 'pad_key.dart';
 
 /// The box that asks for a PIN, wherever one is asked for away from the sign-in pad: a manager's approval on
 /// a check, a session for the back office, a person's own PIN at the time clock. One box for all of them, so
@@ -151,52 +152,17 @@ class _PinPromptState extends State<PinPrompt> {
     _pin.clear();
   }
 
-  String? _pressedKey;
-
-  Widget _padKey(BuildContext context, {required String label, required VoidCallback onTap, bool tonal = true}) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final down = _pressedKey == label;
-    final radius = BorderRadius.circular(down ? 8 : 16);
-    final bg = tonal
-        ? (down ? scheme.primaryContainer : scheme.secondaryContainer)
-        : (label == 'C' ? scheme.errorContainer.withValues(alpha: 0.5) : scheme.surfaceContainerHigh);
-    final fg = tonal
-        ? (down ? scheme.onPrimaryContainer : scheme.onSecondaryContainer)
-        : (label == 'C' ? scheme.onErrorContainer : scheme.onSurfaceVariant);
-    return Expanded(
-      child: Listener(
-        onPointerDown: (_) => setState(() => _pressedKey = label),
-        onPointerUp: (_) {
-          if (_pressedKey == label) setState(() => _pressedKey = null);
-        },
-        onPointerCancel: (_) {
-          if (_pressedKey == label) setState(() => _pressedKey = null);
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutBack,
-          height: 31,
-          decoration: BoxDecoration(color: bg, borderRadius: radius),
-          clipBehavior: Clip.antiAlias,
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              canRequestFocus: false,
-              borderRadius: radius,
-              onTap: onTap,
-              child: Center(
-                child: Text(
-                  label,
-                  style: theme.textTheme.titleSmall?.copyWith(color: fg, fontWeight: FontWeight.w800),
-                ),
-              ),
-            ),
-          ),
-        ),
+  /// A key of the box's pad: the sign-in's key (`pad_key.dart`), half as high, because a keyboard has to
+  /// fit over the box on a phone. It takes no keyboard focus: the box keeps the keyboard while the pad is
+  /// tapped, and Tab goes from the box to Cancel.
+  Widget _padKey({required String label, required VoidCallback onTap}) => Expanded(
+    child: SizedBox(
+      height: PadKey.low,
+      child: ExcludeFocus(
+        child: PadKey(label: label, onTap: _busy ? null : onTap),
       ),
-    );
-  }
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
@@ -253,7 +219,6 @@ class _PinPromptState extends State<PinPrompt> {
                       for (final (i, d) in row.indexed) ...[
                         if (i > 0) const SizedBox(width: 6),
                         _padKey(
-                          context,
                           label: d,
                           onTap: () => _tapDigit(d, auto: auto),
                         ),
@@ -264,15 +229,14 @@ class _PinPromptState extends State<PinPrompt> {
                 ],
                 Row(
                   children: [
-                    _padKey(context, label: 'C', tonal: false, onTap: _tapClear),
+                    _padKey(label: 'C', onTap: _tapClear),
                     const SizedBox(width: 6),
                     _padKey(
-                      context,
                       label: '0',
                       onTap: () => _tapDigit('0', auto: auto),
                     ),
                     const SizedBox(width: 6),
-                    _padKey(context, label: '⌫', tonal: false, onTap: _tapBackspace),
+                    _padKey(label: '⌫', onTap: _tapBackspace),
                   ],
                 ),
               ],

@@ -7,6 +7,7 @@ import '../money.dart' as m;
 import '../printers.dart';
 import '../settings.dart';
 import 'compact.dart';
+import 'expressive.dart';
 import 'menu_costs.dart';
 import 'pin_prompt.dart';
 import 'theme.dart' show PosColors, markedInk;

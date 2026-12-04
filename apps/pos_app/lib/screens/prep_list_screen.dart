@@ -7,6 +7,7 @@ import '../live.dart';
 import '../prep_list.dart';
 import '../takeout.dart';
 import 'bar_note.dart';
+import 'expressive.dart';
 import 'theme.dart';
 
 /// The prep list of one day (docs/catering.md): what the day's orders ahead need made, added up dish by
@@ -108,7 +109,7 @@ class _PrepListScreenState extends State<PrepListScreen> {
     if (_old) {
       body = const _Says('This hub does not make prep lists yet. Update the hub.');
     } else if (list == null) {
-      body = _away ? const _Says('The hub is not answering.') : const Center(child: CircularProgressIndicator());
+      body = _away ? const _Says('The hub is not answering.') : const Center(child: ExpressiveLoadingIndicator());
     } else if (list.dishes == 0) {
       body = const _Says('No dishes are on an order for this day.', key: ValueKey('prep-none'));
     } else {

@@ -15,6 +15,7 @@ import 'check_history_screen.dart';
 import 'day_report_screen.dart';
 import 'dish_finder.dart';
 import 'dishes_screen.dart';
+import 'expressive.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'menu_panel.dart' show EightySixDialog;
 import 'rush.dart';
@@ -265,7 +266,7 @@ class _TodayScreenState extends State<TodayScreen> {
     } else if (report == null && _error != null) {
       body = SpanError(prefix: 'today', message: _error!, onRetry: () => unawaited(_reader.now()));
     } else if (report == null) {
-      body = const Center(child: CircularProgressIndicator(key: ValueKey('today-reading')));
+      body = const Center(child: ExpressiveLoadingIndicator(key: ValueKey('today-reading')));
     } else {
       final list = LayoutBuilder(
         builder: (context, box) {

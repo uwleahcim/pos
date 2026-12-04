@@ -66,7 +66,11 @@ Future<void> pumpPad(WidgetTester tester, Pad pad, {Size size = const Size(900, 
 /// Taps keys of the pad, one after the other.
 Future<void> tapKeys(WidgetTester tester, String keys) async {
   for (final key in keys.split('')) {
-    await tester.tap(find.widgetWithText(key == '⌫' || key == 'C' ? OutlinedButton : FilledButton, key));
+    await tester.tap(
+      key == '⌫'
+          ? find.widgetWithIcon(OutlinedButton, Icons.backspace_outlined) // the erase key is drawn, not typed
+          : find.widgetWithText(key == 'C' ? OutlinedButton : FilledButton, key),
+    );
     await tester.pump();
   }
   await tester.pumpAndSettle();
@@ -160,7 +164,7 @@ void main() {
       final pad = Pad();
       await pumpPad(tester, pad);
       expect(find.byKey(pinOk), findsNothing);
-      expect(find.text('Tap your 4-digit staff PIN to unlock'), findsOneWidget);
+      expect(find.text('Enter your PIN'), findsOneWidget);
 
       await tapKeys(tester, '111');
       expect(pad.hub.pins, isEmpty, reason: 'three digits are not a PIN yet');
@@ -189,7 +193,7 @@ void main() {
     testWidgets('off: the PIN waits for OK, which is there only then', (tester) async {
       final pad = Pad(auto: false);
       await pumpPad(tester, pad);
-      expect(find.text('Tap your 4-digit staff PIN, then OK'), findsOneWidget);
+      expect(find.text('Enter your PIN, then OK'), findsOneWidget);
       FilledButton ok() => tester.widget<FilledButton>(find.byKey(pinOk));
       expect(ok().onPressed, isNull, reason: 'nothing to send yet');
 

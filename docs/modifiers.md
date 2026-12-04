@@ -83,9 +83,9 @@ as its own line rather than as a pick. `docs/printing.md` has how the hub decide
 
 ## In the menu editor
 
-- **Option groups › a group › On the tickets at.** One button per station, ticked while that station's
+- **Option groups › a group › On the tickets at.** One button per station, lit while that station's
   ticket lists what is picked in the group. Tap a station off and its ticket prints the dish without it;
-  the line underneath says in words who still reads it. Nothing ticked off is how every group starts.
+  the line underneath says in words who still reads it. Every station lit is how every group starts.
 - **Option groups › a group › Several of the same option.** Lets a choice go on a dish more than once, each
   one counted and charged.
 - **Option groups › a group › Extra, On the side, Light.** What a choice of the group costs with one of

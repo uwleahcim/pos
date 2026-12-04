@@ -235,7 +235,7 @@ class _TicketPanelState extends State<_TicketPanel> {
     final open = widget.open;
     final scheme = Theme.of(context).colorScheme;
     final posColors = PosColors.of(context);
-    if (order == null) return const Center(child: CircularProgressIndicator());
+    if (order == null) return const Center(child: ExpressiveLoadingIndicator());
     if (order.shownLines.isEmpty) {
       return Material(
         color: posColors.checkPaper,

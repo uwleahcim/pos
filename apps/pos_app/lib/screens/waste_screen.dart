@@ -4,6 +4,7 @@ import '../api.dart';
 import '../day_report.dart' show dollars;
 import '../sales_report.dart';
 import '../waste.dart';
+import 'expressive.dart';
 import 'span_report.dart';
 import 'theme.dart';
 import 'waste_dialog.dart';
@@ -287,7 +288,7 @@ class _WasteScreenState extends State<WasteScreen> {
     final day = _day;
     if (day == null) {
       final error = _error;
-      if (error == null) return const Center(child: CircularProgressIndicator());
+      if (error == null) return const Center(child: ExpressiveLoadingIndicator());
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),

@@ -255,7 +255,7 @@ class _ItemSheetState extends State<ItemSheet> {
       content: SizedBox(
         width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 500, expandedWidth: 540),
         child: detail == null
-            ? Center(heightFactor: 2, child: _error == null ? const CircularProgressIndicator() : Text(_error!))
+            ? Center(heightFactor: 2, child: _error == null ? const ExpressiveLoadingIndicator() : Text(_error!))
             : SingleChildScrollView(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

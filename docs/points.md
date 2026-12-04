@@ -62,7 +62,7 @@ each guest who is away the days you set, and a list of all of them, so whoever r
 
 And since 30 November 2026 a date can **come back every year** by itself (the owner's pick "A date that
 comes back every year"): the day you opened, or Christmas Eve, added once and never again. **No date
-comes back until you tick Every year on it.** See "A date that comes back every year" below.
+comes back until you turn Every year on for it.** See "A date that comes back every year" below.
 
 And since 30 November 2026 a date can carry **a name** you type (the owner's pick "A name for a date on
 the bill"): "Our birthday", say, and the bill says it beside the day. **No date has a name until you
@@ -111,7 +111,7 @@ Orders screen › **Location** (manager PIN) › **Points**.
   1.5 or 3 times, the points a dollar. See "Double points on slow days" below.
 - **Add a date**, beside **Add a slow time**. **None to start.** One day of the calendar that earns
   double, or 1.5 or 3 times, like a slow day of the week. See "More points on one date" below.
-  - **Every year**, a tick on each date. **Off to start.** Ticked, the date stays and counts on that day
+  - **Every year**, a button on each date. **Off to start.** Lit, the date stays and counts on that day
     of every year. See "A date that comes back every year" below.
 - **Points last (days).** From 30 to 365, 365 to start. A check's points count from the day of the check
   for that many days. A year is the most, because the guest list reads a year of checks.
@@ -697,7 +697,7 @@ slow time**. A calendar opens: pick the day, from today to a year from today. Th
 
 The line at the top of the row says it in words with what a $20.00 check would earn: "Thu, Dec 24: a
 $20.00 check earns 40 points". A day of next year says its year in the box: "Fri, Jan 1, 2027". The
-**x** takes a date off. **Twelve dates at the most** (the ones ticked **Every year** are counted apart:
+**x** takes a date off. **Twelve dates at the most** (the ones with **Every year** lit are counted apart:
 see "A date that comes back every year" below). Save.
 
 - The Points row under Location then says it: "double points on Thu, Dec 24", "more points on 3 dates",
@@ -705,7 +705,7 @@ see "A date that comes back every year" below). Save.
 - **Today is a day you can add.** It then counts for every check of today, also the ones opened before
   you saved, once they are paid: the snow started at noon and you added the day at two. Like everything
   about earning it counts from the day it is saved, and no check of an earlier day changes.
-- **A date that is past goes off the list by itself**, unless it is ticked **Every year**. The checks of
+- **A date that is past goes off the list by itself**, unless its **Every year** is lit. The checks of
   that day keep what they earned.
 - **Taking a date off before its day** means nothing earns more on it. Taking today's off on the day
   itself takes the more points back from today's checks, as changing today's rate would.
@@ -745,23 +745,23 @@ shows later, as the discounts of the guests who spend the points.
 ## A date that comes back every year
 
 A date is one day, and goes off the list once it is past. Some days are the same every year: the day you
-opened, Christmas Eve, New Year's Day. Tick **Every year** on such a date and it **stays**, and counts
-on that day of every year by itself. **No date comes back until you tick it.**
+opened, Christmas Eve, New Year's Day. Tap **Every year** on such a date and it **stays**, and counts
+on that day of every year by itself. **No date comes back until you turn it on.**
 
 ### Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points** › **Slow days**. Add the date as any other
-(**Add a date**, pick the day), then tick **Every year**, beside the day on its row. Save.
+(**Add a date**, pick the day), then tap **Every year**, beside the day on its row: it lights up. Save.
 
-- The row then says "**Every Dec 24**: a $20.00 check earns 40 points", and the button beside the tick
+- The row then says "**Every Dec 24**: a $20.00 check earns 40 points", and the button beside it
   shows **the day it next falls on** ("Thu, Dec 24", and next year's once this year's is past).
 - **How much** and **the hours** are set as on any date: 1.5 times, Double or Triple; all day or some
   hours.
 - **Tap the day** to move it to another day: the month and the day you pick are what comes back.
-- **Untick it** and it is a date of one year again, on the day it next falls on, and goes off the list
+- **Tap it off** and it is a date of one year again, on the day it next falls on, and goes off the list
   once that day is past. The **x** takes it off at once.
 - **Twelve that come back at the most**, beside the twelve dates of one year. Where one list is full its
-  tick is grey, and the words under the rows say which.
+  button is grey, and the words under the rows say which.
 - The Points row under Location says it: "double points every Dec 24", or "more points on 3 dates" where
   you have several of either kind.
 
@@ -775,10 +775,10 @@ service, the hour the check was opened, an order for a later day by the day it i
 where two hold at once. An alcoholic drink never earns more for the day, a catering order earns the
 plain rate, and the bonuses are not multiplied.
 
-- **It counts from the day you tick it.** Ticked on the day itself, it counts for every check of today,
+- **It counts from the day you turn it on.** Turned on on the day itself, it counts for every check of today,
   also the ones opened before you saved. **A day that was earlier this year gets nothing**: the checks
   of last March keep what they earned, and the date first counts next March.
-- **It never goes off the list by itself.** Untick it, or take it off, when you no longer want it.
+- **It never goes off the list by itself.** Tap it off, or take the date off, when you no longer want it.
 - **February 29** counts on **February 28** in a year that has none. Its row says so.
 - **It goes with a rate**, as every date: while the points a dollar are 0 nothing is multiplied, and the
   date is kept.
@@ -802,17 +802,17 @@ until you type one.**
 ### Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points** › **Slow days**. On the row of a date, beside
-its day and the **Every year** tick, tap **Name**. A box opens on the row itself, **Name on the bill**:
+its day and the **Every year** button, tap **Name**. A box opens on the row itself, **Name on the bill**:
 type the name. Save.
 
-- **Any date**: one of a single year, or one ticked Every year. A slow time of the week has a **Name**
+- **Any date**: one of a single year, or one with Every year lit. A slow time of the week has a **Name**
   button of its own: "A name for a slow time" below.
 - **30 characters at the most**, in any writing. The box takes no more. Spaces at the ends come off.
 - The line at the top of the row says the name first: "Our birthday · Every Nov 20: a $20.00 check earns
   40 points".
 - **The x in the box** takes the name off and closes the box, and the **Name** button is back. A box left
   empty is no name either.
-- **The name stays with its date.** Tick or untick Every year, move the day, change the rate or the
+- **The name stays with its date.** Turn Every year on or off, move the day, change the rate or the
   hours: the name is still on the row.
 - **A name earns nothing.** It changes no check and nobody's points, and it is not a change to your
   rules: "These rules have counted since" keeps the day it had.
@@ -1686,9 +1686,9 @@ sent nowhere.
   prints the lines once a date is added; it only cannot add one, and its Points row does not say them.
   **A device that is not rebuilt leaves the dates alone when it saves the other rules**, the slow times
   among them: the dates are a list of their own.
-- A date that comes back every year likewise: an app on a hub from before it has no **Every year** tick.
+- A date that comes back every year likewise: an app on a hub from before it has no **Every year** button.
   The hub counts the points and prints the bill, so a device that is not rebuilt shows the right count
-  and prints the lines; it does not show those dates among its dates, and cannot tick one. **A device
+  and prints the lines; it does not show those dates among its dates, and cannot turn one on. **A device
   that is not rebuilt leaves them alone when it saves the other rules**, its own dates among them: the
   ones that come back are a list of their own.
 - A name for a date likewise: an app on a hub from before it has no **Name** button. The hub prints the
@@ -1758,7 +1758,7 @@ sent nowhere.
   Mother's Day: add each as a single date in its year); a day by its place in the month ("the first
   Monday of March"); one that comes back every month; a year to stop in; naming it on the bill
   earlier or later than 30 days before; more than twelve;
-  counting a day that was earlier this year (it counts from the day it is ticked).
+  counting a day that was earlier this year (it counts from the day it is turned on).
 - A name for a date: more than 30 characters; your own words around the name ("Double points on" and
   "today:" are the hub's); the name in the Points row under Location, in the guest list, on the guest
   display, in a text or on a page of its own; the name on a bill of drinks alone or of a catering order;
@@ -2040,7 +2040,7 @@ A date that comes back every year:
 - App: `YearlyDate` (`next`, `fallsIn`, `dated`, `words`, `YearlyDate.from(SlowDate)`),
   `PointsEarning.yearly`, `multiplies` and `yearlyNamed(today, days)`, `PointsRules.yearly`, `yearlyMost`
   and `yearlyBillDays`, `PointsChange.yearly`, `slowOnBillWords(yearlyFar:, yearlyBillDays:)`
-  (`lib/points.dart`); the tick `points-date-yearly:N` on a date's row in `screens/points_dialog.dart`
+  (`lib/points.dart`); the button `points-date-yearly:N` on a date's row in `screens/points_dialog.dart`
   (`_DateRow.yearly`; the rows are the dates and these in one list, each of these as the day it next falls
   on, and a save splits them again; `_DateRow.leapDay` keeps a February 29 the 29th); the words of a save
   in `screens/location_settings/rules.dart`; the words of the line in `setting_search.dart`;

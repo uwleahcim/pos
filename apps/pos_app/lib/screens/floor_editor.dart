@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../floor.dart';
 import '../floor_edit.dart';
+import 'expressive.dart';
 import 'save_bar.dart';
 import 'theme.dart';
 
@@ -475,7 +476,7 @@ class FloorEditorScreenState extends State<FloorEditorScreen> {
       child: editor == null
           ? Center(
               child: _unread == null
-                  ? const CircularProgressIndicator()
+                  ? const ExpressiveLoadingIndicator()
                   : Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../roster.dart';
 import '../timeclock.dart';
+import 'expressive.dart';
 import 'theme.dart';
 
 /// Asks for a day, or a time of day, starting from the one given: the pickers of the device, or a test's.
@@ -217,7 +218,7 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
         ),
       );
     } else if (report == null) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const Center(child: ExpressiveLoadingIndicator());
     } else {
       final shifts = report.newestFirst;
       body = ListView(

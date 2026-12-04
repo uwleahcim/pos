@@ -816,13 +816,18 @@ Color markedInk(BuildContext context) {
 }
 
 /// Material 3 Expressive route transition: spatial spring slide paired with a non-overshooting effects fade.
+///
+/// The one way a screen comes in (docs/one-look.md): every screen the app pushes is pushed with this, so a
+/// screen opened from a report arrives as one opened from the home screen does. A device set to reduce
+/// motion gets the screen at once, with nothing moving (docs/nothing-shifts.md, "Motion").
 class PosPageRoute<T> extends PageRouteBuilder<T> {
-  PosPageRoute({required WidgetBuilder builder, super.settings})
+  PosPageRoute({required WidgetBuilder builder, super.settings, super.fullscreenDialog})
     : super(
         transitionDuration: PosMotion.defaultDuration,
         reverseTransitionDuration: const Duration(milliseconds: 240),
         pageBuilder: (context, _, _) => builder(context),
         transitionsBuilder: (context, animation, _, child) {
+          if (MediaQuery.disableAnimationsOf(context)) return child;
           final fade = CurvedAnimation(parent: animation, curve: PosMotion.effects);
           final slide = CurvedAnimation(
             parent: animation,

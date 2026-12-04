@@ -14,6 +14,7 @@ import '../outbox.dart';
 import '../roster.dart';
 import '../seated.dart';
 import 'booked_table_dialog.dart' show holdColors;
+import 'expressive.dart';
 import 'guest_tag_mark.dart';
 import 'ready_mark.dart';
 import 'compact.dart';

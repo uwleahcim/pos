@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../shift_notes.dart';
 import '../takeout.dart' show clockTime;
+import 'expressive.dart';
 import 'span_report.dart' show reportError;
 
 /// What a manager typed for the log: what it is about, and the words.
@@ -301,7 +302,7 @@ class _LogbookScreenState extends State<LogbookScreen> {
     final Widget body;
     if (log == null) {
       body = _error == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: ExpressiveLoadingIndicator())
           : Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),

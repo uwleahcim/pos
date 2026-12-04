@@ -104,7 +104,7 @@ mixin _MenuEditorView
                     ? Text(_error!)
                     : _token == null
                     ? const Text('Waiting for a manager PIN')
-                    : const CircularProgressIndicator(),
+                    : const ExpressiveLoadingIndicator(),
               )
             : Column(
                 children: [

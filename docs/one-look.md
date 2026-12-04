@@ -1,0 +1,79 @@
+# One job, one look
+
+The owner, 2026-12-01: "Keep the interface language the same through out the whole pos." And of a window
+that had tick boxes where the app already had buttons for the same job: "No need for check marks."
+
+A thing the app does in many places is done with one widget, so it looks the same and answers a finger the
+same wherever it is met. A second look for the same job reads as a second thing, and somebody at a screen
+then has to learn it twice. This page lists the jobs that have one look, and the test that holds each.
+
+## A screen comes in one way
+
+Every screen the app pushes is pushed with `PosPageRoute` (`lib/screens/theme.dart`): it rises a little
+and fades in, in about a third of a second, and leaves faster. A screen opened from a report arrives as
+one opened from the home screen does. On a device set to reduce motion the screen is there at once and
+nothing moves.
+
+- No `MaterialPageRoute` in `lib/`: the test fails on the first one.
+- On an iPad or an iPhone a screen is left with its back arrow. A swipe from the edge goes back on no
+  screen of the app, where before it did on the fifteen that were pushed with the plain route.
+
+## A screen that is reading shows one mark
+
+A screen or a pane that has nothing to show yet shows `ExpressiveLoadingIndicator`
+(`lib/screens/expressive.dart`), in the middle of where its content will be.
+
+- **The small ring stays for the small wait**: inside a button that is busy, or at the end of a row that
+  is sending. That is another job (this one thing is working, the rest of the screen is there).
+- **Over black the ring stays too**: the camera's picture before it is up, and a video before it plays.
+- The test: only `lib/camera.dart` and `lib/screens/text_video.dart` centre a ring.
+
+## A PIN is tapped on keys of one make
+
+`PadKey` (`lib/screens/pad_key.dart`) is a key of a PIN pad. The sign-in's pad and the pad in every box
+that asks for a PIN (`PinPrompt`: a manager's approval, the back office, the time clock) are made of it.
+
+- **A digit** is a filled pill. **C** and **the erase key** are outlined ones, C in the red of taking
+  everything back.
+- **The erase key is drawn** (an icon, named "Erase" for a screen reader). Typed as the character it came
+  from whatever font the device had one in.
+- **A key under a finger** gives a little and squares its corners.
+- **A key is as big as the room its pad gives it**, and what is written on it goes by its height. The
+  sign-in's keys are 62 high. The box's are half that, because a keyboard has to fit over the box on a
+  phone. It is the same key at two sizes, and the pad says the size, not the key.
+- **While a PIN is being sent no key takes a tap**, on either pad.
+- **In a box the pad takes no keyboard focus**: the box keeps the keyboard while keys are tapped, and Tab
+  goes from the box to Cancel.
+
+What stays different, and why: the sign-in shows the PIN as four dots and has no box to type in; a box
+that asks for a PIN has a box, because a keyboard and a badge reader type into it (`docs/location-settings.md`, "Auto-confirm PINs"). Making
+those one would change how a PIN is taken, not how it looks.
+
+## A picked button is lit, with no tick
+
+A button that is on is highlighted as the theme has it (`chipTheme` in `lib/screens/theme.dart`): no tick,
+no icon, no colour of its own. A lit button is as wide as a plain one, so nothing beside it moves when it
+is tapped (`docs/nothing-shifts.md`).
+
+- Nothing in `lib/` passes `showCheckmark: true` or a `checkmarkColor`: the test fails on the first.
+- The three that did until 2026-12-04: who holds a power (`docs/roles.md`), **Every year** on a date that
+  earns more points (`docs/points.md`), and **On the tickets at** in the menu editor (`docs/modifiers.md`).
+- A test of a look runs in `PosTheme.light()` or `PosTheme.dark()`: the toolkit's bare theme ticks a
+  picked button, and would show another app than the devices do.
+
+## The sign-in screen asks for the PIN once
+
+The words over the dots ask for it: **Enter your PIN**, or **Enter your PIN, then OK** where the location
+has a PIN wait for OK (`docs/location-settings.md`, "Auto-confirm PINs").
+
+The line under the camera's picture is the camera's and the time clock's: "Look at the camera, or tap your
+PIN", a tag nobody enrolled, "Tap your PIN for the time clock". With nothing of theirs to say it is empty.
+Its room of two lines is kept all the same, so what the camera says later moves nothing under it.
+
+## What is tested
+
+`apps/pos_app/test/one_look_test.dart` holds each of these: the two scans of `lib/` for a plain route and
+a centred ring, a pushed screen with and without motion, a reading screen's mark, the twelve keys of both
+pads compared key by key in light and dark, the erase key, a key under a finger, the box's pad and the
+keyboard, a PIN on its way, the box on a small phone with large type, the scan for a tick, and the sign-in's
+one line with a PIN sent at its last digit and with one that waits for OK.

@@ -15,9 +15,11 @@ import '../takeout.dart';
 import '../to_go_stages.dart';
 import 'bar_note.dart';
 import 'driver_picker.dart';
+import 'expressive.dart';
 import 'hand_over.dart';
 import 'runs_screen.dart';
 import 'shipday_pickers.dart';
+import 'theme.dart';
 
 /// The deliveries (docs/delivery.md): the orders that are brought to the customer, on one screen, the
 /// POS's own and the ones Shipday has (docs/shipday.md), every delivery once ([DeliveryBoard]).
@@ -847,7 +849,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
           TextButton(
             key: const ValueKey('deliveries-runs'),
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
+              PosPageRoute<void>(
                 builder: (_) => RunsScreen(api: widget.api, session: widget.session),
               ),
             ),
@@ -857,7 +859,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
         ],
       ),
       body: !_read && !_away
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: ExpressiveLoadingIndicator())
           : Column(
               children: [
                 if (hub != null && hub.on && hub.trouble != null)

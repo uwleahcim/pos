@@ -51,6 +51,7 @@ import 'comp_menu.dart';
 import 'compact.dart';
 import 'contact_strip.dart';
 import 'discount_sheet.dart';
+import 'expressive.dart';
 import 'guest_number_dialog.dart';
 import 'guest_tag_mark.dart';
 import 'lot_comp_dialog.dart';

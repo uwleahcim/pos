@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../printers.dart';
+import 'expressive.dart';
 import 'print_layouts_screen.dart';
 import 'print_log_screen.dart';
 import 'save_bar.dart';
@@ -338,7 +339,7 @@ class _PrintersScreenState extends State<PrintersScreen> {
 
   /// The print log: every printer's, or the prints of one printer (by the id the hub keeps it under).
   Future<void> _log([_PrinterRow? row]) => Navigator.of(context).push(
-    MaterialPageRoute<void>(
+    PosPageRoute<void>(
       builder: (_) => PrintLogScreen(api: widget.api, token: widget.token, printer: row?.id),
     ),
   );
@@ -544,7 +545,7 @@ class _PrintersScreenState extends State<PrintersScreen> {
         ),
       );
     } else if (_settings == null) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const Center(child: ExpressiveLoadingIndicator());
     } else {
       final missing = _missing;
       // what a test print or a printer said, when no Save bar is up to say it

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../print_layouts.dart';
 import '../print_log.dart';
+import 'expressive.dart';
 import 'paper_view.dart';
 import 'print_layouts_dialogs.dart';
 import 'save_bar.dart';
@@ -974,7 +975,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
               ),
             )
           : loaded == null || profile == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: ExpressiveLoadingIndicator())
           : wide
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1471,7 +1472,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
           ),
           const SizedBox(height: 10),
         ],
-        Text('Order types (none ticked = any)', style: theme.textTheme.labelLarge),
+        Text('Order types (none picked = any)', style: theme.textTheme.labelLarge),
         const SizedBox(height: 6),
         Wrap(
           spacing: 6,
@@ -1519,7 +1520,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
           ),
           if (loaded.stations.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Text('Stations (none ticked = all stations)', style: theme.textTheme.labelLarge),
+            Text('Stations (none picked = all stations)', style: theme.textTheme.labelLarge),
             const SizedBox(height: 6),
             Wrap(
               spacing: 6,
@@ -1542,7 +1543,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
             ),
           ],
           const SizedBox(height: 10),
-          Text('Ticket kinds (none ticked = all)', style: theme.textTheme.labelLarge),
+          Text('Ticket kinds (none picked = all)', style: theme.textTheme.labelLarge),
           const SizedBox(height: 6),
           Wrap(
             spacing: 6,

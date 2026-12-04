@@ -104,8 +104,7 @@ class GroupEditor extends StatelessWidget {
                 FilterChip(
                   key: ValueKey('$groupKey/ticket:${s['code']}'),
                   label: Text(nameOf(s)),
-                  // a tick says it at a glance: this station's ticket lists the group
-                  showCheckmark: true,
+                  // lit: this station's ticket lists the group
                   selected: !hiddenAt(group).contains(s['code']),
                   onSelected: (shown) {
                     showOnTickets(catalog, groupKey, s['code'] as String, shown);

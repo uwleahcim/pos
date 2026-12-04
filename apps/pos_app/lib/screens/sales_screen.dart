@@ -393,7 +393,7 @@ class _SalesScreenState extends State<SalesScreen> {
           title: const Text('Each dish of these days, best to worst'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
+            PosPageRoute<void>(
               builder: (_) => DishesScreen(
                 api: widget.api,
                 token: widget.token,
@@ -516,7 +516,7 @@ class _SalesScreenState extends State<SalesScreen> {
         title: const Text('Each dish by what it leaves'),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
+          PosPageRoute<void>(
             builder: (_) => DishesScreen(
               api: widget.api,
               token: widget.token,

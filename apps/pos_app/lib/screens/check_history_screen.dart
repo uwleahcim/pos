@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../check_history.dart';
+import 'expressive.dart';
 import 'theme.dart';
 
 /// A check's whole history, for a manager (docs/check-history.md): every step the hub keeps of it, oldest
@@ -73,7 +74,7 @@ class _CheckHistoryScreenState extends State<CheckHistoryScreen> {
   }
 
   void _open(String orderId) => Navigator.of(context).push(
-    MaterialPageRoute<void>(
+    PosPageRoute<void>(
       builder: (_) => CheckHistoryScreen(api: widget.api, token: widget.token, orderId: orderId),
     ),
   );
@@ -204,7 +205,7 @@ class _CheckHistoryScreenState extends State<CheckHistoryScreen> {
         ),
       );
     } else if (history == null) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const Center(child: ExpressiveLoadingIndicator());
     } else {
       body = ListView(
         key: const ValueKey('history-list'),
