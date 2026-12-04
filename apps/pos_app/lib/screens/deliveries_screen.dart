@@ -16,6 +16,7 @@ import '../to_go_stages.dart';
 import 'bar_note.dart';
 import 'driver_picker.dart';
 import 'expressive.dart';
+import 'fold_away.dart';
 import 'hand_over.dart';
 import 'runs_screen.dart';
 import 'shipday_pickers.dart';
@@ -797,19 +798,26 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
               if (shipday.done.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: Icon(_showDone ? Icons.expand_less : Icons.expand_more, color: scheme.onSurfaceVariant),
+                  child: FoldArrow(out: _showDone, color: scheme.onSurfaceVariant),
                 ),
             ],
           ),
         ),
-        if (_showDone)
-          for (final order in shipday.done)
-            _ShipdayCard(
-              key: ValueKey('shipday-order-${order.id}'),
-              order: order,
-              taps: _tapsFor(order),
-              onOpen: (check) => _open(check.orderId),
-            ),
+        Unfold(
+          open: _showDone,
+          builder: (context) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final order in shipday.done)
+                _ShipdayCard(
+                  key: ValueKey('shipday-order-${order.id}'),
+                  order: order,
+                  taps: _tapsFor(order),
+                  onOpen: (check) => _open(check.orderId),
+                ),
+            ],
+          ),
+        ),
       ],
     ];
     final foot = <Widget>[

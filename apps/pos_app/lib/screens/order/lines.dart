@@ -4,12 +4,14 @@ part of '../order_screen.dart';
 /// the operator's word for voiding one the kitchen has, and the seats they sit on.
 mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
   String? _lastAdded; // the check scrolls to it
+  Arrival? _landing; // the tap that rang it: the count on the phone's Check tab gives a small jump ([Landed])
 
   /// The `add_line` for a dish, priced on this screen until the hub answers. [replaces] names the line an
   /// edit takes off, so a comp on it follows the changed dish (here and on the hub).
   Map<String, dynamic> _lineData(ChosenLine line, {required int? seat, required String? course, String? replaces}) {
     final id = widget.outbox.newId();
     _lastAdded = id;
+    if (replaces == null) _landing = Arrival(); // (a dish whose choices were changed is no dish more)
     _local[id] = LocalLine(
       unitPrice: line.unitPrice,
       modifiers: line.modifiers,

@@ -11,6 +11,7 @@ import '../waitlist.dart';
 import 'bar_note.dart';
 import 'bonus_due.dart';
 import 'booked_mark.dart';
+import 'fold_away.dart';
 import 'guest_tag_mark.dart';
 import 'party_dialog.dart';
 import 'row_card.dart';
@@ -437,33 +438,40 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
                           subtitle: counts.averageWaitMinutes == null
                               ? null
                               : Text('Seated after ${waitWords(counts.averageWaitMinutes!)} on average'),
-                          trailing: Icon(_earlier ? Icons.expand_less : Icons.expand_more),
+                          trailing: FoldArrow(out: _earlier),
                           onTap: () => setState(() => _earlier = !_earlier),
                         ),
-                        if (_earlier)
-                          for (final party in earlier)
-                            ListTile(
-                              key: ValueKey('earlier:${party.id}'),
-                              dense: true,
-                              contentPadding: const EdgeInsets.only(left: 12, right: 4),
-                              leading: _SizeBadge(size: party.size, muted: true),
-                              title: Text(party.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                              subtitle: Text(
-                                [
-                                  if (party.isSeated)
-                                    party.tableLabel.isEmpty ? 'Seated' : 'Seated at ${party.tableLabel}'
-                                  else
-                                    leftWords(party.leftWhy),
-                                  if (party.waitedMinutes != null) 'after ${waitWords(party.waitedMinutes!)}',
-                                  if (party.endedBy.isNotEmpty) party.endedBy,
-                                ].join(' · '),
-                              ),
-                              trailing: TextButton(
-                                key: ValueKey('party-back:${party.id}'),
-                                onPressed: _busy != null ? null : () => _back(party),
-                                child: const Text('Put back'),
-                              ),
-                            ),
+                        Unfold(
+                          open: _earlier,
+                          builder: (context) => Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final party in earlier)
+                                ListTile(
+                                  key: ValueKey('earlier:${party.id}'),
+                                  dense: true,
+                                  contentPadding: const EdgeInsets.only(left: 12, right: 4),
+                                  leading: _SizeBadge(size: party.size, muted: true),
+                                  title: Text(party.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                  subtitle: Text(
+                                    [
+                                      if (party.isSeated)
+                                        party.tableLabel.isEmpty ? 'Seated' : 'Seated at ${party.tableLabel}'
+                                      else
+                                        leftWords(party.leftWhy),
+                                      if (party.waitedMinutes != null) 'after ${waitWords(party.waitedMinutes!)}',
+                                      if (party.endedBy.isNotEmpty) party.endedBy,
+                                    ].join(' · '),
+                                  ),
+                                  trailing: TextButton(
+                                    key: ValueKey('party-back:${party.id}'),
+                                    onPressed: _busy != null ? null : () => _back(party),
+                                    child: const Text('Put back'),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                       ],
                     ],
                   ),

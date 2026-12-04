@@ -54,6 +54,7 @@ import 'discount_sheet.dart';
 import 'expressive.dart';
 import 'guest_number_dialog.dart';
 import 'guest_tag_mark.dart';
+import 'landed.dart';
 import 'lot_comp_dialog.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'menu_panel.dart';

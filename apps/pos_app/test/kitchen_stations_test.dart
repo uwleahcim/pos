@@ -174,6 +174,60 @@ void main() {
       await away(tester);
     });
 
+    testWidgets('the window comes out from under the name, top down, and goes back up into it', (tester) async {
+      // docs/motion.md: only its edge moves. Its buttons are where they will be from the first frame they
+      // are seen in, and no ticket under it moves.
+      await pumpPicking(tester);
+      final before = standingAt(tester);
+      await tester.tap(nameButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      final coming = tester.getRect(window);
+      final chip = tester.getRect(pick('fryer'));
+      expect(standingAt(tester), before);
+      await tester.pump(const Duration(milliseconds: 60));
+      final further = tester.getRect(window);
+      expect((further.top, further.left, further.width), (coming.top, coming.left, coming.width));
+      expect(further.height, greaterThan(coming.height), reason: 'its edge comes down');
+      expect(tester.getRect(pick('fryer')), chip, reason: 'what is on it does not move');
+      await tester.pumpAndSettle();
+      final out = tester.getRect(window);
+      expect(out.height, greaterThan(further.height));
+      expect((out.top, out.left), (coming.top, coming.left));
+      expect(tester.getRect(pick('fryer')), chip);
+      expect(standingAt(tester), before);
+
+      await tester.tap(cancel);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      final going = tester.getRect(window);
+      expect(going.top, out.top);
+      expect(going.height, inExclusiveRange(0, out.height), reason: 'its edge goes back up');
+      await tester.pumpAndSettle();
+      expect(window, findsNothing);
+      expect(standingAt(tester), before);
+      await away(tester);
+    });
+
+    testWidgets('on a device set to reduce motion the window is there and gone at once', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        disableAnimations: true,
+      );
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await pumpPicking(tester);
+      await tester.tap(nameButton);
+      await tester.pump();
+      await tester.pump();
+      final out = tester.getRect(window);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(window), out);
+      await tester.tap(cancel);
+      await tester.pump();
+      await tester.pump();
+      expect(window, findsNothing);
+      await away(tester);
+    });
+
     testWidgets('another station picked and Save: the screen is of both, and each dish says whose it is', (
       tester,
     ) async {

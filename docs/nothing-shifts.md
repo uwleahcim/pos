@@ -176,15 +176,21 @@ same thing, a screen that can be trusted under a finger, so motion is held to it
   ran. News stays a mark on a button.
 - **What moves is the thing that was asked for, not what is around it.** The details of a to-go order
   lie over the check and the menu, so they can come out from under their line and fold back into it
-  (`lib/screens/fold_away.dart`) without one dish moving. Something that would push its neighbours while it
-  grows is not animated to make the push look better: it is given kept room, or laid over.
+  (`lib/screens/fold_away.dart`) without one dish moving. Something that comes by itself and would push its
+  neighbours while it grows is not animated to make the push look better: it is given kept room, or laid
+  over. A row of a list that the person opens with a tap is another matter: the tap asked for the room it
+  takes, so the lines below go down with its edge instead of jumping (`Unfold`, `motion.md`), and never
+  further than they will stand.
 - **Motion says where a thing came from and where it went.** A sheet comes out of the line it belongs to;
-  an arrow turns towards what it opened. A move that says nothing (a fade for its own sake, a bounce on
-  something nobody touched) is left out.
+  an arrow turns towards what it opened; a screen comes out of the row that was touched and goes back
+  into it; the count of a dish just rung gives a small jump where the dish went. A move that says nothing
+  (a fade for its own sake, a bounce on something nobody touched) is left out.
 - **It is short**: about a third of a second to come, less to go, and what is going takes no touch on its
   way. `PosMotion` (`lib/screens/expressive.dart`) has the times and the curves; a new move uses them.
 - **A device set to reduce motion gets none**: `MediaQuery.disableAnimationsOf(context)`, as `FoldAway`
   asks it, and as `PosPageRoute` does for every screen that is pushed (`one-look.md`).
+
+Every move the app has, and what each one says: `motion.md`.
 
 ## What is tested
 

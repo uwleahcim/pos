@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'expressive.dart';
+import 'opened_from.dart';
 
 /// Semantic hospitality colors that adapt between light and dark themes and harmonize with each Material 3
 /// Expressive palette seed.
@@ -763,7 +764,8 @@ Color? parseHexColor(String? hex) {
 }
 
 /// Tactile Material 3 Expressive press-scale feedback using a passive [Listener] and [PosMotion.fastSpatial]
-/// spring physics so it never competes with child gestures ([InkWell], long-press, or scroll drags).
+/// spring physics so it never competes with child gestures ([InkWell], long-press, or scroll drags). On a
+/// device set to reduce motion what is pressed keeps its size: the ink under the finger says it was touched.
 class PressableScale extends StatefulWidget {
   const PressableScale({
     super.key,
@@ -798,7 +800,7 @@ class _PressableScaleState extends State<PressableScale> {
       onPointerUp: (_) => _set(false),
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
-        scale: _down ? widget.pressedScale : 1.0,
+        scale: _down && !MediaQuery.disableAnimationsOf(context) ? widget.pressedScale : 1.0,
         duration: widget.duration,
         curve: _down ? PosMotion.effects : PosMotion.fastSpatial,
         child: widget.child,
@@ -815,32 +817,130 @@ Color markedInk(BuildContext context) {
   return Theme.of(context).brightness == Brightness.dark ? colors.waitingBorder : colors.waitingText;
 }
 
-/// Material 3 Expressive route transition: spatial spring slide paired with a non-overshooting effects fade.
+/// The way a screen comes in and leaves (docs/one-look.md, docs/motion.md): every screen the app pushes is
+/// pushed with this, so a screen opened from a report arrives as one opened from the home screen does.
 ///
-/// The one way a screen comes in (docs/one-look.md): every screen the app pushes is pushed with this, so a
-/// screen opened from a report arrives as one opened from the home screen does. A device set to reduce
-/// motion gets the screen at once, with nothing moving (docs/nothing-shifts.md, "Motion").
+/// It comes out of what was touched to open it, a row, a table or a button ([OpenedFrom]): its edges go from
+/// that thing's to the screen's, and it fades in on the way. Going back it goes into the same thing again,
+/// wherever that stands by then, which says where to find it the next time. A screen nothing was touched for,
+/// or whose opener is gone by the time it leaves (a check that was paid is off its list), rises a little and
+/// fades in, and sinks and fades out. Nothing under it moves either way.
+///
+/// A device set to reduce motion gets the screen at once, with nothing moving (docs/nothing-shifts.md,
+/// "Motion").
 class PosPageRoute<T> extends PageRouteBuilder<T> {
   PosPageRoute({required WidgetBuilder builder, super.settings, super.fullscreenDialog})
     : super(
         transitionDuration: PosMotion.defaultDuration,
         reverseTransitionDuration: const Duration(milliseconds: 240),
         pageBuilder: (context, _, _) => builder(context),
-        transitionsBuilder: (context, animation, _, child) {
-          if (MediaQuery.disableAnimationsOf(context)) return child;
-          final fade = CurvedAnimation(parent: animation, curve: PosMotion.effects);
-          final slide = CurvedAnimation(
-            parent: animation,
-            curve: PosMotion.defaultSpatial,
-            reverseCurve: Curves.easeInCubic,
-          );
-          return FadeTransition(
-            opacity: fade,
-            child: SlideTransition(
-              position: Tween<Offset>(begin: const Offset(0, 0.045), end: Offset.zero).animate(slide),
-              child: child,
-            ),
-          );
-        },
       );
+
+  RenderBox? _opener; // what was touched to open this screen, while it is on the screen under it
+  Rect? _from; // where that stood when it was last looked for, in the navigator's own measure
+
+  /// Where the opener stands now; where it stood last while it cannot be measured (it is under a screen that
+  /// covers it, and laid out again in the first frame it shows).
+  Rect? _where() {
+    final opener = _opener;
+    final room = navigator?.context.findRenderObject();
+    if (opener == null || !opener.attached || !opener.hasSize || room is! RenderBox || !room.hasSize) return _from;
+    final drawn = MatrixUtils.transformRect(opener.getTransformTo(null), Offset.zero & opener.size);
+    final rect = room.globalToLocal(drawn.topLeft) & drawn.size;
+    if (!rect.isFinite || rect.isEmpty || !(Offset.zero & room.size).overlaps(rect)) return _from;
+    return _from = rect;
+  }
+
+  @override
+  TickerFuture didPush() {
+    _opener = OpenedFrom.take();
+    if (_where() == null) _opener = null;
+    return super.didPush();
+  }
+
+  @override
+  bool didPop(T? result) {
+    // What opened it is gone: there is nothing to go back into, and it leaves as a screen nothing opened.
+    if (_opener?.attached != true) {
+      _opener = null;
+      _from = null;
+    }
+    return super.didPop(result);
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final fade = CurvedAnimation(parent: animation, curve: PosMotion.effects);
+    final move = CurvedAnimation(parent: animation, curve: PosMotion.defaultSpatial, reverseCurve: Curves.easeInCubic);
+    final faded = FadeTransition(opacity: fade, child: child);
+    final ground = Theme.of(context).scaffoldBackgroundColor;
+    if (_from == null) {
+      return SlideTransition(
+        position: Tween<Offset>(begin: const Offset(0, 0.045), end: Offset.zero).animate(move),
+        child: faded,
+      );
+    }
+    return AnimatedBuilder(
+      animation: move,
+      builder: (context, page) {
+        final room = navigator?.context.findRenderObject();
+        final from = _where();
+        if (from == null || room is! RenderBox || !room.hasSize || room.size.isEmpty) return page!;
+        final all = Offset.zero & room.size;
+        // (the spring runs a touch past its end: the screen stops at its own edges instead)
+        final t = move.value.clamp(0.0, 1.0);
+        final now = Rect.lerp(from, all, t)!;
+        final round = BorderRadius.circular(16 * (1 - t));
+        return Stack(
+          children: [
+            Positioned.fromRect(
+              rect: now,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: round,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.24 * (1 - t)),
+                        blurRadius: 28,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            // The screen is laid out once, at its own size, and drawn smaller: its top left corner on the
+            // opener's, as wide as the edges are apart, and cut off where they are. It stands on a ground of
+            // its own that is there almost at once, so that what is under it never shows through its words
+            // while they fade in.
+            Positioned.fromRect(
+              rect: now,
+              child: ClipRRect(
+                borderRadius: round,
+                child: ColoredBox(
+                  color: ground.withValues(alpha: (animation.value * 8).clamp(0.0, 1.0)),
+                  child: OverflowBox(
+                    alignment: Alignment.topLeft,
+                    minWidth: all.width,
+                    maxWidth: all.width,
+                    minHeight: all.height,
+                    maxHeight: all.height,
+                    child: Transform.scale(scale: now.width / all.width, alignment: Alignment.topLeft, child: page),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+      child: faded,
+    );
+  }
 }

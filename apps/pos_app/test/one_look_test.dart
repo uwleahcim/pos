@@ -142,7 +142,8 @@ void main() {
       );
     });
 
-    testWidgets('a pushed screen slides up a little and fades in, and is all there when the move ends', (tester) async {
+    testWidgets('a pushed screen fades in on its way, and is all there when the move ends', (tester) async {
+      // (where it comes from, a row or a button that was touched, is motion_test.dart's to measure)
       await tester.pumpWidget(
         MaterialApp(
           theme: PosTheme.light(),

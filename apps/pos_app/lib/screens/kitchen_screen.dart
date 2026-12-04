@@ -9,6 +9,7 @@ import '../live.dart';
 import '../outbox.dart';
 import '../printers.dart';
 import 'bar_note.dart';
+import 'fold_away.dart';
 import 'kitchen_stations.dart';
 import 'theme.dart';
 
@@ -564,9 +565,12 @@ class _KitchenScreenState extends State<KitchenScreen> {
                       // The window under the name, over the tickets: the screen's own, so it is there over
                       // a locked screen too, where nothing of the app's could open.
                       AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 180),
+                        duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 260),
+                        reverseDuration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 200),
                         switchInCurve: Curves.easeOutCubic,
                         switchOutCurve: Curves.easeInCubic,
+                        // (the window takes its own move from here: its edge comes down, what it dims fades)
+                        transitionBuilder: (child, move) => Coming(move: move, child: child),
                         layoutBuilder: (current, previous) =>
                             Stack(fit: StackFit.expand, children: [...previous, ?current]),
                         child: picking == null
@@ -631,7 +635,7 @@ class _NameButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Flexible(child: child),
-                Icon(open ? Icons.arrow_drop_up : Icons.arrow_drop_down, color: scheme.onSurfaceVariant),
+                FoldArrow(out: open, icon: Icons.arrow_drop_down, color: scheme.onSurfaceVariant),
               ],
             ),
           ),

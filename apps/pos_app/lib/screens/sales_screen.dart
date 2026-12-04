@@ -7,6 +7,7 @@ import '../dishes_report.dart' show DishMeasure;
 import '../sales_report.dart';
 import '../timeclock.dart' show hoursMinutes;
 import 'dishes_screen.dart';
+import 'fold_away.dart';
 import 'span_report.dart';
 import 'theme.dart';
 
@@ -661,8 +662,8 @@ class _SalesScreenState extends State<SalesScreen> {
                   width: 28,
                   child: Padding(
                     padding: const EdgeInsets.only(top: 3, left: 4),
-                    child: Icon(
-                      open ? Icons.expand_less : Icons.expand_more,
+                    child: FoldArrow(
+                      out: open,
                       size: 22,
                       color: scheme.onSurfaceVariant,
                       semanticLabel: open ? 'Close' : 'The rest of their figures',
@@ -673,8 +674,9 @@ class _SalesScreenState extends State<SalesScreen> {
             ),
           ),
         ),
-        if (open)
-          Padding(
+        Unfold(
+          open: open,
+          builder: (context) => Padding(
             key: ValueKey('sales-server-more:$id'),
             padding: const EdgeInsets.only(left: 16, right: 28, bottom: 6),
             child: Column(
@@ -714,6 +716,7 @@ class _SalesScreenState extends State<SalesScreen> {
               ],
             ),
           ),
+        ),
         if (!last) const Divider(height: 9),
       ],
     );

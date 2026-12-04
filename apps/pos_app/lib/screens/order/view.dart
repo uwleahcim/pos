@@ -210,19 +210,25 @@ mixin _OrderView
                           ),
                           if (activeItems > 0) ...[
                             const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: scheme.secondaryContainer,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                '$activeItems',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: scheme.onSecondaryContainer,
-                                  fontFeatures: PosTheme.tabular,
+                            // The dish just rung is on the other tab: its count here jumps once to say so.
+                            Landed(
+                              landing: _landing,
+                              id: 'check-tab',
+                              child: Container(
+                                key: const ValueKey('check-tab-count'),
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: scheme.secondaryContainer,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '$activeItems',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: scheme.onSecondaryContainer,
+                                    fontFeatures: PosTheme.tabular,
+                                  ),
                                 ),
                               ),
                             ),
