@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../guest_display.dart';
 import '../live.dart';
+import 'expressive.dart';
+import 'moment.dart';
 import 'theme.dart';
 
 /// The guest display (docs/guest-display.md): a screen turned to the customer. It shows the order open on
@@ -70,6 +72,8 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
   bool _away = false; // the last read got no answer
   bool _old = false; // the hub is older than guest displays
   bool _tapping = false; // the guest tapped a tip and the hub has not answered yet
+  int _freshFrom = 0; // the dishes from this one on were rung since the read before: they are new to the guest
+  bool _watched = false; // the order shown was on the screen at the read before: what is new on it just happened
   late final _poll = SafetyPoll(widget.api.live);
   late final _reader = Paced(const Duration(milliseconds: 250), _fetch);
   final _scroll = ScrollController();
@@ -180,9 +184,14 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
       _goneOver = Timer(widget.lateFor, () => _gone = null);
     }
     final grew = next != null && (was == null || was.orderId != next.orderId || next.lines.length != was.lines.length);
+    // the dishes an order comes up with are not news; the ones rung while the guest reads along are
+    final watched = next != null && was != null && was.orderId == next.orderId;
+    final freshFrom = next == null ? 0 : (watched ? was.lines.length : next.lines.length);
     final (name, known, guest) = (view.name, view.known, view.guest);
     setState(() {
       _order = next;
+      _freshFrom = freshFrom;
+      _watched = watched;
       _guest = guest;
       _thanks = thanks;
       _thanked = thanked;
@@ -264,14 +273,18 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
             // the dishes beside the total where the screen is wide and lying down; the total under the
             // dishes on a phone or a tablet standing up
             final wide = box.maxWidth >= 720 && box.maxWidth > box.maxHeight;
-            // the size of everything follows the screen: a tablet on the counter, a phone in a stand
-            final unit = ((wide ? box.maxWidth * 0.58 : box.maxWidth) / 24).clamp(15.0, 30.0);
+            // the size of everything follows the screen: a tablet on the counter, a phone in a stand, a
+            // monitor turned to the guest
+            final unit = ((wide ? box.maxWidth * 0.58 : box.maxWidth) / 24).clamp(15.0, 40.0);
+            final still = MediaQuery.disableAnimationsOf(context);
             final Widget body;
             if (order != null) {
               body = _OrderView(
                 key: const ValueKey('guest-order'),
                 order: order,
                 guest: _guest,
+                freshFrom: _freshFrom,
+                watched: _watched,
                 unit: unit,
                 wide: wide,
                 scroll: _scroll,
@@ -282,6 +295,7 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
             } else if (_thanks) {
               body = _Greeting(
                 key: const ValueKey('guest-thanks'),
+                art: _Seal.thanks(unit: unit),
                 big: _thanked.isEmpty ? 'Thank you!' : 'Thank you, $_thanked!',
                 small: 'We hope to see you again soon.',
                 foot: _name,
@@ -291,6 +305,7 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
               // their order is open on the linked screen and has no dish yet: greeted by name already
               body = _Greeting(
                 key: const ValueKey('guest-welcome'),
+                art: _Seal.hello(unit: unit),
                 big: guestGreeting(_guest),
                 small: _name,
                 unit: unit,
@@ -298,6 +313,7 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
             } else {
               body = _Greeting(
                 key: const ValueKey('guest-welcome'),
+                art: _Seal.house(_name, unit: unit),
                 big: _name.isEmpty ? 'Welcome' : _name,
                 small: _name.isEmpty ? '' : 'Welcome',
                 unit: unit,
@@ -306,10 +322,16 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
             return Column(
               children: [
                 Expanded(
+                  // one picture makes way for the next: the old one fades as the new one comes up a little
+                  // larger from behind it (the welcome, an order, the thank you)
                   child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
+                    duration: still ? Duration.zero : const Duration(milliseconds: 220),
                     switchInCurve: Curves.easeOutCubic,
                     switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, coming) => FadeTransition(
+                      opacity: coming,
+                      child: ScaleTransition(scale: Tween<double>(begin: 0.97, end: 1).animate(coming), child: child),
+                    ),
                     child: body,
                   ),
                 ),
@@ -348,11 +370,100 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
   }
 }
 
-/// What the screen says with no order to show: the restaurant's name and a welcome, the guest's name, or a
-/// thank you.
-class _Greeting extends StatelessWidget {
-  const _Greeting({super.key, required this.big, required this.small, this.foot = '', required this.unit});
+/// The mark over a greeting: one large shape with the restaurant's letters, a wave or a heart on it, and two
+/// small shapes that look out from behind it. It is drawn from the restaurant's name and the theme's
+/// colours: a restaurant's own logo is not here yet (docs/guest-display.md, "Not built").
+class _Seal extends StatelessWidget {
+  /// The restaurant's own: the letters of its [name], or a wave where it has none.
+  const _Seal.house(this.name, {required this.unit}) : sign = null, thanks = false;
 
+  /// For a guest greeted by name before their first dish.
+  const _Seal.hello({required this.unit}) : name = '', sign = Icons.waving_hand_rounded, thanks = false;
+
+  /// For the thank you after a paid order: a heart on the green of what is paid, and it springs in.
+  const _Seal.thanks({required this.unit}) : name = '', sign = Icons.favorite_rounded, thanks = true;
+
+  final String name;
+  final IconData? sign;
+  final bool thanks;
+  final double unit;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final colors = PosColors.of(context);
+    final size = unit * 5.6;
+    final letters = sign == null ? monogram(name) : '';
+    final ink = thanks ? colors.firedText : scheme.onPrimaryContainer;
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: size * 1.5,
+        height: size * 1.1,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned(
+              right: size * 0.03,
+              top: 0,
+              child: ShapeBadge(
+                shape: ExpressiveShape.softBurst,
+                size: size * 0.44,
+                color: scheme.tertiaryContainer,
+                child: const SizedBox.shrink(),
+              ),
+            ),
+            Positioned(
+              left: size * 0.07,
+              bottom: 0,
+              child: ShapeBadge(
+                shape: ExpressiveShape.pentagon,
+                size: size * 0.34,
+                color: scheme.secondaryContainer,
+                child: const SizedBox.shrink(),
+              ),
+            ),
+            ShapeBadge(
+              key: const ValueKey('guest-seal'),
+              shape: thanks ? ExpressiveShape.clover4 : ExpressiveShape.cookie8,
+              size: size,
+              color: thanks ? colors.fired : scheme.primaryContainer,
+              arrives: thanks,
+              child: letters.isEmpty
+                  ? Icon(sign ?? Icons.waving_hand_rounded, size: size * 0.42, color: ink)
+                  // (a mark, as large as its shape whatever the size of the type)
+                  : Text(
+                      letters,
+                      key: const ValueKey('guest-seal-letters'),
+                      textScaler: TextScaler.noScaling,
+                      style: TextStyle(
+                        fontSize: size * (letters.length > 1 ? 0.36 : 0.46),
+                        fontWeight: FontWeight.w800,
+                        height: 1,
+                        color: ink,
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What the screen says with no order to show: the restaurant's name and a welcome, the guest's name, or a
+/// thank you, each under its mark.
+class _Greeting extends StatelessWidget {
+  const _Greeting({
+    super.key,
+    required this.art,
+    required this.big,
+    required this.small,
+    this.foot = '',
+    required this.unit,
+  });
+
+  /// The mark over the words.
+  final Widget art;
   final String big;
   final String small;
 
@@ -369,17 +480,19 @@ class _Greeting extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            art,
+            SizedBox(height: unit * 0.9),
             Text(
               big,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: unit * 2.2, fontWeight: FontWeight.w700, height: 1.15),
+              style: TextStyle(fontSize: unit * 2.6, fontWeight: FontWeight.w800, height: 1.1),
             ),
             if (small.isNotEmpty) ...[
               SizedBox(height: unit * 0.5),
               Text(
                 small,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: unit * 1.2, color: scheme.onSurfaceVariant),
+                style: TextStyle(fontSize: unit * 1.25, color: scheme.onSurfaceVariant),
               ),
             ],
             if (foot.isNotEmpty) ...[
@@ -397,12 +510,14 @@ class _Greeting extends StatelessWidget {
   }
 }
 
-/// An order as the guest reads it: the dishes, and the sums with the total.
+/// An order as the guest reads it: the dishes, and the sums with the total on a card of their own.
 class _OrderView extends StatelessWidget {
   const _OrderView({
     super.key,
     required this.order,
     required this.guest,
+    required this.freshFrom,
+    required this.watched,
     required this.unit,
     required this.wide,
     required this.scroll,
@@ -419,6 +534,12 @@ class _OrderView extends StatelessWidget {
 
   /// How to greet whose order it is; null for nobody by name.
   final ({String name, bool back})? guest;
+
+  /// The dishes from this one on were rung since the read before: each rises a little and is lit as it comes.
+  final int freshFrom;
+
+  /// The order was on this screen at the read before: what it shows for the first time now has just happened.
+  final bool watched;
   final double unit;
   final bool wide;
   final ScrollController scroll;
@@ -448,7 +569,7 @@ class _OrderView extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: unit * 1.35,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                     height: 1.15,
                     color: scheme.primary,
                   ),
@@ -471,19 +592,37 @@ class _OrderView extends StatelessWidget {
         Expanded(
           child: SingleChildScrollView(
             controller: scroll,
-            padding: EdgeInsets.fromLTRB(unit, 0, unit, unit * 0.6),
+            padding: EdgeInsets.fromLTRB(unit * 0.5, 0, unit * 0.5, unit * 0.6),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final (i, line) in order.lines.indexed)
-                  _DishRow(key: ValueKey('guest-line:$i'), line: line, unit: unit),
+                  KeyedSubtree(
+                    key: ValueKey('guest-line:$i'),
+                    // by its name: a row that stands for another dish because one above it went is not a
+                    // dish that changed, and is not lit
+                    child: Fresh(
+                      key: ValueKey(line.name),
+                      fresh: i >= freshFrom,
+                      mark: (line.qty, line.amount),
+                      radius: unit * 0.6,
+                      child: _DishRow(line: line, unit: unit),
+                    ),
+                  ),
               ],
             ),
           ),
         ),
       ],
     );
-    final sums = _Sums(order: order, name: named ? guest!.name : '', unit: unit, onTip: onTip, busy: busy);
+    final sums = _Sums(
+      order: order,
+      name: named ? guest!.name : '',
+      unit: unit,
+      watched: watched,
+      onTip: onTip,
+      busy: busy,
+    );
     // a little more of a narrow screen where a tip is suggested, so the amounts are read without scrolling,
     // and more again where there are two rows of them or a "No tip" button under them
     final tips = order.tips;
@@ -497,12 +636,15 @@ class _OrderView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(flex: 58, child: dishes),
-          VerticalDivider(width: 1, color: scheme.outlineVariant),
           Expanded(
             flex: 42,
-            child: ColoredBox(
-              color: scheme.surfaceContainerLow,
-              child: Center(child: SingleChildScrollView(child: sums)),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(0, unit * 0.6, unit * 0.6, unit * 0.6),
+              child: _SumsCard(
+                paid: order.paidInFull,
+                corners: BorderRadius.circular(unit * 1.2),
+                child: Center(child: SingleChildScrollView(child: sums)),
+              ),
             ),
           ),
         ],
@@ -513,9 +655,9 @@ class _OrderView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(child: dishes),
-          Divider(height: 1, color: scheme.outlineVariant),
-          ColoredBox(
-            color: scheme.surfaceContainerLow,
+          _SumsCard(
+            paid: order.paidInFull,
+            corners: BorderRadius.vertical(top: Radius.circular(unit * 1.3)),
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: math.max(math.min(most * share, room.maxHeight - least), 120)),
               child: SingleChildScrollView(child: sums),
@@ -527,9 +669,10 @@ class _OrderView extends StatelessWidget {
   }
 }
 
-/// One dish: how many, its name, what it comes to; its choices and a comp on it in words under the name.
+/// One dish: how many, on a badge; its name and what it comes to; its choices and a comp on it in words under
+/// the name.
 class _DishRow extends StatelessWidget {
-  const _DishRow({super.key, required this.line, required this.unit});
+  const _DishRow({required this.line, required this.unit});
 
   final GuestLine line;
   final double unit;
@@ -538,33 +681,54 @@ class _DishRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final big = TextStyle(fontSize: unit, fontWeight: FontWeight.w600, height: 1.25);
+    final lead = EdgeInsets.only(top: unit * 0.06); // the name and the amount stand level with the number
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: unit * 0.28),
+      padding: EdgeInsets.symmetric(vertical: unit * 0.22, horizontal: unit * 0.5),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: unit * 1.7,
-            child: Text('${line.qty}', style: big.copyWith(fontFeatures: PosTheme.tabular)),
+          Container(
+            constraints: BoxConstraints(minWidth: unit * 1.5),
+            padding: EdgeInsets.symmetric(vertical: unit * 0.06, horizontal: unit * 0.3),
+            decoration: BoxDecoration(
+              color: scheme.secondaryContainer,
+              borderRadius: BorderRadius.circular(unit * 0.45),
+            ),
+            child: Text(
+              '${line.qty}',
+              textAlign: TextAlign.center,
+              style: big.copyWith(
+                fontWeight: FontWeight.w700,
+                color: scheme.onSecondaryContainer,
+                fontFeatures: PosTheme.tabular,
+              ),
+            ),
           ),
+          SizedBox(width: unit * 0.45),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(line.name, style: big),
-                for (final note in line.notes)
-                  Padding(
-                    padding: EdgeInsets.only(left: unit * 0.8 * note.depth, top: unit * 0.08),
-                    child: Text(
-                      note.text,
-                      style: TextStyle(fontSize: unit * 0.78, color: scheme.onSurfaceVariant, height: 1.25),
+            child: Padding(
+              padding: lead,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(line.name, style: big),
+                  for (final note in line.notes)
+                    Padding(
+                      padding: EdgeInsets.only(left: unit * 0.8 * note.depth, top: unit * 0.08),
+                      child: Text(
+                        note.text,
+                        style: TextStyle(fontSize: unit * 0.78, color: scheme.onSurfaceVariant, height: 1.25),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
           SizedBox(width: unit * 0.6),
-          Text(line.amount, style: big.copyWith(fontFeatures: PosTheme.tabular)),
+          Padding(
+            padding: lead,
+            child: Text(line.amount, style: big.copyWith(fontFeatures: PosTheme.tabular)),
+          ),
         ],
       ),
     );
@@ -574,10 +738,52 @@ class _DishRow extends StatelessWidget {
 /// A tap on the tip suggestions: one of a percentage, a dollar amount, "No tip", or Change.
 typedef _Tapped = Future<void> Function({int? percent, String? amount, bool none, bool change});
 
-/// Under the dishes: the subtotal, each discount and charge, the tax; the total, large; what was paid and
-/// what is still due; and the tips the location suggests, or what the guest chose of them.
+/// The ground the sums stand on and the ink on it: the theme's own tint, and the green of what is paid once
+/// the order is paid in full.
+({Color ground, Color ink}) _sumsColors(BuildContext context, {required bool paid}) {
+  final scheme = Theme.of(context).colorScheme;
+  final colors = PosColors.of(context);
+  return paid
+      ? (ground: colors.fired, ink: colors.firedText)
+      : (ground: scheme.primaryContainer, ink: scheme.onPrimaryContainer);
+}
+
+/// The card the sums stand on. It turns to the green of what is paid as the order is paid in full: the
+/// guest sees it from across the counter, before they read a word.
+class _SumsCard extends StatelessWidget {
+  const _SumsCard({required this.paid, required this.corners, required this.child});
+
+  final bool paid;
+  final BorderRadius corners;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      key: const ValueKey('guest-sums'),
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : PosMotion.defaultDuration,
+      curve: PosMotion.effects,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: _sumsColors(context, paid: paid).ground,
+        borderRadius: corners,
+      ),
+      child: child,
+    );
+  }
+}
+
+/// On the card: the subtotal, each discount and charge, the tax; the total, large; what was paid and what is
+/// still due; and the tips the location suggests, or what the guest chose of them.
 class _Sums extends StatelessWidget {
-  const _Sums({required this.order, required this.name, required this.unit, required this.onTip, this.busy = false});
+  const _Sums({
+    required this.order,
+    required this.name,
+    required this.unit,
+    required this.watched,
+    required this.onTip,
+    this.busy = false,
+  });
 
   final GuestOrder order;
   final _Tapped onTip;
@@ -587,14 +793,16 @@ class _Sums extends StatelessWidget {
   final String name;
   final double unit;
 
+  /// The order was on the screen before this read: a tick or a heart first shown now springs in.
+  final bool watched;
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final colors = PosColors.of(context);
-    final small = TextStyle(fontSize: unit * 0.85, color: scheme.onSurfaceVariant, height: 1.3);
-    final large = TextStyle(fontSize: unit * 1.7, fontWeight: FontWeight.w800, height: 1.15);
-    final paidInk = theme.brightness == Brightness.dark ? colors.firedBorder : colors.firedText;
+    final (:ground, :ink) = _sumsColors(context, paid: order.paidInFull);
+    final quiet = ink.withValues(alpha: 0.8);
+    final small = TextStyle(fontSize: unit * 0.85, color: quiet, height: 1.3);
+    final word = TextStyle(fontSize: unit * 1.3, fontWeight: FontWeight.w700, height: 1.15, color: ink);
+    final large = TextStyle(fontSize: unit * 2.1, fontWeight: FontWeight.w800, height: 1.15, color: ink);
     Widget row(GuestRow sum, {Key? key}) => Padding(
       key: key,
       padding: EdgeInsets.symmetric(vertical: unit * 0.1),
@@ -609,23 +817,23 @@ class _Sums extends StatelessWidget {
         ],
       ),
     );
-    Widget figure(String label, String amount, {required Key key, Color? color}) => Padding(
+    Widget figure(String label, String amount, {required Key key}) => Padding(
       padding: EdgeInsets.symmetric(vertical: unit * 0.15),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Text(label, style: large.copyWith(color: color)),
+          Text(label, style: word),
           SizedBox(width: unit * 0.6),
-          // a figure too long for the row (large type on a phone) is drawn smaller, never cut
+          // a figure too long for the row (large type on a phone) is drawn smaller, never cut; and one that
+          // changes rolls to what it is now
           Expanded(
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerRight,
-              child: Text(
+              child: Rolling(
                 '\$$amount',
-                key: key,
-                maxLines: 1,
-                style: large.copyWith(color: color, fontFeatures: PosTheme.tabular),
+                textKey: key,
+                style: large.copyWith(fontFeatures: PosTheme.tabular),
               ),
             ),
           ),
@@ -635,9 +843,9 @@ class _Sums extends StatelessWidget {
     final due = order.due;
     final tips = order.tips;
     final tip = order.tip;
-    final paidWords = TextStyle(fontSize: unit * 1.15, fontWeight: FontWeight.w700, color: paidInk);
+    final paidWords = TextStyle(fontSize: unit * 1.15, fontWeight: FontWeight.w700, color: ink);
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: unit, vertical: unit * 0.6),
+      padding: EdgeInsets.symmetric(horizontal: unit, vertical: unit * 0.7),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -647,16 +855,24 @@ class _Sums extends StatelessWidget {
           figure('Total', order.total, key: const ValueKey('guest-total')),
           for (final (i, paid) in order.paid.indexed) row(paid, key: ValueKey('guest-paid:$i')),
           if (due != null && !order.paidInFull) figure('Due', due, key: const ValueKey('guest-due')),
-          if (tips != null) _Tips(tips: tips, unit: unit, onTip: onTip, busy: busy),
-          if (tips == null && tip != null) _TipChosen(amount: tip.amount, unit: unit, onTip: onTip, busy: busy),
+          if (tips != null) _Tips(tips: tips, unit: unit, ink: ink, onTip: onTip, busy: busy),
+          if (tips == null && tip != null)
+            _TipChosen(amount: tip.amount, unit: unit, ink: ink, arrives: watched, onTip: onTip, busy: busy),
           if (order.paidInFull)
             Padding(
-              padding: EdgeInsets.only(top: unit * 0.3),
+              padding: EdgeInsets.only(top: unit * 0.45),
               child: Row(
                 key: const ValueKey('guest-paid-in-full'),
                 children: [
-                  Icon(Icons.check_circle, size: unit * 1.5, color: paidInk),
-                  SizedBox(width: unit * 0.4),
+                  ShapeBadge(
+                    key: const ValueKey('guest-paid-tick'),
+                    shape: ExpressiveShape.cookie8,
+                    size: unit * 2.1,
+                    color: ink,
+                    arrives: watched,
+                    child: Icon(Icons.check_rounded, size: unit * 1.3, color: ground),
+                  ),
+                  SizedBox(width: unit * 0.5),
                   // two sentences, and a line that is too short breaks between them: the thank you, with
                   // the name in it, goes under "Paid in full." whole
                   Expanded(
@@ -685,37 +901,44 @@ class _Sums extends StatelessWidget {
 /// percentages of; on a small check, dollar amounts. Up to four stand in one row, five or six in rows of
 /// three. Where the guest taps ([GuestTips.tap]) each is a button, with "No tip" under them where the rules
 /// have one; otherwise nothing here can be tapped, and the guest reads them and tips as they always did.
+///
+/// A button is the white of the page on the card's tint; an amount that is only read is the card's own, in
+/// a thin line.
 class _Tips extends StatelessWidget {
-  const _Tips({required this.tips, required this.unit, required this.onTip, this.busy = false});
+  const _Tips({required this.tips, required this.unit, required this.ink, required this.onTip, this.busy = false});
 
   final GuestTips tips;
   final double unit;
+
+  /// The ink of the card they stand on.
+  final Color ink;
   final _Tapped onTip;
   final bool busy;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final quiet = TextStyle(fontSize: unit * 0.72, color: scheme.onSurfaceVariant, height: 1.3);
+    final quiet = ink.withValues(alpha: 0.8);
     final label = Theme.of(context).textTheme.labelLarge; // a button's own type, at the size of this screen
     final tap = tips.tap;
     final across = tips.rows.length <= 4 ? tips.rows.length : 3;
-    final ink = tap ? scheme.onSecondaryContainer : scheme.onSurface;
+    final on = tap ? scheme.onSurface : ink;
+    final corners = BorderRadius.circular(unit * 0.8);
     final shape = RoundedRectangleBorder(
-      side: BorderSide(color: tap ? Colors.transparent : scheme.outlineVariant),
-      borderRadius: BorderRadius.circular(unit * 0.5),
+      side: BorderSide(color: tap ? Colors.transparent : ink.withValues(alpha: 0.35)),
+      borderRadius: corners,
     );
     Widget box(({int? percent, String amount}) row) {
       final percent = row.percent;
       final words = Padding(
-        padding: EdgeInsets.symmetric(vertical: unit * 0.35, horizontal: unit * 0.3),
+        padding: EdgeInsets.symmetric(vertical: unit * 0.4, horizontal: unit * 0.3),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (percent != null)
               Text(
                 '$percent%',
-                style: TextStyle(fontSize: unit * 0.95, fontWeight: FontWeight.w700, height: 1.2, color: ink),
+                style: TextStyle(fontSize: unit, fontWeight: FontWeight.w800, height: 1.2, color: on),
               ),
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -723,11 +946,11 @@ class _Tips extends StatelessWidget {
                 percent == null ? GuestTips.dollar(row.amount) : '\$${row.amount}',
                 maxLines: 1,
                 style: percent == null
-                    ? TextStyle(fontSize: unit * 1.05, fontWeight: FontWeight.w700, height: 1.25, color: ink)
+                    ? TextStyle(fontSize: unit * 1.05, fontWeight: FontWeight.w800, height: 1.25, color: on)
                     : TextStyle(
                         fontSize: unit * 0.9,
                         height: 1.25,
-                        color: tap ? ink : scheme.onSurfaceVariant,
+                        color: tap ? scheme.onSurfaceVariant : quiet,
                         fontFeatures: PosTheme.tabular,
                       ),
               ),
@@ -737,7 +960,7 @@ class _Tips extends StatelessWidget {
       );
       return Material(
         key: ValueKey(percent == null ? 'guest-tip:\$${row.amount}' : 'guest-tip:$percent'),
-        color: tap ? scheme.secondaryContainer : scheme.surface,
+        color: tap ? scheme.surface : Colors.transparent,
         shape: shape,
         clipBehavior: Clip.antiAlias,
         child: tap
@@ -759,7 +982,7 @@ class _Tips extends StatelessWidget {
           children: [
             Text(
               tap ? 'Add a tip?' : 'Suggested tip',
-              style: TextStyle(fontSize: unit * 0.85, fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant),
+              style: TextStyle(fontSize: unit * 0.85, fontWeight: FontWeight.w700, color: quiet),
             ),
             SizedBox(height: unit * 0.3),
             for (var first = 0; first < tips.rows.length; first += across) ...[
@@ -784,15 +1007,22 @@ class _Tips extends StatelessWidget {
                 key: const ValueKey('guest-no-tip'),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(48),
-                  foregroundColor: scheme.onSurface,
+                  foregroundColor: ink,
+                  side: BorderSide(color: ink.withValues(alpha: 0.45)),
                   textStyle: label?.copyWith(fontSize: unit * 0.9, fontWeight: FontWeight.w600),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(unit * 0.5)),
+                  shape: RoundedRectangleBorder(borderRadius: corners),
                 ),
                 onPressed: busy ? null : () => onTip(none: true),
                 child: const Text('No tip'),
               ),
             ],
-            if (tips.basis.isNotEmpty) ...[SizedBox(height: unit * 0.25), Text(tips.basis, style: quiet)],
+            if (tips.basis.isNotEmpty) ...[
+              SizedBox(height: unit * 0.25),
+              Text(
+                tips.basis,
+                style: TextStyle(fontSize: unit * 0.72, color: quiet, height: 1.3),
+              ),
+            ],
           ],
         ),
       ),
@@ -800,14 +1030,27 @@ class _Tips extends StatelessWidget {
   }
 }
 
-/// What the guest chose where they tap: the tip they added, with a thank you, or nothing said after "No
-/// tip"; and beside it the way back to the suggestions, for a tap that was a slip.
+/// What the guest chose where they tap: the tip they added, with a heart and a thank you, or nothing said
+/// after "No tip"; and beside it the way back to the suggestions, for a tap that was a slip.
 class _TipChosen extends StatelessWidget {
-  const _TipChosen({required this.amount, required this.unit, required this.onTip, this.busy = false});
+  const _TipChosen({
+    required this.amount,
+    required this.unit,
+    required this.ink,
+    required this.arrives,
+    required this.onTip,
+    this.busy = false,
+  });
 
   /// The tip on the check, or null: they tapped "No tip".
   final String? amount;
   final double unit;
+
+  /// The ink of the card it stands on.
+  final Color ink;
+
+  /// It is first shown on an order the guest was already looking at: the heart springs in.
+  final bool arrives;
   final _Tapped onTip;
   final bool busy;
 
@@ -819,8 +1062,8 @@ class _TipChosen extends StatelessWidget {
       key: const ValueKey('guest-tip-change'),
       style: TextButton.styleFrom(
         minimumSize: const Size(48, 48),
-        foregroundColor: amount == null ? scheme.onSurfaceVariant : scheme.primary,
-        textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: unit * 0.85, fontWeight: FontWeight.w600),
+        foregroundColor: ink,
+        textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: unit * 0.85, fontWeight: FontWeight.w700),
       ),
       onPressed: busy ? null : () => onTip(change: true),
       child: Text(amount == null ? 'Add a tip' : 'Change'),
@@ -832,13 +1075,19 @@ class _TipChosen extends StatelessWidget {
           ? Align(alignment: Alignment.centerRight, child: change)
           : Row(
               children: [
-                Icon(Icons.favorite, size: unit * 1.1, color: scheme.primary),
-                SizedBox(width: unit * 0.4),
+                ShapeBadge(
+                  shape: ExpressiveShape.clover4,
+                  size: unit * 1.8,
+                  color: scheme.surface,
+                  arrives: arrives,
+                  child: Icon(Icons.favorite_rounded, size: unit, color: scheme.primary),
+                ),
+                SizedBox(width: unit * 0.45),
                 Expanded(
                   child: Text(
                     'Tip of \$$amount added. Thank you!',
                     key: const ValueKey('guest-tip-added'),
-                    style: TextStyle(fontSize: unit * 0.9, fontWeight: FontWeight.w600, height: 1.25),
+                    style: TextStyle(fontSize: unit * 0.9, fontWeight: FontWeight.w600, height: 1.25, color: ink),
                   ),
                 ),
                 change,

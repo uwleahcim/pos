@@ -9,10 +9,11 @@ is signed in on it. It is off on every device to start.
 
 ## What the customers see
 
-Two lists:
+Two lists, each on a card of its own:
 
 - **Being made**: the orders the kitchen has.
-- **Ready**: the orders on the shelf, in green.
+- **Ready**: the orders on the shelf. The card is green and its tiles are dark on it, so the side a
+  customer looks for is the one that is seen from across the room.
 
 On a wide screen the two stand side by side, Being made on the left. On a narrow one (a phone) Ready is
 first, because that is what a customer looks for, and Being made is under it.
@@ -21,6 +22,11 @@ Each order is one tile: its number large, the first name under it. The tiles are
 numbers, the lowest first, so a customer finds theirs where they expect it. Everything grows with the
 screen, so a television across the room reads as well as a tablet at arm's length. A list with nothing in
 it says so ("Nothing is ready yet.").
+
+**An order that turns ready** rises onto the Ready list with a ring of light around its tile for a moment,
+so a customer who is looking up sees theirs arrive. An order that starts being made rises onto its list
+without the ring. What is on the board when it first comes up stands still, and so does everything on a
+device set to reduce motion (`motion.md`, "What comes to a screen that is watched").
 
 **Nothing else of an order is on the board.** No dishes, no prices, no paid or not paid, no phone number,
 no family name. "Linda Chen" is "Linda"; "Mr. Wong" is "Mr.". An order with no name is its number alone.
@@ -96,7 +102,7 @@ The device is still a POS screen.
 ## Not built
 
 - The time an order was promised for, or how long it has waited.
-- A sound or a flash when an order turns ready.
+- A sound when an order turns ready.
 - The restaurant's name or logo on the board.
 - Taking an order off the board when it has sat ready for a long time: it leaves with **Picked up**.
 - Chinese on the board.
@@ -112,7 +118,9 @@ The device is still a POS screen.
   of `to_go_stages.dart`, so the board and the chips can never disagree), `firstName`, `boardChanges`
   (the next moment an order sent ahead starts cooking: the board looks again then, not by the second).
 - `lib/screens/pickup_board_screen.dart`: `PickupBoardScreen` (draws again only when what the board says
-  changed). `lib/screens/standing_gate.dart`: `StandingGate`, which stands where the sign-in pad stands, in
+  changed; `_came` is the orders new to a list with that draw, each a `Fresh` of `moment.dart`). Three
+  tiles and what is around them are as wide as a phone, or as half of a wide screen: a change to a tile's
+  width or a card's padding is measured against that in the tests. `lib/screens/standing_gate.dart`: `StandingGate`, which stands where the sign-in pad stands, in
   the home and in the `LockLayer`, and shows the board (or a station's kitchen screen) or the pad.
 - `Settings.pickupBoard` (the preference `pickup_board`), `savePickupBoard`. `SignInScreen.onBoard` is the
   pad's way back.
