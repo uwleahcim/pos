@@ -24,7 +24,8 @@ of service, from 4 AM to 4 AM. The round arrow at the top reads the same days ag
 
 ## The list
 
-At the top: how many dishes were sold and what they were sold for, each with the days before.
+At the top: how many dishes were sold and what they were sold for, each on a tile of its own with the days
+before (`reports-look.md`).
 
 Then every dish, one line each, numbered from the top:
 

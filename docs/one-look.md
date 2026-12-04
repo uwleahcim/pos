@@ -106,6 +106,18 @@ so the list is as tall as one without it, and it is not a second bar under the w
 tints grow in once as the list opens (`motion.md`, "A length grows in once"). A new list of counts takes
 this, not a bar of its own make.
 
+## A report is a page of cards
+
+Every report is built of the same pieces (`lib/screens/report_cards.dart`; `reports-look.md` says each of
+them): a `ReportPage` of `ReportCard`s with a `ReportHeading` each, in one column on a phone and two on a
+tablet; the figures a report opens with on `FigureTiles`; how far a figure moved as a `ChangeTag`; and a
+chart's bar as `MeterBar`. A new report takes these and says which card stands in which column. It makes
+no card, heading, tile, tag or bar of its own.
+
+- The test reads the code of the ten reports: each asks for the shared pieces, none has a `Card`, a
+  heading class or a rule between parts of its own, and neither they nor what they share size a bar
+  themselves. A new report is added to the test's list.
+
 ## The sign-in screen asks for the PIN once
 
 The words over the dots ask for it: **Enter your PIN**, or **Enter your PIN, then OK** where the location
@@ -122,4 +134,5 @@ a centred ring, a pushed screen with and without motion, a reading screen's mark
 pads compared key by key in light and dark, the erase key, a key under a finger, the box's pad and the
 keyboard, a PIN on its way, the box on a small phone with large type, the scan for a tick, and the sign-in's
 one line with a PIN sent at its last digit and with one that waits for OK. `grow_in_test.dart` holds the
-tint, and `kitchen_screen_test.dart` the marks of a kitchen screen.
+tint and a chart's bar, `kitchen_screen_test.dart` the marks of a kitchen screen, and
+`report_cards_test.dart` the pieces of a report.

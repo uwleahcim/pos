@@ -37,8 +37,9 @@ ahead of its time (a pickup at 6) is timed from when its time came, as on the sc
 | **Took 20 min or more** | how many were late, and what part of all of them |
 | **Tickets timed** | how many tickets the times are of |
 
-Under each is the figure of the days before, and how far apart the two are: **"2 min quicker" in green,
-"3 min slower" in red.** How many tickets there were is in plain letters: more is neither better nor worse.
+Each is on a tile of its own, the average the largest (`reports-look.md`). With each is the figure of the
+days before, and how far apart the two are as a small tag: **"2 min quicker" on green, "3 min slower" on
+red.** How many tickets there were is on a plain ground: more is neither better nor worse.
 
 **Late is the minutes a ticket turns red at on the kitchen screens** (Location › Kitchen screens; 20 to
 start). Where that is set to never, no ticket counts as late and the line is not shown.
@@ -66,8 +67,8 @@ the kitchen look slow, or fast.
 
 One row for each hour of the day the tickets were sent in (every day of the span together), in the order of
 a night, and one for each day: a bar as long as its average stands against the slowest, the average, and how
-many tickets. **A bar is red where the average is late.** A day with nothing marked keeps its row and says
-"none timed".
+many tickets. **A bar is red where the average is late**; the others are in the app's own colour, like the
+bars of every report. A day with nothing marked keeps its row and says "none timed".
 
 ## Dishes, slowest first
 

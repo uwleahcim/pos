@@ -124,3 +124,54 @@ class _FillPainter extends CustomPainter {
   bool shouldRepaint(_FillPainter old) =>
       share != old.share || color != old.color || radius != old.radius || rtl != old.rtl || grown != old.grown;
 }
+
+/// A bar as long as [share] of the room it has: thick, round at both ends, from the front. A chart's bars are
+/// this one, whichever report they are on. Under a [GrowIn] it grows to its length once; it is drawn, not
+/// laid out, so it is as wide and as tall a box before as after.
+class MeterBar extends StatelessWidget {
+  const MeterBar({super.key, required this.share, required this.color, this.height = 12});
+
+  /// From 0 (no bar) to 1 (the whole room).
+  final double share;
+  final Color color;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
+    height: height,
+    child: CustomPaint(
+      painter: _BarPainter(
+        share: share.isNaN ? 0 : share.clamp(0.0, 1.0),
+        grown: GrowIn.of(context),
+        color: color,
+        rtl: Directionality.of(context) == TextDirection.rtl,
+      ),
+    ),
+  );
+}
+
+class _BarPainter extends CustomPainter {
+  _BarPainter({required this.share, required this.grown, required this.color, required this.rtl})
+    : super(repaint: grown);
+
+  final double share;
+  final Animation<double> grown;
+  final Color color;
+  final bool rtl;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final width = _FillPainter.widthOf(size.width, share, grown.value);
+    if (width <= 0) return;
+    final rect = Rect.fromLTWH(rtl ? size.width - width : 0, 0, width, size.height);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, Radius.circular(math.min(size.height, width) / 2)),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BarPainter old) =>
+      share != old.share || color != old.color || rtl != old.rtl || grown != old.grown;
+}

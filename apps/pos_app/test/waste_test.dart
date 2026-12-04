@@ -67,6 +67,14 @@ void night(Hub hub) {
 
 String words(WidgetTester tester, String key) => tester.widget<Text>(find.byKey(ValueKey(key))).data!;
 
+/// A figure of the totals, on its tile: what it is, the figure, and what else is said of it.
+List<String> tile(WidgetTester tester, String which) => [
+  for (final text in tester.widgetList<Text>(
+    find.descendant(of: find.byKey(ValueKey('waste-figure:$which')), matching: find.byType(Text)),
+  ))
+    text.data ?? '',
+];
+
 void main() {
   group('the words', () {
     test('what a day comes to, said in one line', () {
@@ -412,7 +420,8 @@ void main() {
       // it opens on the totals of the seven days just gone
       expect(t.hub.wasteAuth, 'Bearer tok-admin');
       expect(t.hub.wasteAsks.single, {'from': '2026-11-09', 'to': '2026-11-15'});
-      expect(words(tester, 'waste-total'), '4 wasted · \$58.85 at menu prices · 1 with no price');
+      expect(tile(tester, 'count'), ['Wasted', '4', '1 with no price']);
+      expect(tile(tester, 'value'), ['At menu prices', r'$58.85']);
       expect(words(tester, 'waste-about'), contains("The menu's prices, not what the food cost."));
       Finder inside(String part, String text) =>
           find.descendant(of: find.byKey(ValueKey('waste-by-$part')), matching: find.text(text));
@@ -441,7 +450,8 @@ void main() {
             ..['struck_by'] = 'Amy';
         },
       );
-      expect(words(tester, 'waste-total'), '2 wasted · \$8.95 at menu prices · 1 with no price');
+      expect(tile(tester, 'count'), ['Wasted', '2', '1 with no price']);
+      expect(tile(tester, 'value'), ['At menu prices', r'$8.95']);
       expect(words(tester, 'waste-about'), endsWith('1 struck out, not counted.'));
     });
 
@@ -466,7 +476,8 @@ void main() {
       expect(t.hub.wasteWritten.single['staff_id'], 's3');
       await tester.tap(find.text('Totals'));
       await tester.pumpAndSettle();
-      expect(words(tester, 'waste-total'), '1 wasted · \$8.95 at menu prices');
+      expect(tile(tester, 'count'), ['Wasted', '1']);
+      expect(tile(tester, 'value'), ['At menu prices', r'$8.95']);
     });
 
     testWidgets("when the manager's hour is over it says how to come back", (tester) async {

@@ -212,13 +212,14 @@ void main() {
       await dishes.pumpDishes(tester, dishes: {dishes.theWeek: costedDishes()});
       expect(dishes.row(tester, 'dishes-cost'), [
         'They cost to make',
-        r'288 of them have a cost: those sold for $1,839.40',
         r'$403.20',
+        r'288 of them have a cost: those sold for $1,839.40',
       ]);
       expect(dishes.row(tester, 'dishes-left'), [
         'That leaves',
-        r'food cost 21.9% · $1,455.30 before · down 1.3%',
         r'$1,436.20',
+        'down 1.3%',
+        r'food cost 21.9% · $1,455.30 before',
       ]);
       // the list is as it was until it is asked to stand by what each leaves
       expect(measure(tester), DishMeasure.count);
@@ -393,7 +394,7 @@ void main() {
       // and no figure of the sales moved
       expect(sales.row(tester, 'sales-gross'), ['Dishes sold', r'$14,210.50']);
       expect(sales.row(tester, 'sales-total'), ['Total', r'$15,098.27']);
-      expect(sales.row(tester, 'sales-net').last, r'$13,900.25');
+      expect(sales.row(tester, 'sales-net')[1], r'$13,900.25');
     });
 
     testWidgets('each day says what it leaves, and a day with no cost for what sold says that', (tester) async {

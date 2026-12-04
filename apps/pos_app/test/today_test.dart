@@ -5,6 +5,7 @@ import 'package:pos_app/screens/adjustments_screen.dart';
 import 'package:pos_app/screens/check_history_screen.dart';
 import 'package:pos_app/screens/day_report_screen.dart';
 import 'package:pos_app/screens/dish_finder.dart';
+import 'package:pos_app/screens/grow_in.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/screens/menu_panel.dart' show EightySixDialog;
 import 'package:pos_app/screens/sales_screen.dart';
@@ -524,6 +525,30 @@ void main() {
       final asks = t.hub.todayAsks;
       await tester.pump(const Duration(minutes: 2));
       expect(t.hub.todayAsks, asks); // a screen that is gone reads no more
+    });
+
+    testWidgets('the bars of the hours grew in as it opened, and a reading of its own grows nothing', (tester) async {
+      final t = await pumpToday(tester);
+      final bar = find.byType(MeterBar).first;
+      final grown = GrowIn.of(tester.element(bar));
+      expect(grown.value, 1);
+      expect(tester.hasRunningAnimations, isFalse);
+      // half a minute on it reads by itself, and the hours are other figures: the same page, simply so
+      t.hub.today = tonight(now: '70.00', before: '77.00');
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pump();
+      expect(t.hub.todayAsks, 2);
+      expect(said(tester, 'today-pace'), '9.1% behind last Monday at this time');
+      expect(GrowIn.of(tester.element(bar)), same(grown));
+      expect(grown.value, 1);
+      expect(tester.hasRunningAnimations, isFalse);
+      // and asked with the round arrow it is still the page that is open
+      await tester.tap(find.byKey(const ValueKey('today-refresh')));
+      await tester.pumpAndSettle();
+      expect(t.hub.todayAsks, 3);
+      expect(GrowIn.of(tester.element(bar)), same(grown));
+      expect(grown.value, 1);
+      await stop(tester);
     });
 
     testWidgets('reads again when the hub says a check changed, and not once per change', (tester) async {

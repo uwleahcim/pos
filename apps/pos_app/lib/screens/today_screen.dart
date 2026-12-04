@@ -16,6 +16,7 @@ import 'day_report_screen.dart';
 import 'dish_finder.dart';
 import 'dishes_screen.dart';
 import 'expressive.dart';
+import 'report_cards.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'menu_panel.dart' show EightySixDialog;
 import 'rush.dart';
@@ -268,44 +269,26 @@ class _TodayScreenState extends State<TodayScreen> {
     } else if (report == null) {
       body = const Center(child: ExpressiveLoadingIndicator(key: ValueKey('today-reading')));
     } else {
-      final list = LayoutBuilder(
-        builder: (context, box) {
-          final wide = box.maxWidth >= 840;
-          final first = [_sales(context, report)];
-          final rest = [
-            _openChecks(context, report),
-            _cameOff(context, report),
-            if (report.foodCost case final week?) _foodCost(context, week),
-            if (report.day.clock != null) _onTheClock(context, report),
-            _soldOut(context),
-            _kitchen(context),
-          ];
-          final hours = report.hours.isEmpty ? null : _hours(context, report);
-          return ListView(
-            key: const ValueKey('today-list'),
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-            children: [
-              // always the first of the list, and always one line: while the hub is not answering, or the
-              // PIN's hour is over, it says when the figures are from, the bar says the rest, and no card
-              // under it moves.
-              _asOf(context, report),
-              if (wide)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: Column(children: [...first, ?hours])),
-                    const SizedBox(width: 12),
-                    Expanded(child: Column(children: rest)),
-                  ],
-                )
-              else ...[
-                ...first,
-                ...rest,
-                ?hours,
-              ],
-            ],
-          );
-        },
+      final sales = _sales(context, report);
+      final rest = [
+        _openChecks(context, report),
+        _cameOff(context, report),
+        if (report.foodCost case final week?) _foodCost(context, week),
+        if (report.day.clock != null) _onTheClock(context, report),
+        _soldOut(context),
+        _kitchen(context),
+      ];
+      final hours = report.hours.isEmpty ? null : _hours(context, report);
+      // The page every report is (docs/reports-look.md): the sales and the hours in the first column, the
+      // rest in the second; on a phone the hours close the page.
+      final list = ReportPage(
+        listKey: const ValueKey('today-list'),
+        // always the first of the list, and always one line: while the hub is not answering, or the PIN's
+        // hour is over, it says when the figures are from, the bar says the rest, and no card under it moves.
+        lead: [_asOf(context, report)],
+        first: [sales, ?hours],
+        second: rest,
+        single: [sales, ...rest, ?hours],
       );
       body = KeyedSubtree(key: const ValueKey('today-body'), child: list);
     }
@@ -387,29 +370,10 @@ class _TodayScreenState extends State<TodayScreen> {
 
   /// One card of the screen. [foot] is the room under its last line: less under a button, which brings room
   /// of its own.
-  Widget _card(String name, List<Widget> children, {double foot = 12}) => Card(
-    key: ValueKey('today-$name'),
-    margin: const EdgeInsets.only(bottom: 12),
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(14, 12, 14, foot),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-    ),
-  );
+  Widget _card(String name, List<Widget> children, {double foot = 12}) =>
+      ReportCard(key: ValueKey('today-$name'), foot: foot, children: children);
 
-  Widget _title(BuildContext context, String title, [String figure = '']) {
-    final style = Theme.of(context).textTheme.titleMedium;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          Expanded(child: Text(title, style: style)),
-          if (figure.isNotEmpty) Text(figure, style: style?.copyWith(fontFeatures: PosTheme.tabular)),
-        ],
-      ),
-    );
-  }
+  Widget _title(BuildContext context, String title, [String figure = '']) => ReportHeading(title, total: figure);
 
   Widget _sales(BuildContext context, TodayReport report) {
     final theme = Theme.of(context);
