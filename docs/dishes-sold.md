@@ -178,17 +178,22 @@ weeks in a row, the newest first:
 
 | Row | How many, for how much | Under it |
 | --- | --- | --- |
-| Nov 9 to Nov 15 | 140× · $490.00 | food cost 14.3% · cost $70.00 · **down from 15.0%** |
-| Nov 2 to Nov 8 | 150× · $525.00 | food cost 15.0% · cost $78.75 · **up from 12.0%** |
-| Oct 19 to Oct 25 | 100× · $300.00 | **food cost 32.0%, over your 30%: $3.20 each would meet it (sold at $3.00)** · cost $96.00 |
-| Oct 12 to Oct 18 | 90× · $270.00 | food cost 10.0% · cost $18.00 · a cost for 60 of 90 |
-| Oct 5 to Oct 11 | 80× · $240.00 | no cost typed |
+| Nov 9 to Nov 15 | 140× · $490.00 | $3.50 each · food cost 14.3% · cost $70.00 · **down from 15.0%** |
+| Nov 2 to Nov 8 | 150× · $525.00 | $3.50 each · food cost 15.0% · cost $78.75 · **up from 12.0%** |
+| Oct 19 to Oct 25 | 100× · $300.00 | $3.00 each · **food cost 32.0%, over your 30%: $3.20 each would meet it** · cost $96.00 |
+| Oct 12 to Oct 18 | 90× · $270.00 | $3.00 each · food cost 10.0% · cost $18.00 · a cost for 60 of 90 |
+| Oct 5 to Oct 11 | 80× · $240.00 | $3.00 each · no cost typed |
 | Sep 28 to Oct 4 | – | none sold |
 
 - **The same eight weeks as the food cost's.** Each row is seven whole days, and the first ends yesterday:
   it is the seven days the button **7 days** reads. They do not follow the days Dishes sold is showing.
 - **How many and for how much**, as on the dish's line in the list: its options are in the price, and it is
   before comps and discounts. All its sizes are in it together.
+- **What one sold for**, first on the line under them: "$3.50 each". It is the money of the week over how
+  many sold, to the cent, so a price you changed shows as the price: $3.00 each in the weeks before, $3.50
+  each since. In the week of the change it is between the two. **It is of the row's own money**: the
+  options the dish went out with are in it, and so is every size, so it also moves when more Quarts than
+  Pints go out, or more extra shrimp, with no price changed. A week in which none sold has no price to say.
 - **Its food cost under them**, where the dish has a cost: the percent, what the ones sold cost you, and
   "a cost for 60 of 90" where only some of them have a cost. **"no cost typed"** where it sold and has
   none: not known, never counted as free. The weeks need no cost: without one a row still says how many
@@ -197,8 +202,10 @@ weeks in a row, the newest first:
   from 15.0%" in green, "the same as before". It is said where both weeks have a food cost. The oldest row
   is held beside the seven days before it, which have no row of their own.
 - **Over its number, in amber**, with the words of the dish's line in the list: "food cost 32.0%, over your
-  30%: $3.20 each would meet it (sold at $3.00)". A dish of a category with a number of its own is held to
-  that one. Without a number to aim for nothing is marked.
+  30%: $3.20 each would meet it". The list adds "(sold at $3.00)"; here the row has just said "$3.00 each",
+  so it is left out, and it stays only where it is another figure (the mark is of the ones with a cost,
+  and some may have sold without one). A dish of a category with a number of its own is held to that one.
+  Without a number to aim for nothing is marked.
 - **A week in which none sold is a row all the same**: a dash, and "none sold". So there are always eight
   rows, and a week does not go missing without a word.
 - **The same figures as the list.** The hub reads each week as it reads Dishes sold for those seven days:
@@ -208,8 +215,9 @@ weeks in a row, the newest first:
   when you tap, and again each time you open it: opening a dish asks the hub nothing.
 - Whoever may see the reports sees it, as Dishes sold. No ordering screen is told anything of it.
 - **Update the hub first.** On a hub that has the food cost's weeks and not yet a dish's own, the sheet
-  says "This hub is older than a dish week after week. Update the hub to see it here." And a dish taken
-  off the menu between reading the list and the tap: "The menu has no such dish now."
+  says "This hub is older than a dish week after week. Update the hub to see it here." A hub that has a
+  dish's weeks and does not yet say what one sold for shows the rows without "each", as they were. And a
+  dish taken off the menu between reading the list and the tap: "The menu has no such dish now."
 
 ## Good to know
 
@@ -246,10 +254,11 @@ weeks in a row, the newest first:
 - Printing the list, or sending it by e-mail.
 - Dishes by who rang them in, or by the hour.
 - Holding the days beside the same days a year before.
-- Week after week: each size or each choice of a dish by itself (the weeks are of the dish as a whole);
-  what one sold for in each week (a row says it only where the dish is over: "sold at $3.00"); a dish the
-  menu no longer has; a chart; more or fewer than eight weeks, or weeks by the calendar; the weeks of a
-  dish on Today, in Sales or on paper.
+- Week after week: each size or each choice of a dish by itself (the weeks are of the dish as a whole, and
+  what one sold for is of all its sizes together); what one sold for beside the week before in words ("up
+  from $3.00": the rows stand one under the other); what one sold for in the list itself; a dish the menu
+  no longer has; a chart; more or fewer than eight weeks, or weeks by the calendar; the weeks of a dish on
+  Today, in Sales or on paper.
 
 ## For developers
 
@@ -296,7 +305,11 @@ weeks in a row, the newest first:
 - A dish week after week: `food_cost_weeks(..., dish=)` in `dishes.py` keeps of each week's `dishes` the
   row whose `item` is the code, so **a row of a week is the row `/reports/dishes` writes for those seven
   days**, with its `before_...` of the seven days before; a week in which it sold none has its row all the
-  same, with a count of 0 (the report lists a dish of the menu that sold none).
+  same, with a count of 0 (the report lists a dish of the menu that sold none). **The row of a week also
+  says `each`** (`_with_each`): its `amount` over its `count`, to the cent, half a cent up; no such key
+  where none sold, and none on any row of `/reports/dishes`. The hub divides; the app only writes it
+  (`DishSold.each`, first in the quieter line of `_dishRow`, and `overAimWords(..., sold: false)` where
+  `sold_each` is the same figure). An answer without `each` (a hub from before it) is laid out as before.
   `GET /reports/dishes/weeks?dish=<code>` (`read_dish_weeks` in `pos/api/sales.py`) answers
   `{weeks, dish, now_ms}`: **`dish` is the code said back**, and by it the app
   tells a hub that reads a dish's weeks from one that only has the food cost's (which takes no notice of

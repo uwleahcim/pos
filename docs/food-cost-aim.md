@@ -296,8 +296,8 @@ after week**. It opens the last eight weeks in a row, the newest first:
 - **Nothing moves.** The sheet is as high, and its heading in the same place, while the hub is asked and
   after. The weeks are read when you tap, and again each time you open it.
 - **One dish has its own weeks.** Open the dish in the list and tap **Week after week** at the end of what
-  it opens to: how many sold, for how much and its food cost, week by week (`dishes-sold.md`, "A dish week
-  after week").
+  it opens to: how many sold, for how much, what one sold for and its food cost, week by week
+  (`dishes-sold.md`, "A dish week after week").
 - Whoever may see the reports sees it, as Dishes sold. No ordering screen is told anything of it.
 
 ## Good to know

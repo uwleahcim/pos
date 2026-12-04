@@ -26,6 +26,7 @@
   dish of the menu, a dish week after week (docs/dishes-sold.md): each week then has that dish's one row
   in `dishes` (none in a week that has no row for it), and the answer says the code back (`dish`), which
   is how the app tells a hub that reads it from one that does not. 422 for a code the menu does not have.
+  That row also says what one of the dish sold for in the week (`each`), where any sold.
 
 - `GET /reports/suggestions?from=&to=` (manager token), the same days asked the same way, with nothing
   held beside them: the suggestions taken (docs/goes-with.md): how many dishes were added from "Goes with
@@ -191,7 +192,7 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         first, each as the dishes sold in those seven days read beside the seven before them, without the
         list of dishes: what all the dishes came to and cost, and every category with its food cost and,
         where the location aims for one (`PUT /settings/food_cost`), what it is held to. With `dish`, each
-        week also says that one dish: how many sold, for how much, and its food cost."""
+        week also says that one dish: how many sold, for how much, what one sold for, and its food cost."""
         manager(authorization)
         defs = app.state.menu.defs
         if dish is not None and dish not in defs.items:

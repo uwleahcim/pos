@@ -266,9 +266,12 @@ Map<String, dynamic> over(String each, String soldEach, {int? own}) => {
 /// The egg roll in the eight weeks of [eightWeeks], the newest first: 14.3% after 15.0%; 15.0% after 12.0%;
 /// 12.0% as the week before; over the 30% aimed for, with no cost known the week before; a cost for 60 of
 /// the 90 sold; sold with no cost typed; on the menu and none sold; and a week whose list did not have it.
-List<Map<String, dynamic>> eggRollWeeks({int? aim = 30}) {
+/// One sold for 3.50 in the two newest weeks and for 3.00 before: its price went up. Without [each] the hub
+/// is one from before it said what one sold for.
+List<Map<String, dynamic>> eggRollWeeks({int? aim = 30, bool each = true}) {
   Map<String, dynamic> egg(int count, String amount, [Map<String, dynamic> more = const {}]) => {
     ...sold.dish('EGGROLL', 'Egg roll', 'sides', count, amount, 0, '0.00'),
+    if (each && count > 0) 'each': count >= 140 ? '3.50' : '3.00',
     ...more,
   };
   return [
@@ -687,6 +690,14 @@ void main() {
       expect((newest.cost?.percent, newest.beforeCost?.percent, newest.over), ('14.3', '15.0', null));
       expect(read.weeks[3].dishes.single.over?.each, '3.20');
       expect(read.weeks[7].dishes, isEmpty);
+      // what one sold for in a week, where the hub says it: not of a week none sold, not from an older hub
+      expect(
+        [for (final week in read.weeks.take(7)) week.dishes.single.each],
+        ['3.50', '3.50', '3.00', '3.00', '3.00', '3.00', null],
+      );
+      final older = FoodCostWeeks.fromJson({'weeks': eggRollWeeks(each: false), 'dish': 'EGGROLL'});
+      expect([for (final week in older.weeks.take(7)) week.dishes.single.each], everyElement(isNull));
+      expect(DishSold.fromJson({'name': 'Egg roll', 'each': 3.5}).each, isNull);
       // a hub that says no dish back read them for none
       for (final said in <Object?>[null, 7, <String>[]]) {
         expect(FoodCostWeeks.fromJson({'weeks': eightWeeks(), 'dish': said}).dish, isNull, reason: '$said');
@@ -723,10 +734,54 @@ void main() {
       expect(d.t.hub.weeksDishes, ['EGGROLL']);
       expect(d.t.hub.dishesAsks.length, asked);
       expect(rows(tester), [
+        // what one sold for first, on every row that sold any: 3.50 since the price went up, 3.00 before
+        [
+          'Nov 9 to Nov 15',
+          '140×',
+          r'$490.00',
+          '\$3.50 each · food cost 14.3% · cost \$70.00 · ${together('down from 15.0%')}',
+        ],
+        [
+          'Nov 2 to Nov 8',
+          '150×',
+          r'$525.00',
+          '\$3.50 each · food cost 15.0% · cost \$78.75 · ${together('up from 12.0%')}',
+        ],
+        [
+          'Oct 26 to Nov 1',
+          '120×',
+          r'$360.00',
+          '\$3.00 each · food cost 12.0% · cost \$43.20 · ${together('the same as before')}',
+        ],
+        // over its number, and nothing with a cost the week before to hold it beside; "sold at $3.00" would
+        // repeat what the row has just said, and is left out
+        [
+          'Oct 19 to Oct 25',
+          '100×',
+          r'$300.00',
+          '\$3.00 each · food cost 32.0%, over your 30%: \$3.20 each would meet it · cost \$96.00',
+        ],
+        ['Oct 12 to Oct 18', '90×', r'$270.00', '\$3.00 each · food cost 10.0% · cost \$18.00 · a cost for 60 of 90'],
+        ['Oct 5 to Oct 11', '80×', r'$240.00', '\$3.00 each · no cost typed'],
+        ['Sep 28 to Oct 4', '–', 'none sold'],
+        // (the list of that week had no such dish)
+        ['Sep 21 to Sep 27', '–', 'none sold'],
+      ]);
+      expect(said(tester, 'weeks-note'), contains('how many of the dish sold and for how much'));
+      expect(said(tester, 'weeks-note'), contains('what one sold for, its options and sizes in it'));
+      expect(said(tester, 'weeks-note'), isNot(contains('every dish that has a cost')));
+      await stop(tester);
+    });
+
+    testWidgets('a hub that does not say what one sold for: the rows are as they were', (tester) async {
+      await pumpWeeks(tester, ofDish: {'EGGROLL': eggRollWeeks(each: false)});
+      await openDish(tester, 'EGGROLL');
+      expect(find.textContaining(' each ·'), findsNothing);
+      expect(rows(tester).take(6), [
         ['Nov 9 to Nov 15', '140×', r'$490.00', 'food cost 14.3% · cost \$70.00 · ${together('down from 15.0%')}'],
         ['Nov 2 to Nov 8', '150×', r'$525.00', 'food cost 15.0% · cost \$78.75 · ${together('up from 12.0%')}'],
         ['Oct 26 to Nov 1', '120×', r'$360.00', 'food cost 12.0% · cost \$43.20 · ${together('the same as before')}'],
-        // over its number, and nothing with a cost the week before to hold it beside
+        // (with nothing said before it, the mark says what one sold for itself)
         [
           'Oct 19 to Oct 25',
           '100×',
@@ -735,12 +790,28 @@ void main() {
         ],
         ['Oct 12 to Oct 18', '90×', r'$270.00', 'food cost 10.0% · cost \$18.00 · a cost for 60 of 90'],
         ['Oct 5 to Oct 11', '80×', r'$240.00', 'no cost typed'],
-        ['Sep 28 to Oct 4', '–', 'none sold'],
-        // (the list of that week had no such dish)
-        ['Sep 21 to Sep 27', '–', 'none sold'],
       ]);
-      expect(said(tester, 'weeks-note'), contains('how many of the dish sold and for how much'));
-      expect(said(tester, 'weeks-note'), isNot(contains('every dish that has a cost')));
+      await stop(tester);
+    });
+
+    testWidgets('over its number, "sold at" stays where it is another figure than what one sold for', (tester) async {
+      // 100 sold for 3.10 each; the 90 of them with a cost sold at 3.00, and those are the ones the mark is of
+      final weeks = eggRollWeeks();
+      weeks[3] = dishWeek('2026-10-19', '2026-10-25', {
+        ...sold.dish('EGGROLL', 'Egg roll', 'sides', 100, '310.00', 0, '0.00'),
+        'each': '3.10',
+        ...cost('86.40', 90, '270.00', '32.0'),
+        ...over('3.20', '3.00'),
+      });
+      await pumpWeeks(tester, ofDish: {'EGGROLL': weeks});
+      await openDish(tester, 'EGGROLL');
+      expect(rows(tester)[3], [
+        'Oct 19 to Oct 25',
+        '100×',
+        r'$310.00',
+        '\$3.10 each · food cost 32.0%, over your 30%: \$3.20 each would meet it (sold at \$3.00) · '
+            'cost \$86.40 · a cost for 90 of 100',
+      ]);
       await stop(tester);
     });
 
@@ -752,12 +823,14 @@ void main() {
         final amber = markedInk(context), red = Theme.of(context).colorScheme.error;
         final green = dark ? PosColors.of(context).firedBorder : PosColors.of(context).firedText;
         final fell = parts(tester, 0), rose = parts(tester, 1), stayed = parts(tester, 2), isOver = parts(tester, 3);
-        expect((fell.first.words, fell.first.color), ('food cost 14.3%', null));
+        expect((fell.first.words, fell.first.color), ('\$3.50 each · food cost 14.3%', null));
         expect((fell.last.words, fell.last.color), (together('down from 15.0%'), green));
         expect((rose.last.words, rose.last.color, rose.last.weight), (together('up from 12.0%'), red, FontWeight.w600));
         expect((stayed.last.words, stayed.last.color), (together('the same as before'), null));
-        expect(isOver.first.words, startsWith('food cost 32.0%, over your 30%: '));
-        expect(isOver.first.color, amber);
+        // what one sold for is in plain letters, and the mark after it in amber
+        expect((isOver[0].words, isOver[0].color), ('\$3.00 each', null));
+        expect(isOver[1].words, startsWith('food cost 32.0%, over your 30%: '));
+        expect(isOver[1].color, amber);
         expect((isOver.last.words, isOver.last.color), ('cost \$96.00', null));
         await stop(tester);
       }
@@ -789,8 +862,8 @@ void main() {
       // with no number anywhere, the hub marks nothing and the row says the food cost
       await pumpWeeks(tester, ofDish: {'EGGROLL': eggRollWeeks(aim: null)});
       await openDish(tester, 'EGGROLL');
-      expect(rows(tester)[3], ['Oct 19 to Oct 25', '100×', r'$300.00', 'food cost 32.0% · cost \$96.00']);
-      expect(parts(tester, 3).first.color, isNull);
+      expect(rows(tester)[3], ['Oct 19 to Oct 25', '100×', r'$300.00', '\$3.00 each · food cost 32.0% · cost \$96.00']);
+      expect([for (final part in parts(tester, 3)) part.color], everyElement(isNull));
       await stop(tester);
     });
 
