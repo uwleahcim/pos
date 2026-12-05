@@ -252,7 +252,7 @@ class _ReportsHubScreenState extends State<ReportsHubScreen> {
         keywords: 'revenue compare week month',
         onTap: () => Navigator.of(context).push(
           PosPageRoute<void>(
-            builder: (_) => SalesScreen(api: widget.api, token: widget.token),
+            builder: (_) => SalesScreen(api: widget.api, token: widget.token, edits: _may(settingsPower)),
           ),
         ),
       ),
@@ -265,7 +265,7 @@ class _ReportsHubScreenState extends State<ReportsHubScreen> {
         keywords: 'items product mix best sellers margin',
         onTap: () => Navigator.of(context).push(
           PosPageRoute<void>(
-            builder: (_) => DishesScreen(api: widget.api, token: widget.token),
+            builder: (_) => DishesScreen(api: widget.api, token: widget.token, edits: _may(settingsPower)),
           ),
         ),
       ),

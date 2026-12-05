@@ -26,12 +26,17 @@ class SalesScreen extends StatefulWidget {
     required this.token,
     this.now = DateTime.now,
     this.pickSpan = deviceSpan,
+    this.edits = false,
   });
 
   final PosApi api;
 
   /// The manager's session (`POST /admin/session`): every call here carries it.
   final String token;
+
+  /// Whether [token] is a manager's or an owner's session: handed on to Dishes sold, which then asks for no
+  /// PIN where a dish is given a food cost of its own ([DishesScreen.edits]).
+  final bool edits;
 
   /// The time on this device: which day yesterday was.
   final DateTime Function() now;
@@ -426,6 +431,7 @@ class _SalesScreenState extends State<SalesScreen> {
                     pickSpan: widget.pickSpan,
                     choice: _choice,
                     other: _other,
+                    edits: widget.edits,
                   ),
                 ),
               ),
@@ -562,6 +568,7 @@ class _SalesScreenState extends State<SalesScreen> {
               choice: _choice,
               other: _other,
               measure: DishMeasure.left,
+              edits: widget.edits,
             ),
           ),
         ),

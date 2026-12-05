@@ -608,6 +608,24 @@ class Hub {
     'dishes': <String, dynamic>{},
   };
 
+  /// One dish's own food cost by itself (`PUT /settings/food_cost/dish`; docs/food-cost-aim.md, "A dish's
+  /// number from Dishes sold"): kept among the `dishes` of [foodCost] as the real hub keeps it, and nothing
+  /// else of it touched. [dishFoodCostAuths] is the token of every try; only a manager's or an owner's is
+  /// taken (403 for anybody else's, 401 for one the hub never gave or one of [expiredTokens], whose hour is
+  /// over), and [dishFoodCostSaves] is every one taken, as it was sent. [refuseDishFoodCost] answers the
+  /// next with the hub's words for a value it does not take, [dishFoodCostDown] fails it as if no hub
+  /// answered, and [noDishFoodCost] makes it a hub from before the call. [onDishFoodCost] runs once one is
+  /// kept: a test changes there what the days read after it say. While [dishFoodCostHeld] is set no answer
+  /// goes out until a test completes it.
+  final dishFoodCostSaves = <Map<String, dynamic>>[];
+  final dishFoodCostAuths = <String?>[];
+  final expiredTokens = <String>{};
+  String? refuseDishFoodCost;
+  bool dishFoodCostDown = false;
+  bool noDishFoodCost = false;
+  void Function(Map<String, dynamic> sent)? onDishFoodCost;
+  Completer<void>? dishFoodCostHeld;
+
   /// The menu as the menu editor reads it (`GET /admin/menu`), which the page of a food cost for each
   /// category lists the categories of; null answers as a hub in trouble. [adminMenuAsks] counts the reads.
   Map<String, dynamic>? adminMenu;
@@ -7274,6 +7292,46 @@ class Hub {
                   ? {for (final MapEntry(:key, :value) in (sent[own] as Map).entries) key: ?value}
                   : kept,
         };
+        return json(foodCost!);
+      case '/settings/food_cost/dish':
+        if (foodCost == null || noDishFoodCost || request.method != 'PUT') return json({'detail': 'Not Found'}, 404);
+        if (dishFoodCostDown) throw const SocketException('down');
+        final auth = request.headers['authorization'];
+        dishFoodCostAuths.add(auth);
+        if (dishFoodCostHeld != null) await dishFoodCostHeld!.future;
+        final token = (auth ?? '').replaceFirst('Bearer ', '');
+        final role = expiredTokens.contains(token)
+            ? null
+            : token == 'tok-admin'
+            ? 'manager'
+            : people.values.where((person) => 'tok-${person.$1}' == token).firstOrNull?.$3;
+        if (role == null) {
+          return json({
+            'detail': {'error': 'sign_in', 'message': 'sign in with a manager PIN'},
+          }, 401);
+        }
+        if (!alwaysRoles.contains(role)) {
+          return json({
+            'detail': {'error': 'not_allowed', 'role': role, 'power': settingsPower},
+          }, 403);
+        }
+        final sent = jsonDecode(request.body) as Map<String, dynamic>;
+        dishFoodCostSaves.add(sent);
+        if (refuseDishFoodCost != null) {
+          return json({
+            'detail': {'error': 'bad_value', 'message': refuseDishFoodCost},
+          }, 422);
+        }
+        // (the one dish is given its number or loses it; the location's, the categories' and the other
+        // dishes' are what they were)
+        final dishes = <String, dynamic>{...?(foodCost!['dishes'] as Map?)?.cast<String, dynamic>()};
+        if (sent['aim_percent'] == null) {
+          dishes.remove(sent['dish']);
+        } else {
+          dishes[sent['dish'] as String] = sent['aim_percent'];
+        }
+        foodCost = {...foodCost!, 'dishes': dishes};
+        onDishFoodCost?.call(sent);
         return json(foodCost!);
       case '/admin/menu':
         adminMenuAsks++;

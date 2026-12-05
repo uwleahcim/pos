@@ -6,6 +6,7 @@ import '../api.dart';
 import '../day_report.dart';
 import '../live.dart';
 import '../menu.dart';
+import '../powers.dart' show settingsPower;
 import '../sales_report.dart' show SalesChoice;
 import '../takeout.dart';
 import '../today.dart';
@@ -450,7 +451,7 @@ class _TodayScreenState extends State<TodayScreen> {
           ),
           TextButton(
             key: const ValueKey('today-sales-full'),
-            onPressed: () => _open(SalesScreen(api: widget.api, token: _token)),
+            onPressed: () => _open(SalesScreen(api: widget.api, token: _token, edits: _may(settingsPower))),
             child: const Text('Sales by day'),
           ),
         ],
@@ -578,6 +579,7 @@ class _TodayScreenState extends State<TodayScreen> {
               choice: SalesChoice.other,
               other: DateTimeRange(start: week.first, end: week.last),
               categoriesByCost: true,
+              edits: _may(settingsPower),
             ),
           ),
           child: const Text('Categories by food cost'),
