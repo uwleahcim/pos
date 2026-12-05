@@ -250,6 +250,7 @@ mixin _OrdersWaysOut on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking
           screen: widget.callScreen,
           camera: widget.camera,
           bell: widget.bell,
+          finder: widget.finder,
           spot: spot,
           onOpenDisplay: _openDisplay,
           onOpenLocation: powers.opensLocation(role) ? (entry) => _location(Spot.key(entry.row)) : null,

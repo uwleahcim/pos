@@ -12,9 +12,11 @@ import 'cache.dart';
 import 'call_screen.dart';
 import 'camera.dart';
 import 'desk_phone_watcher.dart';
+import 'device_name.dart';
 import 'dish_names.dart';
 import 'face_signin.dart';
 import 'frames.dart';
+import 'hub_finder.dart';
 import 'idle_lock.dart';
 import 'kitchen_bell.dart';
 import 'outbox.dart';
@@ -46,6 +48,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   FrameWatch.shared.start(); // counts the frames drawn late: Settings shows them under Smoothness
   final settings = await Settings.load();
+  // A terminal that is being set up starts with the device's own name in the box of its name, and every
+  // terminal's Settings look for the hubs on its network while they are open (docs/finding-hubs.md). A
+  // terminal that has a name keeps it, so its device is not asked.
+  final ownName = settings.device.isEmpty ? nameOf(await askOwnDevice()) : '';
+  final finder = HubFinder.forPlatform();
   // The last menu, dishes, floor and tax rates read stay on disk, so the screen can still take orders when
   // no backend answers (ADR 6).
   final api = PosApi(settings, cache: await ReadCache.load());
@@ -159,6 +166,8 @@ Future<void> main() async {
       tags: tags,
       idleLock: idleLock,
       bell: bell,
+      finder: finder,
+      ownName: ownName,
     ),
   );
 }
@@ -212,6 +221,8 @@ class PosApp extends StatefulWidget {
     this.tags,
     this.idleLock,
     this.bell,
+    this.finder,
+    this.ownName = '',
   });
 
   final Settings settings;
@@ -237,6 +248,12 @@ class PosApp extends StatefulWidget {
 
   /// What a kitchen screen sounds when a ticket comes in; a device that is none never hears it.
   final KitchenBell? bell;
+
+  /// Looks for hubs on the network while a terminal's Settings are open; a system with no search has none.
+  final HubFinder? finder;
+
+  /// The device's own name as a terminal keeps one, for a terminal that has no name yet; empty otherwise.
+  final String ownName;
 
   @override
   State<PosApp> createState() => _PosAppState();
@@ -354,6 +371,8 @@ class _PosAppState extends State<PosApp> {
                   phone: phone,
                   push: widget.push,
                   screen: widget.callScreen,
+                  finder: widget.finder,
+                  ownName: widget.ownName,
                 );
               } else if (!session.signedIn && !session.locked) {
                 // (a screen locked for standing idle keeps what was open, under the pad the lock lays over it)
@@ -382,6 +401,7 @@ class _PosAppState extends State<PosApp> {
                           screen: widget.callScreen,
                           camera: camera,
                           bell: widget.bell,
+                          finder: widget.finder,
                         ),
                       ),
                     ),
@@ -403,6 +423,7 @@ class _PosAppState extends State<PosApp> {
                   callScreen: widget.callScreen,
                   tags: widget.tags,
                   bell: widget.bell,
+                  finder: widget.finder,
                 );
               }
               // (the first screen is as every screen pushed over it: a wheel turned beside its list moves it)

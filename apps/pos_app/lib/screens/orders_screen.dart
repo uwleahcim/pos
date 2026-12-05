@@ -11,6 +11,7 @@ import '../customers.dart';
 import '../deliveries.dart';
 import '../desk_phone_watcher.dart';
 import '../floor.dart';
+import '../hub_finder.dart';
 import '../kitchen_bell.dart';
 import '../live.dart';
 import '../local_order.dart';
@@ -110,6 +111,7 @@ class OrdersScreen extends StatefulWidget {
     this.callScreen,
     this.tags,
     this.bell,
+    this.finder,
   });
 
   final PosApi api;
@@ -124,6 +126,9 @@ class OrdersScreen extends StatefulWidget {
 
   /// A kitchen screen's chime, for the device's Settings to play.
   final KitchenBell? bell;
+
+  /// Looks for hubs on the network, for the device's Settings to offer (docs/finding-hubs.md).
+  final HubFinder? finder;
 
   /// This terminal's tag reader, which a manager enrolls tags with in Location settings.
   final TagReader? tags;

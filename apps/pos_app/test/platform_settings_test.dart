@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pos_app/hub_finder.dart';
 
 String read(String path) => File(path).readAsStringSync();
 
@@ -64,6 +65,44 @@ void main() {
         expect(asked, startsWith('<string>'));
         expect(asked, contains('hub'));
       });
+
+      test('the one kind of service the app looks for on the network is named: a hub', () {
+        // Apple's systems answer a search only for the kinds an app names here; a kind that is not named
+        // finds nothing, and says nothing about why (docs/finding-hubs.md).
+        final kinds = RegExp(r'<key>NSBonjourServices</key>\s*<array>(.*?)</array>', dotAll: true).firstMatch(text);
+        expect(kinds, isNotNull);
+        final named = RegExp('<string>([^<]*)</string>').allMatches(kinds!.group(1)!).map((m) => m.group(1)).toList();
+        expect(named, [hubServiceType]);
+      });
     });
   }
+
+  group('the kind of service a hub says it is', () {
+    test('is the same words on the hub as in the app', () {
+      // the file avahi reads is written by both of the hub's scripts (a new hub, and every update)
+      for (final script in ['../../infra/hub/hubctl', '../../infra/hub/bootstrap.sh']) {
+        expect(read(script), contains('<type>$hubServiceType</type>'), reason: script);
+      }
+    });
+
+    test('is one the systems take: a name of letters, digits and hyphens, fifteen at most, over TCP', () {
+      expect(hubServiceType, matches(RegExp(r'^_[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?\._tcp$')));
+    });
+  });
+
+  test('Android is asked for the local network when, and only when, the app is built for Android 17', () {
+    // Android 17 (API 37) puts everything an app sends to the local network behind ACCESS_LOCAL_NETWORK, which
+    // the person is asked for, for apps built for it. The app is built for the version Flutter names. When a
+    // newer Flutter names 37, this fails: the whole app then needs the permission and the question (every
+    // call to a hub, the printers, the phones), not only the search for hubs (docs/finding-hubs.md).
+    expect(read('android/app/build.gradle.kts'), contains('targetSdk = flutter.targetSdkVersion'));
+    final flutter = File(
+      '${Platform.environment['FLUTTER_ROOT']}/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt',
+    );
+    expect(flutter.existsSync(), isTrue, reason: 'Flutter names the Android it builds for somewhere else now');
+    final target = RegExp(r'val targetSdkVersion: Int = (\d+)').firstMatch(flutter.readAsStringSync())?.group(1);
+    expect(target, isNotNull, reason: '${flutter.path} no longer says which Android an app is built for');
+    final asked = read('android/app/src/main/AndroidManifest.xml').contains('ACCESS_LOCAL_NETWORK');
+    expect(asked, int.parse(target!) >= 37, reason: 'built for Android API $target');
+  });
 }

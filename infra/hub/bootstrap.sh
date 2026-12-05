@@ -222,6 +222,38 @@ hub_folders() {
   done
 }
 
+# The hub says on the POS network that it is one (docs/finding-hubs.md): a service of the kind `_pos-hub._tcp`
+# on the API's port, under the machine's own name, with the name the hub goes by (`node`). A screen that is
+# being set up looks for that kind and offers what it finds, so nobody types the hub's address. avahi says it:
+# the program that already answers for the hub's name (pos-hub1.local). It reads its folder of services again by
+# itself when a file there changes. hubctl has the same function, for the update that brings this to a hub in
+# use. A hub without avahi is told, and is set up all the same: its address can still be typed.
+announced() { # $1: the name the hub goes by
+  local dir="$POS_SYSROOT/etc/avahi/services" node=""
+  if [[ ! -d "$POS_SYSROOT/etc/avahi" ]]; then
+    echo "=> avahi is not on this hub, so the screens do not find it by themselves: its address is typed on each." >&2
+    echo "   (sudo apt-get install avahi-daemon, then sudo hubctl update)" >&2
+    return 0
+  fi
+  # the file is XML that root writes: a name goes into it only as a machine's name is spelled
+  if valid_name "$1"; then node="    <txt-record>node=$1</txt-record>"; fi
+  mkdir -p "$dir"
+  put 0644 "$dir/pos-hub.service" << SERVICE
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!-- Written by the POS hub's own scripts (bootstrap.sh, hubctl update), and written again at every update. -->
+<service-group>
+  <name replace-wildcards="yes">%h</name>
+  <service>
+    <type>_pos-hub._tcp</type>
+    <port>8000</port>
+    <txt-record>v=1</txt-record>
+${node}
+  </service>
+</service-group>
+SERVICE
+}
+
 # Read in as a library, this is the end of the file.
 if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
   return 0
@@ -381,6 +413,7 @@ updates_restart "$REBOOT_AT"
 
 log "Firewall: SSH from $SSH_FROM; the API, time and discovery from $LAN"
 firewall "$LAN" "$SSH_FROM"
+announced "$HUB_NAME"
 systemctl enable --now avahi-daemon
 
 log "SSH"
@@ -443,6 +476,7 @@ cat << DONE
 
 Hub $HUB_NAME is up.
   API:       http://$ip:8000/health   (also http://$HUB_NAME.local:8000 on this network)
+  Found:     a POS device being set up on this network finds this hub by itself (shown in its Settings)
   Services:  hubctl status | hubctl logs | hubctl update | hubctl backup   (docs/hub-operations.md)
   Secrets:   ${POS_HOME#"$POS_SYSROOT"}/.env (root only)
   Data:      docker volume pos_pos-db

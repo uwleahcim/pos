@@ -16,9 +16,11 @@ folder and `android/local.properties`. They are ignored and must stay out of git
 iOS signing team on purpose, so Xcode has no reason to rewrite it. If a pull is still refused over a generated
 file, run `git checkout -- <the paths it lists>` from the repository root and pull again.
 
-On first start the app asks for the backend addresses. Give it the hub first and the cloud after, one per
-line, for example `http://172.19.1.179:8000`. It talks to the first address that answers and moves down the
-list when one stops answering, then back up when it returns.
+On first start the app asks for a device name and the backend addresses. The name box starts with the
+device's own name, and the hubs found on the network are shown over the address box and written into it
+(`docs/finding-hubs.md`); both can be typed by hand. The addresses go hub first and cloud after, one per
+line, for example `http://172.19.1.179:8000`. The app talks to the first address that answers and moves down
+the list when one stops answering, then back up when it returns.
 
 Sign-in is a PIN pad with the front camera beside it; the backend checks the PIN (demo staff: Amy 1111,
 Ben 2222, Mike 9999, the host Holly 3333, until a manager gives the staff PINs of their own under Location ›
