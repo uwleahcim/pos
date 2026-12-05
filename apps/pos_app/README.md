@@ -204,13 +204,15 @@ the picture and run the script again (it needs Pillow, which the backend's virtu
 ```
 
 The script draws the frame: a red band, 7.5% of the icon's side thick, along the shape each platform cuts an
-icon to, so that it is as thick in the corners as along the sides on each of them.
+icon to, so that it is as thick in the corners as along the sides on each of them. Android 10 and later is the
+exception: there the device draws the frame, because only the device knows its shape.
 
 | Platform | The shape the frame follows | What it gets | Where |
 | --- | --- | --- | --- |
 | iPhone, iPad | The one iOS cuts from iOS 26 on (corners of 25.9% of the side; they were 22.5% before) | A whole square with nothing see-through; iOS rounds the corners | `ios/Runner/Assets.xcassets/AppIcon.appiconset` |
 | Mac | The same, which macOS 26 and later lay over an icon | The icon on Apple's grid (824 in the middle of 1024), cut to the shape of before 26, which covers the newer one, with a soft shadow under it. A Mac before 26 shows the file as it is, its frame a little thicker in the corners | `macos/Runner/Assets.xcassets/AppIcon.appiconset` |
-| Android 8 and later | Samsung's squircle. No launcher tells an app the shape it cuts, so one had to be picked, and the restaurant's tablets are Samsungs | Two layers: the picture inside that shape, over the frame's red. A launcher that cuts a circle cuts into the white at the top corners | `res/mipmap-anydpi-v26/ic_launcher.xml`, `res/mipmap-*/ic_launcher_foreground.png`, `res/values/ic_launcher_background.xml` |
+| Android 10 and later | Whatever the device cuts: Samsung's squircle, a circle, a square. No launcher tells an app that shape, but Android draws every adaptive icon with it, one inside another icon too | An icon in an icon: the frame's red at the back, and in front a white panel, 85% of the icon, that is an adaptive icon of its own and holds the picture. The panel is the device's shape made smaller, not moved in, so on a square shape the band is a little thinner in the corners than along the sides | `res/mipmap-anydpi-v29/ic_launcher.xml`, `res/drawable-v29/ic_launcher_panel.xml`, `res/mipmap-*/ic_launcher_picture.png`, `res/values/ic_launcher_background.xml` |
+| Android 8 and 9 | Samsung's squircle, fixed. These two draw an icon inside an icon in the wrong place, so one shape had to be picked, and the restaurant's tablets are Samsungs | Two layers: the picture inside that shape, over the frame's red. A launcher that cuts a circle cuts into the white at the top corners | `res/mipmap-anydpi-v26/ic_launcher.xml`, `res/mipmap-*/ic_launcher_foreground.png` |
 | Android before 8 | A rounded square of its own | That square, frame and all | `res/mipmap-*/ic_launcher.png` |
 
 The file names and sizes are the ones each `Contents.json` lists, which the script reads, so neither Xcode

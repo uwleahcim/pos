@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by tool/make_icons.py. The app's icon on Android 10 and later: the frame's red, and in its
+     middle a smaller icon of the picture (drawable-v29/ic_launcher_panel.xml). Android draws an icon
+     inside an icon in the shape this tablet cuts icons to, so the frame between the two follows that
+     shape on every make of tablet: a ring on a round one, a squircle on a Samsung. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background"/>
+    <foreground>
+        <inset android:drawable="@drawable/ic_launcher_panel" android:inset="21.67%"/>
+    </foreground>
+</adaptive-icon>

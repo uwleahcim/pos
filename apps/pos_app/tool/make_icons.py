@@ -12,11 +12,17 @@ that platform cuts an icon to, so the frame is as thick in the corners as along 
   26 (which covers the newer one), a soft shadow under it and the rest see-through, as the icon Flutter starts
   a project with is. The frame inside it follows the shape of 26, which is what is left of the icon there. The
   sizes are the ones macos/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json lists.
-- Android cuts a shape of the launcher's own out of the middle of an icon, and no launcher says which. Its
-  icon is two layers (res/mipmap-anydpi-v26/ic_launcher.xml): the picture inside Samsung's shape moved in by
-  the frame's thickness, over the red (res/values/ic_launcher_background.xml), so on a Samsung the frame is
-  the same band as on an iPad. A launcher that cuts a circle cuts into the white at the top corners. An
-  Android before 8 has no layers and gets a rounded square with the frame in it (res/mipmap-*/ic_launcher.png).
+- Android cuts a shape of the launcher's own out of the middle of an icon, and no launcher says which. But
+  Android draws any icon inside an icon in the shape that tablet cuts icons to. So from Android 10 on the
+  icon holds a second, smaller icon (res/mipmap-anydpi-v29/ic_launcher.xml, res/drawable-v29/
+  ic_launcher_panel.xml): the red all over, and in its middle the picture as an icon of its own, 85% of the
+  size, which Android cuts to the tablet's own shape. A round launcher gets a round panel in a red ring, a
+  square one a square panel, a Samsung its squircle. The panel is the shape made smaller, not moved in, so
+  on a shape with tight corners the band is a little thinner in the corners than along the sides.
+  Android 8 and 9 draw an icon inside an icon in the wrong place, and get one fixed shape instead
+  (res/mipmap-anydpi-v26/ic_launcher.xml): the picture inside Samsung's shape moved in by the frame's
+  thickness, over the red (res/values/ic_launcher_background.xml). An Android before 8 has no layers and gets
+  a rounded square with the frame in it (res/mipmap-*/ic_launcher.png).
 
 To change the icon, put the new picture at tool/app_icon.png (a square of 1024 or more, nothing see-through,
 its bottom edge in the colour the frame is to have) and run this again. It needs Pillow, which the backend's
@@ -54,6 +60,7 @@ MAC_SHADOW_DARK = 0.3  # of black, at its darkest
 ANDROID_LAYER = 108
 ANDROID_SHOWN = 72
 ANDROID_PIXELS = {"mdpi": 1.0, "hdpi": 1.5, "xhdpi": 2.0, "xxhdpi": 3.0, "xxxhdpi": 4.0}  # per dp
+ANDROID_PANEL = 1 - 2 * FRAME  # the icon inside the icon, of the 72dp: what the frame leaves
 ANDROID_OLD = 48  # dp: the one flat icon of an Android before 8
 ANDROID_OLD_EDGE = 2  # dp left clear around it
 
@@ -215,8 +222,8 @@ def on_the_mac(picture: Image.Image, red: tuple[int, int, int]) -> Image.Image:
 
 
 def android_front(picture: Image.Image) -> Image.Image:
-    """Android's front layer, with the 72dp a launcher shows drawn 1024 across: the picture inside Samsung's
-    shape moved in by the frame's thickness, and nothing around it, where the red layer shows."""
+    """The front layer of Android 8 and 9, with the 72dp a launcher shows drawn 1024 across: the picture
+    inside Samsung's shape moved in by the frame's thickness, and nothing around it, where the red layer shows."""
     layer = WHOLE * ANDROID_LAYER // ANDROID_SHOWN
     edge = (layer - WHOLE) // 2
     front = Image.new("RGBA", (layer, layer), (0, 0, 0, 0))
@@ -255,6 +262,7 @@ def main() -> None:
     for density, pixels in ANDROID_PIXELS.items():
         folder = RES / f"mipmap-{density}"
         save(sized(front, round(ANDROID_LAYER * pixels)), folder / "ic_launcher_foreground.png")
+        save(sized(picture, round(ANDROID_SHOWN * pixels)), folder / "ic_launcher_picture.png")
         whole = round(ANDROID_OLD * pixels)
         clear = round(ANDROID_OLD_EDGE * pixels)
         flat = Image.new("RGBA", (whole, whole), (0, 0, 0, 0))
@@ -264,11 +272,60 @@ def main() -> None:
     (RES / "values" / "ic_launcher_background.xml").write_text(
         '<?xml version="1.0" encoding="utf-8"?>\n'
         "<!-- Written by tool/make_icons.py: the red of the app icon's frame, which lies behind the picture in\n"
-        "     the icon (res/mipmap-anydpi-v26/ic_launcher.xml). -->\n"
+        "     the icon (res/mipmap-anydpi-v29/ic_launcher.xml, res/mipmap-anydpi-v26/ic_launcher.xml). -->\n"
         "<resources>\n"
         f'    <color name="ic_launcher_background">#{red[0]:02X}{red[1]:02X}{red[2]:02X}</color>\n'
         "</resources>\n"
     )
+    icon_in_icon()
+
+
+def percent(part: float) -> str:
+    return f"{part * 100:.2f}%"
+
+
+def icon_in_icon() -> None:
+    """Writes the icon of Android 10 and later: the red, and in its middle a smaller icon of the picture.
+
+    Android gives a layer of an icon half as much again as the icon shows, and shows the middle two thirds of
+    it. So a thing that is to be [part] of the icon's size is set in from each edge of its layer by
+    (1.5 - part) / 3 of the layer. The panel is to be ANDROID_PANEL of the icon. The picture is a layer of the
+    panel, and is to be as large as the whole icon, the frame covering its rim as it does on an iPad: that is
+    1 / ANDROID_PANEL of the panel."""
+    panel = (1.5 - ANDROID_PANEL) / 3
+    picture = (1.5 - 1 / ANDROID_PANEL) / 3
+    save_text(
+        RES / "mipmap-anydpi-v29" / "ic_launcher.xml",
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        "<!-- Written by tool/make_icons.py. The app's icon on Android 10 and later: the frame's red, and in its\n"
+        "     middle a smaller icon of the picture (drawable-v29/ic_launcher_panel.xml). Android draws an icon\n"
+        "     inside an icon in the shape this tablet cuts icons to, so the frame between the two follows that\n"
+        "     shape on every make of tablet: a ring on a round one, a squircle on a Samsung. -->\n"
+        '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '    <background android:drawable="@color/ic_launcher_background"/>\n'
+        "    <foreground>\n"
+        f'        <inset android:drawable="@drawable/ic_launcher_panel" android:inset="{percent(panel)}"/>\n'
+        "    </foreground>\n"
+        "</adaptive-icon>\n",
+    )
+    save_text(
+        RES / "drawable-v29" / "ic_launcher_panel.xml",
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        "<!-- Written by tool/make_icons.py. The white panel of the app's icon, as an icon of its own inside the\n"
+        "     icon (mipmap-anydpi-v29/ic_launcher.xml): the picture, as large as the whole icon, of which this\n"
+        "     one shows the middle in the tablet's own shape. -->\n"
+        '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '    <background android:drawable="@android:color/white"/>\n'
+        "    <foreground>\n"
+        f'        <inset android:drawable="@mipmap/ic_launcher_picture" android:inset="{percent(picture)}"/>\n'
+        "    </foreground>\n"
+        "</adaptive-icon>\n",
+    )
+
+
+def save_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
 
 
 if __name__ == "__main__":

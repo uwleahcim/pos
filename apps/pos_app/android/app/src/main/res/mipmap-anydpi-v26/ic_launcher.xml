@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The app's icon on Android 8 and later, in two layers: a launcher cuts its own shape out of the middle of
-     them and says to no app which. The front layer is the picture inside Samsung's shape moved in by the
-     frame's thickness, the back one the frame's red, so on a Samsung the frame is one even band along the
-     shape it cuts. A launcher that cuts a circle cuts into the white at the top corners. Both layers are made
-     by tool/make_icons.py. -->
+<!-- The app's icon on Android 8 and 9, in two layers: a launcher cuts its own shape out of the middle of them
+     and says to no app which. Android 10 and later have an icon whose frame follows that shape
+     (mipmap-anydpi-v29/ic_launcher.xml); these two draw an icon inside an icon in the wrong place, so here
+     the shape is a fixed one: the front layer is the picture inside Samsung's shape moved in by the frame's
+     thickness, the back one the frame's red. A launcher that cuts a circle cuts into the white at the top
+     corners. Both layers are made by tool/make_icons.py. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background"/>
     <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
