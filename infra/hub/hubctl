@@ -219,6 +219,41 @@ hub_folders() {
   done
 }
 
+# The hub says on the POS network that it is one (docs/finding-hubs.md): a service of the kind `_pos-hub._tcp`
+# on the API's port, under the machine's own name, with the name the hub goes by (POS_NODE). A screen that is
+# being set up looks for that kind and offers what it finds, so nobody types the hub's address. avahi says it:
+# the program that already answers for the hub's name (pos-hub1.local). It reads its folder of services again by
+# itself when a file there changes. bootstrap.sh has the same function for a new hub; this one is for the update
+# that brings it to a hub in use. A hub without avahi is told, and updated all the same.
+announced_file() { printf '%s\n' "$POS_SYSROOT/etc/avahi/services/pos-hub.service"; }
+announced() {
+  local file node name=""
+  file=$(announced_file)
+  if [[ ! -d "$POS_SYSROOT/etc/avahi" ]]; then
+    echo "=> avahi is not on this hub, so the screens do not find it by themselves: its address is typed on each." >&2
+    echo "   (sudo apt-get install avahi-daemon, then sudo hubctl update)" >&2
+    return 0
+  fi
+  # the file is XML that root writes: a name goes into it only as a machine's name is spelled
+  node=$(env_get POS_NODE)
+  if [[ "$node" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; then name="    <txt-record>node=$node</txt-record>"; fi
+  mkdir -p "$(dirname "$file")"
+  put 0644 "$file" << SERVICE
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!-- Written by the POS hub's own scripts (bootstrap.sh, hubctl update), and written again at every update. -->
+<service-group>
+  <name replace-wildcards="yes">%h</name>
+  <service>
+    <type>_pos-hub._tcp</type>
+    <port>8000</port>
+    <txt-record>v=1</txt-record>
+${name}
+  </service>
+</service-group>
+SERVICE
+}
+
 # The tunnel to the PBX (the `pbx` service) knows the PBX by the host key in /opt/pos/pbx/known_hosts and by
 # nothing else: it no longer takes whatever key the machine at that address shows it when it starts.
 # `hubctl pbx link` puts the key there. A hub linked long ago may have none; it meets the PBX once here, as its
@@ -404,6 +439,14 @@ case "${1:-status}" in
       pictures=$(find "$photos_dir" -type f -name '*.jpg' 2> /dev/null | wc -l || true)
       echo "photos: $((pictures)) kept in $photos_dir ($(du -sh "$photos_dir" 2> /dev/null | cut -f 1 || true))"
     fi
+    # Whether a screen being set up finds this hub by itself (docs/finding-hubs.md): the file avahi reads is
+    # there, and avahi runs.
+    if [[ -f "$(announced_file)" ]] && systemctl is-active --quiet avahi-daemon 2> /dev/null; then
+      echo "found: the screens find this hub by themselves on its network (shown in a screen's Settings)"
+    else
+      echo "found: the screens do NOT find this hub by themselves; its address is typed on each (hubctl update writes"
+      echo "       what avahi-daemon says on the network; avahi-daemon has to be installed and running)"
+    fi
     printf 'pbx:  '
     curl -fsS http://127.0.0.1:8000/phones/status 2> /dev/null | jq -r 'if .configured then "\(.host) \(if .connected then "connected" else "NOT connected: \(.last_error // "")" end); \(.answers) answers, \(.pops) opened on a screen, \(.links) phones linked" else "not linked (hubctl pbx link)" end' || echo "unknown"
     printf 'push: '
@@ -461,6 +504,7 @@ case "${1:-status}" in
     was_commit=${POS_WAS_COMMIT:-} was_image=${POS_WAS_IMAGE:-}
     hub_folders
     pbx_known
+    announced || echo "=> The file that lets the screens find this hub could not be written; the update goes on." >&2
     # Cloudflare's tunnel program is built into the image, at the version backend/Dockerfile names.
     # POS_TUNNEL_IMAGE in /opt/pos/.env names another one (cloudflare/cloudflared:<version>) to stay on.
     build_args=()

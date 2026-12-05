@@ -52,6 +52,11 @@ dependencies:
   image_picker: ^1.2.4
   video_player: ^2.14.1
   url_launcher: ^6.3.3
+  # A terminal's Settings look for the hubs on the network with the system's own search (Bonjour on Apple's
+  # systems, NSD on Android), and a terminal being set up starts with the device's own name
+  # (docs/finding-hubs.md). The kind of service looked for is also named in the two Info.plist files.
+  bonsoir: ^7.1.6
+  device_info_plus: ^13.3.0
 
 dev_dependencies:
   flutter_test:

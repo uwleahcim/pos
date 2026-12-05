@@ -364,6 +364,19 @@ A new hub gets `hubctl firewall on <its LAN>` from `bootstrap.sh`. A hub in use 
 somebody types it. A screen that says it cannot reach the hub right after `on` is on a network that was not
 named: `sudo hubctl firewall off`, then `on` again with it.
 
+**The screens find the hub by themselves.** The hub says on its network that it is a POS hub, and a device
+being set up shows it in its Settings, so nobody copies the hub's address (`docs/finding-hubs.md`).
+`avahi-daemon` says it, from a file `hubctl update` writes at every update; nothing is opened for it that
+was not open (5353/udp, from the hub's own network). `hubctl status` has a line for it:
+
+```
+found: the screens find this hub by themselves on its network (shown in a screen's Settings)
+```
+
+`found: the screens do NOT find this hub by themselves` means avahi is not installed or not running:
+`sudo apt-get install avahi-daemon`, `sudo systemctl enable --now avahi-daemon`, then `sudo hubctl update`.
+A screen on another network than the hub's does not find it either way; its address is typed there.
+
 **The push door, 8090,** listens on the hub itself and is reached from outside only through the tunnel
 (`docs/online-orders.md`). Never forward a port from the internet to 8000.
 
