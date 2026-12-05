@@ -14,7 +14,8 @@ that platform cuts an icon to, so the frame is as thick in the corners as along 
   sizes are the ones macos/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json lists.
 - Android cuts a shape of the launcher's own out of the middle of an icon, and no launcher says which. But
   Android draws any icon inside an icon in the shape that device cuts icons to. So from Android 10 on the
-  icon holds icons (res/mipmap-anydpi-v29/ic_launcher.xml): the red all over, and inside it sixteen copies
+  icon holds icons (res/mipmap-anydpi-v29/ic_launcher.xml, res/drawable-v29/ic_launcher_copies_*.xml): the
+  red all over, and inside it sixteen copies
   of the device's shape, one inside the other, each as large as the icon and moved by the frame's thickness
   in another direction, the last one white with the picture on it. White shows only where all sixteen
   overlap, and that is the device's shape moved in by the frame's thickness all the way round: a round
@@ -64,6 +65,10 @@ ANDROID_PIXELS = {"mdpi": 1.0, "hdpi": 1.5, "xhdpi": 2.0, "xxhdpi": 3.0, "xxxhdp
 ANDROID_COPIES = 16  # copies of the device's shape, moved round a circle: where all overlap is the panel
 ANDROID_FIT = 1 / 6  # a layer is half as large again as its icon: this much off each of its sides is the icon
 ANDROID_NUDGE = 0.003  # added to a move, of the icon's side: makes Android's cutting of it a rounding
+# Android's build reads an XML file as messages inside messages, two for each element, and gives up a hundred
+# deep ("failed to parse proto XML"): fifty elements. A copy is five elements deep, so the copies are spread
+# over files of this many, each naming the next.
+ANDROID_COPIES_A_FILE = 4
 ANDROID_OLD = 48  # dp: the one flat icon of an Android before 8
 ANDROID_OLD_EDGE = 2  # dp left clear around it
 
@@ -331,46 +336,77 @@ def icon_in_icon() -> None:
     - An <inset> with x% off one side and -x% off the other moves a thing and keeps its size, for Android
       cuts both to whole pixels the same way. So a move out and the same move back end exactly where they
       began, and every copy is placed from the icon's own place, not from the copy before it.
+
+    The copies are in files of ANDROID_COPIES_A_FILE (res/drawable-v29/ic_launcher_copies_1.xml and on), each
+    naming the next, because Android's build refuses one file that deep.
     """
     moves = android_moves()
+    files = math.ceil(len(moves) / ANDROID_COPIES_A_FILE)
+    top = '<?xml version="1.0" encoding="utf-8"?>\n<!-- Written by tool/make_icons.py, which says how this works. '
+    space = ' xmlns:android="http://schemas.android.com/apk/res/android"'
     fit = f'<inset android:inset="{percent(ANDROID_FIT)}">'
     red = '<background android:drawable="@color/ic_launcher_background"/>'
-    lines = [
-        '<?xml version="1.0" encoding="utf-8"?>',
-        "<!-- Written by tool/make_icons.py, which says how this works. The app's icon on Android 10 and later.",
-        f"     The red, and inside it {len(moves)} copies of the shape this device cuts icons to, one inside the",
-        "     other, each the size of the icon and moved by the frame's thickness in another direction. The last",
-        "     is white and holds the picture. White shows only where all the copies overlap: the device's shape",
-        "     moved in by the frame's thickness all the way round. So the frame follows that shape on every make",
-        "     of device, as thick in the corners as along the sides.",
-        "     In each copy: the first inset fits a layer to its icon, the second moves back to the icon's own",
-        "     place, the third moves out to the next copy's. Not indented: it is as deep as it is long. -->",
-        '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">',
-        red,
-        "<foreground>",
-    ]
-    closing = ["</adaptive-icon>", "</foreground>"]
-    before: Point | None = None
-    for number, move in enumerate(moves, start=1):
-        lines.append(f"<!-- Copy {number} of {len(moves)}. -->")
-        lines.append(fit)
-        closing.append("</inset>")
-        if before is not None:
-            lines.append(moved((-before[0], -before[1])) + ">")
-            closing.append("</inset>")
-        lines.append(moved(move) + ">")
-        closing.append("</inset>")
-        lines.append("<adaptive-icon>")
-        lines.append(red if number < len(moves) else '<background android:drawable="@android:color/white"/>')
-        lines.append("<foreground>")
-        closing += ["</adaptive-icon>", "</foreground>"]
-        before = move
-    assert before is not None
-    lines.append("<!-- The picture, back at the icon's own place and as large as the icon. -->")
-    lines.append(fit)
-    lines.append(moved((-before[0], -before[1]), ' android:drawable="@mipmap/ic_launcher_picture"') + "/>")
-    lines.append("</inset>")
-    save_text(RES / "mipmap-anydpi-v29" / "ic_launcher.xml", "\n".join(lines + closing[::-1]) + "\n")
+
+    def named(file: int) -> str:
+        return f"ic_launcher_copies_{file}"
+
+    save_text(
+        RES / "mipmap-anydpi-v29" / "ic_launcher.xml",
+        top + "The app's icon on Android 10 and later.\n"
+        f"     The red, and inside it {len(moves)} copies of the shape this device cuts icons to, one inside the\n"
+        "     other, each the size of the icon and moved by the frame's thickness in another direction. The last\n"
+        "     is white and holds the picture. White shows only where all the copies overlap: the device's shape\n"
+        "     moved in by the frame's thickness all the way round. So the frame follows that shape on every make\n"
+        "     of device, as thick in the corners as along the sides.\n"
+        f"     The copies are in drawable-v29/{named(1)}.xml and the {files - 1} after it. Here the first inset\n"
+        "     fits the layer to the icon and the second moves the first copy to its place. -->\n"
+        f"<adaptive-icon{space}>\n"
+        f"    {red}\n"
+        "    <foreground>\n"
+        f"        {fit}\n"
+        f"            {moved(moves[0], f' android:drawable="@drawable/{named(1)}"')}/>\n"
+        "        </inset>\n"
+        "    </foreground>\n"
+        "</adaptive-icon>\n",
+    )
+
+    def copy(at: int, deep: int) -> list[str]:
+        """Copy number at + 1, and the copies inside it that are in the same file."""
+        pad = "  " * deep
+        last = at == len(moves) - 1
+        back = (-moves[at][0], -moves[at][1])
+        lines = [
+            f"{pad}<!-- Copy {at + 1} of {len(moves)}. -->",
+            f"{pad}<adaptive-icon{'' if deep else space}>",
+            f"{pad}  " + ('<background android:drawable="@android:color/white"/>' if last else red),
+            f"{pad}  <foreground>",
+            f"{pad}    {fit}",
+        ]
+        if last:
+            lines.append(f"{pad}      <!-- The picture, back at the icon's own place and as large as the icon. -->")
+            lines.append(f"{pad}      {moved(back, ' android:drawable="@mipmap/ic_launcher_picture"')}/>")
+        else:
+            lines.append(f"{pad}      {moved(back)}>")
+            if (at + 1) % ANDROID_COPIES_A_FILE:
+                lines.append(f"{pad}        {moved(moves[at + 1])}>")
+                lines += copy(at + 1, deep + 5)
+                lines.append(f"{pad}        </inset>")
+            else:
+                following = named((at + 1) // ANDROID_COPIES_A_FILE + 1)
+                lines.append(f"{pad}        {moved(moves[at + 1], f' android:drawable="@drawable/{following}"')}/>")
+            lines.append(f"{pad}      </inset>")
+        return [*lines, f"{pad}    </inset>", f"{pad}  </foreground>", f"{pad}</adaptive-icon>"]
+
+    for file in range(1, files + 1):
+        first = (file - 1) * ANDROID_COPIES_A_FILE
+        upto = min(first + ANDROID_COPIES_A_FILE, len(moves))
+        save_text(
+            RES / "drawable-v29" / f"{named(file)}.xml",
+            top + f"Copies {first + 1} to {upto} of the {len(moves)} that\n"
+            "     make the app's icon on Android 10 and later (mipmap-anydpi-v29/ic_launcher.xml). In each copy:\n"
+            "     the first inset fits a layer to its icon, the second moves back to the icon's own place, the\n"
+            "     third moves out to the next copy's. -->\n" + "\n".join(copy(first, 0)) + "\n",
+        )
 
 
 def save_text(path: Path, text: str) -> None:
