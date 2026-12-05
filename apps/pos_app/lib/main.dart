@@ -35,6 +35,7 @@ import 'screens/standing_gate.dart';
 import 'screens/tap_focus.dart';
 import 'screens/text_arrows.dart';
 import 'screens/theme.dart';
+import 'screens/wheel.dart';
 import 'session.dart';
 import 'settings.dart';
 import 'sip_ua_stack.dart';
@@ -287,6 +288,8 @@ class _PosAppState extends State<PosApp> {
           debugShowCheckedModeBanner: false,
           theme: PosTheme.light(highContrast: prefs.highContrast, palette: settings.themePalette),
           darkTheme: PosTheme.dark(highContrast: prefs.highContrast, palette: settings.themePalette),
+          // A mouse's wheel moves a row that runs sideways, on every screen (docs/window-size.md).
+          scrollBehavior: const PosScrollBehavior(),
           // The call banner and strip sit over every screen and dialog. So do the rules of the keyboard's
           // focus: a touch or a click takes it to what was touched, a badge reader's keys press none of the
           // buttons, and the arrows leave a text box once the cursor can go no further.
@@ -402,11 +405,14 @@ class _PosAppState extends State<PosApp> {
                   bell: widget.bell,
                 );
               }
-              return AnimatedSwitcher(
-                duration: const Duration(milliseconds: 260),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                child: screen,
+              // (the first screen is as every screen pushed over it: a wheel turned beside its list moves it)
+              return WheelBesideAList(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 260),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  child: screen,
+                ),
               );
             },
           ),

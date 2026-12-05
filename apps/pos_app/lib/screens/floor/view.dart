@@ -133,20 +133,23 @@ mixin _FloorBuild on _FloorCore, _FloorClock, _FloorRooms, _FloorAttention, _Flo
                     color: posColors.floorCanvas,
                     child: CustomPaint(
                       painter: _FloorGridPainter(color: posColors.floorGridDot),
-                      child: InteractiveViewer(
-                        maxScale: 4,
-                        transformationController: _zoom,
-                        // The tables are laid out for the room the map has, in points of the screen: what is
-                        // written on them is the size it says it is, on a phone as on a Mac.
-                        child: LayoutBuilder(
-                          // (with the list of my tables beside it, the screen's buttons float over the list)
-                          builder: (context, map) => _map(
-                            context,
-                            plan,
-                            growth,
-                            map.biggest,
-                            faded,
-                            listed: mineOn && box.maxWidth >= _MyTables.fitsFrom,
+                      // (the mouse's wheel makes the map larger and smaller: it moves no list beside it)
+                      child: TakesTheWheel(
+                        child: InteractiveViewer(
+                          maxScale: 4,
+                          transformationController: _zoom,
+                          // The tables are laid out for the room the map has, in points of the screen: what
+                          // is written on them is the size it says it is, on a phone as on a Mac.
+                          child: LayoutBuilder(
+                            // (with the list of my tables beside it, the screen's buttons float over the list)
+                            builder: (context, map) => _map(
+                              context,
+                              plan,
+                              growth,
+                              map.biggest,
+                              faded,
+                              listed: mineOn && box.maxWidth >= _MyTables.fitsFrom,
+                            ),
                           ),
                         ),
                       ),

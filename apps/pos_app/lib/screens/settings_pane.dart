@@ -200,51 +200,59 @@ class _SettingsTwoPaneState extends State<SettingsTwoPane> {
 
     if (!twoPane) {
       final showStrip = hasCategories && widget.onSelectCategory != null;
-      return Center(
+      // The page is as tall as the room it is given, whatever is on it: a list that ends before the screen
+      // does starts at the top all the same, and the chips stand where they stood whichever one is picked
+      // (docs/nothing-shifts.md). A list that takes only the height of its rows (a `SingleChildScrollView`)
+      // would otherwise be set in the middle of the screen with the chips over it.
+      return Align(
+        alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 700),
-          child: !showStrip
-              ? widget.child
-              : Stack(
-                  children: [
-                    // Primary content Scrollable stays first in tree order for test scroll helpers.
-                    Padding(padding: const EdgeInsets.only(top: 52), child: widget.child),
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: 52,
-                      child: ColoredBox(
-                        color: scheme.surface,
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-                          child: Row(
-                            children: [
-                              _MobileCategoryChip(
-                                key: const ValueKey('settings-chip:all'),
-                                label: 'All',
-                                icon: Icons.apps_rounded,
-                                selected: widget.selectedCategory == null,
-                                onTap: () => widget.onSelectCategory?.call(null),
-                              ),
-                              for (final cat in widget.categories) ...[
-                                const SizedBox(width: 6),
+          child: SizedBox.expand(
+            child: !showStrip
+                ? widget.child
+                : Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // Primary content Scrollable stays first in tree order for test scroll helpers.
+                      Padding(padding: const EdgeInsets.only(top: 52), child: widget.child),
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: 52,
+                        child: ColoredBox(
+                          color: scheme.surface,
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                            child: Row(
+                              children: [
                                 _MobileCategoryChip(
-                                  key: ValueKey('settings-chip:${cat.id}'),
-                                  label: cat.label,
-                                  icon: cat.icon,
-                                  selected: widget.selectedCategory == cat.id,
-                                  onTap: () => unawaited(_selectOrJump(cat)),
+                                  key: const ValueKey('settings-chip:all'),
+                                  label: 'All',
+                                  icon: Icons.apps_rounded,
+                                  selected: widget.selectedCategory == null,
+                                  onTap: () => widget.onSelectCategory?.call(null),
                                 ),
+                                for (final cat in widget.categories) ...[
+                                  const SizedBox(width: 6),
+                                  _MobileCategoryChip(
+                                    key: ValueKey('settings-chip:${cat.id}'),
+                                    label: cat.label,
+                                    icon: cat.icon,
+                                    selected: widget.selectedCategory == cat.id,
+                                    onTap: () => unawaited(_selectOrJump(cat)),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+          ),
         ),
       );
     }

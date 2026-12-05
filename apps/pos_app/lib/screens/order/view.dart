@@ -20,6 +20,10 @@ mixin _OrderView
         _OrderDetails,
         _OrderExit {
   final _splitKey = GlobalKey(); // the check and the menu keep their state when the details come over them
+  // ... and each keeps its own when a window is made narrower or wider than where they go from side by side
+  // to two tabs: the category that was open stays open (docs/window-size.md)
+  final _checkKey = GlobalKey();
+  final _menuKey = GlobalKey();
   int _readyShown = 0; // how many dishes the bar names as ready, as drawn: the clock takes them off in time
 
   @override
@@ -182,9 +186,14 @@ mixin _OrderView
             // give extra room to the dish grid), the menu on the right.
             return Row(
               children: [
-                SizedBox(width: (constraints.maxWidth * 0.38).clamp(310.0, 420.0), child: ticket),
+                SizedBox(
+                  width: (constraints.maxWidth * 0.38).clamp(310.0, 420.0),
+                  child: KeyedSubtree(key: _checkKey, child: ticket),
+                ),
                 const VerticalDivider(width: 1),
-                Expanded(child: menu),
+                Expanded(
+                  child: KeyedSubtree(key: _menuKey, child: menu),
+                ),
               ],
             );
           }
@@ -239,7 +248,14 @@ mixin _OrderView
                     const Tab(text: 'Menu'),
                   ],
                 ),
-                Expanded(child: TabBarView(children: [ticket, menu])),
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      KeyedSubtree(key: _checkKey, child: ticket),
+                      KeyedSubtree(key: _menuKey, child: menu),
+                    ],
+                  ),
+                ),
               ],
             ),
           );
