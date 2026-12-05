@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by tool/make_icons.py, which says how this works. Copies 5 to 8 of the 16 that
+     make the app's icon on Android 10 and later (mipmap-anydpi-v29/ic_launcher.xml). In each copy:
+     the first inset fits a layer to its icon, the second moves back to the icon's own place, the
+     third moves out to the next copy's. -->
+<!-- Copy 5 of 16. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+  <background android:drawable="@color/ic_launcher_background"/>
+  <foreground>
+    <inset android:inset="16.667%">
+      <inset android:insetTop="-7.8%" android:insetBottom="7.8%">
+        <inset android:insetLeft="-3.17%" android:insetRight="3.17%" android:insetTop="7.229%" android:insetBottom="-7.229%">
+          <!-- Copy 6 of 16. -->
+          <adaptive-icon>
+            <background android:drawable="@color/ic_launcher_background"/>
+            <foreground>
+              <inset android:inset="16.667%">
+                <inset android:insetLeft="3.17%" android:insetRight="-3.17%" android:insetTop="-7.229%" android:insetBottom="7.229%">
+                  <inset android:insetLeft="-5.603%" android:insetRight="5.603%" android:insetTop="5.603%" android:insetBottom="-5.603%">
+                    <!-- Copy 7 of 16. -->
+                    <adaptive-icon>
+                      <background android:drawable="@color/ic_launcher_background"/>
+                      <foreground>
+                        <inset android:inset="16.667%">
+                          <inset android:insetLeft="5.603%" android:insetRight="-5.603%" android:insetTop="-5.603%" android:insetBottom="5.603%">
+                            <inset android:insetLeft="-7.229%" android:insetRight="7.229%" android:insetTop="3.17%" android:insetBottom="-3.17%">
+                              <!-- Copy 8 of 16. -->
+                              <adaptive-icon>
+                                <background android:drawable="@color/ic_launcher_background"/>
+                                <foreground>
+                                  <inset android:inset="16.667%">
+                                    <inset android:insetLeft="7.229%" android:insetRight="-7.229%" android:insetTop="-3.17%" android:insetBottom="3.17%">
+                                      <inset android:drawable="@drawable/ic_launcher_copies_3" android:insetLeft="-7.8%" android:insetRight="7.8%"/>
+                                    </inset>
+                                  </inset>
+                                </foreground>
+                              </adaptive-icon>
+                            </inset>
+                          </inset>
+                        </inset>
+                      </foreground>
+                    </adaptive-icon>
+                  </inset>
+                </inset>
+              </inset>
+            </foreground>
+          </adaptive-icon>
+        </inset>
+      </inset>
+    </inset>
+  </foreground>
+</adaptive-icon>

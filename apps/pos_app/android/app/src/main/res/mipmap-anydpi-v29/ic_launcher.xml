@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by tool/make_icons.py, which says how this works. The app's icon on Android 10 and later.
+     The red, and inside it 16 copies of the shape this device cuts icons to, one inside the
+     other, each the size of the icon and moved by the frame's thickness in another direction. The last
+     is white and holds the picture. White shows only where all the copies overlap: the device's shape
+     moved in by the frame's thickness all the way round. So the frame follows that shape on every make
+     of device, as thick in the corners as along the sides.
+     The copies are in drawable-v29/ic_launcher_copies_1.xml and the 3 after it. Here the first inset
+     fits the layer to the icon and the second moves the first copy to its place. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background"/>
+    <foreground>
+        <inset android:inset="16.667%">
+            <inset android:drawable="@drawable/ic_launcher_copies_1" android:insetLeft="7.8%" android:insetRight="-7.8%"/>
+        </inset>
+    </foreground>
+</adaptive-icon>
