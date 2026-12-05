@@ -58,6 +58,26 @@ mixin _GuestsApi on PosTransport {
 
   final _customersAsked = <String, Future<CustomerCard?>>{};
 
+  /// Until when the list of numbers is not asked for: a hub older than the list said it has none.
+  DateTime? _noPhoneListUntil;
+
+  /// The numbers the hub knows that what is typed in a phone box could become, each with the name the
+  /// restaurant knows that guest by (docs/customers.md, "A list of numbers while typing"): at most a
+  /// handful, the likeliest first. The hub answers it only to somebody signed in.
+  ///
+  /// A list is a help and no more: null when the hub gave none, whatever the reason, and for fewer digits
+  /// than a list is made from; never a reason to turn away from a hub. A hub older than the list is left
+  /// alone for ten minutes.
+  Future<PhoneMatches?> matchNumbers(String typed) async {
+    final until = _noPhoneListUntil;
+    if (until != null && DateTime.now().isBefore(until)) return null;
+    final digits = PhoneMatches.digitsOf(typed);
+    if (digits.length < PhoneMatches.from) return null;
+    final (status, answer) = await _aside('/customers/match', {'typed': digits});
+    if (status == 404 || status == 405) _noPhoneListUntil = DateTime.now().add(const Duration(minutes: 10));
+    return answer == null ? null : PhoneMatches.fromJson(answer);
+  }
+
   Future<CustomerCard?> _askCustomer(String digits) async {
     try {
       final json = await _get('/customers/lookup', query: {'phone': digits});

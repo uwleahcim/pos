@@ -212,6 +212,7 @@ PosApi.live: LiveFeed get live
 PosApi.liveDrive: Future<LiveDrive?> liveDrive()
 PosApi.logWaste: Future<WasteEntry> logWaste({required String staffId, String? variantId, String? entryId, String name = '', required int qty, required String reason, String note = '', String? device})
 PosApi.logbook: Future<Logbook> logbook(String token, {String? subject, String find = '', String? before})
+PosApi.matchNumbers: Future<PhoneMatches?> matchNumbers(String typed)
 PosApi.menuAudit: Future<List<Map<String, dynamic>>> menuAudit(String token, {int limit = 100})
 PosApi.menuRevision: Future<int> menuRevision()
 PosApi.menus: Future<(int, List<Menu>)> menus({String channel = 'pos', String locale = 'en'})

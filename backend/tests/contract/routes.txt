@@ -18,6 +18,7 @@ PUT    /admin/staff/{staff_id}/tag  200  set_tag  563a84c56b0b
 POST   /approvals  200  approve  f142b81ca931
 GET    /contests  200  read_my_contests  dec8462fa347
 GET    /customers/lookup  200  read_customer  c58cd8a43238
+POST   /customers/match  200  match_numbers  1e6043ff8001
 GET    /customers/tags  200  read_customer_tags  17432eaed664
 PUT    /customers/{phone}  200  save_customer  a3ac6f774d4f
 GET    /deliveries/runs  200  read_runs  11763ccfbf21

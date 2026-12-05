@@ -6,6 +6,9 @@
 - `GET /customers/tags?phone=`: only the tags a manager put on the number, while its call still rings.
 - `PUT /customers/{phone}` `{note, by}`: keeps the one line about them (`pos.customers`). 503 `read_only` on
   a standby hub.
+- `POST /customers/match` `{typed}` (somebody signed in): the numbers the hub knows that the digits typed in
+  a phone box could become, each with the name its guest is known by (`pos.phone_list`). The digits go in
+  the body, never in the address of the request, which a log could show.
 
 The guest list, where a manager sees every guest and tags them, is `pos.api.guests`.
 """
@@ -18,12 +21,13 @@ from typing import TYPE_CHECKING, Any
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from ..customers import NOTE_MAX, SHORTEST, clean_note, customer_card
+from ..customers import NOTE_MAX, SHORTEST, clean_note, customer_card, name_of
 from ..customers import ReadOnlyError as NotesReadOnly
 from ..orders.callers import phone_digits
 from ..orders.check import check_for
+from ..phone_list import LIST_MOST, TYPED_FROM, PhoneBook, digits_typed, matching
 from ..sync.oplog import OpStore
-from .auth import acting_name
+from .auth import acting_name, signed_in, signed_out
 
 if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
@@ -38,8 +42,29 @@ class CustomerNoteIn(BaseModel):
     by: str | None = Field(None, max_length=80, description="who wrote it, by name")
 
 
-def add_customers(app: FastAPI) -> None:
-    """`GET /customers/lookup`, `GET /customers/tags` and `PUT /customers/{phone}`."""
+class TypedNumberIn(BaseModel):
+    """What stands in a phone box so far, as it was typed: digits, with whatever was typed between them."""
+
+    typed: str = Field(max_length=40)
+
+
+class _NoOrders:
+    """The orders of a number no order carries: none. What its line is called is then read with no order
+    looked for (`pos.customers.name_of`)."""
+
+    @staticmethod
+    def index(*, phone: str | None = None) -> list[Any]:
+        return []
+
+    @staticmethod
+    def views(entries: Any) -> list[Any]:
+        return []
+
+
+def add_customers(app: FastAPI, book: PhoneBook | None = None) -> None:
+    """`GET /customers/lookup`, `GET /customers/tags`, `PUT /customers/{phone}` and `POST /customers/match`.
+    `book` is the hub's memory of the numbers it knows (`pos.phone_list`); a test hands in its own."""
+    app.state.phone_book = book if book is not None else PhoneBook()
 
     @app.get("/customers/lookup")
     def read_customer(phone: str = Query(min_length=1, max_length=40)) -> dict[str, Any]:
@@ -98,6 +123,49 @@ def add_customers(app: FastAPI) -> None:
         digits = phone_digits(phone)
         carried = app.state.guest_tags.get(digits) if digits else None
         return {"phone": digits, "tags": list(carried["tags"]) if carried else []}
+
+    @app.post("/customers/match")
+    def match_numbers(body: TypedNumberIn) -> dict[str, Any]:
+        """The numbers the hub knows that the digits typed in a phone box could become
+        (docs/customers.md, "A list of numbers while typing"): `matches`, each `{phone, name}` with the
+        number as its digits and the name its guest is known by (the one `GET /customers/lookup` says of
+        that number; empty for a guest nobody named), at most `most` of them. First the number itself
+        where the hub knows it, then the numbers that begin the way the typing does, then the ones that do
+        after their area code; among those of a kind, whoever the restaurant heard of last. `typed` is the
+        digits the list is for, and `from` how many digits it takes before there is one: fewer are
+        answered with no match.
+
+        The numbers are the guest list's: every number an order here carries, the customers from before
+        this POS, the guests a manager typed in, and the numbers that carry a tag. So this names the
+        restaurant's guests by a few digits, and is answered only to a screen somebody signed in on: 401
+        `signed_out` otherwise. A list is a help: where the numbers cannot be read just now there is none,
+        and no error."""
+        if signed_in(app.state) is None:
+            raise signed_out()
+        digits = digits_typed(body.typed)
+        answer: dict[str, Any] = {"typed": digits, "from": TYPED_FROM, "most": LIST_MOST, "matches": []}
+        store: OpStore | PgOpStore = app.state.store
+        details = app.state.guest_details
+        try:
+            known = app.state.phone_book.listed(store, app.state.customers_before, details, app.state.guest_tags)
+            answer["matches"] = [
+                {
+                    "phone": one.phone,
+                    # (orders are looked for only where the book says an order carries the number)
+                    "name": name_of(
+                        store if one.here else _NoOrders,
+                        one.phone,
+                        older=one.older,
+                        tagged=one.tagged,
+                        details=details,
+                    ),
+                }
+                for one in matching(digits, known)
+            ]
+        except Exception:  # noqa: BLE001 - a form is never failed for want of a list
+            log.exception("the list of numbers could not be read")
+            answer["matches"] = []
+        return answer
 
     @app.put("/customers/{phone}")
     def save_customer(phone: str, body: CustomerNoteIn) -> dict[str, Any]:

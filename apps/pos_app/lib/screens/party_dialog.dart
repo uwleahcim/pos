@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../phone_list.dart';
 import '../waitlist.dart';
 import 'guests_picker.dart';
+import 'phone_box.dart';
 
 /// A party for the waitlist (docs/waitlist.md): asked when one is put on the list, and again to put right
 /// what it told the host. A name and how many they are; the wait they were told, a phone number and a note
@@ -44,6 +46,9 @@ class _PartyDialogState extends State<PartyDialog> {
   late final _name = TextEditingController(text: widget.party?.name ?? '');
   late final _phone = TextEditingController(text: widget.party?.phone ?? '');
   late final _note = TextEditingController(text: widget.party?.note ?? '');
+  // the name of the guest at the number goes into an empty name box (docs/customers.md, "A list of
+  // numbers while typing")
+  late final _named = NameFromNumber(_name, most: widget.list.nameMax);
   late int _size = widget.party?.size ?? 2;
   late int? _quoted = widget.party?.quotedMinutes;
   bool _busy = false;
@@ -72,6 +77,12 @@ class _PartyDialogState extends State<PartyDialog> {
   }
 
   String get _typedName => _name.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+  /// The hub says who is at the number in the phone box: a line of its list was tapped, or the number was
+  /// typed to its end.
+  void _whose(PhoneMatch guest) {
+    if (_named.take(guest)) setState(() {}); // Add may be pressed now
+  }
 
   Future<void> _save() async {
     final name = _typedName;
@@ -206,12 +217,14 @@ class _PartyDialogState extends State<PartyDialog> {
                   ),
                 ),
               const SizedBox(height: 12),
-              TextField(
-                key: const ValueKey('party-phone'),
+              PhoneBox(
+                fieldKey: const ValueKey('party-phone'),
                 controller: _phone,
-                keyboardType: TextInputType.phone,
+                source: widget.api.matchNumbers,
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(labelText: 'Phone (if they give one)', isDense: true),
+                onPicked: _whose,
+                onKnown: _whose,
               ),
               const SizedBox(height: 10),
               TextField(

@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../floor.dart';
+import '../phone_list.dart';
 import '../reservations.dart';
 import '../takeout.dart' show dayName;
 import 'guests_picker.dart';
 import 'phone_bar.dart' show callStripRoom;
+import 'phone_box.dart';
 
 /// A reservation (docs/reservations.md): asked when a table is booked, and again to put a standing one
 /// right. A name, how many they are, the day and the time; a table to hold, a phone number and a note when
@@ -51,6 +53,9 @@ class _BookingDialogState extends State<BookingDialog> {
   late final _name = TextEditingController(text: widget.booking?.name ?? _known(widget.name, widget.book.nameMax));
   late final _phone = TextEditingController(text: widget.booking?.phone ?? widget.phone.trim());
   late final _note = TextEditingController(text: widget.booking?.note ?? '');
+  // the name of the guest at the number goes into an empty name box (docs/customers.md, "A list of
+  // numbers while typing")
+  late final _named = NameFromNumber(_name, most: widget.book.nameMax);
   late int _size = widget.booking?.size ?? 2;
   // A day of service, as the hub names it; a new reservation starts on the day the book is open at.
   late String _day = widget.booking?.day ?? (widget.book.isOver || widget.book.day.isEmpty ? _today : widget.book.day);
@@ -83,6 +88,12 @@ class _BookingDialogState extends State<BookingDialog> {
   }
 
   String get _typedName => _name.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+  /// The hub says who is at the number in the phone box: a line of its list was tapped, or the number was
+  /// typed to its end.
+  void _whose(PhoneMatch guest) {
+    if (_named.take(guest)) setState(() {}); // Book may be pressed now
+  }
 
   Future<void> _pickDay() async {
     final today = bookDay(_today) ?? DateTime.now();
@@ -321,12 +332,14 @@ class _BookingDialogState extends State<BookingDialog> {
                   ),
                 ),
               const SizedBox(height: 12),
-              TextField(
-                key: const ValueKey('booking-phone'),
+              PhoneBox(
+                fieldKey: const ValueKey('booking-phone'),
                 controller: _phone,
-                keyboardType: TextInputType.phone,
+                source: widget.api.matchNumbers,
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(labelText: 'Phone (if they give one)', isDense: true),
+                onPicked: _whose,
+                onKnown: _whose,
               ),
               const SizedBox(height: 10),
               TextField(
