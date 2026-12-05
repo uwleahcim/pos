@@ -241,6 +241,15 @@ class _DishesScreenState extends State<DishesScreen> {
       'theirs, and its list can stand by food cost, the furthest over first, each beside what it was in the '
       'days before.';
 
+  /// What the note at the foot says more where the hub held a category without a dish that aims for its own.
+  static const _apartNote =
+      ' A dish that aims for a percent of its own is no part of that: it is held to its own, and its category '
+      'is held without it.';
+
+  /// The same under the list of categories by food cost.
+  static const _apartSheetNote =
+      ' A dish that aims for a food cost of its own is held to that, and its category is held without it.';
+
   /// What the note at the foot says more where a category names the dishes that put it over.
   static const _fromNote =
       ' One over its percent names the dishes that put it there, each with the money that dish is over by.';
@@ -249,9 +258,11 @@ class _DishesScreenState extends State<DishesScreen> {
 
   /// What stands under a category, or under all the dishes, where the list of categories stands by food
   /// cost: what they sold for and what they cost, and that a cost is known for a part of them only; that none
-  /// is typed; or that none was sold in these days.
-  static String _wholeWords(FoodCost? cost, int count) {
-    if (cost == null) return count == 0 ? 'none sold' : 'no cost typed';
+  /// is typed; or that none was sold in these days. Of a category held without its dishes that aim for
+  /// their own ([DishCategory.rest]) it is of the others, and where those sold nothing it says so.
+  static String _wholeWords(FoodCost? cost, int count, {bool rest = false}) {
+    // ([rest]: of a category's dishes without the ones that aim for their own, which did sell)
+    if (cost == null) return count == 0 ? (rest ? 'nothing else sold' : 'none sold') : 'no cost typed';
     return [
       'sold for ${dollars(cost.sales)}',
       'cost ${dollars(cost.cost)}',
@@ -336,6 +347,7 @@ class _DishesScreenState extends State<DishesScreen> {
             int count, {
             String first = '',
             CategoryWhole? whole,
+            bool rest = false,
           }) {
             final percent = cost?.percent;
             final aim = whole != null && !whole.over ? 'you aim for ${whole.aimPercent}%' : '';
@@ -346,7 +358,7 @@ class _DishesScreenState extends State<DishesScreen> {
                 percent == null ? '–' : '$percent%',
                 under: [first, aim].where((words) => words.isNotEmpty).join(' · '),
                 marked: whole != null && whole.over ? overWholeWords(whole) : '',
-                after: _wholeWords(cost, count),
+                after: _wholeWords(cost, count, rest: rest),
                 // (a food cost that rose is the worse for it)
                 change: foodCostBeside(cost, was),
                 lessIsBetter: true,
@@ -372,25 +384,32 @@ class _DishesScreenState extends State<DishesScreen> {
                   // beside the food cost of all of them, the one aimed for where they all go by one
                   first: all == null || report.span.cost?.percent == null ? '' : 'you aim for $all%',
                 ),
+                // A category is said as the hub held it ([DishCategory.held]): without its dishes that aim
+                // for a food cost of their own, and the row says how many those are.
                 for (final category in report.byFoodCost)
                   held(
                     category.id,
                     category.name,
-                    category.cost,
-                    category.beforeCost,
-                    category.count,
+                    category.held.cost,
+                    category.held.beforeCost,
+                    category.held.count,
                     // (two menus may each have a category of one name)
                     first: [
                       if (menus.where((menu) => menu.isNotEmpty).length > 1) category.menuName,
-                      if (category.whole == null && category.cost?.percent != null) 'no number to aim for',
+                      if (category.apart > 0)
+                        apartWords(category.apart)
+                      else if (category.whole == null && category.cost?.percent != null)
+                        'no number to aim for',
                     ].where((words) => words.isNotEmpty).join(' · '),
                     whole: category.whole,
+                    rest: category.rest != null,
                   ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                   child: Text(
                     'The food cost of a category is what its dishes cost in these days against what they sold '
-                    'for, every dish of it that has a cost. The furthest over its number stands first.',
+                    'for, every dish of it that has a cost. The furthest over its number stands first.'
+                    '${report.leavesOut ? _apartSheetNote : ''}',
                     key: const ValueKey('dishes-categories-note'),
                     style: small,
                   ),
@@ -411,9 +430,12 @@ class _DishesScreenState extends State<DishesScreen> {
                       category.dishes,
                       category.count,
                       category.amount,
+                      // (the food cost it is over with is of what the hub held: without its dishes that
+                      // aim for their own, where it has any)
                       marked: switch (category.whole) {
                         final whole? when whole.over => [
-                          if (category.cost?.percentWords case final words? when words.isNotEmpty) '$words, ',
+                          if (category.held.cost?.percentWords case final words? when words.isNotEmpty)
+                            '${[words, apartWords(category.apart)].where((part) => part.isNotEmpty).join(' ')}, ',
                           overWholeWords(whole),
                         ].join(),
                         _ => '',
@@ -1016,6 +1038,7 @@ class _DishesScreenState extends State<DishesScreen> {
                       ? ''
                       : _aimNote(aim)}'
                   '${report.holdsWholes ? _wholeNote : ''}'
+                  '${report.leavesOut ? _apartNote : ''}'
                   '${report.namesOver ? _fromNote : ''}',
                   key: const ValueKey('dishes-note'),
                   style: small,
@@ -1118,6 +1141,11 @@ class _WeeksSheetState extends State<_WeeksSheet> {
       ' With a size picked, the rows are of that size alone: what one sold for then moves with its price and '
       'its options, and not with how many of each size went out.';
 
+  /// What the note says more where a week held the category without a dish that aims for its own.
+  static const _apartNote =
+      ' A dish that aims for a food cost of its own is held to that, and the category is held without it: the '
+      'row says how many such dishes a week left out.';
+
   /// What the note says more of a dish that aims for a food cost of its own.
   static String _ownNote(int own) =>
       ' This dish aims for a food cost of its own, $own% (Location settings, Food cost for each category): '
@@ -1201,7 +1229,7 @@ class _WeeksSheetState extends State<_WeeksSheet> {
     final days = _days(context, week);
     final FoodCost? cost, was;
     final int count;
-    var under = '', marked = '';
+    var under = '', marked = '', rest = false;
     if (widget.category == null) {
       cost = week.span.cost;
       was = week.before.cost;
@@ -1213,14 +1241,20 @@ class _WeeksSheetState extends State<_WeeksSheet> {
     } else {
       // (a category the menu did not list in a week sold nothing in it)
       final its = week.categories.where((one) => one.id == widget.category).firstOrNull;
-      cost = its?.cost;
-      was = its?.beforeCost;
-      count = its?.count ?? 0;
-      final whole = its?.whole;
+      // (as the hub held it: without its dishes that aim for a food cost of their own, and the row says so)
+      final held = its?.held;
+      cost = held?.cost;
+      was = held?.beforeCost;
+      count = held?.count ?? 0;
+      rest = its?.rest != null;
+      final whole = its?.whole, apart = apartWords(its?.apart ?? 0);
       if (whole != null && whole.over) {
+        under = apart;
         marked = overWholeWords(whole);
       } else if (whole != null) {
-        under = 'you aim for ${whole.aimPercent}%';
+        under = [apart, 'you aim for ${whole.aimPercent}%'].where((words) => words.isNotEmpty).join(' · ');
+      } else if (apart.isNotEmpty) {
+        under = apart;
       } else if (cost?.percent != null) {
         under = 'no number to aim for';
       }
@@ -1231,7 +1265,7 @@ class _WeeksSheetState extends State<_WeeksSheet> {
       cost?.percent == null ? '–' : '${cost!.percent}%',
       under: under,
       marked: marked,
-      after: _DishesScreenState._wholeWords(cost, count),
+      after: _DishesScreenState._wholeWords(cost, count, rest: rest),
       // (a food cost that rose is the worse for it)
       change: foodCostBeside(cost, was),
       lessIsBetter: true,
@@ -1252,6 +1286,9 @@ class _WeeksSheetState extends State<_WeeksSheet> {
     } else {
       // a dish with sizes: its sizes to pick between, where the hub names them
       final sized = widget.dish != null && weeks.tellsSizes;
+      // whether any week held the category shown without a dish that aims for its own (with all the dishes
+      // shown there is no such category: the id of none is null)
+      final apart = weeks.weeks.any((week) => week.categories.any((one) => one.id == widget.category && one.apart > 0));
       // the dish's own number to aim for, where it has one: as the newest week that lists the dish says it
       final own = weeks.weeks
           .expand((week) => week.dishes)
@@ -1272,6 +1309,7 @@ class _WeeksSheetState extends State<_WeeksSheet> {
               widget.dish == null
                   ? 'The first row ends yesterday: it is the seven days the button "7 days" reads. A food cost is '
                         'what the dishes cost in those days against what they sold for, every dish that has a cost.'
+                        '${apart ? _apartNote : ''}'
                   : 'The first row ends yesterday: it is the seven days the button "7 days" reads. A row says how '
                         'many of the dish sold and for how much, and under them what one sold for, its options and '
                         'sizes in it, and its food cost where it has a cost.'

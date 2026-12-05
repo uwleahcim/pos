@@ -140,7 +140,8 @@ class WeekFoodCost {
   /// The food cost of all the dishes sold in them that have a cost ("32.6"); null where they sold for nothing.
   final String? percent;
 
-  /// The one number every dish goes by; null where a category has one of its own, or only categories have.
+  /// The one number every dish goes by; null where a category or a dish has one of its own, or only
+  /// categories have.
   final int? aimPercent;
 
   /// How many categories were held to a number, and how many of those are over theirs.

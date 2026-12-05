@@ -146,6 +146,12 @@ for**, `food-cost-aim.md`), the screen marks what is over it in the days you pic
   under its own, the dishes that put it there: "Its dishes over 30%: Spring roll by $71.80 · Chicken wings
   by $52.40 · and 1 more". More in `food-cost-aim.md`, "A category as a whole", "Beside the days before"
   and "The dishes that put a category over".
+- **A dish with a number of its own is left out of its category as a whole** (since 5 December 2026): it
+  is held to its own number and to no other, so its category is held without it, and says so:
+  "Appetizers 35.0% · without 2 dishes that aim for their own · over your 30% by $44.50". The percent and
+  "sold for … · cost …" on that row are the other dishes'. How many the category sold and for how much,
+  in the order of the menu, are every dish's: every sale stays in the sales figures. More in
+  `food-cost-aim.md`, "A dish with its own number is left out".
 - **Food cost week after week**, the button under the food cost at the top, opens the last eight weeks in
   a row, the newest first, each seven whole days: of all the dishes, or of the category the list is
   showing. A row says the week's food cost, what is over, and "up from 31.9%" or "down from 33.0%" beside
@@ -357,6 +363,9 @@ along.
   `together`, and `ReportLine.lessIsBetter` (up is the worse way), from the `before_...` the row already had.
   The dishes that put a category over: `over_from` and `over_more` on its `whole` (`_over_from`,
   `_Sold.over`); app: `CategoryWhole.from`, `more`, `overFromWords`, `ReportLine.below`.
+  A dish with its own number left out: `apart` and `rest` on the category's row, and `whole` reckoned
+  from the dishes that go by the category's number; app: `DishCategory.apart`, `rest`, `held`,
+  `apartWords`, `DishesReport.leavesOut`.
 - A dish week after week: `food_cost_weeks(..., dish=)` in `dishes.py` keeps of each week's `dishes` the
   row whose `item` is the code, so **a row of a week is the row `/reports/dishes` writes for those seven
   days**, with its `before_...` of the seven days before; a week in which it sold none has its row all the

@@ -104,9 +104,10 @@ What it does:
   is not amber. The button reads **Over the aim**.
 - **A dish's weeks** (`dishes-sold.md`, "A dish week after week") are held to it in every week, each size
   too, and the note under the rows says "This dish aims for a food cost of its own, 27%".
-- **Its category as a whole is left as it was**: every dish of the category against the category's number,
-  this dish among them. The number of one dish changes what is marked on that dish, and nothing else.
-  Today is as it was too.
+- **Its category as a whole is held without it** (since 5 December 2026): the dish goes by its own
+  number, so it is no part of what the category's number is held against, in Dishes sold, week after week
+  and on Today. See "A dish with its own number is left out". What the category sold, and for how much,
+  still has every dish in it.
 - A dish may have a number while the restaurant and its category have none: only that dish is then held
   to anything.
 
@@ -184,7 +185,8 @@ aim for 22". Dishes sold says that too, for the days you picked.
 **What is held.** Everything the category sold in those days that has a cost: what those dishes cost to
 make, against what they sold for. That is the category's food cost, the same figure the category always
 had in this report. It is held against the number its dishes go by: the category's own, else the one of
-the category above it, else the restaurant's.
+the category above it, else the restaurant's. A dish that aims for a number of its own does not go by
+the category's, and is left out of it: see "A dish with its own number is left out".
 
 **Where you see it.** Location › **Dishes sold**:
 
@@ -270,7 +272,8 @@ in the list by food cost a category that is over its number says so on one more 
 
 - **Which dishes.** Those of the category that are over that same number themselves in these days: the
   category's own number, else the one above it, else the restaurant's. A dish you switched off counts for
-  the days it sold, as it does in the category.
+  the days it sold, as it does in the category. A dish that aims for its own number is never named: it is
+  not held to the category's, and is no part of what the category is over by.
 - **"By $71.80"** is reckoned for the dish as "over by $142.55" is for the category: how much more the
   spring rolls cost than 30% of what they sold for. The most money first.
 - **Three at the most**, and "and 1 more" says how many more of its dishes are over. Tap the category and
@@ -290,6 +293,53 @@ in the list by food cost a category that is over its number says so on one more 
   the order of the list.
 - The money stays with its "by": "by $71.80" is written whole on the line, or whole on the next, and no
   line begins with a dot.
+
+## A dish with its own number is left out
+
+You gave the egg roll its own number because it is not like the other appetizers on purpose. Then it
+should not count against the appetizers either: while it did, one cheap dish could keep the whole
+category amber, in the list and on Today, and the mark told you nothing. So **a dish that aims for a
+food cost of its own is no part of what its category is held for**. It is held to its own number, and to
+no other.
+
+What you see, with the appetizers aiming for 30%, and the spring roll (85%) and the wings (45%) each
+aiming for their own:
+
+| Where | What it says |
+| --- | --- |
+| The list by food cost | Appetizers 35.0% · without 2 dishes that aim for their own · over your 30% by $44.50 · sold for $885.00 · cost $310.00 · a cost for 110 of 140 · up from 28.5% |
+| The list in the order of the menu | Appetizers 240× $1,669.50 · 5 dishes · food cost 35.0% without 2 dishes that aim for their own, over your 30% by $44.50 |
+| The category week after week | Nov 9 to Nov 15 · 35.0% · without 2 dishes that aim for their own · over your 30% by $44.50 … |
+| Today | Appetizers by $44.50, where with the two dishes it was by $142.55 |
+
+- **The percent, the money and "up from" are the other dishes'.** In the list by food cost and in a
+  category's weeks, the figure beside the category is what was held against its number: the dishes that
+  go by it. "Sold for $885.00 · cost $310.00" is theirs too, and "up from 28.5%" holds them beside the
+  same dishes in the days before.
+- **Every sale stays in the sales figures.** How many the category sold and for how much, in the order of
+  the menu ("240× $1,669.50"), are every dish's, the spring roll's and the wings' among them. So are All
+  dishes, the food cost at the top of Dishes sold, the figure on Today and Sales. Nothing is hidden: the
+  two dishes are in the list, each held to its own number.
+- **It works both ways.** Leave out a dish that is cheap on purpose and its category is no longer amber
+  because of it. Leave out a dish that must earn more (an egg roll at 14% that aims for 10%) and the
+  others stand without its help: a category that was within its number with it can be over without it.
+  That is the true reading of the others.
+- **How many were left out** is said on the row. Tap the category and each of those dishes says its own
+  number in the list ("aims for 85%", or "over your 45%").
+- **A dish counts as left out** where a cost is known for it, in the days read or in the days before. One
+  that sold nothing in either, and one with no cost typed, was no part of the category's food cost
+  before, and is not counted.
+- **With every dish of it left out**, nothing is left to hold: "Appetizers – · without 5 dishes that aim
+  for their own · nothing else sold". The category is then not over anything, takes no place among the
+  ones held, and Today does not name it.
+- **The dishes that put it over** are named from the ones that go by its number. A dish with its own is
+  never among them.
+- **A dish you switched off** has no number to say any more and counts in its category, as any dish the
+  menu shows no more. A dish taken off the menu altogether stands under "Off the menu now", as before.
+- **A category with no number to go by** (none of its own, none above it, none for the restaurant) is
+  held to nothing, so nothing is left out of it and it says nothing.
+- A number typed for a dish that is the same as its category's is the dish's own all the same, and the
+  dish is left out.
 
 ## On Today
 
@@ -313,6 +363,11 @@ first, so it says the same thing in three lines, for **the seven whole days befo
   over: the card says the same all night, and today's dishes are in it from tomorrow.
 - **Only where there is something to say**: a number to aim for, yours or one category's, and a cost
   typed for something that sold in those days. Otherwise Today has no such card and is as it was.
+- **A dish that aims for its own number is left out of its category here too**, as in the list ("A dish
+  with its own number is left out"). The figure at the top is still of every dish. And "you aim for 30%"
+  is said only where every dish goes by that number: not where a category or a dish has its own.
+- A number for one dish alone, with none for the restaurant or a category, holds no category: Today has
+  no such card then.
 - Whoever may see the reports sees it, as in Dishes sold. No ordering screen is told anything of it.
 
 ## Week after week
@@ -335,6 +390,8 @@ after week**. It opens the last eight weeks in a row, the newest first:
   in amber how many categories were over their number in that week. Pick a category first, with the
   button beside "Find a dish", and the rows are that category's: "over your 30% by $142.55" in amber where
   it was over, "you aim for 30%" where it was within it. The line under the heading says whose they are.
+  A week the category was held without a dish that aims for its own says so first ("without 1 dish that
+  aims for its own"), and its figures are the other dishes', as in the list.
 - **Up or down from the week before**, as in the list by food cost: "up from 31.9%" in red (for a food
   cost, up is the worse way), "down from 33.0%" in green, "the same as before" where both read the same.
   The oldest row is held beside the seven days before it, which have no row of their own.
@@ -372,7 +429,8 @@ after week**. It opens the last eight weeks in a row, the newest first:
 - Change a number and the marks follow the next time a screen is read. Nothing of the old number is
   kept: the reports hold today's numbers against any days you read.
 - A category's number changes no figure of a report: what sold, what it cost and what it leaves are the
-  same with it and without. Only what is marked changes. The same of a dish's number.
+  same with it and without. Only what is marked changes. The same of a dish's number: it changes what is
+  marked on the dish and what its category is held for, and no figure of what sold.
 - Give a dish its own number where you mean it to be different, not to make a mark go away: the mark is
   how you see that a cost crept up.
 
@@ -381,8 +439,13 @@ after week**. It opens the last eight weeks in a row, the newest first:
 - A number for one size of a dish: the dish has one, and every size of it goes by that.
 - A dish's number typed on the dish's own page of the menu editor, or from Dishes sold: it is typed under
   Location, on the page of the categories.
-- A dish with its own number left out of its category as a whole: the category is held as before, that
-  dish in it.
+- A switch to count a dish with its own number in its category after all: it is left out, always.
+- The dishes left out named on the category's row: the row says how many, and each says its number in
+  the list of the category's dishes.
+- All the dishes together read without the ones that aim for their own: the food cost at the top of
+  Dishes sold and on Today is every dish's.
+- A dish left out of its category in Push or fix: there a dish is held against the other dishes of its
+  category by how many sold and what one leaves, as before.
 - A search on the page of the numbers: a category opens to its dishes.
 - A number for a station, a menu or a time of day.
 - A category as a whole in Sales, on the page of every cost or on paper: it is in Dishes sold, and Today
@@ -484,8 +547,9 @@ A dish's own:
 - Dishes sold: `dishes_report(..., dish_aims=)` and `food_cost_weeks(..., dish_aims=)`, handed
   `food_cost_dishes(settings)` by both routes of `pos/api/sales.py`. A dish the menu shows goes by its own
   number first; its sizes go by the same. Its row says `aim_own` (over or not), and `aim_percent` beside
-  `over_aim` where it or a size is over. A category's `whole`, its `over_from` and Today's card are
-  reckoned as before, against the category's number. With no dish of its own the answer has no new key.
+  `over_aim` where it or a size is over. Since 5 December 2026 it is left out of its category's `whole`
+  and `over_from`, and of Today's card (below, "A dish with its own number is left out"). With no dish of
+  its own the answer has no new key.
 - App: `FoodCostAim.dishes`, `keepsDishes` (false from a hub that says no `dishes`: no box for a dish is
   offered, and none is sent) and `ofDish`; `toJson(withCategories: true)` sends `dishes` with the
   categories. `lib/screens/food_cost_categories_screen.dart`: a category's line is an `InkWell`
@@ -499,6 +563,34 @@ A dish's own:
   (`_arrowRoom`) and takes none; a wrong box says so on its own edge.
 - Tests: `backend/tests/orders/test_food_cost_aim.py` ("a dish with a food cost of its own"),
   `test_food_cost_weeks.py`, and `apps/pos_app/test/dish_food_cost_test.dart`.
+
+A dish with its own number is left out:
+
+- Hub, `dishes_report` in `pos/orders/dishes.py`: each category keeps a second tally, `rest`, of its
+  dishes that go by its number (every dish but the ones the menu shows that have a number in
+  `dish_aims`), and `whole`, `over_from` and the places are reckoned from that tally. The category's own
+  figures (`count`, `amount`, `cost`, ...) are every dish's as before. Where the category has a number to
+  go by and a dish left out has a cost known in the span or before it, its row says `apart` (how many)
+  and `rest` (`{count, amount, before_count, before_amount}` and, where a cost is known for any of them,
+  `cost`, `costed_count`, `costed_amount`, `left`, `cost_percent` and their `before_` forms: `_Sold.row`).
+  With nothing left to hold it says `apart` and `rest` and no `whole`. `food_cost_weeks` is the same
+  report week by week, so its categories say the same.
+- Today: `pos/api/today.py` hands `dishes_report` the dishes' numbers (`food_cost_dishes`), so the card
+  reads the report Dishes sold reads. `food_cost_of` names the one number (`aim_percent`) only where no
+  category says its own and no dish says `aim_own`. A number for a dish alone still adds nothing up.
+- **No route, no setting, no model and no migration.** With no dish of its own, no answer has a new key.
+- App: `DishCategory.apart`, `rest` (a `SoldRow`) and `held` (`rest ?? this`: what the hub held),
+  `apartWords` and `DishesReport.leavesOut` (`lib/dishes_report.dart`). `apart` without `rest`, or the
+  other way round, is read as neither. In `lib/screens/dishes_screen.dart` the rows of the sheet by food
+  cost, the amber line of the sheet in the order of the menu and a category's rows in the sheet of weeks
+  read `held`; `_wholeWords(..., rest: true)` says "nothing else sold" where the others sold nothing;
+  `_apartNote` and `_apartSheetNote` are the sentences the notes gain. The hub holds and counts; the app
+  only lays out.
+- An answer without `apart` (a hub from before it) reads as it did. An app from before it, on a hub that
+  says it, shows the category's old percent beside the new money over until it is rebuilt.
+- Tests: the part "a dish with its own number is no part of its category as a whole" and "what Today says
+  of it" of `backend/tests/orders/test_food_cost_aim.py`, `test_food_cost_weeks.py`, and
+  `apps/pos_app/test/dish_apart_test.dart`.
 
 The dishes that put a category over:
 
