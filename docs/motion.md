@@ -20,6 +20,8 @@ the next time.
 - It stands on a ground of its own from the first moment, so the list under it never shows through its
   words while they fade in.
 - **Nothing under it moves.** The list, the map and the bar stay where they are.
+- **It is as large as its window at every moment**, on the way and after: a window made larger or smaller
+  while the screen is open takes the screen with it (`window-size.md`).
 - **With the keyboard** it comes out of the row that had the focus when Enter or the space bar went down.
 - **A screen nothing was touched for** rises a little and fades in, as every screen did before.
 - **A screen opened by a button in a box or on a sheet** comes out of that button, while the box goes.

@@ -19,6 +19,7 @@ import 'guest_tag_mark.dart';
 import 'ready_mark.dart';
 import 'compact.dart';
 import 'theme.dart';
+import 'wheel.dart';
 
 part 'floor/state.dart';
 part 'floor/clock.dart';

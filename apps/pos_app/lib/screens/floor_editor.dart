@@ -12,6 +12,7 @@ import '../floor_edit.dart';
 import 'expressive.dart';
 import 'save_bar.dart';
 import 'theme.dart';
+import 'wheel.dart';
 
 /// The floor editor (docs/floor-editor.md): a manager draws the floor the map shows. Tables are picked,
 /// dragged, sized and turned on the plan itself; a panel beside it (under it on a phone) has the rest: a
@@ -628,32 +629,35 @@ class FloorEditorScreenState extends State<FloorEditorScreen> {
                         _pressedAt = event.localPosition;
                       },
                       onPointerSignal: _wheel,
-                      child: GestureDetector(
-                        key: const ValueKey('floor-canvas'),
-                        behavior: HitTestBehavior.opaque,
-                        onScaleStart: _down,
-                        onScaleUpdate: _dragged,
-                        onScaleEnd: _up,
-                        onTapUp: _tapped,
-                        child: CustomPaint(
-                          key: _canvasKey,
-                          painter: _PlanPainter(
-                            editor: editor,
-                            scale: _scale,
-                            origin: _origin,
-                            canvasColor: colors.floorCanvas,
-                            dot: colors.floorGridDot,
-                            roomFill: colors.roomFill,
-                            roomLine: colors.roomBorder,
-                            fill: colors.freeTable,
-                            booth: Color.alphaBlend(scheme.primary.withValues(alpha: 0.07), colors.freeTable),
-                            line: colors.freeTableBorder,
-                            ink: colors.freeTableText,
-                            faint: scheme.onSurfaceVariant,
-                            pick: scheme.primary,
-                            wrong: scheme.error,
-                            crowded: editor.crowded,
-                            font: theme.textTheme.bodyMedium?.fontFamily,
+                      // (the wheel makes the plan larger and smaller: it moves no list beside it)
+                      child: TakesTheWheel(
+                        child: GestureDetector(
+                          key: const ValueKey('floor-canvas'),
+                          behavior: HitTestBehavior.opaque,
+                          onScaleStart: _down,
+                          onScaleUpdate: _dragged,
+                          onScaleEnd: _up,
+                          onTapUp: _tapped,
+                          child: CustomPaint(
+                            key: _canvasKey,
+                            painter: _PlanPainter(
+                              editor: editor,
+                              scale: _scale,
+                              origin: _origin,
+                              canvasColor: colors.floorCanvas,
+                              dot: colors.floorGridDot,
+                              roomFill: colors.roomFill,
+                              roomLine: colors.roomBorder,
+                              fill: colors.freeTable,
+                              booth: Color.alphaBlend(scheme.primary.withValues(alpha: 0.07), colors.freeTable),
+                              line: colors.freeTableBorder,
+                              ink: colors.freeTableText,
+                              faint: scheme.onSurfaceVariant,
+                              pick: scheme.primary,
+                              wrong: scheme.error,
+                              crowded: editor.crowded,
+                              font: theme.textTheme.bodyMedium?.fontFamily,
+                            ),
                           ),
                         ),
                       ),

@@ -1209,6 +1209,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         selectedCategory: _selectedCategory,
         onSelectCategory: (id) => setState(() => _selectedCategory = id),
         child: Stack(
+          // the list is as tall as the page, however few of its rows show: it scrolls wherever on the page
+          // the mouse is
+          fit: StackFit.expand,
           children: [
             Offstage(
               offstage: finding,

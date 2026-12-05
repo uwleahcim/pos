@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'expressive.dart';
 import 'opened_from.dart';
+import 'wheel.dart';
 
 /// Semantic hospitality colors that adapt between light and dark themes and harmonize with each Material 3
 /// Expressive palette seed.
@@ -833,7 +834,8 @@ class PosPageRoute<T> extends PageRouteBuilder<T> {
     : super(
         transitionDuration: PosMotion.defaultDuration,
         reverseTransitionDuration: const Duration(milliseconds: 240),
-        pageBuilder: (context, _, _) => builder(context),
+        // (a wheel turned beside the screen's list moves it: docs/window-size.md)
+        pageBuilder: (context, _, _) => WheelBesideAList(child: builder(context)),
       );
 
   RenderBox? _opener; // what was touched to open this screen, while it is on the screen under it
@@ -889,55 +891,61 @@ class PosPageRoute<T> extends PageRouteBuilder<T> {
     return AnimatedBuilder(
       animation: move,
       builder: (context, page) {
-        final room = navigator?.context.findRenderObject();
         final from = _where();
-        if (from == null || room is! RenderBox || !room.hasSize || room.size.isEmpty) return page!;
-        final all = Offset.zero & room.size;
+        if (from == null) return page!;
         // (the spring runs a touch past its end: the screen stops at its own edges instead)
         final t = move.value.clamp(0.0, 1.0);
-        final now = Rect.lerp(from, all, t)!;
         final round = BorderRadius.circular(16 * (1 - t));
-        return Stack(
-          children: [
-            Positioned.fromRect(
-              rect: now,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: round,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.24 * (1 - t)),
-                        blurRadius: 28,
-                        offset: const Offset(0, 8),
+        final shade = Colors.black.withValues(alpha: 0.24 * (1 - t));
+        final under = ground.withValues(alpha: (animation.value * 8).clamp(0.0, 1.0));
+        // The screen's own edges are the room it is given now, read as it is laid out, never a size kept
+        // from when it opened: a window made larger or smaller afterwards takes the screen with it
+        // (docs/window-size.md).
+        return LayoutBuilder(
+          builder: (context, room) {
+            final all = Offset.zero & room.biggest;
+            final now = Rect.lerp(from, all, t)!;
+            return Stack(
+              children: [
+                Positioned.fromRect(
+                  rect: now,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: round,
+                        boxShadow: [BoxShadow(color: shade, blurRadius: 28, offset: const Offset(0, 8))],
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ),
-            // The screen is laid out once, at its own size, and drawn smaller: its top left corner on the
-            // opener's, as wide as the edges are apart, and cut off where they are. It stands on a ground of
-            // its own that is there almost at once, so that what is under it never shows through its words
-            // while they fade in.
-            Positioned.fromRect(
-              rect: now,
-              child: ClipRRect(
-                borderRadius: round,
-                child: ColoredBox(
-                  color: ground.withValues(alpha: (animation.value * 8).clamp(0.0, 1.0)),
-                  child: OverflowBox(
-                    alignment: Alignment.topLeft,
-                    minWidth: all.width,
-                    maxWidth: all.width,
-                    minHeight: all.height,
-                    maxHeight: all.height,
-                    child: Transform.scale(scale: now.width / all.width, alignment: Alignment.topLeft, child: page),
+                // The screen is laid out once, at its own size, and drawn smaller: its top left corner on
+                // the opener's, as wide as the edges are apart, and cut off where they are. It stands on a
+                // ground of its own that is there almost at once, so that what is under it never shows
+                // through its words while they fade in.
+                Positioned.fromRect(
+                  rect: now,
+                  child: ClipRRect(
+                    borderRadius: round,
+                    child: ColoredBox(
+                      color: under,
+                      child: OverflowBox(
+                        alignment: Alignment.topLeft,
+                        minWidth: all.width,
+                        maxWidth: all.width,
+                        minHeight: all.height,
+                        maxHeight: all.height,
+                        child: Transform.scale(
+                          scale: all.width > 0 ? now.width / all.width : 1,
+                          alignment: Alignment.topLeft,
+                          child: page,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-          ],
+              ],
+            );
+          },
         );
       },
       child: faded,
