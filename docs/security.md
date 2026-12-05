@@ -63,6 +63,7 @@ the call says about itself (`staff_id`, `by`) decides nothing:
 | `/contests` | whose place in the standings is shown |
 | `/orders/{id}/payer` | who said which guest pays |
 | `PUT /customers/{phone}`, `POST /menu/86`, `POST /online/seen` | the name written down as `by` |
+| `POST /customers/match` | that somebody is signed in: the list of numbers while one is typed (`customers.md`) names guests by the first digits of their numbers |
 | `PUT /staff/{id}/preferences` | only that person changes their own (403 `not_yours`) |
 
 Without a token these answer **401 `signed_out`**, and so does a token that is forged, expired, an

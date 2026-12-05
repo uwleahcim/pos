@@ -7,6 +7,7 @@ import '../api.dart';
 import '../call_player.dart';
 import '../live.dart';
 import '../phone.dart' show formatPhoneNumber;
+import '../phone_list.dart';
 import '../text_files.dart';
 import '../text_pictures.dart';
 import '../texts.dart';
@@ -14,6 +15,7 @@ import 'bar_note.dart';
 import 'comes_over.dart';
 import 'expressive.dart';
 import 'middle_words.dart';
+import 'phone_box.dart';
 import 'text_files.dart';
 import 'theme.dart';
 
@@ -283,7 +285,10 @@ class _TextsScreenState extends State<TextsScreen> {
 
   /// **New text**: a number is asked for, and its conversation comes up, empty or not.
   Future<void> _new() async {
-    final picked = await showDialog<(String, String)>(context: context, builder: (_) => const _NewTextDialog());
+    final picked = await showDialog<(String, String)>(
+      context: context,
+      builder: (_) => _NewTextDialog(numbers: widget.api.matchNumbers),
+    );
     if (picked == null || !mounted) return;
     _openThread(picked.$1, name: picked.$2);
     _draftFocus.requestFocus();
@@ -1474,7 +1479,11 @@ class _PickedTile extends StatelessWidget {
 
 /// **New text**: the number a conversation is to be opened with, and the name where it is known.
 class _NewTextDialog extends StatefulWidget {
-  const _NewTextDialog();
+  const _NewTextDialog({this.numbers});
+
+  /// The numbers the hub knows that what is typed could become (docs/customers.md, "A list of numbers
+  /// while typing"); null where there is no list to ask for.
+  final PhoneSource? numbers;
 
   @override
   State<_NewTextDialog> createState() => _NewTextDialogState();
@@ -1483,6 +1492,8 @@ class _NewTextDialog extends StatefulWidget {
 class _NewTextDialogState extends State<_NewTextDialog> {
   final _number = TextEditingController();
   final _name = TextEditingController();
+  // the name of the guest at the number goes into an empty name box
+  late final _named = NameFromNumber(_name);
 
   @override
   void dispose() {
@@ -1507,13 +1518,15 @@ class _NewTextDialogState extends State<_NewTextDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(
-              key: const ValueKey('text-new-number'),
+            PhoneBox(
+              fieldKey: const ValueKey('text-new-number'),
               controller: _number,
+              source: widget.numbers,
               autofocus: true,
-              keyboardType: TextInputType.phone,
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => _done(),
+              onPicked: _named.take,
+              onKnown: _named.take,
               decoration: InputDecoration(
                 labelText: "The customer's mobile number",
                 hintText: '781 555 0142',

@@ -7,6 +7,7 @@ import '../address_list.dart';
 import '../api.dart';
 import '../customers.dart';
 import '../delivery_fee.dart';
+import '../phone_list.dart';
 import '../points.dart';
 import '../reservations.dart';
 import '../takeout.dart';
@@ -15,6 +16,7 @@ import 'event_fields.dart';
 import 'fee_lookup.dart';
 import 'fold_away.dart';
 import 'guest_tag_mark.dart';
+import 'phone_box.dart';
 import 'theme.dart';
 
 /// How a to-go order leaves as its details were changed on the order: what its event needs (on any other
@@ -433,6 +435,25 @@ class OrderDetailsState extends State<OrderDetails> {
     _phoneDirty = true;
     _typing?.cancel();
     _typing = Timer(const Duration(milliseconds: 400), () => unawaited(_lookUp()));
+  }
+
+  /// A line of the list under the phone box was tapped (docs/customers.md, "A list of numbers while
+  /// typing"): its number is in the box, whole. The name the line said goes into the name box as a number
+  /// typed to its end would put it there, so never over a name somebody typed; then the hub is asked about
+  /// the customer at once, and the name and the number are kept.
+  void _pickedNumber(PhoneMatch picked) {
+    _typing?.cancel();
+    final name = picked.name;
+    if (name.isNotEmpty && _name.text.trim() == _filled && _name.text.trim() != name) {
+      setState(() {
+        _name.text = name;
+        _filled = name;
+        _nameDirty = true;
+        _nameAuto = true;
+      });
+    }
+    _commitTexts();
+    unawaited(_lookUp());
   }
 
   Future<void> _lookUp() async {
@@ -1096,32 +1117,35 @@ class OrderDetailsState extends State<OrderDetails> {
     required IconData icon,
     required ValueChanged<String> onChanged,
     FocusNode? focus,
-    TextInputType? keyboard,
     int? maxLength,
     bool words = false,
   }) {
     final theme = Theme.of(context);
-    // a phone has no room for the signs: the words in the empty boxes say which is which
-    final narrow = MediaQuery.sizeOf(context).width < 400;
     return TextField(
       key: ValueKey(key),
       controller: controller,
       focusNode: focus,
-      keyboardType: keyboard,
       maxLength: maxLength,
       textCapitalization: words ? TextCapitalization.words : TextCapitalization.none,
       textInputAction: TextInputAction.done,
       style: theme.textTheme.bodyLarge,
-      decoration: InputDecoration(
-        hintText: hint,
-        isDense: true,
-        counterText: '',
-        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-        prefixIcon: narrow ? null : Icon(icon, size: 18),
-        prefixIconConstraints: const BoxConstraints(minWidth: 34),
-      ),
+      decoration: _boxLook(hint, icon),
       onChanged: onChanged,
       onSubmitted: (_) => _commitTexts(),
+    );
+  }
+
+  /// How a box of the line looks: the name's and the number's are one.
+  InputDecoration _boxLook(String hint, IconData icon) {
+    // a phone has no room for the signs: the words in the empty boxes say which is which
+    final narrow = MediaQuery.sizeOf(context).width < 400;
+    return InputDecoration(
+      hintText: hint,
+      isDense: true,
+      counterText: '',
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      prefixIcon: narrow ? null : Icon(icon, size: 18),
+      prefixIconConstraints: const BoxConstraints(minWidth: 34),
     );
   }
 
@@ -1206,14 +1230,18 @@ class OrderDetailsState extends State<OrderDetails> {
                               flex: 4,
                               child: ConstrainedBox(
                                 constraints: BoxConstraints(maxWidth: beside ? 200 : 240),
-                                child: _box(
-                                  key: 'takeout-phone',
+                                // the numbers the restaurant knows drop down under it as it is typed
+                                child: PhoneBox(
+                                  fieldKey: const ValueKey('takeout-phone'),
                                   controller: _phone,
-                                  focus: _phoneFocus,
-                                  hint: 'Phone',
-                                  icon: Icons.phone_outlined,
-                                  keyboard: TextInputType.phone,
+                                  focusNode: _phoneFocus,
+                                  source: widget.api.matchNumbers,
+                                  textInputAction: TextInputAction.done,
+                                  style: theme.textTheme.bodyLarge,
+                                  decoration: _boxLook('Phone', Icons.phone_outlined),
                                   onChanged: _phoneChanged,
+                                  onSubmitted: (_) => _commitTexts(),
+                                  onPicked: _pickedNumber,
                                 ),
                               ),
                             ),
