@@ -2,8 +2,9 @@
 
 You say what share of its price a dish may cost you to make, like 30. Where a dish is over it, the page of
 every cost, the dish's own page and Dishes sold say so, and say the price that would meet it. It is one
-number for the whole restaurant, and a category that is not like the rest (the bar, the sushi) may have
-one of its own. A manager types them, and they change no price and no sale: they only mark.
+number for the whole restaurant, a category that is not like the rest (the bar, the sushi) may have
+one of its own, and so may one dish. A manager types them, and they change no price and no sale: they
+only mark.
 
 Since 1 December 2026 (the Toast comparison). It builds on the costs typed in the menu editor
 (`cost-per-dish.md`) and on Dishes sold (`dishes-sold.md`). A number of a category's own followed
@@ -11,7 +12,8 @@ it (see "A category's own"), and on 2 December a category held as a whole (see "
 with what it was in the days before (see "Beside the days before") and the dishes that put it over (see
 "The dishes that put a category over"). Today says it for the seven days before (see "On Today"), and
 since 4 December Dishes sold says it for the last eight weeks in a row (see "Week after week"), and for
-one dish by itself (`dishes-sold.md`, "A dish week after week").
+one dish by itself (`dishes-sold.md`, "A dish week after week"). Since 4 December one dish may have a
+number of its own too (see "A dish's own").
 
 ## Setting it
 
@@ -57,8 +59,56 @@ aim for. The search finds it under "category", "bar" or "sushi" as well.
 - The one number for the restaurant is still typed under **Food cost to aim for**. Saving that one leaves
   every category's own as it is.
 
-Every dish is held to **one** number: its category's own, else that of the nearest category above it that
-has one, else the restaurant's, else nothing.
+Every dish is held to **one** number: its own where it has one (see "A dish's own"), else its category's
+own, else that of the nearest category above it that has one, else the restaurant's, else nothing.
+
+## A dish's own
+
+Some dishes are not like the rest of their category on purpose. The egg roll you keep cheap so people come
+in runs a food cost far over your number, and always will: it is amber in every week, and the mark tells
+you nothing. The lobster must earn more than the rest. So one dish may aim for a percent of its own.
+
+Orders screen › **Location** (manager PIN) › **Food cost for each category**, the same page as the
+categories.
+
+- **Tap a category** and its dishes come out under it, each with a box like the category's. Tap the
+  category again to put them away. A category that has no dishes of its own (only categories under it)
+  has no arrow.
+- Type a whole number from **1 to 99** in the box of the dish, and press **Save** in the bar at the
+  bottom. The one Save sends the categories and the dishes together, and the bar says what waits:
+  "1 category and 2 dishes not saved".
+- **An empty box has no number of its own.** In grey it shows what the dish goes by: its category's
+  number, else the one above it, else the restaurant's. Clear a box and Save to take a dish's own number
+  away.
+- **The arrow of a category counts its dishes that have their own**, also while it is closed, so you find
+  them again. The count lies beside the arrow and takes no room: nothing moves when it comes.
+- A dish's number is typed while its category is open. It is kept when you close the category, and saved
+  with the rest.
+- A figure it does not take (0) is said on the edge of its box and in the bar, and nothing is saved. If its
+  category was closed, Save opens it so you see which box it is.
+- A dish that is switched off is listed too, and says "(off)". A dish taken off the menu altogether loses
+  its number at the next Save of the page.
+- The row under Location counts both: "1 category and 2 dishes aim for their own. The others go by your
+  30%".
+
+What it does:
+
+- **The dish and every size of it are held to the dish's number**, before anything its category says. A
+  Pint and a Quart of it go by the same number.
+- **The page of every cost** says it after the dish's name, "Egg Roll (2) · aims for 35%", holds its sizes
+  to that ("$5.72 would meet your 35%"), and the flag of its category counts by it. A dish's own page in
+  the menu editor does the same. The line at the top then names no one number: "3 over the aim".
+- **Dishes sold** marks the dish where it is over its own number ("over your 45%"), and no longer where it
+  is only over everybody else's. Where the list is about what a dish costs (Push or fix, After cost), a
+  dish within its own number says "aims for 85%" at the end of its line, so you see why a food cost of 80%
+  is not amber. The button reads **Over the aim**.
+- **A dish's weeks** (`dishes-sold.md`, "A dish week after week") are held to it in every week, each size
+  too, and the note under the rows says "This dish aims for a food cost of its own, 27%".
+- **Its category as a whole is left as it was**: every dish of the category against the category's number,
+  this dish among them. The number of one dish changes what is marked on that dish, and nothing else.
+  Today is as it was too.
+- A dish may have a number while the restaurant and its category have none: only that dish is then held
+  to anything.
 
 ## What "over" means
 
@@ -88,8 +138,11 @@ The menu editor › **All the costs on one page** (`cost-per-dish.md`).
   15%". So does a category that goes by the number of the one above it. Its sizes are held to that
   number ("$8.34 would meet your 15%"), and its flag counts by it. The line at the top then names no one
   number: "Cost typed for 7 of 11 sizes · 4 over the aim".
+- **A dish with its own number** says so after its name, in quieter letters: "Egg Roll (2) · aims for
+  45%". Its sizes are held to that, and the flag of its category counts them by it.
 
-A dish's own page in the menu editor says the same beside its cost, by its category's number.
+A dish's own page in the menu editor says the same beside its cost, by the dish's own number where it has
+one and by its category's otherwise.
 
 Not held against it: a size with **no cost** typed (empty is not known, never free), a dish whose **price
 is typed when it is rung** (there is no price to hold the cost against), and **options** (an option's
@@ -116,6 +169,9 @@ enough for, or mostly in the size that costs most.
   beer, "over your 30%" on an egg roll). The button then reads **Over the aim**, the top names no one
   number beside the food cost of all the dishes, and the line over the list says "5 over the aim". Pick
   one category with the filter and the line names that category's number again: "1 over your 15%".
+- **Where a dish has its own number**, it is marked where it is over that one ("over your 45%"). Within
+  it, the dish says "aims for 85%" at the end of its line under Push or fix and After cost. The button
+  reads **Over the aim**, and a category one of whose dishes goes by its own names no one number either.
 
 Not marked there: a dish that **sold none** in those days (nothing was sold to hold against anything), a
 dish the **menu no longer shows** (there is no price to change), and a dish with **no cost**.
@@ -316,11 +372,18 @@ after week**. It opens the last eight weeks in a row, the newest first:
 - Change a number and the marks follow the next time a screen is read. Nothing of the old number is
   kept: the reports hold today's numbers against any days you read.
 - A category's number changes no figure of a report: what sold, what it cost and what it leaves are the
-  same with it and without. Only what is marked changes.
+  same with it and without. Only what is marked changes. The same of a dish's number.
+- Give a dish its own number where you mean it to be different, not to make a mark go away: the mark is
+  how you see that a cost crept up.
 
 ## Not built
 
-- A number for one dish by itself. A category has one, or goes by the one above it.
+- A number for one size of a dish: the dish has one, and every size of it goes by that.
+- A dish's number typed on the dish's own page of the menu editor, or from Dishes sold: it is typed under
+  Location, on the page of the categories.
+- A dish with its own number left out of its category as a whole: the category is held as before, that
+  dish in it.
+- A search on the page of the numbers: a category opens to its dishes.
 - A number for a station, a menu or a time of day.
 - A category as a whole in Sales, on the page of every cost or on paper: it is in Dishes sold, and Today
   names the ones over in the seven days before.
@@ -407,6 +470,35 @@ A category's own:
 - On a hub that keeps the one number alone, the row says "an older hub: update it" and opens nothing; the
   one number works as before.
 - Tests: the same hub file, and `apps/pos_app/test/food_cost_categories_test.dart`.
+
+A dish's own:
+
+- The same setting row: `food_cost` gains `"dishes": {dish code: int}` (`clean_food_cost` through
+  `_own_aims`; at most `AIM_DISHES_MAX` dishes, a code of at most `AIM_DISH_CODE_MAX` letters, each a whole
+  1 to 99; a dish sent with null is dropped). `food_cost_dishes` reads them. Still **no migration**. A
+  code the menu does not have is kept and held against nothing.
+- Wire: `GET /settings/food_cost` always says `dishes`. `PUT` with `dishes` keeps exactly those; `PUT`
+  without it keeps what the hub has, and the same of `categories`, each by itself (`write_food_cost`). So
+  the box for the one number, and an app from before, wipe neither. **No route more**: the body of the
+  `PUT` gained a key, and `backend/tests/contract/routes.txt` says so in one line.
+- Dishes sold: `dishes_report(..., dish_aims=)` and `food_cost_weeks(..., dish_aims=)`, handed
+  `food_cost_dishes(settings)` by both routes of `pos/api/sales.py`. A dish the menu shows goes by its own
+  number first; its sizes go by the same. Its row says `aim_own` (over or not), and `aim_percent` beside
+  `over_aim` where it or a size is over. A category's `whole`, its `over_from` and Today's card are
+  reckoned as before, against the category's number. With no dish of its own the answer has no new key.
+- App: `FoodCostAim.dishes`, `keepsDishes` (false from a hub that says no `dishes`: no box for a dish is
+  offered, and none is sent) and `ofDish`; `toJson(withCategories: true)` sends `dishes` with the
+  categories. `lib/screens/food_cost_categories_screen.dart`: a category's line is an `InkWell`
+  (`food-cost-category-open:<code>`) with a `FoldArrow` under a `Badge` (`food-cost-category-dishes:<code>`),
+  its dishes in an `Unfold` (`food-cost-dish-line:<code>`, `food-cost-dish:<code>`); `_box` is the one box
+  of both. Costs page: `CostCategory.aimOfDish`, `dishOwn`, `overOf`, `dishAimNote`, `dishAimsNote`, and
+  `_CostRow.aims` after the name. `menu_editor/detail.dart` hands a dish's page `ofDish`. Dishes sold:
+  `DishSold.aimOwn`, `DishesReport.categoryAims`, `dishAims`, `ownAims`, `aimOf`, `ownAimWords` on a
+  dish's line, `_ownNote` in the sheet of weeks.
+- Nothing shifts: the count on an arrow is a `Badge`, which lies over the room beside the arrow
+  (`_arrowRoom`) and takes none; a wrong box says so on its own edge.
+- Tests: `backend/tests/orders/test_food_cost_aim.py` ("a dish with a food cost of its own"),
+  `test_food_cost_weeks.py`, and `apps/pos_app/test/dish_food_cost_test.dart`.
 
 The dishes that put a category over:
 

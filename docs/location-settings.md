@@ -134,6 +134,9 @@ the menu, and behind their own PIN only the rows they may open. The screen holds
   on to start; once a flip is saved the next ticket prints by it. The row **Screens that skip a
   station** says which stations a screen prints no ticket at (the bar's own screen and the bar printer;
   none to start; see `ticket-skips.md`).
+  **Restaurant details**, on the same card, is a page of its own: the restaurant's name, address, phone
+  and fax numbers, email address, website and hours, which head the bill and which a layout can print
+  piece by piece (see `restaurant-details.md`).
 - **Desk phones**: which screen each desk phone is linked to, so a call taken on the phone opens the
   caller's order on that screen (see `desk-phones.md`); the card says how the hub stands with the PBX.
 - **Sign in by face**: the location's switch (off to start), how the hub stands with its face models (and,

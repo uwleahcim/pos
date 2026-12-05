@@ -56,6 +56,7 @@ from ..orders.bags import FIELD as BAG_NAMES
 from ..orders.bags import bag_names, bag_number, bag_words, bags_of, in_bags
 from ..orders.coursed import is_coursed
 from ..orders.seated import says_seat
+from ..restaurant import Restaurant
 from ..sync.hlc import wall_clock_ms
 from ..sync.oplog import Line, Op, OrderState, is_delivery, replay
 from .bill import Bill
@@ -800,7 +801,10 @@ class PrintService:
         self.layouts: Callable[[], Mapping[str, Any]] = dict
         """The location's customizable paper profiles and logos (`print_layouts` setting)."""
         self.location_name: Callable[[], str] = lambda: ""
-        """The restaurant's name (`app.state.location`), for `{location}` on customized papers."""
+        """The restaurant's name, for `{location}` on customized papers."""
+        self.place: Callable[[], Restaurant | None] = lambda: None
+        """What the restaurant says of itself besides (`pos.restaurant`: address, phone, fax, email, website,
+        hours), for `{restaurant_phone}` and the like on customized papers."""
 
     @classmethod
     def from_env(cls) -> PrintService:
@@ -1612,16 +1616,18 @@ class PrintService:
         stations: Iterable[str | None] | None = None,
         profile: Mapping[str, Any] | None = None,
         logos: Sequence[Mapping[str, Any]] | None = None,
+        place: Restaurant | None = None,
     ) -> PrintJob:
         """Renders the ticket (or a guest's bill, the day's report, a pack sheet, a prep list, an order's
         labels) for the printer and for each of its fallbacks (headed with whose it is), and queues it; a hub
         starts writing it at once. The print is written in the log with the paper as it was made; `title` is
         what the log calls a paper that is nobody's order ("Test print"). `stations` is where a ticket's
         dishes are made, for the log to file it under the kitchen's or the bar's; without it, the stations
-        the printer prints for."""
+        the printer prints for. `place` is the restaurant a sample of a layout speaks of where it is not the
+        location's own (a made-up one, while the location has said nothing of itself)."""
         eff_stations = tuple(printer.stations if stations is None else stations)
         data, fallbacks = self._rendered(
-            ticket, printer, printers, stations=eff_stations, profile=profile, logos=logos
+            ticket, printer, printers, stations=eff_stations, profile=profile, logos=logos, place=place
         )
         job_id = job_id or uuid.uuid4().hex
         if self.store.get(job_id) is None:  # the same job asked for twice is one job, and one print in the log
@@ -1632,7 +1638,11 @@ class PrintService:
                 job_id,
                 printer,
                 about,
-                lambda: pages(self._drawn(ticket, SCRIPT, stations=eff_stations, profile=profile, logos=logos)),
+                lambda: pages(
+                    self._drawn(
+                        ticket, SCRIPT, stations=eff_stations, profile=profile, logos=logos, place=place
+                    )
+                ),
             )
         job = self.store.create(printer.address, data, job_id=job_id, delay=delay, fallbacks=fallbacks)
         if delay <= 0:
@@ -1840,8 +1850,10 @@ class PrintService:
         stations: Sequence[str | None] = (),
         profile: Mapping[str, Any] | None = None,
         logos: Sequence[Mapping[str, Any]] | None = None,
+        place: Restaurant | None = None,
     ) -> bytes:
-        """The paper in a printer's language, or written down step by step (`SCRIPT`)."""
+        """The paper in a printer's language, or written down step by step (`SCRIPT`). What it says of the
+        restaurant is the location's own, unless `place` names another (a sample's)."""
         if isinstance(paper, DayPaper):
             return render_day(paper, dots=self._dots, font=self._font, dialect=dialect)
         if isinstance(paper, PrepPaper):
@@ -1853,8 +1865,8 @@ class PrintService:
         chosen = profile if profile is not None else match_profile(layouts, paper, stations=stations)
         eff_logos = logos if logos is not None else (layouts.get("logos") or ())
         try:
-            loc = self.location_name()
-        except Exception:  # noqa: BLE001
+            loc, place = self.location_name(), place if place is not None else self.place()
+        except Exception:  # noqa: BLE001 - a paper prints whether or not the restaurant's details can be read
             loc = ""
         return render_paper_with_profile(
             paper,
@@ -1864,6 +1876,7 @@ class PrintService:
             font=self._font,
             dialect=dialect,
             location=loc,
+            place=place,
         )
 
     def _rendered(
@@ -1875,6 +1888,7 @@ class PrintService:
         stations: Sequence[str | None] = (),
         profile: Mapping[str, Any] | None = None,
         logos: Sequence[Mapping[str, Any]] | None = None,
+        place: Restaurant | None = None,
     ) -> tuple[bytes, list[tuple[str, bytes]]]:
         """The ticket as the printer prints it, and as each of its fallbacks does (address, bytes), in order.
         A fallback's copy says whose it is: the ticket's station, or for a bill or a day's report the printer
@@ -1882,7 +1896,9 @@ class PrintService:
         eff_stations = stations or printer.stations
 
         def drawn(paper: Paper, on: Printer) -> bytes:
-            return self._drawn(paper, on.dialect, stations=eff_stations, profile=profile, logos=logos)
+            return self._drawn(
+                paper, on.dialect, stations=eff_stations, profile=profile, logos=logos, place=place
+            )
 
         data = drawn(ticket, printer)
         fallbacks = []

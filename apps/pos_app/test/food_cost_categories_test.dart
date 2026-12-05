@@ -76,7 +76,8 @@ Future<Opened> pumpPage(
   final t = await terminal(tester);
   t.hub
     ..adminMenu = barMenu()
-    ..foodCost = {'aim_percent': aim.percent, 'categories': aim.categories};
+    // (a hub that keeps a food cost for a dish says the dishes' own too)
+    ..foodCost = {'aim_percent': aim.percent, 'categories': aim.categories, if (aim.keepsDishes) 'dishes': aim.dishes};
   hub?.call(t.hub);
   tester.view.physicalSize = size;
   final opened = Opened(t);
@@ -219,8 +220,13 @@ void main() {
       expect(aim.toJson(withCategories: true), {
         'aim_percent': 30,
         'categories': {'drinks': 22},
+        'dishes': <String, int>{},
       });
-      expect(const FoodCostAim().toJson(withCategories: true), {'aim_percent': null, 'categories': <String, int>{}});
+      expect(const FoodCostAim().toJson(withCategories: true), {
+        'aim_percent': null,
+        'categories': <String, int>{},
+        'dishes': <String, int>{},
+      });
     });
 
     test('two are the same where the percent and every category\'s are', () {
@@ -250,10 +256,13 @@ void main() {
     });
 
     test('the line under the row says how many have their own and what the others go by', () {
-      expect(const FoodCostAim().categoriesSummary, 'None has its own. Give the bar or the sushi a percent of its own');
+      expect(
+        const FoodCostAim().categoriesSummary,
+        'None has its own. Give the bar, the sushi or one dish a percent of its own',
+      );
       expect(
         const FoodCostAim(30).categoriesSummary,
-        'Every category goes by your 30%. Give the bar or the sushi its own',
+        'Every category goes by your 30%. Give the bar, the sushi or one dish its own',
       );
       expect(
         const FoodCostAim(30, {'drinks': 22}).categoriesSummary,
@@ -448,6 +457,7 @@ void main() {
       expect(opened.t.hub.foodCostSaves.single, {
         'aim_percent': 30,
         'categories': {'drinks': 22, 'cocktails': 18},
+        'dishes': <String, dynamic>{},
       });
       expect(opened.t.hub.foodCostAuth, 'Bearer tok-admin'); // with the manager's session
       // the page closes with what the hub keeps
@@ -574,10 +584,11 @@ void main() {
     testWidgets('it says what the hub keeps, opens the page, and says what was saved', (tester) async {
       final t = await pumpRow(
         tester,
-        hub: (hub) => hub.foodCost = {'aim_percent': 30, 'categories': <String, dynamic>{}},
+        hub: (hub) =>
+            hub.foodCost = {'aim_percent': 30, 'categories': <String, dynamic>{}, 'dishes': <String, dynamic>{}},
       );
       expect(find.text('Food cost for each category'), findsOneWidget);
-      expect(rowSays(tester), 'Every category goes by your 30%. Give the bar or the sushi its own');
+      expect(rowSays(tester), 'Every category goes by your 30%. Give the bar, the sushi or one dish its own');
       await openRow(tester);
       expect(find.byType(FoodCostCategoriesScreen), findsOneWidget);
       await type(tester, 'drinks', '22');
@@ -588,6 +599,7 @@ void main() {
       expect(t.hub.foodCost, {
         'aim_percent': 30,
         'categories': {'drinks': 22},
+        'dishes': <String, dynamic>{},
       });
 
       // the one number, saved after it, sends the one number alone, and the hub keeps the categories
@@ -609,7 +621,7 @@ void main() {
 
     testWidgets('with no number anywhere it says none has its own', (tester) async {
       await pumpRow(tester);
-      expect(rowSays(tester), 'None has its own. Give the bar or the sushi a percent of its own');
+      expect(rowSays(tester), 'None has its own. Give the bar, the sushi or one dish a percent of its own');
     });
 
     testWidgets('a hub that keeps the one number alone, and one from before that: it says so and opens nothing', (

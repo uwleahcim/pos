@@ -2,7 +2,7 @@
 for thermal paper, previewing a draft profile on screen (`PaperView`), and printing a sample on paper.
 
 - `GET /settings/print_layouts`: the saved `profiles` and `logos`, with the printers, stations, field catalog
-  and factory defaults for the editor.
+  and factory defaults for the editor, and what a sample says of the restaurant (`restaurant`).
 - `PUT /settings/print_layouts` (manager token): checks and saves `profiles` and `logos`.
 - `POST /print/layouts/logo` (manager token): turns an uploaded PNG/JPEG/WebP image into a 1-bit monochrome
   bitmap (`bits_b64`, `width`, `height`).
@@ -35,16 +35,17 @@ from ..printing.layouts import (
     default_profiles,
     render_paper_with_profile,
     sample_for_profile,
+    upgraded_layouts,
 )
 from ..printing.pack import PackSheet
 from ..printing.script import pages
 from ..printing.service import Printer, PrintService, ticket_for
 from ..printing.ticket import SCRIPT
-from ..settings import SettingStore
+from ..restaurant import MADE_UP, Restaurant
 from ..sync.oplog import OrderState, is_delivery, is_tab, is_to_go
 from .auth import manager_from
-from .bills import bill_head
 from .printing import job_out
+from .restaurant import restaurant_of
 from .settings import write_setting
 
 
@@ -167,8 +168,25 @@ def _existing_ticket_summary(state: OrderState) -> dict[str, Any] | None:
 
 def add_print_layouts(app: FastAPI) -> None:
     """Wires `print_layouts` into `PrintService` and adds `/settings/print_layouts` and `/print/layouts/*`."""
-    app.state.printing.layouts = lambda: app.state.settings.get("print_layouts")
-    app.state.printing.location_name = lambda: str(getattr(app.state, "location", "") or "")
+    def saved_layouts() -> Any:
+        # as today's fields name them: a profile saved before a field became several still names the old one
+        return upgraded_layouts(app.state.settings.get("print_layouts"))
+
+    def named() -> str:
+        """The restaurant's name for `{location}`: the one a manager saved with its details, else the hub's
+        own, as before the details had a page."""
+        kept = app.state.settings.get("restaurant")
+        return str((kept.get("saved") and kept.get("name")) or getattr(app.state, "location", "") or "")
+
+    def sampled() -> tuple[Restaurant, bool]:
+        """What a sample says of the restaurant, and whether it is made up: the location's own details once
+        it has said anything of itself, else a made-up restaurant, so every field has something to show."""
+        place = restaurant_of(app)
+        return (place, False) if place else (MADE_UP, True)
+
+    app.state.printing.layouts = saved_layouts
+    app.state.printing.location_name = named
+    app.state.printing.place = lambda: restaurant_of(app)
 
     def printer_out(printer: Printer) -> dict[str, str]:
         return {"id": printer.id, "name": app.state.printing.head(printer)}
@@ -208,10 +226,12 @@ def add_print_layouts(app: FastAPI) -> None:
 
     def layouts_payload() -> dict[str, Any]:
         printing: PrintService = app.state.printing
-        saved = app.state.settings.get("print_layouts")
+        saved = saved_layouts()
+        place, made_up = sampled()
         return {
             "profiles": saved["profiles"],
             "logos": saved["logos"],
+            "restaurant": {**place.as_setting(), "made_up": made_up},
             "printers": [printer_out(p) for p in printing.printers],
             "stations": stations_out(),
             "existing_tickets": existing_tickets_out(),
@@ -239,14 +259,12 @@ def add_print_layouts(app: FastAPI) -> None:
         dtype = profile["doc_type"]
         check = check_for(state, app.state.taxes, app.state.pricing)
         if dtype == "bill":
-            bill_setting = app.state.settings.get("bill")
-            head = bill_head(app, bill_setting)
-            foot = tuple(bill_setting["footer"])
+            foot = tuple(app.state.settings.get("bill")["footer"])
             try:
                 points = app.state.bill_points(state, check)
             except Exception:  # noqa: BLE001
                 points = ()
-            return bill_for(check, state.fields, head=head, foot=foot, points=points)
+            return bill_for(check, state.fields, place=restaurant_of(app), foot=foot, points=points)
 
         from dataclasses import replace
         from decimal import Decimal
@@ -338,27 +356,26 @@ def add_print_layouts(app: FastAPI) -> None:
     ):
         if order_id and order_id.strip():
             return existing_paper_for(profile, order_id.strip(), station.strip() if station else None)
-        bill_setting = app.state.settings.get("bill")
-        head = bill_head(app, bill_setting)
-        foot = tuple(bill_setting["footer"])
+        foot = tuple(app.state.settings.get("bill")["footer"])
         try:
             points = app.state.bill_points_sample()
         except Exception:  # noqa: BLE001
             points = ()
-        return sample_for_profile(profile, scenario=scenario, head=head, foot=foot, points=points)
+        return sample_for_profile(profile, scenario=scenario, place=sampled()[0], foot=foot, points=points)
 
     @app.get("/settings/print_layouts")
     def read_print_layouts() -> dict[str, Any]:
         """The location's ticket, bill, receipt, pack sheet and bag label profiles, with the logos, printers,
-        stations, recent existing tickets/orders, field catalog and factory defaults."""
+        stations, recent existing tickets/orders, field catalog and factory defaults. `restaurant` is what a
+        sample says of the restaurant, each detail as `GET /settings/restaurant` gives it: the location's own,
+        or, while it has said nothing of itself, a made-up one (`made_up`)."""
         return layouts_payload()
 
     @app.put("/settings/print_layouts")
     def write_print_layouts(body: PrintLayoutsIn, authorization: str | None = Header(None)) -> dict[str, Any]:
         """A manager saves the paper profiles and logos; the next ticket or bill prints by them."""
         manager_from(app.state.tokens, authorization)
-        settings: SettingStore = app.state.settings
-        current = settings.get("print_layouts")
+        current = saved_layouts()
         asked = {
             "profiles": body.profiles if body.profiles is not None else current["profiles"],
             "logos": body.logos if body.logos is not None else current["logos"],
@@ -404,8 +421,9 @@ def add_print_layouts(app: FastAPI) -> None:
             order_id=body.order_id,
             station=body.station,
         )
-        loc = str(getattr(app.state, "location", "") or "")
-        written = render_paper_with_profile(paper, profile, logos=logos, dialect=SCRIPT, location=loc)
+        written = render_paper_with_profile(
+            paper, profile, logos=logos, dialect=SCRIPT, location=named(), place=sampled()[0]
+        )
         cols = 32 if profile.get("paper_width") == "58mm" else 48
         return {"pages": pages(written), "columns": cols}
 
@@ -441,5 +459,6 @@ def add_print_layouts(app: FastAPI) -> None:
             title=f"Sample · {profile['name']}",
             profile=profile,
             logos=logos,
+            place=sampled()[0],
         )
         return {**job_out(job), "printed_at": printer_out(printer)}

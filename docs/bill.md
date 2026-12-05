@@ -7,7 +7,8 @@ screen says which printer it is coming out of.
 
 The bill reads, from the top:
 
-- **The restaurant's own lines**: its name (big), then address, phone or whatever the manager typed.
+- **The restaurant's own lines**: its name (big), then its address and its phone number, as typed under
+  Restaurant details (`restaurant-details.md`).
 - **The table and the time**: "Table 12  4 guests" with the time, the server's name with the date. A to-go
   order is headed with its number and the customer's name ("Order #42  Linda") and how it came in.
 - **Where a delivery goes**: on an order that is brought to the customer, DELIVERY, the address, the phone
@@ -72,14 +73,17 @@ black strip saying whose printer is down, to be torn off before it goes to the t
 **Location settings › The bill** (managers; on the Printers card):
 
 - **Bills print at**: a printer, or the usual one (the takeout printer, else the first).
-- **Top of the bill**: one line each; the first prints big. Until anything is typed, the bill is headed
-  with the hub's `POS_LOCATION` when that is set, and with nothing otherwise. An empty line between two
-  others is a gap on the paper.
-- **Foot of the bill**: "Thank you!" to start with.
-- **Print a sample** prints a made-up bill under the lines as typed, at the printer chosen, before anything
+- **Foot of the bill**: "Thank you!" to start with. One line each; an empty line between two others is a
+  gap on the paper.
+- **Print a sample** prints a made-up bill with the foot as typed, at the printer chosen, before anything
   is saved.
 
-Up to 8 lines each, 64 characters a line; a line longer than the paper is wide goes on over the next.
+Up to 8 lines, 64 characters a line; a line longer than the paper is wide goes on over the next.
+
+**The top of the bill** is not typed here any more: it is the restaurant's name, address and phone number
+from **Location settings › Restaurant details** (`restaurant-details.md`), and the dialog says so. The
+lines that were typed here before stand in until those details are saved once, so a bill prints as it
+did. Only an app on a hub older than the details still shows the box "Top of the bill".
 
 ## Not in this yet
 
@@ -103,7 +107,9 @@ Up to 8 lines each, 64 characters a line; a line longer than the paper is wide g
   uses for every line). `image_line` now wraps a drawn line that is wider than the paper instead of
   cutting it off at the edge (`fit`), which also holds for kitchen tickets on a Star; `_split` no longer
   cuts at a line's own indent.
-- The setting `bill` (`pos/settings.py`, `clean_bill`): `{printer, header, footer}`.
+- The setting `bill` (`pos/settings.py`, `clean_bill`): `{printer, header, footer}`. `header` is the top
+  of the bill as it was typed before the restaurant's details had a page: it prints only until those are
+  saved once (`pos.api.restaurant.restaurant_of`).
   `GET /settings/bill` adds `printers` (`{id, name}`), `prints_at` and `usual`; `PUT /settings/bill`
   (manager) takes any of the three and leaves the rest. `POST /orders/{id}/bill` (`{printer?, check?}`) answers 202
   with the job, `bills` (how many went: one for each check of a split table), `jobs` and `printed_at`

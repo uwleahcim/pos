@@ -69,21 +69,47 @@ mixin _PrintingApi on PosTransport {
   }
 
   /// A manager (token from [adminSession]) sets where the location's bills print ([printer], a printer's id;
-  /// null for the usual one) and the lines at their top and foot. The next bill prints by it.
+  /// null for the usual one) and the lines at their foot. The next bill prints by it. [header] is the lines
+  /// at their top for a hub older than the restaurant's details ([restaurantDetails]), which is where the
+  /// top of the bill is typed now; left out, those lines stay as they are.
   Future<BillSettings> saveBillSettings(
     String token, {
     required String? printer,
-    required List<String> header,
+    List<String>? header,
     required List<String> footer,
   }) async => BillSettings.fromJson(
     await _withFailover(
       (base) => _client.put(
         Uri.parse('$base/settings/bill'),
         headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode({'printer': printer, 'header': header, 'footer': footer}),
+        body: jsonEncode({'printer': printer, 'header': ?header, 'footer': footer}),
       ),
     ),
   );
+
+  /// What the restaurant says of itself on its papers: its name, address, phone and fax numbers, email
+  /// address, website and hours. Null from a hub older than them, which heads a bill with the lines typed
+  /// under The bill.
+  Future<RestaurantDetails?> restaurantDetails() async {
+    try {
+      return RestaurantDetails.fromJson(await _get('/settings/restaurant'));
+    } on ApiException catch (err) {
+      if (err.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// A manager (token from [adminSession]) sets the restaurant's details. The next paper prints by them.
+  Future<RestaurantDetails> saveRestaurantDetails(String token, RestaurantDetails details) async =>
+      RestaurantDetails.fromJson(
+        await _withFailover(
+          (base) => _client.put(
+            Uri.parse('$base/settings/restaurant'),
+            headers: {'content-type': 'application/json', ..._bearer(token)},
+            body: jsonEncode(details.toJson()),
+          ),
+        ),
+      );
 
   /// Prints the guest's bill for [orderId] as the hub reckons its check at this moment: at [printer] (the one
   /// this screen keeps for its bills, by id) or, without one, where the location's bills print. Returns the
@@ -101,16 +127,17 @@ mixin _PrintingApi on PosTransport {
   }
 
   /// A made-up bill under the lines being tried, at the printer being tried (null for the usual one), before
-  /// any of it is saved (manager token). Returns the name of the printer it was sent to.
+  /// any of it is saved (manager token). Returns the name of the printer it was sent to. [header] as for
+  /// [saveBillSettings].
   Future<String> printBillSample(
     String token, {
     required String? printer,
-    required List<String> header,
+    List<String>? header,
     required List<String> footer,
   }) async => _printedAt(
     await _post(
       '/print/bill-sample',
-      {'printer': printer, 'header': header, 'footer': footer},
+      {'printer': printer, 'header': ?header, 'footer': footer},
       headers: _bearer(token),
       timeout: const Duration(seconds: 6),
       once: true,

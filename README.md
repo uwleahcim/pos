@@ -78,7 +78,9 @@ merges after any disconnect.
   the network, to-go orders at the takeout counter with PAID or NOT PAID on the bag's ticket, tickets that say
   "Ticket 2 of 3" and name the other stations cooking): `docs/printing.md`
 - The guest's bill (the Bill button beside the total, what the paper says, which printer it comes out of, a
-  screen's own printer, the restaurant's lines at the top and the foot): `docs/bill.md`
+  screen's own printer, the restaurant's lines at the top and the foot): `docs/bill.md`; the restaurant's
+  own details (name, address, phone, fax, email, website, hours), typed once and printed piece by piece:
+  `docs/restaurant-details.md`
 - Splitting a check (by seat in one tap, dishes moved or shared between checks, evenly; what each check
   comes to and its bill; one order all along): `docs/split.md`
 - Moving a table, merging two checks, moving dishes to another table's check and giving all of a server's
@@ -175,7 +177,8 @@ merges after any disconnect.
 - A food cost to aim for (a manager types the percent of its price a dish may cost, like 30, under
   Location; the page of every cost, a dish's own page and Dishes sold then mark each dish and size over it
   and say the price that would meet it; one number for the location, none to start, and a category that
-  is not like the rest, the bar or the sushi, may have its own; Dishes sold also holds each category's
+  is not like the rest, the bar or the sushi, may have its own, and so may one dish, kept cheap on purpose
+  or meant to earn more; Dishes sold also holds each category's
   dishes together against its number and lists the categories by food cost, the furthest over first, each
   beside what it was in the days before, and one over its number with the dishes that put it there; Today
   names the categories over in the seven days before, and Dishes sold says the food cost of each of the

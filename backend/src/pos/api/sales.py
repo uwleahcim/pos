@@ -54,7 +54,7 @@ from ..identity.tokens import Grant
 from ..orders.dishes import WEEKS, dishes_report, food_cost_weeks, sizes_said, weeks_before
 from ..orders.sales import MAX_DAYS, Sale, SaleMemo, comparison, day_sheet, sales_reports, span_ms
 from ..orders.suggested import suggestions_report
-from ..settings import food_cost_aims
+from ..settings import food_cost_aims, food_cost_dishes
 from ..sync.oplog import OrderEntry
 from .auth import holder_from
 
@@ -179,9 +179,17 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         now_ms = app.state.store.now_ms()
         span = the_span(first, last, now_ms)
         before = comparison(*span)
-        aim, aims = food_cost_aims(getattr(app.state, "settings", None))
+        settings = getattr(app.state, "settings", None)
+        aim, aims = food_cost_aims(settings)
         report = dishes_report(
-            sold_in(before, span), span, before, defs=app.state.menu.defs, now_ms=now_ms, aim=aim, aims=aims
+            sold_in(before, span),
+            span,
+            before,
+            defs=app.state.menu.defs,
+            now_ms=now_ms,
+            aim=aim,
+            aims=aims,
+            dish_aims=food_cost_dishes(settings),
         )
         return {**report, "max_days": MAX_DAYS, "now_ms": now_ms}
 
@@ -203,9 +211,17 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         now_ms = app.state.store.now_ms()
         day = localtime.service_day_of(now_ms)
         spans = weeks_before(day, WEEKS + 1)  # and the seven days the oldest week is held beside
-        aim, aims = food_cost_aims(getattr(app.state, "settings", None))
+        settings = getattr(app.state, "settings", None)
+        aim, aims = food_cost_aims(settings)
         weeks = food_cost_weeks(
-            sold_in(spans[-1], spans[0]), day, defs=defs, now_ms=now_ms, aim=aim, aims=aims, dish=dish
+            sold_in(spans[-1], spans[0]),
+            day,
+            defs=defs,
+            now_ms=now_ms,
+            aim=aim,
+            aims=aims,
+            dish=dish,
+            dish_aims=food_cost_dishes(settings),
         )
         of_dish = {"dish": dish, "sizes": sizes_said(weeks)} if dish is not None else {}
         return {"weeks": weeks, **of_dish, "now_ms": now_ms}

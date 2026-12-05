@@ -29,8 +29,12 @@ mixin _MenuEditorDetail on _MenuEditorCore {
           onChanged: _changed,
           onDeleted: () => setState(() => _selected = null),
           stations: _stations,
-          // its category's own, or that of the nearest category above it, else the location's
-          aim: _aim?.of(catalog.categoryChain(catalog.get('item', s.key)?['category'] as String? ?? '')),
+          // the dish's own, else its category's, or that of the nearest category above it, else the
+          // location's
+          aim: _aim?.ofDish(
+            catalog.get('item', s.key)?['code'] as String? ?? '',
+            catalog.categoryChain(catalog.get('item', s.key)?['category'] as String? ?? ''),
+          ),
         ),
         'category' => CategoryEditor(catalog: catalog, categoryKey: s.key, onChanged: _changed),
         _ => GroupEditor(catalog: catalog, groupKey: s.key, onChanged: _changed, stations: _stations),

@@ -399,12 +399,12 @@ void main() {
     ) async {
       await showLayouts(tester, family: 'bill');
       // a field's row: no ring until it is the one worked on, and the same corners with it
-      await reach(tester, key('element:field:restaurant_details'));
-      final rest = card(tester, 'field:restaurant_details').shape! as RoundedRectangleBorder;
+      await reach(tester, key('element:field:restaurant_address'));
+      final rest = card(tester, 'field:restaurant_address').shape! as RoundedRectangleBorder;
       expect(rest.side, BorderSide.none);
-      await tester.tap(head('field:restaurant_details'));
+      await tester.tap(head('field:restaurant_address'));
       await tester.pumpAndSettle();
-      final worked = card(tester, 'field:restaurant_details').shape! as RoundedRectangleBorder;
+      final worked = card(tester, 'field:restaurant_address').shape! as RoundedRectangleBorder;
       expect(worked.side.style, BorderStyle.solid);
       expect(worked.borderRadius, rest.borderRadius);
 

@@ -222,12 +222,17 @@ class _DishesScreenState extends State<DishesScreen> {
       '$aim% you aim for (Location settings, Food cost to aim for), with what each would have to sell for to '
       'meet it, the options it went out with counted. Nothing changes a price by itself.';
 
-  /// The same where a category aims for a food cost of its own; [rest] is the location's, null while none.
-  static String _aimsNote(int? rest) =>
+  /// The same where a category or a dish aims for a food cost of its own ([categories], [dishes]); [rest] is
+  /// the location's, null while none.
+  static String _aimsNote(int? rest, {bool categories = true, bool dishes = false}) =>
       ' A dish the menu shows, or a size of one, is marked where its food cost in these days is over what you '
-      'aim for: the percent of its category where the category has its own (Location settings, Food cost for '
+      'aim for: ${[if (dishes) 'the dish\'s own percent where it has one', if (categories) 'the percent of its category where the category has its own'].join(', else ')} (Location settings, Food cost for '
       'each category), and ${rest == null ? 'nothing otherwise' : 'your $rest% otherwise'}, with what each would '
       'have to sell for to meet it, the options it went out with counted. Nothing changes a price by itself.';
+
+  /// What the line under a dish says more where the dish aims for a food cost of its own ([DishSold.aimOwn])
+  /// and is within it: over it, the mark says the number.
+  static String ownAimWords(int own) => 'aims for $own%';
 
   /// What the note at the foot says more where the hub held a category's dishes together.
   static const _wholeNote =
@@ -775,6 +780,9 @@ class _DishesScreenState extends State<DishesScreen> {
         ? (_costWords(dish), beside.before)
         : ('', beside.before);
     final marks = sorted != null || _byLeft || _wantsOver;
+    // (a dish held to a number of its own and within it says the number, where the line is about what a
+    // dish costs: it tells why a food cost over everybody else's number is not marked)
+    final own = marks && dish.over == null && dish.aimOwn != null ? ownAimWords(dish.aimOwn!) : '';
     // (with its food cost where the line does not say it already)
     String mark(SoldRow row, {required bool costed}) {
       final over = row.over, held = over?.own ?? aim;
@@ -849,7 +857,11 @@ class _DishesScreenState extends State<DishesScreen> {
                         dish.name,
                         _byLeft ? (cost == null ? '–' : dollars(cost.left)) : dollars(dish.amount),
                         count: '${_many(dish.count)}×',
-                        under: [if (where.isNotEmpty) where, if (said.isNotEmpty) said].join(' · '),
+                        under: [
+                          if (where.isNotEmpty) where,
+                          if (said.isNotEmpty) said,
+                          if (own.isNotEmpty) own,
+                        ].join(' · '),
                         marked: mark(dish, costed: sorted == null && _byLeft && dish.cost != null),
                         after: after,
                         change: sorted != null ? null : beside.change,
@@ -999,7 +1011,7 @@ class _DishesScreenState extends State<DishesScreen> {
                   'off is not counted. A day runs from 4 AM to 4 AM.'
                   '${_costs(report) ? _costNote : ''}${report.sorts ? _adviceNote : ''}'
                   '${report.ownAims
-                      ? _aimsNote(aim)
+                      ? _aimsNote(aim, categories: report.categoryAims, dishes: report.dishAims)
                       : aim == null
                       ? ''
                       : _aimNote(aim)}'
@@ -1106,6 +1118,11 @@ class _WeeksSheetState extends State<_WeeksSheet> {
       ' With a size picked, the rows are of that size alone: what one sold for then moves with its price and '
       'its options, and not with how many of each size went out.';
 
+  /// What the note says more of a dish that aims for a food cost of its own.
+  static String _ownNote(int own) =>
+      ' This dish aims for a food cost of its own, $own% (Location settings, Food cost for each category): '
+      'every week holds it and its sizes to that.';
+
   /// The days of a week as the button of the days writes a span: "Nov 9 to Nov 15".
   static String _days(BuildContext context, DishesReport week) {
     final local = MaterialLocalizations.of(context);
@@ -1145,7 +1162,8 @@ class _WeeksSheetState extends State<_WeeksSheet> {
       return ReportLine(key: ValueKey('weeks-row:$at'), _days(context, week), '–', under: 'none sold', underWide: true);
     }
     final cost = row.cost;
-    // (held to its category's own number where the category has one, else to the location's)
+    // (held to the dish's own number where it has one, else to its category's own where the category has
+    // one, else to the location's)
     final over = row.over, held = over?.own ?? week.aimPercent;
     // ("sold at" is left out where it would repeat what one sold for, which the row says first; it stays
     // where the two differ: the mark is of the ones with a cost, and some may have sold without one)
@@ -1234,6 +1252,13 @@ class _WeeksSheetState extends State<_WeeksSheet> {
     } else {
       // a dish with sizes: its sizes to pick between, where the hub names them
       final sized = widget.dish != null && weeks.tellsSizes;
+      // the dish's own number to aim for, where it has one: as the newest week that lists the dish says it
+      final own = weeks.weeks
+          .expand((week) => week.dishes)
+          .where((dish) => widget.dish != null && dish.item == widget.dish)
+          .map((dish) => dish.aimOwn)
+          .nonNulls
+          .firstOrNull;
       body = ListView(
         key: const ValueKey('weeks-list'),
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -1250,7 +1275,7 @@ class _WeeksSheetState extends State<_WeeksSheet> {
                   : 'The first row ends yesterday: it is the seven days the button "7 days" reads. A row says how '
                         'many of the dish sold and for how much, and under them what one sold for, its options and '
                         'sizes in it, and its food cost where it has a cost.'
-                        '${sized ? _sizesNote : ''}',
+                        '${sized ? _sizesNote : ''}${own == null ? '' : _ownNote(own)}',
               key: const ValueKey('weeks-note'),
               style: small,
             ),
