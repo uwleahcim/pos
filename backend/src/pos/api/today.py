@@ -35,7 +35,7 @@ from ..orders.day import ZERO
 from ..orders.dishes import dishes_report, food_cost_of
 from ..orders.sales import Sale, comparison, sales_reports
 from ..orders.today import RungMemo, rung_by, same_time
-from ..settings import food_cost_aims
+from ..settings import food_cost_aims, food_cost_dishes
 from .auth import holder_from
 from .day import report_for
 from .sales import clock_part, net_per_hour, orders_between
@@ -69,12 +69,22 @@ def add_today(app: FastAPI, memo: RungMemo | None = None) -> None:
         already read: the first of those days is the weekday held beside today, so every check that counts
         in them is among `sold`. The days before those are not asked about, and what is read of them is not
         used. Nothing where no number is aimed for: the dishes are then not added up at all."""
-        aim, aims = food_cost_aims(getattr(app.state, "settings", None))
+        settings = getattr(app.state, "settings", None)
+        aim, aims = food_cost_aims(settings)
         if aim is None and not aims:
             return {}
         week = (day - timedelta(days=WEEK), day - timedelta(days=1))
+        # (with the dishes that aim for their own, as Dishes sold reads the same days: such a dish is no
+        # part of what its category is held for, here as there)
         report = dishes_report(
-            sold, week, comparison(*week), defs=app.state.menu.defs, now_ms=now_ms, aim=aim, aims=aims
+            sold,
+            week,
+            comparison(*week),
+            defs=app.state.menu.defs,
+            now_ms=now_ms,
+            aim=aim,
+            aims=aims,
+            dish_aims=food_cost_dishes(settings),
         )
         said = food_cost_of(report)
         return {} if said is None else {"food_cost": said}

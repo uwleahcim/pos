@@ -33,6 +33,8 @@ NOT_OF_A_WEEK = ("dishes", "max_days", "now_ms")
 """What `GET /reports/dishes` answers that a week does not carry: the dishes themselves, and what is said
 once for the whole answer."""
 COST_KEYS = ("cost", "costed_count", "costed_amount", "left", "cost_percent")
+OF_A_WHOLE = ("whole", "apart", "rest")
+"""What a category says only of its dishes together against their number (docs/food-cost-aim.md)."""
 
 
 def noon(day: date, hour: int = 12) -> int:
@@ -650,9 +652,78 @@ def test_a_dish_with_a_number_of_its_own_is_held_to_it_in_every_week_and_so_is_e
             if key not in marks
         }
 
+    def figures(week: dict) -> dict:
+        """A week without its dishes and without what its categories say of their dishes together."""
+        own = [{key: value for key, value in row.items() if key not in OF_A_WHOLE} for row in week["categories"]]
+        return {key: value for key, value in week.items() if key != "dishes"} | {"categories": own}
+
     for held, was_week in zip(got["weeks"], plain["weeks"], strict=True):
         assert [bare(row) for row in held["dishes"]] == [bare(row) for row in was_week["dishes"]]
-        assert {k: v for k, v in held.items() if k != "dishes"} == {k: v for k, v in was_week.items() if k != "dishes"}
+        assert figures(held) == figures(was_week)
+    # only what its category is held for is another: the chicken is the Chef's Specials' only dish with a
+    # cost, so with a number of its own nothing is left to hold them for, in a week it sold in or stands beside
+    for held, was_week in zip(got["weeks"][:3], plain["weeks"][:3], strict=True):
+        assert its(was_week, "chefs")["whole"]["aim_percent"] == 27 and "apart" not in its(was_week, "chefs")
+        chefs = its(held, "chefs")
+        assert (chefs["apart"], chefs["rest"]["count"], "whole" in chefs) == (1, 0, False)
+    assert not any(key in its(got["weeks"][3], "chefs") for key in OF_A_WHOLE)
+
+
+def test_a_dish_that_aims_for_its_own_is_left_out_of_its_category_in_every_week():
+    # the appetizers aim for 20; the spring roll is kept cheap on purpose and aims for 90
+    h = read_on(aiming(four_weeks(), 30, {"sides": 20}, {"SPRINGROLL": 90}), TUESDAY)
+    said = weeks(h)
+    # each week is still the list's own reading of its days
+    for week in said:
+        assert week == as_the_list_reads(h, *days(week))
+    newest, before, third, fourth = said[:4]
+    # the newest week: the appetizers' own figures are every dish's, 42.25 of 151.20
+    sides = its(newest, "sides")
+    assert (sides["count"], sides["cost"], sides["costed_amount"], sides["cost_percent"]) == (
+        24,
+        "42.25",
+        "151.20",
+        "27.9",
+    )
+    # and they are held without the three spring rolls: 34.00 of 141.45, 24.0%, over 20 by 5.71 where with
+    # them they were over by 12.01. The spring roll is not named
+    assert (sides["apart"], sides["rest"]["count"], sides["rest"]["cost"], sides["rest"]["costed_amount"]) == (
+        1,
+        21,
+        "34.00",
+        "141.45",
+    )
+    assert sides["rest"]["cost_percent"] == "24.0"
+    whole = sides["whole"]
+    assert (whole["aim_percent"], whole["over_by"], whole["place"]) == (20, "5.71", 1)
+    assert [(dish["name"], dish["over_by"]) for dish in whole["over_from"]] == [
+        ("Chicken wings", "7.10"),
+        ("Pu Pu Platter", "0.61"),
+    ]
+    # the week before: eight spring rolls put all the appetizers at 40.8%. Without them they are at 20.0%
+    # (11.00 of 54.90), within their 20, and the bar stands first
+    sides = its(before, "sides")
+    assert (sides["cost_percent"], sides["apart"], sides["rest"]["cost_percent"]) == ("40.8", 1, "20.0")
+    assert sides["whole"] == {"aim_percent": 20, "place": 2}
+    assert its(before, "beer")["whole"]["place"] == 1
+    # what a week says of the others in the days before it is what the week under it says of them
+    for week, under in zip(said, said[1:], strict=False):
+        if "rest" in its(week, "sides") and "rest" in its(under, "sides"):
+            rest, was = its(week, "sides")["rest"], its(under, "sides")["rest"]
+            assert (rest["before_count"], rest["before_amount"], rest["before_cost_percent"]) == (
+                was["count"],
+                was["amount"],
+                was["cost_percent"],
+            )
+    # a week no spring roll sold in, nor the week under it: nothing was left out, and the week says so by
+    # saying nothing
+    assert not any(key in its(third, "sides") for key in ("apart", "rest"))
+    assert its(third, "sides")["whole"]["over_by"] == "0.71"
+    assert not any(key in its(fourth, "sides") for key in OF_A_WHOLE)
+    # and no category that has no such dish says anything of it in any week
+    assert not any(
+        "apart" in row or "rest" in row for week in said for row in week["categories"] if row["code"] != "sides"
+    )
 
 
 def test_each_dish_has_its_own_weeks_and_a_number_changes_none_of_its_figures():

@@ -46,17 +46,22 @@ How it adds up:
 - A dish that aims for a food cost of its own (`dish_aims`, by the dish's code; one kept cheap on purpose,
   one that must earn more): the dish and its sizes are held to that and to no other number, whatever its
   category goes by. A dish the menu shows says it (`aim_own`), over or not, and where it or a size of it is
-  over, the number it was held to (`aim_percent` beside `over_aim`, as with a category's own). Its category
-  as a whole is held as before: every dish of it against the category's number, this one among them.
+  over, the number it was held to (`aim_percent` beside `over_aim`, as with a category's own). It is no part
+  of what its category's dishes together are held to (below): it is held to its own number, and to no other.
 - A category's dishes together against the number they are held to (`whole` on the category, `_Sold.whole`):
-  what the category sold in the span with a cost known, every dish of it, also one the menu shows no more,
-  held as one food cost against the category's own number, else the nearest above it, else the location's.
+  what the category sold in the span with a cost known, every dish of it that goes by the category's number,
+  also one the menu shows no more, held as one food cost against the category's own number, else the nearest
+  above it, else the location's. A dish that aims for a food cost of its own is left out of it. Where that
+  leaves any out that has a cost known, in the span or in the days before, the category says how many
+  (`apart`) and what the others came to (`rest`: their count, money and cost as a row says them, in the
+  span and before), which is then what was held; its own figures stay every dish's, so every sale stays in
+  them. With nothing left to hold it says `apart` and `rest` and no `whole`.
   It says that number (`aim_percent`), by how much money it is over where it is (`over_by`: what its dishes
   cost more than so many hundredths of what they sold for), and its `place` among the categories held, the
   furthest over its number first and the furthest within it last. None of it on a category with no number
   to go by or no cost known in the span, and none anywhere with no aim: the app only lays them out.
 - The dishes that put a category over its number (`over_from` on its `whole`, `_over_from`): where it is over,
-  those of its dishes that are over that same number themselves, each with its name and by how much money
+  those of its dishes held to that number that are over it themselves, each with its name and by how much money
   (`over_by`, reckoned as the category's is: `_Sold.over`), the most money first and `OVER_FROM` of them at
   the most; `over_more` says how many more are over where there are more. What the dishes within the number
   give back is in the category's own `over_by`, so the dishes named can come to more than it. Nothing of
@@ -330,8 +335,9 @@ def _over_from(dishes: Iterable[tuple[str, str, _Sold]], aim: int) -> dict[str, 
 def food_cost_of(report: Mapping[str, Any]) -> dict[str, Any] | None:
     """What Today says of the food cost of some days, from their report (`dishes_report`): the days (`first`,
     `last`); the food cost of all their dishes that have a cost (`cost_percent`); the one number they all go
-    by (`aim_percent`), where the location aims for one and no category for one of its own; how many
-    categories were held to a number (`held`) and how many of those are over theirs (`over_count`); and the
+    by (`aim_percent`), where the location aims for one and no category and no dish of those days for one of
+    its own; how many categories were held to a number (`held`, each without its dishes that aim for their
+    own, as the report holds it) and how many of those are over theirs (`over_count`); and the
     ones over (`over`), in the order the list by food cost has them (their `place`: the furthest over its
     number first) and `OVER_NAMED` of them at the most, each with its menu and code, its name and by how
     much money it is over (`over_by`), with how many more there are (`over_more`) where there are more.
@@ -345,7 +351,10 @@ def food_cost_of(report: Mapping[str, Any]) -> dict[str, Any] | None:
         return None
     over = [category for category in held if "over_by" in category["whole"]]
     span = report["span"]
-    one = report.get("aim_percent") if not any("aim_percent" in category for category in report["categories"]) else None
+    # (the one number is said only where every dish goes by it: no category has its own, and no dish either)
+    theirs = any("aim_percent" in category for category in report["categories"])
+    theirs = theirs or any("aim_own" in dish for dish in report.get("dishes", ()))
+    one = None if theirs else report.get("aim_percent")
     return {
         "first": span["first"],
         "last": span["last"],
@@ -519,8 +528,11 @@ def dishes_report(
                     category_name,
                 ),
                 "sold": _Sold(),
+                # its dishes that go by its number: all of them but the ones that aim for one of their own
+                "rest": _Sold(),
+                "apart": 0,  # how many aim for their own, of those a cost is known for in these days or before
                 "dishes": 0,
-                "of": [],  # its dishes, each with its code, its name and what it sold
+                "of": [],  # its dishes that go by its number, each with its code, its name and what it sold
                 # what its dishes together are held to: its own or the nearest above it, else the location's
                 # (what the menu no longer has stands under no category, and is held to nothing)
                 "held": (its_own if own else aim) if category is not None else None,
@@ -533,15 +545,21 @@ def dishes_report(
                 },
             }
         its["dishes"] += 1
-        if item is not None:
+        # A dish that aims for a food cost of its own is held to that and to no other number: it is no part
+        # of what its category's dishes together are held to. Its sales stay in the category's own figures.
+        together = (its["sold"], its["rest"]) if dish_own is None else (its["sold"],)
+        if dish_own is not None:
+            its["apart"] += bool(dish.sold.costed[NOW] or dish.sold.costed[BEFORE])
+        elif item is not None:
             its["of"].append((item.code, name, dish.sold))
         for which in (NOW, BEFORE):
-            its["sold"].add(
-                which,
-                dish.sold.count[which],
-                dish.sold.amount[which],
-                (dish.sold.cost[which], dish.sold.costed[which], dish.sold.of[which]),
-            )
+            for tally in together:
+                tally.add(
+                    which,
+                    dish.sold.count[which],
+                    dish.sold.amount[which],
+                    (dish.sold.cost[which], dish.sold.costed[which], dish.sold.of[which]),
+                )
 
     def about(which: int) -> dict[str, Any]:
         first, last = spans[which]
@@ -561,7 +579,10 @@ def dishes_report(
     # it from the nearest to the furthest; equals by the money over, and then as the menu lists them
     wholes = []
     for its in categories.values():
-        whole = its["sold"].whole(its["held"])
+        # (where a dish of it was left out, the category says so, and what the others came to: what was held)
+        if its["apart"] and its["held"] is not None:
+            its["about"].update(apart=its["apart"], rest=its["rest"].row())
+        whole = its["rest"].whole(its["held"])
         if whole is not None:
             apart, said = whole
             wholes.append(((-apart, -Decimal(said.get("over_by", "0")), its["place"]), its, said))

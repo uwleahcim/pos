@@ -255,9 +255,9 @@ class DishSold extends SoldRow {
 
 /// What the hub says of a category's dishes together against the food cost they are held to
 /// (docs/food-cost-aim.md, "A category as a whole"): everything the category sold in the span that a cost is
-/// known for, as one food cost ([SoldRow.cost] of the category), against the category's own number, else that
-/// of the category above it, else the location's. The hub holds it and says where it stands; this is its
-/// answer.
+/// known for, as one food cost ([SoldRow.cost] of [DishCategory.held]: without the dishes that aim for
+/// their own), against the category's own number, else that of the category above it, else the location's.
+/// The hub holds it and says where it stands; this is its answer.
 class CategoryWhole {
   const CategoryWhole({
     required this.aimPercent,
@@ -315,6 +315,15 @@ class CategoryWhole {
 /// A dish that put its category over its number: what the menu calls it, and by how much money it is over
 /// that number itself ("6.30": what it cost more than so many hundredths of what it sold for).
 typedef OverDish = ({String name, String overBy});
+
+/// What a category says where the hub held it without some of its dishes ([DishCategory.apart]): "without
+/// 1 dish that aims for its own", "without 3 dishes that aim for their own" (docs/food-cost-aim.md, "A dish
+/// with its own number is left out"). Nothing where it left none out.
+String apartWords(int apart) => switch (apart) {
+  <= 0 => '',
+  1 => 'without 1 dish that aims for its own',
+  _ => 'without $apart dishes that aim for their own',
+};
 
 /// What is said of a category that is over the number its dishes together are held to.
 String overWholeWords(CategoryWhole whole) => 'over your ${whole.aimPercent}% by ${dollars(whole.overBy ?? '0.00')}';
@@ -380,25 +389,34 @@ class DishCategory extends SoldRow {
     this.leftEachFrom,
     this.aimPercent,
     this.whole,
+    this.apart = 0,
+    this.rest,
   });
 
-  factory DishCategory.fromJson(Map<String, dynamic> json) => DishCategory(
-    aimPercent: _aim(json['aim_percent']),
-    whole: CategoryWhole.of(json['whole']),
-    name: _s(json['name']),
-    menu: _s(json['menu']),
-    menuName: _s(json['menu_name']),
-    code: _s(json['code']),
-    dishes: _i(json['dishes']),
-    count: _i(json['count']),
-    amount: _s(json['amount'], '0.00'),
-    beforeCount: _i(json['before_count']),
-    beforeAmount: _s(json['before_amount'], '0.00'),
-    cost: FoodCost.of(json),
-    beforeCost: FoodCost.of(json, 'before_'),
-    oftenFrom: json['often_from'] is num ? (json['often_from'] as num).toInt() : null,
-    leftEachFrom: json['left_each_from'] is String ? json['left_each_from'] as String : null,
-  );
+  factory DishCategory.fromJson(Map<String, dynamic> json) {
+    // (the hub says the two together or neither; one without the other is taken for neither)
+    final rest = json['rest'];
+    final apart = rest is Map ? _i(json['apart']) : 0;
+    return DishCategory(
+      apart: apart > 0 ? apart : 0,
+      rest: apart > 0 && rest is Map ? SoldRow.fromJson(rest.cast<String, dynamic>()) : null,
+      aimPercent: _aim(json['aim_percent']),
+      whole: CategoryWhole.of(json['whole']),
+      name: _s(json['name']),
+      menu: _s(json['menu']),
+      menuName: _s(json['menu_name']),
+      code: _s(json['code']),
+      dishes: _i(json['dishes']),
+      count: _i(json['count']),
+      amount: _s(json['amount'], '0.00'),
+      beforeCount: _i(json['before_count']),
+      beforeAmount: _s(json['before_amount'], '0.00'),
+      cost: FoodCost.of(json),
+      beforeCost: FoodCost.of(json, 'before_'),
+      oftenFrom: json['often_from'] is num ? (json['often_from'] as num).toInt() : null,
+      leftEachFrom: json['left_each_from'] is String ? json['left_each_from'] as String : null,
+    );
+  }
 
   final String menu;
   final String menuName;
@@ -413,6 +431,21 @@ class DishCategory extends SoldRow {
 
   /// Its dishes together against the food cost they are held to; null where the hub held it to none.
   final CategoryWhole? whole;
+
+  /// How many of its dishes aim for a food cost of their own and were therefore left out of what it is held
+  /// for ([whole]): each is held to its own number, and to no other (docs/food-cost-aim.md, "A dish with
+  /// its own number is left out"). 0 where none was, where the category has no number to go by, and from a
+  /// hub older than that.
+  final int apart;
+
+  /// What its other dishes came to, in the span and in the days before, where some were left out ([apart]):
+  /// how many, for how much, and what they cost. It is what the hub held. The category's own figures stay
+  /// every dish's. Null where none was left out.
+  final SoldRow? rest;
+
+  /// What the hub held against the category's number: its dishes that go by that number ([rest]) where some
+  /// aim for their own, else all of them.
+  SoldRow get held => rest ?? this;
 
   /// The two lines its dishes were held against: a dish sells often from so many sold, and one of it leaves
   /// much from so much ("4.16"). Null where the hub sorted none of its dishes.
@@ -565,6 +598,9 @@ class DishesReport {
 
   /// How many categories are, as a whole, over the food cost they are held to.
   int get wholesOver => categories.where((category) => category.whole?.over ?? false).length;
+
+  /// Whether the hub held any category without a dish that aims for its own ([DishCategory.apart]).
+  bool get leavesOut => categories.any((category) => category.apart > 0);
 
   /// Whether any category names the dishes that put it over its number ([CategoryWhole.from]).
   bool get namesOver => categories.any((category) => category.whole?.from.isNotEmpty ?? false);

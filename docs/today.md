@@ -58,10 +58,13 @@ cost of **the seven whole days before today**, the same days the button **7 days
 
 - The figure at the top right: "32.6%", the food cost of every dish sold in those days that has a cost.
 - Under it the days, and your number where the whole menu goes by one: "The 7 days up to yesterday · you
-  aim for 30%". Where a category has a number of its own, no one number is named there.
+  aim for 30%". Where a category or a dish has a number of its own, no one number is named there.
 - Then the categories that are over the number they are held to, in amber, the furthest over first:
   "2 categories are over their number: Appetizers by $142.55 · Beer by $26.40". Three are named at the
-  most, and "and 2 more" counts the rest. With none over: "No category is over its number."
+  most, and "and 2 more" counts the rest. With none over: "No category is over its number." A dish that
+  aims for a number of its own is left out of its category here, as in Dishes sold (`food-cost-aim.md`,
+  "A dish with its own number is left out"): a dish kept cheap on purpose does not put its category on
+  this card.
 - **Categories by food cost** opens Dishes sold on those very days with the list of categories open, by
   food cost, where each category over its number names the dishes that put it there.
 - Those days are over, so the card does not change while the night goes on. Today's own dishes are in it
@@ -160,7 +163,8 @@ shown and not allowed changes nothing.
   reads the week's orders once: `orders_between`, `report_for` and `clock_part` in `api/day.py` and
   `api/sales.py` are the pieces the three reports share.
 - The food cost (`food_cost` of the same answer, only where there is something to say): the route reads
-  the numbers (`food_cost_aims`) and, where there is any, runs `dishes_report` over the seven whole days
+  the numbers (`food_cost_aims`, and the dishes' own with `food_cost_dishes`) and, where the restaurant
+  or a category has any, runs `dishes_report` over the seven whole days
   before today (`WEEK`) on the sales it has already read for the week, and `food_cost_of` in
   `pos/orders/dishes.py` says it in a few words: `{first, last, cost_percent, aim_percent?, held,
   over_count, over: [{menu, code, name, over_by}], over_more?}`. `over` is in the order of each

@@ -179,7 +179,8 @@ merges after any disconnect.
   and say the price that would meet it; one number for the location, none to start, and a category that
   is not like the rest, the bar or the sushi, may have its own, and so may one dish, kept cheap on purpose
   or meant to earn more; Dishes sold also holds each category's
-  dishes together against its number and lists the categories by food cost, the furthest over first, each
+  dishes together against its number, without a dish that aims for its own, and lists the categories by
+  food cost, the furthest over first, each
   beside what it was in the days before, and one over its number with the dishes that put it there; Today
   names the categories over in the seven days before, and Dishes sold says the food cost of each of the
   last eight weeks in a row, for all the dishes or for one category; it changes no price and no sale):
