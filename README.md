@@ -180,7 +180,8 @@ merges after any disconnect.
   Location; the page of every cost, a dish's own page and Dishes sold then mark each dish and size over it
   and say the price that would meet it; one number for the location, none to start, and a category that
   is not like the rest, the bar or the sushi, may have its own, and so may one dish, kept cheap on purpose
-  or meant to earn more; Dishes sold also holds each category's
+  or meant to earn more, typed under Location or right under the dish in Dishes sold, behind a manager's
+  PIN; Dishes sold also holds each category's
   dishes together against its number, without a dish that aims for its own, and lists the categories by
   food cost, the furthest over first, each
   beside what it was in the days before, and one over its number with the dishes that put it there; Today

@@ -880,7 +880,9 @@ void main() {
         tester.getRect(key('dish-weeks:GTC')).top,
         greaterThanOrEqualTo(tester.getRect(key('dish-size:GTC:Quart')).bottom),
       );
-      expect(sold.row(tester, 'dish-more:GTC').last, 'Week after week');
+      // (beside it, since a dish may be given its own food cost from here: dish_aim_button_test.dart)
+      final more = sold.row(tester, 'dish-more:GTC');
+      expect(more.sublist(more.length - 2), ['Week after week', 'Its own food cost']);
       expect(d.t.hub.weeksAsks, 0);
       expect(key('weeks-title'), findsNothing);
       await stop(tester);
