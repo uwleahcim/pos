@@ -193,6 +193,31 @@ before it: an APK signed with the release key that goes to devices outside the r
 Apple, a new major. Until then every build of main is `1.0.0 (1)`, which Android and a Mac install over each
 other as they always did.
 
+## The app's icon
+
+One picture, `tool/app_icon.png`: the tree on its hill under a white sky, with no frame. Every icon file on
+every platform is made from it by `tool/make_icons.py`, and none is drawn by hand. To change the icon, replace
+the picture and run the script again (it needs Pillow, which the backend's virtualenv has):
+
+```
+../../backend/.venv/bin/python tool/make_icons.py
+```
+
+The script draws the frame: a red band, 7.5% of the icon's side thick, along the shape each platform cuts an
+icon to, so that it is as thick in the corners as along the sides on each of them. Android 10 and later is the
+exception: there the device draws the frame, because only the device knows its shape.
+
+| Platform | The shape the frame follows | What it gets | Where |
+| --- | --- | --- | --- |
+| iPhone, iPad | The one iOS cuts from iOS 26 on (corners of 25.9% of the side; they were 22.5% before) | A whole square with nothing see-through; iOS rounds the corners | `ios/Runner/Assets.xcassets/AppIcon.appiconset` |
+| Mac | The same, which macOS 26 and later lay over an icon | The icon on Apple's grid (824 in the middle of 1024), cut to the shape of before 26, which covers the newer one, with a soft shadow under it. A Mac before 26 shows the file as it is, its frame a little thicker in the corners | `macos/Runner/Assets.xcassets/AppIcon.appiconset` |
+| Android 10 and later | Whatever the device cuts: Samsung's squircle, a circle, a square. No launcher tells an app that shape, but Android draws every adaptive icon with it, one inside another icon too | Icons in an icon: the frame's red, and inside it sixteen copies of the device's shape, one inside the other, each the size of the icon and moved by the frame's thickness in another direction, the last one white with the picture on it. White shows only where all of them overlap, which is the device's shape moved in evenly: the panel's corners turn about the same middle as the icon's. Every copy lands on whole pixels, so on a home screen the band is even to within a pixel | `res/mipmap-anydpi-v29/ic_launcher.xml`, `res/drawable-v29/ic_launcher_copies_*.xml` (the copies, four to a file: Android's build refuses one file that deep), `res/mipmap-*/ic_launcher_picture.png`, `res/values/ic_launcher_background.xml` |
+| Android 8 and 9 | Samsung's squircle, fixed. These two draw an icon inside an icon in the wrong place, so one shape had to be picked, and the restaurant's tablets are Samsungs | Two layers: the picture inside that shape, over the frame's red. A launcher that cuts a circle cuts into the white at the top corners | `res/mipmap-anydpi-v26/ic_launcher.xml`, `res/mipmap-*/ic_launcher_foreground.png` |
+| Android before 8 | A rounded square of its own | That square, frame and all | `res/mipmap-*/ic_launcher.png` |
+
+The file names and sizes are the ones each `Contents.json` lists, which the script reads, so neither Xcode
+project changes when the icon does.
+
 ## Staying smooth
 
 The app has to hold sixty frames a second on an old tablet as well as on a Mac. What keeps it there, and
