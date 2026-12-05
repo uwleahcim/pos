@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../customers.dart';
+import '../phone_list.dart';
 import '../points.dart';
 import 'bar_note.dart';
 import 'guest_tag_mark.dart';
+import 'phone_box.dart';
 import 'under_a_box.dart';
 
 /// What whoever serves a table typed for the guest who left a number: the number as it was typed, and the
@@ -22,7 +24,9 @@ const guestNumberOff = (phone: '', name: '');
 ///
 /// Nothing in it moves while the number is typed (docs/nothing-shifts.md, "Under a box"): the line under the
 /// phone box is always there, and says what the number still lacks and then how often they came; what more
-/// the hub says of them stands under the boxes in room that is kept ([KeptRoom]).
+/// the hub says of them stands under the boxes in room that is kept ([KeptRoom]). The numbers the
+/// restaurant knows that the digits could become drop down over the form, and move nothing either
+/// ([PhoneBox]; docs/customers.md, "A list of numbers while typing").
 ///
 /// Closed with the number and the name to keep, with [guestNumberOff] to take the number off, or with
 /// nothing when it was left.
@@ -34,6 +38,7 @@ class GuestNumberDialog extends StatefulWidget {
     this.named = true,
     this.where = 'the check',
     required this.lookup,
+    this.numbers,
   });
 
   /// The number on the check now; empty for a check with none.
@@ -50,6 +55,9 @@ class GuestNumberDialog extends StatefulWidget {
 
   /// What the hub knows of the customer at a number, null when it knows nothing or does not answer.
   final Future<CustomerCard?> Function(String phone) lookup;
+
+  /// The numbers the hub knows that what is typed could become; null where there is no list to ask for.
+  final PhoneSource? numbers;
 
   /// The longest name a guest is kept under: a line of the guest list.
   static const nameMax = 40;
@@ -104,6 +112,12 @@ class _GuestNumberDialogState extends State<GuestNumberDialog> {
       // the name they ordered under, unless one was typed here
       if (widget.named && !_nameTyped && (card?.name ?? '').isNotEmpty) _name.text = card!.name;
     });
+  }
+
+  /// A line of the list under the phone box was tapped: its number is in the box and is being looked up.
+  /// The name the line said is in the name box at once, unless one was typed here.
+  void _picked(PhoneMatch picked) {
+    if (widget.named && !_nameTyped && picked.name.isNotEmpty) setState(() => _name.text = picked.name);
   }
 
   void _done() {
@@ -164,11 +178,11 @@ class _GuestNumberDialogState extends State<GuestNumberDialog> {
                 style: faint,
               ),
               const SizedBox(height: 8),
-              TextField(
-                key: const ValueKey('guest-number-phone'),
+              PhoneBox(
+                fieldKey: const ValueKey('guest-number-phone'),
                 controller: _phone,
+                source: widget.numbers,
                 autofocus: true,
-                keyboardType: TextInputType.phone,
                 textInputAction: widget.named ? TextInputAction.next : TextInputAction.done,
                 decoration: InputDecoration(
                   labelText: 'Phone number',
@@ -196,6 +210,7 @@ class _GuestNumberDialogState extends State<GuestNumberDialog> {
                   unawaited(_look());
                 },
                 onSubmitted: (_) => widget.named ? _nameFocus.requestFocus() : _done(),
+                onPicked: _picked,
               ),
               if (widget.named) ...[
                 const SizedBox(height: 8),

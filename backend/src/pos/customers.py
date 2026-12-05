@@ -204,6 +204,51 @@ def _dishes(state: OrderState) -> list[dict[str, Any]]:
     return [{"qty": line.qty, "item": line.item} for line in state.ordered_lines() if line.active]
 
 
+def called(typed: Typed | None, named: tuple[str, int] | None, older: str = "", tab: str = "", tagged: str = "") -> str:
+    """What a customer is called, the one place that says so. What a manager typed of their name in the guest
+    list stands (`pos.guest_details.stands`: `typed`, None where nobody typed one), then the name on their
+    newest order that has one (`named`, with when that order was opened), then the name the list of the
+    customers from before has (`older`). For want of all of those it is what a bar tab with their number was
+    called (`tab`), and last the name the number was tagged by, from its reservation or its party on the
+    waitlist (`tagged`). A manager who emptied the name's box said that nothing known until then names
+    them: neither a tab nor a tag does then."""
+    name = stands(typed, named, older)
+    return name if typed is not None else name or tab or tagged
+
+
+_NAME_AT_ONCE = 4  # how many of a number's newest orders are opened at a time to find one with a name
+
+
+def name_of(store: _Store, phone: object, *, older: str = "", tagged: str = "", details: _Details | None = None) -> str:
+    """The name `customer_card` says of this number, and nothing else of it: what a line of the list of
+    numbers says while one is typed (`pos.phone_list`). It opens the number's newest orders a few at a time
+    and stops at the first that has a name, where the card opens them all for what else it says; a test
+    holds the two together. `older` is the name the list of the customers from before has for the number
+    and `tagged` the name it was tagged by, each empty for none: whoever asks about many numbers has read
+    both lists once."""
+    digits = phone_digits(phone)
+    if len(digits) < SHORTEST:
+        return ""
+    typed = (details.of(digits) if details is not None else {}).get(NAME)
+    if typed is not None and typed.said:
+        return typed.said
+    entries = [e for e in store.index(phone=digits) if e.status != "void" and e.first_ms is not None]
+    entries.sort(key=lambda e: (e.first_ms, e.order_id), reverse=True)
+    entries = entries[:_LOOK_AT]
+    named: tuple[str, int] | None = None
+    tab = ""
+    for start in range(0, len(entries), _NAME_AT_ONCE):
+        for state in store.views(entries[start : start + _NAME_AT_ONCE]):
+            if state.is_tab:
+                tab = tab or state.tab_name
+            elif named is None:
+                name = str(state.fields.get("customer_name") or "").strip()
+                named = (name, state.first.wall_ms if state.first is not None else 0) if name else None
+        if named is not None:
+            break
+    return called(typed, named, older, tab, tagged)
+
+
 def customer_card(
     store: _Store,
     notes: CustomerNotes,
@@ -215,7 +260,9 @@ def customer_card(
     details: _Details | None = None,
 ) -> dict[str, Any]:
     """What is known of the customer at this number: the name on their latest order that has one (a bar tab's name is
-    what the bar calls the tab, and names them only where no other order of theirs has one), how many
+    what the bar calls the tab, and names them only where no other order of theirs has one; the name the
+    number was tagged by, from its reservation or its party on the waitlist, only where nothing else names
+    them: `called`), how many
     orders they placed (voided ones do not count), when the first and the latest were opened, the note, the
     `tags` a manager put on them in the guest list (read from the `tags` given; none without it), where
     their latest delivery went (`address`, with `address_note`, what was said for the driver that time; a
@@ -311,7 +358,10 @@ def customer_card(
     listed = before.get(digits) if before is not None else None
     old = listed or {}
     typed = details.of(digits) if details is not None else {}
-    card["name"] = stands(typed.get(NAME), named, str(old.get("name") or ""))
+    # (the name a number was tagged by is asked for only where it would be said)
+    card["name"] = called(typed.get(NAME), named, str(old.get("name") or ""), tab) or (
+        tags.names().get(digits, "") if carried and NAME not in typed and tags is not None else ""
+    )
     card["email"] = stands(typed.get(EMAIL), mailed, str(old.get("email") or ""))
     card["address"] = stands(typed.get(ADDRESS), sent, str(old.get("address") or ""))
     # what was said for the driver goes with the address it was said of, and with no other
@@ -323,8 +373,6 @@ def customer_card(
             "first_ms": _noon_ms(listed.get("first_day")),
             "last_ms": _noon_ms(listed.get("last_day")),
         }
-    if NAME not in typed:
-        card["name"] = card["name"] or tab
     card["recent"] = recent
     card["known"] = bool(entries) or bool(card["note"]) or bool(card["tags"]) or bool(listed) or says(typed)
     return card

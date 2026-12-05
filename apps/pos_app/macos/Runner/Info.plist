@@ -38,6 +38,10 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>The POS reaches the restaurant's hub, its printers and its phones on this network.</string>
+	<string>The POS finds and reaches the restaurant's hub, its printers and its phones on this network.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_pos-hub._tcp</string>
+	</array>
 </dict>
 </plist>

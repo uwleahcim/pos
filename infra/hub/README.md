@@ -70,7 +70,8 @@ firewall rule nor the nightly backup on by itself (`docs/hub-operations.md`).
    down together.
 5. Sets the firewall: SSH, time and discovery from the POS network only; nothing else inbound. Where the
    admin has an SSH key on the hub, SSH stops taking passwords (and says so where there is none yet).
-6. Publishes the hub's name on the network (`pos-hub1.local`).
+6. Publishes the hub's name on the network (`pos-hub1.local`), and that it is a POS hub: a device being
+   set up finds it by itself and nobody types its address (`docs/finding-hubs.md`).
 7. Creates `/opt/pos` with a generated database password in `.env`, builds the backend image from the
    clone, starts PostgreSQL 16 and the API with Docker Compose, and waits for the API's health check.
 8. Installs `hubctl`.
@@ -179,7 +180,7 @@ The keys of the `maps` and `online` commands, the tunnel's token among them, can
 | 22/tcp | `--ssh-from` (the LAN) | SSH |
 | 8000/tcp | the networks named to `hubctl firewall on` (a new hub: the LAN); every address that reaches the hub until then | The POS API |
 | 123/udp | the LAN | Time |
-| 5353/udp | the LAN | Name discovery (`pos-hub1.local`) |
+| 5353/udp | the LAN | Name discovery (`pos-hub1.local`), and the screens finding the hub (`docs/finding-hubs.md`) |
 | 5432/tcp | the hub itself | PostgreSQL; the standby hub gets its own rule in the failover spike |
 | 8090/tcp | the hub itself (the LAN only with `POS_DOOR_BIND=0.0.0.0`) | The push door for online orders: one call, and nothing else of the POS; shut until the hub has a key for pushes (`docs/online-orders.md`) |
 

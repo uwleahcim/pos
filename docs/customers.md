@@ -57,6 +57,59 @@ calling back about their order lands on it); the form with the customer on it op
 When the call is about a table, the form has **Book a table** at its top right, and lists the tables the
 number has booked already (docs/reservations.md, "When somebody calls").
 
+## A list of numbers while typing
+
+Since 5 December 2026 (Mike: "when entering guest phone number, it should auto complete based on numbers in
+the system and show a list of matching numbers along with guest name"). Under every box a guest's phone
+number is typed in, the numbers the restaurant knows that the digits so far could become drop down, each
+with the guest's name:
+
+    781 555 0142  Linda Chen
+    781 555 0187  Wei Zhang
+    781 555 0199
+
+- **A tap on a line** puts that number in the box, whole, written `781 555 0142`, and the guest's name in
+  the form's name box. On a to-go order the customer is then looked up at once, as for a number typed to
+  its end: the note, the tags, the past orders and where the last delivery went.
+- **A number typed to its end** fills the name the same way, without a tap. The to-go order and a walk-in's
+  number always did; the waitlist, a reservation and a new text do now.
+- **A name somebody typed stays.** Whoever is at the screen heard it from the guest a moment ago; the hub's
+  name goes only into a name box that is empty, or that still holds a name an earlier number put there.
+  The line that was tapped said the hub's name, so nothing is hidden.
+- **Where.** The phone box of a to-go or delivery order; a walk-in's number at a table or on a bar tab
+  (`guest-list.md`, "A walk-in's number"); **Add** on the waitlist; a reservation; **New text**. Not
+  **Add a guest** in the guest list, which is for somebody the list does not have, and not the boxes that
+  hold a number of the restaurant's own or of the staff.
+
+**What is listed.** Nothing until three digits are typed: fewer could be anybody. Then at most six lines,
+in this order: the number itself when the restaurant knows it; the numbers that begin with the digits
+typed; and the ten-digit numbers that go on that way after their area code, so `555 01` finds
+`781 555 0142` (up to seven digits typed: more than that has an area code in it). A `1` typed in front is
+the country's and is looked past. Within each of the three, whoever the restaurant heard from last comes
+first: their latest order here, their last day on the list from before this POS, or the day a manager last
+typed something about them.
+
+**Who the restaurant knows** is the guest list (`guest-list.md`): every number with an order here that was
+not voided, the customers from before this POS (`customer-list.md`), the guests a manager added or typed
+something about, and the numbers that carry a tag. **The name** on a line is exactly the name the
+customer's card says for that number ("On the to-go form" above), by the same rule: what a manager typed,
+else the name on their latest order that has one, else the list's from before. A number nobody is named
+for is listed alone. (Since this list, a number known only by the name it was tagged under, a reservation's
+say, is called by that name on its card too.)
+
+**Nothing moves.** The list lies over whatever is under the box, as the list of addresses under a street
+does (`delivery.md`, "A list of addresses while typing"): the same card, the same lines, the same keys. The
+hub is asked once the typing pauses; a list that would only repeat the number in the box is not shown; the
+list goes when the box is left or something else is touched. With a keyboard the arrow down goes into the
+list, Enter takes a line and Escape puts the list away.
+
+**Who sees it.** Only a screen somebody is signed in at: the call is answered to a sign-in's token and to
+nothing else (`security.md`). Looking one whole number up was always open to the restaurant's network, but
+a list by the first digits would hand anybody there the guest list a few lines at a time.
+
+**When there is no list** (no hub answering, a hub older than this, nobody signed in) the box is the box it
+was, and a number typed to its end on a to-go order still looks the customer up.
+
 ## Same again
 
 A tap starts the new order as **Start** would (the name, the channel, the language and the time as the form
@@ -145,13 +198,24 @@ time. The customer, the note and Same again need a hub, since the past orders ar
   `customer_card(..., details=)`), an emptied one is said only by an order opened since, and a number with
   something typed that stands is `known`.
 - `PUT /customers/{phone}` with `note` and `by` keeps the note (on one line, cut to 120 characters).
+- `POST /customers/match` with `typed` (what is in the box; the digits are taken from it, and they travel
+  in the body, not in the address) answers `typed` (the digits), `from` (3), `most` (6) and `matches`, each
+  a `phone` (digits) and a `name` ('' where there is none). 401 `signed_out` without a sign-in's token.
+  Nothing is stored for it: the hub keeps the guest list's numbers in memory, each with when the restaurant
+  last heard from it, and reads them again when they are more than 30 seconds old (`pos/phone_list.py`,
+  `PhoneBook`; some 160 ms for 19,000 customers from before and 40,000 orders, and a few ms to match). The
+  names are read at each asking, for the six lines only (`name_of` in `pos/customers.py`, held to
+  `customer_card` by a test), so a name put right a second ago is the name listed. A list that cannot be
+  read is an empty list, never an error: it is a help.
 - `GET /orders/{id}/again` answers `lines` (each with `item`, `qty`, `note`, `request`, `unit_price`, `was`)
   and `missing` (each with `item`, `qty`, `why`). It adds nothing: the terminal appends an `add_line` for
   each line, and the hub prices each one again as it does every dish.
 
 Code: `backend/src/pos/customers.py`, the phone column in `pos/sync/oplog.py` and `pos/sync/pgstore.py`, the
-three endpoints in `pos/api/customers.py`; `apps/pos_app/lib/customers.dart`, the form in
-`screens/orders_screen.dart`, the strip in `screens/order/customer_strip.dart`, a tag's label in
-`screens/guest_tag_mark.dart`. Tests: `backend/tests/orders/test_customers.py`,
-`backend/tests/orders/test_guest_tags.py` (the tags on the card), `backend/tests/test_orders_index.py`,
-`apps/pos_app/test/customers_test.dart`.
+endpoints in `pos/api/customers.py`, the list of numbers in `pos/phone_list.py`;
+`apps/pos_app/lib/customers.dart`, the form in `screens/order_details.dart`, the strip in
+`screens/order/customer_strip.dart`, a tag's label in `screens/guest_tag_mark.dart`, the list of numbers in
+`lib/phone_list.dart` and `screens/phone_box.dart` (`PhoneBox`, on the `DropsList` the address box uses).
+Tests: `backend/tests/orders/test_customers.py`, `backend/tests/orders/test_guest_tags.py` (the tags on the
+card), `backend/tests/test_orders_index.py`, `backend/tests/orders/test_phone_list.py`,
+`apps/pos_app/test/customers_test.dart`, `apps/pos_app/test/phone_list_test.dart`.

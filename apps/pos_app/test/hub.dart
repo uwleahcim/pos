@@ -144,6 +144,61 @@ class Hub {
   /// list is answered as everything is that this hub has no word for.
   final customers = <String, Map<String, dynamic>>{};
 
+  /// The list of numbers while one is typed (`POST /customers/match`): the numbers this hub knows, by their
+  /// digits, each with the name it calls that guest ('' where it knows none), the likeliest first. Null is
+  /// a hub older than the list, which answers as the real one does to a call it has no word for under
+  /// `/customers/`. It lists the way the hub does: the number itself, then the numbers that begin with the
+  /// digits typed, then the ten-digit ones that go on that way after their area code, [numbersMost] at
+  /// most. Every body it was asked with is in [numberAsks], and what each call was signed with in
+  /// [numberAuths]; [numberWaits], when set, holds each answer back until it completes; [numbersDown] fails
+  /// the call as if no hub answered.
+  Map<String, String>? numbers;
+  final numberAsks = <Map<String, dynamic>>[];
+  final numberAuths = <String?>[];
+  Completer<void>? numberWaits;
+  bool numbersDown = false;
+  static const numbersMost = 6;
+
+  /// A hub that knows six numbers: five guests by name, one of them in another area code, and a number
+  /// nobody is named for.
+  static Map<String, String> get guestNumbers => {
+    '7815550142': 'Linda Chen',
+    '7815550187': 'Wei Zhang',
+    '7815550199': '',
+    '7815559321': 'Rosa Alvarez',
+    '6175550142': 'Sam Okafor',
+    '7815550110': 'Dana Whitfield',
+  };
+
+  Future<http.Response> _matchNumbers(http.Request request) async {
+    final known = numbers;
+    if (known == null) return json({'detail': 'Method Not Allowed'}, 405);
+    if (numbersDown) throw const SocketException('down');
+    final body = jsonDecode(request.body) as Map<String, dynamic>;
+    numberAsks.add(body);
+    numberAuths.add(request.headers['authorization']);
+    await numberWaits?.future;
+    final typed = '${body['typed']}'.replaceAll(RegExp(r'\D'), '');
+    final starts = {typed, if (typed.length > 3 && typed.startsWith('1')) typed.substring(1)};
+    bool begins(String phone) => starts.any(phone.startsWith);
+    final listed = typed.length < 3
+        ? const <String>[]
+        : [
+            ...known.keys.where(starts.contains),
+            ...known.keys.where((phone) => begins(phone) && !starts.contains(phone)),
+            if (typed.length <= 7)
+              ...known.keys.where((phone) => phone.length == 10 && !begins(phone) && phone.startsWith(typed, 3)),
+          ];
+    return json({
+      'typed': typed,
+      'from': 3,
+      'most': numbersMost,
+      'matches': [
+        for (final phone in listed.take(numbersMost)) {'phone': phone, 'name': known[phone]},
+      ],
+    });
+  }
+
   /// The tags on a number, and nothing else about it (`GET /customers/tags`, what a call that rings asks):
   /// by the number's digits; null is a hub older than the call, which answers as it does for anything it
   /// has no word for. [tagAsks] are the numbers asked about, as their digits. [tagsDown] fails the call as
@@ -6274,6 +6329,7 @@ class Hub {
       final known = customers[phoneDigits(request.url.queryParameters['phone'])];
       if (known != null) return json(known);
     }
+    if (path == '/customers/match') return _matchNumbers(request);
     if (path == '/customers/tags' && ringTags != null) {
       if (tagsDown) throw const SocketException('down');
       final digits = phoneDigits(request.url.queryParameters['phone']);

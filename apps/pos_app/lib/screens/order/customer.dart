@@ -143,6 +143,7 @@ mixin _OrderCustomer on _OrderCore, _OrderSending {
         named: !tab,
         where: tab ? 'this tab' : 'Table ${order.table}',
         lookup: widget.api.customer,
+        numbers: widget.api.matchNumbers,
       ),
     );
     if (typed == null || !mounted) return;

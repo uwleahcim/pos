@@ -842,7 +842,7 @@ final List<SettingEntry> terminalSettings = List.unmodifiable(const [
     'terminal:endpoints',
     'Backend addresses',
     about: 'This terminal · hub, standby hub and cloud URLs in failover order',
-    also: 'server url ip address hub failover network endpoint http https',
+    also: 'server url ip address hub failover network endpoint http https find found discover look automatic',
   ),
   SettingEntry(
     'terminal:print-relay',

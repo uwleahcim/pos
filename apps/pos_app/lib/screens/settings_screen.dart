@@ -9,6 +9,7 @@ import '../call_screen.dart';
 import '../camera.dart';
 import '../faces.dart';
 import '../frames.dart';
+import '../hub_finder.dart';
 import '../kitchen_bell.dart';
 import '../local_network.dart';
 import '../phone.dart';
@@ -18,10 +19,12 @@ import '../push.dart';
 import '../setting_search.dart';
 import '../settings.dart';
 import 'expressive.dart';
+import 'hubs_found.dart';
 import 'kitchen_stations.dart';
 import 'location_search.dart';
 import 'save_bar.dart';
 import 'settings_pane.dart';
+import 'setup_defaults.dart';
 import 'smoothness_card.dart';
 import 'spotlight.dart';
 
@@ -29,6 +32,10 @@ import 'spotlight.dart';
 /// With an [api] it also says how face sign-in stands, so a terminal that is not looking for faces says why.
 /// Nothing is kept as it is changed: a bar with Save comes up at the bottom of the screen with the first
 /// change ([SaveBarScaffold]), and on first start it is there from the beginning.
+///
+/// With a [finder] the screen looks for hubs on the network while it is open and offers what it finds over
+/// the box of the addresses ([HubsFoundRow]); a terminal that is being set up starts with the device's own
+/// name ([ownName]) and the hubs that are found in its two boxes ([SetupDefaults], docs/finding-hubs.md).
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
@@ -45,6 +52,9 @@ class SettingsScreen extends StatefulWidget {
     this.spot,
     this.onOpenDisplay,
     this.onOpenLocation,
+    this.finder,
+    this.ownName = '',
+    this.namesAt,
   });
 
   final Settings settings;
@@ -75,6 +85,15 @@ class SettingsScreen extends StatefulWidget {
   /// Opens Location settings when picked from cross-settings search.
   final Future<void> Function(SettingEntry entry)? onOpenLocation;
 
+  /// Looks for hubs on the network while the screen is open; no line of found hubs without one.
+  final HubFinder? finder;
+
+  /// The device's own name as a terminal keeps one (device_name.dart), for a terminal that has none yet.
+  final String ownName;
+
+  /// Asks a found hub which screens it hears from; the hub itself when not given.
+  final Future<List<String>?> Function(String base)? namesAt;
+
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -95,6 +114,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   late final TextEditingController _device = TextEditingController(text: widget.settings.device);
   late final TextEditingController _endpoints = TextEditingController(text: widget.settings.endpoints.join('\n'));
+  final _deviceFocus = FocusNode();
+  final _endpointsFocus = FocusNode();
+  // What the two boxes start with on a terminal that is being set up, and the search for hubs behind it.
+  late final SetupDefaults _defaults = SetupDefaults(
+    name: _device,
+    addresses: _endpoints,
+    nameFocus: _deviceFocus,
+    addressesFocus: _endpointsFocus,
+    ownName: widget.ownName,
+    fillsAddresses: widget.settings.endpoints.isEmpty,
+    namesAt: widget.namesAt,
+  );
+  HubSearch? _hubs;
   late bool _relay = widget.settings.printRelay;
   late String _billPrinter = widget.settings.billPrinter;
   BillSettings? _billSettings;
@@ -130,9 +162,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_searchKey);
+    _defaults; // (the device's own name goes into its box before anything listens to the box)
     for (final field in _typedFields) {
       field.addListener(_typed);
     }
+    _hubs = widget.finder?.look();
+    _hubs?.addListener(_hubsHeard);
+    _hubsHeard();
     widget.camera?.addListener(_changed);
     unawaited(_askFaces());
     unawaited(_askStations());
@@ -143,6 +179,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _changed() {
     if (mounted) setState(() {});
+  }
+
+  /// The search found a hub, or lost one.
+  void _hubsHeard() {
+    final found = _hubs?.value;
+    if (found != null) _defaults.found(found);
   }
 
   bool _searchKey(KeyEvent event) {
@@ -230,10 +272,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_searchKey);
     widget.camera?.removeListener(_changed);
+    _hubs?.removeListener(_hubsHeard);
+    _hubs?.stop();
+    _defaults.dispose();
     _find.dispose();
     _findFocus.dispose();
     _device.dispose();
     _endpoints.dispose();
+    _deviceFocus.dispose();
+    _endpointsFocus.dispose();
     _pbx.dispose();
     _extension.dispose();
     _secret.dispose();
@@ -243,7 +290,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _save() async {
     if (_saving) return;
     setState(() => _saving = true);
-    await widget.settings.save(device: _device.text, endpoints: _endpoints.text.split('\n'), printRelay: _relay);
+    await widget.settings.save(
+      device: _defaults.nameToKeep,
+      endpoints: _endpoints.text.split('\n'),
+      printRelay: _relay,
+    );
     await widget.settings.saveBillPrinter(_billPrinter);
     await widget.settings.saveLockMinutes(_lockMinutes);
     await widget.settings.saveSignOutAfterSend(_signOutAfterSend);
@@ -557,21 +608,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        TextField(
-                          key: const ValueKey('terminal:device'),
-                          controller: _device,
-                          decoration: const InputDecoration(
-                            labelText: 'Device name',
-                            helperText: 'Letters and digits, unique per terminal, e.g. bar1 or ipad3',
-                            prefixIcon: Icon(Icons.devices_outlined),
+                        // (the line under the box is one line whatever it says: its usual words, or why the
+                        // name got a number)
+                        ValueListenableBuilder(
+                          valueListenable: _defaults.note,
+                          builder: (context, note, _) => TextField(
+                            key: const ValueKey('terminal:device'),
+                            controller: _device,
+                            focusNode: _deviceFocus,
+                            decoration: InputDecoration(
+                              labelText: 'Device name',
+                              helperText: note ?? 'Letters and digits, unique per terminal, e.g. bar1 or ipad3',
+                              prefixIcon: const Icon(Icons.devices_outlined),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 18),
+                        if (_hubs case final hubs?) ...[
+                          HubsFoundRow(key: const ValueKey('terminal:hubs-found'), search: hubs, addresses: _endpoints),
+                          const SizedBox(height: 14),
+                        ],
                         TextField(
                           key: const ValueKey('terminal:endpoints'),
                           controller: _endpoints,
+                          focusNode: _endpointsFocus,
                           minLines: 3,
-                          maxLines: 6,
+                          // (a box that hubs are written into by themselves is three lines tall whatever is
+                          // in it, and moves inside itself: a hub found a moment later pushes nothing down)
+                          maxLines: _hubs != null && _defaults.fillsAddresses ? 3 : 6,
                           decoration: InputDecoration(
                             labelText: 'Backend addresses, one per line, in failover order',
                             helperText:

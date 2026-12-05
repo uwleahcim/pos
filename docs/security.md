@@ -63,6 +63,7 @@ the call says about itself (`staff_id`, `by`) decides nothing:
 | `/contests` | whose place in the standings is shown |
 | `/orders/{id}/payer` | who said which guest pays |
 | `PUT /customers/{phone}`, `POST /menu/86`, `POST /online/seen` | the name written down as `by` |
+| `POST /customers/match` | that somebody is signed in: the list of numbers while one is typed (`customers.md`) names guests by the first digits of their numbers |
 | `PUT /staff/{id}/preferences` | only that person changes their own (403 `not_yours`) |
 
 Without a token these answer **401 `signed_out`**, and so does a token that is forged, expired, an
@@ -336,8 +337,15 @@ library a package brings):
 - **Android:** plain http is off but for the device itself (`res/xml/network_security_config.xml`); the
   manifest no longer says `usesCleartextTraffic`.
 - **iOS and macOS:** `NSAllowsArbitraryLoads` is gone and `NSAllowsLocalNetworking` stays. Both say why they
-  ask for the local network (`NSLocalNetworkUsageDescription`): "The POS reaches the restaurant's hub, its
-  printers and its phones on this network."
+  ask for the local network (`NSLocalNetworkUsageDescription`): "The POS finds and reaches the restaurant's
+  hub, its printers and its phones on this network." The one kind of service the app looks for there is
+  named (`NSBonjourServices`: a POS hub).
+
+**A hub that is found is shown, not trusted.** A terminal's Settings look for hubs on the network
+(`finding-hubs.md`), and anything on that network can say it is one, as anything on it can answer plain
+http: the network is the fence, and this adds no way over it. What is found is an address under the same
+rule as a typed one (a hub's own network, or it is not offered), it is used only once the person kept it
+with Save, and before that the app sends it one question with nothing in it: which screens it hears from.
 
 Not under this rule, because they are not http: a ticket sent to a printer (a connection to the printer's own
 port, with nobody's sign-in in it) and the phone (a secure WebSocket to the PBX).
