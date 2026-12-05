@@ -18,6 +18,8 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+from . import sizes
+
 ESC = b"\x1b"
 GS = b"\x1d"
 
@@ -145,22 +147,14 @@ class Builder:
         return b"".join(self._parts)
 
     def _cols_for(self, eff_size: str) -> int:
-        if eff_size == "small":
-            return max(1, (self.chars * 4) // 3)
-        if eff_size == "medium":
-            return max(1, (self.chars * 5) // 7)
-        if eff_size == "large":
-            return max(1, self.chars // 2)
-        if eff_size == "xlarge":
-            return max(1, self.chars // 3)
-        return max(1, self.chars)
+        """How many letters of a size fit a line: half as many of a wide one."""
+        return sizes.of(eff_size).cols(self.chars)
 
     @staticmethod
     def _resolve_style(
         *, big: bool = False, center: bool = False, size: str | None = None, align: str | None = None
     ) -> tuple[str, str]:
-        valid_sizes = ("small", "normal", "medium", "tall", "large", "xlarge")
-        eff_size = size if size in valid_sizes else ("large" if big else "normal")
+        eff_size = sizes.of(size, big=big).word
         eff_align = align if align in ("left", "center", "right") else ("center" if center else "left")
         return eff_size, eff_align
 
@@ -176,10 +170,11 @@ class Builder:
         size: str | None = None,
         align: str | None = None,
     ) -> Builder:
-        """One line. Plain ASCII as text; anything else (or proportional `medium`) as an image strip. `invert`
-        prints white on a black bar across the paper (a void)."""
+        """One line. Plain ASCII as text; anything else, or a size the printer has no letters of its own for
+        (`medium` and the other steps between), as an image strip. `invert` prints white on a black bar across
+        the paper (a void)."""
         eff_size, eff_align = self._resolve_style(big=big, center=center, size=size, align=align)
-        if text and (not is_plain(text) or eff_size == "medium"):
+        if text and (not is_plain(text) or sizes.of(eff_size).drawn):
             return self.image_line(
                 text, bold=bold, big=eff_size == "large", center=eff_align == "center", invert=invert,
                 size=eff_size, align=eff_align,
@@ -217,7 +212,7 @@ class Builder:
         stand beside `right` goes on over the next lines, each starting with `hang`; `right` stays on the
         first (a long dish on a bill keeps its price in the column)."""
         eff_size, _ = self._resolve_style(big=big, size=size)
-        if not (is_plain(left) and is_plain(right)) or eff_size == "medium":
+        if not (is_plain(left) and is_plain(right)) or sizes.of(eff_size).drawn:
             return self.image_columns(
                 left, right, bold=bold, big=eff_size == "large", invert=invert, hang=hang, size=eff_size
             )
@@ -284,17 +279,19 @@ class Builder:
         align: str | None = None,
     ) -> Builder:
         """A line drawn with the font. One too wide for the paper goes on below instead of being cut off at
-        the edge."""
+        the edge. A wide one is drawn on half the paper's width and stretched to all of it; a tall one is
+        stretched downwards."""
         eff_size, eff_align = self._resolve_style(big=big, center=center, size=size, align=align)
-        px = {"small": 20, "normal": 26, "medium": 36, "tall": 26, "large": 48, "xlarge": 68}[eff_size]
-        font = self._load_font(px)
+        asked = sizes.of(eff_size)
+        across = self._across(asked)
+        font = self._load_font(asked.px)
         probe = ImageDraw.Draw(Image.new("1", (1, 1), 1))
 
         def wide(part: str) -> int:
             box = probe.textbbox((0, 0), part, font=font, stroke_width=1 if bold else 0)
             return box[2] - box[0]
 
-        room = self.dots - 4
+        room = across - 4
         while True:
             body = text.lstrip(" ")
             indent = len(text) - len(body)
@@ -305,21 +302,19 @@ class Builder:
                 text = body
             head, tail = fit(text, wide, room)
             box = probe.textbbox((0, 0), head, font=font, stroke_width=1 if bold else 0)
-            width = min(self.dots, box[2] - box[0] + 4)
+            width = min(across, box[2] - box[0] + 4)
             height = box[3] - box[1] + 6
             paper, ink = (0, 1) if invert else (1, 0)
-            img = Image.new("1", (self.dots, height), paper)
+            img = Image.new("1", (across, height), paper)
             if eff_align == "center":
-                x = (self.dots - width) // 2
+                x = (across - width) // 2
             elif eff_align == "right":
-                x = max(0, self.dots - width)
+                x = max(0, across - width)
             else:
                 x = 0
             stroke = 1 if bold else 0
             ImageDraw.Draw(img).text((x + 2 - box[0], 3 - box[1]), head, font=font, fill=ink, stroke_width=stroke)
-            if eff_size == "tall":
-                img = img.resize((self.dots, max(1, round(height * 1.65))), Image.Resampling.NEAREST)
-            self.image(img)
+            self.image(self._stretched(img, asked))
             if not tail:
                 return self
             text = "  " + tail
@@ -338,7 +333,9 @@ class Builder:
         """`columns` drawn with the font: what a line with Chinese in it needs to keep `right` at the edge,
         and what a printer that draws every line (a Star) prints for all of them."""
         eff_size, _ = self._resolve_style(big=big, size=size)
-        px = {"small": 20, "normal": 26, "medium": 36, "tall": 26, "large": 48, "xlarge": 68}[eff_size]
+        asked = sizes.of(eff_size)
+        across = self._across(asked)
+        px = asked.px
         stroke = 1 if bold else 0
         font = self._load_font(px)
         if self.dots < 384:
@@ -346,12 +343,12 @@ class Builder:
             for cand in (48, 36, 26, 20):
                 if cand < px:
                     rbox = probe.textbbox((0, 0), right, font=font, stroke_width=stroke)
-                    if rbox[2] - rbox[0] > self.dots - px - 6:
+                    if rbox[2] - rbox[0] > across - px - 6:
                         px = cand
                         font = self._load_font(px)
         strip_h = px + 10 if px >= 48 else (px + 8 if px >= 36 else px + 6)
         paper, ink = (0, 1) if invert else (1, 0)
-        strip = Image.new("1", (self.dots, strip_h), paper)
+        strip = Image.new("1", (across, strip_h), paper)
         draw = ImageDraw.Draw(strip)
 
         def wide(text: str) -> int:
@@ -360,16 +357,14 @@ class Builder:
 
         right_w = wide(right)
         room = (
-            max(self.dots - right_w - 6, min(px, max(8, self.dots // 3)))
+            max(across - right_w - 6, min(px, max(8, across // 3)))
             if self.dots < 384
-            else max(self.dots - right_w - 4 - px // 2, px)
+            else max(across - right_w - 4 - px // 2, px)
         )
         left, tail = fit(left, wide, room)
         draw.text((2, 3), left, font=font, fill=ink, stroke_width=stroke)
-        draw.text((max(2, self.dots - right_w - 2), 3), right, font=font, fill=ink, stroke_width=stroke)
-        if eff_size == "tall":
-            strip = strip.resize((self.dots, max(1, round(strip_h * 1.65))), Image.Resampling.NEAREST)
-        self.image(strip)
+        draw.text((max(2, across - right_w - 2), 3), right, font=font, fill=ink, stroke_width=stroke)
+        self.image(self._stretched(strip, asked))
         return self.line(hang + tail, bold=bold, big=eff_size == "large", invert=invert, size=size) if tail else self
 
     def grid(
@@ -624,6 +619,20 @@ class Builder:
     def _load_font(self, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
         return font_at(self._font_path, size)
 
+    def _across(self, asked: sizes.TextSize) -> int:
+        """How many dots wide a line of this size is drawn: half the paper for a wide one, which is then
+        stretched to all of it."""
+        return max(1, self.dots // sizes.WIDE_DRAWN) if asked.wide else self.dots
+
+    @staticmethod
+    def _stretched(strip: Image.Image, asked: sizes.TextSize) -> Image.Image:
+        """A drawn strip made tall, wide or both, dot for dot (no grey: the paper is black or white)."""
+        if asked.plain:
+            return strip
+        width = strip.width * sizes.WIDE_DRAWN if asked.wide else strip.width
+        height = max(1, round(strip.height * sizes.TALL_DRAWN)) if asked.tall else strip.height
+        return strip.resize((width, height), Image.Resampling.NEAREST)
+
     # Hardware -------------------------------------------------------------------------------------------
     def cut(self, *, feed: int = 4) -> Builder:
         self._parts.append(self._cmd_cut(feed))
@@ -655,15 +664,9 @@ class Builder:
     ) -> bytes:
         eff_size, eff_align = self._resolve_style(big=big, center=center, size=size, align=align)
         align_byte = b"\x02" if eff_align == "right" else (b"\x01" if eff_align == "center" else b"\x00")
-        size_byte = {
-            "small": b"\x00",
-            "normal": b"\x00",
-            "medium": b"\x11",
-            "tall": b"\x01",
-            "large": b"\x11",
-            "xlarge": b"\x22",
-        }[eff_size]
-        font_b = eff_size in ("small", "medium")
+        # The printer's own letters, from one to eight times as wide and as high: tall and wide double one way.
+        font_b, times = sizes.of(eff_size).epson()
+        size_byte = bytes([times])
         return (
             (GS + b"B\x01" if invert else b"")  # white on black
             + (ESC + b"M\x01" if font_b else b"")

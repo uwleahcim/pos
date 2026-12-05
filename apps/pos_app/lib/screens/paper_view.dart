@@ -3,9 +3,11 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../print_log.dart';
+import '../print_sizes.dart';
 
 /// A paper as it came out of a printer, drawn on the screen from the steps the hub wrote down
 /// ([PaperStep]): the same lines, big where the paper is big, white on black where the paper is, the rules,
@@ -118,14 +120,7 @@ class _Sheet extends StatelessWidget {
   }
 
   TextStyle _style(PaperStep step, {bool inverted = false}) {
-    final scale = switch (step.effectiveSize) {
-      'small' => 0.75,
-      'medium' => 1.4,
-      'large' => 2.0,
-      'xlarge' => 2.8,
-      _ => 1.0,
-    };
-    final size = letter / PaperView._advance * scale;
+    final size = letter / PaperView._advance * step.textSize.step.scale;
     return TextStyle(
       fontFamily: 'Menlo',
       fontFamilyFallback: const ['monospace', 'Roboto Mono', 'Courier New', 'Courier'],
@@ -153,17 +148,17 @@ class _Sheet extends StatelessWidget {
           textAlign: align,
         );
 
-  Widget _maybeTall(PaperStep step, Widget child) {
-    if (step.effectiveSize != 'tall') return child;
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: letter * 0.38),
-      child: Transform.scale(scaleY: 1.65, scaleX: 1.0, child: child),
-    );
+  /// A line made tall, wide or both, as the paper has it: a wide one has half the paper to put its letters
+  /// on, and is then twice as wide.
+  static Widget _stretched(PaperStep step, Widget child) {
+    final size = step.textSize;
+    if (size.plain) return child;
+    return PaperStretch(across: size.wide ? wideDrawn : 1, down: size.tall ? tallDrawn : 1, child: child);
   }
 
   Widget _line(PaperStep step, {bool parentInverted = false}) {
     final effInvert = step.invert ^ parentInverted;
-    final words = _maybeTall(
+    final words = _stretched(
       step,
       _words(
         step.text.isEmpty ? ' ' : step.text,
@@ -180,7 +175,7 @@ class _Sheet extends StatelessWidget {
     final (left, right) = find?.across(step.text, step.right) ?? const (<TextRange>[], <TextRange>[]);
     final effInvert = step.invert ^ parentInverted;
     final style = _style(step, inverted: effInvert);
-    final row = _maybeTall(
+    final row = _stretched(
       step,
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,7 +183,7 @@ class _Sheet extends StatelessWidget {
           Expanded(child: _words(step.text, style, left)),
           SizedBox(width: letter),
           ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: letter * cols * 0.6),
+            constraints: BoxConstraints(maxWidth: letter * cols * 0.6 / (step.textSize.wide ? wideDrawn : 1)),
             child: _words(step.right, style, right, align: TextAlign.end),
           ),
         ],
@@ -694,4 +689,120 @@ class _TornEdge extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(_TornEdge old) => false;
+}
+
+/// What is in it, stretched: laid out in as much less room as it is stretched to fill, and taking the room
+/// it fills, so what stands under a tall line starts under it and a wide line ends at the paper's edge.
+/// (A `Transform` only paints bigger: the line under it would be painted over.)
+class PaperStretch extends SingleChildRenderObjectWidget {
+  const PaperStretch({super.key, this.across = 1, this.down = 1, super.child});
+
+  /// How many times as wide, and as high.
+  final double across;
+  final double down;
+
+  @override
+  RenderPaperStretch createRenderObject(BuildContext context) => RenderPaperStretch(across, down);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderPaperStretch renderObject) {
+    renderObject
+      ..across = across
+      ..down = down;
+  }
+}
+
+class RenderPaperStretch extends RenderProxyBox {
+  RenderPaperStretch(this._across, this._down);
+
+  double get across => _across;
+  double _across;
+  set across(double value) {
+    if (value == _across) return;
+    _across = value;
+    markNeedsLayout();
+  }
+
+  double get down => _down;
+  double _down;
+  set down(double value) {
+    if (value == _down) return;
+    _down = value;
+    markNeedsLayout();
+  }
+
+  Matrix4 get _stretch => Matrix4.diagonal3Values(_across, _down, 1);
+
+  BoxConstraints _inner(BoxConstraints outer) => BoxConstraints(
+    minWidth: outer.minWidth / _across,
+    maxWidth: outer.maxWidth / _across,
+    minHeight: outer.minHeight / _down,
+    maxHeight: outer.maxHeight / _down,
+  );
+
+  Size _outer(Size inner) => Size(inner.width * _across, inner.height * _down);
+
+  @override
+  double computeMinIntrinsicWidth(double height) => (child?.getMinIntrinsicWidth(height / _down) ?? 0) * _across;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => (child?.getMaxIntrinsicWidth(height / _down) ?? 0) * _across;
+
+  @override
+  double computeMinIntrinsicHeight(double width) => (child?.getMinIntrinsicHeight(width / _across) ?? 0) * _down;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => (child?.getMaxIntrinsicHeight(width / _across) ?? 0) * _down;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final child = this.child;
+    if (child == null) return constraints.smallest;
+    return constraints.constrain(_outer(child.getDryLayout(_inner(constraints))));
+  }
+
+  @override
+  double? computeDryBaseline(BoxConstraints constraints, TextBaseline baseline) {
+    final at = child?.getDryBaseline(_inner(constraints), baseline);
+    return at == null ? null : at * _down;
+  }
+
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) {
+    final at = child?.getDistanceToActualBaseline(baseline);
+    return at == null ? null : at * _down;
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(_inner(constraints), parentUsesSize: true);
+    size = constraints.constrain(_outer(child.size));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child == null) return;
+    layer = context.pushTransform(
+      needsCompositing,
+      offset,
+      _stretch,
+      super.paint,
+      oldLayer: layer is TransformLayer ? layer as TransformLayer? : null,
+    );
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) => result.addWithPaintTransform(
+    transform: _stretch,
+    position: position,
+    hitTest: (result, position) => super.hitTestChildren(result, position: position),
+  );
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) => transform.multiply(_stretch);
 }

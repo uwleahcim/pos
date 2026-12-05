@@ -7,6 +7,7 @@ import 'package:pos_app/screens/print_layouts_screen.dart';
 import 'package:pos_app/screens/printers_screen.dart';
 
 import 'hub.dart';
+import 'text_size.dart';
 
 Finder byKey(String name) => find.byKey(ValueKey(name));
 
@@ -176,14 +177,11 @@ void main() {
     await tester.tap(find.text('Dishes, choices & notes'));
     await tester.pumpAndSettle();
 
-    await show(tester, byKey('size:field:dishes:medium'));
-    await tester.tap(byKey('size:field:dishes:medium'));
-    await tester.pumpAndSettle();
+    await show(tester, byKey('size-slider:field:dishes'));
+    await pickSize(tester, 'size-slider:field:dishes', 'medium');
     expect(find.textContaining('Medium'), findsWidgets);
 
-    await show(tester, byKey('size:field:dishes:xlarge'));
-    await tester.tap(byKey('size:field:dishes:xlarge'));
-    await tester.pumpAndSettle();
+    await pickSize(tester, 'size-slider:field:dishes', 'xlarge');
 
     await tester.tap(byKey('align:field:dishes:center'));
     await tester.pumpAndSettle();
@@ -191,9 +189,8 @@ void main() {
     await tester.tap(byKey('invert:field:dishes'));
     await tester.pumpAndSettle();
 
-    await show(tester, byKey('mod-size:field:dishes:medium'));
-    await tester.tap(byKey('mod-size:field:dishes:medium'));
-    await tester.pumpAndSettle();
+    await show(tester, byKey('mod-size-slider:field:dishes'));
+    await pickSize(tester, 'mod-size-slider:field:dishes', 'medium');
 
     // Save changes via SaveBarScaffold
     await tester.tap(byKey('layouts-save'));
@@ -608,9 +605,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('[BAG 1]'), findsNothing);
 
-      await show(tester, byKey('mod-size:field:dishes:xlarge'));
-      await tester.tap(byKey('mod-size:field:dishes:xlarge'));
-      await tester.pumpAndSettle();
+      await show(tester, byKey('mod-size-slider:field:dishes'));
+      await pickSize(tester, 'mod-size-slider:field:dishes', 'xlarge');
 
       // 2. Built-in divider field (`top_rule`) expands and switches to Stars (* * *)
       await show(tester, byKey('element:field:top_rule'));

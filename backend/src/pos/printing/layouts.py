@@ -35,7 +35,7 @@ from urllib.parse import quote_plus
 from .. import localtime
 from ..orders.bags import bag_title, by_bag
 from ..restaurant import MADE_UP, Restaurant, carried_over
-from . import barcodes
+from . import barcodes, sizes
 from .bill import SAMPLE, ZERO, Bill, _clock, _day, render_bill
 from .escpos import Builder
 from .labels import BagLabels, render_labels
@@ -1209,8 +1209,9 @@ def _expand_legacy_elements(
         if "invert" in raw and isinstance(raw.get("invert"), bool):
             c["invert"] = raw["invert"]
         raw_sz = raw.get("size")
-        if isinstance(raw_sz, str) and raw_sz in TEXT_SIZES and (leg_sz is None or raw_sz != leg_sz):
-            c["size"] = raw_sz
+        said = sizes.clean(raw_sz)
+        if said is not None and (leg_sz is None or said != leg_sz):
+            c["size"] = said
         raw_bold = raw.get("bold")
         if isinstance(raw_bold, bool) and (leg_bold is None or raw_bold != leg_bold):
             c["bold"] = raw_bold
@@ -1374,6 +1375,15 @@ def clean_logo_entry(raw: Any) -> dict[str, Any]:
     return {"id": lid, "name": name, "width": width, "height": height, "bits_b64": bits}
 
 
+def _text_size(raw: Any, whose: str) -> str:
+    """A text size as it is kept: a step of `sizes.SCALE`, tall or wide or both where it says so, in one
+    word (`sizes.clean`). The six words there were before the scale grew are kept as they are."""
+    said = sizes.clean(str(raw))
+    if said is None:
+        raise ValueError(f"{whose}: invalid size {str(raw)!r}")
+    return said
+
+
 def _clean_field_options(spec: Mapping[str, Any], raw: Any) -> dict[str, Any]:
     defaults = spec.get("options")
     if not isinstance(defaults, Mapping):
@@ -1385,8 +1395,7 @@ def _clean_field_options(spec: Mapping[str, Any], raw: Any) -> dict[str, Any]:
             val = given.get(k, dv)
             out[k] = val if isinstance(val, bool) else dv
         elif k == "mod_size":
-            val = str(given.get(k) or dv)
-            out[k] = val if val in TEXT_SIZES else dv
+            out[k] = sizes.clean(str(given.get(k) or dv)) or dv
         elif k == "style":
             val = str(given.get(k) or dv)
             out[k] = val if val in RULE_STYLES else dv
@@ -1536,9 +1545,7 @@ def clean_element(
             raise ValueError(f"field {fname!r} appears twice in one profile")
         seen_fields.add(fname)
         spec = by_name[fname]
-        size = str(raw.get("size") or spec["size"])
-        if size not in TEXT_SIZES:
-            raise ValueError(f"field {fname}: invalid size {size!r}")
+        size = _text_size(raw.get("size") or spec["size"], f"field {fname}")
         bold = raw.get("bold")
         eff_bold = bold if isinstance(bold, bool) else bool(spec["bold"])
         eff_enabled = enabled if "enabled" in raw else bool(spec.get("default_enabled", True))
@@ -1591,9 +1598,7 @@ def clean_element(
         }
 
     if kind == "custom_text":
-        tsize = str(raw.get("size") or "normal")
-        if tsize not in TEXT_SIZES:
-            raise ValueError(f"custom text: invalid size {tsize!r}")
+        tsize = _text_size(raw.get("size") or "normal", "custom text")
         raw_text = str(raw.get("text") or "")[:MAX_TEXT_LEN]
         lines = [line.rstrip() for line in raw_text.split("\n")[:12]]
         return {
@@ -1608,9 +1613,7 @@ def clean_element(
         }
 
     if kind == "tip_guide":
-        tsize = str(raw.get("size") or "normal")
-        if tsize not in TEXT_SIZES:
-            raise ValueError(f"tip guide: invalid size {tsize!r}")
+        tsize = _text_size(raw.get("size") or "normal", "tip guide")
         raw_pcts = raw.get("percents")
         if isinstance(raw_pcts, list | tuple):
             pcts = []
@@ -3225,6 +3228,8 @@ def catalog_json() -> dict[str, Any]:
     return {
         "fields": {dtype: list(items) for dtype, items in FIELD_CATALOG.items()},
         "text_sizes": list(TEXT_SIZES),
+        "text_scale": list(sizes.SCALE),
+        "text_stretches": list(sizes.STRETCHES),
         "graphic_sizes": list(GRAPHIC_SIZES),
         "aligns": list(ALIGNS),
         "rule_styles": list(RULE_STYLES),

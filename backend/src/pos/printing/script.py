@@ -27,6 +27,7 @@ from typing import Any
 
 from PIL import Image
 
+from . import sizes
 from .escpos import Builder
 
 Step = dict[str, Any]
@@ -35,6 +36,9 @@ Script = list[Page]
 
 REPRINT = "*** REPRINT ***"
 """What heads a paper that was printed again from the print log, white on black."""
+
+_WORDS_BEFORE = ("small", "medium", "tall", "xlarge")
+"""The sizes a step said by a word before the scale grew (`normal` says nothing, `large` says `big`)."""
 
 GRID_BORDERS = ("none", "box", "grid", "top_bottom")
 GRID_VALIGNS = ("top", "center", "bottom")
@@ -64,6 +68,19 @@ class ScriptBuilder(Builder):
     def _flags(**flags: bool) -> Step:
         return {name: True for name, on in flags.items() if on}
 
+    @staticmethod
+    def _said(eff_size: str) -> tuple[bool, str | None]:
+        """How a step says its size: `big` and the size's word. Normal says nothing and large says `big`
+        alone, as they always did, and the four other words there were before the scale grew say the word
+        alone. A word of the scale as it is now (a step between, or one made tall or wide) also says `big`
+        from large upwards: a reader that does not know the word yet shows it large or normal, whichever is
+        nearer."""
+        if eff_size == "normal":
+            return False, None
+        if eff_size == "large":
+            return True, None
+        return (eff_size not in _WORDS_BEFORE and sizes.of(eff_size).big), eff_size
+
     def line(
         self,
         text: str = "",
@@ -76,15 +93,15 @@ class ScriptBuilder(Builder):
         align: str | None = None,
     ) -> Builder:
         eff_size, eff_align = self._resolve_style(big=big, center=center, size=size, align=align)
-        is_big = eff_size == "large"
+        is_big, said = self._said(eff_size)
         is_center = eff_align == "center"
         step: Step = {
             "k": "line",
             "text": text,
             **self._flags(bold=bold, big=is_big, center=is_center, invert=invert),
         }
-        if eff_size in ("small", "medium", "tall", "xlarge"):
-            step["size"] = eff_size
+        if said:
+            step["size"] = said
         if eff_align == "right":
             step["align"] = "right"
         self.steps.append(step)
@@ -102,15 +119,15 @@ class ScriptBuilder(Builder):
         size: str | None = None,
     ) -> Builder:
         eff_size, _ = self._resolve_style(big=big, size=size)
-        is_big = eff_size == "large"
+        is_big, said = self._said(eff_size)
         step: Step = {
             "k": "cols",
             "left": left,
             "right": right,
             **self._flags(bold=bold, big=is_big, invert=invert),
         }
-        if eff_size in ("small", "medium", "tall", "xlarge"):
-            step["size"] = eff_size
+        if said:
+            step["size"] = said
         if hang != "  ":
             step["hang"] = hang
         self.steps.append(step)

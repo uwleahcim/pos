@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../print_layouts.dart';
 import '../print_log.dart';
+import '../print_sizes.dart';
 import '../restaurant.dart';
 import 'comes_over.dart';
 import 'expressive.dart';
@@ -16,6 +17,7 @@ import 'paper_view.dart';
 import 'print_layouts_dialogs.dart';
 import 'restaurant_details_screen.dart';
 import 'save_bar.dart';
+import 'text_size_picker.dart';
 import 'theme.dart';
 
 /// Editor for customizing how printers print kitchen tickets, bar tickets, guest bills, paid receipts,
@@ -1764,7 +1766,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     }
     if (el.kind == 'custom_text') {
       final first = el.text.split('\n').first.trim();
-      return '${textSizeLabels[el.size] ?? el.size}${el.bold ? ' · Bold' : ''}${first.isEmpty ? '' : ' · "$first"'}';
+      return '${textSizeLabel(el.size)}${el.bold ? ' · Bold' : ''}${first.isEmpty ? '' : ' · "$first"'}';
     }
     if (el.kind == 'tip_guide') {
       final pcts = el.percents.isEmpty ? 'Blank tip lines' : el.percents.map((p) => '$p%').join(' / ');
@@ -1776,7 +1778,7 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
     }
     final showAlign = !_twoColumnFields.contains(el.field);
     final parts = <String>[
-      textSizeLabels[el.size] ?? el.size,
+      textSizeLabel(el.size),
       if (el.bold) 'Bold',
       if (el.invert) 'Inverted',
       if (showAlign && el.align != 'left') el.align,
@@ -3432,21 +3434,32 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
         ],
         if (el.isField && profile.docType == 'bill' && el.field.startsWith('restaurant_'))
           ..._restaurantNote(context, el),
-        Text('Size', style: theme.textTheme.labelLarge),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final MapEntry(:key, :value) in sizeChoices.entries)
-              ChoiceChip(
-                key: ValueKey('size:${el.id}:$key'),
-                label: Text(value),
-                selected: el.size == key,
-                onSelected: (_) => _updateElement(el.id, (c) => c.copyWith(size: key)),
-              ),
-          ],
-        ),
+        if (!isGraphic && loaded.catalog.hasTextScale)
+          TextSizePicker(
+            id: el.id,
+            size: el.size,
+            places: loaded.catalog.textPlaces,
+            tall: loaded.catalog.textStretches.contains('tall'),
+            wide: loaded.catalog.textStretches.contains('wide'),
+            onChanged: (word) => _updateElement(el.id, (c) => c.copyWith(size: word)),
+          )
+        else ...[
+          Text('Size', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final MapEntry(:key, :value) in sizeChoices.entries)
+                ChoiceChip(
+                  key: ValueKey('size:${el.id}:$key'),
+                  label: Text(value),
+                  selected: el.size == key,
+                  onSelected: (_) => _updateElement(el.id, (c) => c.copyWith(size: key)),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 10),
         Text(showAlign ? 'Alignment & style' : 'Style', style: theme.textTheme.labelLarge),
         const SizedBox(height: 6),
@@ -3552,7 +3565,19 @@ class _PrintLayoutsScreenState extends State<PrintLayoutsScreen> {
                 ),
             ],
           ),
-          if (el.options.containsKey('mod_size')) ...[
+          if (el.options.containsKey('mod_size') && loaded.catalog.hasTextScale) ...[
+            const SizedBox(height: 8),
+            TextSizePicker(
+              id: el.id,
+              what: 'mod-size',
+              title: 'Choices & notes size',
+              size: el.options['mod_size'] as String? ?? 'normal',
+              places: loaded.catalog.textPlaces,
+              tall: loaded.catalog.textStretches.contains('tall'),
+              wide: loaded.catalog.textStretches.contains('wide'),
+              onChanged: (word) => _updateElement(el.id, (c) => c.copyWith(options: {...c.options, 'mod_size': word})),
+            ),
+          ] else if (el.options.containsKey('mod_size')) ...[
             const SizedBox(height: 8),
             Text('Choices & notes size', style: theme.textTheme.labelLarge),
             const SizedBox(height: 6),

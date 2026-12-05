@@ -14,6 +14,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import 'print_log.dart';
+import 'print_sizes.dart';
 import 'printers.dart';
 import 'restaurant.dart';
 
@@ -21,6 +22,7 @@ const docTypeLabels = {'ticket': 'Tickets', 'bill': 'Bills & receipts', 'pack': 
 
 const docTypeSingular = {'ticket': 'Ticket', 'bill': 'Bill / receipt', 'pack': 'Pack sheet', 'labels': 'Bag label'};
 
+/// The six sizes a hub from before the scale of ten ([textSteps]) takes: what the editor offers there.
 const textSizeLabels = {
   'small': 'Small',
   'normal': 'Normal',
@@ -132,7 +134,12 @@ class LayoutPlaceholder {
 
 @immutable
 class LayoutCatalog {
-  const LayoutCatalog({this.fields = const {}, this.placeholders = const []});
+  const LayoutCatalog({
+    this.fields = const {},
+    this.placeholders = const [],
+    this.textScale = const [],
+    this.textStretches = const [],
+  });
 
   factory LayoutCatalog.fromJson(Map<String, dynamic> json) {
     final rawFields = (json['fields'] as Map?)?.cast<String, dynamic>() ?? const {};
@@ -149,11 +156,27 @@ class LayoutCatalog {
         for (final p in json['placeholders'] as List? ?? const [])
           if (p is Map) LayoutPlaceholder.fromJson(p.cast<String, dynamic>()),
       ],
+      textScale: [...(json['text_scale'] as List? ?? const []).whereType<String>()],
+      textStretches: [...(json['text_stretches'] as List? ?? const []).whereType<String>()],
     );
   }
 
   final Map<String, List<LayoutFieldSpec>> fields;
   final List<LayoutPlaceholder> placeholders;
+
+  /// The steps of the scale the hub prints (`text_scale`), and what it can stretch a line by
+  /// (`text_stretches`: `tall`, `wide`). Empty on a hub from before the scale, which takes [textSizeLabels].
+  final List<String> textScale;
+  final List<String> textStretches;
+
+  /// The places on this app's scale ([textSteps]) the hub prints, smallest first: the stops of the editor's
+  /// slider. Fewer than two is no slider.
+  List<int> get textPlaces => [
+    for (var place = 0; place < textSteps.length; place++)
+      if (textScale.contains(textSteps[place].name)) place,
+  ];
+
+  bool get hasTextScale => textPlaces.length > 1;
 
   LayoutFieldSpec? specOf(String docType, String field) => fields[docType]?.where((f) => f.field == field).firstOrNull;
 }
