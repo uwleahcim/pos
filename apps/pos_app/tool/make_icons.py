@@ -13,12 +13,13 @@ that platform cuts an icon to, so the frame is as thick in the corners as along 
   a project with is. The frame inside it follows the shape of 26, which is what is left of the icon there. The
   sizes are the ones macos/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json lists.
 - Android cuts a shape of the launcher's own out of the middle of an icon, and no launcher says which. But
-  Android draws any icon inside an icon in the shape that tablet cuts icons to. So from Android 10 on the
-  icon holds a second, smaller icon (res/mipmap-anydpi-v29/ic_launcher.xml, res/drawable-v29/
-  ic_launcher_panel.xml): the red all over, and in its middle the picture as an icon of its own, 85% of the
-  size, which Android cuts to the tablet's own shape. A round launcher gets a round panel in a red ring, a
-  square one a square panel, a Samsung its squircle. The panel is the shape made smaller, not moved in, so
-  on a shape with tight corners the band is a little thinner in the corners than along the sides.
+  Android draws any icon inside an icon in the shape that device cuts icons to. So from Android 10 on the
+  icon holds icons (res/mipmap-anydpi-v29/ic_launcher.xml): the red all over, and inside it sixteen copies
+  of the device's shape, one inside the other, each as large as the icon and moved by the frame's thickness
+  in another direction, the last one white with the picture on it. White shows only where all sixteen
+  overlap, and that is the device's shape moved in by the frame's thickness all the way round: a round
+  launcher gets a ring, a square one a square panel whose corners are round about the same middle as the
+  icon's own, a Samsung its squircle.
   Android 8 and 9 draw an icon inside an icon in the wrong place, and get one fixed shape instead
   (res/mipmap-anydpi-v26/ic_launcher.xml): the picture inside Samsung's shape moved in by the frame's
   thickness, over the red (res/values/ic_launcher_background.xml). An Android before 8 has no layers and gets
@@ -60,7 +61,9 @@ MAC_SHADOW_DARK = 0.3  # of black, at its darkest
 ANDROID_LAYER = 108
 ANDROID_SHOWN = 72
 ANDROID_PIXELS = {"mdpi": 1.0, "hdpi": 1.5, "xhdpi": 2.0, "xxhdpi": 3.0, "xxxhdpi": 4.0}  # per dp
-ANDROID_PANEL = 1 - 2 * FRAME  # the icon inside the icon, of the 72dp: what the frame leaves
+ANDROID_COPIES = 16  # copies of the device's shape, moved round a circle: where all overlap is the panel
+ANDROID_FIT = 1 / 6  # a layer is half as large again as its icon: this much off each of its sides is the icon
+ANDROID_NUDGE = 0.003  # added to a move, of the icon's side: makes Android's cutting of it a rounding
 ANDROID_OLD = 48  # dp: the one flat icon of an Android before 8
 ANDROID_OLD_EDGE = 2  # dp left clear around it
 
@@ -281,46 +284,93 @@ def main() -> None:
 
 
 def percent(part: float) -> str:
-    return f"{part * 100:.2f}%"
+    """A part of one as XML writes it: 0.078 is 7.8%. Never -0%."""
+    text = f"{part * 100:.3f}".rstrip("0").rstrip(".")
+    return ("0" if text in ("-0", "") else text) + "%"
+
+
+def android_moves() -> list[Point]:
+    """Where each copy of the device's shape goes, in icon sides: the frame's thickness away, all the way round.
+
+    Android cuts a move down to whole pixels (toward nothing, whichever way it points), so a little is added
+    to each: about half a pixel at the sizes home screens draw icons, which makes the cut a rounding."""
+    moves = []
+    for copy in range(ANDROID_COPIES):
+        turn = 2 * math.pi * copy / ANDROID_COPIES
+        move = []
+        for part in (math.cos(turn), math.sin(turn)):
+            move.append(0.0 if abs(part) < 1e-9 else FRAME * part + math.copysign(ANDROID_NUDGE, part))
+        moves.append((move[0], move[1]))
+    return moves
+
+
+def moved(by: Point, inside: str = "") -> str:
+    """An <inset> that moves what is in it by [by] and keeps its size: as much off one side as onto the other."""
+    sides = ""
+    for off, onto, part in (("Left", "Right", by[0]), ("Top", "Bottom", by[1])):
+        if part:
+            sides += f' android:inset{off}="{percent(part)}" android:inset{onto}="{percent(-part)}"'
+    return f"<inset{inside}{sides}"
 
 
 def icon_in_icon() -> None:
-    """Writes the icon of Android 10 and later: the red, and in its middle a smaller icon of the picture.
+    """Writes the icon of Android 10 and later, whose frame follows the shape the device cuts icons to.
 
-    Android gives a layer of an icon half as much again as the icon shows, and shows the middle two thirds of
-    it. So a thing that is to be [part] of the icon's size is set in from each edge of its layer by
-    (1.5 - part) / 3 of the layer. The panel is to be ANDROID_PANEL of the icon. The picture is a layer of the
-    panel, and is to be as large as the whole icon, the frame covering its rim as it does on an iPad: that is
-    1 / ANDROID_PANEL of the panel."""
-    panel = (1.5 - ANDROID_PANEL) / 3
-    picture = (1.5 - 1 / ANDROID_PANEL) / 3
-    save_text(
-        RES / "mipmap-anydpi-v29" / "ic_launcher.xml",
-        '<?xml version="1.0" encoding="utf-8"?>\n'
-        "<!-- Written by tool/make_icons.py. The app's icon on Android 10 and later: the frame's red, and in its\n"
-        "     middle a smaller icon of the picture (drawable-v29/ic_launcher_panel.xml). Android draws an icon\n"
-        "     inside an icon in the shape this tablet cuts icons to, so the frame between the two follows that\n"
-        "     shape on every make of tablet: a ring on a round one, a squircle on a Samsung. -->\n"
-        '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-        '    <background android:drawable="@color/ic_launcher_background"/>\n'
-        "    <foreground>\n"
-        f'        <inset android:drawable="@drawable/ic_launcher_panel" android:inset="{percent(panel)}"/>\n'
-        "    </foreground>\n"
-        "</adaptive-icon>\n",
-    )
-    save_text(
-        RES / "drawable-v29" / "ic_launcher_panel.xml",
-        '<?xml version="1.0" encoding="utf-8"?>\n'
-        "<!-- Written by tool/make_icons.py. The white panel of the app's icon, as an icon of its own inside the\n"
-        "     icon (mipmap-anydpi-v29/ic_launcher.xml): the picture, as large as the whole icon, of which this\n"
-        "     one shows the middle in the tablet's own shape. -->\n"
-        '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-        '    <background android:drawable="@android:color/white"/>\n'
-        "    <foreground>\n"
-        f'        <inset android:drawable="@mipmap/ic_launcher_picture" android:inset="{percent(picture)}"/>\n'
-        "    </foreground>\n"
-        "</adaptive-icon>\n",
-    )
+    An app is never told that shape. But Android draws an icon inside an icon in it, wherever the inner one
+    stands. So the red icon holds a copy of the shape moved right by the frame's thickness, red too; that one
+    holds a copy moved a little further round, and so on all the way round; the last copy is white and holds
+    the picture. A copy is only drawn inside the one that holds it, so white is seen only where all of them
+    overlap, and that place is the shape moved in by the frame's thickness on every side: the same shape as
+    the icon's on a round device, and on a square one a panel whose corners turn about the same middle as the
+    icon's corners, which a smaller copy of the shape would not do.
+
+    How a copy is put in its place, with whole pixels only, so that no edge is blurred and no error adds up:
+
+    - Android gives a layer of an icon half as much again as the icon shows. ANDROID_FIT off each side of a
+      layer is the icon again.
+    - An <inset> with x% off one side and -x% off the other moves a thing and keeps its size, for Android
+      cuts both to whole pixels the same way. So a move out and the same move back end exactly where they
+      began, and every copy is placed from the icon's own place, not from the copy before it.
+    """
+    moves = android_moves()
+    fit = f'<inset android:inset="{percent(ANDROID_FIT)}">'
+    red = '<background android:drawable="@color/ic_launcher_background"/>'
+    lines = [
+        '<?xml version="1.0" encoding="utf-8"?>',
+        "<!-- Written by tool/make_icons.py, which says how this works. The app's icon on Android 10 and later.",
+        f"     The red, and inside it {len(moves)} copies of the shape this device cuts icons to, one inside the",
+        "     other, each the size of the icon and moved by the frame's thickness in another direction. The last",
+        "     is white and holds the picture. White shows only where all the copies overlap: the device's shape",
+        "     moved in by the frame's thickness all the way round. So the frame follows that shape on every make",
+        "     of device, as thick in the corners as along the sides.",
+        "     In each copy: the first inset fits a layer to its icon, the second moves back to the icon's own",
+        "     place, the third moves out to the next copy's. Not indented: it is as deep as it is long. -->",
+        '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">',
+        red,
+        "<foreground>",
+    ]
+    closing = ["</adaptive-icon>", "</foreground>"]
+    before: Point | None = None
+    for number, move in enumerate(moves, start=1):
+        lines.append(f"<!-- Copy {number} of {len(moves)}. -->")
+        lines.append(fit)
+        closing.append("</inset>")
+        if before is not None:
+            lines.append(moved((-before[0], -before[1])) + ">")
+            closing.append("</inset>")
+        lines.append(moved(move) + ">")
+        closing.append("</inset>")
+        lines.append("<adaptive-icon>")
+        lines.append(red if number < len(moves) else '<background android:drawable="@android:color/white"/>')
+        lines.append("<foreground>")
+        closing += ["</adaptive-icon>", "</foreground>"]
+        before = move
+    assert before is not None
+    lines.append("<!-- The picture, back at the icon's own place and as large as the icon. -->")
+    lines.append(fit)
+    lines.append(moved((-before[0], -before[1]), ' android:drawable="@mipmap/ic_launcher_picture"') + "/>")
+    lines.append("</inset>")
+    save_text(RES / "mipmap-anydpi-v29" / "ic_launcher.xml", "\n".join(lines + closing[::-1]) + "\n")
 
 
 def save_text(path: Path, text: str) -> None:
