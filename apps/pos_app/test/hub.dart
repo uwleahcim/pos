@@ -600,7 +600,11 @@ class Hub {
   /// every save as it was sent, [foodCostAuth] the token of the last read or save and [foodCostAsks] how
   /// many times it was read; [refuseFoodCost] answers the next save with the hub's words for a value it does
   /// not take, and [foodCostDown] fails it as if no hub answered.
-  Map<String, dynamic>? foodCost = {'aim_percent': null, 'categories': <String, dynamic>{}};
+  Map<String, dynamic>? foodCost = {
+    'aim_percent': null,
+    'categories': <String, dynamic>{},
+    'dishes': <String, dynamic>{},
+  };
 
   /// The menu as the menu editor reads it (`GET /admin/menu`), which the page of a food cost for each
   /// category lists the categories of; null answers as a hub in trouble. [adminMenuAsks] counts the reads.
@@ -7176,14 +7180,15 @@ class Hub {
           }, 422);
         }
         // (a hub that keeps a food cost for a category keeps what it has where nothing is said of them, and
-        // drops a category sent with none; one from before it reads the location's alone)
-        final kept = foodCost!['categories'];
+        // drops a category sent with none; one from before it reads the location's alone. The same of the
+        // dishes that have their own, on a hub that keeps those.)
         foodCost = {
           'aim_percent': sent['aim_percent'],
-          if (kept is Map)
-            'categories': sent['categories'] is Map
-                ? {for (final MapEntry(:key, :value) in (sent['categories'] as Map).entries) key: ?value}
-                : kept,
+          for (final own in const ['categories', 'dishes'])
+            if (foodCost![own] case final Map kept)
+              own: sent[own] is Map
+                  ? {for (final MapEntry(:key, :value) in (sent[own] as Map).entries) key: ?value}
+                  : kept,
         };
         return json(foodCost!);
       case '/admin/menu':

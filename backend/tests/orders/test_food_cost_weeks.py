@@ -613,6 +613,48 @@ def test_a_dish_switched_off_the_menu_keeps_the_weeks_it_sold_in_and_names_its_s
     assert (size(before, "GTC:quart")["count"], size(before, "GTC:quart")["before_count"]) == (0, 1)
 
 
+def test_a_dish_with_a_number_of_its_own_is_held_to_it_in_every_week_and_so_is_each_size():
+    # by the restaurant's 27 the pint at 13.95 (28.7%) and the quart (28.1%) are over; the chicken aims for 29
+    # of its own, and nothing of it is over in any week. Each week's row of it says the number
+    got = of_dish(read_on(aiming(chicken_weeks(), 27, {}, {"GTC": 29}), TUESDAY), "GTC")
+    for week in got["weeks"]:
+        row = its_row(week)
+        assert row["aim_own"] == 29 and "over_aim" not in row
+        assert not any("over_aim" in one or "aim_own" in one for one in row["sizes"])
+        assert week["aim_percent"] == 27  # (the week still says what the restaurant aims for)
+    # held to 28, the pint is over where it sold at 13.95 and the quart in both weeks, and each says the 28
+    # it was held to: 4.00 is 28% of 14.29 (14.2857: up) and 7.00 of 25.00
+    got = of_dish(read_on(aiming(chicken_weeks(), 27, {}, {"GTC": 28}), TUESDAY), "GTC")
+    newest, before = got["weeks"][:2]
+    assert "over_aim" not in size(newest, "GTC:pint")
+    was = size(before, "GTC:pint")
+    assert (was["over_aim"], was["aim_percent"], was["aim_each"]) == (True, 28, "14.29")
+    for week in (newest, before):
+        quart = size(week, "GTC:quart")
+        assert (quart["over_aim"], quart["aim_percent"], quart["aim_each"]) == (True, 28, "25.00")
+    # the dish as a whole: 27.2% in the newest week, within 28; 28.3% the week before, over it
+    assert "over_aim" not in its_row(newest) and its_row(newest)["cost_percent"] == "27.2"
+    assert (its_row(before)["cost_percent"], its_row(before)["over_aim"], its_row(before)["aim_percent"]) == (
+        "28.3",
+        True,
+        28,
+    )
+    # and every other figure is what it is with no number of the dish's own
+    plain = of_dish(read_on(aiming(chicken_weeks(), 27, {}), TUESDAY), "GTC")
+    marks = ("aim_own", "over_aim", "aim_each", "sold_each", "aim_percent")
+
+    def bare(row: dict) -> dict:
+        return {
+            key: [bare(one) for one in value] if key == "sizes" else value
+            for key, value in row.items()
+            if key not in marks
+        }
+
+    for held, was_week in zip(got["weeks"], plain["weeks"], strict=True):
+        assert [bare(row) for row in held["dishes"]] == [bare(row) for row in was_week["dishes"]]
+        assert {k: v for k, v in held.items() if k != "dishes"} == {k: v for k, v in was_week.items() if k != "dishes"}
+
+
 def test_each_dish_has_its_own_weeks_and_a_number_changes_none_of_its_figures():
     h = read_on(four_weeks(), TUESDAY)
     plain = of_dish(h, "TSINGTAO")

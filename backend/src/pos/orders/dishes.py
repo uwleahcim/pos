@@ -43,6 +43,11 @@ How it adds up:
   of its own (the nearest category above it that has one). The category says it (`aim_percent`), and so
   does each dish and size of it that is over (`aim_percent` beside `over_aim`: the number it was held to).
   With no category of its own the answer has none of these keys, and reads what it read with the one aim.
+- A dish that aims for a food cost of its own (`dish_aims`, by the dish's code; one kept cheap on purpose,
+  one that must earn more): the dish and its sizes are held to that and to no other number, whatever its
+  category goes by. A dish the menu shows says it (`aim_own`), over or not, and where it or a size of it is
+  over, the number it was held to (`aim_percent` beside `over_aim`, as with a category's own). Its category
+  as a whole is held as before: every dish of it against the category's number, this one among them.
 - A category's dishes together against the number they are held to (`whole` on the category, `_Sold.whole`):
   what the category sold in the span with a cost known, every dish of it, also one the menu shows no more,
   held as one food cost against the category's own number, else the nearest above it, else the location's.
@@ -371,11 +376,12 @@ def dishes_report(
     aim: int | None = None,
     aims: Mapping[str, int] | None = None,
     sizes_of: Mapping[str, Mapping[str, str]] | None = None,
+    dish_aims: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
     """The dishes sold in `span` (first day, last day) and in the days `before`, from the sales of the
     orders given: at least every order that counts on a day of either. `aim` is the food cost the location
     aims for, in hundredths of the price, where it set one; `aims` the categories that aim for one of their
-    own, by code.
+    own, by code; `dish_aims` the dishes that do, by code.
 
     `sizes_of` is for a dish read span after span (`food_cost_weeks`): the sizes to tell apart of a dish of
     the menu, by its code, each by its variant with the name it was sold under (`sizes_told`). Such a dish
@@ -383,6 +389,7 @@ def dishes_report(
     them wherever they are more than one: so every span lists the same sizes in the same order. It changes
     no figure, and the dish is listed or not as it would be without."""
     aims = aims or {}
+    dish_aims = dish_aims or {}
     sizes_of = sizes_of or {}
     spans = (span, before)
     dishes: dict[Any, _Dish] = {}
@@ -445,8 +452,11 @@ def dishes_report(
         # own rule for what a dish takes from its categories (`Definitions.inherited`)
         its_own = next((aims[c.code] for c in defs.category_chain(category_code) if c.code in aims), None)
         own = its_own is not None
+        # the dish aims for one of its own: it and its sizes go by that, whatever its category goes by
+        dish_own = dish_aims.get(item.code) if on_menu and item is not None else None
         # (a dish the menu no longer shows has no price to change)
-        held = (its_own if own else aim) if on_menu else None
+        held = (dish_own if dish_own is not None else its_own if own else aim) if on_menu else None
+        named = own or dish_own is not None  # held to a number that is not the location's: it is said
 
         sizes: list[tuple[Any, dict[str, Any]]] = []
         known_sizes = len(defs.variants_of(item.code)) if item is not None else 0
@@ -457,7 +467,7 @@ def dishes_report(
                 size_name = (loc.text(variant.names, "en") if variant is not None else "") or said or variant_id
                 place = (variant.sort, variant.code) if variant is not None else (LAST, size_name)
                 which_size = {"variant": variant_id} if told_apart else {}
-                sizes.append((place, sold.row(name=size_name, **which_size, **sold.aimed(held, own=own))))
+                sizes.append((place, sold.row(name=size_name, **which_size, **sold.aimed(held, own=named))))
 
         # the groups in the order the dish asks them, then any it no longer has
         asked = {group.code: i for i, (group, _) in enumerate(defs.attachments_for(item.code))} if item else {}
@@ -486,7 +496,8 @@ def dishes_report(
             category=category_code,
             category_name=category_name,
             on_menu=on_menu,
-            **dish.sold.aimed(held, own=own),
+            **({"aim_own": dish_own} if dish_own is not None else {}),
+            **dish.sold.aimed(held, own=named),
         )
         row["sizes"] = [size for _, size in sorted(sizes, key=lambda pair: pair[0])]
         row["typed"] = [
@@ -592,6 +603,7 @@ def food_cost_weeks(
     aims: Mapping[str, int] | None = None,
     weeks: int = WEEKS,
     dish: str | None = None,
+    dish_aims: Mapping[str, int] | None = None,
 ) -> list[dict[str, Any]]:
     """The food cost week after week, as it stands on `day`: for each of the last `weeks` spans of seven
     whole days before `day` (`weeks_before`), the newest first, what `dishes_report` says of those seven days
@@ -629,6 +641,7 @@ def food_cost_weeks(
             aim=aim,
             aims=aims,
             sizes_of=sizes_of,
+            dish_aims=dish_aims,
         )
         if dish is None:
             del report["dishes"]

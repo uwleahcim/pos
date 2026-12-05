@@ -114,6 +114,7 @@ class CostsHub {
     this.aim,
     this.knowsAim = true,
     this.aims,
+    this.dishAims,
     this.above = const {},
   }) : costs = {...costs};
 
@@ -131,6 +132,10 @@ class CostsHub {
   /// The categories that aim for a food cost of their own, by code; null is a hub from before it kept one
   /// for a category, which says the location's alone.
   Map<String, int>? aims;
+
+  /// The dishes that aim for a food cost of their own, by code; null is a hub from before it kept one for a
+  /// dish.
+  Map<String, int>? dishAims;
 
   /// The category each of these stands under, by code: the small menu has none under another otherwise.
   final Map<String, String> above;
@@ -165,7 +170,11 @@ class CostsHub {
           aimAuth = request.headers['authorization'];
           if (aimDown) return http.Response('{"detail": "Internal Server Error"}', 500);
           return http.Response(
-            jsonEncode({'aim_percent': aim, if (aims != null) 'categories': aims}),
+            jsonEncode({
+              'aim_percent': aim,
+              if (aims != null) 'categories': aims,
+              if (dishAims != null) 'dishes': dishAims,
+            }),
             200,
             headers: {'content-type': 'application/json'},
           );

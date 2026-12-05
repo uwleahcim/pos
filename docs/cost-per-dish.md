@@ -104,7 +104,9 @@ that would meet it after what it leaves ("· $6.67 would meet your 30%", in ambe
 has a flag with how many of its sizes are over, and the line at the top ends "· 3 over your 30%". A dish's
 own page says it beside the cost too. With no aim set, the page is as it is described above. A category
 may aim for a percent of its own (Location › Food cost for each category): its heading then says
-"· aims for 15%", its sizes are held to that number, and the line at the top ends "· 4 over the aim".
+"· aims for 15%", its sizes are held to that number, and the line at the top ends "· 4 over the aim". One
+dish may aim for its own as well (the same page, under its category): it says "· aims for 45%" after its
+name, and its sizes are held to that.
 
 ## What the reports say
 

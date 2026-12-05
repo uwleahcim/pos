@@ -35,8 +35,8 @@ class OverAim {
   /// What one sold for in the span ("3.25"); nothing where the hub did not say.
   final String soldEach;
 
-  /// The food cost it was held to where that is its category's own, whole percent; null where it was held to
-  /// the location's ([DishesReport.aimPercent]).
+  /// The food cost it was held to where that is its category's own or the dish's own, whole percent; null
+  /// where it was held to the location's ([DishesReport.aimPercent]).
   final int? own;
 }
 
@@ -177,6 +177,7 @@ class DishSold extends SoldRow {
     this.much = false,
     this.leftEach,
     super.each,
+    this.aimOwn,
   });
 
   factory DishSold.fromJson(Map<String, dynamic> json) => DishSold(
@@ -203,7 +204,13 @@ class DishSold extends SoldRow {
     much: json['much'] == true,
     leftEach: json['left_each'] is String ? json['left_each'] as String : null,
     each: json['each'] is String ? json['each'] as String : null,
+    aimOwn: _aim(json['aim_own']),
   );
+
+  /// The food cost the dish aims for where it has one of its own, whole percent (docs/food-cost-aim.md, "A
+  /// dish's own"): the hub held it and its sizes to that, before its category's. The hub says it of a dish
+  /// the menu shows, over it or not; null of every other dish, and from a hub older than it.
+  final int? aimOwn;
 
   /// The dish's code on the menu; null for one the menu no longer has.
   final String? item;
@@ -525,19 +532,33 @@ class DishesReport {
 
   /// The food cost the location aims for, whole percent of the price (docs/food-cost-aim.md); null while
   /// none is set and from a hub older than it. The hub held each dish against it ([SoldRow.over]), or
-  /// against its category's own where the category has one ([DishCategory.aimPercent]).
+  /// against its category's own where the category has one ([DishCategory.aimPercent]), or against the
+  /// dish's own where the dish has one ([DishSold.aimOwn]).
   final int? aimPercent;
 
-  /// Whether some category aims for a food cost of its own: there is then no one number for the whole list.
-  bool get ownAims => categories.any((category) => category.aimPercent != null);
+  /// Whether some category aims for a food cost of its own.
+  bool get categoryAims => categories.any((category) => category.aimPercent != null);
 
-  /// Whether the hub held any dish against a food cost: the location's, or a category's own.
+  /// Whether some dish aims for a food cost of its own.
+  bool get dishAims => dishes.any((dish) => dish.aimOwn != null);
+
+  /// Whether some category or some dish aims for a food cost of its own: there is then no one number for
+  /// the whole list.
+  bool get ownAims => categoryAims || dishAims;
+
+  /// Whether the hub held any dish against a food cost: the location's, a category's own or a dish's own.
   bool get aims => aimPercent != null || ownAims;
 
   /// The one food cost every dish of [category] was held to, or of the whole list for null; null where
-  /// there is none, and for the whole list where the categories do not all go by one.
-  int? aimOf(DishCategory? category) =>
-      category == null ? (ownAims ? null : aimPercent) : category.aimPercent ?? aimPercent;
+  /// there is none, for the whole list where the categories and the dishes do not all go by one, and for a
+  /// category one of whose dishes goes by its own.
+  int? aimOf(DishCategory? category) {
+    if (category == null) return ownAims ? null : aimPercent;
+    final own = dishes.any(
+      (dish) => dish.aimOwn != null && dish.menu == category.menu && dish.category == category.code,
+    );
+    return own ? null : category.aimPercent ?? aimPercent;
+  }
 
   /// Whether the hub held any category's dishes together against a food cost ([DishCategory.whole]).
   bool get holdsWholes => categories.any((category) => category.whole != null);

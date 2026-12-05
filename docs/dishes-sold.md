@@ -42,7 +42,7 @@ What stands above the list changes it:
 | **After cost** | ranks by what each dish leaves after what it costs to make; only where a cost is typed for a dish (`cost-per-dish.md`) |
 | **Worst first** | turns the list over: what sold least is at the top |
 | **Push or fix** | puts the list under four headings: Keep, Raise the price, Promote, Rethink; only where the hub could sort a dish (see below) |
-| **Over 30%** | holds the list to the dishes whose food cost is over the one you aim for (it says your number, or **Over the aim** where a category has a number of its own); only where one is set (see "Over the food cost you aim for") |
+| **Over 30%** | holds the list to the dishes whose food cost is over the one you aim for (it says your number, or **Over the aim** where a category or a dish has a number of its own); only where one is set (see "Over the food cost you aim for") |
 | **All dishes** | opens the categories, each with what its dishes came to; tap one to see only its dishes. A red count at its end says how many categories are over the food cost they aim for, and the list of categories can stand by food cost, the worst first, each beside what it was in the days before, and one over its number with the dishes that put it there (see "Over the food cost you aim for") |
 | **Find a dish** | type any words of the name, in any order |
 
@@ -131,6 +131,10 @@ for**, `food-cost-aim.md`), the screen marks what is over it in the days you pic
   held to that number and say it ("over your 15%"), the others to the restaurant's. The button then reads
   **Over the aim**, the top names no one number, and the line over the list says "5 over the aim", or
   the number of the category you picked with the filter ("1 over your 15%").
+- **A dish with a number of its own** (the same page, under its category: `food-cost-aim.md`, "A dish's
+  own"): the dish and its sizes are held to that number before its category's. Over it, the mark says the
+  number ("over your 45%"). Within it, the dish says "aims for 85%" at the end of its line under Push or
+  fix and After cost, so a food cost far over everybody else's number is seen to be meant.
 - **A category as a whole** (since 2 December 2026): everything a category sold in those days that has a
   cost is held together against the same number. The button of the categories carries a red count of the
   categories that are over. In its list such a category says "food cost 40.2%, over your 30% by
@@ -208,7 +212,9 @@ weeks in a row, the newest first:
 - **Over its number, in amber**, with the words of the dish's line in the list: "food cost 32.0%, over your
   30%: $3.20 each would meet it". The list adds "(sold at $3.00)"; here the row has just said "$3.00 each",
   so it is left out, and it stays only where it is another figure (the mark is of the ones with a cost,
-  and some may have sold without one). A dish of a category with a number of its own is held to that one.
+  and some may have sold without one). A dish of a category with a number of its own is held to that one,
+  and a dish with a number of its own to its own, in every week and each size too: the note under the rows
+  then says "This dish aims for a food cost of its own, 27%".
   Without a number to aim for nothing is marked.
 - **A week in which none sold is a row all the same**: a dash, and "none sold". So there are always eight
   rows, and a week does not go missing without a word.
