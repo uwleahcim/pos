@@ -1,12 +1,13 @@
 part of '../location_settings_screen.dart';
 
-/// The printers' card: the kitchen printers (on a screen of their own), the guest's bill, the stations a
-/// screen prints no ticket at, and the switches for what the tickets of one send say about each other,
-/// which wait for the screen's Save.
+/// The printers' card: the kitchen printers (on a screen of their own), what the restaurant says of itself
+/// on its papers, the guest's bill, the stations a screen prints no ticket at, and the switches for what the
+/// tickets of one send say about each other, which wait for the screen's Save.
 mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
   PrinterSettings? _printers; // the kitchen printers as the hub has them; null until it answers (an older hub)
   StationList? _stations; // the stations the menu prints at, with the ones missing a printer
   BillSettings? _bill; // the guest's bill as the hub has it; null from an older hub, which prints none
+  RestaurantDetails? _restaurant; // what the restaurant says of itself; null from an older hub
   PrintLayoutsSettings? _printLayouts; // customizable ticket and bill profiles; null from an older hub
   TicketSkips? _ticketSkips; // the stations each screen prints no ticket at; null from an older hub
 
@@ -33,6 +34,12 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
       if (mounted) setState(() => _bill = bill);
     } on ApiException {
       // nothing answered about the bill: the card shows no row for it
+    }
+    try {
+      final restaurant = await widget.api.restaurantDetails();
+      if (mounted) setState(() => _restaurant = restaurant);
+    } on ApiException {
+      // nothing answered about the restaurant's details: the card shows no row for them
     }
     try {
       final layouts = await widget.api.printLayouts();
@@ -66,22 +73,43 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
     if (mounted) await _loadPrinters();
   }
 
-  /// One line on the bill: where it prints and what heads it.
+  /// The restaurant's own details, on a page of their own: what heads a bill, and what a layout can print
+  /// besides.
+  Future<void> _openRestaurant() async {
+    final lit = _lit;
+    final saved = await Navigator.of(context).push<RestaurantDetails>(
+      PosPageRoute(
+        builder: (_) => lit(RestaurantDetailsScreen(api: widget.api, token: widget.token, details: _restaurant)),
+      ),
+    );
+    if (saved == null || !mounted) return;
+    setState(() => _restaurant = saved);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Restaurant details saved')));
+    // (the layouts' samples speak of the restaurant: they are read again with what was saved)
+    await _loadPrinters();
+  }
+
+  /// One line on the bill: where it prints and what heads it. What heads it is the restaurant's details,
+  /// which have a row of their own; a hub older than them heads it with the lines typed under The bill.
   String get _billLine {
     final bill = _bill!;
     final at = bill.nameOf(bill.printsAt);
+    final printsAt = at == null ? 'No printer to print it at' : 'Prints at $at';
+    if (_restaurant != null) {
+      final foot = bill.footer.where((line) => line.isNotEmpty).firstOrNull;
+      return [printsAt, foot == null ? 'nothing at its foot' : 'closes with "$foot"'].join(' · ');
+    }
     final head = bill.header.where((line) => line.isNotEmpty).firstOrNull;
-    return [
-      at == null ? 'No printer to print it at' : 'Prints at $at',
-      head == null ? 'no heading yet' : 'headed "$head"',
-    ].join(' · ');
+    return [printsAt, head == null ? 'no heading yet' : 'headed "$head"'].join(' · ');
   }
 
   Future<void> _openBill() async {
     final lit = _lit;
     final saved = await showDialog<BillSettings>(
       context: context,
-      builder: (_) => lit(BillDialog(api: widget.api, token: widget.token, bill: _bill!)),
+      builder: (_) => lit(BillDialog(api: widget.api, token: widget.token, bill: _bill!, ownTop: _restaurant == null)),
     );
     if (saved == null || !mounted) return;
     setState(() => _bill = saved);
@@ -154,6 +182,15 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
           trailing: const Icon(Icons.chevron_right),
           onTap: _openPrinters,
         ),
+        if (_restaurant case final restaurant?)
+          ListTile(
+            key: const ValueKey('restaurant-details'),
+            leading: const Icon(Icons.storefront_outlined),
+            title: const Text('Restaurant details'),
+            subtitle: Text(restaurant.line),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openRestaurant,
+          ),
         if (_printLayouts != null)
           ListTile(
             key: const ValueKey('print-layouts'),

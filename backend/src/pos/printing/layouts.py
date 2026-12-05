@@ -9,6 +9,10 @@ A location's `print_layouts` setting holds:
 - `logos`: 1-bit monochrome images uploaded or made in the editor, referenced by `logo` elements across
   profiles so an image is stored once.
 
+What the restaurant says of itself (`pos.restaurant`: its name, address, phone, fax, email, website and
+hours) is a field each on a bill, and a placeholder each (`{restaurant_phone}`) for a custom text or a 2D
+barcode on any paper.
+
 When a profile has not been changed from the standard layout of its document type (`is_standard_profile`),
 the paper is rendered by the standard renderer (`render`, `render_bill`, `render_pack`, `render_labels`),
 byte for byte as before. Once a manager turns a field off, reorders fields, places fields side by side in 2D
@@ -30,6 +34,7 @@ from urllib.parse import quote_plus
 
 from .. import localtime
 from ..orders.bags import bag_title, by_bag
+from ..restaurant import MADE_UP, Restaurant, carried_over
 from . import barcodes
 from .bill import SAMPLE, ZERO, Bill, _clock, _day, render_bill
 from .escpos import Builder
@@ -79,7 +84,13 @@ PLACEHOLDERS: tuple[dict[str, str], ...] = (
     {"token": "{ticket_no}", "label": "Ticket #", "about": "Sequential kitchen ticket number"},
     {"token": "{date}", "label": "Date", "about": "Date on the restaurant's clock"},
     {"token": "{time}", "label": "Time", "about": "Time on the restaurant's clock"},
-    {"token": "{location}", "label": "Location", "about": "Restaurant name"},
+    {"token": "{location}", "label": "Restaurant name", "about": "The restaurant's name (Restaurant details)"},
+    {"token": "{restaurant_address}", "label": "Restaurant address", "about": "Its address, on one line"},
+    {"token": "{restaurant_phone}", "label": "Restaurant phone", "about": "Its phone number"},
+    {"token": "{restaurant_fax}", "label": "Restaurant fax", "about": "Its fax number"},
+    {"token": "{restaurant_email}", "label": "Restaurant email", "about": "Its email address"},
+    {"token": "{restaurant_website}", "label": "Restaurant website", "about": "Its website"},
+    {"token": "{restaurant_hours}", "label": "Restaurant hours", "about": "When it is open, a line each"},
 )
 
 # Atomic built-in fields per document type, in their standard order ----------------------------------------
@@ -308,18 +319,64 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
         {
             "field": "restaurant_name",
             "label": "Restaurant name",
-            "about": "Top heading line from The bill settings",
+            "about": "The restaurant's name, from Location settings › Restaurant details",
             "size": "large",
             "bold": True,
             "align": "center",
         },
         {
-            "field": "restaurant_details",
-            "label": "Restaurant address & phone",
-            "about": "Address, phone and sub-header lines from The bill settings",
+            "field": "restaurant_address",
+            "label": "Restaurant address",
+            "about": "Its address, a line each, from Restaurant details",
             "size": "normal",
             "bold": False,
             "align": "center",
+        },
+        {
+            "field": "restaurant_phone",
+            "label": "Restaurant phone",
+            "about": "Its phone number, from Restaurant details",
+            "size": "normal",
+            "bold": False,
+            "align": "center",
+            "options": {"show_label": False},
+        },
+        {
+            "field": "restaurant_fax",
+            "label": "Restaurant fax",
+            "about": "Its fax number, from Restaurant details",
+            "size": "normal",
+            "bold": False,
+            "align": "center",
+            "default_enabled": False,
+            "options": {"show_label": True},
+        },
+        {
+            "field": "restaurant_email",
+            "label": "Restaurant email",
+            "about": "Its email address, from Restaurant details",
+            "size": "normal",
+            "bold": False,
+            "align": "center",
+            "default_enabled": False,
+        },
+        {
+            "field": "restaurant_website",
+            "label": "Restaurant website",
+            "about": "Its website, from Restaurant details",
+            "size": "normal",
+            "bold": False,
+            "align": "center",
+            "default_enabled": False,
+        },
+        {
+            "field": "restaurant_hours",
+            "label": "Restaurant hours",
+            "about": "When it is open, a line each, from Restaurant details",
+            "size": "normal",
+            "bold": False,
+            "align": "center",
+            "default_enabled": False,
         },
         {
             "field": "header_rule",
@@ -1054,6 +1111,21 @@ def is_standard_profile(profile: Mapping[str, Any] | None) -> bool:
 
 _SLUG = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,63}$")
 
+RESTAURANT_DETAILS = (
+    "restaurant_address",
+    "restaurant_phone",
+    "restaurant_fax",
+    "restaurant_email",
+    "restaurant_website",
+    "restaurant_hours",
+)
+"""The fields that took the place of a bill's one "Restaurant address & phone" field (`restaurant_details`),
+in the order they stand under the name."""
+
+SPLIT_SINCE: dict[str, frozenset[str]] = {"bill": frozenset({"restaurant_details"})}
+"""Fields a saved profile may still name although each has since become several: by document type, what
+`upgraded_layouts` looks for."""
+
 _LEGACY_HORIZONTAL_GROUPS: dict[tuple[str, str], tuple[str, tuple[tuple[str, int], ...], str, bool]] = {
     ("ticket", "ticket_meta"): (
         "grid:ticket_meta",
@@ -1212,11 +1284,18 @@ def _expand_legacy_elements(
             if "restaurant_name" not in all_present:
                 out.append(child_copy("restaurant_name", item, en=en, leg_sz="large", leg_bold=True, leg_al="center"))
             if "restaurant_details" not in all_present:
-                out.append(
-                    child_copy("restaurant_details", item, en=en, leg_sz="large", leg_bold=True, leg_al="center")
-                )
+                for rf in RESTAURANT_DETAILS:
+                    if rf not in all_present:
+                        on = en and bool(by_field[rf]["enabled"])
+                        out.append(child_copy(rf, item, en=on, leg_sz="large", leg_bold=True, leg_al="center"))
             if "header_rule" not in all_present:
                 out.append({**copy.deepcopy(by_field["header_rule"]), "enabled": en})
+        elif doc_type == "bill" and fname == "restaurant_details":
+            # One field once held every line under the name. Its place and its look go to the address and
+            # the phone number, and to the details a bill may print besides, which stay off until asked for.
+            for rf in RESTAURANT_DETAILS:
+                if rf not in all_present:
+                    out.append(child_copy(rf, item, en=en and bool(by_field[rf]["enabled"])))
         elif doc_type == "bill" and fname == "delivery_info":
             if "delivery_banner" not in all_present:
                 out.append(child_copy("delivery_banner", item, en=en, leg_sz="normal", leg_bold=True, leg_al="left"))
@@ -1699,6 +1778,29 @@ def clean_print_layouts(data: Mapping[str, Any]) -> dict[str, Any]:
     return {"profiles": ordered, "logos": logos}
 
 
+def upgraded_layouts(layouts: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The saved `print_layouts` as today's fields name them. A profile is checked as it is saved
+    (`clean_print_layouts`) and kept as it was then, so one saved before a field became several still names
+    the old one (`SPLIT_SINCE`): here that field becomes the ones that took its place, where it stood and
+    with its look, so the paper prints what it printed and the editor shows what prints. A profile that
+    names none of them is handed back as it is, and nothing is written: the next save keeps the new names."""
+    profiles = layouts.get("profiles")
+    if not isinstance(profiles, list | tuple):
+        return layouts
+    out: list[Any] = []
+    changed = False
+    for profile in profiles:
+        elements = profile.get("elements") if isinstance(profile, Mapping) else None
+        doc_type = str(profile.get("doc_type") or "") if isinstance(profile, Mapping) else ""
+        old = SPLIT_SINCE.get(doc_type)
+        if old and isinstance(elements, list | tuple) and _collect_raw_field_names(elements) & old:
+            out.append({**profile, "elements": _expand_legacy_elements(elements, doc_type)})
+            changed = True
+        else:
+            out.append(profile)
+    return {**layouts, "profiles": out} if changed else layouts
+
+
 # Matching a paper to its active profile --------------------------------------------------------------------
 
 
@@ -1858,7 +1960,22 @@ def _bill_sums_parts(
     return sub_rows, disc_rows, charge_rows, tax_rows
 
 
-def context_of(paper: Ticket | Bill | PackSheet | BagLabels, *, location: str = "") -> dict[str, str]:
+def place_of(bill: Bill, place: Restaurant | None = None) -> Restaurant:
+    """What the restaurant says of itself on `bill`: what the bill was made with, else what the printing was
+    handed (`place`). A bill made with its top lines alone (`head`) says them as it always did: the first is
+    the name, the rest stand where the address does."""
+    if bill.place is not None:
+        return bill.place
+    if bill.head:
+        return carried_over(bill.head)
+    return place or Restaurant()
+
+
+def context_of(
+    paper: Ticket | Bill | PackSheet | BagLabels, *, location: str = "", place: Restaurant | None = None
+) -> dict[str, str]:
+    """What each placeholder (`{order_no}`, `{restaurant_phone}`) stands for on `paper`. `location` is the
+    restaurant's name and `place` the rest it says of itself; a bill knows its own (`place_of`)."""
     at = paper.at
     order_id = paper.order_id
     address = ""
@@ -1884,6 +2001,7 @@ def context_of(paper: Ticket | Bill | PackSheet | BagLabels, *, location: str = 
         "maps_url": "",
         "phone": "",
         "delivery_note": "",
+        **(place_of(paper, place) if isinstance(paper, Bill) else place or Restaurant()).words(),
     }
     if isinstance(paper, Ticket):
         due = ""
@@ -1976,6 +2094,12 @@ def interpolate(template: str, ctx: Mapping[str, str]) -> str:
 _ADDRESS_TOKENS = ("{address}", "{address_url}", "{maps_url}")
 
 
+def _one_line(text: str) -> str:
+    """What a placeholder of several lines (`{restaurant_hours}`) put into a 2D barcode or its caption, on
+    one line."""
+    return ", ".join(part.strip() for part in text.split("\n") if part.strip())
+
+
 def _render_custom_element(
     b: Builder,
     el: Mapping[str, Any],
@@ -2002,12 +2126,12 @@ def _render_custom_element(
         raw_data = str(el.get("data") or "")
         if any(tok in raw_data for tok in _ADDRESS_TOKENS) and not ctx.get("address"):
             return
-        data = interpolate(raw_data, ctx).strip() or ctx.get("order_id") or "POS"
+        data = _one_line(interpolate(raw_data, ctx)) or ctx.get("order_id") or "POS"
         sym = str(el.get("symbology") or "qr")
         size = str(el.get("size") or "medium")
         align = str(el.get("align") or "center")
         b.barcode_2d(data, symbology=sym, size=size, align=align)
-        caption = interpolate(str(el.get("caption") or ""), ctx).strip()
+        caption = _one_line(interpolate(str(el.get("caption") or ""), ctx))
         if caption:
             b.line(caption, align=align, size="small")
     elif kind == "logo":
@@ -2164,6 +2288,7 @@ def render_ticket_layout(
     beep: bool = True,
     dialect: str = "escpos",
     location: str = "",
+    place: Restaurant | None = None,
 ) -> bytes:
     eff_dots = _dots_for(profile, dots)
     page_b = builder(dialect, dots=eff_dots, font=font)
@@ -2196,7 +2321,7 @@ def render_ticket_layout(
         "bag": f"*** BAG *** {ticket.station}",
         "bags": f"*** BAGS CHANGED *** {ticket.station}",
     }
-    ctx = context_of(ticket, location=location)
+    ctx = context_of(ticket, location=location, place=place)
     logos_by_id = {str(lg["id"]): lg for lg in logos if "id" in lg}
 
     def emit_one(b: Builder, el: Mapping[str, Any]) -> None:
@@ -2405,6 +2530,7 @@ def render_bill_layout(
     font: str | None = None,
     dialect: str = "escpos",
     location: str = "",
+    place: Restaurant | None = None,
 ) -> bytes:
     eff_dots = _dots_for(profile, dots)
     page_b = builder(dialect, dots=eff_dots, font=font)
@@ -2412,7 +2538,8 @@ def render_bill_layout(
         page_b.line(f"{bill.reprinted_from} printer down, printed here".upper(), center=True, bold=True, invert=True)
         page_b.feed(1)
 
-    ctx = context_of(bill, location=location)
+    ctx = context_of(bill, location=location, place=place)
+    said = place_of(bill, place)
     logos_by_id = {str(lg["id"]): lg for lg in logos if "id" in lg}
     is_dlv, dlv_addr, dlv_phone, dlv_note = _bill_delivery_parts(bill)
     bill_ch, bill_srv = _bill_channel_and_server(bill)
@@ -2440,13 +2567,22 @@ def render_bill_layout(
         opts = el.get("options") if isinstance(el.get("options"), Mapping) else {}
 
         if fname == "restaurant_name":
-            if bill.head:
-                b.line(bill.head[0], bold=bold, invert=inv, size=sz, align=al)
-        elif fname == "restaurant_details":
-            for text in bill.head[1:]:
+            if said.name:
+                b.line(said.name, bold=bold, invert=inv, size=sz, align=al)
+        elif fname in ("restaurant_address", "restaurant_hours"):
+            for text in said.address if fname == "restaurant_address" else said.hours:
+                b.line(text, bold=bold, invert=inv, size=sz, align=al)
+        elif fname in ("restaurant_phone", "restaurant_fax"):
+            number, word = (said.phone, "Phone") if fname == "restaurant_phone" else (said.fax, "Fax")
+            if number:
+                label = f"{word} {number}" if opts.get("show_label") is True else number
+                b.line(label, bold=bold, invert=inv, size=sz, align=al)
+        elif fname in ("restaurant_email", "restaurant_website"):
+            text = said.email if fname == "restaurant_email" else said.website
+            if text:
                 b.line(text, bold=bold, invert=inv, size=sz, align=al)
         elif fname == "header_rule":
-            if bill.head:
+            if bill.head or said:
                 b.rule(style=str(opts.get("style") or "dashed"))
         elif fname == "table_order":
             if bill.where:
@@ -2556,6 +2692,7 @@ def render_pack_layout(
     font: str | None = None,
     dialect: str = "escpos",
     location: str = "",
+    place: Restaurant | None = None,
 ) -> bytes:
     eff_dots = _dots_for(profile, dots)
     page_b = builder(dialect, dots=eff_dots, font=font)
@@ -2565,7 +2702,7 @@ def render_pack_layout(
         for said in TEST_WORDS:
             page_b.line(said, big=True, bold=True, center=True, invert=True)
 
-    ctx = context_of(sheet, location=location)
+    ctx = context_of(sheet, location=location, place=place)
     logos_by_id = {str(lg["id"]): lg for lg in logos if "id" in lg}
 
     def draw_pack_dishes(
@@ -2731,10 +2868,11 @@ def render_labels_layout(
     font: str | None = None,
     dialect: str = "escpos",
     location: str = "",
+    place: Restaurant | None = None,
 ) -> bytes:
     eff_dots = _dots_for(profile, dots)
     names = dict(labels.names)
-    ctx = context_of(labels, location=location)
+    ctx = context_of(labels, location=location, place=place)
     logos_by_id = {str(lg["id"]): lg for lg in logos if "id" in lg}
 
     def one_label(bag: int) -> bytes:
@@ -2803,8 +2941,11 @@ def render_paper_with_profile(
     font: str | None = None,
     dialect: str = "escpos",
     location: str = "",
+    place: Restaurant | None = None,
 ) -> bytes:
-    """Renders `paper` using `profile` when customized, or the standard renderer when untouched."""
+    """Renders `paper` using `profile` when customized, or the standard renderer when untouched. `location`
+    is the restaurant's name and `place` the rest it says of itself, for the placeholders of a customized
+    paper."""
     if is_standard_profile(profile):
         if isinstance(paper, Bill):
             return render_bill(paper, dots=dots, font=font, dialect=dialect)
@@ -2815,15 +2956,21 @@ def render_paper_with_profile(
         return render(paper, dots=dots, font=font, dialect=dialect)
 
     assert profile is not None
+    how: dict[str, Any] = {
+        "logos": logos,
+        "dots": dots,
+        "font": font,
+        "dialect": dialect,
+        "location": location,
+        "place": place,
+    }
     if isinstance(paper, Bill):
-        return render_bill_layout(paper, profile, logos=logos, dots=dots, font=font, dialect=dialect, location=location)
+        return render_bill_layout(paper, profile, **how)
     if isinstance(paper, PackSheet):
-        return render_pack_layout(paper, profile, logos=logos, dots=dots, font=font, dialect=dialect, location=location)
+        return render_pack_layout(paper, profile, **how)
     if isinstance(paper, BagLabels):
-        return render_labels_layout(
-            paper, profile, logos=logos, dots=dots, font=font, dialect=dialect, location=location
-        )
-    return render_ticket_layout(paper, profile, logos=logos, dots=dots, font=font, dialect=dialect, location=location)
+        return render_labels_layout(paper, profile, **how)
+    return render_ticket_layout(paper, profile, **how)
 
 
 # Sample papers for editor preview and test prints ----------------------------------------------------------
@@ -2837,9 +2984,11 @@ def sample_for_profile(
     foot: tuple[str, ...] = ("Thank you!",),
     points: tuple[str, ...] = (),
     at: datetime | None = None,
+    place: Restaurant | None = None,
 ) -> Ticket | Bill | PackSheet | BagLabels:
     """Builds a realistic sample paper matching `profile` (or `scenario` when the manager switches scenarios
-    in the preview pane)."""
+    in the preview pane). A sample bill is headed with what the restaurant says of itself (`place`), or
+    with the lines given (`head`); with neither, a made-up restaurant stands in (`MADE_UP`)."""
     now = at or localtime.now()
     dtype = str(profile.get("doc_type") or "ticket")
     match = profile.get("match") if isinstance(profile.get("match"), Mapping) else {}
@@ -2960,13 +3109,15 @@ def sample_for_profile(
             if match.get("payment_state") == "paid"
             else "unpaid"
         )
-        eff_head = head or ("Golden Dragon Kitchen", "142 Harbor Ave · (781) 555-0199")
+        eff_place = place or (carried_over(head) if head else MADE_UP)
+        eff_head = eff_place.head()
         eff_foot = foot or ("Thank you!",)
         eff_points = points or ("You earned 36 points today · Balance: 240 pts",)
         if bill_choice == "paid":
             return replace(
                 SAMPLE,
                 head=eff_head,
+                place=eff_place,
                 foot=eff_foot,
                 note="Check 1 of 2",
                 points=eff_points,
@@ -2996,6 +3147,7 @@ def sample_for_profile(
                 paid=(("Paid online", "-40.22"),),
                 due="0.00",
                 head=eff_head,
+                place=eff_place,
                 foot=eff_foot,
                 points=eff_points,
                 at=now,
@@ -3016,6 +3168,7 @@ def sample_for_profile(
         return replace(
             SAMPLE,
             head=eff_head,
+            place=eff_place,
             foot=eff_foot,
             note="Check 1 of 2",
             points=eff_points,

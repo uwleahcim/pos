@@ -208,6 +208,8 @@ GET    /settings/printers  200  read_printers  ee9e3aee9262
 PUT    /settings/printers  200  write_printers  94d1345bd5c4
 GET    /settings/quotes  200  read_quotes  5b73cc500e81
 PUT    /settings/quotes  200  write_quotes  e6c5c5d41dca
+GET    /settings/restaurant  200  read_restaurant  aca7cd851300
+PUT    /settings/restaurant  200  write_restaurant  2b124d61c270
 PUT    /settings/rush  200  write_rush  d197979b03e9
 GET    /settings/seats  200  read_seats  395926402353
 PUT    /settings/seats  200  write_seats  40cfae2cffbe

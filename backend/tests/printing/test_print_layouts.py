@@ -838,7 +838,7 @@ def test_every_field_style_and_option_across_all_document_types_works():
                                 f"{doc_type}.{fname}: mod_size {TEXT_SIZES[i]} vs {TEXT_SIZES[j]} identical"
                             )
 
-    assert total_audited == 89
+    assert total_audited == 94
 
     # 8. `tip_guide` preserves 0 percentages (`[]`) and 6 percentages, and works on tickets/pack/labels too
     for dtype in ("ticket", "bill", "pack", "labels"):
@@ -955,7 +955,8 @@ def test_2d_grid_rows_validation_compositor_collapse_and_print_log_search():
     bill_flat = {el["field"]: el for el in standard_field_elements("bill")}
     in_grid_names = {
         "restaurant_name",
-        "restaurant_details",
+        "restaurant_address",
+        "restaurant_phone",
         "table_order",
         "guests_customer",
         "server",
@@ -993,7 +994,8 @@ def test_2d_grid_rows_validation_compositor_collapse_and_print_log_search():
                             "flex": 8,
                             "elements": [
                                 bill_flat["restaurant_name"],
-                                bill_flat["restaurant_details"],
+                                bill_flat["restaurant_address"],
+                                bill_flat["restaurant_phone"],
                                 bill_flat["table_order"],
                                 bill_flat["guests_customer"],
                                 bill_flat["server"],

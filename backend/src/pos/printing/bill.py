@@ -3,7 +3,8 @@ says what the screen says, to the cent.
 
 A `Bill` is data, like a kitchen `Ticket`: `bill_for` makes one from an order's check and its fields, and
 `render_bill` turns it into the bytes for a printer in its own language. From the top: the restaurant's own
-lines (the location's `bill` setting; the first one big), the table or the order's number with the time, for
+lines (its name, big, its address and its phone number: `pos.restaurant`), the table or the order's number
+with the time, for
 an order that is delivered where it goes (the address, the customer's number, what was said for the driver),
 each dish with what it costs and its choices under it, the subtotal, every discount and charge by name, sales
 tax as ONE line (the split by jurisdiction is for the back office), the total, what was paid and what is
@@ -30,6 +31,7 @@ from typing import Any
 
 from .. import localtime
 from ..orders.bags import bag_names, bag_words
+from ..restaurant import Restaurant
 from ..sync.oplog import is_delivery, is_tab, is_to_go
 from .ticket import builder
 
@@ -58,7 +60,8 @@ class Bill:
     # For an order that is delivered (docs/delivery.md), what the driver reads off the paper that goes with
     # the bag: where it goes, the number to call from the door, and what was said about getting in.
     deliver: tuple[str, ...] = ()
-    head: tuple[str, ...] = ()  # the restaurant's own lines; the first prints big
+    # the restaurant's own lines at the top of a bill nobody laid out by hand: the first prints big
+    head: tuple[str, ...] = ()
     # between the dishes and the total: subtotal, discounts, charges, tax; a row with no amount is words only
     sums: tuple[tuple[str, str], ...] = ()
     paid: tuple[tuple[str, str], ...] = ()  # under the total: each payment; a row with no amount is words only
@@ -86,6 +89,11 @@ class Bill:
     discounts: tuple[tuple[str, str], ...] = field(default=(), compare=False)
     charges: tuple[tuple[str, str], ...] = field(default=(), compare=False)
     taxes: tuple[tuple[str, str], ...] = field(default=(), compare=False)
+    # What the restaurant says of itself, each detail by itself, for a bill laid out by hand
+    # (`pos.printing.layouts`): its name, address, phone, fax, email, website and hours. `head` is its name,
+    # address and phone. None on a bill that was made with `head` alone: the first of those lines is then
+    # the name and the rest the address.
+    place: Restaurant | None = field(default=None, compare=False)
 
 
 def _money(value: Any) -> Decimal:
@@ -122,11 +130,15 @@ def bill_for(
     at: datetime | None = None,
     number: int | None = None,
     points: tuple[str, ...] = (),
+    place: Restaurant | None = None,
 ) -> Bill:
     """The bill for an order: `check` is its check as the hub reckons it, `fields` what the order says of
     itself (table, guests, server, the number and name of a to-go order). `number` asks for one of a split
     table's checks (`check["checks"]`) instead of the whole table's; a number the table has no check for
-    gives the whole. `points` are the lines about the guest's points, for a location whose bills say them."""
+    gives the whole. `points` are the lines about the guest's points, for a location whose bills say them.
+    `place` is what the restaurant says of itself; it heads the bill where no `head` is given."""
+    if place is not None and not head:
+        head = place.head()
     parts = list(check.get("checks") or ())
     part = next((p for p in parts if p.get("check") == number), None) if number is not None else None
     even = (check.get("split") or {}).get("by") == "even"
@@ -265,6 +277,7 @@ def bill_for(
         discounts=tuple(discount_rows),
         charges=tuple(charge_rows),
         taxes=tuple(tax_rows),
+        place=place,
     )
 
 
@@ -285,8 +298,9 @@ def render_bill(bill: Bill, *, dots: int = 576, font: str | None = None, dialect
         # A fallback printer's copy: whoever stands there carries it out front, and tears this strip off.
         b.line(f"{bill.reprinted_from} printer down, printed here".upper(), center=True, bold=True, invert=True)
         b.feed(1)
+    named = bill.place is None or bool(bill.place.name)  # a restaurant with no name has no line to print big
     for i, text in enumerate(bill.head):
-        b.line(text, big=i == 0, bold=i == 0, center=True)
+        b.line(text, big=named and i == 0, bold=named and i == 0, center=True)
     if bill.head:
         b.rule()
     b.columns("  ".join(part for part in (bill.where, bill.detail) if part), _clock(bill.at), bold=True)

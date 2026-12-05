@@ -76,8 +76,12 @@
   clock's own tables.
 - `bill`: the guest's bill on paper (`pos/printing/bill.py`): `printer`, the id of the printer the location's
   bills print at (null: the takeout station's printer, else the first; a screen may ask for another),
-  `header`, the restaurant's own lines at the top (name, address, phone; the first prints big), and `footer`,
-  the lines that close it.
+  `header`, the lines that stood at its top before the restaurant's details had a page of their own (the
+  first printed big; they stand in until `restaurant` is saved once), and `footer`, the lines that close it.
+- `restaurant`: what the restaurant says of itself on its papers (`pos/restaurant.py`): `name`, `address`
+  (its lines, as on an envelope), `phone`, `fax`, `email`, `website` and `hours` (a line for each stretch of
+  the week), each empty to start; and `saved`, whether a manager has saved them once. Until then the top of
+  the bill is what `bill.header` says, as before.
 - `bag`: the one question asked before a to-go order is first sent (`pos/orders/bag.py`): `enabled`,
   whether it is asked (on to start); `question`, its words; `choices`, what the customer may want in the
   bag, by name in the order the buttons show (chopsticks, forks and napkins to start). "Nothing" is always
@@ -155,7 +159,7 @@ from typing import Any
 from psycopg import errors
 from psycopg.types.json import Jsonb
 
-from . import db
+from . import db, restaurant
 from .floor.plan import STAGES
 from .identity.powers import STANDARD as STANDARD_POWERS
 from .orders import delivery_fee as fees
@@ -240,6 +244,18 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "tickets": {"numbered": True, "also_at": True, "paid": True, "moved": True, "pack": True},
     "ticket_skips": {"screens": []},
     "bill": {"printer": None, "header": [], "footer": ["Thank you!"]},
+    # Nothing until a manager types it: what the restaurant is called and where it is are the owner's to say.
+    # Not saved yet: the lines typed at the top of the bill stand in (`pos.restaurant.carried_over`).
+    "restaurant": {
+        "name": "",
+        "address": [],
+        "phone": "",
+        "fax": "",
+        "email": "",
+        "website": "",
+        "hours": [],
+        "saved": False,
+    },
     "print_layouts": default_print_layouts(),
     # Off until a manager turns it on: a clock changes what every person does when they come in. A break
     # is the meal break, off the clock, unless the location pays for breaks. The pay week starts on Monday.
@@ -354,6 +370,21 @@ BILL_LINES_MAX = 8
 """The most lines the top or the foot of a bill may have: a name, an address, a phone, hours, a thank-you."""
 BILL_LINE_MAX = 64
 """The longest such line; one longer than the paper is wide goes on over the next."""
+RESTAURANT_LINES_MAX = BILL_LINES_MAX
+"""The most lines the restaurant's address or its hours take: as many as the top of the bill held before
+they had boxes of their own, so what was typed there can be kept as it is."""
+RESTAURANT_LINE_MAX = BILL_LINE_MAX
+"""The longest line of any of the restaurant's details, as a line at the top of the bill was."""
+RESTAURANT_WORDS = {
+    "name": "name",
+    "address": "address",
+    "phone": "phone number",
+    "fax": "fax number",
+    "email": "email address",
+    "website": "website",
+    "hours": "hours",
+}
+"""Each of the restaurant's details as a refusal names it."""
 """What a `void_line` said in place of a reason before reasons were asked, and what the void half of an edit
 still says (`changed`): never a reason's id, so the reports can tell them apart."""
 
@@ -977,6 +1008,44 @@ def clean_bill(data: Mapping[str, Any]) -> dict[str, Any]:
         "header": _bill_lines(data.get("header"), "top"),
         "footer": _bill_lines(data.get("footer"), "foot"),
     }
+
+
+def clean_restaurant(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The restaurant's details as the app may set them, checked: `name`, `phone`, `fax`, `email` and
+    `website`, a line each, and `address` and `hours`, each a list of lines (an empty line between two others
+    is a gap on the paper; the ones at either end are dropped). Each is printed as it is typed: a phone
+    number is not reshaped, and an address that is not an email address is not refused. What comes out is
+    marked `saved`: from here on the papers print these and not the lines once typed at the top of the bill.
+    Raises ValueError on a bad value."""
+    cleaned: dict[str, Any] = {}
+    for part in restaurant.PARTS:
+        what, value = RESTAURANT_WORDS[part], data.get(part)
+        if part in restaurant.LINES:
+            if value is None:
+                value = []
+            if not isinstance(value, list | tuple) or not all(isinstance(text, str) for text in value):
+                raise ValueError(f"the restaurant's {what} is a list of lines")
+            # a line is one line: whatever a paste brought along (tabs, line ends) becomes a space
+            lines = [" ".join(text.split()) for text in value]
+            while lines and not lines[0]:
+                lines.pop(0)
+            while lines and not lines[-1]:
+                lines.pop()
+            if len(lines) > RESTAURANT_LINES_MAX:
+                raise ValueError(f"the restaurant's {what} is at most {RESTAURANT_LINES_MAX} lines")
+            if any(len(text) > RESTAURANT_LINE_MAX for text in lines):
+                raise ValueError(f"a line of the restaurant's {what} is at most {RESTAURANT_LINE_MAX} characters")
+            cleaned[part] = lines
+        else:
+            if value is None:
+                value = ""
+            if not isinstance(value, str):
+                raise ValueError(f"the restaurant's {what} is text")
+            text = " ".join(value.split())
+            if len(text) > RESTAURANT_LINE_MAX:
+                raise ValueError(f"the restaurant's {what} is at most {RESTAURANT_LINE_MAX} characters")
+            cleaned[part] = text
+    return {**cleaned, "saved": True}
 
 
 def clean_presence(data: Mapping[str, Any]) -> dict[str, Any]:

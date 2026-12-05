@@ -679,6 +679,44 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   const SettingEntry('printers', 'Prints for', spot: Spot.words('Prints for'), also: 'stations which station'),
   const SettingEntry('printers', 'Tickets', spot: Spot.words('Tickets'), also: 'one for all one per station separate'),
   const SettingEntry(
+    'restaurant-details',
+    'Restaurant details',
+    about: "The restaurant's name, address, phone, fax, email, website and hours, as its papers print them",
+    also: 'top of the bill header heading business info contact letterhead location store',
+  ),
+  const SettingEntry('restaurant-details', 'Name', spot: Spot.key('restaurant-name'), also: 'restaurant name title'),
+  const SettingEntry(
+    'restaurant-details',
+    'Address',
+    spot: Spot.key('restaurant-address'),
+    also: 'restaurant address street town city zip where',
+  ),
+  const SettingEntry(
+    'restaurant-details',
+    'Phone',
+    spot: Spot.key('restaurant-phone'),
+    also: 'restaurant phone number telephone call',
+  ),
+  const SettingEntry('restaurant-details', 'Fax', spot: Spot.key('restaurant-fax'), also: 'restaurant fax number'),
+  const SettingEntry(
+    'restaurant-details',
+    'Email',
+    spot: Spot.key('restaurant-email'),
+    also: 'restaurant e-mail mail address',
+  ),
+  const SettingEntry(
+    'restaurant-details',
+    'Website',
+    spot: Spot.key('restaurant-website'),
+    also: 'restaurant web site url link online',
+  ),
+  const SettingEntry(
+    'restaurant-details',
+    'Hours',
+    spot: Spot.key('restaurant-hours'),
+    also: 'restaurant opening hours open closed times days',
+  ),
+  const SettingEntry(
     'print-layouts',
     'Ticket and bill layouts',
     about: 'Enable, rearrange and resize fields, add 2D barcodes and logos, and set profiles per ticket or receipt',
@@ -713,16 +751,10 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   const SettingEntry(
     'bill',
     'The bill',
-    about: "Where the guest's bill prints, and what stands at its top and its foot",
-    also: 'receipt check header footer',
+    about: "Where the guest's bill prints, and what stands at its foot",
+    also: 'receipt check footer',
   ),
   const SettingEntry('bill', 'Bills print at', spot: Spot.key('bill-printer'), also: 'printer receipt'),
-  const SettingEntry(
-    'bill',
-    'Top of the bill',
-    spot: Spot.key('bill-header'),
-    also: 'header heading restaurant name address phone',
-  ),
   const SettingEntry('bill', 'Foot of the bill', spot: Spot.key('bill-footer'), also: 'footer thank you message'),
   const SettingEntry('bill', 'Print a sample', spot: Spot.key('bill-sample'), also: 'test bill try'),
   const SettingEntry(

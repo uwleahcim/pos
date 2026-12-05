@@ -12,7 +12,9 @@ import 'ticket_words_test.dart' show show;
 /// The guest's bill (the Toast comparison's build list, row 1): a Bill button beside the total on every
 /// check prints the check as the hub reckons it. It comes out of the printer the screen keeps for its bills
 /// (a hold on the button picks it), else where the location's bills print; a manager sets that and the lines
-/// at the top and the foot of the bill under Location settings, on the printers' card.
+/// at the foot of the bill under Location settings, on the printers' card. The top of the bill is what the
+/// restaurant says of itself (restaurant_details_test.dart); only a hub older than those details keeps the
+/// top as lines of the bill's own.
 
 final button = find.byKey(const ValueKey('bill'));
 
@@ -222,9 +224,58 @@ void main() {
     await stop(tester);
   });
 
-  testWidgets('a manager sets where bills print and what heads them, after reading a sample', (tester) async {
+  testWidgets('a manager sets where bills print and what closes them, after reading a sample', (tester) async {
     final t = await terminal(tester);
     await pumpSettings(tester, t);
+    expect(find.text('Prints at Takeout · closes with "Thank you!"'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('bill')));
+    await tester.pumpAndSettle();
+    // the top of the bill is the restaurant's details: no box for it here, and a word on where it is typed
+    expect(find.byKey(const ValueKey('bill-header')), findsNothing);
+    expect(
+      find.text(
+        "The top of the bill is the restaurant's name, address and phone number, typed under Restaurant details.",
+      ),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byKey(const ValueKey('bill-footer')), 'See you soon');
+
+    // the sample prints what is typed, and saves nothing; neither it nor the save says anything of the top
+    await tester.tap(find.byKey(const ValueKey('bill-sample')));
+    await tester.pumpAndSettle();
+    expect(t.hub.billSamples.single, {
+      'printer': null,
+      'footer': ['See you soon'],
+    });
+    expect(find.text('A sample is printing at Takeout. Nothing is saved yet.'), findsOneWidget);
+
+    t.hub.bill = {
+      ...t.hub.bill!,
+      'header': ['Typed long ago'],
+    };
+    await tester.tap(find.byKey(const ValueKey('bill-printer')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bar').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('bill-save')));
+    await tester.pumpAndSettle();
+    expect(t.hub.billAuth, 'Bearer tok-admin');
+    expect(t.hub.bill!['printer'], 'p2');
+    expect(t.hub.bill!['header'], ['Typed long ago'], reason: 'the lines the hub keeps are not this dialog\'s');
+    expect(t.hub.bill!['footer'], ['See you soon']);
+    expect(find.text('Prints at Bar · closes with "See you soon"'), findsOneWidget);
+    expect(find.text('The bill is saved'), findsOneWidget);
+    await stop(tester);
+  });
+
+  testWidgets('on a hub older than the restaurant\'s details the top of the bill is typed with the bill', (
+    tester,
+  ) async {
+    final t = await terminal(tester);
+    t.hub.restaurant = null;
+    await pumpSettings(tester, t);
+    expect(find.byKey(const ValueKey('restaurant-details')), findsNothing);
     expect(find.text('Prints at Takeout · no heading yet'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('bill')));
@@ -263,6 +314,7 @@ void main() {
 
   testWidgets('a line too long or too many of them is said before anything is sent', (tester) async {
     final t = await terminal(tester);
+    t.hub.restaurant = null; // (a hub that still keeps the top of the bill with the bill: both boxes)
     await pumpSettings(tester, t);
     await tester.tap(find.byKey(const ValueKey('bill')));
     await tester.pumpAndSettle();
@@ -305,6 +357,20 @@ void main() {
 
   testWidgets('the bill dialog fits a phone', (tester) async {
     final t = await terminal(tester);
+    tester.view.physicalSize = const Size(390, 844);
+    await pumpSettings(tester, t);
+    await tester.tap(find.byKey(const ValueKey('bill')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('bill-top-from-details')), findsOneWidget);
+    expect(find.byKey(const ValueKey('bill-footer')), findsOneWidget);
+    expect(find.byKey(const ValueKey('bill-save')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await stop(tester);
+  });
+
+  testWidgets('the bill dialog of an older hub fits a phone with both boxes', (tester) async {
+    final t = await terminal(tester);
+    t.hub.restaurant = null;
     tester.view.physicalSize = const Size(390, 844);
     await pumpSettings(tester, t);
     await tester.tap(find.byKey(const ValueKey('bill')));

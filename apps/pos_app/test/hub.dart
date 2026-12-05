@@ -18,6 +18,7 @@ import 'package:pos_app/print_layouts.dart';
 import 'package:pos_app/print_log.dart';
 import 'package:pos_app/printers.dart' show PrinterConfig;
 import 'package:pos_app/queue_store.dart';
+import 'package:pos_app/restaurant.dart';
 import 'package:pos_app/screens/home_bar.dart';
 import 'package:pos_app/screens/orders_screen.dart';
 import 'package:pos_app/session.dart';
@@ -4485,6 +4486,35 @@ class Hub {
   };
   String? billAuth;
   String? refuseBill;
+
+  /// What the restaurant says of itself (`GET/PUT /settings/restaurant`): its details, and `saved` once a
+  /// manager saved them; null is a hub older than them (404), which heads a bill with the bill's own lines.
+  /// The token the last save carried, a reason to refuse the next one with, and what each save sent. While
+  /// it says nothing, a layout's sample speaks of a made-up restaurant, as the hub's does.
+  Map<String, dynamic>? restaurant = {
+    'name': '',
+    'address': <String>[],
+    'phone': '',
+    'fax': '',
+    'email': '',
+    'website': '',
+    'hours': <String>[],
+    'saved': false,
+  };
+  String? restaurantAuth;
+  String? refuseRestaurant;
+  final restaurantSaves = <Map<String, dynamic>>[];
+
+  /// What a layout's sample says of the restaurant: its own details once it has any, else made-up ones.
+  Map<String, dynamic>? get sampledRestaurant {
+    final own = restaurant;
+    if (own == null) return null;
+    final said = RestaurantDetails.fromJson(own);
+    return said.isEmpty
+        ? {...RestaurantDetails.sample.toJson(), 'made_up': true}
+        : {...said.toJson(), 'made_up': false};
+  }
+
   final bills = <(String, String?)>[];
   final billChecks = <int?>[];
   final billSamples = <Map<String, dynamic>>[];
@@ -4569,7 +4599,12 @@ class Hub {
 
     List<Map<String, dynamic>> billEls() => [
       fEl('restaurant_name', size: 'large', bold: true, align: 'center'),
-      fEl('restaurant_details', align: 'center'),
+      fEl('restaurant_address', align: 'center'),
+      fEl('restaurant_phone', align: 'center', options: {'show_label': false}),
+      fEl('restaurant_fax', enabled: false, align: 'center', options: {'show_label': true}),
+      fEl('restaurant_email', enabled: false, align: 'center'),
+      fEl('restaurant_website', enabled: false, align: 'center'),
+      fEl('restaurant_hours', enabled: false, align: 'center'),
       fEl('header_rule', options: {'style': 'dashed'}),
       gRow('grid:order_info', [
         (fEl('table_order', bold: true), 4),
@@ -4816,7 +4851,48 @@ class Hub {
           ],
           'bill': [
             fSpec('restaurant_name', 'Restaurant name', 'Top heading line', size: 'large', bold: true, align: 'center'),
-            fSpec('restaurant_details', 'Restaurant address & phone', 'Address & phone', align: 'center'),
+            fSpec(
+              'restaurant_address',
+              'Restaurant address',
+              'Its address, a line each, from Restaurant details',
+              align: 'center',
+            ),
+            fSpec(
+              'restaurant_phone',
+              'Restaurant phone',
+              'Its phone number, from Restaurant details',
+              align: 'center',
+              options: {'show_label': false},
+            ),
+            fSpec(
+              'restaurant_fax',
+              'Restaurant fax',
+              'Its fax number, from Restaurant details',
+              align: 'center',
+              defaultEnabled: false,
+              options: {'show_label': true},
+            ),
+            fSpec(
+              'restaurant_email',
+              'Restaurant email',
+              'Its email address, from Restaurant details',
+              align: 'center',
+              defaultEnabled: false,
+            ),
+            fSpec(
+              'restaurant_website',
+              'Restaurant website',
+              'Its website, from Restaurant details',
+              align: 'center',
+              defaultEnabled: false,
+            ),
+            fSpec(
+              'restaurant_hours',
+              'Restaurant hours',
+              'When it is open, a line each, from Restaurant details',
+              align: 'center',
+              defaultEnabled: false,
+            ),
             fSpec('header_rule', 'Header divider', 'Rule below heading', options: {'style': 'dashed'}),
             fSpec('table_order', 'Table / order #', 'Table 12 / Order #88', bold: true),
             fSpec('guests_customer', 'Guests / customer', '4 guests / Marcus Chen', bold: true),
@@ -4925,6 +5001,9 @@ class Hub {
           {'token': '{table}', 'label': 'Table', 'about': 'Table'},
           {'token': '{total}', 'label': 'Total', 'about': 'Total'},
           {'token': '{due}', 'label': 'Due', 'about': 'Due'},
+          {'token': '{location}', 'label': 'Restaurant name', 'about': 'Its name'},
+          {'token': '{restaurant_phone}', 'label': 'Restaurant phone', 'about': 'Its phone number'},
+          {'token': '{restaurant_hours}', 'label': 'Restaurant hours', 'about': 'When it is open, a line each'},
         ],
       },
       'defaults': defs(),
@@ -7319,6 +7398,20 @@ class Hub {
           bill = {...bill!, ...asked, 'prints_at': asked['printer'] ?? bill!['usual']};
         }
         return json(bill!);
+      case '/settings/restaurant':
+        if (restaurant == null) return json({'detail': 'Not Found'}, 404);
+        if (request.method == 'PUT') {
+          restaurantAuth = request.headers['authorization'];
+          if (refuseRestaurant != null) {
+            return json({
+              'detail': {'error': 'bad_value', 'message': refuseRestaurant},
+            }, 422);
+          }
+          final asked = jsonDecode(request.body) as Map<String, dynamic>;
+          restaurantSaves.add(asked);
+          restaurant = {...restaurant!, ...asked, 'saved': true};
+        }
+        return json(restaurant!);
       case '/print/bill-sample':
         billAuth = request.headers['authorization'];
         final tried = jsonDecode(request.body) as Map<String, dynamic>;
@@ -7372,7 +7465,11 @@ class Hub {
                 };
               }(),
         ];
-        return json({...printLayouts!, 'existing_tickets': printLayouts!['existing_tickets'] ?? autoTickets});
+        return json({
+          ...printLayouts!,
+          'restaurant': ?sampledRestaurant,
+          'existing_tickets': printLayouts!['existing_tickets'] ?? autoTickets,
+        });
       case '/print/layouts/preview':
         printLayoutsAuth = request.headers['authorization'];
         final asked = jsonDecode(request.body) as Map<String, dynamic>;
@@ -7509,7 +7606,12 @@ class Hub {
             'columns': cols,
           });
         }
-        final pages = buildInstantPreview(profile, logos, scenario: asked['scenario'] as String?);
+        final pages = buildInstantPreview(
+          profile,
+          logos,
+          scenario: asked['scenario'] as String?,
+          restaurant: sampledRestaurant == null ? null : RestaurantDetails.fromJson(sampledRestaurant!),
+        );
         return json({
           'pages': [
             for (final page in pages) [for (final step in page) _stepToJson(step)],

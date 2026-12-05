@@ -24,6 +24,7 @@ from ..orders.day import day_report
 from ..printing.day import day_paper
 from ..printing.service import PrintService
 from .auth import holder_from
+from .restaurant import greeting_of
 
 DAY = r"^\d{4}-\d{2}-\d{2}$"
 
@@ -119,8 +120,7 @@ def add_day_report(app: FastAPI) -> None:
         if printer is None:
             raise HTTPException(409, {"error": "no_printer", "message": "No printer is set up for this location."})
         report = report_for(app, body.day if body is not None else None)
-        header = tuple(app.state.settings.get("bill")["header"])
-        paper = day_paper(report, head=header, at=localtime.now(), by=grant.name)
+        paper = day_paper(report, head=greeting_of(app), at=localtime.now(), by=grant.name)
         job = printing.queue(paper, printer)
         return {
             "job_id": job.job_id,

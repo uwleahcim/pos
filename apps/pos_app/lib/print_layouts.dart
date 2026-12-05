@@ -15,6 +15,7 @@ import 'package:flutter/foundation.dart';
 
 import 'print_log.dart';
 import 'printers.dart';
+import 'restaurant.dart';
 
 const docTypeLabels = {'ticket': 'Tickets', 'bill': 'Bills & receipts', 'pack': 'Pack sheets', 'labels': 'Bag labels'};
 
@@ -1251,9 +1252,13 @@ class PrintLayoutsSettings {
     this.existingTickets = const [],
     this.catalog = const LayoutCatalog(),
     this.defaults = const [],
+    this.restaurant,
   });
 
   factory PrintLayoutsSettings.fromJson(Map<String, dynamic> json) => PrintLayoutsSettings(
+    restaurant: json['restaurant'] is Map
+        ? RestaurantDetails.fromJson((json['restaurant'] as Map).cast<String, dynamic>())
+        : null,
     profiles: [
       for (final p in json['profiles'] as List? ?? const [])
         if (p is Map) LayoutProfile.fromJson(p.cast<String, dynamic>()),
@@ -1290,6 +1295,10 @@ class PrintLayoutsSettings {
   final List<ExistingTicketSummary> existingTickets;
   final LayoutCatalog catalog;
   final List<LayoutProfile> defaults;
+
+  /// What a sample says of the restaurant: the location's own details, or ones the hub made up while it has
+  /// none ([RestaurantDetails.madeUp]). Null from a hub older than the details.
+  final RestaurantDetails? restaurant;
 
   Map<String, String> get stationNames => {for (final s in stations) s.code: s.name};
 
@@ -1384,13 +1393,17 @@ PaperStep fallbackBarcodeStep(LayoutElement el, String resolvedData) {
 }
 
 /// Instant 0-ms preview builder in Dart so toggling switches, dragging rows, changing sizes or editing text
-/// redraws `PaperView` immediately without waiting on a round-trip.
+/// redraws `PaperView` immediately without waiting on a round-trip. [restaurant] is what the sample says of
+/// the restaurant, as the hub's own sample does ([PrintLayoutsSettings.restaurant]); without it (a hub older
+/// than the restaurant's details), a made-up one.
 List<List<PaperStep>> buildInstantPreview(
   LayoutProfile profile,
   List<LayoutLogo> logos, {
   String? scenario,
   Map<String, PaperStep> cachedBarcodes = const {},
+  RestaurantDetails? restaurant,
 }) {
+  final place = restaurant ?? RestaurantDetails.sample;
   final cols = profile.paperWidth == '58mm' ? 32 : 48;
   final logosById = {for (final l in logos) l.id: l};
   final otypes = profile.match.orderTypes;
@@ -1483,7 +1496,8 @@ List<List<PaperStep>> buildInstantPreview(
         : (profile.docType == 'bill' ? '16.22' : '38.45'),
     'date': '2026-12-02',
     'time': '18:42',
-    'location': 'Golden Dragon Kitchen',
+    'location': place.name,
+    ...place.words,
     'address': sampleAddress,
     'address_url': encodedAddress,
     'maps_url': sampleAddress.isEmpty ? '' : 'https://maps.google.com/?q=$encodedAddress',
@@ -1532,11 +1546,14 @@ List<List<PaperStep>> buildInstantPreview(
         }
       case 'barcode_2d':
         if (el.usesDeliveryAddress && sampleAddress.isEmpty) return;
-        final resolved = interp(el.data).trim();
+        // (a placeholder of several lines, the hours, goes into a barcode on one line, as on the hub)
+        String oneLine(String text) =>
+            text.split('\n').map((part) => part.trim()).where((part) => part.isNotEmpty).join(', ');
+        final resolved = oneLine(interp(el.data));
         final data = resolved.isEmpty ? '0193f2a7-sample42' : resolved;
         final cached = cachedBarcodes['${el.symbology}:${el.size}:${el.align}:$data'];
         steps.add(cached ?? fallbackBarcodeStep(el, data));
-        final cap = interp(el.caption).trim();
+        final cap = oneLine(interp(el.caption));
         if (cap.isNotEmpty) steps.add(ln(cap, size: 'small', align: el.align));
       case 'logo':
         final logo = logosById[el.logoId] ?? logos.firstOrNull;
@@ -1921,7 +1938,23 @@ List<List<PaperStep>> buildInstantPreview(
     } else if (profile.docType == 'bill') {
       switch (el.field) {
         case 'restaurant_name':
-          steps.add(ln('Golden Dragon Kitchen', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          if (place.name.isNotEmpty) {
+            steps.add(ln(place.name, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          }
+        case 'restaurant_address' || 'restaurant_hours':
+          for (final text in el.field == 'restaurant_address' ? place.address : place.hours) {
+            steps.add(ln(text, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          }
+        case 'restaurant_phone' || 'restaurant_fax':
+          final (number, word) = el.field == 'restaurant_phone' ? (place.phone, 'Phone') : (place.fax, 'Fax');
+          if (number.isNotEmpty) {
+            final said = el.options['show_label'] == true ? '$word $number' : number;
+            steps.add(ln(said, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          }
+        case 'restaurant_email' || 'restaurant_website':
+          final text = el.field == 'restaurant_email' ? place.email : place.website;
+          if (text.isNotEmpty) steps.add(ln(text, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+        // (a hub older than the address and the phone number as fields of their own: one field held both)
         case 'restaurant_details':
           steps.add(
             ln('142 Harbor Ave · (781) 555-0199', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
@@ -2000,6 +2033,8 @@ List<List<PaperStep>> buildInstantPreview(
             steps.add(ln('Ring side buzzer', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
           }
         case 'header_rule' || 'items_rule' || 'totals_rule' || 'total_rule':
+          // (nothing over the first rule to set off, where the restaurant says nothing of itself)
+          if (el.field == 'header_rule' && place.isEmpty) break;
           steps.add(PaperStep(kind: 'rule', ruleStyle: el.options['style'] as String? ?? 'dashed'));
         case 'items':
           final showMods = el.options['show_modifiers'] != false;

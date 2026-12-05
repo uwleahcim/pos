@@ -21,15 +21,21 @@ List<String> billLines(String text) {
   return lines;
 }
 
-/// The guest's bill as a manager sets it for the location: the printer bills come out of, the restaurant's own
-/// lines at the top (the first prints big) and the lines that close it. A sample prints what is being tried
-/// before any of it is saved. Saved on the hub, which prints every bill by it from the next one on.
+/// The guest's bill as a manager sets it for the location: the printer bills come out of and the lines that
+/// close it. A sample prints what is being tried before any of it is saved. Saved on the hub, which prints
+/// every bill by it from the next one on.
+///
+/// The top of the bill is what the restaurant says of itself, typed under Restaurant details. Only a hub
+/// older than those keeps the top as lines of the bill's own ([ownTop]): the first prints big.
 class BillDialog extends StatefulWidget {
-  const BillDialog({super.key, required this.api, required this.token, required this.bill});
+  const BillDialog({super.key, required this.api, required this.token, required this.bill, this.ownTop = false});
 
   final PosApi api;
   final String token;
   final BillSettings bill;
+
+  /// The hub is older than the restaurant's details: the lines at the top of the bill are typed here.
+  final bool ownTop;
 
   @override
   State<BillDialog> createState() => _BillDialogState();
@@ -61,10 +67,11 @@ class _BillDialogState extends State<BillDialog> {
     return null;
   }
 
-  Future<void> _run(Future<void> Function(List<String> header, List<String> footer) send) async {
-    final header = billLines(_header.text);
+  Future<void> _run(Future<void> Function(List<String>? header, List<String> footer) send) async {
+    // (the top is not this dialog's to send where the restaurant's details head the bill)
+    final header = widget.ownTop ? billLines(_header.text) : null;
     final footer = billLines(_footer.text);
-    final problem = _problem(header, footer);
+    final problem = _problem(header ?? const [], footer);
     if (problem != null) {
       setState(() {
         _message = problem;
@@ -146,22 +153,33 @@ class _BillDialogState extends State<BillDialog> {
                 ),
               ),
               const SizedBox(height: 14),
-              TextField(
-                key: const ValueKey('bill-header'),
-                controller: _header,
-                minLines: 3,
-                maxLines: maxBillLines,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  labelText: 'Top of the bill',
-                  alignLabelWithHint: true,
-                  hintText: 'Restaurant name\nAddress\nPhone',
-                  helperText: 'One line each. The first line prints big.',
-                  border: OutlineInputBorder(),
-                  isDense: true,
+              if (widget.ownTop) ...[
+                TextField(
+                  key: const ValueKey('bill-header'),
+                  controller: _header,
+                  minLines: 3,
+                  maxLines: maxBillLines,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Top of the bill',
+                    alignLabelWithHint: true,
+                    hintText: 'Restaurant name\nAddress\nPhone',
+                    helperText: 'One line each. The first line prints big.',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 14),
+                const SizedBox(height: 14),
+              ] else
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Text(
+                    'The top of the bill is the restaurant\'s name, address and phone number, typed under '
+                    'Restaurant details.',
+                    key: const ValueKey('bill-top-from-details'),
+                    style: hint,
+                  ),
+                ),
               TextField(
                 key: const ValueKey('bill-footer'),
                 controller: _footer,

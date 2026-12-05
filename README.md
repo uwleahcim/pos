@@ -78,7 +78,9 @@ merges after any disconnect.
   the network, to-go orders at the takeout counter with PAID or NOT PAID on the bag's ticket, tickets that say
   "Ticket 2 of 3" and name the other stations cooking): `docs/printing.md`
 - The guest's bill (the Bill button beside the total, what the paper says, which printer it comes out of, a
-  screen's own printer, the restaurant's lines at the top and the foot): `docs/bill.md`
+  screen's own printer, the restaurant's lines at the top and the foot): `docs/bill.md`; the restaurant's
+  own details (name, address, phone, fax, email, website, hours), typed once and printed piece by piece:
+  `docs/restaurant-details.md`
 - Splitting a check (by seat in one tap, dishes moved or shared between checks, evenly; what each check
   comes to and its bill; one order all along): `docs/split.md`
 - Moving a table, merging two checks, moving dishes to another table's check and giving all of a server's

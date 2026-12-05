@@ -45,8 +45,8 @@ with the screen, up to a television turned to the guest.
 
 **While no order is open there** (the list of checks, the floor, any other screen), the restaurant's name
 and "Welcome", under the restaurant's mark: a soft shape in the theme's colour with the first letters of
-its name on it ("China Sky" is "CS"). The name is the first line of the top of the bill (Location › The
-bill › Top of the bill), or the location's name until any line was typed there; with neither, "Welcome"
+its name on it ("China Sky" is "CS"). The name is the one typed under Location › Restaurant details
+(`restaurant-details.md`), or the location's name until any was typed there; with neither, "Welcome"
 alone under a wave. The mark is drawn from the name; it is not the restaurant's logo ("Not built").
 
 **An order that was just opened and has no dish yet** greets its guest by name already, large in the middle
