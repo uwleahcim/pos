@@ -19,20 +19,33 @@
 from __future__ import annotations
 
 import logging
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Response
 
 from ..identity.tokens import Grant
 from ..phones.recordings import PbxError, Recordings
+from ..sync.oplog import OpStore
 from .auth import holder
+
+if TYPE_CHECKING:
+    from ..sync.pgstore import PgOpStore
 
 log = logging.getLogger("pos.phones.recordings")
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    store: OpStore | PgOpStore
+    recordings: Recordings
+
+
 def add_calls(app: FastAPI) -> None:
+    hub: Needs = app.state
+
     def order_of(order_id: str) -> Any:
-        entry = app.state.store.entry(order_id)
+        entry = hub.store.entry(order_id)
         if entry is None:
             raise HTTPException(404, {"error": "unknown_id", "message": "There is no such check."})
         return entry
@@ -41,7 +54,7 @@ def add_calls(app: FastAPI) -> None:
     def read_calls(order_id: str) -> dict[str, Any]:
         """The recorded calls that go with an order: who called whom, when and for how long."""
         entry = order_of(order_id)
-        recordings: Recordings = app.state.recordings
+        recordings = hub.recordings
         if entry.phone:
             recordings.refresh()  # the call that just ended is on the list
         status = recordings.status()
@@ -58,7 +71,7 @@ def add_calls(app: FastAPI) -> None:
     def read_call_audio(order_id: str, call_id: str, grant: Annotated[Grant, Depends(holder("calls"))]) -> Response:
         """One of the order's calls as an MP3, for whoever may listen to them."""
         entry = order_of(order_id)
-        recordings: Recordings = app.state.recordings
+        recordings = hub.recordings
         if not recordings.belongs(call_id, entry.phone, entry.first_ms, entry.promised_ms):
             raise HTTPException(404, {"error": "unknown_call", "message": "That call is not one of this order's."})
         try:
@@ -82,5 +95,5 @@ def add_calls(app: FastAPI) -> None:
     @app.get("/phones/recordings")
     def read_recordings_status() -> dict[str, Any]:
         """How the hub stands with the PBX's call recordings."""
-        recordings: Recordings = app.state.recordings
+        recordings = hub.recordings
         return recordings.status(ask=True)

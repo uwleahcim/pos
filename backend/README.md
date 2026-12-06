@@ -70,6 +70,10 @@ beside the API, the middleware, a line for each module) and defines no call. Wha
   a call takes and not what it gives. `tests/contract/test_app_fixtures.py` holds the answers the app's tests
   are written against (`apps/pos_app/test/fixtures/*.json`: a check, the floor, the menu, two dishes) to what
   the hub answers today: a field renamed in one of those answers fails there, and says which.
+- A module of routes says at its top what it reads of the hub: a `Needs` (a `typing.Protocol`, a line for each
+  thing) and `hub: Needs = app.state` in its `add_...(app)`; its routes read `hub.store`, never `app.state`
+  (`pos/api/notes.py` shows it). `tests/test_route_needs.py` holds each list to the code, and holds the modules
+  not done yet in a list that only gets shorter. A new module declares its `Needs` from the start.
 - The hub asks its routes in the order they were added and takes the first that fits, so a word
   (`/orders/ahead`) is added before the `{part}` that would take it for an id (`/orders/{order_id}`).
 

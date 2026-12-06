@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import Depends, FastAPI, Query
 
@@ -22,6 +22,7 @@ from ..orders.taken_off import by_check, taken_off_rows
 from ..orders.typed import typed_rows
 from ..orders.voids import void_rows
 from ..sync.oplog import OpStore
+from ..tax.model import TaxProfile
 from .auth import holder
 
 if TYPE_CHECKING:
@@ -46,15 +47,23 @@ def _void_totals(voids: list[dict[str, Any]], key: Callable[[dict[str, Any]], st
     return [{"key": name, "amount": str(amount), "count": count} for name, (amount, count) in ranked]
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    store: OpStore | PgOpStore
+    taxes: TaxProfile
+    pricing: PricingRules
+
+
 def add_adjustments(app: FastAPI) -> None:
     """`GET /pricing/rules` and `GET /reports/adjustments`."""
+    hub: Needs = app.state
 
     # Discounts and charges: the rules are data, a manager approves on the spot, reports say who and why ----
     @app.get("/pricing/rules")
     def read_pricing_rules() -> dict[str, Any]:
         """The discount reasons and service charges this location allows, with their limits and who may apply them."""
-        rules: PricingRules = app.state.pricing
-        return rules.as_json()
+        return hub.pricing.as_json()
 
     @app.get("/reports/adjustments", dependencies=[Depends(holder("reports"))])
     def report_adjustments(
@@ -73,7 +82,7 @@ def add_adjustments(app: FastAPI) -> None:
         sold at a typed price (an off-menu dish, a market price; rung in since `since`, oldest first): what
         it was called, for how much, who rang it in, on which check; added up by who rang it in. One voided
         since is marked and counts for nothing here."""
-        store: OpStore | PgOpStore = app.state.store
+        store = hub.store
         discounts: list[dict[str, Any]] = []
         charges: list[dict[str, Any]] = []
         voids: list[dict[str, Any]] = []
@@ -84,7 +93,7 @@ def add_adjustments(app: FastAPI) -> None:
         by_approver: dict[str, Decimal] = {}
         removed = 0
         for state in store.views(store.index(active_since=since)):  # by order id; only the ones that recent
-            check = check_for(state, app.state.taxes, app.state.pricing)
+            check = check_for(state, hub.taxes, hub.pricing)
             about = {"order_id": state.order_id, "table": state.fields.get("table"), "status": state.status}
             for row in check["discounts"]:
                 discounts.append({**about, **row})

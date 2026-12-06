@@ -29,15 +29,15 @@ service reaches the people already signed in.
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from ..identity.staff import Directory
 from ..identity.tokens import Grant
 from ..notes import ReadOnlyError, Refused, ShiftNotes
-from .auth import acting, holder
+from .auth import Signing, acting, holder
+from .feed import ChangeFeed
 
 
 class NoteIn(BaseModel):
@@ -56,23 +56,31 @@ class EntryIn(BaseModel):
     device: str = ""
 
 
+class Needs(Signing, Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    notes: ShiftNotes
+    feed: ChangeFeed
+
+
 def add_shift_notes(app: FastAPI) -> None:
+    hub: Needs = app.state
+
     def notes() -> ShiftNotes:
-        return app.state.notes
+        return hub.notes
 
     def refused(err: Refused) -> HTTPException:
         status = 404 if err.code.startswith("unknown_") else 409 if err.code in ("too_many", "ended") else 422
         return HTTPException(status, {"error": err.code, "message": err.message})
 
     def known(staff_id: str) -> str:
-        return acting(app.state, staff_id).staff_id  # whoever signed in at the screen
+        return acting(hub, staff_id).staff_id  # whoever signed in at the screen
 
     def staff() -> list[tuple[str, str]]:
-        directory: Directory = app.state.staff
-        return [(s.staff_id, s.name) for s in directory.all()]
+        return [(s.staff_id, s.name) for s in hub.staff.all()]
 
     def told() -> None:
-        app.state.feed.changed("notes")
+        hub.feed.changed("notes")
 
     @app.get("/notes")
     def read_notes(staff_id: str = Query(..., max_length=120)) -> dict[str, Any]:

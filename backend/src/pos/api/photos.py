@@ -12,7 +12,7 @@ from __future__ import annotations
 import base64
 import binascii
 import time
-from typing import Any
+from typing import Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from pydantic import BaseModel, Field
@@ -36,8 +36,15 @@ class PhotoIn(BaseModel):
     taken_at: float | None = None
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    photos: PhotoStore
+
+
 def add_photos(app: FastAPI) -> None:
     """`POST` and `GET /events/photos`, and `GET /events/photos/{photo_id}`."""
+    hub: Needs = app.state
 
     @app.post("/events/photos", status_code=202)
     def put_photo(body: PhotoIn) -> dict[str, Any]:
@@ -60,7 +67,7 @@ def add_photos(app: FastAPI) -> None:
             jpeg=jpeg,
         )
         try:
-            app.state.photos.put(photo)
+            hub.photos.put(photo)
         except ValueError as err:
             raise HTTPException(413, {"error": "too_large"}) from err
         except ReadOnlyError as err:
@@ -80,7 +87,7 @@ def add_photos(app: FastAPI) -> None:
     def list_photos(limit: int = Query(50, ge=1, le=500)) -> dict[str, Any]:
         """The pictures the screens took, newest first, without the pictures themselves. They are part of a
         check's history: the session of whoever holds `history` reads them."""
-        photos: PhotoStore = app.state.photos
+        photos = hub.photos
         return {
             "photos": [
                 {
@@ -99,7 +106,7 @@ def add_photos(app: FastAPI) -> None:
     @app.get("/events/photos/{photo_id}", dependencies=[Depends(holder("history"))])
     def get_photo(photo_id: str) -> Response:
         """The picture itself, for whoever holds `history` (a manager and an owner always)."""
-        photo = app.state.photos.get(photo_id)
+        photo = hub.photos.get(photo_id)
         if photo is None:
             raise HTTPException(404, "no such photo")
         return Response(photo.jpeg, media_type="image/jpeg")
