@@ -4,7 +4,8 @@
   stores the ones it has not seen and answers 202 with `accepted`, the log's `cursor`, the `print_jobs` and
   `texts` they set off, and `refused`: the operations it would not take, each with its problems, while the
   rest of the batch goes through. 413 `too_many` past `pos.api.limits.OPS_MOST` operations, 422 for an
-  operation that is not one (`unknown_kind`, `bad_stamp`, `clock_drift`), 503 `read_only` on a standby hub.
+  operation that is not one (`unknown_kind`, `bad_stamp`, `clock_drift`), 409 `newer_op` for one of a shape
+  newer than this hub reads (docs/op-versions.md), 503 `read_only` on a standby hub.
 - `GET /ops?since=&limit=` (manager token): the log operation by operation, for a person looking into a fault.
 
 Before a batch is stored the hub judges it, in the order the log will read it, and every judge is the hub's
@@ -54,7 +55,7 @@ from ..orders.voids import void_ops
 from ..printing.service import PrintService
 from ..shipday.follow import own_word as shipday_word
 from ..sync.hlc import HLC
-from ..sync.oplog import KINDS, MAX_QTY, ClockDriftError, Discount, Op, OpStore, OrderState, apply, good_qty
+from ..sync.oplog import KINDS, MAX_QTY, OP_VERSION, ClockDriftError, Discount, Op, OpStore, OrderState, apply, good_qty
 from ..sync.pgstore import ReadOnlyError
 from .auth import Signing, a_manager, powers_of, signed_in, unsigned_screens
 from .guests import follow_merges
@@ -140,6 +141,7 @@ class OpIn(BaseModel):
     device: str
     kind: str
     data: dict[str, Any] = Field(default_factory=dict, max_length=200)
+    v: int = Field(1, ge=1, le=32767, description="the version of the shape of `data`; 1 where none is said")
 
     def to_op(self) -> Op:
         return Op(
@@ -149,6 +151,7 @@ class OpIn(BaseModel):
             device=self.device,
             kind=self.kind,
             data=self.data,
+            v=self.v,
         )
 
 
@@ -160,6 +163,7 @@ def op_out(op: Op) -> dict[str, Any]:
         "device": op.device,
         "kind": op.kind,
         "data": op.data,
+        "v": op.v,
     }
 
 
@@ -526,6 +530,12 @@ def add_order_log(app: FastAPI) -> None:
                 raise HTTPException(400, f"op {op.op_id} belongs to order {op.order_id}")
             if op.kind not in KINDS:
                 raise HTTPException(422, {"error": "unknown_kind", "op_id": op.op_id})
+            if op.v > OP_VERSION:
+                # a screen updated before its hub: it keeps the operation and asks again (409 is not the
+                # hub's word that it can never be taken, as a 422 is), and this hub takes it once updated
+                words = "This screen is newer than the hub. Update the hub; nothing rung in here is lost."
+                detail = {"error": "newer_op", "op_id": op.op_id, "v": op.v, "reads": OP_VERSION, "message": words}
+                raise HTTPException(409, detail)
             if not op.device or not op.hlc.endswith(f"-{op.device}") or not _stamped(op.hlc):
                 raise HTTPException(422, {"error": "bad_stamp", "op_id": op.op_id})
         hub.menu.refresh()

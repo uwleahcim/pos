@@ -25,7 +25,18 @@ from psycopg.types.json import Jsonb
 
 from .. import db, migrations
 from .hlc import HLC
-from .oplog import KINDS, MAX_DRIFT_MS, ClockDriftError, Op, OrderEntry, OrderState, Views, replay
+from .oplog import (
+    KINDS,
+    MAX_DRIFT_MS,
+    OP_VERSION,
+    ClockDriftError,
+    NewerOpError,
+    Op,
+    OrderEntry,
+    OrderState,
+    Views,
+    replay,
+)
 
 log = logging.getLogger(__name__)
 
@@ -50,11 +61,17 @@ _ENTRY = "order_id, status, first_ms, last_ms, version, tip, phone, promised_ms"
 _APPEND_LOCK = 7_031  # advisory lock key: one appender at a time on this database
 
 _COLUMNS = "op_id, order_id, hlc_wall, hlc_counter, hlc_node, device, kind, data"
+"""An operation's columns since migration 1. Its version (`v`, migration 7) is asked for beside them where
+the database has the column (`PgOpStore._columns`)."""
+
+_LOOK_AGAIN = 30.0
+"""Seconds between two looks for the column `v` on a database that did not have it: a standby whose primary
+has not been updated yet gets it from there, in its own time."""
 
 
 def _row_to_op(row: tuple[Any, ...]) -> Op:
-    op_id, order_id, wall, counter, node, device, kind, data = row
-    return Op(op_id=op_id, order_id=order_id, hlc=HLC(wall, counter, node), device=device, kind=kind, data=data)
+    op_id, order_id, wall, counter, node, device, kind, data, v = row
+    return Op(op_id=op_id, order_id=order_id, hlc=HLC(wall, counter, node), device=device, kind=kind, data=data, v=v)
 
 
 class ReadOnlyError(RuntimeError):
@@ -69,6 +86,8 @@ class PgOpStore:
         self._physical = physical or (lambda: int(time.time() * 1000))
         self._views = Views()
         self._indexed = False  # the orders table is there and level with the log
+        self._versioned = False  # the log has the column `v` (migration 7)
+        self._looked = float("-inf")  # when it was last looked for, by the monotonic clock
         if self.role == "primary":
             self._ensure_index()
 
@@ -86,6 +105,29 @@ class PgOpStore:
 
     def close(self) -> None:
         self._pool.close()
+
+    def _has_versions(self, conn: Any = None) -> bool:
+        """Whether the log keeps each operation's version (the column `v`, migration 7). A standby whose
+        primary has not been updated yet has no such column, and no operation that would need one: every
+        operation in a log without it is of version 1. Once the column is seen it is there for good; until
+        then it is looked for again every `_LOOK_AGAIN` seconds."""
+        if self._versioned or time.monotonic() - self._looked < _LOOK_AGAIN:
+            return self._versioned
+        asked = (
+            "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() "
+            "AND table_name = 'ops' AND column_name = 'v'"
+        )
+        if conn is not None:  # on the connection the caller holds: the pool is not asked for a second one
+            found = conn.execute(asked).fetchone()
+        else:
+            with self._pool.connection() as own:
+                found = own.execute(asked).fetchone()
+        self._versioned, self._looked = found is not None, time.monotonic()
+        return self._versioned
+
+    def _columns(self, conn: Any = None) -> str:
+        """What a read of the log asks for: an operation's columns and its version, 1 where the log keeps none."""
+        return f"{_COLUMNS}, v" if self._has_versions(conn) else f"{_COLUMNS}, 1"
 
     @property
     def cursor(self) -> int:
@@ -113,6 +155,10 @@ class PgOpStore:
                 raise ClockDriftError(op, now)
             if op.kind not in KINDS:
                 raise ValueError(f"unknown op kind {op.kind!r}")
+            if op.v < 1:
+                raise ValueError(f"op {op.op_id}: no version {op.v!r}")
+            if op.v > OP_VERSION:
+                raise NewerOpError(op)
         accepted: list[Op] = []
         try:
             if not self._indexed:
@@ -127,23 +173,23 @@ class PgOpStore:
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (_APPEND_LOCK,))
         row = conn.execute("SELECT COALESCE(MAX(seq), 0) FROM ops").fetchone()
         seq = int(row[0]) if row else 0
+        # a log without the column `v` (a database promoted before its migration reached it) holds
+        # operations of version 1 alone, and `append` let nothing newer through
+        versioned = self._has_versions(conn)
+        if not versioned and any(op.v != 1 for op in batch):
+            self._looked = float("-inf")  # look now, whenever it was last looked for
+            if not self._has_versions(conn):
+                raise RuntimeError("the log has no column for an operation's version: migration 7 is missing")
+            versioned = True
+        columns, marks = (f"{_COLUMNS}, v", 10) if versioned else (_COLUMNS, 9)
+        sql = (
+            f"INSERT INTO ops (seq, {columns}) VALUES ({', '.join(['%s'] * marks)}) "
+            "ON CONFLICT (op_id) DO NOTHING RETURNING seq"
+        )
         for op in batch:
             seq += 1
-            inserted = conn.execute(
-                f"INSERT INTO ops (seq, {_COLUMNS}) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
-                "ON CONFLICT (op_id) DO NOTHING RETURNING seq",
-                (
-                    seq,
-                    op.op_id,
-                    op.order_id,
-                    op.hlc.wall_ms,
-                    op.hlc.counter,
-                    op.hlc.node,
-                    op.device,
-                    op.kind,
-                    Jsonb(op.data),
-                ),
-            ).fetchone()
+            values = (seq, op.op_id, op.order_id, op.hlc.wall_ms, op.hlc.counter, op.hlc.node, op.device, op.kind)
+            inserted = conn.execute(sql, (*values, Jsonb(op.data), op.v)[:marks]).fetchone()
             if inserted is None:
                 seq -= 1  # a duplicate: keep `seq` dense
                 continue
@@ -151,7 +197,7 @@ class PgOpStore:
         self._index_orders(conn, sorted({op.order_id for op in accepted}))
 
     def since(self, cursor: int, limit: int | None = None) -> list[Op]:
-        sql = f"SELECT {_COLUMNS} FROM ops WHERE seq > %s ORDER BY seq"
+        sql = f"SELECT {self._columns()} FROM ops WHERE seq > %s ORDER BY seq"
         params: tuple[Any, ...] = (cursor,)
         if limit is not None:
             sql += " LIMIT %s"
@@ -168,8 +214,9 @@ class PgOpStore:
             return [(int(seq), order_id) for seq, order_id in conn.execute(sql, (cursor, limit))]
 
     def for_order(self, order_id: str) -> list[Op]:
+        columns = self._columns()
         with self._pool.connection() as conn:
-            rows = conn.execute(f"SELECT {_COLUMNS} FROM ops WHERE order_id = %s ORDER BY seq", (order_id,))
+            rows = conn.execute(f"SELECT {columns} FROM ops WHERE order_id = %s ORDER BY seq", (order_id,))
             return [_row_to_op(row) for row in rows]
 
     def order_ids(self) -> list[str]:
@@ -288,15 +335,13 @@ class PgOpStore:
         entry = self.entry(order_id)
         return None if entry is None else self.views([entry])[0]
 
-    @staticmethod
-    def _replayed(conn: Any, order_ids: Sequence[str]) -> list[tuple[OrderState, int, str]]:
+    def _replayed(self, conn: Any, order_ids: Sequence[str]) -> list[tuple[OrderState, int, str]]:
         """These orders replayed from the log as this connection sees it, each with the cursor and the id of
         its newest arrival."""
         ops: dict[str, list[Op]] = {}
         newest: dict[str, tuple[int, str]] = {}
-        rows = conn.execute(
-            f"SELECT seq, {_COLUMNS} FROM ops WHERE order_id = ANY(%s) ORDER BY seq", (list(order_ids),)
-        )
+        columns = self._columns(conn)
+        rows = conn.execute(f"SELECT seq, {columns} FROM ops WHERE order_id = ANY(%s) ORDER BY seq", (list(order_ids),))
         for seq, *row in rows:
             op = _row_to_op(tuple(row))
             ops.setdefault(op.order_id, []).append(op)
