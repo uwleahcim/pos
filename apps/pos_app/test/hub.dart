@@ -4369,10 +4369,11 @@ class Hub {
         }, 409);
       }
       final row = screensKept!.where((row) => row['screen_id'] == id).firstOrNull;
-      if (row == null)
+      if (row == null) {
         return json({
           'detail': {'error': 'unknown_screen'},
         }, 404);
+      }
       if (row['revoked_ms'] == null) {
         row['revoked_ms'] = staffAtMs;
         row['revoked_by'] = 'Mike';

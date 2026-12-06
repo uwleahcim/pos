@@ -46,7 +46,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'device': 'ipad1',
       'endpoints': ['http://hub1:8000'],
-      if (key != null) 'screen_key': key,
+      'screen_key': ?key,
       if (key != null) 'screen_id': 's1',
     });
     return Settings.load();
