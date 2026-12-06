@@ -426,6 +426,7 @@ enrollmentWords: String? enrollmentWords(ApiException err)
 guidePinWords: String? guidePinWords(ApiException err)
 httpDateMs: int? httpDateMs(String? header)
 isoDay: String isoDay(DateTime day)
+renewedHeader: const renewedHeader
 screenHeader: const screenHeader
 splitItems: (int, Map<String, String>) splitItems((String, String) bodyAndLocale)
 tooManyTries: String tooManyTries(ApiException err)

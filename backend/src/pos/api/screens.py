@@ -6,9 +6,17 @@ whatever else it carries. A call without a key, or with one the hub did not sign
 `not_enrolled`) once the location's rule says so (`screens.enrolled_only`), and is let through as before
 until then, so a location enrolls its screens one by one with the hub running as it always has.
 
-The answer that turns a screen away carries `x-pos-enroll`: `revoked`, `none` or `unknown`. The app reads the
-header, not the body: it forgets a key that is `revoked` or `unknown`, and says on its sign-in screen that it
-is not enrolled.
+A key runs two weeks (`pos.identity.screens.SCREEN_TTL`), and **where the list is, the list says; where it is
+not, the key's days say**: a screen the list has live is let through on a key that is in its last week or
+has run out, and the answer carries a new key (`x-pos-screen-renewed`), which the app keeps and sends from
+then on; a screen the list does not know (the cloud; a hub restored from an older backup) is turned away
+once its key has run out (401 `screen_expired`), under the rule, as a screen without a key is. A revoked
+screen's key is never made again, so it is good for two weeks at most where the list is not.
+
+The answer that turns a screen away carries `x-pos-enroll`: `revoked`, `none`, `unknown` or `expired`. The
+app reads the header, not the body: it forgets a key that is `revoked`, keeps one that is `unknown` or
+`expired` (the other hub of the location may still take it, or make it again), and says on its sign-in
+screen that it is not enrolled.
 
 What the gate never turns away, rule or no rule: `/health` (the hub's own checks and `hubctl` ask it),
 `POST /admin/session` and `POST /screens/enroll` (how a screen without a key gets one: a manager's PIN, typed
@@ -27,7 +35,8 @@ The routes, all a manager's but the last:
   enrolls it again instead, which takes the old key back the same way.
 - `PUT /screens/rule {enrolled_only}`: the rule. Turned on only from a screen that is enrolled (409
   `this_screen_first`), or from the terminal, so the hand that turns it on is not turned away by it.
-- `GET /screens/me`: what the hub makes of this screen's key, and the rule. Anybody's.
+- `GET /screens/me`: what the hub makes of this screen's key, whether this hub has the screen on its list
+  (`listed`: where it does not, the key is not made again here), and the rule. Anybody's.
 """
 
 from __future__ import annotations
@@ -56,15 +65,21 @@ log = logging.getLogger(__name__)
 SCREEN = "x-pos-screen"
 """The header a screen's key is sent in."""
 ENROLL = "x-pos-enroll"
-"""The header on the answer that turns a screen away for want of a key: `revoked`, `none` or `unknown`."""
+"""The header on the answer that turns a screen away for want of a key: `revoked`, `none`, `unknown` or
+`expired`."""
+RENEWED = "x-pos-screen-renewed"
+"""The header on an answer to a screen whose key is in its last week, or ran out, where the list has the
+screen live: the key made again, which the screen sends from then on."""
 
 OPEN = frozenset({"/health", "/admin/session", "/screens/enroll", "/screens/me", "/online/push"})
 OPEN_UNDER = ("/twilio/",)
 
 _state: ContextVar[tuple[str, ScreenGrant | None]] = ContextVar("pos_screen", default=("none", None))
-"""What the call being answered carried: `ok` and the grant, else `none`, `unknown` or `revoked` and None."""
+"""What the call being answered carried: `ok` and the grant, else `none`, `unknown`, `revoked` or `expired`
+and None."""
 
 _warned: dict[str, float] = {}
+_renewed: dict[str, float] = {}
 WARN_EVERY = 3600.0
 RULE_FRESH = 2.0
 """How long the gate goes on the rule it read last. The setting is read off the server's loop, on a thread,
@@ -98,16 +113,7 @@ class ScreenGate:
         screens: EnrolledScreens = state.screens
         sent = next((raw.decode("latin-1") for name, raw in scope.get("headers") or () if name == SCREEN.encode()), "")
         token = sent.strip()
-        grant = keys.read(token) if token else None
-        if grant is not None:
-            if not grant.terminal and screens.revoked(grant.screen_id):
-                standing: tuple[str, ScreenGrant | None] = ("revoked", None)
-            else:
-                standing = ("ok", grant)
-                if not grant.terminal:
-                    screens.heard(grant.screen_id)
-        else:
-            standing = ("unknown" if token else "none", None)
+        standing, renewed = _standing(keys, screens, token)
         if standing[0] != "ok" and not _open(scope):
             if standing[0] == "revoked" or await _enrolled_only(state):
                 await _turned_away(standing[0])(scope, receive, send)
@@ -116,9 +122,57 @@ class ScreenGate:
                 _warn(scope)
         mark = _state.set(standing)
         try:
-            await self.app(scope, receive, send)
+            await self.app(scope, receive, _with_key(send, renewed) if renewed else send)
         finally:
             _state.reset(mark)
+
+
+def _standing(
+    keys: ScreenKeys, screens: EnrolledScreens, token: str
+) -> tuple[tuple[str, ScreenGrant | None], str | None]:
+    """What the call's key says, and the key made again where that is due (see the module). The terminal's
+    key is nobody's on the list and is never made again: `hubctl` makes one for each command."""
+    grant = keys.read(token, run_out=True) if token else None
+    if grant is None or (grant.terminal and keys.ran_out(grant)):
+        return ("unknown" if token else "none", None), None
+    if grant.terminal:
+        return ("ok", grant), None
+    listed = screens.standing(grant.screen_id)
+    if listed == "revoked":
+        return ("revoked", None), None
+    if listed is None:  # where the list is not, the key's days say
+        return (("expired", None) if keys.ran_out(grant) else ("ok", grant)), None
+    screens.heard(grant.screen_id)
+    if not keys.due(grant):
+        return ("ok", grant), None
+    renewed, _ = keys.issue(grant.screen_id, grant.name)
+    _say_renewed(grant, keys.left(grant))
+    return ("ok", grant), renewed
+
+
+def _with_key(send: Send, renewed: str) -> Send:
+    """`send`, with the key made again on the answer's headers."""
+
+    async def send_with_key(message: Any) -> None:
+        if message["type"] == "http.response.start":
+            message = {**message, "headers": [*(message.get("headers") or ()), (RENEWED.encode(), renewed.encode())]}
+        await send(message)
+
+    return send_with_key
+
+
+def _say_renewed(grant: ScreenGrant, left: float) -> None:
+    """One line an hour at most for each screen: a screen whose app is older than the renewed key sends the
+    old one with every call, and is answered with a new one every time."""
+    now = time.monotonic()
+    if now - _renewed.get(grant.screen_id, -WARN_EVERY) < WARN_EVERY:
+        return
+    if len(_renewed) > 500:
+        _renewed.clear()
+    _renewed[grant.screen_id] = now
+    log.info(
+        "screen %s (%s): key made again; the old one had %.1f days left", grant.screen_id, grant.name, left / 86400
+    )
 
 
 async def _enrolled_only(state: Any) -> bool:
@@ -141,6 +195,14 @@ def _turned_away(why: str) -> JSONResponse:
         detail = {
             "error": "screen_revoked",
             "message": "This screen's key was taken back. A manager enrolls it again (Settings, This screen).",
+        }
+    elif why == "expired":
+        detail = {
+            "error": "screen_expired",
+            "message": (
+                "This screen's key ran out, and this hub has no list to make it again from."
+                " A manager enrolls it again (Settings, This screen)."
+            ),
         }
     else:
         detail = {
@@ -275,9 +337,12 @@ def add_screens(app: FastAPI) -> None:
     @app.get("/screens/me")
     def read_me() -> dict[str, Any]:
         """What the hub makes of this screen's key: `enrolled`, and the `screen_id`, `name` and `expires` of
-        a good one; `key`, what was sent (`ok`, `none`, `unknown` or `revoked`); and the rule. Answered to
-        every screen, enrolled or not, so a screen can say why it is turned away."""
+        a good one, with `listed`, whether this hub has the screen on its list (where it does not, the key is
+        taken on its days alone and not made again here); `key`, what was sent (`ok`, `none`, `unknown`,
+        `revoked` or `expired`); and the rule. Answered to every screen, enrolled or not, so a screen can say
+        why it is turned away."""
         settings: SettingStore = app.state.settings
+        screens: EnrolledScreens = app.state.screens
         standing, grant = _state.get()
         answer: dict[str, Any] = {
             "enrolled": grant is not None and not grant.terminal,
@@ -285,5 +350,8 @@ def add_screens(app: FastAPI) -> None:
             "enrolled_only": settings.get("screens")["enrolled_only"],
         }
         if grant is not None:
-            answer.update({"screen_id": grant.screen_id, "name": grant.name, "expires": grant.expires})
+            listed = not grant.terminal and screens.standing(grant.screen_id) == "live"
+            answer.update(
+                {"screen_id": grant.screen_id, "name": grant.name, "expires": grant.expires, "listed": listed}
+            )
         return answer

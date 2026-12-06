@@ -154,6 +154,15 @@ def test_a_revoke_on_one_hub_holds_on_the_other_within_the_refresh(scratch: Scra
         other.tick += 5.0
         assert other.store.revoked("s1") is True  # and reads again once that is stale
         assert other.store.revoked("s_never") is False  # a screen on no line: nothing against it
+        # what the gate goes by: a live screen's key is made again here, a revoked one's never, and one on
+        # no line is taken for its days (pos.identity.screens, "where the list is")
+        one.store.enroll("s2", "ipad2", "Mike")
+        other.tick += 5.0
+        assert (other.store.standing("s1"), other.store.standing("s2"), other.store.standing("s_never")) == (
+            "revoked",
+            "live",
+            None,
+        )
     finally:
         one.close()
         other.close()

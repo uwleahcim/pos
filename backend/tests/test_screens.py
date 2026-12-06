@@ -9,9 +9,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
-from pos.api.screens import ENROLL, SCREEN
+from pos.api.screens import ENROLL, RENEWED, SCREEN
 from pos.devices import DevicesSeen
-from pos.identity.screens import SCREEN_TTL, TERMINAL_TTL, EnrolledScreens, ScreenKeys
+from pos.identity.screens import RENEW_FROM, SCREEN_TTL, TERMINAL_TTL, EnrolledScreens, ScreenKeys
 from pos.settings import SettingStore, clean_screens
 from pos.sync.oplog import OpStore
 
@@ -86,6 +86,7 @@ def test_a_manager_enrolls_this_screen_and_it_is_handed_a_key_of_its_own():
         "screen_id": made["screen_id"],
         "name": "ipad1",
         "expires": T + SCREEN_TTL,
+        "listed": True,
     }
 
 
@@ -258,12 +259,119 @@ def test_what_the_gate_never_turns_away():
     assert ENROLL not in hub.c.options("/menu").headers
 
 
-def test_a_call_with_a_key_that_ran_out_is_a_call_without_one():
+# --- keys that run out, and are made again where the list is ---------------------------------------------------
+
+
+DAY = 24 * 3600.0
+
+
+def renewed(answer) -> str | None:
+    return answer.headers.get(RENEWED)
+
+
+def test_a_key_runs_two_weeks_and_is_made_again_on_the_way_through_in_its_last_week():
     hub = Hub()
     made = hub.enroll("ipad1")
     hub.rule(True, headers=key(made))
-    hub.clock.now += SCREEN_TTL + 1
-    assert refusal(hub.c.get("/devices", headers=key(made))) == (401, "not_enrolled", "unknown")
+    assert SCREEN_TTL == 14 * DAY and RENEW_FROM == 7 * DAY
+    # the first week: the key is good, and nothing is made again
+    hub.clock.now += 6 * DAY
+    answer = hub.c.get("/devices", headers=key(made))
+    assert answer.status_code == 200 and renewed(answer) is None
+    # the last week: let through, and the answer carries a new key, this screen's, good for two weeks from now
+    hub.clock.now += 1 * DAY + 1
+    answer = hub.c.get("/devices", headers=key(made))
+    assert answer.status_code == 200
+    fresh = renewed(answer)
+    assert fresh is not None and fresh != made["token"]
+    grant = hub.keys.read(fresh)
+    assert grant is not None and (grant.screen_id, grant.name, grant.terminal) == (made["screen_id"], "ipad1", False)
+    assert grant.expires == hub.clock.now + SCREEN_TTL
+    # the new key is this screen: the list has one line, heard from, and the old key still gets through too
+    me = hub.c.get("/screens/me", headers={SCREEN: fresh}).json()
+    assert (me["enrolled"], me["key"], me["screen_id"], me["listed"]) == (True, "ok", made["screen_id"], True)
+    listed = hub.c.get("/screens", headers={**hub.manager, SCREEN: fresh}).json()["screens"]
+    assert [(row["screen_id"], row["this"]) for row in listed] == [(made["screen_id"], True)]
+    assert renewed(hub.c.get("/devices", headers={SCREEN: fresh})) is None  # two weeks left: nothing to do
+
+
+def test_a_key_that_ran_out_is_made_again_too_where_the_list_has_the_screen_live(caplog):
+    """A screen switched off for a month comes back to its own hub, and nobody has to enroll it again."""
+    hub = Hub()
+    made = hub.enroll("ipad1")
+    hub.rule(True, headers=key(made))
+    hub.clock.now += 30 * DAY
+    with caplog.at_level("INFO", logger="pos.api.screens"):
+        answer = hub.c.get("/devices", headers=key(made))
+    assert answer.status_code == 200
+    fresh = renewed(answer)
+    assert fresh is not None and hub.keys.read(fresh).expires == hub.clock.now + SCREEN_TTL
+    assert hub.keys.read(made["token"]) is None and hub.keys.read(made["token"], run_out=True) is not None
+    said = [r.getMessage() for r in caplog.records if "made again" in r.getMessage()]
+    assert len(said) == 1 and "ipad1" in said[0] and "-16.0 days left" in said[0]
+    # and said once: the next call with the old key is made again again, quietly
+    with caplog.at_level("INFO", logger="pos.api.screens"):
+        assert renewed(hub.c.get("/devices", headers=key(made))) is not None
+    assert len([r for r in caplog.records if "made again" in r.getMessage()]) == 1
+
+
+def test_a_key_from_before_keys_ran_out_is_made_again_on_the_screen_s_first_call():
+    """A screen enrolled when a key ran three years sends that key until it is rebuilt; the rebuilt screen
+    keeps the key the hub makes again, and from then on the cloud takes this screen for two weeks at most."""
+    hub = Hub()
+    made = hub.enroll("ipad1")
+    old, _ = hub.keys.issue(made["screen_id"], "ipad1", ttl=3 * 365 * DAY)
+    answer = hub.c.get("/devices", headers={SCREEN: old})
+    assert answer.status_code == 200
+    fresh = renewed(answer)
+    assert fresh is not None and hub.keys.read(fresh).expires == hub.clock.now + SCREEN_TTL
+
+
+def test_a_revoked_screen_s_key_is_never_made_again():
+    hub = Hub()
+    made = hub.enroll("ipad1")
+    other = hub.enroll("ipad2")
+    assert hub.c.post(f"/screens/{made['screen_id']}/revoke", headers={**hub.manager, **key(other)}).status_code == 200
+    hub.clock.now += 8 * DAY
+    answer = hub.c.get("/devices", headers=key(made))
+    assert refusal(answer) == (401, "screen_revoked", "revoked") and renewed(answer) is None
+    hub.clock.now += 30 * DAY
+    answer = hub.c.get("/devices", headers=key(made))
+    assert refusal(answer) == (401, "screen_revoked", "revoked") and renewed(answer) is None
+
+
+def test_where_the_list_is_not_a_key_is_good_for_its_days_and_no_longer():
+    """The cloud, or a hub restored from before the screen was enrolled: no line, so the key's days say.
+    A revoked screen is kept out of there within two weeks, instead of the years a key once ran."""
+    hub = Hub(secret="shared")
+    other = ScreenKeys("shared", clock=hub.clock)
+    token, _ = other.issue("s_elsewhere", "ipad9")  # enrolled on a hub whose list this one never saw
+    hub.rule(True, headers={SCREEN: hub.keys.terminal()})
+    hub.clock.now += 13 * DAY
+    answer = hub.c.get("/devices", headers={SCREEN: token})
+    assert answer.status_code == 200 and renewed(answer) is None  # taken on its signature, and not made again
+    me = hub.c.get("/screens/me", headers={SCREEN: token}).json()
+    assert (me["enrolled"], me["key"], me["listed"]) == (True, "ok", False)
+    hub.clock.now += 1 * DAY + 1
+    answer = hub.c.get("/devices", headers={SCREEN: token})
+    assert refusal(answer) == (401, "screen_expired", "expired") and renewed(answer) is None
+    assert "no list to make it again from" in answer.json()["detail"]["message"]
+    me = hub.c.get("/screens/me", headers={SCREEN: token}).json()
+    assert me == {"enrolled": False, "key": "expired", "enrolled_only": True}
+    # with the rule off, a key that ran out is a key the hub does not go by, as none is
+    hub.rule(False, headers={SCREEN: hub.keys.terminal()})
+    assert hub.c.get("/devices", headers={SCREEN: token}).status_code == 200
+    assert hub.c.get("/screens/me", headers={SCREEN: token}).json()["key"] == "expired"
+
+
+def test_the_terminal_s_key_runs_out_and_is_not_made_again():
+    hub = Hub()
+    made = hub.enroll("ipad1")
+    hub.rule(True, headers=key(made))
+    terminal = hub.keys.terminal()
+    assert renewed(hub.c.get("/devices", headers={SCREEN: terminal})) is None
+    hub.clock.now += TERMINAL_TTL + 1
+    assert refusal(hub.c.get("/devices", headers={SCREEN: terminal})) == (401, "not_enrolled", "unknown")
 
 
 # --- the terminal ----------------------------------------------------------------------------------------------
@@ -319,11 +427,11 @@ def test_the_list_knows_nothing_against_a_screen_that_is_on_no_line():
     """Where the list is not (the cloud; a hub restored from before the screen was enrolled), a key is taken
     on its signature alone (see `pos.identity.screens`)."""
     hub = Hub(secret="shared")
-    other = ScreenKeys("shared")
+    other = ScreenKeys("shared", clock=hub.clock)
     token, _ = other.issue("s_elsewhere", "ipad9")  # enrolled on a hub whose list this one never saw
     hub.rule(True, headers={SCREEN: hub.keys.terminal()})
     assert hub.c.get("/devices", headers={SCREEN: token}).status_code == 200
-    assert hub.screens.revoked("s_elsewhere") is False
+    assert hub.screens.standing("s_elsewhere") is None and hub.screens.revoked("s_elsewhere") is False
 
 
 def test_the_setting_takes_true_or_false_and_nothing_else():

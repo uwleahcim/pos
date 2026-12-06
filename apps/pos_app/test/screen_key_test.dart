@@ -15,6 +15,8 @@ void main() {
   late List<http.Request> requests;
   late bool enrolledOnly; // the hub's rule
   late Set<String> revoked; // keys a manager took back
+  late Set<String> expired; // keys that ran out, at a hub with no line for the screen
+  late String? renewed; // the key the hub makes again, on every answer to a good key
   const good = 'key-s1';
 
   http.Response refused(String error, String why) => http.Response(
@@ -31,15 +33,18 @@ void main() {
     final key = request.headers['x-pos-screen'];
     if (path == '/health') return http.Response('{"status":"ok"}', 200);
     if (key != null && revoked.contains(key)) return refused('screen_revoked', 'revoked');
-    final ok = key == good;
+    if (key != null && expired.contains(key) && enrolledOnly) return refused('screen_expired', 'expired');
+    final ok = key != null && (key == good || key == renewed);
     if (!ok && enrolledOnly) return refused('not_enrolled', key == null ? 'none' : 'unknown');
+    final headers = {if (ok && renewed != null) 'x-pos-screen-renewed': renewed!};
     if (path == '/signin') {
       return http.Response(
         jsonEncode({'staff_id': 's1', 'name': 'Amy', 'role': 'server', 'method': 'pin', 'token': 'tok-s1'}),
         200,
+        headers: headers,
       );
     }
-    return http.Response('{}', 200);
+    return http.Response('{}', 200, headers: headers);
   });
 
   Future<Settings> settings({String? key}) async {
@@ -58,6 +63,8 @@ void main() {
     requests = [];
     enrolledOnly = false;
     revoked = {};
+    expired = {};
+    renewed = null;
   });
 
   group('the key goes out with every call', () {
@@ -152,6 +159,19 @@ void main() {
       expect(api.enrollment.value, isNull);
     });
 
+    test('a key that ran out where the hub has no line for it is said, and kept: its own hub makes it again', () async {
+      enrolledOnly = true;
+      expired = {good};
+      final kept = await settings(key: good);
+      final api = PosApi(kept, client: hub());
+      await expectLater(api.devicesSeen(), throwsA(isA<ApiException>()));
+      expect(api.enrollment.value, 'expired');
+      expect(kept.screenKey, good);
+      expired = {};
+      await api.devicesSeen();
+      expect(api.enrollment.value, isNull);
+    });
+
     test('a sign-in turned away for want of a key says so, whole', () async {
       enrolledOnly = true;
       final kept = await settings();
@@ -162,6 +182,61 @@ void main() {
       enrolledOnly = false;
       expect(await session.signInWithPin('ipad1', '1111'), isNull);
       expect(session.enrollWords, isNull);
+    });
+  });
+
+  group('the hub makes the key again as the screen is used', () {
+    test('a key made again is kept on the device, and goes out from the next call on', () async {
+      renewed = 'key-s1-again';
+      final kept = await settings(key: good);
+      final api = PosApi(kept, client: hub());
+      await api.devicesSeen();
+      expect(sent('/devices'), good);
+      expect(kept.screenKey, 'key-s1-again');
+      expect((kept.screenId, kept.enrolled), ('s1', true), reason: 'the same screen, with two more weeks');
+      await api.devicesSeen();
+      expect(sent('/devices'), 'key-s1-again');
+      // and the key is there after the app starts again
+      final again = await Settings.load();
+      expect(again.screenKey, 'key-s1-again');
+    });
+
+    test('an answer that makes again a key this screen holds no more changes nothing', () async {
+      final kept = await settings(key: 'key-old');
+      final api = PosApi(
+        kept,
+        client: MockClient((request) async {
+          requests.add(request);
+          // a manager enrolled the screen again while the call was out
+          await kept.saveScreenKey(key: good, screenId: 's2', name: 'ipad1');
+          return http.Response('{}', 200, headers: {'x-pos-screen-renewed': 'key-old-again'});
+        }),
+      );
+      await api.devicesSeen();
+      expect(kept.screenKey, good);
+    });
+
+    test('a call without a key is answered with none made again, and an answer with the same key is nothing', () async {
+      renewed = good;
+      final kept = await settings(key: good);
+      var told = 0;
+      kept.addListener(() => told += 1);
+      await PosApi(kept, client: hub()).devicesSeen();
+      expect((kept.screenKey, told), (good, 0));
+    });
+
+    test('when the key runs out is read from the key itself', () async {
+      final body = base64Url
+          .encode(
+            utf8.encode(jsonEncode({'screen_id': 's1', 'name': 'ipad1', 'expires': 1800000000.0, 'terminal': false})),
+          )
+          .replaceAll('=', '');
+      final kept = await settings(key: '$body.signature');
+      expect(kept.screenExpires, DateTime.fromMillisecondsSinceEpoch(1800000000000));
+      expect((await settings(key: 'key-s1')).screenExpires, isNull, reason: 'a key of another shape says nothing');
+      expect((await settings()).screenExpires, isNull);
+      await kept.renewScreenKey('${body}x.signature');
+      expect(kept.screenExpires, isNull);
     });
   });
 
@@ -222,7 +297,12 @@ void main() {
     test('what the hub makes of this screen, and a hub older than the keys', () {
       final mine = ScreenStanding.fromJson({'enrolled': true, 'key': 'ok', 'enrolled_only': true, 'name': 'ipad1'});
       expect((mine.enrolled, mine.key, mine.enrolledOnly, mine.older), (true, 'ok', true, false));
+      expect(mine.listed, isTrue, reason: 'a hub that does not say has the list');
       expect(mine.ruleLine, 'The hub takes calls from enrolled screens only');
+      final cloud = ScreenStanding.fromJson({'enrolled': true, 'key': 'ok', 'enrolled_only': true, 'listed': false});
+      expect(cloud.listed, isFalse);
+      final ranOut = ScreenStanding.fromJson({'enrolled': false, 'key': 'expired', 'enrolled_only': true});
+      expect((ranOut.enrolled, ranOut.key), (false, 'expired'));
       final older = ScreenStanding.fromJson({'revision': 0});
       expect(older.older, isTrue);
       expect(older.ruleLine, contains('older than screen keys'));

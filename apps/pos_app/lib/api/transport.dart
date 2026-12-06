@@ -63,7 +63,9 @@ String? tookTooLong(ApiException err, {required String may, required String agai
 ///
 /// And it sends this screen's own key (docs/screens.md): the one a manager enrolled it with
 /// ([Settings.screenKey]), as `x-pos-screen`. When the hub turns a call away for want of a good one (401
-/// with `x-pos-enroll`), [PosTransport._turnedAway] is told why, before the caller reads the answer.
+/// with `x-pos-enroll`), [PosTransport._turnedAway] is told why, before the caller reads the answer. When the
+/// hub made the key again (an answer with `x-pos-screen-renewed`: the key was in its last week), the new key
+/// is kept and goes out from the next call on ([PosTransport._renewed]).
 class _SignedIn extends http.BaseClient {
   _SignedIn(this._inner, this._transport);
 
@@ -94,6 +96,8 @@ class _SignedIn extends http.BaseClient {
     } else if (_transport.enrollment.value != null && response.statusCode < 500) {
       _transport.enrollment.value = null; // a call got through: whatever kept this screen out is over
     }
+    final renewed = response.headers[renewedHeader];
+    if (renewed != null && renewed.isNotEmpty && key != null) _transport._renewed(key, renewed);
     return response;
   }
 
@@ -163,18 +167,28 @@ abstract class PosTransport {
 
   /// Why the hub last turned a call away for want of this screen's key (docs/screens.md), as the header
   /// `x-pos-enroll` said it: `none` (the screen has no key and the hub takes enrolled screens only),
-  /// `unknown` (a key this hub did not sign) or `revoked` (a manager took it back). Null while the calls get
-  /// through. The sign-in screen says so, and Settings has the button that puts it right.
+  /// `unknown` (a key this hub did not sign), `revoked` (a manager took it back) or `expired` (the key ran
+  /// out, at a hub that has no list to make it again from). Null while the calls get through. The sign-in
+  /// screen says so, and Settings has the button that puts it right.
   final ValueNotifier<String?> enrollment = ValueNotifier(null);
 
   /// The hub turned a call away for want of a good key ([enrollment]). A key a manager took back is
   /// forgotten on the spot, so the screen says "not enrolled" rather than sending it again and again; one
-  /// the hub did not sign is kept, since the other hub of the location may still take it, and said. Not
-  /// for an answer about a key this screen holds no more.
+  /// the hub did not sign, or that ran out where the hub has no list for it, is kept, since the other hub
+  /// of the location may still take it (and makes it again), and said. Not for an answer about a key this
+  /// screen holds no more.
   void _turnedAway(String why, String? key) {
     if (key != settings.screenKey) return;
     enrollment.value = why;
     if (why == 'revoked' && key != null) unawaited(settings.forgetScreenKey());
+  }
+
+  /// The hub made this screen's key again ([renewedHeader]): the same screen, with two more weeks. Kept in
+  /// place of the key the call went out with, unless that is no longer the key this screen holds (a manager
+  /// enrolled it again while the call was out).
+  void _renewed(String sent, String fresh) {
+    if (sent != settings.screenKey || fresh == sent) return;
+    unawaited(settings.renewScreenKey(fresh));
   }
 
   final Duration timeout;
@@ -613,8 +627,13 @@ Map<String, String> _bearer(String token) => {'authorization': 'Bearer $token'};
 /// The header this screen's own key goes out in (docs/screens.md).
 const screenHeader = 'x-pos-screen';
 
-/// The header on a hub's answer that turns a screen away for want of a key: `none`, `unknown` or `revoked`.
+/// The header on a hub's answer that turns a screen away for want of a key: `none`, `unknown`, `revoked` or
+/// `expired`.
 const enrollHeader = 'x-pos-enroll';
+
+/// The header on a hub's answer that carries this screen's key made again (docs/screens.md): the key was in
+/// its last week, or had run out, and the hub has the screen on its list. Kept, and sent from the next call on.
+const renewedHeader = 'x-pos-screen-renewed';
 
 /// What a backend that read a request and refused it (4xx) said.
 ApiException _refused(http.Response response) {
