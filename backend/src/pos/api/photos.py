@@ -14,13 +14,13 @@ import binascii
 import time
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from ..identity.photos import MAX_BYTES as PHOTO_BYTES
 from ..identity.photos import EventPhoto, PhotoStore
 from ..sync.pgstore import ReadOnlyError
-from .auth import holder_from
+from .auth import holder
 
 PHOTO_LETTERS = -(-PHOTO_BYTES // 3) * 4
 """The most letters a screen's picture has as it comes (base64 of the most it may weigh)."""
@@ -76,11 +76,10 @@ def add_photos(app: FastAPI) -> None:
             raise HTTPException(409, {"error": "photos_unavailable"}) from err
         return {"photo_id": photo.photo_id, "bytes": len(jpeg)}
 
-    @app.get("/events/photos")
-    def list_photos(limit: int = Query(50, ge=1, le=500), authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.get("/events/photos", dependencies=[Depends(holder("history"))])
+    def list_photos(limit: int = Query(50, ge=1, le=500)) -> dict[str, Any]:
         """The pictures the screens took, newest first, without the pictures themselves. They are part of a
         check's history: the session of whoever holds `history` reads them."""
-        holder_from(app.state, authorization, "history")
         photos: PhotoStore = app.state.photos
         return {
             "photos": [
@@ -97,10 +96,9 @@ def add_photos(app: FastAPI) -> None:
             ]
         }
 
-    @app.get("/events/photos/{photo_id}")
-    def get_photo(photo_id: str, authorization: str | None = Header(None)) -> Response:
+    @app.get("/events/photos/{photo_id}", dependencies=[Depends(holder("history"))])
+    def get_photo(photo_id: str) -> Response:
         """The picture itself, for whoever holds `history` (a manager and an owner always)."""
-        holder_from(app.state, authorization, "history")
         photo = app.state.photos.get(photo_id)
         if photo is None:
             raise HTTPException(404, "no such photo")

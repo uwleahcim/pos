@@ -71,7 +71,7 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
@@ -90,7 +90,7 @@ from ..reservations import WEBSITE, Refused, Reservations
 from ..sync.hlc import Clock
 from ..sync.oplog import is_delivery
 from ..sync.pgstore import ReadOnlyError
-from .auth import acting_name
+from .auth import acting_name, somebody
 
 log = logging.getLogger("pos.online")
 
@@ -338,7 +338,7 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
     def online_status() -> dict[str, Any]:
         return status()
 
-    @app.post("/online/seen")
+    @app.post("/online/seen", dependencies=[Depends(somebody)])
     def online_seen(body: SeenIn) -> dict[str, Any]:
         """Somebody looked at the online orders to look at: from now on they are new on no screen."""
         by = acting_name(app.state, body.by) or ""  # whoever signed in at the screen

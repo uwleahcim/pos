@@ -36,9 +36,9 @@ import logging
 import re
 import time
 from contextvars import ContextVar
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
@@ -46,9 +46,10 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ..devices import DevicesSeen
 from ..identity.screens import NAME, Enrolled, EnrolledScreens, ScreenGrant, ScreenKeys, new_screen_id
+from ..identity.tokens import Grant
 from ..settings import SettingStore, clean_screens
 from ..sync.pgstore import ReadOnlyError
-from .auth import manager_from
+from .auth import a_manager
 from .settings import write_setting
 
 log = logging.getLogger(__name__)
@@ -188,12 +189,11 @@ def add_screens(app: FastAPI) -> None:
     """`/screens/enroll`, `/screens`, `/screens/{screen_id}/revoke`, `/screens/rule` and `/screens/me`."""
 
     @app.post("/screens/enroll")
-    def enroll_screen(body: EnrollIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    def enroll_screen(body: EnrollIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """A key for this screen, in return for a manager's session (the PIN was typed on this screen). The
         answer carries the `token` the screen sends with every call from now on (`x-pos-screen`), the
         `screen_id` it names and when it `expires`. A live screen of the same name is this one enrolled
         again: its old key is taken back. 503 `read_only` on a standby hub."""
-        grant = manager_from(app.state.tokens, authorization)
         name = _name_of(body.device)
         screens: EnrolledScreens = app.state.screens
         keys: ScreenKeys = app.state.screen_keys
@@ -206,12 +206,11 @@ def add_screens(app: FastAPI) -> None:
         log.info("screen %s enrolled as %s by %s", screen_id, name, grant.name)
         return {**row.listed(), "token": token, "expires": made.expires, "kept": keys.kept}
 
-    @app.get("/screens")
-    def read_screens(authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.get("/screens", dependencies=[Depends(a_manager)])
+    def read_screens() -> dict[str, Any]:
         """The screens that were enrolled, the live ones first, each with `this` where it is the screen
         asking; `unenrolled`, the names the hub hears from without a key; `enrolled_only`, the rule; and
         `kept`, whether the hub keeps its keys past a restart (a laptop does not)."""
-        manager_from(app.state.tokens, authorization)
         screens: EnrolledScreens = app.state.screens
         keys: ScreenKeys = app.state.screen_keys
         settings: SettingStore = app.state.settings
@@ -228,11 +227,10 @@ def add_screens(app: FastAPI) -> None:
         }
 
     @app.post("/screens/{screen_id}/revoke")
-    def revoke_screen(screen_id: str, authorization: str | None = Header(None)) -> dict[str, Any]:
+    def revoke_screen(screen_id: str, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """Takes a screen's key back: that screen is turned away from its next call on, rule or no rule. 404
         `unknown_screen` for an id that is on no line; 409 `this_screen` for the screen asking (enroll it
         again instead); 503 `read_only` on a standby hub. One already revoked is left as it was."""
-        grant = manager_from(app.state.tokens, authorization)
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", screen_id):
             raise HTTPException(404, {"error": "unknown_screen"})
         mine = screen_of()
@@ -250,19 +248,17 @@ def add_screens(app: FastAPI) -> None:
         log.info("screen %s (%s) revoked by %s", screen_id, row.name, grant.name)
         return row.listed()
 
-    @app.get("/screens/rule")
-    def read_rule(authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.get("/screens/rule", dependencies=[Depends(a_manager)])
+    def read_rule() -> dict[str, Any]:
         """The rule: `enrolled_only`, whether a call from a screen without a key is turned away."""
-        manager_from(app.state.tokens, authorization)
         settings: SettingStore = app.state.settings
         return settings.get("screens")
 
     @app.put("/screens/rule")
-    def write_rule(body: RuleIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    def write_rule(body: RuleIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """A manager turns the rule on or off. On only from a screen that is enrolled itself, or from the
         terminal (409 `this_screen_first` otherwise): the screen that turns it on is not the first turned
         away by it. Off from anywhere a manager's session reaches."""
-        grant = manager_from(app.state.tokens, authorization)
         if body.enrolled_only and screen_of() is None:
             raise HTTPException(
                 409, {"error": "this_screen_first", "message": "Enroll this screen before turning the rule on."}

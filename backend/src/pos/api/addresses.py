@@ -24,7 +24,7 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from ..addresses import (
@@ -50,7 +50,7 @@ from ..addresses import (
 from ..maps import ADDRESS_MAX, LookupFailed, same_address
 from ..settings import SettingStore, clean_address_list
 from ..sync.pgstore import ReadOnlyError
-from .auth import manager_from
+from .auth import a_manager
 
 log = logging.getLogger("pos.addresses")
 
@@ -170,13 +170,12 @@ def add_address_list(app: FastAPI, book: AddressBook | None = None) -> None:
         how each stands, in that order. The restaurant's own earlier deliveries are listed either way."""
         return now()
 
-    @app.put("/settings/address_list")
-    def write_address_list(body: AddressListIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/settings/address_list", dependencies=[Depends(a_manager)])
+    def write_address_list(body: AddressListIn) -> dict[str, Any]:
         """A manager turns a map service on or off for the list, or puts the services in another order
         (`order`: their names, each once, the first asked first). From then on what is typed in an address
         box is sent to a service when its turn comes, or is not. A service that is not named stays as it is,
         and so do `near_miles` and `order` where they are left out."""
-        manager_from(app.state.tokens, authorization)
         settings: SettingStore = app.state.settings
         wanted = {**settings.get("address_list"), **body.model_dump(exclude_none=True)}
         try:
@@ -190,15 +189,14 @@ def add_address_list(app: FastAPI, book: AddressBook | None = None) -> None:
         app.state.feed.changed("settings")
         return now(saved)
 
-    @app.post("/settings/address_list/try")
-    def try_address_list(body: TryIn | None = None, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.post("/settings/address_list/try", dependencies=[Depends(a_manager)])
+    def try_address_list(body: TryIn | None = None) -> dict[str, Any]:
         """Asks one map service once (`service`; Google unless named), whether the list uses it or not and
         whatever the others do, and says how it went: `ok`, `found` (how many addresses it listed), `left`
         (the askings it has left for the month) and for a failure its `reason` and words for the manager.
         It is asked about the restaurant's own address (Location, Delivery fee), and about "1 Main St"
         where that is not set: never about a customer's. 422 `bad_value` for a name that is no service's;
         409 `no_service` on a hub with no key for it."""
-        manager_from(app.state.tokens, authorization)
         settings: SettingStore = app.state.settings
         suggester: Suggester = app.state.suggester
         name = body.service if body is not None else SERVICE

@@ -47,16 +47,15 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 
 from .. import localtime
-from ..identity.tokens import Grant
 from ..orders.dishes import WEEKS, dishes_report, food_cost_weeks, sizes_said, weeks_before
 from ..orders.sales import MAX_DAYS, Sale, SaleMemo, comparison, day_sheet, sales_reports, span_ms
 from ..orders.suggested import suggestions_report
 from ..settings import food_cost_aims, food_cost_dishes
 from ..sync.oplog import OrderEntry
-from .auth import holder_from
+from .auth import holder
 
 DAY = r"^\d{4}-\d{2}-\d{2}$"
 HOUR_MS = 3_600_000
@@ -122,25 +121,20 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
     memo = memo if memo is not None else SaleMemo()
     app.state.sale_memo = memo
 
-    def manager(authorization: str | None) -> Grant:
-        return holder_from(app.state, authorization, "reports")
-
     def sold_in(before: tuple[date, date], span: tuple[date, date]) -> Iterator[Sale]:
         """What each order comes to that can count in either span, or was paid in either."""
         store = app.state.store
         picked = orders_between(app, *span_ms(before[0], span[1]))
         return memo.sales(picked, store.views, taxes=app.state.taxes, rules=app.state.pricing)
 
-    @app.get("/reports/sales")
+    @app.get("/reports/sales", dependencies=[Depends(holder("reports"))])
     def read_sales(
         first: str | None = Query(None, alias="from", pattern=DAY, description="the first day of service"),
         last: str | None = Query(None, alias="to", pattern=DAY, description="the last day of service"),
-        authorization: str | None = Header(None),
     ) -> dict[str, Any]:
         """The sales of a span of days and of the days to hold beside it: checks, guests, the sales and what
         they come to, the average check and guest, how long a table stood, and the sales by day, by hour,
         by menu and category and by kind of order, with the money taken by how it was paid."""
-        manager(authorization)
         now_ms = app.state.store.now_ms()
         span = the_span(first, last, now_ms)
         before = comparison(*span)
@@ -149,33 +143,29 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
             report["clock"] = clock_part(app, report["since_ms"], report["until_ms"], report["sales"]["net"])
         return {"span": reports[0], "before": reports[1], "max_days": MAX_DAYS, "now_ms": now_ms}
 
-    @app.get("/reports/sales/sheet")
+    @app.get("/reports/sales/sheet", dependencies=[Depends(holder("reports"))])
     def read_sales_sheet(
         first: str | None = Query(None, alias="from", pattern=DAY, description="the first day of service"),
         last: str | None = Query(None, alias="to", pattern=DAY, description="the last day of service"),
-        authorization: str | None = Header(None),
     ) -> dict[str, Any]:
         """A span of days as a table for a spreadsheet: a line for each day with its checks and guests, the
         dishes sold (by menu where there are several), comps and discounts, net sales, charges, gratuity,
         the sales tax, the total, the checks charged no tax, the voids and the money taken by how it was
         paid; and a line of totals. Every sale and every payment of the days is in it."""
-        manager(authorization)
         now_ms = app.state.store.now_ms()
         span = the_span(first, last, now_ms)
         sheet = day_sheet(sold_in(span, span), *span, defs=app.state.menu.defs, now_ms=now_ms)
         return {**sheet, "max_days": MAX_DAYS, "now_ms": now_ms}
 
-    @app.get("/reports/dishes")
+    @app.get("/reports/dishes", dependencies=[Depends(holder("reports"))])
     def read_dishes(
         first: str | None = Query(None, alias="from", pattern=DAY, description="the first day of service"),
         last: str | None = Query(None, alias="to", pattern=DAY, description="the last day of service"),
-        authorization: str | None = Header(None),
     ) -> dict[str, Any]:
         """The dishes sold in a span of days and in the days to hold beside it: each dish with how many and
         for how much, its sizes and its options, and every dish on the menu that sold none. Where the
         location aims for a food cost (`PUT /settings/food_cost`), which dishes and sizes are over it, each
         held to its category's own where the category has one."""
-        manager(authorization)
         now_ms = app.state.store.now_ms()
         span = the_span(first, last, now_ms)
         before = comparison(*span)
@@ -193,10 +183,9 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         )
         return {**report, "max_days": MAX_DAYS, "now_ms": now_ms}
 
-    @app.get("/reports/dishes/weeks")
+    @app.get("/reports/dishes/weeks", dependencies=[Depends(holder("reports"))])
     def read_dish_weeks(
         dish: str | None = Query(None, min_length=1, max_length=120, description="one dish of the menu, by its code"),
-        authorization: str | None = Header(None),
     ) -> dict[str, Any]:
         """The food cost week after week: the last eight spans of seven whole days before today, the newest
         first, each as the dishes sold in those seven days read beside the seven before them, without the
@@ -204,7 +193,6 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         where the location aims for one (`PUT /settings/food_cost`), what it is held to. With `dish`, each
         week also says that one dish: how many sold, for how much, what one sold for, and its food cost; and
         the same of each of its sizes by itself, the sizes named once in `sizes`."""
-        manager(authorization)
         defs = app.state.menu.defs
         if dish is not None and dish not in defs.items:
             raise HTTPException(422, {"error": "unknown_dish", "message": "The menu has no such dish now."})
@@ -226,15 +214,13 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         of_dish = {"dish": dish, "sizes": sizes_said(weeks)} if dish is not None else {}
         return {"weeks": weeks, **of_dish, "now_ms": now_ms}
 
-    @app.get("/reports/suggestions")
+    @app.get("/reports/suggestions", dependencies=[Depends(holder("reports"))])
     def read_suggestions(
         first: str | None = Query(None, alias="from", pattern=DAY, description="the first day of service"),
         last: str | None = Query(None, alias="to", pattern=DAY, description="the last day of service"),
-        authorization: str | None = Header(None),
     ) -> dict[str, Any]:
         """The suggestions taken in a span of days: the dishes added from "Goes with ...", under the dish
         each went with, and who rang them in."""
-        manager(authorization)
         now_ms = app.state.store.now_ms()
         span = the_span(first, last, now_ms)
         report = suggestions_report(sold_in(span, span), span, defs=app.state.menu.defs, now_ms=now_ms)

@@ -29,15 +29,15 @@ service reaches the people already signed in.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..identity.staff import Directory
 from ..identity.tokens import Grant
 from ..notes import ReadOnlyError, Refused, ShiftNotes
-from .auth import acting, holder_from
+from .auth import acting, holder
 
 
 class NoteIn(BaseModel):
@@ -59,12 +59,6 @@ class EntryIn(BaseModel):
 def add_shift_notes(app: FastAPI) -> None:
     def notes() -> ShiftNotes:
         return app.state.notes
-
-    def manager(authorization: str | None) -> Grant:
-        return holder_from(app.state, authorization, "notes")
-
-    def keeper(authorization: str | None) -> Grant:
-        return holder_from(app.state, authorization, "logbook")
 
     def refused(err: Refused) -> HTTPException:
         status = 404 if err.code.startswith("unknown_") else 409 if err.code in ("too_many", "ended") else 422
@@ -93,16 +87,14 @@ def add_shift_notes(app: FastAPI) -> None:
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
 
-    @app.get("/notes/board")
-    def read_board(authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.get("/notes/board", dependencies=[Depends(holder("notes"))])
+    def read_board() -> dict[str, Any]:
         """A manager's list of the notes: who has seen each one that is up, and the ones that came down."""
-        manager(authorization)
         return notes().board(staff())
 
     @app.post("/notes")
-    def write_note(body: NoteIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    def write_note(grant: Annotated[Grant, Depends(holder("notes"))], body: NoteIn) -> dict[str, Any]:
         """A manager puts a note up for everybody to see once."""
-        grant = manager(authorization)
         try:
             note = notes().write(body.text, body.lasts, by_id=grant.staff_id, by=grant.name)
         except Refused as err:
@@ -113,9 +105,8 @@ def add_shift_notes(app: FastAPI) -> None:
         return note.as_json()
 
     @app.put("/notes/{note_id}")
-    def change_note(note_id: str, body: NoteIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    def change_note(grant: Annotated[Grant, Depends(holder("notes"))], note_id: str, body: NoteIn) -> dict[str, Any]:
         """A manager changes a note that is up. New words show it to everybody again."""
-        grant = manager(authorization)
         try:
             note = notes().change(note_id, body.text, body.lasts, by_id=grant.staff_id, by=grant.name)
         except Refused as err:
@@ -126,9 +117,8 @@ def add_shift_notes(app: FastAPI) -> None:
         return note.as_json()
 
     @app.delete("/notes/{note_id}")
-    def take_note_down(note_id: str, authorization: str | None = Header(None)) -> dict[str, Any]:
+    def take_note_down(grant: Annotated[Grant, Depends(holder("notes"))], note_id: str) -> dict[str, Any]:
         """A manager takes a note down. It is kept, and nobody is shown it any more."""
-        grant = manager(authorization)
         try:
             note = notes().take_down(note_id, by=grant.name)
         except Refused as err:
@@ -138,25 +128,22 @@ def add_shift_notes(app: FastAPI) -> None:
         told()
         return {**note.as_json(), "removed_ms": note.removed_ms, "removed_by": note.removed_by}
 
-    @app.get("/logbook")
+    @app.get("/logbook", dependencies=[Depends(holder("logbook"))])
     def read_log(
         subject: str | None = Query(None, max_length=40),
         q: str = Query("", max_length=120),
         before: str | None = Query(None, max_length=64),
         limit: int = Query(50, ge=1, le=200),
-        authorization: str | None = Header(None),
     ) -> dict[str, Any]:
         """The manager's log, the newest entry first, by subject, with a search."""
-        keeper(authorization)
         try:
             return notes().log_read(subject=subject or None, q=q, before=before or None, limit=limit)
         except Refused as err:
             raise refused(err) from err
 
     @app.post("/logbook")
-    def write_entry(body: EntryIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    def write_entry(grant: Annotated[Grant, Depends(holder("logbook"))], body: EntryIn) -> dict[str, Any]:
         """A manager writes an entry in the log."""
-        grant = keeper(authorization)
         try:
             entry = notes().log_write(body.subject, body.text, by_id=grant.staff_id, by=grant.name, device=body.device)
         except Refused as err:
@@ -166,9 +153,8 @@ def add_shift_notes(app: FastAPI) -> None:
         return entry.as_json()
 
     @app.post("/logbook/{entry_id}/strike")
-    def strike_entry(entry_id: str, authorization: str | None = Header(None)) -> dict[str, Any]:
+    def strike_entry(grant: Annotated[Grant, Depends(holder("logbook"))], entry_id: str) -> dict[str, Any]:
         """A manager strikes an entry out. It stays in the log, readable."""
-        grant = keeper(authorization)
         try:
             entry = notes().log_strike(entry_id, by=grant.name)
         except Refused as err:

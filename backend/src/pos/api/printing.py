@@ -22,7 +22,7 @@ import base64
 from dataclasses import replace
 from typing import Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
@@ -32,13 +32,13 @@ from ..printing.jobs import PrintJob
 from ..printing.service import PrintService, printers_from_env, printers_from_setting
 from ..printing.ticket import DEMO
 from ..settings import SettingStore, clean_printers, clean_ticket_skips, clean_tickets
-from .auth import manager_from
+from .auth import a_manager
 from .settings import write_setting
 
 
 class ClaimIn(BaseModel):
     relay: str
-    printers: list[str]
+    printers: list[str] = Field(max_length=100)
 
 
 class ReportIn(BaseModel):
@@ -53,26 +53,31 @@ class TestPrintIn(BaseModel):
 class PrinterIn(BaseModel):
     id: str | None = Field(None, description="left out for a printer new on the screen: the hub names it")
     station: str = Field("", description="the kitchen station it prints for, by its code, when it is only one")
-    stations: list[str] = Field(default_factory=list, description="the stations it prints for (wok1, bar, takeout)")
+    stations: list[str] = Field(
+        max_length=100, default_factory=list, description="the stations it prints for (wok1, bar, takeout)"
+    )
     address: str = Field(description="host or IP, with :port when it is not 9100")
     dialect: str = Field("escpos", description="escpos, star, or auto: the language the printer was found to speak")
     detected: str | None = Field(None, description="what /print/identify said it speaks; printed in when auto")
-    fallbacks: list[str] = Field(default_factory=list, description="ids of the printers that take over, in order")
+    fallbacks: list[str] = Field(
+        max_length=50, default_factory=list, description="ids of the printers that take over, in order"
+    )
     tickets: str | None = Field(
         None, description="one: its stations' dishes on one ticket; each: a ticket for each station. Left out: as saved"
     )
-    groups: list[list[str]] | None = Field(
-        None, description="with each: the stations that share a ticket all the same. Left out: as saved"
+    groups: list[Annotated[list[str], Field(max_length=100)]] | None = Field(
+        None, max_length=50, description="with each: the stations that share a ticket all the same. Left out: as saved"
     )
 
 
 class PrintersIn(BaseModel):
     """The location's printers in the order they stand, and the station a to-go order prints whole at."""
 
-    printers: list[PrinterIn] = Field(default_factory=list)
+    printers: list[PrinterIn] = Field(default_factory=list, max_length=100)
     takeout_station: str | None = "takeout"
     bag_stations: list[str] | None = Field(
         None,
+        max_length=100,
         description="the stations that print a ticket for each bag of a to-go order, besides the takeout "
         "station (docs/bags.md). Left out: as saved",
     )
@@ -90,13 +95,15 @@ class TicketsIn(BaseModel):
 
 class TicketSkipIn(BaseModel):
     device: str = Field(description="the device name the app shows under Settings")
-    stations: list[str] = Field(default_factory=list, description="the stations it prints no ticket at, by code")
+    stations: list[str] = Field(
+        max_length=100, default_factory=list, description="the stations it prints no ticket at, by code"
+    )
 
 
 class TicketSkipsIn(BaseModel):
     """The stations each screen prints no ticket at. A screen with none listed prints everywhere."""
 
-    screens: list[TicketSkipIn] = Field(default_factory=list)
+    screens: list[TicketSkipIn] = Field(default_factory=list, max_length=500)
 
 
 class DiscoverIn(BaseModel):
@@ -166,14 +173,13 @@ def add_printing(app: FastAPI) -> None:
             "source": "env" if seeded else "none",
         }
 
-    @app.put("/settings/printers")
-    def write_printers(body: PrintersIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/settings/printers", dependencies=[Depends(a_manager)])
+    def write_printers(body: PrintersIn) -> dict[str, Any]:
         """A manager sets the printers for the location. A printer sent without an id is new and gets one;
         the rest keep theirs, since fallbacks name them. The next ticket prints by the new list. A printer sent
         without `tickets` or `groups` (an app not rebuilt since printers could print a ticket a station) keeps
         what is saved for it, so a save from an old screen does not put the tickets back together. The same
         for `bag_stations`: a call without it keeps the stations that print a ticket for each bag."""
-        manager_from(app.state.tokens, authorization)
         settings: SettingStore = app.state.settings
         asked = body.model_dump()
         if asked["bag_stations"] is None:
@@ -196,11 +202,10 @@ def add_printing(app: FastAPI) -> None:
         settings: SettingStore = app.state.settings
         return settings.get("tickets")
 
-    @app.put("/settings/tickets")
-    def write_tickets(body: TicketsIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/settings/tickets", dependencies=[Depends(a_manager)])
+    def write_tickets(body: TicketsIn) -> dict[str, Any]:
         """A manager turns any of the lines on or off; one left out of the call stays as it is. The next
         ticket prints by it."""
-        manager_from(app.state.tokens, authorization)
         settings: SettingStore = app.state.settings
         asked = body.model_dump(exclude_none=True)
         return write_setting(app, "tickets", {**settings.get("tickets"), **asked}, clean_tickets)
@@ -214,11 +219,10 @@ def add_printing(app: FastAPI) -> None:
         settings: SettingStore = app.state.settings
         return settings.get("ticket_skips")
 
-    @app.put("/settings/ticket_skips")
-    def write_ticket_skips(body: TicketSkipsIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/settings/ticket_skips", dependencies=[Depends(a_manager)])
+    def write_ticket_skips(body: TicketSkipsIn) -> dict[str, Any]:
         """A manager says which stations each screen prints no ticket at; the whole list at once, each screen
         once. A screen sent with no station is dropped from it. The next send prints by it."""
-        manager_from(app.state.tokens, authorization)
         return write_setting(app, "ticket_skips", body.model_dump(), clean_ticket_skips)
 
     # Printing: the hub prints its own jobs; a terminal in relay mode claims what is left ------------------
@@ -284,11 +288,10 @@ def add_printing(app: FastAPI) -> None:
         ]
         return {"stations": stations, "takeout_station": takeout, "missing": missing}
 
-    @app.post("/print/discover")
-    async def discover_printers(body: DiscoverIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.post("/print/discover", dependencies=[Depends(a_manager)])
+    async def discover_printers(body: DiscoverIn) -> dict[str, Any]:
         """Looks for printers (port 9100 open) on the subnets of the addresses given, of the printers already
         set and of this machine, and tells each one's language. A few seconds."""
-        manager_from(app.state.tokens, authorization)
         printing: PrintService = app.state.printing
         # Only the restaurant's own network is searched, on a printer's port: never this machine, the hub's
         # own services beside the API, or anything outside (`discover.lan_subnets`). A subnet named outright
@@ -307,12 +310,11 @@ def add_printing(app: FastAPI) -> None:
         found = await discover.discover(subnets, port=body.port) if subnets else []
         return {"subnets": subnets, "found": [f.as_json() for f in found]}
 
-    @app.post("/print/identify")
-    async def identify_printer(body: IdentifyIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.post("/print/identify", dependencies=[Depends(a_manager)])
+    async def identify_printer(body: IdentifyIn) -> dict[str, Any]:
         """Whether the printer at an address answers, and which language it speaks, without printing. The
         address is one of the restaurant's own network, on a printer's port (`discover.lan_target`): 422
         `not_a_printer` for anything else, and nothing is connected to."""
-        manager_from(app.state.tokens, authorization)
         try:
             discover.lan_target(body.address, own=discover.container_networks())
         except discover.NotAPrinter:

@@ -20,7 +20,7 @@ from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from ..addresses import order_of
@@ -28,7 +28,7 @@ from ..customers import saved_trip
 from ..maps import ADDRESS_MAX, PURPOSES, LookupFailed, Lookups, Trip, credit_of, may_keep, origin_mark, turned_on
 from ..orders.delivery_fee import band_for
 from ..settings import SettingStore, clean_delivery_fee, clean_drive_lookups, clean_live_drive
-from .auth import manager_from
+from .auth import a_manager
 from .settings import write_setting
 
 
@@ -42,7 +42,7 @@ class DeliveryFeeIn(BaseModel):
 
     enabled: bool = False
     by: str = Field("miles", description="miles: by how far it goes; minutes: by how long the drive is")
-    bands: list[FeeBandIn] = Field(default_factory=list)
+    bands: list[FeeBandIn] = Field(default_factory=list, max_length=20)
     taxed: bool = Field(False, description="whether sales tax is charged on the fee")
     origin: str | None = Field(
         None,
@@ -157,11 +157,10 @@ def add_delivery(app: FastAPI) -> None:
         does not say what its account has left."""
         return drive_lookups_now()
 
-    @app.put("/settings/drive_lookups")
-    def write_drive_lookups(body: DriveLookupsIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/settings/drive_lookups", dependencies=[Depends(a_manager)])
+    def write_drive_lookups(body: DriveLookupsIn) -> dict[str, Any]:
         """A manager turns a service on or off for the distance or for the drive right now, and puts them in
         the order they are asked. One that is left out stays as it is. The next delivery is looked up by it."""
-        manager_from(app.state.tokens, authorization)
         settings: SettingStore = app.state.settings
         had = settings.get("drive_lookups")
         sent = body.model_dump(exclude_none=True)
@@ -194,11 +193,10 @@ def add_delivery(app: FastAPI) -> None:
         and `live` whether all three hold. The delivery fee never goes by it."""
         return live_drive_now()
 
-    @app.put("/settings/live_drive")
-    def write_live_drive(body: LiveDriveIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/settings/live_drive", dependencies=[Depends(a_manager)])
+    def write_live_drive(body: LiveDriveIn) -> dict[str, Any]:
         """A manager turns live traffic on or off and says how long the kitchen needs before the drive. Orders
         already taken keep the time they were promised."""
-        manager_from(app.state.tokens, authorization)
         return live_drive_now(write_setting(app, "live_drive", body.model_dump(), clean_live_drive))
 
     @app.get("/settings/delivery_fee")
@@ -213,13 +211,12 @@ def add_delivery(app: FastAPI) -> None:
         service, and `lookup` whether a form may ask how far an address is (`POST /delivery/distance`)."""
         return delivery_fee_now()
 
-    @app.put("/settings/delivery_fee")
-    def write_delivery_fee(body: DeliveryFeeIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/settings/delivery_fee", dependencies=[Depends(a_manager)])
+    def write_delivery_fee(body: DeliveryFeeIn) -> dict[str, Any]:
         """A manager turns the fee on or off, says what it goes by and lists the prices. Orders already taken
         keep the fee they were given; every screen offers the new prices from its next delivery. An app
         older than the lookup says no `origin`, and the one that is stored stays; so does `custom` (whether
         the fee of a delivery further than the last band may be typed) from an app older than that."""
-        manager_from(app.state.tokens, authorization)
         data = body.model_dump()
         settings: SettingStore = app.state.settings
         if data["origin"] is None:

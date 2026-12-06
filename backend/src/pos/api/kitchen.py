@@ -25,7 +25,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel
 
@@ -35,7 +35,7 @@ from ..printing.service import PrintService
 from ..printing.took import kitchen_of, kitchen_times
 from ..settings import STATION, SettingStore, clean_kitchen_screens
 from ..sync.pgstore import ReadOnlyError
-from .auth import holder_from, manager_from
+from .auth import a_manager, holder
 from .sales import DAY, orders_between, the_span
 
 STATIONS_MAX = 8
@@ -114,17 +114,15 @@ def add_kitchen(app: FastAPI) -> None:
         it (`cooks`), and is `done` once the pass sent it out; `recent` is the last tickets that went out."""
         return answer(listed(stations, PASS_MAX, "Name the stations by their codes.", none=True), passing=True)
 
-    @app.get("/reports/kitchen")
+    @app.get("/reports/kitchen", dependencies=[Depends(holder("reports"))])
     def read_kitchen_times(
         first: str | None = Query(None, alias="from", pattern=DAY, description="the first day of service"),
         last: str | None = Query(None, alias="to", pattern=DAY, description="the last day of service"),
-        authorization: str | None = Header(None),
     ) -> dict[str, Any]:
         """How long the kitchen took over a span of days, by what its screens marked: `span` with the tickets
         every station made (`made`), the sends that went out (`out`), each of the `stations`, `hours` and
         `days`, the slowest `dishes` and the `slowest` tickets; `before`, the totals of the days to hold
         beside it; and `late_min`, the minutes from which a ticket counts as late (0: none do)."""
-        holder_from(app.state, authorization, "reports")
         store = app.state.store
         now_ms = store.now_ms()
         span = the_span(first, last, now_ms)
@@ -151,10 +149,9 @@ def add_kitchen(app: FastAPI) -> None:
         settings: SettingStore = app.state.settings
         return settings.get("kitchen_screens")
 
-    @app.put("/settings/kitchen_screens")
-    def write_kitchen_screens(body: KitchenScreensIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/settings/kitchen_screens", dependencies=[Depends(a_manager)])
+    def write_kitchen_screens(body: KitchenScreensIn) -> dict[str, Any]:
         """A manager sets when a ticket turns amber and red. Every station's screen follows at once."""
-        manager_from(app.state.tokens, authorization)
         settings: SettingStore = app.state.settings
         try:
             cleaned = clean_kitchen_screens({**settings.get("kitchen_screens"), **body.model_dump(exclude_none=True)})

@@ -14,7 +14,7 @@ from collections.abc import Callable
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from fastapi import FastAPI, Header, Query
+from fastapi import Depends, FastAPI, Query
 
 from ..orders.adjustments import PricingRules
 from ..orders.check import check_for
@@ -22,7 +22,7 @@ from ..orders.taken_off import by_check, taken_off_rows
 from ..orders.typed import typed_rows
 from ..orders.voids import void_rows
 from ..sync.oplog import OpStore
-from .auth import holder_from
+from .auth import holder
 
 if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
@@ -56,10 +56,9 @@ def add_adjustments(app: FastAPI) -> None:
         rules: PricingRules = app.state.pricing
         return rules.as_json()
 
-    @app.get("/reports/adjustments")
+    @app.get("/reports/adjustments", dependencies=[Depends(holder("reports"))])
     def report_adjustments(
         since: int = Query(0, ge=0, description="orders active since this wall-clock ms"),
-        authorization: str | None = Header(None),
     ) -> dict[str, Any]:
         """Every discount and charge on the orders, with totals by reason, by who applied it and by who
         approved it: the manager's look at what came off the register and why (architecture section 9).
@@ -74,7 +73,6 @@ def add_adjustments(app: FastAPI) -> None:
         sold at a typed price (an off-menu dish, a market price; rung in since `since`, oldest first): what
         it was called, for how much, who rang it in, on which check; added up by who rang it in. One voided
         since is marked and counts for nothing here."""
-        holder_from(app.state, authorization, "reports")
         store: OpStore | PgOpStore = app.state.store
         discounts: list[dict[str, Any]] = []
         charges: list[dict[str, Any]] = []

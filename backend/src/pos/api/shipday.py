@@ -132,7 +132,7 @@ import threading
 from decimal import Decimal
 from typing import Any, Literal
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field, StrictBool
 from starlette.concurrency import run_in_threadpool
 
@@ -152,7 +152,7 @@ from ..shipday.send import op_id as sent_op_id
 from ..sync.hlc import Clock
 from ..sync.oplog import Op, is_delivery
 from ..sync.pgstore import ReadOnlyError
-from .auth import acting, manager_from
+from .auth import a_manager, acting
 from .sales import orders_between
 
 log = logging.getLogger("pos.shipday")
@@ -706,8 +706,8 @@ def add_shipday(app: FastAPI) -> None:
         (`pickup`), and what stands in for what is left empty (`pickup_default`)."""
         return setting_out(app)
 
-    @app.put("/settings/shipday")
-    def write_moves(body: MovesIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/settings/shipday", dependencies=[Depends(a_manager)])
+    def write_moves(body: MovesIn) -> dict[str, Any]:
         """A manager turns either on or off; one the body does not name stays as it stands.
 
         `moves_checks` off: the hub still reads Shipday and shows it, and every check is moved by hand;
@@ -721,7 +721,6 @@ def add_shipday(app: FastAPI) -> None:
         `pickup_name`, `pickup_address`: what Shipday is told of the restaurant with a delivery the POS
         sends it from now on. Empty, the hub's own name for the restaurant and the delivery fee's address
         stand in. What was sent before stays as it was sent."""
-        manager_from(app.state.tokens, authorization)
         settings: SettingStore = app.state.settings
         try:
             cleaned = clean_shipday(body.model_dump(), settings.get(SETTING))

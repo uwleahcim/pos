@@ -21,10 +21,11 @@ from __future__ import annotations
 import logging
 import os
 import time
+from collections.abc import Callable
 from contextvars import ContextVar
 from typing import Any
 
-from fastapi import HTTPException, Request
+from fastapi import Header, HTTPException, Request
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ..identity.powers import SETTINGS, holds
@@ -55,6 +56,44 @@ def manager_from(tokens: Tokens, authorization: str | None) -> Grant:
     if grant.role not in MANAGERS:
         raise HTTPException(403, {"error": "not_allowed", "role": grant.role, "power": SETTINGS})
     return grant
+
+
+def a_manager(request: Request, authorization: str | None = Header(None)) -> Grant:
+    """What a route depends on (`Depends(a_manager)`) so a manager is asked for before anything else of the
+    call is looked at: what a route depends on comes before its body is checked, so a call with no session
+    is 401 `sign_in` and nothing of what it carries is read thing by thing or answered line by line
+    (docs/security.md, "How much the hub takes"). `manager_from`, for the route to call itself, is for
+    where the body says who may (`pos.api.waste`, `strike_waste`)."""
+    return manager_from(request.app.state.tokens, authorization)
+
+
+def holder(power: str) -> Callable[..., Grant]:
+    """What a route depends on so whoever holds `power` is asked for before its body is looked at
+    (`holder_from`): `Depends(holder("reports"))`."""
+
+    def of_power(request: Request, authorization: str | None = Header(None)) -> Grant:
+        return holder_from(request.app.state, authorization, power)
+
+    return of_power
+
+
+def holder_of(powers: tuple[str, ...]) -> Callable[..., Grant]:
+    """What a route depends on so whoever holds one of `powers` is asked for before its body is looked at
+    (`holder_of_any`): `Depends(holder_of(("menu", "reports")))`."""
+
+    def of_powers(request: Request, authorization: str | None = Header(None)) -> Grant:
+        return holder_of_any(request.app.state, authorization, powers)
+
+    return of_powers
+
+
+def somebody(request: Request) -> None:
+    """What a call made in a person's name depends on (`Depends(somebody)`) so a screen nobody is signed in
+    on is turned away (401 `signed_out`) before the body is looked at. Who the person is, the route still
+    asks (`acting`, `acting_name`, `signed_in`); a hub told to let older screens through lets the call
+    through to that (`unsigned_screens`)."""
+    if signed_in(request.app.state) is None and not unsigned_screens():
+        raise signed_out()
 
 
 def powers_of(state: Any) -> dict[str, Any] | None:

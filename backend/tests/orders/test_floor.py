@@ -96,7 +96,8 @@ def test_the_86_board():
     back = {"target_id": "DRAFT:pitcher", "status": "available", "by": "Amy"}
     assert c.post("/menu/86", json=back).json()["items"] == []
     assert c.post("/menu/86", json={"target_id": "NOPE", "status": "sold_out", "by": "Amy"}).status_code == 404
-    assert c.post("/menu/86", json={"target_id": "DRAFT:pitcher", "status": "gone"}).status_code == 422
+    assert c.post("/menu/86", json={"target_id": "DRAFT:pitcher", "status": "gone", "by": "Amy"}).status_code == 422
+    assert c.post("/menu/86", json={"target_id": "DRAFT:pitcher", "status": "gone"}).status_code == 401  # nobody
 
 
 def test_the_default_app_serves_the_real_floor():

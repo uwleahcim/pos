@@ -115,13 +115,14 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable, Iterable
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from ..addresses import services_from_env
+from ..identity.tokens import Grant
 from ..keys import (
     MAPS,
     MAPS_AZURE,
@@ -153,7 +154,7 @@ from ..settings import SettingStore
 from ..shipday.board import ShipdayBoard
 from ..sync.pgstore import ReadOnlyError
 from ..twilio import TwilioMessenger, config_of
-from .auth import manager_from
+from .auth import a_manager
 from .shipday import use_shipday
 
 log = logging.getLogger(__name__)
@@ -567,16 +568,14 @@ def add_hub_keys(app: FastAPI) -> None:
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
 
-    @app.get("/hub/keys")
-    def read_hub_keys(authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.get("/hub/keys", dependencies=[Depends(a_manager)])
+    def read_hub_keys() -> dict[str, Any]:
         """The keys this hub can hold and how each stands. Never a key."""
-        manager_from(app.state.tokens, authorization)
         return said()
 
     @app.put("/hub/keys/{name}")
-    async def write_hub_key(name: str, body: KeyIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    async def write_hub_key(name: str, body: KeyIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """A manager typed a key: checked, sealed, stored and in force at once."""
-        grant = manager_from(app.state.tokens, authorization)
         await run_in_threadpool(slot_of, name)  # the accounts are a setting: read off the server's loop
         typed = body.model_dump()
         if any(len(part) > TYPED_MOST for part in typed.values()):
@@ -594,9 +593,8 @@ def add_hub_keys(app: FastAPI) -> None:
         return await run_in_threadpool(said)
 
     @app.delete("/hub/keys/{name}")
-    async def remove_hub_key(name: str, authorization: str | None = Header(None)) -> dict[str, Any]:
+    async def remove_hub_key(name: str, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """A manager removed a key: none is in force from now on."""
-        grant = manager_from(app.state.tokens, authorization)
         await run_in_threadpool(slot_of, name)  # the accounts are a setting: read off the server's loop
         keys: HubKeys = app.state.keys
         try:
@@ -607,9 +605,8 @@ def add_hub_keys(app: FastAPI) -> None:
         return await run_in_threadpool(said)
 
     @app.post("/hub/online/accounts")
-    async def add_online_account(body: AccountIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    async def add_online_account(body: AccountIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """Another account with GloriaFood: named, its key checked, sealed and asked with at once."""
-        grant = manager_from(app.state.tokens, authorization)
         if len(body.key) > TYPED_MOST:
             raise HTTPException(422, {"error": "bad_value", "message": "that is far too long to be a key"})
         keys: HubKeys = app.state.keys
@@ -634,12 +631,9 @@ def add_hub_keys(app: FastAPI) -> None:
         await use_keys(app, [ONLINE])
         return {**await run_in_threadpool(said), "added": added}
 
-    @app.put("/hub/online/accounts/{account}")
-    async def change_online_account(
-        account: str, body: AccountIn, authorization: str | None = Header(None)
-    ) -> dict[str, Any]:
+    @app.put("/hub/online/accounts/{account}", dependencies=[Depends(a_manager)])
+    async def change_online_account(account: str, body: AccountIn) -> dict[str, Any]:
         """What an account is called, or whether it is the one for testing. Its key is not touched."""
-        manager_from(app.state.tokens, authorization)
 
         def change() -> None:
             was = account_of(account)
@@ -655,9 +649,8 @@ def add_hub_keys(app: FastAPI) -> None:
         return await run_in_threadpool(said)
 
     @app.delete("/hub/online/accounts/{account}")
-    async def remove_online_account(account: str, authorization: str | None = Header(None)) -> dict[str, Any]:
+    async def remove_online_account(account: str, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """An account is gone, and its key with it: the hub stops asking it. Its orders stay."""
-        grant = manager_from(app.state.tokens, authorization)
         keys: HubKeys = app.state.keys
 
         def remove() -> None:
@@ -675,10 +668,9 @@ def add_hub_keys(app: FastAPI) -> None:
         await use_keys(app, [ONLINE])
         return await run_in_threadpool(said)
 
-    @app.put("/hub/online/push/address")
-    def write_push_address(body: AddressIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/hub/online/push/address", dependencies=[Depends(a_manager)])
+    def write_push_address(body: AddressIn) -> dict[str, Any]:
         """The name GloriaFood sends its pushes to, remembered for trying the way in. It is no secret."""
-        manager_from(app.state.tokens, authorization)
         if len(body.address) > 300:
             raise HTTPException(422, {"error": "bad_value", "message": "that is far too long to be an address"})
         try:
@@ -692,11 +684,10 @@ def add_hub_keys(app: FastAPI) -> None:
         app.state.feed.changed("texts")  # Twilio fetches a text's pictures at this name too
         return said()
 
-    @app.post("/hub/online/push/try")
-    async def try_way_in(authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.post("/hub/online/push/try", dependencies=[Depends(a_manager)])
+    async def try_way_in() -> dict[str, Any]:
         """The hub knocks at its own door, and from outside at the address GloriaFood sends to, and says
         whether each knock reached it. No key is sent anywhere, and a try counts as no push."""
-        manager_from(app.state.tokens, authorization)
         online: OnlineOrders = app.state.online
         wayin: WayIn = app.state.wayin
         if not online.pushable:
@@ -713,11 +704,10 @@ def add_hub_keys(app: FastAPI) -> None:
 
     @app.post("/hub/texts/way")
     async def turn_on_texts_way(
-        body: WayOnIn | None = None, authorization: str | None = Header(None)
+        grant: Annotated[Grant, Depends(a_manager)], body: WayOnIn | None = None
     ) -> dict[str, Any]:
         """Twilio's way in is turned on: the hub makes its word for Twilio's calls, unless it has one, and
         the door is told. With `again` a new word is made, and the address Twilio has is dead."""
-        grant = manager_from(app.state.tokens, authorization)
         if not isinstance(app.state.messenger, TwilioMessenger):
             message = "this hub has no Twilio account yet"
             raise HTTPException(409, {"error": "no_service", "message": message})
@@ -737,10 +727,9 @@ def add_hub_keys(app: FastAPI) -> None:
         return await run_in_threadpool(said)
 
     @app.delete("/hub/texts/way")
-    async def turn_off_texts_way(authorization: str | None = Header(None)) -> dict[str, Any]:
+    async def turn_off_texts_way(grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """Twilio's way in is turned off: the word is forgotten, and the door lets no call of Twilio's in.
         The texts are asked for every few seconds again, and a text carries no picture."""
-        grant = manager_from(app.state.tokens, authorization)
         keys: HubKeys = app.state.keys
 
         def forget() -> None:
@@ -753,12 +742,11 @@ def add_hub_keys(app: FastAPI) -> None:
         await use_keys(app, [TEXTS_WAY])
         return await run_in_threadpool(said)
 
-    @app.post("/hub/texts/way/try")
-    async def try_texts_way(authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.post("/hub/texts/way/try", dependencies=[Depends(a_manager)])
+    async def try_texts_way() -> dict[str, Any]:
         """The hub calls its own address for Twilio, at the door and from outside, with a word made for
         that one try, and says whether each call reached it. Nothing is asked of Twilio and no text is
         written down."""
-        manager_from(app.state.tokens, authorization)
         held = app.state.way_secret
         if not held:
             message = "Twilio's way in is not turned on yet"
@@ -776,11 +764,10 @@ def add_hub_keys(app: FastAPI) -> None:
             outside = {"address": host, **twilio_outside(came, knocks.arrived(knock))}
         return {**await run_in_threadpool(said), "way_tried": {"door": door, "outside": outside}}
 
-    @app.post("/hub/texts/try")
-    async def try_texts(body: TryTextIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.post("/hub/texts/try", dependencies=[Depends(a_manager)])
+    async def try_texts(body: TryTextIn) -> dict[str, Any]:
         """One text to the number a manager typed, now, through the Twilio account in force: whether it
         went, and why not. The number is used for this and kept nowhere."""
-        manager_from(app.state.tokens, authorization)
         messenger = app.state.messenger
         if not isinstance(messenger, TwilioMessenger):
             message = "this hub has no Twilio account yet"
@@ -791,11 +778,10 @@ def add_hub_keys(app: FastAPI) -> None:
         tried = await run_in_threadpool(messenger.try_now, body.to, words)
         return {**await run_in_threadpool(said), "tried": tried}
 
-    @app.post("/hub/shipday/try")
-    async def try_shipday(authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.post("/hub/shipday/try", dependencies=[Depends(a_manager)])
+    async def try_shipday() -> dict[str, Any]:
         """Shipday is asked now, with the key in force, for its active orders and its drivers: whether it
         answered, and how many of each it listed. Nothing is changed in Shipday."""
-        manager_from(app.state.tokens, authorization)
         board: ShipdayBoard = app.state.shipday
         if not board.configured:
             message = "this hub has no key for Shipday yet"

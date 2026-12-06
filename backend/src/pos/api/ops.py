@@ -22,7 +22,7 @@ from collections.abc import Mapping, Set
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..identity.powers import May, holds, standard
@@ -53,7 +53,7 @@ from ..shipday.follow import own_word as shipday_word
 from ..sync.hlc import HLC
 from ..sync.oplog import KINDS, MAX_QTY, ClockDriftError, Discount, Op, OpStore, OrderState, apply, good_qty
 from ..sync.pgstore import ReadOnlyError
-from .auth import manager_from, powers_of
+from .auth import a_manager, powers_of
 from .guests import follow_merges
 from .limits import few_enough
 from .shipday import mark_ready
@@ -68,7 +68,7 @@ class OpIn(BaseModel):
     hlc: str = Field(description="wall_ms-counter-node, as HLC.__str__ writes it")
     device: str
     kind: str
-    data: dict[str, Any] = Field(default_factory=dict)
+    data: dict[str, Any] = Field(default_factory=dict, max_length=200)
 
     def to_op(self) -> Op:
         return Op(
@@ -521,17 +521,15 @@ def add_order_log(app: FastAPI) -> None:
             "refused": refused,
         }
 
-    @app.get("/ops")
+    @app.get("/ops", dependencies=[Depends(a_manager)])
     def pull_ops(
         since: int = Query(0, ge=0),
         limit: int = Query(500, ge=1, le=5000),
-        authorization: str | None = Header(None),
     ) -> dict[str, Any]:
         """The log as it was written, operation by operation, from a cursor on: every order, with the names,
         numbers and addresses on them. A manager's or an owner's session only (`POST /admin/session`): no
         screen reads this (the hubs copy the log through the database, a screen reads orders), it is there
         for a person checking a failover drill or looking into a fault."""
-        manager_from(app.state.tokens, authorization)
         store: OpStore | PgOpStore = app.state.store
         ops = store.since(since, limit)
         return {"ops": [op_out(op) for op in ops], "cursor": since + len(ops)}

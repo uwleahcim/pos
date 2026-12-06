@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
@@ -25,7 +25,7 @@ from ..push.devices import PushDevices, clean_device
 from ..push.relay import PushRelay
 from ..settings import DEVICE, EXTENSION, SettingStore, clean_desk_phones
 from ..sync.pgstore import ReadOnlyError
-from .auth import manager_from
+from .auth import a_manager
 from .settings import write_setting
 
 
@@ -53,7 +53,7 @@ class PushTestIn(BaseModel):
 class DeskPhonesIn(BaseModel):
     """Which screen each desk phone is linked to: a call taken on the phone opens the caller's order there."""
 
-    links: list[DeskPhoneLinkIn] = Field(default_factory=list)
+    links: list[DeskPhoneLinkIn] = Field(default_factory=list, max_length=200)
 
 
 def add_phones(app: FastAPI) -> None:
@@ -65,11 +65,10 @@ def add_phones(app: FastAPI) -> None:
         settings: SettingStore = app.state.settings
         return settings.get("desk_phones")
 
-    @app.put("/settings/desk_phones")
-    def write_desk_phones(body: DeskPhonesIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/settings/desk_phones", dependencies=[Depends(a_manager)])
+    def write_desk_phones(body: DeskPhonesIn) -> dict[str, Any]:
         """A manager links desk phones to screens; each extension once. The next call answered on a linked
         phone opens the caller's order on that screen."""
-        manager_from(app.state.tokens, authorization)
         saved = write_setting(app, "desk_phones", body.model_dump(), clean_desk_phones)
         app.state.answered.links_changed()  # every screen waiting for a call hears where it stands now
         return saved

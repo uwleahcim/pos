@@ -11,20 +11,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 
 from ..identity.photos import PhotoStore
 from ..identity.staff import Directory
 from ..menu.service import MenuService
 from ..orders.history import history
-from .auth import holder_from
+from .auth import holder
 
 
 def add_history(app: FastAPI) -> None:
-    @app.get("/orders/{order_id}/history")
-    def read_history(order_id: str, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.get("/orders/{order_id}/history", dependencies=[Depends(holder("history"))])
+    def read_history(order_id: str) -> dict[str, Any]:
         """Everything that happened to one check, oldest first: who did what, at which screen and when."""
-        holder_from(app.state, authorization, "history")
         store = app.state.store
         state = store.view(order_id)
         if state is None:

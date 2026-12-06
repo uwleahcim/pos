@@ -13,9 +13,9 @@ Reading a day changes nothing, and no day is closed: the report is reckoned agai
 from __future__ import annotations
 
 from datetime import date
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from .. import localtime
@@ -23,7 +23,7 @@ from ..identity.tokens import Grant
 from ..orders.day import day_report
 from ..printing.day import day_paper
 from ..printing.service import PrintService
-from .auth import holder_from
+from .auth import holder
 from .restaurant import greeting_of
 
 DAY = r"^\d{4}-\d{2}-\d{2}$"
@@ -97,24 +97,20 @@ def report_for(app: FastAPI, asked: str | None = None) -> dict[str, Any]:
 
 
 def add_day_report(app: FastAPI) -> None:
-    def manager(authorization: str | None) -> Grant:
-        return holder_from(app.state, authorization, "reports")
-
-    @app.get("/reports/day")
+    @app.get("/reports/day", dependencies=[Depends(holder("reports"))])
     def read_day(
         day: str | None = Query(None, pattern=DAY, description="the day of service; the running one without it"),
-        authorization: str | None = Header(None),
     ) -> dict[str, Any]:
         """The day's report: sales, the money taken by how it was paid, the sales by menu and category, by
         kind of order, by who rang them in and by hour, what came off the checks, and what is still open."""
-        manager(authorization)
         return report_for(app, day)
 
     @app.post("/reports/day/print", status_code=202)
-    def print_day(body: PrintDayIn | None = None, authorization: str | None = Header(None)) -> dict[str, Any]:
+    def print_day(
+        grant: Annotated[Grant, Depends(holder("reports"))], body: PrintDayIn | None = None
+    ) -> dict[str, Any]:
         """Prints the day's report where the location's bills print (or at `printer`); `printed_at` says
         which printer took it."""
-        grant = manager(authorization)
         printing: PrintService = app.state.printing
         printer = printing.bill_printer(body.printer if body is not None else None)
         if printer is None:

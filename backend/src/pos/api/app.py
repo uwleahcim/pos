@@ -53,6 +53,8 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
@@ -436,6 +438,16 @@ def create_app(
                 await run_in_threadpool(app.state.close_stores)
 
     app = FastAPI(title="POS backend", version="0.1.0 (phase 1)", lifespan=lifespan)
+
+    @app.exception_handler(RequestValidationError)
+    async def not_as_asked(request: Request, err: RequestValidationError) -> JSONResponse:
+        """A body or a parameter that is not as the route asks: 422 with each problem's `type`, `loc`, `msg`
+        and `ctx`, as the framework answers it, and without the framework's `input`, the piece of the call
+        each problem is about. The sender has what it sent, and echoing it made the answer as big as the
+        call: a list too long by thousands came back whole, under the one line that said so
+        (docs/security.md, "How much the hub takes")."""
+        problems = [{name: value for name, value in problem.items() if name != "input"} for problem in err.errors()]
+        return JSONResponse({"detail": jsonable_encoder(problems)}, 422)
 
     @app.exception_handler(ReadOnlyError)
     async def read_only(request: Request, err: ReadOnlyError) -> JSONResponse:

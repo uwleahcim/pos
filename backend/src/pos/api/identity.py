@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from ..identity.powers import holds
@@ -26,7 +26,7 @@ from ..identity.staff import Directory, Locked, roster
 from ..identity.tags import sign_in_by_tag
 from ..orders.adjustments import APPROVAL_TTL
 from ..sync.pgstore import ReadOnlyError
-from .auth import acting, address_of, powers_of, sign_in_token
+from .auth import acting, address_of, powers_of, sign_in_token, somebody
 from .conditional import polled
 
 log = logging.getLogger(__name__)
@@ -146,7 +146,7 @@ def add_identity(app: FastAPI) -> None:
         preferences: PreferenceStore = app.state.preferences
         return {"staff_id": staff_id, "preferences": preferences.get(staff_id)}
 
-    @app.put("/staff/{staff_id}/preferences")
+    @app.put("/staff/{staff_id}/preferences", dependencies=[Depends(somebody)])
     def write_preferences(staff_id: str, body: PreferencesIn) -> dict[str, Any]:
         """Sets the keys given and keeps the rest, so they follow the person to the next device. A person
         sets their own: 403 `not_yours` for anybody else's."""

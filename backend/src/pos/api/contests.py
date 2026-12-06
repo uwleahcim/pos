@@ -25,13 +25,14 @@ through the same remembered sales as the sales report (`pos.orders.sales.SaleMem
 from __future__ import annotations
 
 from datetime import date
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from .. import localtime
 from ..identity.staff import Directory
+from ..identity.tokens import Grant
 from ..menu.defs import Definitions
 from ..orders.contest import (
     CONTESTS_MAX,
@@ -50,7 +51,7 @@ from ..orders.contest import (
 from ..orders.sales import MAX_DAYS, span_ms
 from ..settings import SettingStore
 from ..sync.pgstore import ReadOnlyError
-from .auth import acting, holder_from, manager_from
+from .auth import a_manager, acting, holder
 from .sales import orders_between
 
 
@@ -65,12 +66,12 @@ class ContestIn(BaseModel):
     category: str | None = Field(None, max_length=200)
     first: str = ""
     last: str = ""
-    roles: list[str] | None = None
+    roles: list[str] | None = Field(None, max_length=20)
     board: str = "own"
 
 
 class ContestsIn(BaseModel):
-    contests: list[ContestIn] = Field(default_factory=list)
+    contests: list[ContestIn] = Field(default_factory=list, max_length=50)
 
 
 def add_contests(app: FastAPI) -> None:
@@ -136,10 +137,9 @@ def add_contests(app: FastAPI) -> None:
         return listing()
 
     @app.put("/settings/contests")
-    def write_contests(body: ContestsIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    def write_contests(body: ContestsIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """A manager or an owner sets the contests: the whole list, a new one without an id. Taking a contest
         out of the list ends it for everybody; no sale is touched either way."""
-        grant = manager_from(app.state.tokens, authorization)
         try:
             cleaned = clean_contests(body.model_dump())
         except ValueError as err:
@@ -185,11 +185,10 @@ def add_contests(app: FastAPI) -> None:
             "now_ms": app.state.store.now_ms(),
         }
 
-    @app.get("/reports/contests/{contest_id}")
-    def read_contest(contest_id: str, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.get("/reports/contests/{contest_id}", dependencies=[Depends(holder("reports"))])
+    def read_contest(contest_id: str) -> dict[str, Any]:
         """One contest with its whole board: everybody who takes part, the one in front first, what they
         add up to and what everybody else rang of the same."""
-        holder_from(app.state, authorization, "reports")
         contest = next((c for c in kept() if c.id == contest_id), None)
         if contest is None:
             raise HTTPException(404, {"error": "unknown_contest", "message": "There is no such contest."})

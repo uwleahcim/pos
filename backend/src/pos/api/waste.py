@@ -27,7 +27,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from .. import localtime
@@ -35,7 +35,7 @@ from ..identity.powers import holds
 from ..settings import WASTE_REASON_MAX, WASTE_REASONS_MAX, SettingStore, clean_waste
 from ..sync.pgstore import ReadOnlyError as SettingsReadOnly
 from ..waste import MAX_DAYS, NAME_MAX, NOTE_MAX, QTY_MAX, ReadOnlyError, Refused, WasteLog
-from .auth import acting, holder_from, manager_from, powers_of, session_of
+from .auth import a_manager, acting, holder, powers_of, session_of
 
 DAY = r"^\d{4}-\d{2}-\d{2}$"
 
@@ -58,7 +58,7 @@ class StrikeIn(BaseModel):
 class WasteReasonsIn(BaseModel):
     """Why food goes into the waste log: short words, in the order the buttons show."""
 
-    reasons: list[str] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list, max_length=100)
 
 
 def add_waste_log(app: FastAPI) -> None:
@@ -154,14 +154,12 @@ def add_waste_log(app: FastAPI) -> None:
             raise HTTPException(503, {"error": "read_only"}) from err
         return entry.as_json()
 
-    @app.get("/reports/waste")
+    @app.get("/reports/waste", dependencies=[Depends(holder("waste"))])
     def read_waste_report(
         first: str | None = Query(None, alias="from", pattern=DAY, description="the first day of service"),
         last: str | None = Query(None, alias="to", pattern=DAY, description="the last day of service"),
-        authorization: str | None = Header(None),
     ) -> dict[str, Any]:
         """The waste of a span of days added up by day, by reason and by dish."""
-        holder_from(app.state, authorization, "waste")
         if first is None and last is None:
             today = localtime.service_day_of(log().now_ms())
             span = (today, today)
@@ -180,11 +178,10 @@ def add_waste_log(app: FastAPI) -> None:
         `limits` of the list."""
         return {**app.state.settings.get("waste"), "limits": {"reasons": WASTE_REASONS_MAX, "reason": WASTE_REASON_MAX}}
 
-    @app.put("/settings/waste")
-    def write_waste_reasons(body: WasteReasonsIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/settings/waste", dependencies=[Depends(a_manager)])
+    def write_waste_reasons(body: WasteReasonsIn) -> dict[str, Any]:
         """A manager lists the reasons. Entries carry the words themselves, so a reason reworded or dropped
         changes nothing in the log as it stands."""
-        manager_from(app.state.tokens, authorization)
         try:
             cleaned = clean_waste(body.model_dump())
         except ValueError as err:

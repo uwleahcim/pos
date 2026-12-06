@@ -20,6 +20,8 @@ from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore, OrderState, replay
 from pos.timeclock import Shift, TimeClock
 
+from .conftest import office
+
 MINUTE = 60_000
 DAY = date(2026, 11, 16)
 
@@ -402,5 +404,7 @@ def test_the_floor_reads_as_unchanged_until_the_turn_moves():
 @pytest.mark.parametrize("body", [{"staff_id": "s4"}, {"staff_id": "s4", "server_id": "s1", "on": "maybe"}, {}])
 def test_a_word_that_is_not_one_is_refused(body):
     c, _ = hub()
-    assert c.post("/floor/turn", json=body).status_code == 422
+    # the body names nobody: who is calling is asked first, and the answer is 401, not what is wrong with it
+    assert c.post("/floor/turn", json=body).status_code == (422 if body else 401)
+    assert c.post("/floor/turn", json=body, headers=office(c)).status_code == 422
     assert turn(c) == []

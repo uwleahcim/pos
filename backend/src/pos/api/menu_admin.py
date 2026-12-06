@@ -12,9 +12,9 @@ import io
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -25,7 +25,7 @@ from ..menu import admin
 from ..menu.defs import Definitions, ReadOnlyError, StaleMenu
 from ..menu.service import MenuService
 from ..menu.sheet import export_workbook, import_workbook
-from .auth import address_of, holder_from, powers_of
+from .auth import address_of, holder, powers_of
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -37,7 +37,7 @@ class SessionIn(BaseModel):
 
 
 class ChangesIn(BaseModel):
-    changes: list[dict[str, Any]]
+    changes: list[Annotated[dict[str, Any], Field(max_length=200)]] = Field(max_length=5000)
     revision: int | None = Field(None, description="the revision the editor read; refused if the menu moved")
     dry_run: bool = False
 
@@ -114,9 +114,6 @@ def _checked(defs: Definitions) -> dict[str, Any]:
 def add_menu_admin(app: FastAPI) -> None:
     app.state.tokens = getattr(app.state, "tokens", None) or Tokens()
 
-    def manager(authorization: str | None) -> Grant:
-        return holder_from(app.state, authorization, "menu")
-
     def save(menu: MenuService, defs: Definitions, grant: Grant, revision: int | None) -> dict[str, Any]:
         checked = _checked(defs)
         if checked["errors"]:
@@ -160,18 +157,16 @@ def add_menu_admin(app: FastAPI) -> None:
             "powers": held(powers, grant.role),
         }
 
-    @app.get("/admin/menu")
-    def read_catalog(authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.get("/admin/menu", dependencies=[Depends(holder("menu"))])
+    def read_catalog() -> dict[str, Any]:
         """Every definition by kind, the revision to send back with a save, and what `menu check` finds."""
-        manager(authorization)
         menu: MenuService = app.state.menu
         menu.refresh(force=True)
         return {"revision": menu.revision, "catalog": admin.catalog(menu.defs), **_checked(menu.defs)}
 
     @app.post("/admin/menu/changes")
-    def change_menu(body: ChangesIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    def change_menu(grant: Annotated[Grant, Depends(holder("menu"))], body: ChangesIn) -> dict[str, Any]:
         """Apply a list of changes. `dry_run` reports what `menu check` would say without saving."""
-        grant = manager(authorization)
         menu: MenuService = app.state.menu
         menu.refresh(force=True)
         try:
@@ -184,17 +179,15 @@ def add_menu_admin(app: FastAPI) -> None:
             return {"revision": menu.revision, "dry_run": True, **_checked(new)}
         return save(menu, new, grant, body.revision)
 
-    @app.get("/admin/menu/audit")
-    def read_audit(limit: int = Query(100, ge=1, le=1000), authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.get("/admin/menu/audit", dependencies=[Depends(holder("menu"))])
+    def read_audit(limit: int = Query(100, ge=1, le=1000)) -> dict[str, Any]:
         """Who changed what, newest first, with each row before and after."""
-        manager(authorization)
         menu: MenuService = app.state.menu
         return {"changes": menu.store.audit(limit) if menu.store is not None else []}
 
-    @app.get("/admin/menu/workbook")
-    def download_workbook(authorization: str | None = Header(None)) -> Response:
+    @app.get("/admin/menu/workbook", dependencies=[Depends(holder("menu"))])
+    def download_workbook() -> Response:
         """Items, sizes and menu entries as a spreadsheet, for bulk price changes."""
-        manager(authorization)
         menu: MenuService = app.state.menu
         menu.refresh(force=True)
         with tempfile.TemporaryDirectory() as tmp:
@@ -211,13 +204,13 @@ def add_menu_admin(app: FastAPI) -> None:
     @app.post("/admin/menu/workbook")
     async def upload_workbook(
         request: Request,
+        grant: Annotated[Grant, Depends(holder("menu"))],
         dry_run: bool = True,
         revision: int | None = None,
-        authorization: str | None = Header(None),
     ) -> dict[str, Any]:
-        """An edited spreadsheet. By default a dry run that lists every change; `dry_run=false` saves it."""
-        # who may change the menu is in the location's table of powers, a setting: read off the server's loop
-        grant = await run_in_threadpool(manager, authorization)
+        """An edited spreadsheet. By default a dry run that lists every change; `dry_run=false` saves it. Who
+        may change the menu is in the location's table of powers, a setting: the dependency reads it on a
+        thread, off the server's loop, as every dependency that is no coroutine runs."""
         # Weighed as it comes, then as it would unzip, and only then opened (docs/security.md, "How much the
         # hub takes").
         said = request.headers.get("content-length", "")
