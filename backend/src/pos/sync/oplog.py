@@ -13,7 +13,7 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ..money import number
@@ -181,6 +181,20 @@ kitchen has can be arranged freely on the check and keeps its place on the ticke
 whichever bag that is, and whoever packs the bags is told on a slip of their own."""
 
 
+OP_VERSION = 1
+"""The version of an operation's shape this hub writes and the newest it reads (docs/op-versions.md). An
+operation says which shape its `data` has (`Op.v`); one that says nothing is of version 1, as every
+operation was before they said."""
+
+
+class NewerOpError(ValueError):
+    """An operation of a shape newer than this hub reads: from a screen updated before its hub was."""
+
+    def __init__(self, op: Op) -> None:
+        super().__init__(f"op {op.op_id} is of version {op.v}; this hub reads up to {OP_VERSION}")
+        self.op = op
+
+
 class ClockDriftError(ValueError):
     def __init__(self, op: Op, now_ms: int) -> None:
         super().__init__(f"op {op.op_id} is stamped {op.hlc.wall_ms - now_ms} ms in the future")
@@ -195,6 +209,7 @@ class Op:
     device: str
     kind: str
     data: dict[str, Any] = field(default_factory=dict, compare=False)
+    v: int = field(default=1, compare=False)  # the shape of `data` (OP_VERSION); 1 where none was said
 
     @property
     def sort_key(self) -> tuple[HLC, str]:
@@ -531,8 +546,25 @@ class OrderState:
         return self._fired_before(course)
 
 
+UPGRADES: dict[int, Callable[[Op], Op]] = {}
+"""How an operation of an older shape is read as the next one: under each version, what makes of an
+operation of that version the same operation one version on. Empty while there is one version. The log
+is never rewritten: an operation stays as its screen wrote it, and is read through these each time."""
+
+
+def current(op: Op) -> Op:
+    """`op` as this hub reads it: carried through `UPGRADES` from its own version to `OP_VERSION`."""
+    while op.v < OP_VERSION:
+        op = replace(UPGRADES[op.v](op), v=op.v + 1)
+    if op.v > OP_VERSION:
+        raise NewerOpError(op)
+    return op
+
+
 def apply(state: OrderState, op: Op) -> None:
     """Apply one operation. Callers apply operations in sort order; `replay` does that."""
+    if op.v != OP_VERSION:
+        op = current(op)
     data = op.data
     kind = op.kind
     if kind not in KINDS:
@@ -1127,6 +1159,10 @@ class OpStore:
                 raise ClockDriftError(op, now)
             if op.kind not in KINDS:
                 raise ValueError(f"unknown op kind {op.kind!r}")
+            if op.v < 1:
+                raise ValueError(f"op {op.op_id}: no version {op.v!r}")
+            if op.v > OP_VERSION:
+                raise NewerOpError(op)
         accepted: list[Op] = []
         with self._lock:
             for op in batch:

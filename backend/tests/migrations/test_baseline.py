@@ -60,7 +60,7 @@ STARTS_AS: dict[str, dict[str, Any]] = {
 }
 """What each of those columns holds in a row that was there before the column."""
 
-SINCE_COLUMNS = {"modifier_option": ("cost",)}
+SINCE_COLUMNS = {"modifier_option": ("cost",), "ops": ("v",)}
 """The columns that the steps after the first added. The last build before the migrations had none of them,
 and today's stores write them: so they are there while today's hub fills a database "from before" (see
 `hub_before`), and are taken away again before a test sees that database."""
