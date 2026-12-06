@@ -63,6 +63,9 @@ beside the API, the middleware, a line for each module) and defines no call. Wha
   what it takes and gives. A call that is new, gone, renamed or shaped differently changes a line there, and
   the test says which: `POS_ROUTES_WRITE=1 pytest tests/contract/test_routes.py` writes the list again. Read
   the difference before it is committed: the app is built against these calls, and installed apart from the hub.
+- Which part may import which is written down (`docs/module-map.md`; the contracts under `[tool.importlinter]`
+  in `pyproject.toml`) and held by `tests/test_module_map.py`: the menu knows of no order, nothing but the
+  server imports `pos.api`. `.venv/bin/lint-imports` says the same on its own.
 - No call says in `/openapi.json` what it answers (every handler gives a plain dict), so `routes.txt` holds what
   a call takes and not what it gives. `tests/contract/test_app_fixtures.py` holds the answers the app's tests
   are written against (`apps/pos_app/test/fixtures/*.json`: a check, the floor, the menu, two dishes) to what
