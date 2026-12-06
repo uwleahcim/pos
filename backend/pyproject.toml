@@ -19,6 +19,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+  "import-linter>=2.1",
   "pytest>=8",
   "hypothesis>=6.100",
   "httpx>=0.27",
@@ -49,3 +50,55 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+# The module map (docs/module-map.md), held by tests/test_module_map.py: which part of the hub may know of
+# which. A contract counts an import through other modules too (menu -> x -> orders breaks it), but for the
+# two that say allow_indirect_imports.
+[tool.importlinter]
+root_package = "pos"
+
+[[tool.importlinter.contracts]]
+name = "The order log knows of nothing built on it"
+type = "forbidden"
+source_modules = ["pos.sync", "pos.money"]
+forbidden_modules = [
+  "pos.api", "pos.orders", "pos.menu", "pos.printing", "pos.online", "pos.identity", "pos.phones", "pos.push",
+  "pos.shipday", "pos.floor", "pos.tax", "pos.settings",
+]
+
+[[tool.importlinter.contracts]]
+name = "The menu knows of no order, printer, person or call"
+type = "forbidden"
+source_modules = ["pos.menu", "pos.tax"]
+forbidden_modules = [
+  "pos.api", "pos.orders", "pos.printing", "pos.online", "pos.identity", "pos.phones", "pos.push", "pos.shipday",
+  "pos.floor", "pos.settings",
+]
+
+[[tool.importlinter.contracts]]
+name = "Orders know of no printer, online order or call"
+type = "forbidden"
+allow_indirect_imports = true  # by its own imports; identity reaches pos.keys, which knows every service
+source_modules = ["pos.orders"]
+forbidden_modules = ["pos.api", "pos.printing", "pos.online", "pos.phones", "pos.push", "pos.settings"]
+
+[[tool.importlinter.contracts]]
+name = "Printing knows of no call, online order or person"
+type = "forbidden"
+allow_indirect_imports = true  # by its own imports; identity reaches pos.keys, which knows every service
+source_modules = ["pos.printing"]
+forbidden_modules = ["pos.api", "pos.online", "pos.identity", "pos.phones", "pos.push", "pos.shipday", "pos.settings"]
+
+[[tool.importlinter.contracts]]
+name = "Only the server starts the API: no part of the hub reaches into its routes"
+type = "forbidden"
+source_modules = [
+  "pos.addresses", "pos.check_guests", "pos.customers", "pos.customers_before", "pos.db", "pos.devices",
+  "pos.floor", "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.identity", "pos.keys",
+  "pos.localtime", "pos.maps", "pos.menu", "pos.messaging", "pos.migrations", "pos.money", "pos.notes",
+  "pos.online", "pos.orders", "pos.phone_list", "pos.phones", "pos.point_changes", "pos.printing", "pos.push",
+  "pos.reservations", "pos.restaurant", "pos.roads", "pos.settings", "pos.shipday", "pos.sync", "pos.tax",
+  "pos.text_links", "pos.text_media", "pos.texts", "pos.timeclock", "pos.tls", "pos.twilio", "pos.waitlist",
+  "pos.waste",
+]
+forbidden_modules = ["pos.api"]

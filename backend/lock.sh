@@ -5,7 +5,8 @@
 #                          runs on, at one version, with the checksums of its files. pip refuses a file that
 #                          does not match (--require-hashes).
 #   requirements-dev.lock  the same and, held to the same versions, what the tests and the checks run with
-#                          (pytest, pytest-xdist, hypothesis, ruff) and what installs the backend for them (hatchling).
+#                          (pytest, pytest-xdist, hypothesis, ruff, import-linter) and what installs the backend
+#                          for them (hatchling).
 #
 #   backend/lock.sh            keeps every version that still fits pyproject.toml (after a change to it)
 #   backend/lock.sh --upgrade  moves every package to its newest version
