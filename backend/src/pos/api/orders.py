@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import threading
 from datetime import date
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import FastAPI, HTTPException, Query, Response
 
@@ -33,6 +33,11 @@ from ..tax import TaxProfile
 from .conditional import polled
 from .guests import names_by_check
 from .ops import sellable
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from ..menu.service import MenuService
 
 if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
@@ -91,9 +96,22 @@ class Dues:
         return due
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    dues: Dues
+    menu: MenuService
+    pricing: PricingRules
+    printing: PrintService
+    store: OpStore | PgOpStore
+    taxes: TaxProfile
+    today: Callable[..., Any]
+
+
 def add_orders(app: FastAPI) -> None:
     """The reads of the orders. The order they are added in is the order they are asked in: the two with a
     word where an order's id goes come first."""
+    hub: Needs = app.state
 
     @app.get("/orders")
     def list_orders(
@@ -113,7 +131,7 @@ def add_orders(app: FastAPI) -> None:
         (`pos.api.guests.names_by_check`). The names are read from the book and the waitlist each time and
         are on no order; the number and the note are not told. The orders come from the log's index and are
         replayed only when they changed, so a screen asking every two seconds costs a query."""
-        store: OpStore | PgOpStore = app.state.store
+        store: OpStore | PgOpStore = hub.store
         if day is not None:
             try:
                 start, end = localtime.service_day(date.fromisoformat(day))
@@ -132,12 +150,12 @@ def add_orders(app: FastAPI) -> None:
         if not brief:
             return polled({"orders": [state.snapshot() for state in states], "cursor": store.cursor})
         # whose table it is, where the host seated a party from the book or the waitlist: read, not kept
-        named = names_by_check(app.state, (state.order_id for state in states))
+        named = names_by_check(hub, (state.order_id for state in states))
         orders = []
         for state in states:
             order = listed(state)
             # a to-go order that took money says what is still to pay: a deposit is not the whole of it
-            due = app.state.dues.of(state, app.state.taxes, app.state.pricing)
+            due = hub.dues.of(state, hub.taxes, hub.pricing)
             if due is not None:
                 order["due"] = due
             if state.order_id in named:
@@ -154,21 +172,21 @@ def add_orders(app: FastAPI) -> None:
         `event_note`, `guests`), its `dishes` and how many of them nobody sent (`unsent`), `items` by name,
         and `total`, `paid` and `due` as its check reckons them. Anyone at a terminal may read it, like the
         list of orders."""
-        store: OpStore | PgOpStore = app.state.store
+        store: OpStore | PgOpStore = hub.store
         now_ms = store.now_ms()
         entries = {entry.order_id: entry for entry in store.index(status="open")}
         for entry in store.index(promised=(now_ms, _NO_LATER)):
             entries.setdefault(entry.order_id, entry)
         states = store.views(list(entries.values()))
-        return polled(orders_ahead(states, now_ms=now_ms, taxes=app.state.taxes, rules=app.state.pricing))
+        return polled(orders_ahead(states, now_ms=now_ms, taxes=hub.taxes, rules=hub.pricing))
 
     @app.get("/orders/last")  # before /orders/{order_id}, which would take "last" for an id
     def read_last_order(phone: str = Query(min_length=1)) -> dict[str, Any]:
         """The order this number opened last today, for the terminal that picks up its call: numbers match by
         their digits, today is the location's day, a voided order does not count. `order` is null when the
         number opened none today."""
-        store: OpStore | PgOpStore = app.state.store
-        day = app.state.today()
+        store: OpStore | PgOpStore = hub.store
+        day = hub.today()
         state = last_order(store, phone, day=day)
         order = None if state is None else state.snapshot()
         return {"phone": phone_digits(phone), "day": day.isoformat(), "order": order}
@@ -179,11 +197,11 @@ def add_orders(app: FastAPI) -> None:
         (`pos.printing.made`): the stations that cook it and whether each has `made` its part (`cooks`), when
         it was ready (`ready_ms`: every one of them has) and when it went out (`out_ms`). A dish nobody
         marked has none, so a kitchen that works off paper answers as it always did."""
-        store: OpStore | PgOpStore = app.state.store
+        store: OpStore | PgOpStore = hub.store
         state = store.view(order_id)
         if state is None:
             raise HTTPException(404, "no such order")
-        printing: PrintService = app.state.printing
+        printing: PrintService = hub.printing
         words = kitchen_words(state, skips=printing.skips, station_names=printing.station_names())
         return polled(with_kitchen(state.snapshot(), words))
 
@@ -193,17 +211,17 @@ def add_orders(app: FastAPI) -> None:
         choices as they were (`request`), what one costs today (`unit_price`) and what it cost then
         (`was`); and `missing`, the dishes the menu no longer sells that way, each with `why`. Nothing is
         added here: the terminal appends an `add_line` for each line, and the hub prices them again."""
-        store: OpStore | PgOpStore = app.state.store
+        store: OpStore | PgOpStore = hub.store
         state = store.view(order_id)
         if state is None:
             raise HTTPException(404, "no such order")
-        app.state.menu.refresh()
-        return same_again(state, lambda request: sellable(app.state.menu, request))
+        hub.menu.refresh()
+        return same_again(state, lambda request: sellable(hub.menu, request))
 
     @app.get("/orders/{order_id}/check")
     def read_check(order_id: str) -> Response:
         """What the table owes: priced lines, discounts, charges, subtotal, tax lines by jurisdiction, total."""
-        store: OpStore | PgOpStore = app.state.store
+        store: OpStore | PgOpStore = hub.store
         state = store.view(order_id)
         if state is None:
             raise HTTPException(404, "no such order")
@@ -212,4 +230,4 @@ def add_orders(app: FastAPI) -> None:
         # order (pos.orders.bags), so a screen may put dishes in them; `on_hold`: it keeps a dish on hold
         # back from a fire (pos.orders.on_hold), so a screen may offer to hold one
         said = {"moves": True, "exempts": True, "bags": True, "on_hold": True}
-        return polled({**check_for(state, app.state.taxes, app.state.pricing), **said})
+        return polled({**check_for(state, hub.taxes, hub.pricing), **said})

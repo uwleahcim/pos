@@ -19,7 +19,7 @@ Reading or printing changes nothing on an order.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field, StrictInt
@@ -29,6 +29,10 @@ from ..printing.labels import BAGS_MOST
 from ..printing.prep import prep_list, prep_paper
 from ..printing.service import PrintService, is_to_go
 from .day import DAY, the_day
+
+if TYPE_CHECKING:
+    from ..sync.oplog import OpStore
+    from ..sync.pgstore import PgOpStore
 
 
 class PrintPrepIn(BaseModel):
@@ -52,10 +56,18 @@ class PrintLabelsIn(BaseModel):
     printer: str | None = Field(None, max_length=64)
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    printing: PrintService
+    store: OpStore | PgOpStore
+
+
 def prep_for(app: FastAPI, asked: str | None = None) -> dict[str, Any]:
     """The prep list as `GET /orders/ahead/prep` answers it, reckoned now: for the day asked, else the one
     that is running."""
-    store = app.state.store
+    hub: Needs = app.state
+    store = hub.store
     now_ms = store.now_ms()
     day = the_day(asked, now_ms)
     since, until = localtime.service_day(day)
@@ -63,7 +75,7 @@ def prep_for(app: FastAPI, asked: str | None = None) -> dict[str, Any]:
     entries = {entry.order_id: entry for entry in store.index(promised=(since, until))}
     for entry in store.index(status="open"):
         entries.setdefault(entry.order_id, entry)
-    printing: PrintService = app.state.printing
+    printing: PrintService = hub.printing
     return prep_list(
         store.views(list(entries.values())),
         day,
@@ -74,6 +86,8 @@ def prep_for(app: FastAPI, asked: str | None = None) -> dict[str, Any]:
 
 
 def add_prep(app: FastAPI) -> None:
+    hub: Needs = app.state
+
     def printed_at(printing: PrintService, printer: Any) -> dict[str, str]:
         return {"id": printer.id, "name": printing.head(printer)}
 
@@ -91,7 +105,7 @@ def add_prep(app: FastAPI) -> None:
     def print_prep(body: PrintPrepIn | None = None) -> dict[str, Any]:
         """Prints the day's prep list where the location's bills print (or at `printer`); `printed_at` says
         which printer took it."""
-        printing: PrintService = app.state.printing
+        printing: PrintService = hub.printing
         printer = printing.bill_printer(body.printer if body is not None else None)
         if printer is None:
             raise HTTPException(409, {"error": "no_printer", "message": "No printer is set up for this location."})
@@ -108,12 +122,12 @@ def add_prep(app: FastAPI) -> None:
         """Prints the order's pack sheet: every dish on it as the order stands at this moment, with a box to
         tick, who it is for and when, what its event needs, the money and what else goes in the bag. An order
         of any status prints. `printed_at` says which printer took it."""
-        state = app.state.store.view(order_id)
+        state = hub.store.view(order_id)
         if state is None:
             raise HTTPException(404, "no such order")
         if not is_to_go(state):
             raise HTTPException(409, {"error": "not_to_go", "message": "A pack sheet is for a to-go order."})
-        printing: PrintService = app.state.printing
+        printing: PrintService = hub.printing
         if printing.pack_sheet(state) is None:
             raise HTTPException(409, {"error": "nothing_on_order", "message": "There is no dish on this order yet."})
         made = printing.print_pack(state, asked=body.printer if body is not None else None)
@@ -129,12 +143,12 @@ def add_prep(app: FastAPI) -> None:
         money and no dish. An order of any status prints, so a label that tore is printed again. Nothing is
         written: the order is as it was, and how many bags it had is not kept. `printed_at` says which
         printer took them."""
-        state = app.state.store.view(order_id)
+        state = hub.store.view(order_id)
         if state is None:
             raise HTTPException(404, "no such order")
         if not is_to_go(state):
             raise HTTPException(409, {"error": "not_to_go", "message": "Labels are for the bags of a to-go order."})
-        printing: PrintService = app.state.printing
+        printing: PrintService = hub.printing
         if printing.bag_labels(state, body.bags) is None:
             raise HTTPException(409, {"error": "nothing_on_order", "message": "There is no dish on this order yet."})
         made = printing.print_labels(state, body.bags, asked=body.printer)

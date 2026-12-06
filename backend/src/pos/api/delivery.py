@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
@@ -30,6 +30,11 @@ from ..orders.delivery_fee import band_for
 from ..settings import SettingStore, clean_delivery_fee, clean_drive_lookups, clean_live_drive
 from .auth import a_manager
 from .settings import write_setting
+
+if TYPE_CHECKING:
+    from ..addresses import Suggester
+    from ..sync.oplog import OpStore
+    from ..sync.pgstore import PgOpStore
 
 
 class FeeBandIn(BaseModel):
@@ -101,15 +106,25 @@ class DriveLookupsIn(BaseModel):
     traffic: LookupServicesIn | None = None
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    lookups: Lookups
+    settings: SettingStore
+    store: OpStore | PgOpStore
+    suggester: Suggester
+
+
 def add_delivery(app: FastAPI) -> None:
     """The delivery fee, the map services and live traffic as settings, `POST /delivery/distance` and
     `GET /maps/status`."""
+    hub: Needs = app.state
 
     def delivery_fee_now(setting: Mapping[str, Any] | None = None) -> dict[str, Any]:
         """The fee's setting as a screen is told it: with `maps`, whether this hub has a map service to ask,
         `lookup`, whether a delivery's distance is looked up (a service, and the restaurant's own address
         to start from), and `services`, the names of the hub's map services in the order they are asked."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         told = dict(setting if setting is not None else settings.get("delivery_fee"))
         asked = asking("distance")
         return {
@@ -124,8 +139,8 @@ def add_delivery(app: FastAPI) -> None:
         """The map services this hub asks for a purpose (`distance` or `traffic`), in the order it asks them:
         the ones the location has turned on that the hub has a key for, as the location ordered them. One the
         setting has no name for (a hub set up with another service) is asked where it stands among them."""
-        settings: SettingStore = app.state.settings
-        lookups: Lookups = app.state.lookups
+        settings: SettingStore = hub.settings
+        lookups: Lookups = hub.lookups
         has = lookups.traffics if purpose == "traffic" else lookups.names
         named = iter([name for name in turned_on(settings.get("drive_lookups"), purpose) if name in has])
         places = [name if name not in PURPOSES[purpose] else next(named, None) for name in has]
@@ -136,8 +151,8 @@ def add_delivery(app: FastAPI) -> None:
         `distance` and under `traffic`, `order` and `services`, every service of that kind in the order they
         are asked, each with whether it is turned on, whether the hub has its key, and how many of its
         day's lookups are left (`Lookups.standing`)."""
-        settings: SettingStore = app.state.settings
-        lookups: Lookups = app.state.lookups
+        settings: SettingStore = hub.settings
+        lookups: Lookups = hub.lookups
         told = setting if setting is not None else settings.get("drive_lookups")
         return {
             purpose: {
@@ -161,7 +176,7 @@ def add_delivery(app: FastAPI) -> None:
     def write_drive_lookups(body: DriveLookupsIn) -> dict[str, Any]:
         """A manager turns a service on or off for the distance or for the drive right now, and puts them in
         the order they are asked. One that is left out stays as it is. The next delivery is looked up by it."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         had = settings.get("drive_lookups")
         sent = body.model_dump(exclude_none=True)
         wanted = {purpose: {**(had.get(purpose) or {}), **(sent.get(purpose) or {})} for purpose in PURPOSES}
@@ -172,7 +187,7 @@ def add_delivery(app: FastAPI) -> None:
         that knows the roads right now, `origin`, whether the restaurant's own address is set (the fee's
         setting holds it), and `live`, whether a delivery for now is promised by the roads as they are:
         turned on, with both."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         told = dict(setting if setting is not None else settings.get("live_drive"))
         traffic = bool(asking("traffic"))
         origin = bool(settings.get("delivery_fee").get("origin"))
@@ -218,7 +233,7 @@ def add_delivery(app: FastAPI) -> None:
         older than the lookup says no `origin`, and the one that is stored stays; so does `custom` (whether
         the fee of a delivery further than the last band may be typed) from an app older than that."""
         data = body.model_dump()
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         if data["origin"] is None:
             data["origin"] = settings.get("delivery_fee").get("origin") or ""
         if data["custom"] is None:
@@ -263,8 +278,8 @@ def add_delivery(app: FastAPI) -> None:
         or no address of its own to start from; 424 `lookup_failed`, with a `reason` and words for the form,
         when the service gave no distance. Not a 5xx: the hub itself is well, and a terminal reads a 5xx as
         a hub to turn away from."""
-        settings: SettingStore = app.state.settings
-        lookups: Lookups = app.state.lookups
+        settings: SettingStore = hub.settings
+        lookups: Lookups = hub.lookups
         setting = settings.get("delivery_fee")
         origin = str(setting.get("origin") or "")
         asked = asking("distance")
@@ -294,7 +309,7 @@ def add_delivery(app: FastAPI) -> None:
             if body.now and live.get("enabled") is True and not via
             else None
         )
-        kept = None if body.fresh or via else saved_trip(app.state.store, body.phone, address, mark)
+        kept = None if body.fresh or via else saved_trip(hub.store, body.phone, address, mark)
         if kept is not None:
             trip = Trip(Decimal(kept["miles"]), kept["minutes"], kept["service"])
             lookups.spared()
@@ -339,8 +354,8 @@ def add_delivery(app: FastAPI) -> None:
         it was asked this month and today, the most it is asked in a month, and whether a manager turned it
         on (`enabled`); and under `suggest` the first of those (None on a hub with no key for any). No
         address is in it."""
-        settings: SettingStore = app.state.settings
-        lookups: Lookups = app.state.lookups
+        settings: SettingStore = hub.settings
+        lookups: Lookups = hub.lookups
         status = lookups.status()
         live = settings.get("live_drive").get("enabled") is True
         for roads in status["traffics"]:  # `traffic` is the first of them
@@ -352,7 +367,7 @@ def add_delivery(app: FastAPI) -> None:
         status["live"] = live
         turned_on = settings.get("address_list")
         order = order_of(turned_on)
-        listings = sorted(app.state.suggester.statuses(), key=lambda listing: order.index(listing["service"]))
+        listings = sorted(hub.suggester.statuses(), key=lambda listing: order.index(listing["service"]))
         for listing in listings:
             listing["enabled"] = turned_on.get(listing["service"]) is True
         return {

@@ -9,7 +9,7 @@ Reading a history changes nothing: it is the log of the order, said in steps.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException
 
@@ -19,18 +19,37 @@ from ..menu.service import MenuService
 from ..orders.history import history
 from .auth import holder
 
+if TYPE_CHECKING:
+    from ..orders.adjustments import PricingRules
+    from ..settings import SettingStore
+    from ..sync.oplog import OpStore
+    from ..sync.pgstore import PgOpStore
+
+
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    menu: MenuService
+    photos: PhotoStore
+    pricing: PricingRules
+    settings: SettingStore
+    staff: Directory
+    store: OpStore | PgOpStore
+
 
 def add_history(app: FastAPI) -> None:
+    hub: Needs = app.state
+
     @app.get("/orders/{order_id}/history", dependencies=[Depends(holder("history"))])
     def read_history(order_id: str) -> dict[str, Any]:
         """Everything that happened to one check, oldest first: who did what, at which screen and when."""
-        store = app.state.store
+        store = hub.store
         state = store.view(order_id)
         if state is None:
             raise HTTPException(404, {"error": "unknown_id", "message": "There is no such check."})
-        photos: PhotoStore = app.state.photos
-        staff: Directory = app.state.staff
-        menu: MenuService = app.state.menu
+        photos: PhotoStore = hub.photos
+        staff: Directory = hub.staff
+        menu: MenuService = hub.menu
 
         def photo_of(op_id: str) -> tuple[str, str | None] | None:
             photo = photos.for_op(op_id)
@@ -46,9 +65,9 @@ def add_history(app: FastAPI) -> None:
         steps = history(
             store.for_order(order_id),
             order_id,
-            rules=app.state.pricing,
+            rules=hub.pricing,
             allergens={a.code: menu.defs.localizer.text(a.names, "en") for a in menu.defs.allergens.values()},
-            courses={str(c["id"]): str(c["name"]) for c in app.state.settings.get("coursing")["courses"]},
+            courses={str(c["id"]): str(c["name"]) for c in hub.settings.get("coursing")["courses"]},
             photo_of=photo_of,
             name_of=name_of,
             table_of=table_of,

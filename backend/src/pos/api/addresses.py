@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
@@ -51,6 +51,11 @@ from ..maps import ADDRESS_MAX, LookupFailed, same_address
 from ..settings import SettingStore, clean_address_list
 from ..sync.pgstore import ReadOnlyError
 from .auth import a_manager
+
+if TYPE_CHECKING:
+    from ..sync.oplog import OpStore
+    from ..sync.pgstore import PgOpStore
+    from .feed import ChangeFeed
 
 log = logging.getLogger("pos.addresses")
 
@@ -111,9 +116,20 @@ class TryIn(BaseModel):
     service: str = Field(SERVICE, max_length=20)
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    address_book: AddressBook
+    feed: ChangeFeed
+    settings: SettingStore
+    store: OpStore | PgOpStore
+    suggester: Suggester
+
+
 def add_address_list(app: FastAPI, book: AddressBook | None = None) -> None:
+    hub: Needs = app.state
     book = book if book is not None else AddressBook()
-    app.state.address_book = book
+    hub.address_book = book
 
     def now(setting: Mapping[str, Any] | None = None) -> dict[str, Any]:
         """The list's setting as a screen is told it. Under `services`, every map service in the order they
@@ -127,8 +143,8 @@ def add_address_list(app: FastAPI, book: AddressBook | None = None) -> None:
 
         For an app from before there were several: `service`, whether this hub has a key for Google;
         `asks`, whether Google is asked; and `credit`, Google's name."""
-        settings: SettingStore = app.state.settings
-        suggester: Suggester = app.state.suggester
+        settings: SettingStore = hub.settings
+        suggester: Suggester = hub.suggester
         told = dict(setting if setting is not None else settings.get("address_list"))
         stands = {status["service"]: status for status in suggester.statuses()}
         order = order_of(told)
@@ -176,7 +192,7 @@ def add_address_list(app: FastAPI, book: AddressBook | None = None) -> None:
         (`order`: their names, each once, the first asked first). From then on what is typed in an address
         box is sent to a service when its turn comes, or is not. A service that is not named stays as it is,
         and so do `near_miles` and `order` where they are left out."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         wanted = {**settings.get("address_list"), **body.model_dump(exclude_none=True)}
         try:
             cleaned = clean_address_list(wanted)
@@ -186,7 +202,7 @@ def add_address_list(app: FastAPI, book: AddressBook | None = None) -> None:
             saved = settings.put("address_list", cleaned)
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
-        app.state.feed.changed("settings")
+        hub.feed.changed("settings")
         return now(saved)
 
     @app.post("/settings/address_list/try", dependencies=[Depends(a_manager)])
@@ -197,8 +213,8 @@ def add_address_list(app: FastAPI, book: AddressBook | None = None) -> None:
         It is asked about the restaurant's own address (Location, Delivery fee), and about "1 Main St"
         where that is not set: never about a customer's. 422 `bad_value` for a name that is no service's;
         409 `no_service` on a hub with no key for it."""
-        settings: SettingStore = app.state.settings
-        suggester: Suggester = app.state.suggester
+        settings: SettingStore = hub.settings
+        suggester: Suggester = hub.suggester
         name = body.service if body is not None else SERVICE
         if name not in ORDER:
             raise HTTPException(422, {"error": "bad_value", "message": "there is no such map service"})
@@ -249,9 +265,9 @@ def add_address_list(app: FastAPI, book: AddressBook | None = None) -> None:
 
         A list is a help: when no service answers, the list is shorter and there is no error. With `own`
         false (the restaurant's own address) no delivery is listed and the services alone are asked."""
-        settings: SettingStore = app.state.settings
-        suggester: Suggester = app.state.suggester
-        store = app.state.store
+        settings: SettingStore = hub.settings
+        suggester: Suggester = hub.suggester
+        store = hub.store
         typed = " ".join(body.typed.split())
         listed: list[Suggestion] = []
         if typed and len(typed) <= ADDRESS_MAX:
@@ -299,8 +315,8 @@ def add_address_list(app: FastAPI, book: AddressBook | None = None) -> None:
 
         A list is a help, and so is this: a service that is turned off, has no key, has its month used up
         or does not answer gives `parts` null and no error, and the form keeps what the line said."""
-        settings: SettingStore = app.state.settings
-        suggester: Suggester = app.state.suggester
+        settings: SettingStore = hub.settings
+        suggester: Suggester = hub.suggester
         parts = None
         if settings.get("address_list").get(body.service) is True and REF.fullmatch(body.ref):
             try:

@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -35,7 +35,11 @@ from ..identity.powers import holds
 from ..settings import WASTE_REASON_MAX, WASTE_REASONS_MAX, SettingStore, clean_waste
 from ..sync.pgstore import ReadOnlyError as SettingsReadOnly
 from ..waste import MAX_DAYS, NAME_MAX, NOTE_MAX, QTY_MAX, ReadOnlyError, Refused, WasteLog
-from .auth import a_manager, acting, holder, powers_of, session_of
+from .auth import Signing, a_manager, acting, holder, powers_of, session_of
+
+if TYPE_CHECKING:
+    from ..menu.service import MenuService
+    from .feed import ChangeFeed
 
 DAY = r"^\d{4}-\d{2}-\d{2}$"
 
@@ -61,12 +65,23 @@ class WasteReasonsIn(BaseModel):
     reasons: list[str] = Field(default_factory=list, max_length=100)
 
 
+class Needs(Signing, Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    feed: ChangeFeed
+    menu: MenuService
+    settings: SettingStore
+    waste: WasteLog
+
+
 def add_waste_log(app: FastAPI) -> None:
+    hub: Needs = app.state
+
     def log() -> WasteLog:
-        return app.state.waste
+        return hub.waste
 
     def reasons() -> list[str]:
-        return list(app.state.settings.get("waste")["reasons"])
+        return list(hub.settings.get("waste")["reasons"])
 
     def refused(err: Refused) -> HTTPException:
         status = (
@@ -75,7 +90,7 @@ def add_waste_log(app: FastAPI) -> None:
         return HTTPException(status, {"error": err.code, "message": err.message})
 
     def known(staff_id: str) -> tuple[str, str]:
-        person = acting(app.state, staff_id)  # whoever signed in at the screen
+        person = acting(hub, staff_id)  # whoever signed in at the screen
         return person.staff_id, person.name
 
     def a_day(asked: str) -> date:
@@ -87,7 +102,7 @@ def add_waste_log(app: FastAPI) -> None:
     def dish(variant_id: str, entry_id: str | None) -> tuple[str, str, Decimal | None]:
         """A dish of the menu as the log keeps it: its name as a check would say it, its code, and the
         menu's price of one (none for a dish whose price is typed when it is rung)."""
-        defs = app.state.menu.defs
+        defs = hub.menu.defs
         variant = defs.variants.get(variant_id)
         item = defs.items.get(variant.item) if variant is not None else None
         if variant is None or item is None:
@@ -141,9 +156,9 @@ def add_waste_log(app: FastAPI) -> None:
     @app.post("/waste/{entry_id}/strike")
     def strike_waste(entry_id: str, body: StrikeIn, authorization: str | None = Header(None)) -> dict[str, Any]:
         """Strikes an entry out: the person who wrote it, the same day, or a manager. It stays readable."""
-        grant = session_of(app.state.tokens, authorization)
+        grant = session_of(hub.tokens, authorization)
         try:
-            if grant is not None and holds(powers_of(app.state), grant.role, "waste"):
+            if grant is not None and holds(powers_of(hub), grant.role, "waste"):
                 entry = log().strike(entry_id, by_id=grant.staff_id, by=grant.name, manager=True)
             else:
                 staff_id, staff_name = known(body.staff_id)
@@ -176,7 +191,7 @@ def add_waste_log(app: FastAPI) -> None:
     def read_waste_reasons() -> dict[str, Any]:
         """Why food goes into the waste log: `reasons`, the words on the buttons, in their order; and the
         `limits` of the list."""
-        return {**app.state.settings.get("waste"), "limits": {"reasons": WASTE_REASONS_MAX, "reason": WASTE_REASON_MAX}}
+        return {**hub.settings.get("waste"), "limits": {"reasons": WASTE_REASONS_MAX, "reason": WASTE_REASON_MAX}}
 
     @app.put("/settings/waste", dependencies=[Depends(a_manager)])
     def write_waste_reasons(body: WasteReasonsIn) -> dict[str, Any]:
@@ -186,10 +201,10 @@ def add_waste_log(app: FastAPI) -> None:
             cleaned = clean_waste(body.model_dump())
         except ValueError as err:
             raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from err
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         try:
             saved = settings.put("waste", cleaned)
         except SettingsReadOnly as err:
             raise HTTPException(503, {"error": "read_only"}) from err
-        app.state.feed.changed("settings")
+        hub.feed.changed("settings")
         return {**saved, "limits": {"reasons": WASTE_REASONS_MAX, "reason": WASTE_REASON_MAX}}

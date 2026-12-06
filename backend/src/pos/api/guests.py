@@ -238,7 +238,7 @@ import uuid
 from collections.abc import Iterable, Mapping
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel, Field, StrictInt
@@ -295,7 +295,27 @@ from ..point_changes import ReadOnlyError as ChangesReadOnly
 from ..point_changes import Refused as ChangeRefused
 from ..sync.oplog import OrderState, is_tab, phone_digits
 from ..sync.pgstore import ReadOnlyError as SettingsReadOnly
-from .auth import MANAGERS, a_manager, acting, address_of, holder, somebody
+from .auth import MANAGERS, Signing, a_manager, acting, address_of, holder, somebody
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from threading import Lock
+
+    from ..check_guests import CheckGuests
+    from ..customers import CustomerNotes
+    from ..customers_before import CustomersBefore
+    from ..guest_details import GuestDetails
+    from ..guest_tags import GuestTags
+    from ..menu.service import MenuService
+    from ..orders.adjustments import PricingRules
+    from ..point_changes import PointChanges
+    from ..reservations import Reservations
+    from ..settings import SettingStore
+    from ..sync.oplog import OpStore
+    from ..sync.pgstore import PgOpStore
+    from ..tax.model import TaxProfile
+    from ..waitlist import Waitlist
+    from .feed import ChangeFeed
 
 MERGES_FOLLOWED = 20
 """How many merges in a row a party is followed through: far more than a night puts tables together."""
@@ -594,24 +614,53 @@ class GuestIn(BaseModel):
     details: DetailsIn | None = None
 
 
+class Needs(Signing, Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    back_due_of: Callable[..., Any]
+    bill_points: Callable[..., Any]
+    bill_points_sample: Callable[..., Any]
+    check_guests: CheckGuests
+    check_memo: CheckMemo
+    customers: CustomerNotes
+    customers_before: CustomersBefore
+    dues_of: Callable[..., Any]
+    feed: ChangeFeed
+    first_due_of: Callable[..., Any]
+    guest_details: GuestDetails
+    guest_tags: GuestTags
+    menu: MenuService
+    point_changes: PointChanges
+    points_of: Callable[..., Any]
+    pricing: PricingRules
+    reservations: Reservations
+    settings: SettingStore
+    spending: Lock
+    store: OpStore | PgOpStore
+    taxes: TaxProfile
+    visit_memo: VisitMemo
+    waitlist: Waitlist
+
+
 def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
+    hub: Needs = app.state
     memo = memo if memo is not None else VisitMemo()
-    app.state.visit_memo = memo
+    hub.visit_memo = memo
     checks = CheckMemo()
-    app.state.check_memo = checks
-    note_seated(app.state)
+    hub.check_memo = checks
+    note_seated(hub)
 
     def visits_of(entries: list[Any], now_ms: int) -> Any:
         """The visits among these orders that can count in the year the list reads."""
-        store = app.state.store
+        store = hub.store
         picked = in_window(entries, window(now_ms)[0])
-        return memo.each(picked, store.views, taxes=app.state.taxes, rules=app.state.pricing)
+        return memo.each(picked, store.views, taxes=hub.taxes, rules=hub.pricing)
 
     def sat_on(seated: list[CheckGuest], now_ms: int) -> Any:
         """The checks these guests sat on, each as a visit, among the ones that can count in that year."""
-        store = app.state.store
+        store = hub.store
         picked = in_window(store.entries({guest.order_id for guest in seated}), window(now_ms)[0], numbered=False)
-        return checks.each(picked, store.views, taxes=app.state.taxes, rules=app.state.pricing)
+        return checks.each(picked, store.views, taxes=hub.taxes, rules=hub.pricing)
 
     def everybody(entries: list[Any], seated: list[CheckGuest], now_ms: int) -> Any:
         """The visits of the orders that carry a number and of the guests who sat on a check, each guest of
@@ -622,7 +671,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
 
     def rules() -> Points:
         """The rules of the points as the setting holds them now."""
-        return Points.of(app.state.settings.get("points"))
+        return Points.of(hub.settings.get("points"))
 
     def points_of(phone: object, now_ms: int | None = None) -> int | None:
         """How many points the guest at this number has now, for a screen of the staff's: read off their
@@ -632,7 +681,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         held = rules()
         if not held.ever or len(digits) < SHORTEST:
             return None
-        visits, by_hand, seen, today = counted(digits, app.state.store.now_ms() if now_ms is None else now_ms, held)
+        visits, by_hand, seen, today = counted(digits, hub.store.now_ms() if now_ms is None else now_ms, held)
         return tally(visits, held, today, by_hand, seen).points
 
     def back_due_of(phone: object, now_ms: int | None = None) -> tuple[int, int] | None:
@@ -645,7 +694,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         held = rules()
         if not held.returns or len(digits) < SHORTEST:
             return None
-        now = app.state.store.now_ms() if now_ms is None else now_ms
+        now = hub.store.now_ms() if now_ms is None else now_ms
         rule = held.on(window(now)[1])
         if rule is None or not rule.returns:
             return None
@@ -662,7 +711,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         held = rules()
         if not held.welcomes or len(digits) < SHORTEST:
             return None
-        now = app.state.store.now_ms() if now_ms is None else now_ms
+        now = hub.store.now_ms() if now_ms is None else now_ms
         rule = held.on(window(now)[1])
         if rule is None or not rule.welcomes:
             return None
@@ -679,7 +728,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         held = rules()
         if not (held.returns or held.welcomes) or len(digits) < SHORTEST:
             return 0, 0
-        now = app.state.store.now_ms() if now_ms is None else now_ms
+        now = hub.store.now_ms() if now_ms is None else now_ms
         rule = held.on(window(now)[1])
         if rule is None or not (rule.returns or rule.welcomes):
             return 0, 0
@@ -694,15 +743,15 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         the changes a manager made by hand in those days, the first checks the number was ever on (`seen_on`;
         None where no bonus for a first visit or for coming back was ever set, so nobody looks; with every
         check of two years where one for coming back was), and today."""
-        store = app.state.store
-        mine = app.state.check_guests.of_phone(digits)
-        seated = app.state.check_guests.on({guest.order_id for guest in mine}) if mine else []
+        store = hub.store
+        mine = hub.check_guests.of_phone(digits)
+        seated = hub.check_guests.on({guest.order_id for guest in mine}) if mine else []
         first, today = window(now_ms)
         entries = store.index(phone=digits)
         # an order for a day still to come earns nothing yet, but points spent on it are spent (`tally`)
         visits = [v for v in everybody(entries, seated, now_ms) if v.phone == digits and first <= v.day]
         # what a manager gave or took by hand counts beside the checks, from the same days
-        by_hand = [change for change in app.state.point_changes.of_phone(digits) if first <= change.day]
+        by_hand = [change for change in hub.point_changes.of_phone(digits) if first <= change.day]
         seen = seen_of(digits, entries, mine, held, today)
         return visits, by_hand, seen, today
 
@@ -722,7 +771,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         where they were not away, or no bonus was set. `check` is the check as a visit (`check_of`)."""
         if not held.returns:
             return 0
-        visits, _, seen, today = counted(payer, app.state.store.now_ms(), held)
+        visits, _, seen, today = counted(payer, hub.store.now_ms(), held)
         mine = check._replace(phone=payer, paid=True, closed=True)
         others = [visit for visit in visits if visit.order_id != mine.order_id]
         found = back_visits_of([*others, mine], held, max(today, mine.day), seen)
@@ -735,17 +784,17 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         bonus was set. `check` is the check as a visit (`check_of`)."""
         if not held.welcomes:
             return 0
-        visits, _, seen, today = counted(payer, app.state.store.now_ms(), held)
+        visits, _, seen, today = counted(payer, hub.store.now_ms(), held)
         mine = check._replace(phone=payer, paid=True, closed=True)
         others = [visit for visit in visits if visit.order_id != mine.order_id]
         # an order for a day still to come says what it will earn, as it says its own points
         found = first_visit_of([*others, mine], held, max(today, mine.day), seen)
         return found[1] if found is not None and found[0].order_id == mine.order_id else 0
 
-    app.state.points_of = points_of
-    app.state.back_due_of = back_due_of
-    app.state.first_due_of = first_due_of
-    app.state.dues_of = dues_of
+    hub.points_of = points_of
+    hub.back_due_of = back_due_of
+    hub.first_due_of = first_due_of
+    hub.dues_of = dues_of
 
     def bill_points(state: OrderState, check: Mapping[str, Any]) -> tuple[str, ...]:
         """What the bill of this order says about points (`pos.orders.points.bill_words`), where the
@@ -785,12 +834,12 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             return ()
         typed = phone_digits(state.fields.get("phone"))
         typed = typed if len(typed) >= SHORTEST else ""
-        seated = app.state.check_guests.on({state.order_id})
+        seated = hub.check_guests.on({state.order_id})
         guests = list(dict.fromkeys([*([typed] if typed else []), *(guest.phone for guest in seated)]))
         payer = payer_of(typed, guests, next((guest.phone for guest in seated if guest.pays), ""))
         if not (held.on_bill or dishes if payer else held.ask_number and not guests):
             return ()
-        visit = check_of(state, app.state.taxes, app.state.pricing)
+        visit = check_of(state, hub.taxes, hub.pricing)
         # what the check comes to in points once it is closed: for the guest who pays it, or for whoever
         # gives a number where it has no guest
         earns = held.made(visit._replace(phone=payer, paid=True, closed=True))[0] if visit is not None else 0
@@ -802,7 +851,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         # and what the owner calls the date it earns that by, where it is a date with a name
         named = held.date_name(visit) if times > ONE else ""
         # and whether that is today: an order for a later day earns by the day it is for
-        now = localtime.service_day_of(app.state.store.now_ms())
+        now = localtime.service_day_of(hub.store.now_ms())
         today = visit is None or visit.day == now
         # the slow times a bill names under what its check earns, where the bills name them
         slow = held.slow_said(visit, now) if visit is not None and earns > 0 else ()
@@ -851,7 +900,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         """The dishes to be had for points that a bill can name, each with what one costs: the ones on the
         menu today, by the menu's names, a size said where the dish is listed for one. No alcoholic drink,
         whatever points pay for at the table: paper in a guest's hand offers nobody a free drink."""
-        defs = app.state.menu.defs
+        defs = hub.menu.defs
         found = []
         for row in rewards_named(held.rewards, defs, alcohol=held.spend.alcohol):
             if row["gone"] or rewards_alcoholic(defs, row["item"]):
@@ -869,7 +918,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         dishes = bill_dishes(held) if held.rewards_on_bill else []
         if not (held.on_bill or held.ask_number or dishes) or not held.ever:
             return ()
-        now = localtime.service_day_of(app.state.store.now_ms())
+        now = localtime.service_day_of(hub.store.now_ms())
         rule = held.on(now)
         earns = int(Decimal("33.85") * rule.per_dollar) if rule is not None and rule.on else 0
         worth = held.spend.worth if held.spend.on else Decimal(0)
@@ -881,8 +930,8 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         counted = bill_words(has=240, worth=worth, earns=earns, slow=slow) if held.on_bill else ()
         return counted + reward_words(has=240, dishes=dishes)
 
-    app.state.bill_points = bill_points
-    app.state.bill_points_sample = bill_points_sample
+    hub.bill_points = bill_points
+    hub.bill_points_sample = bill_points_sample
 
     @app.get("/settings/points")
     def read_points() -> dict[str, Any]:
@@ -890,12 +939,12 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         earns, what earns, how many days points last, since when and who set them, and the versions before.
         Until somebody sets a rate nobody earns. `rewards` are the dishes that can be had for points, as
         the menu calls them today (`pos.orders.rewards.named`): none until somebody lists one."""
-        return setting_now(localtime.service_day_of(app.state.store.now_ms()))
+        return setting_now(localtime.service_day_of(hub.store.now_ms()))
 
     def setting_now(today: date) -> dict[str, Any]:
         """The setting as Location › Points reads it, its dishes for points named by the menu of today."""
         held = rules()
-        named = rewards_named(held.rewards, app.state.menu.defs, alcohol=held.spend.alcohol)
+        named = rewards_named(held.rewards, hub.menu.defs, alcohol=held.spend.alcohol)
         return {**held.setting(today), "rewards": named}
 
     @app.put("/settings/points")
@@ -907,25 +956,25 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         for points (`rewards`) are saved as one list, weighed against the menu as it is now, and count for
         the trades made from now: a dish already had for points stays had. It writes the setting and
         nothing else: no check, bill, sale or report moves by it."""
-        today = localtime.service_day_of(app.state.store.now_ms())
+        today = localtime.service_day_of(hub.store.now_ms())
         data = body.model_dump(exclude_none=True)
         held = rules()
         try:
             if "rewards" in data:
-                app.state.menu.refresh()
+                hub.menu.refresh()
                 # an alcoholic drink goes on the list only where points pay for those, as this save leaves it
                 drinks = data.get("spend_alcohol", held.spend.alcohol) is True
-                menu = app.state.menu.defs
+                menu = hub.menu.defs
                 data["rewards"] = rewards_listed(data["rewards"], menu, alcohol=drinks, kept=held.rewards)
             saved = held.saved(data, today=today, by=grant.name)
         except ValueError as err:
             raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from err
         try:
-            app.state.settings.put("points", saved.stored())
+            hub.settings.put("points", saved.stored())
         except SettingsReadOnly as err:
             raise HTTPException(503, {"error": "read_only"}) from err
         _log.info("the rules of the points were set by %s", grant.staff_id)
-        app.state.feed.changed("settings")
+        hub.feed.changed("settings")
         return setting_now(today)
 
     @app.get("/orders/{order_id}/points")
@@ -941,20 +990,20 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         `rewards` is the same for dishes had for points (`pos.orders.rewards.offers`): whether the owner
         listed any (`on`), the dishes of this check that can be traded now and what each costs, and the
         ones had for points already."""
-        store = app.state.store
+        store = hub.store
         state, held = store.view(order_id), rules()
-        taxes, pricing = app.state.taxes, app.state.pricing
+        taxes, pricing = hub.taxes, hub.pricing
         return {
             "order_id": order_id,
             **can_spend(state, taxes, pricing, held.spend, points_of),
-            "rewards": reward_offers(state, taxes, pricing, held, app.state.menu.defs, points_of),
+            "rewards": reward_offers(state, taxes, pricing, held, hub.menu.defs, points_of),
         }
 
     @app.get("/reports/guests", dependencies=[Depends(holder("guests"))])
     def read_guests() -> dict[str, Any]:
         """Every customer who ordered with a phone number in the last year: how often, what they spent,
         when they were last here, what they order most, and who is a regular, new, or stopped coming."""
-        store = app.state.store
+        store = hub.store
         now_ms = store.now_ms()
         entries = store.with_phone()
         held = rules()
@@ -962,31 +1011,31 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         if held.returns:
             # how long each number was away: every check of two years, typed on or sat down on
             reach = back_reach(window(now_ms)[1])
-            sat = app.state.check_guests
+            sat = hub.check_guests
             seen = seen_on(entries, [*sat.firsts(), *sat.since(localtime.service_day(reach)[0])], reach)
         elif held.welcomes:
             # which numbers are new, where a bonus for a first visit was ever set: nobody looks otherwise
-            seen = seen_on(entries, app.state.check_guests.firsts())
+            seen = seen_on(entries, hub.check_guests.firsts())
         return guests_report(
-            everybody(entries, app.state.check_guests.since(began(now_ms)), now_ms),
+            everybody(entries, hub.check_guests.since(began(now_ms)), now_ms),
             entries,
-            app.state.customers.all(),
-            defs=app.state.menu.defs,
+            hub.customers.all(),
+            defs=hub.menu.defs,
             now_ms=now_ms,
-            tags=app.state.guest_tags.all(),
-            names=app.state.guest_tags.names(),
+            tags=hub.guest_tags.all(),
+            names=hub.guest_tags.names(),
             points=held,
             changes=by_hand_since(now_ms),
             seen=seen,
             # the customers the restaurant had before this POS are guests of the same list
-            before=app.state.customers_before.everybody(),
+            before=hub.customers_before.everybody(),
             # and so is a number a manager typed in by hand; what they typed of a guest's name stands
-            typed=app.state.guest_details.everybody(),
+            typed=hub.guest_details.everybody(),
         )
 
     def by_hand_since(now_ms: int) -> list[PointChange]:
         """The changes by hand that can count in the year the list reads."""
-        return app.state.point_changes.since(localtime.service_day(window(now_ms)[0])[0])
+        return hub.point_changes.since(localtime.service_day(window(now_ms)[0])[0])
 
     def began(now_ms: int) -> int:
         """Since when a guest can have sat down on a check of the year the list reads (a check opened the
@@ -996,7 +1045,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
     def one_check(order_id: str, now_ms: int) -> tuple[dict[str, Any], list[CheckGuest]] | None:
         """This check with its guests and who pays it, and the guests as the hub noted them; None for a
         check that is no visit of the year or that nobody is noted on."""
-        noted = app.state.check_guests.on([order_id])
+        noted = hub.check_guests.on([order_id])
         read = checks_paid_by(sat_on(noted, now_ms), noted, now_ms) if noted else []
         return (read[0], noted) if read else None
 
@@ -1010,8 +1059,8 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         """The checks of the year that wait for who paid: several guests sat on them, no number is typed
         on them and nobody said who pays, so their money counts for no guest. The newest first, each with
         its guests, for whoever reads the guest list to say who paid."""
-        now_ms = app.state.store.now_ms()
-        noted = app.state.check_guests.since(began(now_ms))
+        now_ms = hub.store.now_ms()
+        noted = hub.check_guests.since(began(now_ms))
         first, today = window(now_ms)
         return {
             "first": first.isoformat(),
@@ -1024,7 +1073,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
     def read_paid(order_id: str) -> dict[str, Any]:
         """One check with every guest of it and which of them its money counts for, whether it waits or
         somebody was said: what a guest's visit at a table of several guests opens."""
-        found = one_check(order_id, app.state.store.now_ms())
+        found = one_check(order_id, hub.store.now_ms())
         if found is None:
             raise no_check()
         return found[0]
@@ -1040,7 +1089,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         It is a word about the guest list alone: no money is taken, nothing is written on the check, and
         no bill, kitchen ticket, sale or report other than the guest list changes. 404 `no_check`; 404
         `unknown_guest` for a key that is no guest of this check. The answer is the check as it is read."""
-        found = one_check(order_id, app.state.store.now_ms())
+        found = one_check(order_id, hub.store.now_ms())
         if found is None:
             raise no_check()
         row, noted = found
@@ -1052,7 +1101,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         if guest["typed"] and not body.pays:
             words = "The number on the check pays unless another guest is said to: say who paid instead."
             raise HTTPException(422, {"error": "bad_value", "message": words})
-        kept_guests = app.state.check_guests
+        kept_guests = hub.check_guests
         try:
             if body.pays and not guest["typed"]:
                 source, _, source_id = body.guest.partition(":")
@@ -1078,8 +1127,8 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         # a screen with this check open shows who pays: it reads again
         for topic, source in (("reservations", "reservation"), ("waitlist", "waitlist")):
             if any(other.source == source for other in noted):
-                app.state.feed.changed(topic)
-        now = one_check(order_id, app.state.store.now_ms())
+                hub.feed.changed(topic)
+        now = one_check(order_id, hub.store.now_ms())
         if now is None:
             raise no_check()
         return now[0]
@@ -1092,7 +1141,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         digits = phone_digits(phone) if phone is not None else ""
         if phone is not None and len(digits) < SHORTEST:
             raise HTTPException(422, {"error": "bad_value", "message": "That is not a phone number."})
-        kept_tags = app.state.guest_tags
+        kept_tags = hub.guest_tags
         carried = (kept_tags.get(digits) if digits else None) or {}
         return {
             "tags": offered(kept_tags.all()),
@@ -1107,27 +1156,27 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
     def closely(digits: str, now_ms: int) -> dict[str, Any]:
         """The guest at this number read closely, as the list has them now. 404 `no_guest` for a number with
         no visit in the year that carries no tag and is not on the list of the customers from before."""
-        store = app.state.store
+        store = hub.store
         entries = store.index(phone=digits) if digits else []
-        kept_tags = app.state.guest_tags
+        kept_tags = hub.guest_tags
         # the checks this number sat on, with everybody else who sat on them: who pays depends on them
-        mine = app.state.check_guests.of_phone(digits) if digits else []
-        seated = app.state.check_guests.on({guest.order_id for guest in mine}) if mine else []
+        mine = hub.check_guests.of_phone(digits) if digits else []
+        seated = hub.check_guests.on({guest.order_id for guest in mine}) if mine else []
         held = rules()
-        typed = app.state.guest_details.of(digits) if digits else {}
+        typed = hub.guest_details.of(digits) if digits else {}
         report = guest_report(
             digits,
             everybody(entries, seated, now_ms),
             entries,
-            app.state.customers.get(digits) if digits else None,
-            defs=app.state.menu.defs,
+            hub.customers.get(digits) if digits else None,
+            defs=hub.menu.defs,
             now_ms=now_ms,
             tags=kept_tags.get(digits) if digits else None,
             name=kept_tags.names().get(digits, "") if digits else "",
             points=held,
-            changes=app.state.point_changes.of_phone(digits) if digits else (),
+            changes=hub.point_changes.of_phone(digits) if digits else (),
             seen=seen_of(digits, entries, mine, held, window(now_ms)[1]),
-            before=app.state.customers_before.of(digits) if digits else None,
+            before=hub.customers_before.of(digits) if digits else None,
             typed=typed,
         )
         if report is None:
@@ -1139,12 +1188,12 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         (`pos.customers.customer_card`): their `email` and their `address`; and under `typed` which of
         their name, their e-mail address and their address a manager typed by hand, with who and when."""
         card = customer_card(
-            app.state.store,
-            app.state.customers,
+            hub.store,
+            hub.customers,
             digits,
             total=lambda state: "",  # nobody reads the orders' sums here
-            before=app.state.customers_before,
-            details=app.state.guest_details,
+            before=hub.customers_before,
+            details=hub.guest_details,
         )
         return {
             "email": card["email"],
@@ -1159,7 +1208,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         first: whose (`phone`), how many (`points`, less than nothing taken), why, who made it and when;
         and what they `given` and `taken` together. For whoever may read the guest list. `more` says the
         list was cut at its `LISTED_MOST` newest. It reads no order."""
-        now_ms = app.state.store.now_ms()
+        now_ms = hub.store.now_ms()
         first, today = window(now_ms)
         made = [change for change in by_hand_since(now_ms) if first <= change.day <= today]
         made.sort(key=lambda change: change.at_ms, reverse=True)
@@ -1178,7 +1227,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
     @app.get("/reports/guests/{phone}", dependencies=[Depends(holder("guests"))])
     def read_guest(phone: str) -> dict[str, Any]:
         """One guest of the list read closely: more of their favourite dishes and their latest visits."""
-        return closely(phone_digits(phone), app.state.store.now_ms())
+        return closely(phone_digits(phone), hub.store.now_ms())
 
     @app.post("/reports/guests/{phone}/points")
     def change_by_hand(phone: str, body: HandPointsIn, request: Request) -> dict[str, Any]:
@@ -1210,18 +1259,18 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             raise HTTPException(409, {"error": "points_off", "message": words})
         # whose change it is: the PIN typed for it, and a manager's or an owner's only
         try:
-            found = app.state.staff.by_pin(body.pin, device=body.device, address=address_of(request))
+            found = hub.staff.by_pin(body.pin, device=body.device, address=address_of(request))
         except Locked as err:
             raise HTTPException(423, {"error": "locked", "seconds": round(err.seconds_left)}) from err
         if found is None:
             raise HTTPException(401, {"error": "unknown_credential"})
         if found.role not in MANAGERS:
             raise HTTPException(403, {"error": "not_allowed", "role": found.role, "power": "points"})
-        kept = app.state.point_changes
+        kept = hub.point_changes
         # The guest's points are read and the change written as one step, under the lock a check spends
         # points under: a change by hand and a spend at a table cannot both count on the same points.
-        with app.state.spending:
-            now_ms = app.state.store.now_ms()
+        with hub.spending:
+            now_ms = hub.store.now_ms()
             guest = closely(digits, now_ms)
             if body.id is not None and kept.get(body.id) is not None:
                 return guest  # sent twice (the screen heard no answer the first time): made once
@@ -1244,8 +1293,8 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         _log.info("%s points were %s by hand by %s", abs(points), "given" if points > 0 else "taken", found.staff_id)
         # the screens that show a seated guest's points read again; only that something changed is told
         for topic in ("reservations", "waitlist"):
-            app.state.feed.changed(topic)
-        return closely(digits, app.state.store.now_ms())
+            hub.feed.changed(topic)
+        return closely(digits, hub.store.now_ms())
 
     @app.put("/reports/guests/{phone}")
     def write_guest(phone: str, body: GuestIn, grant: Annotated[Grant, Depends(holder("guests"))]) -> dict[str, Any]:
@@ -1257,7 +1306,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         digits = phone_digits(phone)
         if len(digits) < SHORTEST:
             raise HTTPException(422, {"error": "bad_value", "message": "That is not a phone number."})
-        notes, kept_tags = app.state.customers, app.state.guest_tags
+        notes, kept_tags = hub.customers, hub.guest_tags
         try:
             # a tag is spelt as the guests who carry it spell it, the spelling most of them carry first
             known = [row["tag"] for row in offered(kept_tags.all())]
@@ -1266,7 +1315,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from err
         note = None if body.note is None else clean_note(body.note)
         name = clean_name(body.name)
-        details = app.state.guest_details
+        details = hub.guest_details
         try:
             # what was typed about the guest themselves, each thing that was sent
             said = {
@@ -1276,7 +1325,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             }
         except ValueError as err:
             raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from err
-        now_ms = app.state.store.now_ms()
+        now_ms = hub.store.now_ms()
         try:
             was = details.of(digits) if said else {}
             # only what is not as it was typed before: each thing keeps who typed it last
@@ -1288,7 +1337,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
                 # The book and the waitlist show a number's tags on its reservation and its party: the
                 # screens that have one open read it again. Only that something changed is told, never what.
                 for topic in ("reservations", "waitlist"):
-                    app.state.feed.changed(topic)
+                    hub.feed.changed(topic)
             elif name and name != kept_tags.names().get(digits, ""):
                 # the same tags under another name: the name alone, so who put the tags on stays
                 kept_tags.rename(digits, name)
@@ -1316,7 +1365,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         # screen keeps the guest it has and reads the list again for the rest.
         answer = {**kept, **reached(digits, details.of(digits))}
         try:
-            answer["guest"] = closely(digits, app.state.store.now_ms())["guest"]
+            answer["guest"] = closely(digits, hub.store.now_ms())["guest"]
         except HTTPException:
             answer["guest"] = None
         except Exception:  # noqa: BLE001 - it is kept
@@ -1331,11 +1380,11 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         book and on the list and is not put on the check. It opens no order and names nobody, as the call
         for a number that rings does (`GET /customers/tags`)."""
         seated = [
-            *app.state.reservations.seated_on(order_id),
-            *app.state.waitlist.seated_on(order_id),
+            *hub.reservations.seated_on(order_id),
+            *hub.waitlist.seated_on(order_id),
         ]
         phones = [row.phone for row in seated if row.phone]
-        tags = tags_together(phones, app.state.guest_tags.all()) if phones else []
+        tags = tags_together(phones, hub.guest_tags.all()) if phones else []
         return {"order_id": order_id, "tags": tags}
 
     def sits_on(order_id: str) -> list[tuple[str, Any]]:
@@ -1343,8 +1392,8 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         first, each with where it is from."""
         return sorted(
             [
-                *(("reservation", booking) for booking in app.state.reservations.seated_on(order_id)),
-                *(("waitlist", party) for party in app.state.waitlist.seated_on(order_id)),
+                *(("reservation", booking) for booking in hub.reservations.seated_on(order_id)),
+                *(("waitlist", party) for party in hub.waitlist.seated_on(order_id)),
             ],
             key=lambda sat: sat[1].seated_ms or 0,
         )
@@ -1373,9 +1422,9 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         a count as well, and nothing of how long they were away. `first_due` is the bonus for a first
         visit a check of today would earn a number that is new (`first_due_of`), 0 where none would."""
         seated = sits_on(order_id)
-        carried = app.state.guest_tags.all() if any(row.phone for _, row in seated) else {}
+        carried = hub.guest_tags.all() if any(row.phone for _, row in seated) else {}
         try:
-            paying = {(guest.source, guest.source_id) for guest in app.state.check_guests.on([order_id]) if guest.pays}
+            paying = {(guest.source, guest.source_id) for guest in hub.check_guests.on([order_id]) if guest.pays}
         except Exception:  # noqa: BLE001 - who sits here is told whether or not who pays can be read
             _log.exception("who pays a check could not be read")
             paying = set()
@@ -1439,7 +1488,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         `unknown_party` for a party that does not sit on this check; 409 `no_number` for one that left no
         phone number, which the guest list cannot count. The answer is who sits on the check now, as
         `GET /orders/{id}/seated` says it; no number is in it."""
-        staff = acting(app.state, body.staff_id)  # whoever signed in at the screen
+        staff = acting(hub, body.staff_id)  # whoever signed in at the screen
         found = next(((where, row) for where, row in sits_on(order_id) if key_of(where, row) == body.party), None)
         if found is None:
             raise HTTPException(
@@ -1452,9 +1501,9 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
                 409,
                 {"error": "no_number", "message": f"{who} left no phone number, so the guest list cannot count them."},
             )
-        note_guest(app.state, where, row)  # the party is a guest of this check, noted or not when it sat down
+        note_guest(hub, where, row)  # the party is a guest of this check, noted or not when it sat down
         try:
-            said = app.state.check_guests.pay(where, id_of(where, row), body.pays, by=staff.name)
+            said = hub.check_guests.pay(where, id_of(where, row), body.pays, by=staff.name)
         except GuestsReadOnly as err:
             raise HTTPException(503, {"error": "read_only"}) from err
         if said is None or said.order_id != order_id:
@@ -1464,5 +1513,5 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         _log.info(
             "who pays check %s was said by %s (%s)", order_id, staff.staff_id, "pays" if body.pays else "taken back"
         )
-        app.state.feed.changed("reservations" if where == "reservation" else "waitlist")
+        hub.feed.changed("reservations" if where == "reservation" else "waitlist")
         return read_seated(order_id)

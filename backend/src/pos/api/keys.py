@@ -115,7 +115,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable, Iterable
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
@@ -156,6 +156,14 @@ from ..sync.pgstore import ReadOnlyError
 from ..twilio import TwilioMessenger, config_of
 from .auth import a_manager
 from .shipday import use_shipday
+
+if TYPE_CHECKING:
+    from ..addresses import Suggester
+    from ..messaging import Messenger, Notifier
+    from ..sync.oplog import OpStore
+    from ..sync.pgstore import PgOpStore
+    from ..texts import Listener, Texts
+    from .feed import ChangeFeed
 
 log = logging.getLogger(__name__)
 
@@ -207,15 +215,43 @@ class AddressIn(BaseModel):
     address: str = ""
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    asks_online: bool
+    feed: ChangeFeed
+    keys: HubKeys
+    keys_mark: str
+    listens_texts: bool
+    location: str
+    lookups: Lookups
+    messenger: Messenger
+    notifier: Notifier
+    online: OnlineOrders
+    relay: PushRelay
+    settings: SettingStore
+    shipday: ShipdayBoard
+    store: OpStore | PgOpStore
+    suggester: Suggester
+    text_listener: Listener
+    texts: Texts
+    texts_given: bool
+    texts_made_with: dict[str, Any]
+    way_knocks: Knocks
+    way_secret: Any
+    wayin: WayIn
+
+
 def hand_way_in(app: FastAPI) -> None:
     """The key for pushes and the tunnel's token in force now: the API's own check of a push goes by the
     one, and the push door and the tunnel are handed what each needs (`pos.online.wayin`)."""
-    keys: HubKeys = app.state.keys
+    hub: Needs = app.state
+    keys: HubKeys = hub.keys
     push, tunnel = keys.data(ONLINE_PUSH), keys.data(ONLINE_TUNNEL)
     push_key = push["key"] if push is not None else None
-    online: OnlineOrders = app.state.online
+    online: OnlineOrders = hub.online
     online.use_push_key(push_key)
-    wayin: WayIn = app.state.wayin
+    wayin: WayIn = hub.wayin
     wayin.hand(push_key, tunnel["key"] if tunnel is not None else None)
 
 
@@ -227,10 +263,11 @@ async def hear_door(app: FastAPI) -> None:
     """The push door is asked what it turned away, and the online orders are told (`OnlineOrders.heard`):
     the door answers a push without the key by itself, so the hub's status knows of those by asking.
     Nothing on a hub that takes no pushes, on a machine with no door, and from a door that does not answer."""
-    online: OnlineOrders = app.state.online
+    hub: Needs = app.state
+    online: OnlineOrders = hub.online
     if not online.pushable:
         return
-    wayin: WayIn = app.state.wayin
+    wayin: WayIn = hub.wayin
     said = await wayin.door_said()
     if said is not None:
         online.heard(said["refused"], said["at_ms"], said["keyless"], said["since_ms"])
@@ -251,22 +288,24 @@ async def watch_door(app: FastAPI, every: float = DOOR_SECONDS) -> None:
 def hand_texts_way(app: FastAPI, *, tell: bool = True) -> None:
     """The hub's word for Twilio's calls in force now, or none: the API goes by it, and with `tell` the push
     door is told (`pos.online.wayin`), so that a call whose path carries the word gets in."""
-    keys: HubKeys = app.state.keys
+    hub: Needs = app.state
+    keys: HubKeys = hub.keys
     held = keys.data(TEXTS_WAY)
     good = held is not None and bool(held.get("key")) and bool(held.get("seal"))
-    app.state.way_secret = dict(held) if held is not None and good else None
+    hub.way_secret = dict(held) if held is not None and good else None
     if tell:
-        wayin: WayIn = app.state.wayin
+        wayin: WayIn = hub.wayin
         wayin.hand_twilio(held["key"] if held is not None and good else None)
 
 
 def texts_way(app: FastAPI) -> TwilioWay | None:
     """Twilio's way in as it stands: None while it is not turned on, and while the hub has no name on the
     internet. With it a text can carry pictures, and Twilio is told where to call."""
-    held = app.state.way_secret
+    hub: Needs = app.state
+    held = hub.way_secret
     if not held:
         return None
-    address = app.state.settings.get(ADDRESS_SETTING).get("address")
+    address = hub.settings.get(ADDRESS_SETTING).get("address")
     if not isinstance(address, str) or not address:
         return None
     return TwilioWay(address, held["key"], held["seal"])
@@ -413,30 +452,29 @@ def use_texts(app: FastAPI) -> None:
     changed, was typed for the first time or was removed, and the same one where it did not (it keeps what
     it knows of the day's texts, and the ones still in its line). A messenger the hub was handed at its
     start (the tests) is never exchanged."""
-    if app.state.texts_given:
+    hub: Needs = app.state
+    if hub.texts_given:
         return
-    keys: HubKeys = app.state.keys
+    keys: HubKeys = hub.keys
     config = config_of(keys.data(TEXTS))
-    old: Messenger = app.state.messenger
+    old: Messenger = hub.messenger
     if isinstance(old, TwilioMessenger):
         if old.config == config:
             return
     elif config is None:
         return
-    fresh: Messenger = (
-        TwilioMessenger(config, **app.state.texts_made_with) if config is not None else messenger_from_env()
-    )
+    fresh: Messenger = TwilioMessenger(config, **hub.texts_made_with) if config is not None else messenger_from_env()
     if isinstance(fresh, TwilioMessenger) and fresh.keeper is None:
-        fresh.keeper = app.state.texts  # what goes out is written down in the customer's conversation
+        fresh.keeper = hub.texts  # what goes out is written down in the customer's conversation
     if isinstance(fresh, TwilioMessenger):
         fresh.callback = callback_for(app)  # and Twilio is told where to say what became of it
-    app.state.messenger = fresh
-    app.state.notifier.messenger = fresh
+    hub.messenger = fresh
+    hub.notifier.messenger = fresh
     if isinstance(old, TwilioMessenger):
         old.close()
-    if isinstance(fresh, TwilioMessenger) and app.state.listens_texts:
-        app.state.text_listener.start()  # and Twilio is asked for the texts that come; nothing where it already is
-    app.state.feed.changed("texts")  # the screens say whether the hub can text
+    if isinstance(fresh, TwilioMessenger) and hub.listens_texts:
+        hub.text_listener.start()  # and Twilio is asked for the texts that come; nothing where it already is
+    hub.feed.changed("texts")  # the screens say whether the hub can text
     log.warning("texts to customers: %s", "they go out through Twilio" if config is not None else "no service now")
 
 
@@ -444,53 +482,55 @@ async def use_keys(app: FastAPI, names: Iterable[str] | None = None) -> None:
     """Puts the keys in force to work, all of them or the ones named: after one was typed or removed, and
     when the keys were found changed. The services are changed where they stand, since the calls that use
     them hold on to them."""
-    keys: HubKeys = app.state.keys
+    hub: Needs = app.state
+    keys: HubKeys = hub.keys
     # a further account's key (`online:<id>`) is GloriaFood's like the first
     wanted = {ONLINE if account_of_slot(name) else name for name in (SLOTS if names is None else names)}
     env = await run_in_threadpool(keys.environ)
     if wanted & {MAPS, MAPS_GOOGLE, MAPS_MAPBOX, MAPS_AZURE}:
         # Mapbox and Azure Maps can be asked the drive too, with the keys the list of addresses uses
-        lookups: Lookups = app.state.lookups
+        lookups: Lookups = hub.lookups
         lookups.use(maps_from_env(env), fallback_from_env(env), *others_from_env(env))
     if wanted & {MAPS, MAPS_GOOGLE, MAPS_MAPBOX, MAPS_AZURE}:
         # the list of addresses asks with Google's key too, and with Mapbox's and Azure Maps' after it
-        app.state.suggester.use(*services_from_env(env))
+        hub.suggester.use(*services_from_env(env))
         # the delivery fee, live traffic and the list of addresses say what the hub can look up
-        app.state.feed.changed("settings")
+        hub.feed.changed("settings")
     if ONLINE in wanted:
-        online: OnlineOrders = app.state.online
+        online: OnlineOrders = hub.online
         # not in the middle of a round, which may be waiting for GloriaFood: off the loop
-        sources, accounts = await run_in_threadpool(online_setup, keys, app.state.settings)
+        sources, accounts = await run_in_threadpool(online_setup, keys, hub.settings)
         await run_in_threadpool(online.use, sources, accounts)
-        if app.state.asks_online:
+        if hub.asks_online:
             online.start()  # nothing where the round already runs, and nothing without a key
-        app.state.feed.changed("online")  # the screens say whether the hub asks
+        hub.feed.changed("online")  # the screens say whether the hub asks
     if wanted & {ONLINE_PUSH, ONLINE_TUNNEL}:
         await run_in_threadpool(hand_way_in, app)
-        app.state.feed.changed("online")  # the screens say whether the hub takes pushes
+        hub.feed.changed("online")  # the screens say whether the hub takes pushes
     if PUSH_APPLE in wanted:
-        relay: PushRelay = app.state.relay
+        relay: PushRelay = hub.relay
         # the sender before is closed once the pushes it is in the middle of are through
         await relay.use(await run_in_threadpool(sender_for, keys))
     if TEXTS in wanted:
         await run_in_threadpool(use_texts, app)
     if names is None or TEXTS_WAY in wanted:
         await run_in_threadpool(hand_texts_way, app)
-        app.state.feed.changed("texts")  # the screens say whether a text can carry a picture
+        hub.feed.changed("texts")  # the screens say whether a text can carry a picture
     if SHIPDAY in wanted:
         # never in the middle of a round, which may be waiting for Shipday: off the loop
         await run_in_threadpool(use_shipday, app)
-    app.state.keys_mark = await run_in_threadpool(keys_mark, keys, app.state.settings)
+    hub.keys_mark = await run_in_threadpool(keys_mark, keys, hub.settings)
 
 
 async def watch_keys(app: FastAPI, every: float = WATCH_SECONDS) -> None:
     """For as long as the API runs: when the stored keys are not the ones this hub last put to work, they are
     put to work. A hub that cannot read its database for a while tries again at the next turn."""
+    hub: Needs = app.state
     while True:
         await asyncio.sleep(every)
         try:
-            keys: HubKeys = app.state.keys
-            if await run_in_threadpool(keys_mark, keys, app.state.settings) != app.state.keys_mark:
+            keys: HubKeys = hub.keys
+            if await run_in_threadpool(keys_mark, keys, hub.settings) != hub.keys_mark:
                 await use_keys(app)
                 log.warning("hub keys: they changed under this hub; the ones in force now are in use")
         except asyncio.CancelledError:
@@ -500,39 +540,41 @@ async def watch_keys(app: FastAPI, every: float = WATCH_SECONDS) -> None:
 
 
 def add_hub_keys(app: FastAPI) -> None:
+    hub: Needs = app.state
+
     def accounts() -> list[Account]:
-        return accounts_of(app.state.settings.get(SETTING))
+        return accounts_of(hub.settings.get(SETTING))
 
     def address() -> str:
-        held = app.state.settings.get(ADDRESS_SETTING).get("address")
+        held = hub.settings.get(ADDRESS_SETTING).get("address")
         return held if isinstance(held, str) else ""
 
     def texts() -> dict[str, Any]:
         """How the texts to customers are doing. The last one that failed is named by its order's number,
         as the lists of orders show it: never by anything of the customer."""
-        about = about_of(app.state.messenger)
+        about = about_of(hub.messenger)
         failed = about.get("last_failed")
         if isinstance(failed, dict):
-            state = app.state.store.state(str(failed.get("order_id") or ""))
+            state = hub.store.state(str(failed.get("order_id") or ""))
             about["last_failed"] = {**failed, "order_no": state.fields.get("order_no")}
         return about
 
     def twilio_way() -> dict[str, Any]:
         """Twilio's way in, for the manager who sets it up: the address is theirs to copy into Twilio's
         console, and nobody else's to see."""
-        wayin: WayIn = app.state.wayin
+        wayin: WayIn = hub.wayin
         way = texts_way(app)
         return {
-            "on": app.state.way_secret is not None,
+            "on": hub.way_secret is not None,
             "address": address(),
             "url": way.text_url if way is not None else None,
             "door": wayin.twilio_told,
-            "called_ms": app.state.text_listener.called_ms,
+            "called_ms": hub.text_listener.called_ms,
         }
 
     def said() -> dict[str, Any]:
-        keys: HubKeys = app.state.keys
-        wayin: WayIn = app.state.wayin
+        keys: HubKeys = hub.keys
+        wayin: WayIn = hub.wayin
         return {
             "keys": keys.views(),
             "kept": keys.vault.kept,
@@ -540,7 +582,7 @@ def add_hub_keys(app: FastAPI) -> None:
             "way_in": {"address": address(), **wayin.about()},
             "texts": texts(),
             "texts_way": twilio_way(),
-            "shipday": app.state.shipday.about(),
+            "shipday": hub.shipday.about(),
         }
 
     def slot_of(name: str) -> str:
@@ -564,7 +606,7 @@ def add_hub_keys(app: FastAPI) -> None:
         except ValueError as err:
             raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from None
         try:
-            app.state.settings.put(SETTING, cleaned)
+            hub.settings.put(SETTING, cleaned)
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
 
@@ -580,7 +622,7 @@ def add_hub_keys(app: FastAPI) -> None:
         typed = body.model_dump()
         if any(len(part) > TYPED_MOST for part in typed.values()):
             raise HTTPException(422, {"error": "bad_value", "message": "that is far too long to be a key"})
-        keys: HubKeys = app.state.keys
+        keys: HubKeys = hub.keys
         try:
             await run_in_threadpool(lambda: keys.set(name, typed, by=grant.name))
         except UnknownKey as err:
@@ -596,7 +638,7 @@ def add_hub_keys(app: FastAPI) -> None:
     async def remove_hub_key(name: str, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """A manager removed a key: none is in force from now on."""
         await run_in_threadpool(slot_of, name)  # the accounts are a setting: read off the server's loop
-        keys: HubKeys = app.state.keys
+        keys: HubKeys = hub.keys
         try:
             await run_in_threadpool(lambda: keys.remove(name, by=grant.name))
         except ReadOnlyError as err:
@@ -609,7 +651,7 @@ def add_hub_keys(app: FastAPI) -> None:
         """Another account with GloriaFood: named, its key checked, sealed and asked with at once."""
         if len(body.key) > TYPED_MOST:
             raise HTTPException(422, {"error": "bad_value", "message": "that is far too long to be a key"})
-        keys: HubKeys = app.state.keys
+        keys: HubKeys = hub.keys
 
         def add() -> str:
             listed = accounts()
@@ -651,7 +693,7 @@ def add_hub_keys(app: FastAPI) -> None:
     @app.delete("/hub/online/accounts/{account}")
     async def remove_online_account(account: str, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """An account is gone, and its key with it: the hub stops asking it. Its orders stay."""
-        keys: HubKeys = app.state.keys
+        keys: HubKeys = hub.keys
 
         def remove() -> None:
             gone = account_of(account)
@@ -678,18 +720,18 @@ def add_hub_keys(app: FastAPI) -> None:
         except ValueError as err:
             raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from None
         try:
-            app.state.settings.put(ADDRESS_SETTING, {"address": cleaned})
+            hub.settings.put(ADDRESS_SETTING, {"address": cleaned})
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
-        app.state.feed.changed("texts")  # Twilio fetches a text's pictures at this name too
+        hub.feed.changed("texts")  # Twilio fetches a text's pictures at this name too
         return said()
 
     @app.post("/hub/online/push/try", dependencies=[Depends(a_manager)])
     async def try_way_in() -> dict[str, Any]:
         """The hub knocks at its own door, and from outside at the address GloriaFood sends to, and says
         whether each knock reached it. No key is sent anywhere, and a try counts as no push."""
-        online: OnlineOrders = app.state.online
-        wayin: WayIn = app.state.wayin
+        online: OnlineOrders = hub.online
+        wayin: WayIn = hub.wayin
         if not online.pushable:
             message = "this hub has no key for pushes yet"
             raise HTTPException(409, {"error": "no_key", "message": message})
@@ -708,10 +750,10 @@ def add_hub_keys(app: FastAPI) -> None:
     ) -> dict[str, Any]:
         """Twilio's way in is turned on: the hub makes its word for Twilio's calls, unless it has one, and
         the door is told. With `again` a new word is made, and the address Twilio has is dead."""
-        if not isinstance(app.state.messenger, TwilioMessenger):
+        if not isinstance(hub.messenger, TwilioMessenger):
             message = "this hub has no Twilio account yet"
             raise HTTPException(409, {"error": "no_service", "message": message})
-        keys: HubKeys = app.state.keys
+        keys: HubKeys = hub.keys
         again = body is not None and body.again
 
         def make() -> None:
@@ -730,7 +772,7 @@ def add_hub_keys(app: FastAPI) -> None:
     async def turn_off_texts_way(grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """Twilio's way in is turned off: the word is forgotten, and the door lets no call of Twilio's in.
         The texts are asked for every few seconds again, and a text carries no picture."""
-        keys: HubKeys = app.state.keys
+        keys: HubKeys = hub.keys
 
         def forget() -> None:
             try:
@@ -747,12 +789,12 @@ def add_hub_keys(app: FastAPI) -> None:
         """The hub calls its own address for Twilio, at the door and from outside, with a word made for
         that one try, and says whether each call reached it. Nothing is asked of Twilio and no text is
         written down."""
-        held = app.state.way_secret
+        held = hub.way_secret
         if not held:
             message = "Twilio's way in is not turned on yet"
             raise HTTPException(409, {"error": "off", "message": message})
-        wayin: WayIn = app.state.wayin
-        knocks: Knocks = app.state.way_knocks
+        wayin: WayIn = hub.wayin
+        knocks: Knocks = hub.way_knocks
         knock = knocks.expect()
         door = twilio_at_door(await wayin.knock_twilio(held["key"], knock), knocks.arrived(knock))
         outside = None
@@ -768,13 +810,13 @@ def add_hub_keys(app: FastAPI) -> None:
     async def try_texts(body: TryTextIn) -> dict[str, Any]:
         """One text to the number a manager typed, now, through the Twilio account in force: whether it
         went, and why not. The number is used for this and kept nowhere."""
-        messenger = app.state.messenger
+        messenger = hub.messenger
         if not isinstance(messenger, TwilioMessenger):
             message = "this hub has no Twilio account yet"
             raise HTTPException(409, {"error": "no_service", "message": message})
         if not body.to.strip() or len(body.to) > NUMBER_MOST:
             raise HTTPException(422, {"error": "bad_value", "message": "type the mobile number to send the text to"})
-        words = f"A test from the POS at {app.state.location}: texts to customers are working."
+        words = f"A test from the POS at {hub.location}: texts to customers are working."
         tried = await run_in_threadpool(messenger.try_now, body.to, words)
         return {**await run_in_threadpool(said), "tried": tried}
 
@@ -782,7 +824,7 @@ def add_hub_keys(app: FastAPI) -> None:
     async def try_shipday() -> dict[str, Any]:
         """Shipday is asked now, with the key in force, for its active orders and its drivers: whether it
         answered, and how many of each it listed. Nothing is changed in Shipday."""
-        board: ShipdayBoard = app.state.shipday
+        board: ShipdayBoard = hub.shipday
         if not board.configured:
             message = "this hub has no key for Shipday yet"
             raise HTTPException(409, {"error": "no_key", "message": message})

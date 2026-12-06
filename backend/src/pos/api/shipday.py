@@ -130,7 +130,7 @@ from __future__ import annotations
 import logging
 import threading
 from decimal import Decimal
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field, StrictBool
@@ -152,8 +152,16 @@ from ..shipday.send import op_id as sent_op_id
 from ..sync.hlc import Clock
 from ..sync.oplog import Op, is_delivery
 from ..sync.pgstore import ReadOnlyError
-from .auth import a_manager, acting
+from .auth import Signing, a_manager, acting
 from .sales import orders_between
+
+if TYPE_CHECKING:
+    from ..orders.adjustments import PricingRules
+    from ..printing.service import PrintService
+    from ..sync.oplog import OpStore
+    from ..sync.pgstore import PgOpStore
+    from ..tax.model import TaxProfile
+    from .feed import ChangeFeed
 
 log = logging.getLogger("pos.shipday")
 
@@ -217,17 +225,34 @@ def source_for(keys: HubKeys, **made_with: Any) -> Shipday | None:
     return Shipday(data["key"], **made_with) if data is not None else None
 
 
+class Needs(Signing, Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    asks_shipday: bool
+    feed: ChangeFeed
+    keys: HubKeys
+    location: str
+    pricing: PricingRules
+    printing: PrintService
+    settings: SettingStore
+    shipday: ShipdayBoard
+    shipday_made_with: dict[str, Any]
+    store: OpStore | PgOpStore
+    taxes: TaxProfile
+
+
 def use_shipday(app: FastAPI) -> None:
     """The key in force now is the one Shipday is asked with: typed, replaced or removed while the hub runs.
     The asking starts with the first key, where the hub is serving."""
-    board: ShipdayBoard = app.state.shipday
+    hub: Needs = app.state
+    board: ShipdayBoard = hub.shipday
     was = board.configured
-    board.use(source_for(app.state.keys, **app.state.shipday_made_with))
-    if app.state.asks_shipday:
+    board.use(source_for(hub.keys, **hub.shipday_made_with))
+    if hub.asks_shipday:
         board.start()  # nothing where it already runs, and nothing without a key
     if was != board.configured:
         log.warning("shipday: %s", "the hub asks it now" if board.configured else "no key now, nothing is asked")
-    app.state.feed.changed(TOPIC)  # the screens say whether the hub reads Shipday
+    hub.feed.changed(TOPIC)  # the screens say whether the hub reads Shipday
 
 
 def deliveries_on_pos(app: FastAPI) -> list[OnPos]:
@@ -235,7 +260,8 @@ def deliveries_on_pos(app: FastAPI) -> list[OnPos]:
     and every one that is still open from another day (`OnPos.other_day`). The Deliveries screen lists every
     open delivery, so one nobody ended overnight has to be found here too, or it is listed twice the next
     morning: as its check, and as Shipday's own."""
-    store = app.state.store
+    hub: Needs = app.state
+    store = hub.store
     since, until = localtime.service_day(localtime.service_day_of(store.now_ms()))
     of_the_day = orders_between(app, since, until)
     known = {entry.order_id for entry in of_the_day}
@@ -247,7 +273,8 @@ def deliveries_on_pos(app: FastAPI) -> list[OnPos]:
 
 def moves_checks(app: FastAPI) -> bool:
     """Whether what Shipday says moves a check here: the location's setting, on to start."""
-    settings: SettingStore = app.state.settings
+    hub: Needs = app.state
+    settings: SettingStore = hub.settings
     return settings.get(SETTING)["moves_checks"] is True
 
 
@@ -260,10 +287,11 @@ def follow(app: FastAPI, clock: Clock) -> int:
     hear of it. The texts do not: a check that leaves because Shipday says so sends its customer no "on its
     way", since Shipday tells them itself. Nothing is logged of a customer: a check by its number, a
     delivery by Shipday's id."""
+    hub: Needs = app.state
     if not moves_checks(app):
         return 0
-    board: ShipdayBoard = app.state.shipday
-    store = app.state.store
+    board: ShipdayBoard = hub.shipday
+    store = hub.store
     picture = board.said()
     wrote = 0
     for delivery in (*picture["orders"], *picture["done"]):
@@ -278,7 +306,7 @@ def follow(app: FastAPI, clock: Clock) -> int:
         ops, what = ops_following(
             delivery,
             state,
-            due=lambda state=state: Decimal(check_for(state, app.state.taxes, app.state.pricing)["due"]) > 0,
+            due=lambda state=state: Decimal(check_for(state, hub.taxes, hub.pricing)["due"]) > 0,
             stamp=clock.now,
             now_ms=store.now_ms(),
         )
@@ -292,8 +320,8 @@ def follow(app: FastAPI, clock: Clock) -> int:
         if not accepted:
             continue
         wrote += 1
-        app.state.feed.poke()  # the screens hear of it now
-        app.state.printing.on_ops(store.for_order, list(accepted))
+        hub.feed.poke()  # the screens hear of it now
+        hub.printing.on_ops(store.for_order, list(accepted))
         # and no `notifier.on_ops`: no text goes out for what Shipday moved
         log.warning("shipday: check #%s %s (its order %s)", on["order_no"] or "?", SAID[what], delivery["id"])
     return wrote
@@ -302,7 +330,8 @@ def follow(app: FastAPI, clock: Clock) -> int:
 def tells_ready(app: FastAPI) -> bool:
     """Whether a check marked Ready here tells Shipday its delivery is ready for pickup: the location's
     setting, on to start."""
-    settings: SettingStore = app.state.settings
+    hub: Needs = app.state
+    settings: SettingStore = hub.settings
     return settings.get(SETTING)["tells_ready"] is True
 
 
@@ -318,7 +347,8 @@ def write_told(
     that as of a screen's own Ready; the texts do not, and a delivery marked Ready gets none anyway.
 
     Answers whether it was written now, and whether that marked the check Ready."""
-    store = app.state.store
+    hub: Needs = app.state
+    store = hub.store
     if ready_op_id(order_id, delivery) in store:
         return False, False
     state = store.view(order_id)
@@ -333,9 +363,9 @@ def write_told(
         return False, False  # a hub that stands by writes nothing
     if not accepted:
         return False, False
-    app.state.feed.poke()
+    hub.feed.poke()
     if ready:
-        app.state.printing.on_ops(store.for_order, list(accepted))
+        hub.printing.on_ops(store.for_order, list(accepted))
     return True, ready
 
 
@@ -348,12 +378,13 @@ def tell_ready(app: FastAPI, clock: Clock) -> int:
     service that is running (a check left open from another day is told of only by a person's tap) and
     stands at Ready, and not told yet as far as the hub's memory and the check say. A hub that stands by tells
     nothing: the one that serves does. Nothing is logged of a customer."""
+    hub: Needs = app.state
     if not tells_ready(app):
         return 0
-    store = app.state.store
+    store = hub.store
     if getattr(store, "role", "memory") == "replica":
         return 0
-    board: ShipdayBoard = app.state.shipday
+    board: ShipdayBoard = hub.shipday
     told = 0
     deliveries = deliveries_on_pos(app)
     other_days = {each.order_id for each in deliveries if each.other_day}
@@ -387,11 +418,12 @@ def tell_ready(app: FastAPI, clock: Clock) -> int:
 def mark_ready(app: FastAPI, ops: list[Op]) -> None:
     """Operations a screen just stored: where one of them marks a delivery's check Ready, Shipday is asked
     and told now and not at the hub's next turn. Nothing where Shipday is not told by itself."""
-    board: ShipdayBoard = app.state.shipday
+    hub: Needs = app.state
+    board: ShipdayBoard = hub.shipday
     marked = [op.order_id for op in ops if op.kind == "set_field" and op.data.get("stage") == "ready"]
     if not marked or not board.configured or not tells_ready(app):
         return
-    store = app.state.store
+    store = hub.store
     for order_id in marked:
         state = store.view(order_id)
         if state is not None and is_delivery(state.fields):
@@ -403,8 +435,9 @@ def pickup_known(app: FastAPI) -> dict[str, str]:
     """What the hub knows of the restaurant without anybody typing it for Shipday: its own name for the
     restaurant (`POS_LOCATION`), and the address the delivery fee's distances start from. Either is empty
     where the hub has none."""
-    settings: SettingStore = app.state.settings
-    named = str(app.state.location) if getattr(app.state, "location_named", False) else ""
+    hub: Needs = app.state
+    settings: SettingStore = hub.settings
+    named = str(hub.location) if getattr(hub, "location_named", False) else ""
     origin = str(settings.get("delivery_fee").get("origin") or "")
     return {"name": " ".join(named.split()), "address": " ".join(origin.split())}
 
@@ -413,7 +446,8 @@ def pickup_of(app: FastAPI) -> dict[str, str]:
     """What Shipday is told of the restaurant with a delivery the POS sends it: its `name` and the `address`
     a driver picks up at. What a manager typed for it (the setting's `pickup_name`, `pickup_address`), else
     what the hub knows anyway (`pickup_known`). Either is empty where neither says."""
-    settings: SettingStore = app.state.settings
+    hub: Needs = app.state
+    settings: SettingStore = hub.settings
     typed = settings.get(SETTING)
     known = pickup_known(app)
     return {
@@ -425,7 +459,8 @@ def pickup_of(app: FastAPI) -> dict[str, str]:
 def setting_out(app: FastAPI) -> dict[str, Any]:
     """The Shipday setting as a screen is told it: what is stored, what Shipday would be told of the
     restaurant as it stands (`pickup`), and what it would be told with nothing typed (`pickup_default`)."""
-    settings: SettingStore = app.state.settings
+    hub: Needs = app.state
+    settings: SettingStore = hub.settings
     return {**settings.get(SETTING), "pickup": pickup_of(app), "pickup_default": pickup_known(app)}
 
 
@@ -436,7 +471,8 @@ def write_sent(
     it. `by` is the person who tapped it; None where the hub read the delivery off Shipday's list and does
     not know who sent it. Stored and told to the screens as a screen's own operation is; no ticket and no
     text come of it. Answers whether it was written now."""
-    store = app.state.store
+    hub: Needs = app.state
+    store = hub.store
     if sent_op_id(order_id) in store:
         return False
     state = store.view(order_id)
@@ -449,7 +485,7 @@ def write_sent(
     except ReadOnlyError:
         return False  # a hub that stands by writes nothing
     if accepted:
-        app.state.feed.poke()
+        hub.feed.poke()
     return bool(accepted)
 
 
@@ -459,8 +495,9 @@ def note_sent(app: FastAPI, clock: Clock) -> int:
     delivery was sent by the location's other hub, or by a sending of this one whose answer never came and
     that Shipday made after all: either way no hub offers to send the check again. Answers how many it wrote
     on. Nothing is logged of a customer."""
-    board: ShipdayBoard = app.state.shipday
-    store = app.state.store
+    hub: Needs = app.state
+    board: ShipdayBoard = hub.shipday
+    store = hub.store
     picture = board.said()
     wrote = 0
     for delivery in (*picture["orders"], *picture["done"]):
@@ -489,7 +526,8 @@ def unsent_of(app: FastAPI, deliveries: list[OnPos], taken: set[str]) -> list[di
     found one for). Each with what a person needs to know it by, what is to pay on it, and `why`: None where
     it can be sent as it stands, else what it lacks (`no_phone`: Shipday wants the customer's number;
     `no_pickup`: the hub does not know the restaurant's name or address)."""
-    store = app.state.store
+    hub: Needs = app.state
+    store = hub.store
     pickup = pickup_of(app)
     listed: list[dict[str, Any]] = []
     for delivery in deliveries:
@@ -507,7 +545,7 @@ def unsent_of(app: FastAPI, deliveries: list[OnPos], taken: set[str]) -> list[di
             continue
         if why is None and not (pickup["name"] and pickup["address"]):
             why = NO_PICKUP
-        check = check_for(state, app.state.taxes, app.state.pricing)
+        check = check_for(state, hub.taxes, hub.pricing)
         listed.append(
             {
                 "order_id": delivery.order_id,
@@ -531,8 +569,9 @@ def send_one(app: FastAPI, clock: Clock, writing: threading.Lock, order_id: str,
     on the check that it was sent. Answers what came of it, as `ShipdayBoard.send` does, with the `number`
     it went under. Nothing is sent for a check that is not one to send, by a hub that stands by, or without
     the restaurant's name and address."""
-    board: ShipdayBoard = app.state.shipday
-    store = app.state.store
+    hub: Needs = app.state
+    board: ShipdayBoard = hub.shipday
+    store = hub.store
     answer: dict[str, Any] = {
         "done": False,
         "sent": False,
@@ -555,7 +594,7 @@ def send_one(app: FastAPI, clock: Clock, writing: threading.Lock, order_id: str,
     if not (pickup["name"] and pickup["address"]):
         return {**answer, "reason": NO_PICKUP}
     number = number_for(order_id, state.fields.get("order_no"))
-    check = check_for(state, app.state.taxes, app.state.pricing)
+    check = check_for(state, hub.taxes, hub.pricing)
     body = body_for(state, check, number=number, pickup_name=pickup["name"], pickup_address=pickup["address"])
 
     def after_all() -> str | None:
@@ -578,10 +617,11 @@ def send_one(app: FastAPI, clock: Clock, writing: threading.Lock, order_id: str,
 
 
 def add_shipday(app: FastAPI) -> None:
-    board: ShipdayBoard = app.state.shipday
+    hub: Needs = app.state
+    board: ShipdayBoard = hub.shipday
     board.pos = lambda: deliveries_on_pos(app)
-    board.on_change = lambda: app.state.feed.changed(TOPIC)
-    clock = Clock(DEVICE, lambda: app.state.store.now_ms())
+    board.on_change = lambda: hub.feed.changed(TOPIC)
+    clock = Clock(DEVICE, lambda: hub.store.now_ms())
     writing = threading.Lock()  # the clock stamps for one writer at a time: the round's, or a person's change
 
     def heard() -> None:
@@ -615,7 +655,7 @@ def add_shipday(app: FastAPI) -> None:
     ) -> dict[str, Any]:
         """Shipday's deliveries and drivers as the hub last heard of them, each delivery with the check it
         is on the POS."""
-        board: ShipdayBoard = app.state.shipday
+        board: ShipdayBoard = hub.shipday
         if looking:
             board.watched()
         else:
@@ -625,7 +665,7 @@ def add_shipday(app: FastAPI) -> None:
     @app.post("/shipday/ask")
     async def ask_shipday() -> dict[str, Any]:
         """Asks Shipday now, as the hub does by itself every few seconds while a screen looks."""
-        board: ShipdayBoard = app.state.shipday
+        board: ShipdayBoard = hub.shipday
         if not board.configured:
             raise HTTPException(409, {"error": "no_key", "message": "this hub has no key for Shipday yet"})
         board.watched()
@@ -634,8 +674,8 @@ def add_shipday(app: FastAPI) -> None:
 
     def asking(staff_id: str) -> tuple[ShipdayBoard, Staff]:
         """The board, and who asks for a change: whoever signed in at the screen (`pos.api.auth.acting`)."""
-        board: ShipdayBoard = app.state.shipday
-        person = acting(app.state, staff_id)
+        board: ShipdayBoard = hub.shipday
+        person = acting(hub, staff_id)
         if not board.configured:
             raise HTTPException(409, {"error": "no_key", "message": "this hub has no key for Shipday yet"})
         board.watched()
@@ -721,7 +761,7 @@ def add_shipday(app: FastAPI) -> None:
         `pickup_name`, `pickup_address`: what Shipday is told of the restaurant with a delivery the POS
         sends it from now on. Empty, the hub's own name for the restaurant and the delivery fee's address
         stand in. What was sent before stays as it was sent."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         try:
             cleaned = clean_shipday(body.model_dump(), settings.get(SETTING))
         except ValueError as err:
@@ -730,6 +770,6 @@ def add_shipday(app: FastAPI) -> None:
             settings.put(SETTING, cleaned)
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
-        app.state.feed.changed("settings")
-        app.state.feed.changed(TOPIC)  # the Deliveries screens say whether the checks follow
+        hub.feed.changed("settings")
+        hub.feed.changed(TOPIC)  # the Deliveries screens say whether the checks follow
         return setting_out(app)

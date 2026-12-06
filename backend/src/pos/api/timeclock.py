@@ -21,7 +21,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel, Field
@@ -32,6 +32,13 @@ from ..identity.tokens import Grant
 from ..settings import SettingStore
 from ..timeclock import PUNCHES, ReadOnlyError, Refused, Shift, TimeClock
 from .auth import address_of, holder, sign_in_token
+
+if TYPE_CHECKING:
+    from ..devices import DevicesSeen
+    from ..identity.preferences import PreferenceStore
+    from ..identity.tags import TagStore
+    from ..identity.tokens import Tokens
+    from .feed import ChangeFeed
 
 WINDOW_MAX_MS = 400 * 86_400_000
 """The longest stretch one report reads: a little over a year."""
@@ -64,12 +71,27 @@ class NewShiftIn(ShiftIn):
     staff_id: str
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    clock: TimeClock
+    devices: DevicesSeen
+    feed: ChangeFeed
+    preferences: PreferenceStore
+    settings: SettingStore
+    staff: Directory
+    tags: TagStore
+    tokens: Tokens
+
+
 def add_time_clock(app: FastAPI) -> None:
+    hub: Needs = app.state
+
     def clock() -> TimeClock:
-        return app.state.clock
+        return hub.clock
 
     def setting() -> dict[str, Any]:
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         return settings.get("time_clock")
 
     def refused(err: Refused) -> HTTPException:
@@ -82,18 +104,18 @@ def add_time_clock(app: FastAPI) -> None:
     def told() -> None:
         """Who is on the clock changed, and with it who is in tonight's turn for a table (`pos.floor.turn`):
         the floor maps read again."""
-        app.state.feed.changed("floor")
+        hub.feed.changed("floor")
 
     def who(body: PunchIn, request: Request) -> SignIn:
         """The person at the clock, by their own PIN or tag: the checks of `POST /signin`."""
-        app.state.devices.heard(body.device)
-        directory: Directory = app.state.staff
+        hub.devices.heard(body.device)
+        directory: Directory = hub.staff
         try:
             if body.pin is not None:
                 found = directory.by_pin(body.pin, device=body.device, address=address_of(request))
             elif body.tag_uid is not None:
                 found = sign_in_by_tag(
-                    app.state.tags, directory, body.tag_uid, device=body.device, address=address_of(request)
+                    hub.tags, directory, body.tag_uid, device=body.device, address=address_of(request)
                 )
             else:
                 raise HTTPException(422, {"error": "no_credential"})
@@ -140,8 +162,8 @@ def add_time_clock(app: FastAPI) -> None:
                 "name": found.name,
                 "role": found.role,
                 "method": found.method,
-                "preferences": app.state.preferences.get(found.staff_id),
-                **sign_in_token(app.state.tokens, found),  # the pad's "go on to the floor" signs them in
+                "preferences": hub.preferences.get(found.staff_id),
+                **sign_in_token(hub.tokens, found),  # the pad's "go on to the floor" signs them in
             },
             "breaks_paid": paid,
             **stands,
@@ -168,7 +190,7 @@ def add_time_clock(app: FastAPI) -> None:
     def add_shift(grant: Annotated[Grant, Depends(holder("time_clock"))], body: NewShiftIn) -> dict[str, Any]:
         """A manager writes a shift in for somebody who never clocked in. With no `out_ms` the person is on
         the clock from `in_ms`."""
-        directory: Directory = app.state.staff
+        directory: Directory = hub.staff
         person = directory.get(body.staff_id)
         if person is None:
             raise HTTPException(404, {"error": "unknown_staff", "message": "Nobody on the staff has that id"})
