@@ -29,6 +29,7 @@ from pos.guest_tags import (
 from pos.reservations import Reservations
 from pos.waitlist import Waitlist
 
+from ..conftest import server
 from ..printing.fake_printer import decode
 from .test_day import DSN, Hub
 from .test_guests import GTC, LINDA, OMAR, PRIYA, SAM, TESS, a_year, ago, guest, guests, one, order
@@ -198,7 +199,8 @@ def test_the_note_is_written_from_the_list_under_the_name_behind_the_pin():
     close = one(h, LINDA)
     assert (close["guest"]["note"], close["note_by"], close["note_ms"]) == ("no MSG, side door", "Mike", h.now)
     # and the form that takes their call reads the same line
-    assert h.c.get("/customers/lookup", params={"phone": LINDA}).json()["note"] == "no MSG, side door"
+    read = h.c.get("/customers/lookup", params={"phone": LINDA}, headers=server(h.c)).json()
+    assert read["note"] == "no MSG, side door"
     assert kept(h, LINDA, note="x" * 300)["note"] == "x" * NOTE_MAX
     assert kept(h, LINDA, note=" ")["note"] == "" and guest(guests(h), LINDA)["note"] == ""
 
@@ -306,7 +308,7 @@ def test_writing_about_a_guest_moves_no_figure_of_the_list_and_no_sale():
 
 def card(h: Hub, phone: str) -> dict:
     """Who the hub says is at this number, as the to-go form and the order screen ask (no token)."""
-    answer = h.c.get("/customers/lookup", params={"phone": phone})
+    answer = h.c.get("/customers/lookup", params={"phone": phone}, headers=server(h.c))
     assert answer.status_code == 200, answer.text
     return answer.json()
 

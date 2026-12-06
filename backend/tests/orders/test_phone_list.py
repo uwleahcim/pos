@@ -22,6 +22,7 @@ from pos.guest_tags import GuestTags
 from pos.phone_list import LIST_MOST, LONGEST, TYPED_FROM, Known, PhoneBook, digits_typed, gather, matching
 from pos.sync.oplog import OrderEntry
 
+from ..conftest import server
 from .test_day import DSN, EGGROLL, Hub, at
 
 LINDA, OMAR, PRIYA, SAM, TESS = "7815550101", "7815550102", "7815550103", "7815550104", "7815550105"
@@ -381,7 +382,7 @@ def test_a_number_tagged_by_a_name_is_called_by_it_where_nothing_else_names_it()
     state.guest_tags.put(WES, ["VIP"], by="Mike", at_ms=at(12), name="Wes Tran")
 
     def card(phone: str) -> dict:
-        return h.c.get("/customers/lookup", params={"phone": phone}).json()
+        return h.c.get("/customers/lookup", params={"phone": phone}, headers=server(h.c)).json()
 
     assert (card(WES)["known"], card(WES)["name"]) == (True, "Wes Tran")
     # an order of theirs names them from then on

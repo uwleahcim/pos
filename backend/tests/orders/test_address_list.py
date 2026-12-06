@@ -51,6 +51,7 @@ from pos.addresses import (
 )
 from pos.maps import Geocodio, LookupFailed
 
+from ..conftest import server
 from .test_day import Hub, at
 
 DSN = os.environ.get("POS_TEST_DATABASE_URL")
@@ -303,7 +304,7 @@ def test_asking_for_a_list_writes_nothing_and_opens_no_order():
     before = h.c.get("/orders").json()
     listed(h, "12 el", phone=LINDA)
     assert h.c.get("/orders").json() == before
-    assert h.c.get("/customers/lookup", params={"phone": LINDA}).json()["orders"] == 2
+    assert h.c.get("/customers/lookup", params={"phone": LINDA}, headers=server(h.c)).json()["orders"] == 2
 
 
 # The map service ---------------------------------------------------------------------------------------------

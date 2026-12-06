@@ -15,6 +15,7 @@ from pos import customers_before, guest_details
 from pos.customers_before import Before
 from pos.guest_details import ADDRESS, EMAIL, NAME, GuestDetails, Typed, clean, says, stands
 
+from ..conftest import server
 from .test_day import DSN, EGGROLL, Hub, at
 from .test_guest_tags import NOBODY, keep, kept
 from .test_guests import LINDA, OMAR, SAM, a_year, guest, guests, one, order
@@ -25,7 +26,7 @@ ELM, OAK = "12 Elm St, Winchester, MA 01890", "4 Oak Rd, Winchester, MA 01890"
 
 def card(h: Hub, phone: str) -> dict:
     """What whoever takes this number's call or order is told of it."""
-    answer = h.c.get("/customers/lookup", params={"phone": phone})
+    answer = h.c.get("/customers/lookup", params={"phone": phone}, headers=server(h.c))
     assert answer.status_code == 200, answer.text
     return answer.json()
 

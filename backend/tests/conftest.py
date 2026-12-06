@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from fastapi.testclient import TestClient
 
+from pos.api.auth import STAFF_SCOPE, STAFF_TTL
 from pos.identity import staff as _staff_mod
 from pos.menu import service as _menu_service
 from pos.menu.defs import Definitions, Localizer
@@ -201,6 +202,14 @@ def office(c, pin: str = "9999", device: str = "office") -> dict[str, str]:
     answer = c.post("/admin/session", json={"device": device, "pin": pin})
     assert answer.status_code == 200, answer.text
     return {"authorization": f"Bearer {answer.json()['token']}"}
+
+
+def server(c, staff_id: str = "s1", name: str = "Amy", role: str = "server") -> dict[str, str]:
+    """The header a screen sends once a server signed in on it (the demo server's, signed by the hub behind `c`):
+    what a customer's whole card is read with (docs/security.md, "Who may read what"), and what says who did an
+    order's operations (tests/test_signed_in.py)."""
+    token, _ = c.app.state.tokens.issue(staff_id, name, role, STAFF_TTL, scope=STAFF_SCOPE)
+    return {"authorization": f"Bearer {token}"}
 
 
 def _named(client, url: str, sent: dict):

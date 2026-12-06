@@ -2,7 +2,8 @@
 
 - `GET /customers/lookup?phone=`: the customer at a number, for the screen that takes their call: name,
   orders, the note, the tags, the points and the bonus a check of today would earn them, and what the
-  restaurant knew of them before this POS (`pos.customers_before`).
+  restaurant knew of them before this POS (`pos.customers_before`). The whole card to a screen somebody
+  signed in on; to one nobody did, the name and the tags alone (docs/security.md, "Who may read what").
 - `GET /customers/tags?phone=`: only the tags a manager put on the number, while its call still rings.
 - `PUT /customers/{phone}` `{note, by}`: keeps the one line about them (`pos.customers`). 503 `read_only` on
   a standby hub.
@@ -61,6 +62,11 @@ class _NoOrders:
         return []
 
 
+GREETING = ("phone", "known", "name", "tags")
+"""What `GET /customers/lookup` says of a number to a screen nobody is signed in on: what the banner of a
+ringing call shows (`GET /customers/tags`), and the name."""
+
+
 def add_customers(app: FastAPI, book: PhoneBook | None = None) -> None:
     """`GET /customers/lookup`, `GET /customers/tags`, `PUT /customers/{phone}` and `POST /customers/match`.
     `book` is the hub's memory of the numbers it knows (`pos.phone_list`); a test hands in its own."""
@@ -80,7 +86,14 @@ def add_customers(app: FastAPI, book: PhoneBook | None = None) -> None:
         none); a number is never due both. `before` is what the restaurant knew of them before this POS,
         where its list has the number (docs/customer-list.md): `orders`, `first_ms`, `last_ms`; null for a
         number the list does not have. The `name`, the `email` and the `address` are what a manager typed
-        of them in the guest list where they typed one (`pos.guest_details`), whatever an order says."""
+        of them in the guest list where they typed one (`pos.guest_details`), whatever an order says.
+
+        All of it to a screen somebody signed in on (the sign-in's token, `pos.api.auth.signed_in`). To a
+        screen nobody did, `phone`, `known`, `name` and `tags` alone: enough to greet the caller by name,
+        and nothing of their note, their orders, their points or their address, which anybody on the
+        network could otherwise read off a number (docs/security.md, "Who may read what"). A token that is
+        forged or has run out is 401 `signed_out`, as on every call made in a person's name."""
+        person = signed_in(app.state)
         store: OpStore | PgOpStore = app.state.store
         card = customer_card(
             store,
@@ -92,6 +105,8 @@ def add_customers(app: FastAPI, book: PhoneBook | None = None) -> None:
             # what a manager typed of their name, e-mail address and address stands (`pos.guest_details`)
             details=app.state.guest_details,
         )
+        if person is None:
+            return {name: card[name] for name in GREETING}
         # how many points they have, where the owner set a rate (docs/points.md); null where none was ever set
         try:
             card["points"] = app.state.points_of(card["phone"])

@@ -18,6 +18,8 @@ day) and `number_orders` (a to-go order gets its number of the day).
 
 from __future__ import annotations
 
+import logging
+import time
 from collections.abc import Mapping, Set
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
@@ -26,6 +28,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..identity.powers import May, holds, standard
+from ..identity.staff import Staff
 from ..identity.tokens import Tokens
 from ..menu.service import MenuService
 from ..money import money
@@ -53,13 +56,72 @@ from ..shipday.follow import own_word as shipday_word
 from ..sync.hlc import HLC
 from ..sync.oplog import KINDS, MAX_QTY, ClockDriftError, Discount, Op, OpStore, OrderState, apply, good_qty
 from ..sync.pgstore import ReadOnlyError
-from .auth import manager_from, powers_of
+from .auth import manager_from, powers_of, signed_in, unsigned_screens
 from .guests import follow_merges
 from .limits import few_enough
 from .shipday import mark_ready
 
 if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
+
+
+log = logging.getLogger(__name__)
+
+NAMED_KINDS = frozenset({"add_line", "move_line", "set_line", "void_line", "pay", "allergy", "done"})
+"""The kinds whose data says who did it (`by`, `by_id`; `pos.sync.oplog.KINDS`). A `discount` says who put it
+on as `applied_by`."""
+
+_unsigned_said: dict[str, float] = {}
+UNSIGNED_SAID_EVERY = 3600.0
+
+
+def signed_words(ops: list[Op], person: Staff | None) -> list[Op]:
+    """The operations as they are written down: who did each is whoever signed in at the screen, where
+    somebody did (`person`, the sign-in's token), and not what the operation says of itself (`by`, `by_id`,
+    a discount's `applied_by`), which anybody on the network could write (docs/security.md, "Who is
+    acting"). An operation of a kind that names its doer and came without a name gets theirs.
+
+    Two are left as the screen wrote them. One stamped while no backend answered (`offline`, ADR 6): the
+    hub was not there to ask who was signed in then, and whoever is signed in when the outbox drains may be
+    somebody else. And every operation of a screen nobody is signed in on (a kitchen screen's `done`, an
+    app not rebuilt since the sign-in's token): the hub takes it as it did, and says so in its log once an
+    hour for each screen that names a person it cannot vouch for."""
+    if person is None:
+        for op in ops:
+            if _named(op) and not unsigned_screens():
+                _say_unsigned(op.device, str(op.data.get("by") or op.data.get("applied_by") or op.data.get("by_id")))
+        return ops
+    out: list[Op] = []
+    for op in ops:
+        if op.data.get("offline") is True:
+            out.append(op)
+        elif op.kind == "discount":
+            out.append(replace(op, data={**op.data, "applied_by": person.name}) if "applied_by" in op.data else op)
+        elif _named(op) or op.kind in NAMED_KINDS:
+            out.append(replace(op, data={**op.data, "by": person.name, "by_id": person.staff_id}))
+        else:
+            out.append(op)
+    return out
+
+
+def _named(op: Op) -> bool:
+    """Whether the operation says who did it."""
+    return "by" in op.data or "by_id" in op.data or (op.kind == "discount" and "applied_by" in op.data)
+
+
+def _say_unsigned(device: str, who: str) -> None:
+    now = time.monotonic()
+    if now - _unsigned_said.get(device, -UNSIGNED_SAID_EVERY) < UNSIGNED_SAID_EVERY:
+        return
+    if len(_unsigned_said) > 500:
+        _unsigned_said.clear()
+    _unsigned_said[device] = now
+    log.warning(
+        "screen %s sent an order's operations in %s's name with no sign-in: the name is the screen's word "
+        '(rebuild its app; docs/security.md, "Who is acting")',
+        device[:40],
+        who[:40],
+    )
 
 
 class OpIn(BaseModel):
@@ -443,6 +505,8 @@ def add_order_log(app: FastAPI) -> None:
         # where an order came from online is the hub's to say (pos.online.place), and so is what Shipday
         # said of it (pos.shipday.follow): a screen's word for either is dropped
         fresh = [shipday_word(own_word(op.to_op())) for op in ops if op.op_id not in store]
+        # who did each is whoever signed in at the screen, where somebody did (docs/security.md, "Who is acting")
+        fresh = signed_words(fresh, signed_in(app.state))
         # and a batch is judged in the order the log will read it, by its stamps: the order a screen listed
         # it in says nothing (ours list as they stamp), so a void listed ahead of the dish and the `fire` it
         # is stamped after is the void of a sent dish (docs/order-log-integrity.md)
