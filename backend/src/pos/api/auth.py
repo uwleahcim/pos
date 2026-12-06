@@ -13,7 +13,9 @@ Three kinds of token are signed with the hub's key, and none is taken for anothe
 Screens built before the sign-in token send only the id. A hub refuses those calls (401 `signed_out`)
 unless it was told to let them through while the screens are being rebuilt: `POS_UNSIGNED_SCREENS=1` in the
 hub's own file, which is the hub as it was before, where anybody on the network acts under any id
-(docs/security.md, "Who is acting").
+(docs/security.md, "Who is acting"). The line holds a week from the first start that saw it (`unsigned_screens`,
+`UNSIGNED_DAYS`): a change-over, not a way of life. After that the hub refuses those calls as if the line
+were not there, and says so in its log once an hour.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ import os
 import time
 from collections.abc import Callable
 from contextvars import ContextVar
+from pathlib import Path
 from typing import Any
 
 from fastapi import Header, HTTPException, Request
@@ -31,6 +34,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from ..identity.powers import SETTINGS, holds
 from ..identity.staff import SignIn, Staff
 from ..identity.tokens import Grant, Tokens
+from ..keys import VAULT_FILE
 
 log = logging.getLogger(__name__)
 
@@ -182,10 +186,84 @@ def sign_in_token(tokens: Tokens, found: SignIn) -> dict[str, Any]:
     return {"token": token, "expires": grant.expires}
 
 
-def unsigned_screens() -> bool:
+UNSIGNED_DAYS = 7
+"""How long `POS_UNSIGNED_SCREENS=1` holds, from the first start of the hub that saw the line: the days between
+updating the hub and rebuilding the last screen. A line left in by mistake runs out by itself."""
+UNSIGNED_SINCE = "unsigned-since"
+"""The file beside the hub's own key (`pos.keys.VAULT_FILE`, a volume no backup holds) that remembers when the
+line was first seen, as seconds since the epoch, so a restart does not start the week again. Taken away when
+the hub starts without the line: the next change-over has its own week."""
+_unsigned: dict[str, float] = {}
+"""What the switch read last: `since` (when the line was first seen) and `read` (when the file was looked
+at), so the file is read once a minute and not for every call. Empty until the first call."""
+UNSIGNED_REREAD = 60.0
+_clock = time.time
+"""The hub's clock, as the switch reads it (a test sets it)."""
+
+
+def unsigned_screens(now: float | None = None) -> bool:
     """Whether this hub lets a screen act under an id it only says (`POS_UNSIGNED_SCREENS=1`): for the days
-    between updating the hub and rebuilding the last screen, and never left on."""
-    return os.environ.get("POS_UNSIGNED_SCREENS", "").strip().lower() in ("1", "true", "yes", "on")
+    between updating the hub and rebuilding the last screen, and never left on. Not after `UNSIGNED_DAYS`
+    from the first start that saw the line, whatever the line says: the hub then refuses those calls as a
+    hub without the line does, and says so in its log once an hour, so the line is taken out."""
+    on = os.environ.get("POS_UNSIGNED_SCREENS", "").strip().lower() in ("1", "true", "yes", "on")
+    now = _clock() if now is None else now
+    if not on:
+        if "since" in _unsigned or not _unsigned.get("off_seen"):
+            _unsigned.clear()
+            _unsigned["off_seen"] = 1.0
+            _forget_unsigned_since()
+        return False
+    since = _unsigned_since(now)
+    if now - since < UNSIGNED_DAYS * 86400:
+        return True
+    _warn_ran_out(int((now - since) // 86400))
+    return False
+
+
+def _unsigned_since_file() -> Path:
+    return Path((os.environ.get("POS_KEYS_FILE") or "").strip() or VAULT_FILE).parent / UNSIGNED_SINCE
+
+
+def _unsigned_since(now: float) -> float:
+    """When the line was first seen: read from the file once a minute, written there the first time, and the
+    time of this call where there is no folder to write in (a laptop, the tests: the process's own start)."""
+    if "since" in _unsigned and now - _unsigned.get("read", 0.0) < UNSIGNED_REREAD:
+        return _unsigned["since"]
+    path = _unsigned_since_file()
+    since: float | None = None
+    try:
+        since = float(path.read_text().strip())
+    except (OSError, ValueError):
+        since = None
+    if since is None or since > now:
+        since = _unsigned.get("since", now)
+        try:
+            path.write_text(f"{since:.0f}\n")
+        except OSError:
+            pass  # nowhere to remember it: this process's own start is when
+    _unsigned.update(since=since, read=now)
+    return since
+
+
+def _forget_unsigned_since() -> None:
+    try:
+        _unsigned_since_file().unlink()
+    except OSError:
+        pass
+
+
+def _warn_ran_out(days: int) -> None:
+    now = time.monotonic()
+    if now - _warned.get("ran-out", -WARN_EVERY) < WARN_EVERY:
+        return
+    _warned["ran-out"] = now
+    log.warning(
+        "POS_UNSIGNED_SCREENS=1 has been in the hub's file for %d days and no longer holds (it holds %d): "
+        "screens with no sign-in are refused as without it; take the line out and run hubctl update",
+        days,
+        UNSIGNED_DAYS,
+    )
 
 
 def signed_out() -> HTTPException:

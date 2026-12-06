@@ -298,6 +298,7 @@ PosApi.saveCoursing: Future<Coursing> saveCoursing(String token, Coursing coursi
 PosApi.saveCustomerNote: Future<String> saveCustomerNote(String phone, String note, {String? by})
 PosApi.saveDeliveryFees: Future<DeliveryFees> saveDeliveryFees(String token, DeliveryFees fees)
 PosApi.saveDeskPhones: Future<DeskPhoneLinks> saveDeskPhones(String token, DeskPhoneLinks links)
+PosApi.saveDishFoodCost: Future<FoodCostAim> saveDishFoodCost(String token, String dish, int? percent)
 PosApi.saveDriveLookups: Future<DriveLookups> saveDriveLookups(String token, {DriveOrder? distance, DriveOrder? traffic})
 PosApi.saveFaceSetting: Future<bool> saveFaceSetting(String token, {required bool enabled})
 PosApi.saveFloorPlan: Future<FloorPlanEdit> saveFloorPlan(String token, Map<String, dynamic> plan)

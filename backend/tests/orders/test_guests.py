@@ -25,6 +25,7 @@ from pos.orders.guests import (
 )
 from pos.orders.points import Points
 
+from ..conftest import server
 from .test_day import BEER, DRAGON, DSN, EGGROLL, PUPU, SODA, WINGS, Hub, at, money
 from .test_dishes import GTC, OPEN, typed_menu
 
@@ -193,7 +194,7 @@ def test_since_when_and_how_many_orders_ever_look_past_the_year():
     assert (tess["visits"], tess["spent"], tess["first"], tess["last"]) == (1, "3.50", "2026-11-09", "2026-11-09")
     assert (tess["orders_ever"], tess["since_ms"], tess["new"]) == (2, ago(420), False)
     # what the to-go form says of the same caller
-    card = h.c.get("/customers/lookup", params={"phone": TESS}).json()
+    card = h.c.get("/customers/lookup", params={"phone": TESS}, headers=server(h.c)).json()
     assert (card["orders"], card["first_ms"]) == (tess["orders_ever"], tess["since_ms"])
 
 

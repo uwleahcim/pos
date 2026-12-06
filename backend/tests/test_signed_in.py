@@ -9,14 +9,18 @@ for the days of an upgrade (`POS_UNSIGNED_SCREENS=1`)."""
 
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from pos.api import auth
 from pos.api.app import create_app
 from pos.api.auth import STAFF_SCOPE, STAFF_TTL
+from pos.api.ops import signed_words
+from pos.identity.staff import Staff
 from pos.menu.fixtures.example import build_example
 from pos.menu.service import MenuService
 from pos.printing.service import PrintService
@@ -24,7 +28,7 @@ from pos.settings import SettingStore, clean_time_clock
 from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore
 
-from .conftest import T0
+from .conftest import T0, make_op, office
 
 pytestmark = pytest.mark.as_sent  # every call here goes out as written: nothing signs it in for the test
 
@@ -301,3 +305,162 @@ def test_what_the_hubs_own_commands_call_is_answered_with_nobody_signed_in():
     for method, path in calls:
         answer = c.request(method, path, json={} if method == "POST" else None)
         assert answer.status_code not in (401, 403), f"{method} {path}: {answer.text}"
+
+
+# --- who did an order's operation ----------------------------------------------------------------------------
+
+
+def op(kind: str, at: int, **data) -> dict:
+    """An operation on check o1 as a screen sends it, stamped `at` ms after T0."""
+    return {
+        "op_id": f"op{at}",
+        "order_id": "o1",
+        "hlc": str(HLC(T0 + at, 0, "t1")),
+        "device": "t1",
+        "kind": kind,
+        "data": data,
+    }
+
+
+def stored(c: TestClient, op_id: str) -> dict:
+    """The operation's data as the hub wrote it down."""
+    logged = c.get("/ops", params={"since": 0}, headers=office(c)).json()["ops"]
+    return next(entry for entry in logged if entry["op_id"] == op_id)["data"]
+
+
+def test_an_operation_is_written_down_under_whoever_signed_in_not_who_it_names():
+    c = hub()
+    # Amy, a server, rings a check and says Mike did: it is Amy's
+    sent = [
+        op("create", 1, order_type="takeout", by="Mike", by_id=MIKE),
+        op("allergy", 2, note="nuts", by="Mike", by_id=MIKE),
+    ]
+    answer = c.post("/orders/o1/ops", json=sent, headers=as_(c, AMY))
+    assert answer.status_code == 202, answer.text
+    assert (stored(c, "op1")["by"], stored(c, "op1")["by_id"]) == ("Amy", AMY)
+    assert (stored(c, "op2")["by"], stored(c, "op2")["by_id"]) == ("Amy", AMY)
+
+
+def test_an_operation_that_names_nobody_gets_the_sign_in_where_its_kind_takes_a_name():
+    c = hub()
+    sent = [op("create", 1, order_type="takeout"), op("allergy", 2, note="shellfish")]
+    assert c.post("/orders/o1/ops", json=sent, headers=as_(c, BEN)).status_code == 202
+    assert "by" not in stored(c, "op1")  # a `create` says nothing of who, unless the screen did
+    assert (stored(c, "op2")["by"], stored(c, "op2")["by_id"]) == ("Ben", BEN)
+
+
+def test_an_operation_stamped_while_no_backend_answered_keeps_the_screens_word():
+    c = hub()
+    # rung by Ben with the hubs gone (ADR 6), sent when the outbox drained with Amy signed in
+    sent = [op("create", 1, order_type="takeout", by="Ben", by_id=BEN, offline=True)]
+    assert c.post("/orders/o1/ops", json=sent, headers=as_(c, AMY)).status_code == 202
+    assert (stored(c, "op1")["by"], stored(c, "op1")["by_id"], stored(c, "op1")["offline"]) == ("Ben", BEN, True)
+
+
+def test_a_discount_says_who_put_it_on_from_the_sign_in_and_nothing_else_of_it_changes():
+    amy = Staff.with_pin(AMY, "Amy", "server", "1111")
+    given = make_op("discount", at=5, discount_id="d1", applied_by="Mike")
+    [stamped] = signed_words([given], amy)
+    assert stamped.data == {**given.data, "applied_by": "Amy"}
+    bare = make_op("discount", at=6, discount_id="d2")
+    assert signed_words([bare], amy) == [bare]
+    # every kind that names its doer is stamped, named or not; one that does not is left as it came
+    assert signed_words([make_op("pay", at=7, payment_id="p1")], amy)[0].data["by_id"] == AMY
+    fire = make_op("fire", at=8, course="*")
+    assert signed_words([fire], amy) == [fire]
+
+
+def test_with_no_sign_in_an_operation_is_taken_as_it_came_and_the_log_says_so(caplog, monkeypatch):
+    from pos.api import ops as ops_module
+
+    monkeypatch.setattr(ops_module, "_unsigned_said", {})
+    c = hub()
+    sent = [op("create", 1, order_type="takeout", by="Mike", by_id=MIKE)]
+    with caplog.at_level(logging.WARNING, logger="pos.api.ops"):
+        assert c.post("/orders/o1/ops", json=sent).status_code == 202
+        # a kitchen screen's word that names nobody is nothing to say
+        assert c.post("/orders/o1/ops", json=[op("done", 2, station="wok", line_ids=[])]).status_code == 202
+    assert (stored(c, "op1")["by"], stored(c, "op1")["by_id"]) == ("Mike", MIKE)
+    said = [r.getMessage() for r in caplog.records if "no sign-in" in r.getMessage()]
+    assert len(said) == 1 and "screen t1" in said[0] and "Mike's name" in said[0]
+
+
+def test_a_forged_sign_in_on_an_orders_operations_is_refused():
+    c = hub()
+    forged = c.post(
+        "/orders/o1/ops", json=[op("create", 1, order_type="takeout")], headers={"authorization": "Bearer made.up"}
+    )
+    assert refusal(forged) == (401, "signed_out")
+
+
+# --- the line that lets older screens through runs out ----------------------------------------------------------
+
+T_SET = 1_800_000_000.0
+DAY = 86400.0
+
+
+def line_in(monkeypatch, tmp_path: Path, since: float) -> list[float]:
+    """The hub's file with the line in it, its keys folder in `tmp_path`, and its clock at `since`: the list
+    holds the clock, for a test to move."""
+    monkeypatch.setenv("POS_UNSIGNED_SCREENS", "1")
+    monkeypatch.setenv("POS_KEYS_FILE", str(tmp_path / "vault.key"))
+    monkeypatch.setattr(auth, "_unsigned", {})
+    monkeypatch.setattr(auth, "_warned", {})
+    clock = [since]
+    monkeypatch.setattr(auth, "_clock", lambda: clock[0])
+    return clock
+
+
+def test_the_line_holds_a_week_from_when_the_hub_first_saw_it_and_no_longer(monkeypatch, tmp_path):
+    clock = line_in(monkeypatch, tmp_path, T_SET)
+    assert auth.unsigned_screens() is True
+    assert (tmp_path / "unsigned-since").read_text().strip() == "1800000000"
+    clock[0] = T_SET + 6 * DAY
+    assert auth.unsigned_screens() is True
+    # the hub restarts on the sixth day: the file says when the week began, not the restart
+    monkeypatch.setattr(auth, "_unsigned", {})
+    assert auth.unsigned_screens() is True
+    clock[0] = T_SET + 7 * DAY + 1
+    assert auth.unsigned_screens() is False
+
+
+def test_after_the_week_the_calls_are_refused_as_without_the_line_and_the_log_says_why(monkeypatch, tmp_path, caplog):
+    clock = line_in(monkeypatch, tmp_path, T_SET)
+    c = hub()
+    party = {"staff_id": MIKE, "name": "Lin", "size": 2}
+    assert c.post("/waitlist", json=party).status_code == 200
+    clock[0] = T_SET + 8 * DAY
+    with caplog.at_level(logging.WARNING, logger="pos.api.auth"):
+        refused = c.post("/waitlist", json={**party, "name": "Okafor"})
+    assert refusal(refused) == (401, "signed_out")
+    said = [r.getMessage() for r in caplog.records if "no longer holds" in r.getMessage()]
+    assert len(said) == 1 and "8 days" in said[0]
+    # a screen that does sign in is heard, as ever
+    assert c.post("/waitlist", json={**party, "name": "Okafor"}, headers=as_(c, AMY)).status_code == 200
+
+
+def test_the_line_taken_out_forgets_when_the_week_began(monkeypatch, tmp_path):
+    clock = line_in(monkeypatch, tmp_path, T_SET)
+    assert auth.unsigned_screens() is True
+    # the line is taken out and the hub restarted (hubctl update): the file goes with it
+    monkeypatch.delenv("POS_UNSIGNED_SCREENS")
+    monkeypatch.setattr(auth, "_unsigned", {})
+    clock[0] = T_SET + 30 * DAY
+    assert auth.unsigned_screens() is False
+    assert not (tmp_path / "unsigned-since").exists()
+    # a change-over a month later has a week of its own
+    monkeypatch.setenv("POS_UNSIGNED_SCREENS", "1")
+    monkeypatch.setattr(auth, "_unsigned", {})
+    assert auth.unsigned_screens() is True
+    clock[0] = T_SET + 36 * DAY
+    assert auth.unsigned_screens() is True
+
+
+def test_where_there_is_no_folder_to_remember_in_the_process_s_start_is_when(monkeypatch):
+    monkeypatch.setenv("POS_UNSIGNED_SCREENS", "1")
+    monkeypatch.setenv("POS_KEYS_FILE", "/nowhere/at/all/vault.key")
+    monkeypatch.setattr(auth, "_unsigned", {})
+    monkeypatch.setattr(auth, "_warned", {})
+    assert auth.unsigned_screens(now=T_SET) is True
+    assert auth.unsigned_screens(now=T_SET + 2 * DAY) is True  # the file is looked for again, and is not there
+    assert auth.unsigned_screens(now=T_SET + 8 * DAY) is False

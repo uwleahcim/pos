@@ -147,6 +147,21 @@ mixin _MenuApi on PosTransport {
         ),
       );
 
+  /// A manager (token from [adminSession]) gives the one dish with the code [dish] a food cost of its own to
+  /// aim for, or with a null [percent] takes the dish's own away (docs/food-cost-aim.md, "A dish's number
+  /// from Dishes sold"). Nothing else is said, and the hub changes nothing else of what it keeps: not the
+  /// location's number, not a category's, not another dish's. The answer is all that it keeps. A hub older
+  /// than this answers 404.
+  Future<FoodCostAim> saveDishFoodCost(String token, String dish, int? percent) async => FoodCostAim.fromJson(
+    await _withFailover(
+      (base) => _client.put(
+        Uri.parse('$base/settings/food_cost/dish'),
+        headers: {'content-type': 'application/json', ..._bearer(token)},
+        body: jsonEncode({'dish': dish, 'aim_percent': percent}),
+      ),
+    ),
+  );
+
   // Menu editor: a manager's PIN buys a token for an hour; every other call carries it. -----------------
 
   /// The whole menu by kind, its revision, and what the backend's checks find.

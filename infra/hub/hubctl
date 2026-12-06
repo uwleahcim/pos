@@ -467,6 +467,13 @@ case "${1:-status}" in
       echo "found: the screens do NOT find this hub by themselves; its address is typed on each (hubctl update writes"
       echo "       what avahi-daemon says on the network; avahi-daemon has to be installed and running)"
     fi
+    # The line that lets screens not yet rebuilt act under an id they only say (docs/security.md, "Changing
+    # over"): the API holds it for seven days from the first start that saw it, then refuses as without it.
+    if [[ -n "$(env_get POS_UNSIGNED_SCREENS)" ]]; then
+      echo "screens: POS_UNSIGNED_SCREENS is in $POS_HOME/.env, so a screen with no sign-in acts under the id it says,"
+      echo "         for 7 days from the API's first start with the line (hubctl logs api says when it ran out);"
+      echo "         take the line out once every screen is rebuilt, then hubctl update"
+    fi
     printf 'pbx:  '
     api_curl -fsS http://127.0.0.1:8000/phones/status 2> /dev/null | jq -r 'if .configured then "\(.host) \(if .connected then "connected" else "NOT connected: \(.last_error // "")" end); \(.answers) answers, \(.pops) opened on a screen, \(.links) phones linked" else "not linked (hubctl pbx link)" end' || echo "unknown"
     printf 'push: '

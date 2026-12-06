@@ -186,7 +186,9 @@ time. The customer, the note and Same again need a hub, since the past orders ar
   when), in the hub's database like location settings, so the second hub has it too. A standby hub answers
   503 `read_only` to a save and the terminal moves on to the hub in charge.
 - `GET /customers/lookup?phone=` answers `known`, `name`, `note`, `tags`, `orders`, `first_ms`, `last_ms`
-  and `recent` (each with `order_id`, `opened_ms`, `order_no`, `status`, `channel`, `total`, `items`).
+  and `recent` (each with `order_id`, `opened_ms`, `order_no`, `status`, `channel`, `total`, `items`)
+  to a screen somebody is signed in on (the sign-in's token, `docs/security.md`, "Who may read what"); to
+  one nobody is, `phone`, `known`, `name` and `tags` alone.
   `known` is false for a number with no order, no note and no tag, and for one of fewer than seven digits.
   `tags` is the words alone, read from the guest list's store (`pos/guest_tags.py`); who put them on is
   the guest list's to say. Nothing on this call or on `PUT /customers/{phone}` writes a tag.

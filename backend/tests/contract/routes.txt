@@ -193,6 +193,7 @@ GET    /settings/floor_plan  200  read_floor_plan  beabf319bbca
 PUT    /settings/floor_plan  200  write_floor_plan  7bd9630978ea
 GET    /settings/food_cost  200  read_food_cost  eae8fb6d9f26
 PUT    /settings/food_cost  200  write_food_cost  c97b7eb70730
+PUT    /settings/food_cost/dish  200  write_dish_food_cost  7ba1681a65ed
 GET    /settings/guest_display  200  read_guest_display_setting  afb50339bb00
 PUT    /settings/guest_display  200  write_guest_display_setting  66c188af8896
 GET    /settings/kitchen_notes  200  read_kitchen_notes  feabccfeba07

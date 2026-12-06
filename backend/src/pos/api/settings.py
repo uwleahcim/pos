@@ -2,8 +2,9 @@
 `pos.settings` (`clean_*`); these are the calls, a `GET` and a `PUT` under `/settings/` for each:
 
 `quotes` (with `PUT /settings/rush`, for whoever holds the power `rush`), `coursing`, `seats`, `pin_entry`,
-`food_cost` (read by whoever may change the menu or read the reports), `text_previews`, `table_timers`,
-`voids`, `time_clock`, `bag`, `kitchen_notes` and `powers`.
+`food_cost` (read by whoever may change the menu or read the reports; `PUT /settings/food_cost/dish` gives one
+dish its own and says nothing of the rest), `text_previews`, `table_timers`, `voids`, `time_clock`, `bag`,
+`kitchen_notes` and `powers`.
 
 A `PUT` wants a manager's token (`pos.api.auth.manager_from`), answers 422 `bad_value` with the reason for
 something that cannot be, and 503 `read_only` on a standby hub; the screens are told a setting changed
@@ -41,6 +42,8 @@ from ..settings import (
     clean_text_previews,
     clean_time_clock,
     clean_voids,
+    food_cost_aims,
+    food_cost_dishes,
     rush_now,
 )
 from ..sync.pgstore import ReadOnlyError
@@ -105,6 +108,15 @@ class FoodCostIn(BaseModel):
     aim_percent: int | None = None
     categories: dict[str, int | None] | None = Field(None, max_length=1000)
     dishes: dict[str, int | None] | None = Field(None, max_length=10000)
+
+
+class DishFoodCostIn(BaseModel):
+    """One dish's own food cost to aim for: the dish's code, and whole hundredths of its price, or null (or
+    left out) for none of its own. Nothing is said of the location's number, of a category's or of any other
+    dish's, and they stay what they are."""
+
+    dish: str
+    aim_percent: int | None = None
 
 
 class TextPreviewsIn(BaseModel):
@@ -298,6 +310,25 @@ def add_settings(app: FastAPI) -> None:
         for own in ("categories", "dishes"):
             if asked[own] is None:  # said by an app from before a category, or a dish, had its own: they stay
                 asked[own] = settings.get("food_cost").get(own) or {}
+        return write_setting(app, "food_cost", asked, clean_food_cost)
+
+    @app.put("/settings/food_cost/dish", dependencies=[Depends(a_manager)])
+    def write_dish_food_cost(body: DishFoodCostIn) -> dict[str, Any]:
+        """A manager gives one dish a food cost of its own to aim for (`dish`, its code; `aim_percent`, 1 to
+        99), or takes the dish's own away (null). It is what Dishes sold sends from under a dish
+        (docs/food-cost-aim.md, "A dish's number from Dishes sold"): nothing is said of the location's
+        number, of a category's or of another dish's, and none of them changes, whatever was saved elsewhere
+        since the screen was read. The answer is all that is kept, as `GET /settings/food_cost` says it.
+        Whether the menu has a dish of that code is not looked up, as for `PUT /settings/food_cost`."""
+        settings: SettingStore = app.state.settings
+        # (what is kept, trusted no further than the reports trust it)
+        aim, categories = food_cost_aims(settings)
+        dishes = dict(food_cost_dishes(settings))
+        if body.aim_percent is None:
+            dishes.pop(body.dish, None)
+        else:
+            dishes[body.dish] = body.aim_percent
+        asked = {"aim_percent": aim, "categories": categories, "dishes": dishes}
         return write_setting(app, "food_cost", asked, clean_food_cost)
 
     @app.get("/settings/text_previews")
