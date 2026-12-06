@@ -438,10 +438,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final trouble = switch (key) {
       'unknown' => ' The hub does not know this key: enroll again.',
       'revoked' => ' A manager took this key back: enroll again.',
+      'expired' => ' This key ran out, and this hub has no list to make it again from: enroll again.',
       _ => '',
     };
+    final expires = settings.screenExpires;
+    final good = key != 'ok' || expires == null
+        ? ''
+        : ' Key good until ${keyDay(expires, DateTime.now())}, '
+              '${standing!.listed ? 'made again as the screen is used' : 'and this hub has no list to make it again from'}.';
     final rule = standing == null || key != 'ok' ? '' : ' ${standing.ruleLine}.';
-    return 'Enrolled as ${settings.screenName}$by$when.$trouble$rule';
+    return 'Enrolled as ${settings.screenName}$by$when.$trouble$good$rule';
   }
 
   /// The screens a guest display can be linked to: the ones the hub hears from, without this one, and the

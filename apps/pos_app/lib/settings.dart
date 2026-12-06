@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -188,7 +189,22 @@ class Settings extends ChangeNotifier {
   /// This screen's own key (docs/screens.md): what a manager enrolled it with, sent with every call
   /// (`x-pos-screen`). Null while the screen is not enrolled. Kept with the device's other settings, as the
   /// phone's secret is; it is good for this hub and nothing else, and a manager takes it back from the hub.
+  /// It runs two weeks, and the hub makes it again as the screen is used ([renewScreenKey]).
   String? screenKey;
+
+  /// When this screen's key runs out, as the key itself says (its body names `expires`, in seconds). Null
+  /// without a key, and with one whose body is not of that shape (a hub older than keys that run out).
+  DateTime? get screenExpires {
+    final key = screenKey;
+    if (key == null) return null;
+    try {
+      final said = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(key.split('.').first))));
+      final expires = said is Map ? said['expires'] : null;
+      return expires is num ? DateTime.fromMillisecondsSinceEpoch((expires * 1000).round()) : null;
+    } on FormatException {
+      return null;
+    }
+  }
 
   /// The id the key names, the name the screen was enrolled under, who enrolled it and when (ms). Said on
   /// the Settings screen; nothing is decided by them.
@@ -221,6 +237,15 @@ class Settings extends ChangeNotifier {
     } else {
       await _prefs?.setInt('screen_ms', atMs);
     }
+    notifyListeners();
+  }
+
+  /// The hub made this screen's key again (docs/screens.md, `x-pos-screen-renewed`): the same screen, under
+  /// the same name, with two more weeks. Nothing else of the enrollment changes.
+  Future<void> renewScreenKey(String key) async {
+    if (key == screenKey) return;
+    screenKey = key;
+    await _prefs?.setString('screen_key', key);
     notifyListeners();
   }
 

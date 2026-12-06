@@ -12,8 +12,9 @@ Two parts:
 - `ScreenKeys` signs and reads the keys. A key is a token like the staff's (`pos.identity.tokens`), signed
   with a key of its own made from the hub's secret (`pos.keys.signing_key`, purpose `screens`), so every hub
   of the location and the cloud take the same keys, and neither of the two kinds of token passes for the
-  other. It names the screen's id and name, and runs for years (`SCREEN_TTL`): a screen is enrolled once.
-  A `terminal` key is short and names no screen: what `hubctl` runs with (`pos.identity.screenctl`).
+  other. It names the screen's id and name, and runs two weeks (`SCREEN_TTL`): a screen is enrolled once,
+  and its key is made again as it is used, by the hub that has the list (`ScreenGate`, below). A `terminal`
+  key is short and names no screen: what `hubctl` runs with (`pos.identity.screenctl`).
 - `EnrolledScreens` is the list: who enrolled which screen when, when it was last heard from, and whether its
   key was taken back. `PgEnrolledScreens` keeps it in PostgreSQL, so both hubs of a location have it.
 
@@ -22,10 +23,15 @@ away (`pos.api.screens.ScreenGate`). Off to start: a location enrolls its screen
 runs as before, and turns the rule on when the list is complete. A revoked key is turned away either way:
 that is what revoking is for.
 
-**Where the list is not** (the cloud, whose database is its own; a hub restored from a backup made before a
-screen was enrolled) a key is taken on its signature alone: the hub knows nothing against it. So a revoked
-screen is kept out of the location's hubs at once, and out of the cloud when its key runs out. The key's
-years are the price of a screen that is enrolled once; a stolen key is a stolen screen, and is revoked.
+**Where the list is, the list says; where it is not, the key's days say.** The cloud's database is its own,
+and a hub restored from a backup made before a screen was enrolled has no line for it: there a key is taken
+on its signature alone, until it runs out, since the hub knows nothing against it. A hub that has the
+screen's line goes by the line, run out or not: a live screen's key is made again on the way through, in its
+last week (`RENEW_FROM`) or once it has run out, and the answer carries the new one (`pos.api.screens`,
+`x-pos-screen-renewed`); a revoked screen's never is. So a revoked screen is kept out of the location's hubs
+at once, and out of the cloud within two weeks, instead of the years a key once ran; and a screen that was
+switched off for a month is let back in by its own hub without a manager. A stolen key is a stolen screen,
+and is revoked.
 """
 
 from __future__ import annotations
@@ -52,8 +58,13 @@ from ..sync.pgstore import ReadOnlyError
 
 log = logging.getLogger(__name__)
 
-SCREEN_TTL = 3 * 365 * 24 * 3600
-"""How long a screen's key holds: three years. A screen is enrolled once; the key is taken back by hand."""
+SCREEN_TTL = 14 * 24 * 3600
+"""How long a screen's key holds: two weeks. Where the list is, the key is made again as the screen is used
+(`ScreenGate`), so a screen is still enrolled once; where it is not (the cloud), a key that was taken back
+is good for this long at most."""
+RENEW_FROM = 7 * 24 * 3600
+"""A key with less than this left is made again on its next call through a hub that has the list. A week:
+a screen that is off for the weekend, or for a week's holiday, comes back with a key that still holds."""
 TERMINAL_TTL = 10 * 60
 """How long the terminal's key holds: long enough for one `hubctl` command."""
 NAME = re.compile(r"^[A-Za-z0-9]{1,40}$")
@@ -103,9 +114,10 @@ class ScreenKeys:
         token, _ = self.issue(TERMINAL, "hubctl", ttl=TERMINAL_TTL, terminal=True)
         return token
 
-    def read(self, token: str) -> ScreenGrant | None:
-        """What a key says, or None for one that is forged, malformed or run out. Whether the screen is still
-        enrolled is the list's to say (`EnrolledScreens.revoked`)."""
+    def read(self, token: str, *, run_out: bool = False) -> ScreenGrant | None:
+        """What a key says, or None for one that is forged, malformed or run out. With `run_out`, a key that
+        has run out reads too (`ran_out` tells): the gate goes by the list where it has one, and makes the
+        key again. Whether the screen is still enrolled is the list's to say (`EnrolledScreens.standing`)."""
         body, _, signature = token.partition(".")
         if not body or not signature or not hmac.compare_digest(signature, self._sign(body)):
             return None
@@ -113,9 +125,23 @@ class ScreenKeys:
             grant = ScreenGrant(**json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))))
         except (ValueError, TypeError):
             return None
-        if not isinstance(grant.expires, int | float) or grant.expires <= self._clock():
+        if not isinstance(grant.expires, int | float) or (self.ran_out(grant) and not run_out):
             return None
         return grant
+
+    def left(self, grant: ScreenGrant) -> float:
+        """The seconds a key still has; none or less once it has run out."""
+        return grant.expires - self._clock()
+
+    def ran_out(self, grant: ScreenGrant) -> bool:
+        return self.left(grant) <= 0
+
+    def due(self, grant: ScreenGrant) -> bool:
+        """Whether a screen's key is to be made again, where the list has the screen live: it has less than a
+        week left (`RENEW_FROM`), has run out, or has more than two weeks left (made before keys ran out in
+        two weeks, so a screen rebuilt with the app that keeps the new key gets one on its first call)."""
+        left = self.left(grant)
+        return left < RENEW_FROM or left > SCREEN_TTL
 
     def _sign(self, body: str) -> str:
         return _b64(hmac.new(self._key, body.encode(), hashlib.sha256).digest())
@@ -202,12 +228,17 @@ class EnrolledScreens:
             rows = list(self._rows.values())
         return sorted(rows, key=lambda r: (not r.live, r.name.casefold(), r.enrolled_ms))
 
-    def revoked(self, screen_id: str) -> bool:
-        """Whether a key naming this screen is to be turned away: the screen is on the list and its key was
-        taken back. A screen the list does not know is not (see the module: the list may not be here)."""
+    def standing(self, screen_id: str) -> str | None:
+        """What the list says of a key naming this screen: `live`, `revoked` (its key was taken back: the
+        call is turned away), or None for a screen the list does not know, which it knows nothing against
+        (see the module: the list may not be here)."""
         with self._lock:
             row = self._rows.get(screen_id)
-        return row is not None and not row.live
+        return None if row is None else ("live" if row.live else "revoked")
+
+    def revoked(self, screen_id: str) -> bool:
+        """Whether a key naming this screen is to be turned away: `standing` says `revoked`."""
+        return self.standing(screen_id) == "revoked"
 
     def heard(self, screen_id: str) -> None:
         """The screen called: when it was last heard from, for the list."""
@@ -219,7 +250,8 @@ class EnrolledScreens:
 
 
 REFRESH_SECONDS = 5.0
-"""How long a hub goes on the revoked ids it read last: a revoke on the other hub holds here within this."""
+"""How long a hub goes on the list it read last (each screen's id, live or revoked): a revoke on the other
+hub holds here within this."""
 HEARD_EVERY = 60.0
 """How often at most a screen's `seen_ms` is written: every call would be a write for every screen."""
 
@@ -239,8 +271,8 @@ class PgEnrolledScreens(EnrolledScreens):
         self._pool = db.pool(dsn)
         self._ticking = ticking
         self._refresh = refresh
-        self._revoked: set[str] = set()
-        self._revoked_at: float | None = None
+        self._standing: dict[str, str] = {}
+        self._standing_at: float | None = None
         self._heard_at: dict[str, float] = {}
 
     def close(self) -> None:
@@ -288,21 +320,21 @@ class PgEnrolledScreens(EnrolledScreens):
             rows = conn.execute(_SELECT).fetchall()
         return sorted((_row(r) for r in rows), key=lambda r: (not r.live, r.name.casefold(), r.enrolled_ms))
 
-    def revoked(self, screen_id: str) -> bool:
+    def standing(self, screen_id: str) -> str | None:
         now = self._ticking()
         with self._lock:
-            fresh = self._revoked_at is not None and 0 <= now - self._revoked_at < self._refresh
+            fresh = self._standing_at is not None and 0 <= now - self._standing_at < self._refresh
             if fresh:
-                return screen_id in self._revoked
+                return self._standing.get(screen_id)
         try:
             with self._pool.connection() as conn:
-                rows = conn.execute("SELECT screen_id FROM enrolled_screen WHERE revoked_ms IS NOT NULL").fetchall()
+                rows = conn.execute("SELECT screen_id, revoked_ms IS NULL FROM enrolled_screen").fetchall()
         except errors.UndefinedTable:  # a standby whose hub in charge is older than the screens
-            return False
-        found = {r[0] for r in rows}
+            return None
+        found = {r[0]: "live" if r[1] else "revoked" for r in rows}
         with self._lock:
-            self._revoked, self._revoked_at = found, now
-        return screen_id in found
+            self._standing, self._standing_at = found, now
+        return found.get(screen_id)
 
     def heard(self, screen_id: str) -> None:
         now = self._ticking()
@@ -324,7 +356,7 @@ class PgEnrolledScreens(EnrolledScreens):
 
     def _forget(self) -> None:
         with self._lock:
-            self._revoked_at = None
+            self._standing_at = None
 
 
 _SELECT = "SELECT screen_id, name, enrolled_by, enrolled_ms, revoked_ms, revoked_by, seen_ms FROM enrolled_screen"

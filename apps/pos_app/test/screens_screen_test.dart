@@ -124,6 +124,51 @@ void main() {
       await bringUpSetting(tester, 'terminal:this-screen');
       expect(textOf(tester, 'screen-line'), contains('does not know this key: enroll again'));
     });
+
+    testWidgets('the line says until when the key is good, and whether this hub makes it again', (tester) async {
+      final t = await terminal(tester);
+      t.hub.screensKept!.add(Hub.onScreens('s1', 't1'));
+      await t.settings.saveScreenKey(key: Hub.screenToken('s1'), screenId: 's1', name: 't1', by: 'Mike');
+      tester.view.physicalSize = wholeSettings;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SettingsScreen(settings: t.settings, api: t.api),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await bringUpSetting(tester, 'terminal:this-screen');
+      expect(textOf(tester, 'screen-line'), startsWith('Enrolled as t1 by Mike'));
+      expect(textOf(tester, 'screen-line'), contains('Key good until Mar 17, 2030, made again as the screen is used.'));
+      // the cloud, or a hub restored from before this screen was enrolled: no line for it, so no key again
+      t.hub.screenListed = false;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SettingsScreen(settings: t.settings, api: t.api),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await bringUpSetting(tester, 'terminal:this-screen');
+      expect(textOf(tester, 'screen-line'), contains('Key good until Mar 17, 2030, and this hub has no list'));
+    });
+
+    testWidgets('a key that ran out where the hub has no line for it is said, with the way out', (tester) async {
+      final t = await terminal(tester);
+      t.hub.expiredKeys.add('key-gone');
+      await t.settings.saveScreenKey(key: 'key-gone', screenId: 'gone', name: 't1', by: 'Mike');
+      tester.view.physicalSize = wholeSettings;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SettingsScreen(settings: t.settings, api: t.api),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await bringUpSetting(tester, 'terminal:this-screen');
+      expect(
+        textOf(tester, 'screen-line'),
+        contains('This key ran out, and this hub has no list to make it again from'),
+      );
+    });
   });
 
   group('the Screens row under Location', () {

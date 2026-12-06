@@ -165,6 +165,12 @@ without a key gets 401 `not_enrolled` on everything but `/health`, `POST /admin/
 `POST /screens/enroll` and `GET /screens/me`, which is how it gets a key. `hubctl` sends a short key of the
 terminal's own with its calls.
 
+A key runs two weeks, and the hub that has the screen on its list makes it again as the screen is used (the
+answer carries the new key, `x-pos-screen-renewed`, and the app keeps it): a screen is still enrolled once.
+Where the list is not, the cloud above all, a key is taken on its signature alone and only for its days, so a
+key a manager took back is turned away there within two weeks (401 `screen_expired`), where it once held for
+years. A revoked screen's key is never made again.
+
 (`pos/identity/screens.py`, `pos/api/screens.py`; `tests/test_screens.py`; in the app `Settings.screenKey`,
 `lib/api/transport.dart`, `test/screen_key_test.dart`.)
 

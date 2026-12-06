@@ -28,6 +28,12 @@ that is every screen not yet enrolled; afterwards it is something to look at.
 whatever it was doing, and its own Settings say so ("A manager took this key back: enroll again"). The screen
 you are standing at has no such button: enroll it again instead, which takes the old key back the same way.
 
+**A key keeps itself.** A screen's key is good for two weeks, and the hub makes it again as the screen is used:
+nobody enrolls a screen twice because time passed, and a screen that was switched off for a month is let back
+in by its own hub. The card under This screen says until when the key is good. The two weeks are for the
+cloud, which has no list of this location's screens and takes a key on its signature alone: a key you took
+back is turned away there within two weeks, instead of the years it once ran (below, "Where the list is not").
+
 **The rule: Enrolled screens only.** The switch at the top of the list. Off to start: the hub still takes calls
 from every screen, enrolled or not, so a location enrolls its screens one by one, during service, with nothing
 interrupted. Turn it on once the list is complete and "Heard from without a key" is empty. From then on a
@@ -60,26 +66,40 @@ and the calls go as they always did.
   key made from the hub's secret for this alone (`pos.keys.signing_key`, purpose `screens`;
   `docs/security.md`, "Keys"). Every hub of the location and the cloud take the same keys, since they share
   the secret; a staff token is no screen key and a screen key is no sign-in, since the two are signed with
-  different keys from that secret. A key runs three years: a screen is enrolled once, and taken back by hand.
+  different keys from that secret. A key runs two weeks (`SCREEN_TTL`), and is made again as the screen is
+  used: a screen is enrolled once, and taken back by hand.
 - The hub's list (`enrolled_screen`, migration 6, `pos.identity.screens`) has a row for each enrollment: the
   id, the name, who and when, when the key was taken back and by whom, when the hub last heard from the screen
   (written at most once a minute). The key itself is signed, not stored.
 - `ScreenGate` (`pos.api.screens`) meets every call before the routes do. A good key is let through and
   remembered as the call's screen; one the list says was taken back is turned away (401 `screen_revoked`);
-  with the rule on, a call with no key or a key the hub did not sign is turned away too (401 `not_enrolled`).
-  The answer carries `x-pos-enroll: none|unknown|revoked`, and the app reads that header: it forgets a key
-  that was taken back and says so at sign-in. Open to all: `/health`, `POST /admin/session`,
-  `POST /screens/enroll`, `GET /screens/me`, `/online/push`, `/twilio/...`, and `OPTIONS`.
+  with the rule on, a call with no key, a key the hub did not sign, or a key that ran out where the hub has
+  no line for the screen is turned away too (401 `not_enrolled`, `screen_expired`). The answer carries
+  `x-pos-enroll: none|unknown|revoked|expired`, and the app reads that header: it forgets a key that was
+  taken back and says so at sign-in. Open to all: `/health`, `POST /admin/session`, `POST /screens/enroll`,
+  `GET /screens/me`, `/online/push`, `/twilio/...`, and `OPTIONS`.
+- The gate makes a live screen's key again on the way through, when the key is in its last week
+  (`RENEW_FROM`), has run out, or is longer than two weeks (made before keys ran out): the answer carries the
+  new key as `x-pos-screen-renewed`, and the app keeps it (`Settings.renewScreenKey`) and sends it from then
+  on. Only where the list has the screen live: a revoked screen's key is never made again, and a hub with no
+  line for the screen makes nothing (`GET /screens/me` says `listed: false`). The old key is good until it
+  runs out; a screen whose app is older than the header goes on sending it, and is answered with a new one
+  each time, said in the log once an hour.
 - The rule is the setting `screens` (`enrolled_only`). The gate reads it off the server's loop, on a thread,
   and goes on what it read for two seconds; a change made on this hub holds at once.
 - In the app the key is kept with the device's other settings (`Settings.screenKey`, as the phone's secret
   is) and sent as `x-pos-screen` by the transport with every call (`lib/api/transport.dart`).
 
-**Where the list is not.** The cloud's database is its own, and a hub restored from a backup made before a
-screen was enrolled has no line for it. There a key is taken on its signature alone: the hub knows nothing
-against it. So a key that was taken back is kept out of the location's hubs within seconds (the two share
-one database), and out of the cloud when it runs out. A stolen key is a stolen screen: take it back, and if
-the cloud matters, change `POS_SECRET` at the location and enroll every screen again.
+**Where the list is, the list says; where it is not, the key's days say.** The cloud's database is its own,
+and a hub restored from a backup made before a screen was enrolled has no line for it. There a key is taken
+on its signature alone, until it runs out: the hub knows nothing against it, and nothing for it either, so it
+makes no key again. So a key that was taken back is kept out of the location's hubs within seconds (the two
+share one database), and out of the cloud within two weeks, the most a key has left. A screen that reaches
+only the cloud for longer than that (the location's hubs down for two weeks) is turned away there until it
+reaches its own hub again, which makes its key again on the first call. A hub restored from an older backup
+has no line for the screens enrolled since: they run out there within two weeks, and are enrolled again. A
+stolen key is a stolen screen: take it back, and if two weeks of the cloud are too many, change `POS_SECRET`
+at the location and enroll every screen again.
 
 **A hub without a secret** (a laptop running the hub for a look, with neither `POS_SECRET` nor the keys
 volume) signs with a key that lasts the process: a screen enrolled there is enrolled until the restart, and
@@ -87,7 +107,9 @@ the list says so ("keys do not outlast a restart").
 
 **Changing over.** Hub first: screens that are not rebuilt yet send no key, and with the rule off nothing
 changes for them. Rebuild the screens, enroll each (a minute a screen), then turn the rule on. An app with
-the key talking to an older hub sends a header the hub ignores.
+the key talking to an older hub sends a header the hub ignores. A screen enrolled when a key ran three years
+keeps that key until its app is rebuilt with the one that reads `x-pos-screen-renewed`: on its first call
+after that the hub makes the key again, and from then on it runs two weeks at a time.
 
 (`pos/identity/screens.py`, `pos/api/screens.py`, `pos/identity/screenctl.py`, `tests/test_screens.py`,
 `tests/migrations/test_m006_enrolled_screens.py`, `tests/hub/test_screens.py`; in the app

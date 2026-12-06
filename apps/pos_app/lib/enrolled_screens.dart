@@ -17,6 +17,7 @@ class ScreenStanding {
     required this.enrolledOnly,
     this.screenId,
     this.name,
+    this.listed = true,
     this.older = false,
   });
 
@@ -30,19 +31,26 @@ class ScreenStanding {
       enrolledOnly: json['enrolled_only'] == true,
       screenId: json['screen_id'] as String?,
       name: json['name'] as String?,
+      listed: json['listed'] as bool? ?? true,
     );
   }
 
   /// Whether the key this screen sent is a live enrolled screen's.
   final bool enrolled;
 
-  /// What was sent, as the hub read it: `ok`, `none`, `unknown` (not this hub's key) or `revoked`.
+  /// What was sent, as the hub read it: `ok`, `none`, `unknown` (not this hub's key), `revoked` or `expired`
+  /// (run out, at a hub with no list to make it again from).
   final String key;
 
   /// The location's rule: whether a screen without a key is turned away.
   final bool enrolledOnly;
   final String? screenId;
   final String? name;
+
+  /// Whether the hub asked has this screen on its list: there a key is made again as the screen is used.
+  /// False where the list is not (the cloud; a hub restored from before the screen was enrolled), where the
+  /// key is good for its days alone. True from a hub older than the keys that say.
+  final bool listed;
   final bool older;
 
   /// The rule in a few words, for the line under this screen's standing.

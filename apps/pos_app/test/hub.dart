@@ -4244,10 +4244,30 @@ class Hub {
   bool enrolledOnly = false;
   bool screensKeptKeys = true; // false: a hub without a secret, whose keys do not outlast a restart
   final screenKeys = <String?>[];
+  bool screenListed = true; // false: a hub with no line for the screen (the cloud), which makes no key again
+  final expiredKeys = <String>{}; // keys the hub signed that ran out, where it has no line for the screen
+  String? renewScreenKey; // the key made again, on every answer to a good key (`x-pos-screen-renewed`)
   String? screensAuth;
   int screensMade = 0;
   String? refuseScreens; // the hub's words for refusing a change to the screens, with [refuseScreensStatus]
   int refuseScreensStatus = 422;
+
+  /// A key shaped as the real hub makes them (`pos.identity.screens.ScreenKeys`): a body that names the
+  /// screen and when the key runs out (seconds), then a signature. The app reads `expires` from it.
+  static String screenToken(String screenId, {String name = 't1', double expires = 1900000000.0}) {
+    final body = jsonEncode({'screen_id': screenId, 'name': name, 'expires': expires, 'terminal': false});
+    return '${base64Url.encode(utf8.encode(body)).replaceAll('=', '')}.signature';
+  }
+
+  /// The screen a key shaped like [screenToken] names; null for a key shaped otherwise.
+  static String? screenIdIn(String key) {
+    try {
+      final said = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(key.split('.').first))));
+      return said is Map ? said['screen_id'] as String? : null;
+    } on FormatException {
+      return null;
+    }
+  }
 
   /// A screen on the list, as the hub lists it.
   static Map<String, dynamic> onScreens(
@@ -4272,8 +4292,9 @@ class Hub {
   (String, Map<String, dynamic>?) _screenOf(http.Request request) {
     final key = request.headers['x-pos-screen'];
     if (key == null || key.isEmpty) return ('none', null);
-    if (!key.startsWith('key-')) return ('unknown', null);
-    final id = key.substring(4);
+    if (expiredKeys.contains(key)) return ('expired', null);
+    final id = key.startsWith('key-') ? key.substring(4) : screenIdIn(key);
+    if (id == null) return ('unknown', null);
     final row = screensKept?.where((row) => row['screen_id'] == id).firstOrNull;
     if (row == null) return ('unknown', null);
     if (row['revoked_ms'] != null) return ('revoked', null);
@@ -4299,9 +4320,15 @@ class Hub {
       );
     }
     if (!enrolledOnly) return null;
+    final expired = standing == 'expired';
     return http.Response(
       jsonEncode({
-        'detail': {'error': 'not_enrolled', 'message': 'This hub takes calls from enrolled screens only.'},
+        'detail': {
+          'error': expired ? 'screen_expired' : 'not_enrolled',
+          'message': expired
+              ? "This screen's key ran out, and this hub has no list to make it again from."
+              : 'This hub takes calls from enrolled screens only.',
+        },
       }),
       401,
       headers: {'content-type': 'application/json', 'x-pos-enroll': standing},
@@ -4320,6 +4347,8 @@ class Hub {
         'enrolled_only': enrolledOnly,
         if (mine != null) 'screen_id': mine['screen_id'],
         if (mine != null) 'name': mine['name'],
+        if (mine != null) 'expires': 1900000000.0,
+        if (mine != null) 'listed': screenListed,
       });
     }
     screensAuth = request.headers['authorization'];
@@ -5639,7 +5668,16 @@ class Hub {
   Future<http.Response> handle(http.Request request) async {
     if (down) throw http.ClientException('connection refused', request.url);
     requests.add('${request.method} ${request.url.path}${request.url.hasQuery ? '?${request.url.query}' : ''}');
-    final response = _screenGate(request) ?? await answer(request);
+    final answered = _screenGate(request) ?? await answer(request);
+    // a key made again rides on the answer to a good key, whatever the answer (`pos.api.screens.ScreenGate`)
+    final renewed = renewScreenKey;
+    final response = renewed == null || _screenOf(request).$1 != 'ok'
+        ? answered
+        : http.Response.bytes(
+            answered.bodyBytes,
+            answered.statusCode,
+            headers: {...answered.headers, 'x-pos-screen-renewed': renewed},
+          );
     if (deaf) throw http.ClientException('no answer came back', request.url);
     if (!namesAnswers || request.method != 'GET' || response.statusCode != 200) return response;
     final etag = 'W/"${base64Encode(response.bodyBytes).hashCode}-${response.bodyBytes.length}"';
