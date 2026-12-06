@@ -338,7 +338,7 @@ docs/      Architecture, spec, decisions, plans
 ```
 cd backend
 uv venv .venv && uv pip install -e '.[dev]'
-.venv/bin/pytest
+.venv/bin/pytest -n auto
 .venv/bin/python -m pos.sync.simulate --replicas 4 --rounds 300 --drop 0.3
 .venv/bin/uvicorn --factory pos.api.app:create_app --reload
 ```
