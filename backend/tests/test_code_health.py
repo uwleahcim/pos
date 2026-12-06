@@ -31,7 +31,6 @@ SLACK = 100
 """How far a ceiling in `LONG` may stand above its file before it is lowered to it."""
 
 LONG = {
-    "apps/pos_app/lib/screens/print_layouts_screen.dart": 4264,
     "apps/pos_app/lib/print_layouts.dart": 2359,
     "backend/src/pos/printing/service.py": 1999,
     "apps/pos_app/lib/screens/hub_keys_screen.dart": 1931,

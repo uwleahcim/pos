@@ -95,10 +95,11 @@ the list, where there is nothing to scroll back, the row goes up as it did.
   place the paper is drawn; the tests read it.
 - `lib/screens/fold_away.dart`: `UnfoldLast({child})` (new) is an `Unfold` of what may be gone when it
   folds. It keeps the child it had last and folds away with it. `Unfold` and `FoldArrow` are as they were.
-- `lib/screens/print_layouts_screen.dart`: `_previewPane` holds the tray (`layout-paper-stage`) and the
-  feed; the phone's body is an `ExpressiveButtonGroup` (`layout-mobile-view`) over a `ComesOver`;
-  `_elementCard`, `_gridRowCard` and `_boxCard` share `_rowRadius` and unfold with `Unfold`; the settings
-  of a field inside a column or a box with `UnfoldLast`.
+- `lib/screens/print_layouts/` (the parts of `print_layouts_screen.dart`): `_previewPane` (`preview.dart`)
+  holds the tray (`layout-paper-stage`) and the feed; the phone's body (`view.dart`) is an
+  `ExpressiveButtonGroup` (`layout-mobile-view`) over a `ComesOver`; `_elementCard`, `_gridRowCard` and
+  `_boxCard` (`element_card.dart`, `grid.dart`, `box.dart`) share `_rowRadius` (`state.dart`) and unfold
+  with `Unfold`; the settings of a field inside a column or a box with `UnfoldLast`.
 - The keys of the editor are as they were. New ones: `layout-paper-stage`, `layout-mobile-view`,
   `paper-slot`.
 - A row of the editor is laid out only near what shows: a test scrolls to a far row before it taps it.

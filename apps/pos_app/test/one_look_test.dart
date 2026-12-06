@@ -550,15 +550,23 @@ void main() {
     });
 
     test('the print layout editor\'s paper is over its editor the same way on a phone', () {
-      final code = File('lib/screens/print_layouts_screen.dart').readAsStringSync();
-      expect(code, contains('ComesOver('));
-      expect(code, isNot(contains('SegmentedButton')), reason: 'Edit and Preview are ExpressiveButtonGroup');
+      // (the screen is in parts, test/screens_shape_test.dart: what it draws is `print_layouts/view.dart`)
+      expect(File('lib/screens/print_layouts/view.dart').readAsStringSync(), contains('ComesOver('));
+      final parts = Directory('lib/screens/print_layouts').listSync().whereType<File>();
+      expect(parts, isNotEmpty);
+      for (final part in [File('lib/screens/print_layouts_screen.dart'), ...parts]) {
+        expect(
+          part.readAsStringSync(),
+          isNot(contains('SegmentedButton')),
+          reason: '${part.path}: Edit and Preview are ExpressiveButtonGroup',
+        );
+      }
     });
   });
 
   group('a paper that is shown as it will print lies under a printer\'s slot', () {
     test('the print layout editor\'s paper is fed by PaperFeed, keyed by which paper was asked for', () {
-      final code = File('lib/screens/print_layouts_screen.dart').readAsStringSync();
+      final code = File('lib/screens/print_layouts/preview.dart').readAsStringSync();
       expect(code, contains('PaperFeed('), reason: 'lib/screens/paper_feed.dart: the slot, and the paper coming out');
     });
   });

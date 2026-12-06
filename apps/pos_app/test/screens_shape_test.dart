@@ -1,11 +1,13 @@
-// How the six biggest screens are put together (audit of 2026-11-29, workstream 7, item 3).
+// How the seven biggest screens are put together (audit of 2026-11-29, workstream 7, item 3; the seventh,
+// the print layout editor, after the review of 2026-12-06).
 //
 // The home screen (`orders_screen.dart`, 2,600 lines), the order screen (`order_screen.dart`, 5,200), the
 // menu (`menu_panel.dart`, 3,400), Location (`location_settings_screen.dart`, 2,900), the menu editor
-// (`menu_editor.dart`, 2,650) and the floor map (`floor_view.dart`, 2,500) were one file each, with one
-// State that did everything. Each is now the list of its files, its widget, and the start and the end of
-// its State; the rest is in the folder beside it (`orders/`, `order/`, `menu/`, `location_settings/`,
-// `menu_editor/`, `floor/`): a file for each thing the screen does, a mixin on the class in `state.dart`
+// (`menu_editor.dart`, 2,650), the floor map (`floor_view.dart`, 2,500) and the print layout editor
+// (`print_layouts_screen.dart`, 4,250) were one file each, with one State that did everything. Each is now
+// the list of its files, its widget, and the start and the end of its State; the rest is in the folder
+// beside it (`orders/`, `order/`, `menu/`, `location_settings/`, `menu_editor/`, `floor/`,
+// `print_layouts/`): a file for each thing the screen does, a mixin on the class in `state.dart`
 // that holds what more than one of them reads, and the widgets it is drawn with in files of their own.
 // These tests hold it that way: a method written back into the State, a file the screen does not name, or
 // a part grown into another big file fails here by name.
@@ -64,6 +66,13 @@ const screens = <Screen>[
     state: '_MenuEditorScreenState',
     core: '_MenuEditorCore',
     own: ['initState'],
+  ),
+  (
+    file: 'lib/screens/print_layouts_screen.dart',
+    folder: 'lib/screens/print_layouts',
+    state: '_PrintLayoutsScreenState',
+    core: '_PrintLayoutsCore',
+    own: ['initState', 'dispose'],
   ),
 ];
 

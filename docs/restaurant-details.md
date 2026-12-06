@@ -97,6 +97,7 @@ phone".
   `_openRestaurant` in `screens/location_settings/printers.dart`, its lines in `locationSettings`
   (`lib/setting_search.dart`). `BillDialog.ownTop` is the box for a hub older than the details. In
   `lib/print_layouts.dart`, `buildInstantPreview(restaurant:)` and `PrintLayoutsSettings.restaurant`; in
-  `screens/print_layouts_screen.dart`, `_restaurant`, `_restaurantNote` and `_openRestaurantDetails`.
+  `screens/print_layouts/`, `_restaurant` (`state.dart`), `_restaurantNote` and `_openRestaurantDetails`
+  (`restaurant.dart`).
 - **Tests.** `backend/tests/printing/test_restaurant.py`, `apps/pos_app/test/restaurant_details_test.dart`,
   and the older hub's box in `apps/pos_app/test/bill_test.dart`.
