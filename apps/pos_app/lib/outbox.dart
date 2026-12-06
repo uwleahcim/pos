@@ -10,6 +10,14 @@ import 'queue_store.dart';
 import 'session.dart' show Staff;
 import 'settings.dart';
 
+/// The version of the shape of an operation's `data` that this build writes: `v` on every operation the
+/// outbox stamps (docs/op-versions.md). A hub reads this version and every one before it; what is newer than
+/// it reads it refuses whole (409 `newer_op`), and the outbox keeps that and asks again. So this number is
+/// raised only once the hubs read the new version: never past `pos.sync.oplog.OP_VERSION` of the same
+/// commit, which backend/tests/test_op_versions.py holds. An operation stays of the version it was stamped
+/// with, however long it waits; one an older build left waiting says none, and is of version 1.
+const opVersion = 1;
+
 /// A hybrid logical clock stamp, written the way the backend reads it: `wall_ms-counter-node`.
 class Hlc {
   Hlc({required String node, int Function()? now}) : this.lazy(node: () => node, now: now);
@@ -207,6 +215,7 @@ class Outbox extends ChangeNotifier {
         'hlc': _clock.next(),
         'device': settings.device,
         'kind': kind,
+        'v': opVersion,
         'data': {
           ...data,
           if (staff != null && !named) 'by': staff.name,

@@ -9,6 +9,7 @@ the log; one newer than it reads it refuses (409 `newer_op`), and the screen kee
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 
 import pytest
@@ -19,6 +20,7 @@ from pos.sync import oplog
 from pos.sync.oplog import OP_VERSION, UPGRADES, NewerOpError, OpStore, current
 
 from .conftest import T0, make_op
+from .hub.rig import REPO
 from .orders.test_menu_orders import payload
 
 
@@ -102,3 +104,14 @@ def test_an_older_operation_is_read_through_the_upgrades_and_stays_as_it_was_wri
 def test_every_version_before_this_one_has_its_upgrade():
     """Raising `OP_VERSION` without saying how the version before is read would strand every older outbox."""
     assert sorted(UPGRADES) == list(range(1, OP_VERSION))
+
+
+def test_the_app_writes_no_version_this_hub_does_not_read():
+    """Hubs first, then the apps: the app of a commit stamps `opVersion` on what it rings in
+    (`apps/pos_app/lib/outbox.dart`), and the hub of the same commit reads it. An app that went ahead would
+    have every screen holding its orders back (409 `newer_op`) until the hubs caught up."""
+    outbox = (REPO / "apps" / "pos_app" / "lib" / "outbox.dart").read_text()
+    said = re.findall(r"^const opVersion = (\d+);$", outbox, re.M)
+    assert len(said) == 1, "the app says once which version it writes: `const opVersion = N;` in lib/outbox.dart"
+    assert 1 <= int(said[0]) <= OP_VERSION
+    assert "'v': opVersion," in outbox, "and puts it on every operation it stamps"

@@ -9,7 +9,10 @@ which shape its `data` has.
 
 - **`v` on every operation.** A whole number from 1. `pos.sync.oplog.OP_VERSION` is the version this build
   writes and the newest it reads; today it is 1. An operation that says nothing is of version 1: every
-  operation written before 2026-12-06 is, and so is one from an app that does not send `v` yet.
+  operation written before 2026-12-06 is, and so is one from an app older than that.
+- **The app says it.** `opVersion` in `apps/pos_app/lib/outbox.dart` is the version the app writes, and the
+  outbox puts it on every operation as it stamps it. An operation keeps the version it was stamped with
+  however long it waits; one that an older app left waiting says none and goes out as it is.
 - **On the wire**: `v` beside `kind` and `data` in `POST /orders/{id}/ops` (it may be left out) and in what
   `GET /ops` writes out.
 - **In the log**: the column `ops.v` (migration 7), 1 where nothing else is said. The in-memory store keeps
@@ -38,7 +41,8 @@ meaning changed, a kind split in two.
    version-1 one). It gets an `Op` and returns one; it changes `data`, never the id, the stamp or the order.
    `tests/test_op_versions.py` fails while a version has no upgrade.
 3. Write the kinds and their fields in `KINDS` as they are in the new version.
-4. Release the hubs. Only then release an app that writes the new version.
+4. Release the hubs. Only then raise `opVersion` in the app (`lib/outbox.dart`), write the new shape there,
+   and release it. `tests/test_op_versions.py` fails for an app that says a version its hub does not read.
 
 A version is never taken out of `UPGRADES`: an outbox from last year is read through all of them in turn.
 

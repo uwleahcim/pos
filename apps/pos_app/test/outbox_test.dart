@@ -91,6 +91,57 @@ void main() {
     expect(backend.seen['http://hub1:8000']!.single['kind'], 'create');
   });
 
+  test('every operation says which version of its shape it is, and keeps saying it while it waits', () async {
+    // docs/op-versions.md: the hub reads `v` beside `kind` and `data`, and upgrades an older one as it replays
+    final dir = await Directory.systemTemp.createTemp('pos_outbox');
+    addTearDown(() => dir.delete(recursive: true));
+    JournalStore journal() => JournalStore(File('${dir.path}/outbox.log'), id: Outbox.idField);
+    final (settings, api, outbox, backend) = await harness(store: journal());
+    await outbox.add('o1', 'create', {'table': 4});
+    await outbox.addAll('o1', [
+      ('add_line', {'line_id': 'L1', 'item': 'Tsingtao', 'qty': 2}),
+      ('fire', {}),
+    ]);
+    expect(outbox.pendingOps.map((op) => op['v']), [opVersion, opVersion, opVersion]);
+
+    // the app restarted while no hub answered: what it kept on disk is of the version it was stamped with
+    final restarted = Outbox(api, settings, store: journal());
+    await restarted.restore();
+    expect(restarted.pendingOps.map((op) => op['v']), [opVersion, opVersion, opVersion]);
+
+    backend.up['http://hub1:8000'] = true;
+    await restarted.flush();
+    expect(restarted.pending, 0);
+    expect(backend.seen['http://hub1:8000']!.map((op) => (op['kind'], op['v'])), [
+      ('create', opVersion),
+      ('add_line', opVersion),
+      ('fire', opVersion),
+    ]);
+  });
+
+  test('an operation an older build left waiting says no version, and goes out as it is', () async {
+    // (the hub reads one that says none as version 1, which is what it is)
+    final dir = await Directory.systemTemp.createTemp('pos_outbox');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/outbox.log');
+    JournalStore journal() => JournalStore(file, id: Outbox.idField);
+    final old = {
+      'op_id': 'a',
+      'order_id': 'o1',
+      'hlc': '0000000000001-0000-t1',
+      'device': 't1',
+      'kind': 'create',
+      'data': <String, dynamic>{},
+    };
+    await journal().add([old]);
+    final (_, _, outbox, backend) = await harness(store: journal());
+    backend.up['http://hub1:8000'] = true;
+    await outbox.restore();
+    await outbox.flush();
+    expect(outbox.pending, 0);
+    expect(backend.seen['http://hub1:8000']!.single, old);
+  });
+
   test('ops wait on disk while every backend is down, then go out on reconnect', () async {
     final dir = await Directory.systemTemp.createTemp('pos_outbox');
     addTearDown(() => dir.delete(recursive: true));
