@@ -13,15 +13,15 @@ is `pos.menu`; editing it is `pos.api.menu_admin`.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from ..menu.defs import ReadOnlyError as MenuReadOnly
 from ..menu.service import MenuService
 from ..sync.oplog import without_cost
-from .auth import acting_name
+from .auth import acting_name, somebody
 from .conditional import polled
 from .ops import COUNTED_OUT
 
@@ -39,8 +39,8 @@ class AvailabilityIn(BaseModel):
 class PriceIn(BaseModel):
     variant_id: str
     entry_id: str | None = None
-    selections: list[dict[str, Any]] = Field(default_factory=list)
-    components: list[dict[str, Any]] = Field(default_factory=list)
+    selections: list[Annotated[dict[str, Any], Field(max_length=50)]] = Field(default_factory=list, max_length=200)
+    components: list[Annotated[dict[str, Any], Field(max_length=50)]] = Field(default_factory=list, max_length=200)
     notes: str | None = None
     price: str | None = Field(None, description="typed when rung, for a dish that asks its price")
     name: str | None = Field(None, description="typed when rung, for an off-menu dish")
@@ -107,7 +107,7 @@ def add_menu(app: FastAPI) -> None:
         menu: MenuService = app.state.menu
         return {"items": menu.eighty_sixed()}
 
-    @app.post("/menu/86")
+    @app.post("/menu/86", dependencies=[Depends(somebody)])
     def set_86(body: AvailabilityIn) -> dict[str, Any]:
         """86 a size or an option (`sold_out`), or bring it back (`available`). Stored with the menu, so a
         restart keeps the board. `available` with `remaining` puts a number left on a size instead: every

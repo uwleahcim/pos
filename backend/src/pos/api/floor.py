@@ -13,22 +13,23 @@ The rules live in `pos.floor`; these are the calls.
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from .. import localtime
 from ..floor import clean_floor_plan, in_turn, last_sat, plan_of, punched, said, say, table_status
 from ..identity.powers import holds
 from ..identity.staff import Directory, roster
+from ..identity.tokens import Grant
 from ..orders.check import check_for
 from ..printing.made import ready_of
 from ..settings import SettingStore
 from ..sync.oplog import OpStore
 from ..sync.pgstore import ReadOnlyError
 from ..timeclock import TimeClock
-from .auth import acting, manager_from, powers_of
+from .auth import a_manager, acting, powers_of, somebody
 from .conditional import polled
 from .guests import seated_by_check
 
@@ -66,8 +67,8 @@ class FloorTableIn(BaseModel):
 class FloorPlanIn(BaseModel):
     """The floor as the floor editor drew it: the rooms in the order the map lists them, and every table."""
 
-    rooms: list[FloorRoomIn]
-    tables: list[FloorTableIn]
+    rooms: list[FloorRoomIn] = Field(max_length=50)
+    tables: list[FloorTableIn] = Field(max_length=500)
 
 
 def add_floor(app: FastAPI) -> None:
@@ -132,7 +133,7 @@ def add_floor(app: FastAPI) -> None:
         takers = [person for person in roster(app.state.staff, powers_of(app.state)) if person["takes_tables"]]
         return in_turn(takers, words, punches, last_sat(store.views(store.index(opened_since=since)), since))
 
-    @app.post("/floor/turn")
+    @app.post("/floor/turn", dependencies=[Depends(somebody)])
     def say_turn(body: TurnIn) -> dict[str, Any]:
         """A host's word on tonight's turn for a table: `server_id` is in it (`on`) or out of it. Whoever gives
         tables out says it (`assign_tables`: 403 `not_allowed` from anybody else), of somebody who takes them
@@ -223,23 +224,21 @@ def add_floor(app: FastAPI) -> None:
         return floor_plan_now()
 
     @app.put("/settings/floor_plan")
-    def write_floor_plan(body: FloorPlanIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    def write_floor_plan(body: FloorPlanIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """A manager saves the floor as the floor editor drew it (`pos.floor.clean_floor_plan`: 422
         `bad_value` with the reason for a plan that cannot be). A table's id is the name orders carry for
         it: one that keeps its id keeps its open check, its reservations and its history wherever it is
         moved and however it is sized. The app's editor sends a renamed table under its new name as its
         id, which makes it a new table and the old one gone. A table in use cannot go (409 `table_busy`,
         `table_booked`), so it cannot be renamed that way either. Every floor map redraws at once."""
-        grant = manager_from(app.state.tokens, authorization)
         try:
             plan = clean_floor_plan(body.model_dump())
         except ValueError as err:
             raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from err
         return keep_floor_plan(plan, grant.name)
 
-    @app.delete("/settings/floor_plan")
-    def reset_floor_plan(authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.delete("/settings/floor_plan", dependencies=[Depends(a_manager)])
+    def reset_floor_plan() -> dict[str, Any]:
         """A manager puts the floor back to the plan the hub came with. Refused like a save while a table
         that plan does not have is in use."""
-        manager_from(app.state.tokens, authorization)
         return keep_floor_plan(None, "")

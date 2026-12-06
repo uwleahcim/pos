@@ -32,9 +32,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
@@ -44,7 +44,7 @@ from ..identity.staff_list import Actor, Refused, StaffList
 from ..identity.tags import TagStore
 from ..identity.tokens import Grant
 from ..sync.pgstore import ReadOnlyError
-from .auth import manager_from
+from .auth import a_manager
 
 log = logging.getLogger(__name__)
 
@@ -181,33 +181,29 @@ def add_staff_list(app: FastAPI) -> None:
         return made
 
     @app.get("/hub/staff")
-    def read_staff_list(authorization: str | None = Header(None)) -> dict[str, Any]:
+    def read_staff_list(grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """Everybody on the staff, and what the person asking may do to each. Never a PIN."""
-        grant = manager_from(app.state.tokens, authorization)
         return said(grant)
 
     @app.post("/hub/staff")
-    def add_person(body: PersonIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    def add_person(body: PersonIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """Somebody new on the staff, who signs in with that PIN at once."""
-        grant = manager_from(app.state.tokens, authorization)
         boxes = typed(body)
         staff: StaffList = app.state.staff_list
         made = changed(lambda: staff.add(boxes["name"] or "", boxes["role"] or "", boxes["pin"] or "", by=actor(grant)))
         return said(grant, added=made.staff_id)
 
     @app.put("/hub/staff/{staff_id}")
-    def change_person(staff_id: str, body: PersonIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    def change_person(staff_id: str, body: PersonIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """A name, a role or a PIN changed, each only when it is given: in force at once."""
-        grant = manager_from(app.state.tokens, authorization)
         boxes = typed(body)
         staff: StaffList = app.state.staff_list
         changed(lambda: staff.change(staff_id, **boxes, by=actor(grant)))
         return said(grant)
 
     @app.delete("/hub/staff/{staff_id}")
-    def remove_person(staff_id: str, authorization: str | None = Header(None)) -> dict[str, Any]:
+    def remove_person(staff_id: str, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """Somebody left: they sign in no more, and their tag and face are forgotten."""
-        grant = manager_from(app.state.tokens, authorization)
         staff: StaffList = app.state.staff_list
         changed(lambda: staff.remove(staff_id, by=actor(grant)))
         return said(grant)

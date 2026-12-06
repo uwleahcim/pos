@@ -17,7 +17,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from .. import localtime
@@ -26,7 +26,7 @@ from ..printing.bill import SAMPLE, bill_for
 from ..printing.service import Printer, PrintService
 from ..settings import SettingStore, clean_bill
 from ..sync.oplog import OpStore
-from .auth import manager_from
+from .auth import a_manager
 from .printing import job_out
 from .restaurant import restaurant_of
 from .settings import write_setting
@@ -52,10 +52,11 @@ class BillIn(BaseModel):
     printer: str | None = Field(None, description="the id of the printer bills print at")
     header: list[str] | None = Field(
         None,
+        max_length=20,
         description="the lines at the top from before the restaurant's details had a page of their own "
         "(`PUT /settings/restaurant`); they head the bill only until those are saved once",
     )
-    footer: list[str] | None = Field(None, description="the lines that close the bill")
+    footer: list[str] | None = Field(None, max_length=20, description="the lines that close the bill")
 
 
 NO_NAME = "the restaurant"
@@ -136,20 +137,18 @@ def add_bills(app: FastAPI) -> None:
         `usual`, the one it would come out of if the location named none."""
         return bill_setting()
 
-    @app.put("/settings/bill")
-    def write_bill(body: BillIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/settings/bill", dependencies=[Depends(a_manager)])
+    def write_bill(body: BillIn) -> dict[str, Any]:
         """A manager sets where bills print and what stands at their top and foot; one left out of the call
         stays as it is. The next bill prints by it."""
-        manager_from(app.state.tokens, authorization)
         settings: SettingStore = app.state.settings
         write_setting(app, "bill", {**settings.get("bill"), **body.model_dump(exclude_unset=True)}, clean_bill)
         return bill_setting()
 
-    @app.post("/print/bill-sample", status_code=202)
-    def print_bill_sample(body: BillIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.post("/print/bill-sample", status_code=202, dependencies=[Depends(a_manager)])
+    def print_bill_sample(body: BillIn) -> dict[str, Any]:
         """A made-up bill under the lines given (the saved ones for any left out), at the printer given: what
         the bill settings' sample button prints, so a manager reads the heading on paper before saving it."""
-        manager_from(app.state.tokens, authorization)
         printing: PrintService = app.state.printing
         try:
             tried = clean_bill({**app.state.settings.get("bill"), **body.model_dump(exclude_unset=True)})

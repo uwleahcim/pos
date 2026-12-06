@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..customers import NOTE_MAX, SHORTEST, clean_note, customer_card, name_of
@@ -28,7 +28,7 @@ from ..orders.callers import phone_digits
 from ..orders.check import check_for
 from ..phone_list import LIST_MOST, TYPED_FROM, PhoneBook, digits_typed, matching
 from ..sync.oplog import OpStore
-from .auth import acting_name, signed_in, signed_out
+from .auth import acting_name, signed_in, signed_out, somebody
 
 if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
@@ -182,7 +182,7 @@ def add_customers(app: FastAPI, book: PhoneBook | None = None) -> None:
             answer["matches"] = []
         return answer
 
-    @app.put("/customers/{phone}")
+    @app.put("/customers/{phone}", dependencies=[Depends(somebody)])
     def save_customer(phone: str, body: CustomerNoteIn) -> dict[str, Any]:
         """Keeps the one line about the customer at this number (an empty one takes it off). Anyone at a
         terminal may write it, as anyone may take the order; it records who did."""

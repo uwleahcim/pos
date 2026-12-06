@@ -11,6 +11,7 @@ from pos.online.inbox import MOST_TRIES
 from pos.online.service import STALE_MS
 from pos.sync.pgstore import ReadOnlyError
 
+from ..conftest import office
 from .hub import MINUTE, NOW, PUSH_KEY, Hub
 from .orders import order, row
 from .test_service import CHICKEN, Standby, lunch
@@ -97,7 +98,9 @@ def test_who_looked_is_whoever_signed_in_and_nothing_else_is_taken_from_the_call
     # nobody signed in at the screen: nothing is written down (tests/test_signed_in.py)
     assert hub.client.post("/online/seen", json={}).status_code == 401
     assert hub.client.app.state.settings.get("online_seen") == {"at_ms": 0, "by": ""}  # as it starts
-    assert hub.client.post("/online/seen", json={"by": "x" * 81}).status_code == 422
+    # a name nobody on the staff has, and too long for the body: who is calling is asked first, and nobody is
+    assert hub.client.post("/online/seen", json={"by": "x" * 81}).status_code == 401
+    assert hub.client.post("/online/seen", json={"by": "x" * 81}, headers=office(hub.client)).status_code == 422
     assert hub.client.post("/online/seen", json={"by": "Amy", "at_ms": 1}).json()["seen_ms"] == NOW  # the hub's clock
     assert hub.client.app.state.settings.get("online_seen") == {"at_ms": NOW, "by": "Amy"}
     # a hub told to let older screens through takes the call as it came, with nobody named too

@@ -28,7 +28,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from fastapi import FastAPI, Header
+from fastapi import Depends, FastAPI
 
 from .. import localtime
 from ..orders.day import ZERO
@@ -36,7 +36,7 @@ from ..orders.dishes import dishes_report, food_cost_of
 from ..orders.sales import Sale, comparison, sales_reports
 from ..orders.today import RungMemo, rung_by, same_time
 from ..settings import food_cost_aims, food_cost_dishes
-from .auth import holder_from
+from .auth import holder
 from .day import report_for
 from .sales import clock_part, net_per_hour, orders_between
 
@@ -89,11 +89,10 @@ def add_today(app: FastAPI, memo: RungMemo | None = None) -> None:
         said = food_cost_of(report)
         return {} if said is None else {"food_cost": said}
 
-    @app.get("/reports/today")
-    def read_today(authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.get("/reports/today", dependencies=[Depends(holder("reports"))])
+    def read_today() -> dict[str, Any]:
         """The day so far beside the same weekday a week ago: the day's report, that day's sales, and how
         far each had come by this time of day."""
-        holder_from(app.state, authorization, "reports")
         store = app.state.store
         taxes, rules = app.state.taxes, app.state.pricing
         today = report_for(app)

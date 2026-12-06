@@ -13,12 +13,12 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from fastapi import FastAPI, Header
+from fastapi import Depends, FastAPI
 from pydantic import BaseModel, Field
 
 from ..restaurant import Restaurant, carried_over, restaurant_from
 from ..settings import clean_restaurant
-from .auth import manager_from
+from .auth import a_manager
 from .settings import write_setting
 
 
@@ -27,12 +27,14 @@ class RestaurantIn(BaseModel):
     off the papers."""
 
     name: str | None = Field(None, description="what the restaurant is called; it heads the bill, big")
-    address: list[str] | None = Field(None, description="where it is, a line each, as on an envelope")
+    address: list[str] | None = Field(None, max_length=10, description="where it is, a line each, as on an envelope")
     phone: str | None = Field(None, description="its phone number, as it is to be printed")
     fax: str | None = Field(None, description="its fax number, as it is to be printed")
     email: str | None = Field(None, description="its email address")
     website: str | None = Field(None, description="its website")
-    hours: list[str] | None = Field(None, description="when it is open, a line for each stretch of the week")
+    hours: list[str] | None = Field(
+        None, max_length=20, description="when it is open, a line for each stretch of the week"
+    )
 
 
 def restaurant_of(app: FastAPI, bill: Mapping[str, Any] | None = None) -> Restaurant:
@@ -72,11 +74,10 @@ def add_restaurant(app: FastAPI) -> None:
         can say where they came from."""
         return details()
 
-    @app.put("/settings/restaurant")
-    def write_restaurant(body: RestaurantIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/settings/restaurant", dependencies=[Depends(a_manager)])
+    def write_restaurant(body: RestaurantIn) -> dict[str, Any]:
         """A manager sets the restaurant's details; one left out of the call stays as it is (what was
         carried over from the top of the bill too). The next paper prints by them."""
-        manager_from(app.state.tokens, authorization)
         asked = {**restaurant_of(app).as_setting(), **body.model_dump(exclude_none=True)}
         write_setting(app, "restaurant", asked, clean_restaurant)
         return details()

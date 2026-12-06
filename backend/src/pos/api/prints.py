@@ -32,16 +32,17 @@ The screens that have the log open are told when it changes (topic `prints` of t
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from ..identity.tokens import Grant
 from ..menu.defs import Definitions
 from ..orders.sales import ALCOHOL_CLASS
 from ..printing.log import KEEP_DAYS, TYPES, Before, Print
 from ..printing.service import NoPrinter, NoSuchPrint, PrintService
-from .auth import manager_from
+from .auth import a_manager
 
 TOPIC = "prints"
 """What the change feed says when the print log has something new to show."""
@@ -107,7 +108,7 @@ def add_print_log(app: FastAPI) -> None:
     def printers_out() -> list[dict[str, str]]:
         return [{"id": p.id, "name": printing.head(p), "address": p.address} for p in printing.printers]
 
-    @app.get("/print/log")
+    @app.get("/print/log", dependencies=[Depends(a_manager)])
     def read_print_log(
         printer: str | None = Query(None, max_length=64, description="the prints made for this printer, by its id"),
         only: str | None = Query(None, pattern="^trouble$", description="`trouble`: the ones to look at"),
@@ -115,10 +116,8 @@ def add_print_log(app: FastAPI) -> None:
         q: str | None = Query(None, max_length=100, description="the prints that have these words"),
         before: str | None = Query(None, max_length=500, description="`next` of the page before"),
         limit: int = Query(50, ge=1, le=200),
-        authorization: str | None = Header(None),
     ) -> dict[str, Any]:
         """A page of the print log, newest first (see the module)."""
-        manager_from(app.state.tokens, authorization)
         found = printing.log.page(
             printer=printer, trouble=only == "trouble", type=type, q=q, before=_before(before), limit=limit + 1
         )
@@ -131,10 +130,9 @@ def add_print_log(app: FastAPI) -> None:
             "types": types_out(),
         }
 
-    @app.get("/print/log/paper")
-    def read_paper(job: str = Query(min_length=1, max_length=400), authorization: str | None = Header(None)):
+    @app.get("/print/log/paper", dependencies=[Depends(a_manager)])
+    def read_paper(job: str = Query(min_length=1, max_length=400)):
         """One print with its paper as it came out, for a screen to draw."""
-        manager_from(app.state.tokens, authorization)
         found = printing.paper(job)
         if found is None:
             raise HTTPException(404, {"error": "no_such_print", "message": "That print is no longer in the log."})
@@ -142,9 +140,8 @@ def add_print_log(app: FastAPI) -> None:
         return {**printing.seen(entry), "pages": script}
 
     @app.post("/print/log/reprint", status_code=202)
-    def reprint(body: ReprintIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    def reprint(body: ReprintIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """Prints a paper of the log again, headed REPRINT, and writes down who asked."""
-        grant = manager_from(app.state.tokens, authorization)
         try:
             _, made = printing.reprint(body.job, printer=body.printer, by=grant.name)
         except NoSuchPrint as err:

@@ -26,7 +26,7 @@ import binascii
 import time
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
 
 from ..identity.faces import FaceSignIn, TooManyPixels, clean_faces, is_jpeg, measured, photo_for
@@ -34,7 +34,7 @@ from ..identity.staff import Directory
 from ..identity.tags import NO_TAG, TagStore, TagTaken, clean_tag_uid
 from ..settings import clean_presence
 from ..sync.pgstore import ReadOnlyError
-from .auth import manager_from, sign_in_token
+from .auth import a_manager, sign_in_token
 
 MAX_FRAME = 400_000  # a 480 px JPEG is 30 to 60 KB; refuse anything that is clearly not a frame
 
@@ -96,9 +96,6 @@ def add_face_signin(app: FastAPI) -> None:
     def tags() -> TagStore:
         return app.state.tags
 
-    def manager(authorization: str | None):  # noqa: ANN202
-        return manager_from(app.state.tokens, authorization)
-
     @app.get("/faces/status")
     def face_status() -> dict[str, Any]:
         """Whether a sign-in screen should look for faces at all."""
@@ -118,10 +115,9 @@ def add_face_signin(app: FastAPI) -> None:
             out["signed_in"].update(sign_in_token(app.state.tokens, result.signed_in))
         return out
 
-    @app.get("/admin/staff")
-    def list_staff(authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.get("/admin/staff", dependencies=[Depends(a_manager)])
+    def list_staff() -> dict[str, Any]:
         """The staff by name, each with how many face views are enrolled and when the last was, and their tag."""
-        manager(authorization)
         directory: Directory = app.state.staff
         enrolled = faces().enrolled()
         owned = tags().all()
@@ -138,10 +134,9 @@ def add_face_signin(app: FastAPI) -> None:
             ]
         }
 
-    @app.put("/admin/staff/{staff_id}/tag")
-    def set_tag(staff_id: str, body: TagIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/admin/staff/{staff_id}/tag", dependencies=[Depends(a_manager)])
+    def set_tag(staff_id: str, body: TagIn) -> dict[str, Any]:
         """The person's tag, as the reader at the manager's screen typed it. Replaces the one they had."""
-        manager(authorization)
         directory: Directory = app.state.staff
         if directory.get(staff_id) is None:
             raise HTTPException(404, {"error": "unknown_staff"})
@@ -159,20 +154,18 @@ def add_face_signin(app: FastAPI) -> None:
             raise HTTPException(503, {"error": "read_only"}) from err
         return {"staff_id": staff_id, "tag": tag.summary()}
 
-    @app.delete("/admin/staff/{staff_id}/tag")
-    def forget_tag(staff_id: str, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.delete("/admin/staff/{staff_id}/tag", dependencies=[Depends(a_manager)])
+    def forget_tag(staff_id: str) -> dict[str, Any]:
         """Forgets the person's tag; they sign in by PIN or face until given another."""
-        manager(authorization)
         try:
             removed = tags().forget(staff_id)
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
         return {"staff_id": staff_id, "removed": removed}
 
-    @app.post("/admin/staff/{staff_id}/face/samples")
-    def enroll_face(staff_id: str, body: SampleIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.post("/admin/staff/{staff_id}/face/samples", dependencies=[Depends(a_manager)])
+    def enroll_face(staff_id: str, body: SampleIn) -> dict[str, Any]:
         """One view of the person from the enrollment screen: kept when it is good and new."""
-        manager(authorization)
         directory: Directory = app.state.staff
         if directory.get(staff_id) is None:
             raise HTTPException(404, {"error": "unknown_staff"})
@@ -183,10 +176,9 @@ def add_face_signin(app: FastAPI) -> None:
             raise HTTPException(503, {"error": "read_only"}) from err
         return result.as_json()
 
-    @app.delete("/admin/staff/{staff_id}/face")
-    def forget_face(staff_id: str, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.delete("/admin/staff/{staff_id}/face", dependencies=[Depends(a_manager)])
+    def forget_face(staff_id: str) -> dict[str, Any]:
         """Forgets the person's templates; they sign in by PIN until enrolled again."""
-        manager(authorization)
         try:
             removed = faces().forget(staff_id)
         except ReadOnlyError as err:
@@ -198,10 +190,9 @@ def add_face_signin(app: FastAPI) -> None:
         """Whether this location signs staff in by face."""
         return app.state.settings.get("faces")
 
-    @app.put("/settings/faces")
-    def write_faces_setting(body: FacesIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/settings/faces", dependencies=[Depends(a_manager)])
+    def write_faces_setting(body: FacesIn) -> dict[str, Any]:
         """A manager switches face sign-in on or off for every terminal of the location."""
-        manager(authorization)
         try:
             cleaned = clean_faces(body.model_dump())
         except ValueError as err:
@@ -219,10 +210,9 @@ def add_face_signin(app: FastAPI) -> None:
         long the camera may miss the signed-in person before the screen signs them out."""
         return app.state.settings.get("presence")
 
-    @app.put("/settings/presence")
-    def write_presence_setting(body: PresenceIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/settings/presence", dependencies=[Depends(a_manager)])
+    def write_presence_setting(body: PresenceIn) -> dict[str, Any]:
         """A manager sets the hands-free switching for every terminal of the location."""
-        manager(authorization)
         try:
             cleaned = clean_presence(body.model_dump())
         except ValueError as err:

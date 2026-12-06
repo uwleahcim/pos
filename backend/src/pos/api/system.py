@@ -15,13 +15,13 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.types import Receive, Scope, Send
 
 from ..devices import DevicesSeen
 from ..messaging import LogMessenger
-from .auth import manager_from
+from .auth import a_manager
 from .feed import ChangeFeed
 
 BUSY = {"error": "busy", "message": "Too many screens are listening."}
@@ -108,11 +108,10 @@ def add_system(app: FastAPI) -> None:
         return {"devices": devices.listed()}
 
     # Counter mode and takeout: the texts that went out -----------------------------------------------------
-    @app.get("/messages")
-    def read_messages(limit: int = Query(50, ge=1, le=500), authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.get("/messages", dependencies=[Depends(a_manager)])
+    def read_messages(limit: int = Query(50, ge=1, le=500)) -> dict[str, Any]:
         """The texts this backend sent (or would have: the log messenger keeps them), newest first. They name
         customers and their numbers: a manager's session reads them, and nobody else's."""
-        manager_from(app.state.tokens, authorization)
         messenger = app.state.messenger
         sent = list(reversed(messenger.sent)) if isinstance(messenger, LogMessenger) else []
         return {"messages": [m.as_json() for m in sent[:limit]], "provider": type(messenger).__name__}

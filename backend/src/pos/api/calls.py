@@ -19,12 +19,13 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Response
 
+from ..identity.tokens import Grant
 from ..phones.recordings import PbxError, Recordings
-from .auth import holder_from
+from .auth import holder
 
 log = logging.getLogger("pos.phones.recordings")
 
@@ -54,9 +55,8 @@ def add_calls(app: FastAPI) -> None:
         }
 
     @app.get("/orders/{order_id}/calls/{call_id}/audio")
-    def read_call_audio(order_id: str, call_id: str, authorization: str | None = Header(None)) -> Response:
+    def read_call_audio(order_id: str, call_id: str, grant: Annotated[Grant, Depends(holder("calls"))]) -> Response:
         """One of the order's calls as an MP3, for whoever may listen to them."""
-        grant = holder_from(app.state, authorization, "calls")
         entry = order_of(order_id)
         recordings: Recordings = app.state.recordings
         if not recordings.belongs(call_id, entry.phone, entry.first_ms, entry.promised_ms):

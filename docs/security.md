@@ -272,6 +272,7 @@ at how much of it there was. Everything is measured first now, at the cheapest p
 | Device names the hub remembers hearing from | the 500 heard last, none over 120 characters | the oldest is forgotten |
 | Screens face sign-in remembers a face at | the 500 it wrote down last | the oldest is forgotten |
 | Callers served at once | 800 (`--limit-concurrency`) | 503 at once |
+| Things in a list a body carries (printers, tables, a menu's changes, a bill's lines, ...) | each list its own most, a few times what a restaurant has | 422 `too_long`, one line; and 401 first, with nobody signed in |
 
 A picture that is no picture is 422 `not_jpeg` (it used to be an error inside the hub), and Pillow's own
 limit is set to 24 million pixels for anything else that opens one.
@@ -292,13 +293,28 @@ when the stream ends, however it ends.
 The numbers are far above what the restaurant does: its whole menu's workbook is 80 KB, a party's order
 rung in offline all evening is some hundreds of operations, and a location has some twenty screens.
 
-**Not measured yet.** A call whose body holds a list (the printers, a floor plan's tables, a menu's rows)
-is checked thing by thing before the hub asks who is calling, and what is wrong is answered with a line
-for each thing. With nobody signed in, 300 KB sent to `PUT /settings/printers` was answered with 9.5 MB
-after two seconds, and the 8 MB a call may carry allows some 26 times that. The cure is its own piece of
-work: ask who is calling before the body is read, and give every list in every body a most.
+**Who is calling comes first.** A call whose body holds a list (the printers, a floor plan's tables, a
+menu's rows) was checked thing by thing before the hub asked who was calling, and what was wrong was
+answered with a line for each thing: with nobody signed in, 300 KB sent to `PUT /settings/printers` was
+answered with 9.5 MB after two seconds, and the 8 MB a call may carry allowed some 26 times that. Every
+route that wants a manager, a power's holder or a sign-in now *depends* on it (`pos.api.auth`: `a_manager`,
+`holder`, `holder_of`, `somebody`), and what a route depends on comes before its body is checked: a call
+with no session is 401 in a line, whatever it carries. No route asks for itself in its own body any more,
+and a test holds that (`tests/test_asked_first.py`). The one that decides by its body, striking a waste
+entry (the person who wrote it or a manager), reads the session itself.
 
-(`pos.api.limits`, `pos.api.menu_admin`, `pos.api.feed`; `tests/test_limits.py`, `tests/test_feed.py`.)
+**Every list in every body has a most.** The printers (100), a floor plan's rooms (50) and tables (500), a
+menu's changes in one save (5,000), the lines of a bill's header (20), the roles in the table of powers
+(20), and every other list and dict a body carries, each at a few times the most a restaurant has, and
+the lists inside them too (a printer's groups, a role's powers). A signed-in call with more is 422 in one
+line, `too_long`, before any of the things is looked at. A test walks every body and fails on a list
+without a most. And a 422 no longer echoes what was sent: the framework put each problem's `input` in its
+answer, so a list too long by thousands came back whole under the one line that said so. The answer now
+says what is wrong and where (`type`, `loc`, `msg`, `ctx`), and the sender has what it sent
+(`pos.api.app`, `not_as_asked`).
+
+(`pos.api.limits`, `pos.api.auth`, `pos.api.menu_admin`, `pos.api.feed`; `tests/test_limits.py`,
+`tests/test_asked_first.py`, `tests/test_feed.py`.)
 
 ## Keys
 

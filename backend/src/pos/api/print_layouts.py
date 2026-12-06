@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import base64
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from ..menu.service import MenuService
@@ -43,15 +43,15 @@ from ..printing.service import Printer, PrintService, ticket_for
 from ..printing.ticket import SCRIPT
 from ..restaurant import MADE_UP, Restaurant
 from ..sync.oplog import OrderState, is_delivery, is_tab, is_to_go
-from .auth import manager_from
+from .auth import a_manager
 from .printing import job_out
 from .restaurant import restaurant_of
 from .settings import write_setting
 
 
 class PrintLayoutsIn(BaseModel):
-    profiles: list[dict[str, Any]] | None = None
-    logos: list[dict[str, Any]] | None = None
+    profiles: list[Annotated[dict[str, Any], Field(max_length=500)]] | None = Field(None, max_length=100)
+    logos: list[Annotated[dict[str, Any], Field(max_length=50)]] | None = Field(None, max_length=50)
 
 
 class EncodeLogoIn(BaseModel):
@@ -64,16 +64,16 @@ class EncodeLogoIn(BaseModel):
 
 
 class PreviewLayoutIn(BaseModel):
-    profile: dict[str, Any]
-    logos: list[dict[str, Any]] | None = None
+    profile: dict[str, Any] = Field(max_length=500)
+    logos: list[Annotated[dict[str, Any], Field(max_length=50)]] | None = Field(None, max_length=50)
     scenario: str | None = Field(None, max_length=32)
     order_id: str | None = Field(None, max_length=128)
     station: str | None = Field(None, max_length=64)
 
 
 class SampleLayoutIn(BaseModel):
-    profile: dict[str, Any]
-    logos: list[dict[str, Any]] | None = None
+    profile: dict[str, Any] = Field(max_length=500)
+    logos: list[Annotated[dict[str, Any], Field(max_length=50)]] | None = Field(None, max_length=50)
     scenario: str | None = Field(None, max_length=32)
     order_id: str | None = Field(None, max_length=128)
     station: str | None = Field(None, max_length=64)
@@ -168,6 +168,7 @@ def _existing_ticket_summary(state: OrderState) -> dict[str, Any] | None:
 
 def add_print_layouts(app: FastAPI) -> None:
     """Wires `print_layouts` into `PrintService` and adds `/settings/print_layouts` and `/print/layouts/*`."""
+
     def saved_layouts() -> Any:
         # as today's fields name them: a profile saved before a field became several still names the old one
         return upgraded_layouts(app.state.settings.get("print_layouts"))
@@ -194,10 +195,7 @@ def add_print_layouts(app: FastAPI) -> None:
     def stations_out() -> list[dict[str, str]]:
         menu: MenuService = app.state.menu
         defs = menu.defs
-        return [
-            {"code": code, "name": defs.localizer.text(st.names, "en")}
-            for code, st in defs.stations.items()
-        ]
+        return [{"code": code, "name": defs.localizer.text(st.names, "en")} for code, st in defs.stations.items()]
 
     def existing_tickets_out() -> list[dict[str, Any]]:
         store = getattr(app.state, "store", None)
@@ -371,10 +369,9 @@ def add_print_layouts(app: FastAPI) -> None:
         or, while it has said nothing of itself, a made-up one (`made_up`)."""
         return layouts_payload()
 
-    @app.put("/settings/print_layouts")
-    def write_print_layouts(body: PrintLayoutsIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/settings/print_layouts", dependencies=[Depends(a_manager)])
+    def write_print_layouts(body: PrintLayoutsIn) -> dict[str, Any]:
         """A manager saves the paper profiles and logos; the next ticket or bill prints by them."""
-        manager_from(app.state.tokens, authorization)
         current = saved_layouts()
         asked = {
             "profiles": body.profiles if body.profiles is not None else current["profiles"],
@@ -383,10 +380,9 @@ def add_print_layouts(app: FastAPI) -> None:
         write_setting(app, "print_layouts", asked, clean_print_layouts)
         return layouts_payload()
 
-    @app.post("/print/layouts/logo")
-    def encode_layout_logo(body: EncodeLogoIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.post("/print/layouts/logo", dependencies=[Depends(a_manager)])
+    def encode_layout_logo(body: EncodeLogoIn) -> dict[str, Any]:
         """Turns an uploaded image into a compact 1-bit monochrome thermal bitmap."""
-        manager_from(app.state.tokens, authorization)
         try:
             raw = base64.b64decode(body.image_b64.strip(), validate=False)
         except Exception as err:
@@ -410,10 +406,9 @@ def add_print_layouts(app: FastAPI) -> None:
             "bits_b64": bits,
         }
 
-    @app.post("/print/layouts/preview")
-    def preview_print_layout(body: PreviewLayoutIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.post("/print/layouts/preview", dependencies=[Depends(a_manager)])
+    def preview_print_layout(body: PreviewLayoutIn) -> dict[str, Any]:
         """Renders a sample paper or an existing ticket/order under the draft profile as `Script` pages."""
-        manager_from(app.state.tokens, authorization)
         profile, logos = checked_draft(body.profile, body.logos)
         paper = paper_for_request(
             profile,
@@ -427,10 +422,9 @@ def add_print_layouts(app: FastAPI) -> None:
         cols = 32 if profile.get("paper_width") == "58mm" else 48
         return {"pages": pages(written), "columns": cols}
 
-    @app.post("/print/layouts/sample", status_code=202)
-    def sample_print_layout(body: SampleLayoutIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.post("/print/layouts/sample", status_code=202, dependencies=[Depends(a_manager)])
+    def sample_print_layout(body: SampleLayoutIn) -> dict[str, Any]:
         """Prints a sample (or existing ticket/order) under the draft profile before anything is saved."""
-        manager_from(app.state.tokens, authorization)
         printing: PrintService = app.state.printing
         profile, logos = checked_draft(body.profile, body.logos)
         dtype = profile["doc_type"]

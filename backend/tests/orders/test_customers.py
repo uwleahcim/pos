@@ -143,7 +143,8 @@ def test_one_line_is_kept_about_a_customer():
     # an empty one takes it off
     c.put("/customers/7815550155", json={"note": " ", "by": "Amy"})
     assert card(c, "781 555 0155")["known"] is False
-    assert c.put("/customers/12", json={"note": "x"}).status_code == 422
+    assert c.put("/customers/12", json={"note": "x", "by": "Amy"}).status_code == 422
+    assert c.put("/customers/12", json={"note": "x"}).status_code == 401  # nobody signed in: asked before the body
     assert clean_note("x" * 300) == "x" * NOTE_MAX and clean_note(None) == ""
 
 

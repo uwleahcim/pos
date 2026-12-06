@@ -21,9 +21,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from ..identity.staff import Directory, Locked, SignIn
@@ -31,7 +31,7 @@ from ..identity.tags import sign_in_by_tag
 from ..identity.tokens import Grant
 from ..settings import SettingStore
 from ..timeclock import PUNCHES, ReadOnlyError, Refused, Shift, TimeClock
-from .auth import address_of, holder_from, sign_in_token
+from .auth import address_of, holder, sign_in_token
 
 WINDOW_MAX_MS = 400 * 86_400_000
 """The longest stretch one report reads: a little over a year."""
@@ -55,7 +55,7 @@ class ShiftIn(BaseModel):
 
     in_ms: int
     out_ms: int | None = None
-    breaks: list[BreakIn] = Field(default_factory=list)
+    breaks: list[BreakIn] = Field(default_factory=list, max_length=50)
     reason: str = ""
     device: str = ""
 
@@ -71,9 +71,6 @@ def add_time_clock(app: FastAPI) -> None:
     def setting() -> dict[str, Any]:
         settings: SettingStore = app.state.settings
         return settings.get("time_clock")
-
-    def manager(authorization: str | None) -> Grant:
-        return holder_from(app.state, authorization, "time_clock")
 
     def refused(err: Refused) -> HTTPException:
         status = 404 if err.code == "unknown_shift" else 422 if err.code.startswith("bad_") else 409
@@ -150,16 +147,14 @@ def add_time_clock(app: FastAPI) -> None:
             **stands,
         }
 
-    @app.get("/timeclock/report")
+    @app.get("/timeclock/report", dependencies=[Depends(holder("time_clock"))])
     def report(
         since: int = Query(..., ge=0, description="shifts that began at or after this wall-clock ms"),
         until: int = Query(..., ge=0, description="and before this one"),
-        authorization: str | None = Header(None),
     ) -> dict[str, Any]:
         """The hours for a stretch of time: every shift that began in it with its log, what each person
         worked, and who is on the clock now. A shift nobody ended counts to the hour the night ended, and
         is marked until a manager corrects it."""
-        manager(authorization)
         if until <= since or until - since > WINDOW_MAX_MS:
             raise HTTPException(422, {"error": "bad_window", "message": "until is after since, by a year at most"})
         chosen = setting()
@@ -170,10 +165,9 @@ def add_time_clock(app: FastAPI) -> None:
         }
 
     @app.post("/timeclock/shifts")
-    def add_shift(body: NewShiftIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    def add_shift(grant: Annotated[Grant, Depends(holder("time_clock"))], body: NewShiftIn) -> dict[str, Any]:
         """A manager writes a shift in for somebody who never clocked in. With no `out_ms` the person is on
         the clock from `in_ms`."""
-        grant = manager(authorization)
         directory: Directory = app.state.staff
         person = directory.get(body.staff_id)
         if person is None:
@@ -199,9 +193,10 @@ def add_time_clock(app: FastAPI) -> None:
         return out(shift)
 
     @app.put("/timeclock/shifts/{shift_id}")
-    def edit_shift(shift_id: str, body: ShiftIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    def edit_shift(
+        grant: Annotated[Grant, Depends(holder("time_clock"))], shift_id: str, body: ShiftIn
+    ) -> dict[str, Any]:
         """A manager's correction: the shift's times as they should be, all of them, and why."""
-        grant = manager(authorization)
         try:
             shift = clock().edit(
                 shift_id,
@@ -222,14 +217,13 @@ def add_time_clock(app: FastAPI) -> None:
 
     @app.delete("/timeclock/shifts/{shift_id}")
     def remove_shift(
+        grant: Annotated[Grant, Depends(holder("time_clock"))],
         shift_id: str,
         reason: str = Query("", description="why: the log keeps it"),
         device: str = Query(""),
-        authorization: str | None = Header(None),
     ) -> dict[str, Any]:
         """A manager takes a shift off (a punch made by mistake). It stays in the report, marked, and counts
         for nothing."""
-        grant = manager(authorization)
         try:
             shift = clock().remove(shift_id, reason=reason, by_id=grant.staff_id, by=grant.name, device=device)
         except Refused as err:

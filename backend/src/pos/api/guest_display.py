@@ -59,9 +59,9 @@ import threading
 import time
 from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field
 
@@ -87,7 +87,7 @@ from ..settings import SettingStore, clean_guest_display
 from ..sync.hlc import Clock
 from ..sync.oplog import Op, OrderState, phone_digits
 from ..sync.pgstore import ReadOnlyError
-from .auth import manager_from
+from .auth import a_manager
 
 BACK_KEPT_S = 60.0
 """How long the hub keeps whether a number has been here before: a display reads again with every dish rung
@@ -110,13 +110,13 @@ class GuestDisplayIn(BaseModel):
     displays with rules of their own, by name; naming it replaces all of them."""
 
     tips: bool | None = None
-    tip_percents: list[int] | None = None
+    tip_percents: list[int] | None = Field(None, max_length=10)
     tip_base: str | None = None
     tip_tap: bool | None = None
     no_tip: bool | None = None
     small_under: str | float | None = None
-    small_amounts: list[str | float] | None = None
-    devices: dict[str, dict[str, Any]] | None = None
+    small_amounts: list[str | float] | None = Field(None, max_length=10)
+    devices: dict[str, Annotated[dict[str, Any], Field(max_length=50)]] | None = Field(None, max_length=200)
 
 
 class TipIn(BaseModel):
@@ -229,10 +229,9 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
         settings: SettingStore = app.state.settings
         return settings.get("guest_display")
 
-    @app.put("/settings/guest_display")
-    def write_guest_display_setting(body: GuestDisplayIn, authorization: str | None = Header(None)) -> dict[str, Any]:
+    @app.put("/settings/guest_display", dependencies=[Depends(a_manager)])
+    def write_guest_display_setting(body: GuestDisplayIn) -> dict[str, Any]:
         """A manager sets it. Every guest display follows at once."""
-        manager_from(app.state.tokens, authorization)
         settings: SettingStore = app.state.settings
         try:
             cleaned = clean_guest_display({**settings.get("guest_display"), **body.model_dump(exclude_none=True)})
