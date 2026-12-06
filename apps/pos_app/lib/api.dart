@@ -22,6 +22,7 @@ import 'drive_lookups.dart';
 import 'dishes_report.dart';
 import 'desk_phone.dart';
 import 'dish_names.dart';
+import 'enrolled_screens.dart';
 import 'faces.dart';
 import 'floor.dart';
 import 'food_cost_aim.dart';

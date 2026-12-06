@@ -122,6 +122,18 @@ def test_the_keys_made_from_one_secret_are_good_for_one_thing_each(tmp_path):
     assert signing_key(NOWHERE) is None and vault_from_env(NOWHERE, purpose="faces").kept is False
 
 
+def test_the_screens_key_is_a_fourth_key_from_the_same_secret_and_signs_no_sign_in(tmp_path):
+    """Each screen's own key (docs/screens.md) is signed with a key of its own from the hub's secret: the
+    same on every hub of the location, and neither the sign-ins' key nor the secret itself."""
+    for env in (ENV, {"POS_KEYS_FILE": str(tmp_path / "vault.key")}):
+        screens = signing_key(env, "screens")
+        assert screens is not None and len(screens) == 32
+        assert screens != signing_key(env) and screens != signing_key(env, "vault")
+        assert signing_key(env, "screens") == screens, "the same again after a restart, and on the other hub"
+    assert signing_key(ELSEWHERE, "screens") != signing_key(ENV, "screens")
+    assert signing_key(NOWHERE, "screens") is None
+
+
 # --- who is signed in -----------------------------------------------------------------------------------------------
 
 

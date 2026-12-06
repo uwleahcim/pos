@@ -63,6 +63,9 @@ the menu, and behind their own PIN only the rows they may open. The screen holds
   in its terminal. A manager's and an owner's only, never handed to another role (see `hub-keys.md`).
 - **Auto-confirm PINs**, on the same card, under Staff and PINs: on or off (on to start). Whether a PIN is
   taken the moment its fourth digit is typed, or waits for OK (see "Auto-confirm PINs" below).
+- **Screens**, on the same card: every iPad and Mac the hub takes calls from, each enrolled once with a key
+  of its own; a lost screen's key is taken back here, and the switch "Enrolled screens only" turns away any
+  screen without a key once they are all enrolled (see `screens.md`). A manager's and an owner's only.
 - **Preview links in texts** and **Maps in texts**, on the same card, under Keys and connections: each on
   or off (both on to start). Whether the hub looks up what a link in a customer's text leads to, and
   whether a place a customer shares is drawn on a small map (see `text-inbox.md`, "Links in a text"). A

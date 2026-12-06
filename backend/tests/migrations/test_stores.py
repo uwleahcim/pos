@@ -52,6 +52,7 @@ STORES = {
     "PgPrintLog": "pos.printing.log",
     "PgJobStore": "pos.printing.jobs",
     "PgPhotoStore": "pos.identity.photos",
+    "PgEnrolledScreens": "pos.identity.screens",
     "PgOrderNumbers": "pos.orders.numbers",
 }
 """Every store the hub keeps in PostgreSQL, and the module it lives in."""
@@ -83,7 +84,7 @@ def test_these_are_all_the_stores_there_are():
         if "db.pool(" in path.read_text() and path.name != "db.py"
     }
     assert holders == set(STORES.values())
-    assert len(STORES) == 29
+    assert len(STORES) == 30
 
 
 @pytest.mark.parametrize("name", sorted(STORES))

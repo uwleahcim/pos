@@ -1,7 +1,7 @@
 part of '../api.dart';
 
 /// The location's settings that belong to no single part (seats, PIN entry, quotes and rush, coursing,
-/// voids, bags), who may do what, the devices seen, and the hub's keys.
+/// voids, bags), who may do what, the devices seen, the hub's keys, and the screens' own keys.
 mixin _SettingsApi on PosTransport {
   /// Whether a table's dishes are rung in on seats (`GET /settings/seats`, docs/location-settings.md); the
   /// last answer read when nothing answers, so a check taken with no hub looks the way the location set
@@ -381,4 +381,52 @@ mixin _SettingsApi on PosTransport {
       timeout: const Duration(seconds: 15),
     ),
   );
+
+  // The screens' own keys (docs/screens.md). ----------------------------------------------------------------
+
+  /// What the hub makes of this screen's key, and whether it takes unenrolled screens (`GET /screens/me`).
+  /// Answered to every screen, enrolled or not; a hub older than the keys says so ([ScreenStanding.older]).
+  Future<ScreenStanding> screenStanding() async {
+    try {
+      return ScreenStanding.fromJson(await _get('/screens/me'));
+    } on ApiException catch (err) {
+      if (err.status == 404 || err.status == 405) return const ScreenStanding.older();
+      rethrow;
+    }
+  }
+
+  /// A key for this screen, in return for a manager's session (the PIN was typed here): the hub's answer,
+  /// with `token`, `screen_id`, `name`, `expires`, `enrolled_by` and `enrolled_ms`. The caller keeps the
+  /// token on the device ([Settings.saveScreenKey]); it is sent with every call from then on.
+  Future<Map<String, dynamic>> enrollScreen(String token, {required String device}) =>
+      _post('/screens/enroll', {'device': device}, headers: _bearer(token));
+
+  /// The list for a manager: every screen enrolled, the names heard from without a key, and the rule. Null
+  /// from a hub older than the keys.
+  Future<EnrolledScreens?> enrolledScreens(String token) async {
+    try {
+      return EnrolledScreens.fromJson(await _get('/screens', headers: _bearer(token)));
+    } on ApiException catch (err) {
+      if (err.status == 404 || err.status == 405) return null;
+      rethrow;
+    }
+  }
+
+  /// A manager takes a screen's key back: it is turned away from its next call on. The line as it stands
+  /// after; an [ApiException] for this screen's own (409 `this_screen`) or one on no line (404).
+  Future<EnrolledScreen> revokeScreen(String token, String screenId) async =>
+      EnrolledScreen.fromJson(await _post('/screens/$screenId/revoke', const {}, headers: _bearer(token)));
+
+  /// A manager turns the rule on or off: whether a screen without a key is turned away. On only from an
+  /// enrolled screen (409 `this_screen_first` otherwise). Answers the rule as the hub keeps it.
+  Future<bool> saveScreensRule(String token, {required bool enrolledOnly}) async {
+    final json = await _withFailover(
+      (base) => _client.put(
+        Uri.parse('$base/screens/rule'),
+        headers: {'content-type': 'application/json', ..._bearer(token)},
+        body: jsonEncode({'enrolled_only': enrolledOnly}),
+      ),
+    );
+    return json['enrolled_only'] == true;
+  }
 }

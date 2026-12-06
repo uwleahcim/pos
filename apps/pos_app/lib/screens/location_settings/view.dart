@@ -305,7 +305,7 @@ mixin _LocationView
                   key: _teamAnchor,
                   title: 'Team & permissions',
                   icon: Icons.badge_outlined,
-                  subtitle: 'Staff PINs, auto-confirm unlock, and role permissions',
+                  subtitle: 'Staff PINs, auto-confirm unlock, the screens, and role permissions',
                   first: _selectedCategory != null,
                 ),
                 ExpressiveCardGroup(
@@ -319,6 +319,14 @@ mixin _LocationView
                       onTap: _staffList == null ? null : _staffAndPins,
                     ),
                     _pinAutoSwitch(),
+                    ListTile(
+                      key: const ValueKey('screens'),
+                      leading: const Icon(Icons.devices_outlined),
+                      title: const Text('Screens'),
+                      subtitle: Text(_screensLine, maxLines: 3, overflow: TextOverflow.ellipsis),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: _screens == null ? null : _screensList,
+                    ),
                     ListTile(
                       key: const ValueKey('powers'),
                       leading: const Icon(Icons.admin_panel_settings_outlined),

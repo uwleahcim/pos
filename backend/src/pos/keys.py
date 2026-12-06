@@ -407,8 +407,9 @@ def derived(secret: bytes, purpose: str) -> bytes:
     any other purpose (HKDF). The same secret and purpose give the same key on every hub.
 
     The purposes: `vault` seals the keys a manager typed, `faces` the staff's face templates
-    (`pos.identity.faces`), and `tokens` signs who is signed in (`pos.identity.tokens`). The secret itself
-    is the key to nothing (docs/security.md, "Keys")."""
+    (`pos.identity.faces`), `tokens` signs who is signed in (`pos.identity.tokens`) and `screens` signs
+    which screens are enrolled (`pos.identity.screens`). The secret itself is the key to nothing
+    (docs/security.md, "Keys")."""
     info = f"{purpose} v1".encode()
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=b"pos-hub-keys", info=info).derive(secret)
 
@@ -480,14 +481,16 @@ def vault_from_env(environ: Mapping[str, str] | None = None, *, purpose: str = "
     return Vault([Fernet.generate_key()], kept=False)
 
 
-def signing_key(environ: Mapping[str, str] | None = None) -> bytes | None:
+def signing_key(environ: Mapping[str, str] | None = None, purpose: str = "tokens") -> bytes | None:
     """The key a hub signs its tokens with (`pos.identity.tokens`): made from `POS_SECRET` where the hub
     has one, so the location's other hub takes the same tokens, and from its own file otherwise, so a
-    restart signs nobody out. None with neither (a laptop, the tests)."""
+    restart signs nobody out. None with neither (a laptop, the tests). `purpose` names what else the hub
+    signs with a key of its own from the same secret: the screens' keys (`screens`, `pos.identity.screens`),
+    which the key of the staff's tokens never signs and never checks."""
     env = os.environ if environ is None else environ
     shared, own = _secrets(env)
     secret = shared if shared is not None else own
-    return None if secret is None else derived(secret, "tokens")
+    return None if secret is None else derived(secret, purpose)
 
 
 # --- what is stored --------------------------------------------------------------------------------------------

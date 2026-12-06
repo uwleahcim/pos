@@ -47,6 +47,7 @@ RELEASED = {
     3: "a3bc442333dec14fa7de623dee7a153f262cc2fc9e1d032d34aaf96f97c4c1fd",
     4: "7109e958589f4a7d0ea1b640d0f454e293139d4317969e8516ac0b33f54f5ca4",
     5: "d63e60bdc1f41a7c4ad0bf563fadfcb856be1c0fdf19f655ce0e9de93a88046c",
+    6: "aef20abceb9bdf6767e0b2e4da6df691764909cdb0b9c32997b18fbb9d3b53a7",
 }
 """Each migration that is out, by the SHA-256 of what it does. A new migration is added here with its own; a
 number that is here already keeps the one it has, for good."""

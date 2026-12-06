@@ -7,9 +7,11 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../call_screen.dart';
 import '../camera.dart';
+import '../enrolled_screens.dart';
 import '../faces.dart';
 import '../frames.dart';
 import '../hub_finder.dart';
+import '../hub_keys.dart' show keyDay;
 import '../kitchen_bell.dart';
 import '../local_network.dart';
 import '../phone.dart';
@@ -22,6 +24,7 @@ import 'expressive.dart';
 import 'hubs_found.dart';
 import 'kitchen_stations.dart';
 import 'location_search.dart';
+import 'menu_editor.dart' show ManagerPinDialog;
 import 'save_bar.dart';
 import 'settings_pane.dart';
 import 'setup_defaults.dart';
@@ -150,6 +153,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String? _printMessage;
   FaceStatus? _faceStatus;
   String? _faceError;
+  ScreenStanding? _standing; // what the hub makes of this screen's key; null until it answers
+  bool _enrolling = false;
   Map<String, bool> _readiness = const {};
   bool _saving = false;
   bool _waits = false; // what the Save bar was last built for: something differs from what the device keeps
@@ -173,6 +178,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     unawaited(_askFaces());
     unawaited(_askStations());
     unawaited(_askScreens());
+    unawaited(_askStanding());
     unawaited(_askBillSettings());
     unawaited(_checkReadiness());
   }
@@ -353,6 +359,91 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _askStanding() async {
+    final api = widget.api;
+    if (api == null) return;
+    try {
+      final standing = await api.screenStanding();
+      if (mounted) setState(() => _standing = standing);
+    } on ApiException {
+      // the card says the hub has not answered
+    }
+  }
+
+  /// A manager's PIN, typed here, enrolls this screen (docs/screens.md): the hub hands it a key of its own,
+  /// kept on the device and sent with every call from now on. The device name is what the screen is enrolled
+  /// under, so it has to be saved first.
+  Future<void> _enroll() async {
+    final api = widget.api;
+    if (api == null || _enrolling) return;
+    final device = widget.settings.device;
+    final token = await showDialog<String>(
+      context: context,
+      builder: (_) => ManagerPinDialog(
+        api: api,
+        device: device,
+        action: widget.settings.enrolled ? 'Enroll again' : 'Enroll this screen',
+        what: 'enroll a screen',
+        power: null,
+      ),
+    );
+    if (token == null || !mounted) return;
+    setState(() => _enrolling = true);
+    try {
+      final made = await api.enrollScreen(token, device: device);
+      await widget.settings.saveScreenKey(
+        key: made['token'] as String,
+        screenId: made['screen_id'] as String? ?? '',
+        name: made['name'] as String? ?? device,
+        by: made['enrolled_by'] as String? ?? '',
+        atMs: (made['enrolled_ms'] as num?)?.toInt(),
+      );
+      api.enrollment.value = null;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Enrolled: the hub knows this screen by its own key now')));
+      unawaited(_askStanding());
+    } on ApiException catch (err) {
+      if (!mounted) return;
+      final words = err.detail?['message'] as String?;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(switch (err.status) {
+            403 => 'Only a manager or an owner enrolls a screen.',
+            404 || 405 => 'This hub is older than screen keys. Update it first (sudo hubctl update).',
+            503 => 'This hub is the standby: it enrolls nothing. Point the screen at the other one first.',
+            _ => words ?? err.message,
+          }),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _enrolling = false);
+    }
+  }
+
+  /// The line under "This screen": enrolled, by whom and when, and the hub's rule; or why not.
+  String _screenLine() {
+    final settings = widget.settings;
+    final standing = _standing;
+    if (settings.device.isEmpty) return 'Give this screen a name and save it first; it is enrolled under that name.';
+    if (standing?.older ?? false) return 'This hub is older than screen keys: update it (sudo hubctl update).';
+    if (!settings.enrolled) {
+      final rule = standing == null ? '' : ' ${standing.ruleLine}.';
+      return 'Not enrolled: the hub knows this screen by its name alone.$rule';
+    }
+    final by = settings.screenBy.isEmpty ? '' : ' by ${settings.screenBy}';
+    final at = settings.screenMs;
+    final when = at == null ? '' : ' ${keyDay(DateTime.fromMillisecondsSinceEpoch(at), DateTime.now())}';
+    final key = standing?.key;
+    final trouble = switch (key) {
+      'unknown' => ' The hub does not know this key: enroll again.',
+      'revoked' => ' A manager took this key back: enroll again.',
+      _ => '',
+    };
+    final rule = standing == null || key != 'ok' ? '' : ' ${standing.ruleLine}.';
+    return 'Enrolled as ${settings.screenName}$by$when.$trouble$rule';
+  }
+
   /// The screens a guest display can be linked to: the ones the hub hears from, without this one, and the
   /// one this device is already linked to (it may be switched off right now).
   List<String> get _linkable {
@@ -469,6 +560,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<SettingEntry> get _searchable => [
     for (final entry in terminalSettings)
       if ((entry.row != 'terminal:face-status' || widget.api != null) &&
+          (entry.row != 'terminal:this-screen' || widget.api != null) &&
           (entry.row != 'terminal:smoothness' || !widget.firstRun) &&
           (entry.row != 'terminal:bill-printer' || (_billSettings?.printers.isNotEmpty ?? false)))
         entry,
@@ -1082,6 +1174,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                   ),
+                  // This screen's own key (docs/screens.md): enrolled with a manager PIN, typed here.
+                  if (widget.api != null)
+                    ListTile(
+                      key: const ValueKey('terminal:this-screen'),
+                      leading: Icon(
+                        widget.settings.enrolled ? Icons.verified_user_outlined : Icons.shield_outlined,
+                        color: widget.settings.enrolled ? scheme.primary : null,
+                      ),
+                      title: Text(widget.settings.enrolled ? 'This screen is enrolled' : 'This screen is not enrolled'),
+                      subtitle: Text(_screenLine(), key: const ValueKey('screen-line')),
+                      isThreeLine: true,
+                      trailing: FilledButton.tonal(
+                        key: const ValueKey('enroll'),
+                        onPressed: _enrolling || widget.settings.device.isEmpty || (_standing?.older ?? false)
+                            ? null
+                            : _enroll,
+                        child: Text(widget.settings.enrolled ? 'Enroll again' : 'Enroll'),
+                      ),
+                    ),
                   if (widget.api != null)
                     ListTile(
                       key: const ValueKey('terminal:face-status'),

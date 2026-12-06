@@ -182,6 +182,17 @@ mixin _LocationLoading
       } on ApiException {
         // nothing answered about the staff: the row says so
       }
+      try {
+        final screens = await widget.api.enrolledScreens(widget.token);
+        if (mounted) {
+          setState(() {
+            _screens = screens;
+            _screensOlder = screens == null;
+          });
+        }
+      } on ApiException {
+        // nothing answered about the screens: the row says so
+      }
     }
     await _loadFaces();
     await _loadPrinters();

@@ -1,0 +1,228 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pos_app/api.dart';
+import 'package:pos_app/enrolled_screens.dart';
+import 'package:pos_app/screens/location_settings_screen.dart';
+import 'package:pos_app/screens/screens_screen.dart';
+import 'package:pos_app/screens/settings_screen.dart';
+
+import 'hub.dart';
+import 'location_rows.dart';
+
+/// Each screen's own key (docs/screens.md), on the screens: a manager enrolls this screen from its Settings
+/// with a PIN typed here, and under Location, Screens, sees every screen, takes a key back, and turns the
+/// rule on once every screen is enrolled.
+
+String textOf(WidgetTester tester, String key) => tester.widget<Text>(find.byKey(ValueKey(key))).data!;
+
+Future<Terminal> pumpThisScreen(WidgetTester tester, {void Function(Hub hub)? hub}) async {
+  final t = await terminal(tester);
+  hub?.call(t.hub);
+  tester.view.physicalSize = wholeSettings;
+  await tester.pumpWidget(
+    MaterialApp(
+      home: SettingsScreen(settings: t.settings, api: t.api),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return t;
+}
+
+Future<void> bringUpSetting(WidgetTester tester, String key) async {
+  final row = find.byKey(ValueKey(key));
+  if (row.evaluate().isEmpty) {
+    final list = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(row, 200, scrollable: list, maxScrolls: 200);
+  }
+  await tester.ensureVisible(row);
+  await tester.pumpAndSettle();
+}
+
+Future<void> typePin(WidgetTester tester, String pin) async {
+  await tester.enterText(find.byType(TextField).last, pin);
+  await tester.pumpAndSettle();
+}
+
+Future<Terminal> pumpScreens(
+  WidgetTester tester, {
+  void Function(Hub hub)? hub,
+  String? myKey,
+  List<EnrolledScreens>? told,
+}) async {
+  final t = await terminal(tester);
+  hub?.call(t.hub);
+  if (myKey != null) await t.settings.saveScreenKey(key: myKey, screenId: myKey.substring(4), name: 't1');
+  final screens = (await t.api.enrolledScreens('tok-admin'))!;
+  tester.view.physicalSize = const Size(700, 1600);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: ScreensScreen(
+        api: t.api,
+        token: 'tok-admin',
+        screens: screens,
+        onChanged: told?.add,
+        now: () => DateTime.fromMillisecondsSinceEpoch(Hub.staffAtMs),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return t;
+}
+
+void main() {
+  group('this screen, in Settings', () {
+    testWidgets('a manager PIN typed here enrolls the screen, and the key is kept on the device', (tester) async {
+      final t = await pumpThisScreen(tester);
+      await bringUpSetting(tester, 'terminal:this-screen');
+      expect(find.text('This screen is not enrolled'), findsOneWidget);
+      expect(textOf(tester, 'screen-line'), contains('Not enrolled'));
+      expect(textOf(tester, 'screen-line'), contains('still takes calls from every screen'));
+      await tester.tap(find.byKey(const ValueKey('enroll')));
+      await tester.pumpAndSettle();
+      await typePin(tester, '9999');
+      await tester.pumpAndSettle();
+      expect(t.settings.enrolled, isTrue);
+      expect(t.settings.screenKey, 'key-s1');
+      expect((t.settings.screenName, t.settings.screenBy), ('t1', 'Mike'));
+      expect(t.hub.screensAuth, 'Bearer tok-admin', reason: 'the enrollment carries the session the PIN bought');
+      expect(find.text('This screen is enrolled'), findsOneWidget);
+      expect(textOf(tester, 'screen-line'), startsWith('Enrolled as t1 by Mike'));
+      expect(find.text('Enroll again'), findsOneWidget);
+      // from here every call carries the key
+      await t.api.devicesSeen();
+      expect(t.hub.screenKeys.last, 'key-s1');
+    });
+
+    testWidgets('a server\'s PIN enrolls nothing', (tester) async {
+      final t = await pumpThisScreen(tester);
+      await bringUpSetting(tester, 'terminal:this-screen');
+      await tester.tap(find.byKey(const ValueKey('enroll')));
+      await tester.pumpAndSettle();
+      await typePin(tester, '1111');
+      await tester.pumpAndSettle();
+      expect(t.settings.enrolled, isFalse);
+      expect(t.hub.screensKept, isEmpty);
+      expect(find.textContaining('Only a manager'), findsOneWidget);
+    });
+
+    testWidgets('a hub older than the keys says so, and offers nothing', (tester) async {
+      await pumpThisScreen(tester, hub: (hub) => hub.screensKept = null);
+      await bringUpSetting(tester, 'terminal:this-screen');
+      expect(textOf(tester, 'screen-line'), contains('older than screen keys'));
+      expect(tester.widget<FilledButton>(find.byKey(const ValueKey('enroll'))).onPressed, isNull);
+    });
+
+    testWidgets('a key the hub does not know is said under the line, with the way out', (tester) async {
+      final t = await terminal(tester);
+      await t.settings.saveScreenKey(key: 'key-gone', screenId: 'gone', name: 't1', by: 'Mike');
+      tester.view.physicalSize = wholeSettings;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SettingsScreen(settings: t.settings, api: t.api),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await bringUpSetting(tester, 'terminal:this-screen');
+      expect(textOf(tester, 'screen-line'), contains('does not know this key: enroll again'));
+    });
+  });
+
+  group('the Screens row under Location', () {
+    Future<Terminal> pumpLocation(WidgetTester tester, {void Function(Hub hub)? hub}) async {
+      final t = await terminal(tester);
+      hub?.call(t.hub);
+      tester.view.physicalSize = wholeLocation;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocationSettingsScreen(api: t.api, token: 'tok-admin', staffId: 's3', device: 't1'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return t;
+    }
+
+    testWidgets('the row says how the screens stand and opens the list', (tester) async {
+      await pumpLocation(
+        tester,
+        hub: (hub) => hub
+          ..screensKept = [Hub.onScreens('s1', 'ipad1'), Hub.onScreens('s2', 'mac1')]
+          ..devices = ['ipad1', 'laptop'],
+      );
+      await bringUp(tester, 'screens');
+      final row = tester.widget<ListTile>(find.byKey(const ValueKey('screens')));
+      expect(
+        (row.subtitle! as Text).data,
+        '2 screens enrolled, 1 heard from without a key · every screen still let in',
+      );
+      await tester.tap(find.byKey(const ValueKey('screens')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ScreensScreen), findsOneWidget);
+      expect(find.byKey(const ValueKey('screen:s1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('unenrolled:laptop')), findsOneWidget);
+    });
+
+    testWidgets('on a hub older than the keys the row says so and opens nothing', (tester) async {
+      await pumpLocation(tester, hub: (hub) => hub.screensKept = null);
+      await bringUp(tester, 'screens');
+      final row = tester.widget<ListTile>(find.byKey(const ValueKey('screens')));
+      expect((row.subtitle! as Text).data, contains('older than screen keys'));
+      expect(row.onTap, isNull);
+    });
+  });
+
+  group('the list of screens', () {
+    testWidgets('a key is taken back after a word of warning, and the row that led here is told', (tester) async {
+      final told = <EnrolledScreens>[];
+      final t = await pumpScreens(
+        tester,
+        hub: (hub) => hub.screensKept = [Hub.onScreens('s1', 'ipad1'), Hub.onScreens('s2', 'mac1')],
+        myKey: 'key-s1',
+        told: told,
+      );
+      expect(find.byKey(const ValueKey('revoke:s1')), findsNothing, reason: 'not this screen\'s own');
+      await tester.tap(find.byKey(const ValueKey('revoke:s2')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('revoke-ask')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('revoke-yes')));
+      await tester.pumpAndSettle();
+      expect(t.hub.screensKept!.last['revoked_ms'], isNotNull);
+      expect(find.byKey(const ValueKey('revoke:s2')), findsNothing);
+      expect(find.text('1 key taken back'), findsOneWidget);
+      expect(told.last.live.map((s) => s.screenId), ['s1']);
+      expect(find.text('mac1 is turned away from its next call on'), findsOneWidget);
+    });
+
+    testWidgets('the rule is turned on from an enrolled screen, and not from one that is not', (tester) async {
+      final t = await pumpScreens(tester, hub: (hub) => hub.screensKept = [Hub.onScreens('s1', 'ipad1')]);
+      final off = tester.widget<SwitchListTile>(find.byKey(const ValueKey('screens-rule')));
+      expect(off.value, isFalse);
+      expect(off.onChanged, isNull, reason: 'this screen is not enrolled: the rule would shut it out');
+      expect(textOf(tester, 'screens-rule-line'), contains('Enroll this screen first'));
+      // enrolled, the switch is live
+      await t.settings.saveScreenKey(key: 'key-s1', screenId: 's1', name: 't1');
+      await tester.pumpWidget(const SizedBox());
+      final screens = (await t.api.enrolledScreens('tok-admin'))!;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ScreensScreen(api: t.api, token: 'tok-admin', screens: screens),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('screens-rule')));
+      await tester.pumpAndSettle();
+      expect(t.hub.enrolledOnly, isTrue);
+      expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('screens-rule'))).value, isTrue);
+      expect(textOf(tester, 'screens-rule-line'), startsWith('A screen without a key is turned away'));
+      // and off again
+      await tester.tap(find.byKey(const ValueKey('screens-rule')));
+      await tester.pumpAndSettle();
+      expect(t.hub.enrolledOnly, isFalse);
+    });
+
+    testWidgets('a hub without a secret is told its keys do not outlast a restart', (tester) async {
+      await pumpScreens(tester, hub: (hub) => hub.screensKeptKeys = false);
+      expect(find.byKey(const ValueKey('screens-unkept')), findsOneWidget);
+      expect(find.byKey(const ValueKey('screens-none')), findsOneWidget);
+    });
+  });
+}

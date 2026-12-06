@@ -57,15 +57,18 @@ String? tookTooLong(ApiException err, {required String may, required String agai
 /// Sends who is at the screen with every call (docs/security.md, "Who is acting"): the token the hub gave
 /// at sign-in, on each request that carries no token of its own (the back office's calls carry the
 /// manager's session). When the hub answers such a call that the sign-in holds no more (401 with
-/// `x-pos-signed-out`), [_refused] is told which token the call went out with, before the caller reads the
-/// answer: null when it went out with none, as from a screen that signed in while the hub was older than
-/// the token and stayed signed in through the hub's update.
+/// `x-pos-signed-out`), [PosTransport.onSignedOut] is told which token the call went out with, before the
+/// caller reads the answer: null when it went out with none, as from a screen that signed in while the hub
+/// was older than the token and stayed signed in through the hub's update.
+///
+/// And it sends this screen's own key (docs/screens.md): the one a manager enrolled it with
+/// ([Settings.screenKey]), as `x-pos-screen`. When the hub turns a call away for want of a good one (401
+/// with `x-pos-enroll`), [PosTransport._turnedAway] is told why, before the caller reads the answer.
 class _SignedIn extends http.BaseClient {
-  _SignedIn(this._inner, this._token, this._refused);
+  _SignedIn(this._inner, this._transport);
 
   final http.Client _inner;
-  final String? Function() _token;
-  final void Function(String? token) _refused;
+  final PosTransport _transport;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
@@ -76,13 +79,21 @@ class _SignedIn extends http.BaseClient {
     // the hub's (it sends nobody anywhere): a guest network's sign-in page or a proxy stands at the address,
     // and followed, the call would leave for an address nobody typed and nothing above looked at.
     request.followRedirects = false;
-    final token = _token();
+    final token = _transport.signedInToken;
     // A call that brought a token of its own is not about who is at the screen, whatever the hub says of it.
     final explicitAuth = request.headers.keys.any((name) => name.toLowerCase() == 'authorization');
     if (!explicitAuth && token != null) request.headers['authorization'] = 'Bearer $token';
+    final key = _transport.settings.screenKey;
+    if (key != null && !request.headers.containsKey(screenHeader)) request.headers[screenHeader] = key;
     final response = await _inner.send(request);
     final signedOut = response.statusCode == 401 && response.headers.containsKey('x-pos-signed-out');
-    if (!explicitAuth && signedOut) _refused(token);
+    if (!explicitAuth && signedOut) _transport.onSignedOut?.call(token);
+    final turnedAway = response.statusCode == 401 ? response.headers[enrollHeader] : null;
+    if (turnedAway != null) {
+      _transport._turnedAway(turnedAway, key);
+    } else if (_transport.enrollment.value != null && response.statusCode < 500) {
+      _transport.enrollment.value = null; // a call got through: whatever kept this screen out is over
+    }
     return response;
   }
 
@@ -137,7 +148,7 @@ abstract class PosTransport {
   final http.Client _plain;
 
   /// Every call goes out through this: the client the app was given, with who is at the screen added.
-  late final http.Client _client = _SignedIn(_plain, () => signedInToken, (token) => onSignedOut?.call(token));
+  late final http.Client _client = _SignedIn(_plain, this);
 
   /// The token the hub gave when the person at this screen signed in (PIN, tag, face, the time clock), sent
   /// with every call that has no token of its own: the hub takes who is acting from it, not from the id a
@@ -149,6 +160,23 @@ abstract class PosTransport {
   /// all (null: the screen signed in before the hub was updated). Told which token it was, since by then
   /// somebody else may have signed in. [Session] locks the screen on it.
   void Function(String? token)? onSignedOut;
+
+  /// Why the hub last turned a call away for want of this screen's key (docs/screens.md), as the header
+  /// `x-pos-enroll` said it: `none` (the screen has no key and the hub takes enrolled screens only),
+  /// `unknown` (a key this hub did not sign) or `revoked` (a manager took it back). Null while the calls get
+  /// through. The sign-in screen says so, and Settings has the button that puts it right.
+  final ValueNotifier<String?> enrollment = ValueNotifier(null);
+
+  /// The hub turned a call away for want of a good key ([enrollment]). A key a manager took back is
+  /// forgotten on the spot, so the screen says "not enrolled" rather than sending it again and again; one
+  /// the hub did not sign is kept, since the other hub of the location may still take it, and said. Not
+  /// for an answer about a key this screen holds no more.
+  void _turnedAway(String why, String? key) {
+    if (key != settings.screenKey) return;
+    enrollment.value = why;
+    if (why == 'revoked' && key != null) unawaited(settings.forgetScreenKey());
+  }
+
   final Duration timeout;
   final ReadCache? cache;
   final ValueNotifier<Connection> connection = ValueNotifier(const Connection());
@@ -581,6 +609,12 @@ abstract class PosTransport {
 /// What a call with a token of its own carries (the back office's session): [_SignedIn] then leaves who is
 /// at the screen out of it.
 Map<String, String> _bearer(String token) => {'authorization': 'Bearer $token'};
+
+/// The header this screen's own key goes out in (docs/screens.md).
+const screenHeader = 'x-pos-screen';
+
+/// The header on a hub's answer that turns a screen away for want of a key: `none`, `unknown` or `revoked`.
+const enrollHeader = 'x-pos-enroll';
 
 /// What a backend that read a request and refused it (4xx) said.
 ApiException _refused(http.Response response) {

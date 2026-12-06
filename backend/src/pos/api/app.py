@@ -71,6 +71,7 @@ from ..identity.faces import FaceEngine, FaceSignIn, default_face_store
 from ..identity.photos import PhotoStore, default_photos
 from ..identity.powers import ALWAYS
 from ..identity.preferences import PreferenceStore
+from ..identity.screens import EnrolledScreens, ScreenKeys, default_enrolled_screens
 from ..identity.staff import Directory, staff_from_env
 from ..identity.staff_list import StaffList, default_staff_store
 from ..identity.tags import TagStore, default_tag_store
@@ -158,6 +159,7 @@ from .reservations import add_reservations
 from .restaurant import add_restaurant, greeting_of
 from .runs import add_runs
 from .sales import add_sales_report
+from .screens import ScreenGate, add_screens
 from .settings import add_settings
 from .shipday import add_shipday, source_for
 from .staff import add_staff_list, use_staff, watch_staff
@@ -298,6 +300,8 @@ def create_app(
     answered: AnsweredCalls | None = None,
     watcher: AmiWatcher | None = None,
     devices: DevicesSeen | None = None,
+    screens: EnrolledScreens | None = None,
+    screen_keys: ScreenKeys | None = None,
     showing: Showing | None = None,
     faces: FaceSignIn | None = None,
     tags: TagStore | None = None,
@@ -636,6 +640,9 @@ def create_app(
         app.state.watcher.on_call_end = app.state.recordings.call_ended
     app.state.recordings.on_change = lambda: app.state.feed.changed("calls")  # an open order shows its new call
     app.state.devices = devices if devices is not None else DevicesSeen()  # the screens the hub hears from
+    # The screens that were enrolled, and the keys they were handed (pos.identity.screens, docs/screens.md).
+    app.state.screens = screens if screens is not None else default_enrolled_screens()
+    app.state.screen_keys = screen_keys if screen_keys is not None else ScreenKeys()
     # The order each screen has open, for a guest display linked to it (docs/guest-display.md): in memory too.
     app.state.showing = showing if showing is not None else Showing(app.state.devices.last_heard)
     # Face sign-in: templates in the database, the location's switch in its settings, the models from the image.
@@ -734,6 +741,9 @@ def create_app(
     # A read that is the same as the one a screen already has is answered 304, with no body (see the module).
     app.add_middleware(ConditionalGet)
     app.add_middleware(Caller)  # who is at the screen, for the calls made in a person's name (pos.api.auth)
+    # Which screen is calling, by its own key; a screen without one is turned away once the location says so
+    # (pos.api.screens). Outside the two above: a call that is turned away is neither answered 304 nor read.
+    app.add_middleware(ScreenGate)
     # Every dish's choices at once (`/menu/items`) is over ten megabytes of JSON for this menu and a couple of
     # hundred kilobytes compressed (the same rolls over and over); the menu itself a couple of hundred kilobytes.
     # A client that accepts gzip (the app does) gets it compressed; one that does not gets it as before. Level
@@ -749,6 +759,7 @@ def create_app(
     # order they are added, so a module that has `/orders/ahead` beside `/orders/{order_id}` adds the word
     # first; tests/contract/test_routes.py tries every call against the whole list.
     add_system(app)
+    add_screens(app)
     add_order_log(app)
     add_orders(app)
     add_customers(app)

@@ -9,6 +9,8 @@ mixin _LocationStaff on _LocationSettingsCore, _LocationSearch, _LocationFaces, 
   bool _hubKeysOlder = false; // the hub answered that it knows no keys typed in the app
   StaffList? _staffList; // the staff as a manager may change them; null until the hub answers, and from an older hub
   bool _staffOlder = false; // the hub answered that it keeps no staff a manager can change in the app
+  EnrolledScreens? _screens; // the screens with keys of their own; null until the hub answers, and from an older hub
+  bool _screensOlder = false; // the hub answered that it knows no screen keys
 
   /// One line on who may do what: what the table hands out beyond how it started.
   String get _powersLine =>
@@ -56,6 +58,32 @@ mixin _LocationStaff on _LocationSettingsCore, _LocationSearch, _LocationFaces, 
     unawaited(_readOnline());
     unawaited(_readLive());
     unawaited(_readAddressList());
+  }
+
+  /// One line on the screens: how many are enrolled, how many call without a key, and the rule.
+  String get _screensLine =>
+      _screens?.summary ??
+      (_screensOlder
+          ? 'This hub is older than screen keys: update it (sudo hubctl update)'
+          : 'The hub has not answered about its screens');
+
+  /// The screens on their own page; the row here follows every change made there.
+  Future<void> _screensList() async {
+    final lit = _lit;
+    await Navigator.of(context).push(
+      PosPageRoute<void>(
+        builder: (_) => lit(
+          ScreensScreen(
+            api: widget.api,
+            token: widget.token,
+            screens: _screens!,
+            onChanged: (screens) {
+              if (mounted) setState(() => _screens = screens);
+            },
+          ),
+        ),
+      ),
+    );
   }
 
   /// One line on the staff: how many, and whether anybody still signs in with a PIN from the guide.

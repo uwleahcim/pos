@@ -4219,6 +4219,169 @@ class Hub {
   bool extensionsConnected = false;
   List<String> devices = [];
 
+  // The screens' own keys (docs/screens.md). [screensKept] is the list as the hub keeps it; null is a hub
+  // from before the keys. A key is `key-<screen_id>`; [enrolledOnly] is the rule. [screenKeys] are the keys
+  // the calls came with, in order, and [screensAuth] the last session a change to the list came with.
+  List<Map<String, dynamic>>? screensKept = [];
+  bool enrolledOnly = false;
+  bool screensKeptKeys = true; // false: a hub without a secret, whose keys do not outlast a restart
+  final screenKeys = <String?>[];
+  String? screensAuth;
+  int screensMade = 0;
+  String? refuseScreens; // the hub's words for refusing a change to the screens, with [refuseScreensStatus]
+  int refuseScreensStatus = 422;
+
+  /// A screen on the list, as the hub lists it.
+  static Map<String, dynamic> onScreens(
+    String screenId,
+    String name, {
+    String by = 'Mike',
+    int? atMs,
+    int? revokedMs,
+    String revokedBy = '',
+    int? seenMs,
+  }) => {
+    'screen_id': screenId,
+    'name': name,
+    'enrolled_by': by,
+    'enrolled_ms': atMs ?? staffAtMs,
+    'revoked_ms': revokedMs,
+    'revoked_by': revokedBy,
+    'seen_ms': seenMs,
+  };
+
+  /// What a request's key says of the screen: `ok` and its line, else `none`, `unknown` or `revoked`.
+  (String, Map<String, dynamic>?) _screenOf(http.Request request) {
+    final key = request.headers['x-pos-screen'];
+    if (key == null || key.isEmpty) return ('none', null);
+    if (!key.startsWith('key-')) return ('unknown', null);
+    final id = key.substring(4);
+    final row = screensKept?.where((row) => row['screen_id'] == id).firstOrNull;
+    if (row == null) return ('unknown', null);
+    if (row['revoked_ms'] != null) return ('revoked', null);
+    return ('ok', row);
+  }
+
+  /// The gate the real hub puts before every route (`pos.api.screens.ScreenGate`): null to let the call
+  /// through, else the answer that turns it away.
+  http.Response? _screenGate(http.Request request) {
+    if (screensKept == null) return null; // an older hub: no gate
+    final path = request.url.path;
+    screenKeys.add(request.headers['x-pos-screen']);
+    const open = {'/health', '/admin/session', '/screens/enroll', '/screens/me', '/online/push'};
+    final (standing, _) = _screenOf(request);
+    if (standing == 'ok' || open.contains(path) || path.startsWith('/twilio/')) return null;
+    if (standing == 'revoked') {
+      return http.Response(
+        jsonEncode({
+          'detail': {'error': 'screen_revoked', 'message': "This screen's key was taken back."},
+        }),
+        401,
+        headers: {'content-type': 'application/json', 'x-pos-enroll': 'revoked'},
+      );
+    }
+    if (!enrolledOnly) return null;
+    return http.Response(
+      jsonEncode({
+        'detail': {'error': 'not_enrolled', 'message': 'This hub takes calls from enrolled screens only.'},
+      }),
+      401,
+      headers: {'content-type': 'application/json', 'x-pos-enroll': standing},
+    );
+  }
+
+  /// `/screens/me`, `/screens`, `/screens/enroll`, `/screens/{id}/revoke` and `/screens/rule`.
+  http.Response _screens(http.Request request) {
+    if (screensKept == null) return json({'detail': 'Not Found'}, 404);
+    final path = request.url.path;
+    final (standing, mine) = _screenOf(request);
+    if (path == '/screens/me') {
+      return json({
+        'enrolled': mine != null,
+        'key': standing,
+        'enrolled_only': enrolledOnly,
+        if (mine != null) 'screen_id': mine['screen_id'],
+        if (mine != null) 'name': mine['name'],
+      });
+    }
+    screensAuth = request.headers['authorization'];
+    if (screensAuth != 'Bearer tok-admin') {
+      return json({
+        'detail': {'error': screensAuth == null ? 'sign_in' : 'not_allowed', 'power': 'settings'},
+      }, screensAuth == null ? 401 : 403);
+    }
+    if (refuseScreens != null) {
+      return json({
+        'detail': {'error': 'refused', 'message': refuseScreens},
+      }, refuseScreensStatus);
+    }
+    if (path == '/screens' && request.method == 'GET') {
+      final live = {
+        for (final row in screensKept!)
+          if (row['revoked_ms'] == null) (row['name'] as String).toLowerCase(),
+      };
+      return json({
+        'enrolled_only': enrolledOnly,
+        'kept': screensKeptKeys,
+        'screens': [
+          for (final row in screensKept!) {...row, 'this': mine != null && mine['screen_id'] == row['screen_id']},
+        ],
+        'unenrolled': [
+          for (final device in devices)
+            if (!live.contains(device.toLowerCase())) {'device': device, 'seen_ms': 1730000000000},
+        ],
+      });
+    }
+    if (path == '/screens/enroll' && request.method == 'POST') {
+      final name = (jsonDecode(request.body) as Map)['device'] as String? ?? '';
+      if (!RegExp(r'^[A-Za-z0-9]{1,40}$').hasMatch(name)) {
+        return json({
+          'detail': {'error': 'bad_value', 'message': "a screen's name is letters and digits, up to forty"},
+        }, 422);
+      }
+      for (final row in screensKept!) {
+        if (row['revoked_ms'] == null && (row['name'] as String).toLowerCase() == name.toLowerCase()) {
+          row['revoked_ms'] = staffAtMs;
+          row['revoked_by'] = 'Mike';
+        }
+      }
+      final id = 's${++screensMade}';
+      final row = onScreens(id, name);
+      screensKept!.add(row);
+      return json({...row, 'token': 'key-$id', 'expires': 1900000000.0, 'kept': screensKeptKeys});
+    }
+    if (path == '/screens/rule' && request.method == 'PUT') {
+      final on = (jsonDecode(request.body) as Map)['enrolled_only'] == true;
+      if (on && mine == null) {
+        return json({
+          'detail': {'error': 'this_screen_first', 'message': 'Enroll this screen before turning the rule on.'},
+        }, 409);
+      }
+      enrolledOnly = on;
+      return json({'enrolled_only': enrolledOnly});
+    }
+    final revoke = RegExp(r'^/screens/([^/]+)/revoke$').firstMatch(path);
+    if (revoke != null && request.method == 'POST') {
+      final id = revoke.group(1)!;
+      if (mine != null && mine['screen_id'] == id) {
+        return json({
+          'detail': {'error': 'this_screen', 'message': "To replace this screen's key, enroll it again."},
+        }, 409);
+      }
+      final row = screensKept!.where((row) => row['screen_id'] == id).firstOrNull;
+      if (row == null)
+        return json({
+          'detail': {'error': 'unknown_screen'},
+        }, 404);
+      if (row['revoked_ms'] == null) {
+        row['revoked_ms'] = staffAtMs;
+        row['revoked_by'] = 'Mike';
+      }
+      return json(row);
+    }
+    return json({'detail': 'Not Found'}, 404);
+  }
+
   /// The menu it serves when a test changed it (the fixture otherwise), and the revision it is at.
   Map<String, dynamic>? menu;
   int revision = 0;
@@ -5457,7 +5620,7 @@ class Hub {
   Future<http.Response> handle(http.Request request) async {
     if (down) throw http.ClientException('connection refused', request.url);
     requests.add('${request.method} ${request.url.path}${request.url.hasQuery ? '?${request.url.query}' : ''}');
-    final response = await answer(request);
+    final response = _screenGate(request) ?? await answer(request);
     if (deaf) throw http.ClientException('no answer came back', request.url);
     if (!namesAnswers || request.method != 'GET' || response.statusCode != 200) return response;
     final etag = 'W/"${base64Encode(response.bodyBytes).hashCode}-${response.bodyBytes.length}"';
@@ -6379,6 +6542,7 @@ class Hub {
     }
     if (path == '/notes' || path.startsWith('/notes/')) return _notes(request);
     if (path == '/hub/staff' || path.startsWith('/hub/staff/')) return _staff(request);
+    if (path == '/screens' || path.startsWith('/screens/')) return _screens(request);
     if (path == '/hub/keys' ||
         path.startsWith('/hub/keys/') ||
         path.startsWith('/hub/online/accounts') ||

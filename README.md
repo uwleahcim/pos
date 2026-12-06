@@ -115,6 +115,9 @@ merges after any disconnect.
 - Keys and connections (a manager types the hub's keys for the map service, Google Maps, GloriaFood and
   Apple's push in the app, under Location, where they used to be put on the hub in its terminal; a typed
   key is sealed on the hub, in use at once, and never shown again): `docs/hub-keys.md`
+- Screens (each iPad and Mac is enrolled once by a manager, on the screen itself, and sends a key of its own
+  with every call; a lost screen's key is taken back under Location, Screens, and once every screen is
+  enrolled the hub turns away any without a key): `docs/screens.md`
 - Shipday (the hub reads the restaurant's deliveries and drivers in Shipday with its own key, and the
   Deliveries screen shows them together with the POS's own deliveries, every delivery once, by how far
   along it is, a check that is a delivery in Shipday as one card, with when it is expected where Shipday

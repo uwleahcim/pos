@@ -377,6 +377,20 @@ found: the screens find this hub by themselves on its network (shown in a screen
 `sudo apt-get install avahi-daemon`, `sudo systemctl enable --now avahi-daemon`, then `sudo hubctl update`.
 A screen on another network than the hub's does not find it either way; its address is typed there.
 
+**The screens' own keys.** The firewall says which networks reach the API; the screens' keys say which
+screens (`docs/screens.md`). A manager enrolls each iPad and Mac once, on the screen itself, and once the
+location turns the rule on (Location, Screens, "Enrolled screens only") the API turns away a screen without
+a key. From the terminal:
+
+```
+sudo hubctl screens                      # every screen enrolled, and the rule
+sudo hubctl screens revoke <id or name>  # a lost iPad is turned away from its next call on
+sudo hubctl screens rule on|off
+```
+
+`hubctl` sends a key of the terminal's own with its calls to the API (ten minutes, minted by the API's own
+program), so its commands keep working with the rule on.
+
 **The push door, 8090,** listens on the hub itself and is reached from outside only through the tunnel
 (`docs/online-orders.md`). Never forward a port from the internet to 8000.
 

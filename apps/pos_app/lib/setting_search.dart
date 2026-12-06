@@ -168,6 +168,18 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   ),
   const SettingEntry('staff-list', 'Add a person', spot: Spot.key('staff-add'), also: 'new employee hire staff'),
   const SettingEntry(
+    'screens',
+    'Screens',
+    about: 'Which iPads and Macs the hub takes calls from: each enrolled with a key of its own, taken back here',
+    also: 'device key enroll enrolled revoke trust lost stolen ipad tablet terminal mac security',
+  ),
+  const SettingEntry(
+    'screens',
+    'Enrolled screens only',
+    spot: Spot.key('screens-rule'),
+    also: 'require enrolled screens rule lock down unenrolled turn away',
+  ),
+  const SettingEntry(
     'pin-auto',
     'Auto-confirm PINs',
     about: 'Whether a PIN is taken on its fourth digit, or waits for OK',
@@ -891,6 +903,12 @@ final List<SettingEntry> terminalSettings = List.unmodifiable(const [
     'Back to sign-in after sending',
     about: 'This terminal · leaving a check after sending dishes signs out on a shared screen',
     also: 'shared screen auto sign out logout send check',
+  ),
+  SettingEntry(
+    'terminal:this-screen',
+    "This screen's key",
+    about: 'This terminal · enroll this screen with the hub, which then knows it by a key of its own',
+    also: 'enroll enrolled device key trust security hub revoke not enrolled',
   ),
   SettingEntry(
     'terminal:face-status',

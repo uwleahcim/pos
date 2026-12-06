@@ -195,24 +195,23 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
     });
     if (message != null) _shake.forward(from: 0);
     final guide = widget.session.guidePin;
-    if (guide != null) await _sayGuidePin(guide);
+    if (guide != null) await _sayWhole('guide-pin', 'That PIN is from the guide', guide);
+    final enroll = widget.session.enrollWords;
+    if (enroll != null) await _sayWhole('enroll-screen', 'This screen is not enrolled', enroll);
   }
 
-  /// A PIN from the guide on a hub that takes none of those: what the hub says to do about it, whole. The
-  /// line under the dots has room for three words, and "Wrong PIN" would have the staff typing it again.
-  Future<void> _sayGuidePin(String words) => showDialog<void>(
+  /// What the hub said, whole: of a PIN from the guide on a hub that takes none of those, or of a screen it
+  /// turns away for want of its own key (docs/screens.md). The line under the dots has room for three
+  /// words, and "Wrong PIN" would have the staff typing it again.
+  Future<void> _sayWhole(String key, String title, String words) => showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      key: const ValueKey('guide-pin'),
+      key: ValueKey(key),
       scrollable: true,
-      title: const Text('That PIN is from the guide'),
+      title: Text(title),
       content: Text(words),
       actions: [
-        FilledButton(
-          key: const ValueKey('guide-pin-ok'),
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('OK'),
-        ),
+        FilledButton(key: ValueKey('$key-ok'), onPressed: () => Navigator.of(context).pop(), child: const Text('OK')),
       ],
     ),
   );
