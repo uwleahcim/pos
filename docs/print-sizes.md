@@ -68,7 +68,7 @@ renderers pass a size along as they did.
   letters fit a line, the Epson's letters and how many times), `parse`, `clean` (the one word a size is
   kept as: `normal-tall` is kept as `tall`), `of(size, big=)`. `escpos.py` asks it for the columns
   (`_cols_for`), whether to draw (`drawn`), the byte of `GS !` (`epson()`), and stretches a drawn strip
-  (`_across`, `_stretched`). `layouts.py` cleans a layout's sizes with it (`_text_size`); an unknown word
+  (`_across`, `_stretched`). `layouts/clean.py` cleans a layout's sizes with it (`_text_size`); an unknown word
   is refused as before. `GET /settings/print_layouts` lists `text_scale` (the ten names in order) and
   `text_stretches` (`tall`, `wide`) in its catalog; `text_sizes` is still the six, for an app from before.
 - A script step says a new word in `size` and also `big` from large upwards, so a reader that does not

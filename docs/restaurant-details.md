@@ -83,7 +83,7 @@ phone".
   `restaurant_of(app, bill=None)` (the saved details, else the carry-over) and `greeting_of(app)` (for
   what shows the name alone).
 - **A bill** carries its restaurant (`Bill.place`, `bill_for(place=)`); `render_bill` prints `head`, the
-  first line big only when the restaurant has a name. `pos/printing/layouts.py`: the bill's fields
+  first line big only when the restaurant has a name. `pos/printing/layouts/`: the bill's fields
   `restaurant_address` to `restaurant_hours` (`RESTAURANT_DETAILS`), `place_of(bill, place)`, the
   placeholders in `context_of`, and `sample_for_profile(place=)`. Every renderer takes `place`;
   `PrintService.place` is where a queued paper reads it, and `queue(place=)` hands a sample its own.
