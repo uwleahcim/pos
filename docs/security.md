@@ -82,23 +82,25 @@ manager's session or an approval, never locks the screen: that answer is about t
   and asks again (`outbox.md`). Asking for the token here is now a decision of its own: a screen that
   locked with orders waiting holds them until somebody signs in on it.
 - **Reading orders, the menu and the floor; printing; the push relay; customer lookup.** Kitchen screens,
-  pickup boards and guest displays have nobody signed in, and they read and print all evening. Closing
-  these takes a key for each *device* (enrolling a screen once, at the hub), which is its own piece of work.
-  Until then anybody on the restaurant's network can read the open checks and send a ticket to a printer.
+  pickup boards and guest displays have nobody signed in, and they read and print all evening. These close
+  by the *screen's* key, not a person's: each screen is enrolled once by a manager and sends a key of its
+  own with every call (`docs/screens.md`). The hub turns away a screen without one once the location turns
+  the rule on ("Which screens" below); until then anybody on the restaurant's network can still read the
+  open checks and send a ticket to a printer.
 - **Sign-in by tag** answers with a token like the others, but a tag's number is whatever the caller sends:
   it is as good as the reader it comes from. Wrong numbers are counted like wrong PINs, in counts of their
   own (`docs/staff.md`, "Wrong PINs"), so nobody walks through a box of badges.
 - **Reading the waitlist and the reservation book** (`GET /waitlist`, `GET /reservations*`). They show
-  guests' names and numbers, as the open checks and customer lookup do, and close with them, by a key for
-  each device. The home screen keeps both read (when the hub says one changed, and twice a minute while it
-  cannot say), under the lock pad too, where the app holds no token; and asking for one now would take the
-  book away from every screen whose app is not rebuilt yet.
+  guests' names and numbers, as the open checks and customer lookup do, and close with them, by the
+  screen's key (`docs/screens.md`). The home screen keeps both read (when the hub says one changed, and
+  twice a minute while it cannot say), under the lock pad too, where the app holds no sign-in; the screen's
+  key is there under the lock pad as well, so the rule takes the book from no enrolled screen.
 - **"Ask now" for online orders and for Shipday, and the copy of an online order**
   (`POST /online/fetch`, `POST /shipday/ask`, `GET /online/orders/{id}`). The two buttons are passed on
   at most once in 15 and in 10 seconds whoever presses, and answer nothing the open pages beside them do
   not. The copy names no customer: the name, number, e-mail, address and whatever they wrote are taken
   out before it is answered. `hubctl online fetch` and `hubctl online show` call both from the hub's own
-  terminal, where nobody is signed in; they get a key when the devices do.
+  terminal, where nobody is signed in, with the terminal's own key (`docs/screens.md`).
 
 ### Changing over: hubs and screens
 
@@ -126,6 +128,21 @@ held to it. Take the line out again when every screen is rebuilt; `hubctl update
 (`pos/api/auth.py`: `signed_in`, `acting`, `acting_name`; `tests/test_signed_in.py`,
 `tests/test_open_pages.py`; in the app `lib/api/transport.dart` (`_SignedIn`), `lib/session.dart`,
 `test/signed_in_test.dart`.)
+
+## Which screens
+
+Who is acting is a person's token; which screen is calling is the screen's own key (`docs/screens.md`). A
+manager enrolls each iPad and Mac once, on the screen itself, and the screen sends the key the hub handed it
+(`x-pos-screen`) with every call, under the lock pad too. A manager takes a key back under Location, Screens,
+and that screen is turned away from its next call on, whatever it carries. The location's rule
+(`screens.enrolled_only`, off to start) says whether a screen without a key is turned away at all: a location
+enrolls its screens one by one with the hub running as before, then turns the rule on. With it on, a screen
+without a key gets 401 `not_enrolled` on everything but `/health`, `POST /admin/session`,
+`POST /screens/enroll` and `GET /screens/me`, which is how it gets a key. `hubctl` sends a short key of the
+terminal's own with its calls.
+
+(`pos/identity/screens.py`, `pos/api/screens.py`; `tests/test_screens.py`; in the app `Settings.screenKey`,
+`lib/api/transport.dart`, `test/screen_key_test.dart`.)
 
 ## The PINs in the guide
 
@@ -265,7 +282,7 @@ The hub has one secret: `POS_SECRET` in its file where there is one (a new hub i
 random bits; two hubs of a location share it, `infra/hub/FAILOVER.md`), and otherwise a file it made for
 itself (`/keys/vault.key`, in a Docker volume of its own and in no backup of the database).
 
-Three keys are made from it, each for one thing, and none opens or signs for another
+Four keys are made from it, each for one thing, and none opens or signs for another
 (`pos.keys.derived`). The secret itself is the key to nothing:
 
 | Key | What it does |
@@ -273,6 +290,7 @@ Three keys are made from it, each for one thing, and none opens or signs for ano
 | `vault` | seals the keys a manager typed in the app (`docs/hub-keys.md`) |
 | `faces` | seals the staff's face templates |
 | `tokens` | signs who is signed in: a screen's sign-in, a manager's session, an approval |
+| `screens` | signs which screens are enrolled: each screen's own key (`docs/screens.md`) |
 
 **Faces.** A face template was kept in the database as it was: the 512 numbers. It is sealed before it
 is written now, and the ones already there are sealed where they lie the first time the updated hub
@@ -285,7 +303,7 @@ cannot read a sealed template.
 start, so every restart of the hub signed every screen out. It is made from the hub's secret now, so:
 
 - a restart or an update of the hub signs nobody out (after the update that brings this: once);
-- whoever learns one of the three keys has not learned the other two, nor the secret.
+- whoever learns one of the four keys has not learned the other three, nor the secret.
 
 (`pos.keys`, `pos.identity.tokens`, `pos.identity.faces`; `tests/test_hub_secret.py`, `tests/test_keys.py`.)
 

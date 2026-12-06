@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # hubctl: everyday commands for a POS hub.
-#   hubctl status | logs [service] | update [--no-backup] | rollback | restart | psql | backup [list|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink|recordings link|status|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | customers import <file> [--apply]|status|forget
+#   hubctl status | logs [service] | update [--no-backup] | rollback | restart | psql | backup [list|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink|recordings link|status|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | screens [revoke <id or name>|rule on|off] | customers import <file> [--apply]|status|forget
 # How a hub is kept (backups, an update and the way back from one, the firewall): docs/hub-operations.md.
 set -euo pipefail
 # Whatever this writes is root's alone unless it says otherwise: the file of the hub's keys, a backup of every
@@ -416,6 +416,26 @@ api_up() {
   return 1
 }
 
+# The terminal's own key for the API (docs/screens.md). Once the location takes calls from enrolled screens
+# only, a call from this terminal needs a key too: the API's own program mints a short one (ten minutes, no
+# screen's), and api_curl sends it with every call hubctl makes to the API but /health, which is open. Where
+# the API is not running, or the hub is older than the keys, there is none and the call goes as it always did.
+# Asked once per run; a call made inside a pipeline runs in a subshell of its own and asks again.
+API_KEY=
+API_KEY_ASKED=
+api_curl() {
+  if [[ -z "$API_KEY_ASKED" ]]; then
+    API_KEY_ASKED=1
+    API_KEY=$(compose exec -T api python -m pos.identity.screenctl token 2> /dev/null || true)
+    [[ "$API_KEY" =~ ^[A-Za-z0-9_.-]+$ ]] || API_KEY=
+  fi
+  if [[ -n "$API_KEY" ]]; then
+    curl -H "x-pos-screen: $API_KEY" "$@"
+  else
+    curl "$@"
+  fi
+}
+
 
 case "${1:-status}" in
   status)
@@ -448,9 +468,9 @@ case "${1:-status}" in
       echo "       what avahi-daemon says on the network; avahi-daemon has to be installed and running)"
     fi
     printf 'pbx:  '
-    curl -fsS http://127.0.0.1:8000/phones/status 2> /dev/null | jq -r 'if .configured then "\(.host) \(if .connected then "connected" else "NOT connected: \(.last_error // "")" end); \(.answers) answers, \(.pops) opened on a screen, \(.links) phones linked" else "not linked (hubctl pbx link)" end' || echo "unknown"
+    api_curl -fsS http://127.0.0.1:8000/phones/status 2> /dev/null | jq -r 'if .configured then "\(.host) \(if .connected then "connected" else "NOT connected: \(.last_error // "")" end); \(.answers) answers, \(.pops) opened on a screen, \(.links) phones linked" else "not linked (hubctl pbx link)" end' || echo "unknown"
     printf 'push: '
-    curl -fsS http://127.0.0.1:8000/push/status 2> /dev/null | jq -r 'if .configured then "key \(.key_id); \(.devices.voip + .devices.alert) tokens; \(.pushes.ring) rings, \(.pushes.pop) pick-ups" + (if .marks_error then "; TROUBLE marking the PBX: \(.marks_error)" else "" end) else "no Apple key (hubctl push apple)" end' || echo "unknown"
+    api_curl -fsS http://127.0.0.1:8000/push/status 2> /dev/null | jq -r 'if .configured then "key \(.key_id); \(.devices.voip + .devices.alert) tokens; \(.pushes.ring) rings, \(.pushes.pop) pick-ups" + (if .marks_error then "; TROUBLE marking the PBX: \(.marks_error)" else "" end) else "no Apple key (hubctl push apple)" end' || echo "unknown"
     clock=$(chronyc tracking 2> /dev/null | awk -F': *' '/^(Stratum|System time)/ {printf "%s %s; ", $1, $2}' || true)
     echo "time: ${clock:-unknown (chronyc does not answer: systemctl status chrony)}"
     echo "disk: $(df -h / | awk 'NR == 2 {print $4 " free of " $2}')"
@@ -751,7 +771,7 @@ case "${1:-status}" in
           *) ;; # the tunnel's own words above say why
         esac
       fi
-      curl -fsS http://127.0.0.1:8000/phones/status | jq . || echo "api: down"
+      api_curl -fsS http://127.0.0.1:8000/phones/status | jq . || echo "api: down"
     }
     # Call recordings (docs/call-recordings.md): a key of its own, kept apart from the tunnel's, that runs one
     # program on the PBX and nothing else. The API reads it from /opt/pos/pbx-recordings (mounted read-only).
@@ -777,7 +797,7 @@ case "${1:-status}" in
     }
     rec_status() { # the API's view, in words
       local said wanted
-      said=$(curl -fsS http://127.0.0.1:8000/phones/recordings 2> /dev/null) || { echo "api: down"; return 1; }
+      said=$(api_curl -fsS http://127.0.0.1:8000/phones/recordings 2> /dev/null) || { echo "api: down"; return 1; }
       if [[ "$(jq -r '.configured' <<< "$said")" != true ]]; then
         echo "call recordings: the hub does not read them (hubctl pbx recordings link)"
         return 0
@@ -838,7 +858,7 @@ case "${1:-status}" in
             echo "The PBX answers the hub's recordings key. Waiting for the hub to look at the recordings..."
             for _ in $(seq 1 60); do
               sleep 1
-              if [[ "$(curl -fsS http://127.0.0.1:8000/phones/recordings 2> /dev/null | jq -r '.looked_ms // empty' 2> /dev/null || true)" != "" ]]; then
+              if [[ "$(api_curl -fsS http://127.0.0.1:8000/phones/recordings 2> /dev/null | jq -r '.looked_ms // empty' 2> /dev/null || true)" != "" ]]; then
                 rec_status
                 echo "A phone order shows its calls in the app now (docs/call-recordings.md)."
                 exit 0
@@ -919,7 +939,7 @@ case "${1:-status}" in
         echo "Linked to $3. Waiting for the hub to reach the PBX through the tunnel..."
         for _ in $(seq 1 45); do
           sleep 1
-          if [[ "$(curl -fsS http://127.0.0.1:8000/phones/status 2> /dev/null | jq -r '.connected' 2> /dev/null || true)" == true ]]; then
+          if [[ "$(api_curl -fsS http://127.0.0.1:8000/phones/status 2> /dev/null | jq -r '.connected' 2> /dev/null || true)" == true ]]; then
             echo "The hub watches the PBX. hubctl pbx tail prints each call a desk phone answers; the phones are linked to screens under Location settings, Desk phones."
             exit 0
           fi
@@ -956,7 +976,7 @@ case "${1:-status}" in
     # hubctl push forget                                                  removes the key and the ids: no more pushes
     apns_dir="$POS_HOME/apns"
     push_status() {
-      curl -fsS http://127.0.0.1:8000/push/status 2> /dev/null | jq -r '
+      api_curl -fsS http://127.0.0.1:8000/push/status 2> /dev/null | jq -r '
         (if .configured then "key: \(.key_id), team \(.team_id), bundle \(.bundle); \(.sent) sent, \(.failed) failed" + (if .last_error then " (last: \(.last_error))" else "" end) else "key: none (hubctl push apple AuthKey_KEYID.p8 <key-id> <team-id>)" end),
         "tokens: \(.devices.voip) for calls, \(.devices.alert) for pick-ups",
         (.list[] | "  \(.device)  \(.platform)  \(.kind)" + (if .extension != "" then "  extension \(.extension)" else "" end) + (if .env then "  (\(.env))" else "" end)),
@@ -983,7 +1003,7 @@ case "${1:-status}" in
         echo "The key is on the hub. Waiting for the API to pick it up..."
         for _ in $(seq 1 30); do
           sleep 1
-          if [[ "$(curl -fsS http://127.0.0.1:8000/push/status 2> /dev/null | jq -r '.configured' 2> /dev/null || true)" == true ]]; then
+          if [[ "$(api_curl -fsS http://127.0.0.1:8000/push/status 2> /dev/null | jq -r '.configured' 2> /dev/null || true)" == true ]]; then
             echo "The hub pushes as team $5 with key $4 for ${6:-org.chinasky.posApp}. Next: on an iPhone, turn the phone on in the app (or link a desk phone to it), then hubctl push test <device>."
             exit 0
           fi
@@ -998,7 +1018,7 @@ case "${1:-status}" in
         [[ $# -ge 3 && "${4:-alert}" =~ ^(alert|voip)$ ]] || { echo "usage: hubctl push test <device> [alert|voip]" >&2; exit 2; }
         # (jq writes the JSON: a screen's name is whatever its owner called it, quotes and all)
         jq -n --arg device "$3" --arg kind "${4:-alert}" '{device: $device, kind: $kind}' \
-          | curl -fsS -X POST -H 'content-type: application/json' -d @- http://127.0.0.1:8000/push/test \
+          | api_curl -fsS -X POST -H 'content-type: application/json' -d @- http://127.0.0.1:8000/push/test \
           | jq -r 'if .configured | not then "no Apple key on this hub (hubctl push apple)" elif .tokens == 0 then "\(.device) has registered no \(.kind) token on this hub: open the app on it (for voip, turn the phone on in the app)" else (.results[] | "\(.device) \(.platform) \(.kind): " + (if .ok then "sent (\(.env))" else "FAILED: \(.reason)" end)) end'
         ;;
       forget)
@@ -1044,14 +1064,14 @@ case "${1:-status}" in
     has_service() { # $1: a service's name; waits up to 30 s for the API to say it has it
       for _ in $(seq 1 30); do
         sleep 1
-        if [[ "$(curl -fsS http://127.0.0.1:8000/maps/status 2> /dev/null | jq -r --arg name "$1" '[.service, .fallback.service] | index($name) != null' 2> /dev/null || true)" == true ]]; then
+        if [[ "$(api_curl -fsS http://127.0.0.1:8000/maps/status 2> /dev/null | jq -r --arg name "$1" '[.service, .fallback.service] | index($name) != null' 2> /dev/null || true)" == true ]]; then
           return 0
         fi
       done
       return 1
     }
     maps_status() {
-      curl -fsS http://127.0.0.1:8000/maps/status 2> /dev/null | jq -r '
+      api_curl -fsS http://127.0.0.1:8000/maps/status 2> /dev/null | jq -r '
         def stands(what; where): if .key | not then "no key on the hub (in the app: Location, Keys and connections)" elif .on then "on; asked \(.asked_today) times today (at most \(.daily_most), \(.left) left), \(.failed_today) gave no \(what)" + (if .last_failure then " (last: \(.last_failure))" else "" end) else "off (in the app: Location, \(where))" end;
         (if has("distance") then
           "how far a delivery goes, in the order the services are asked:",
@@ -1110,7 +1130,7 @@ case "${1:-status}" in
         esac
         [[ -n "$address" ]] || { echo 'usage: hubctl maps test [geocodio|google|mapbox|azure] "<address>"' >&2; exit 2; }
         jq -n --arg address "$address" --arg via "$via" '{address: $address} + (if $via == "" then {now: true} else {via: $via} end)' \
-          | curl -sS -X POST -H 'content-type: application/json' -d @- http://127.0.0.1:8000/delivery/distance \
+          | api_curl -sS -X POST -H 'content-type: application/json' -d @- http://127.0.0.1:8000/delivery/distance \
           | jq -r 'if (.detail | type) == "object" then .detail.message elif .detail then (.detail | tostring) else "\(.miles) mi, \(.minutes) min" + (if .band then ": $\(.band.fee) (up to \(.band.up_to) \(.by))" elif .beyond then ": further than the prices reach" else ": no fee is charged" end) + (if .credit then " [\(.credit)]" elif .service then " [\(.service)]" else "" end) + (if .drive_now then "; the drive right now: \(.drive_now.minutes) min" + (if .drive_now.credit then " [\(.drive_now.credit)]" else "" end) else "" end) end'
         ;;
       forget)
@@ -1126,7 +1146,7 @@ case "${1:-status}" in
           env_unset POS_MAPS POS_MAPS_KEY
           app_key_off maps
           compose up -d --force-recreate api
-          if [[ "$(curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:8000/maps/status 2> /dev/null | jq -r '.configured' 2> /dev/null || true)" == true ]]; then
+          if [[ "$(api_curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:8000/maps/status 2> /dev/null | jq -r '.configured' 2> /dev/null || true)" == true ]]; then
             echo "The key is gone. Google's key is still on the hub, and Google is now asked about every address (hubctl maps forget google takes it off too)."
           else
             echo "The key is gone; no distance is looked up, and the delivery fee is picked by hand."
@@ -1167,7 +1187,7 @@ case "${1:-status}" in
       if [[ -n "$cid" ]]; then docker inspect -f '{{.State.Status}}' "$cid"; else echo "not set up"; fi
     }
     online_status() {
-      curl -fsS http://127.0.0.1:8000/online/status 2> /dev/null | jq -r --arg door "$(state_of door)" '
+      api_curl -fsS http://127.0.0.1:8000/online/status 2> /dev/null | jq -r --arg door "$(state_of door)" '
         def at: if . then (. / 1000 | strflocaltime("%H:%M")) else "never" end;
         def tunnel: (.push.tunnel // {}) as $t | if ($t.there // false) | not then "" elif $t.state == "connected" then "; the tunnel is connected to Cloudflare" elif $t.state == "starting" then "; the tunnel is on its way to Cloudflare" elif $t.state == "failing" then "; THE TUNNEL IS NOT CONNECTED (hubctl online tunnel status)" else "" end;
         (if .configured or .push.configured then "online orders: on" else "online orders: off, no key (hubctl online push key, hubctl online key)" end),
@@ -1196,7 +1216,7 @@ case "${1:-status}" in
       local key answer code url=${1:-}
       key=$(env_get POS_GLORIAFOOD_PUSH_KEY)
       if [[ -z "$key" ]]; then
-        if [[ "$(curl -fsS http://127.0.0.1:8000/online/status 2> /dev/null | jq -r '.push.configured' 2> /dev/null || true)" == true ]]; then
+        if [[ "$(api_curl -fsS http://127.0.0.1:8000/online/status 2> /dev/null | jq -r '.push.configured' 2> /dev/null || true)" == true ]]; then
           echo "the key for pushes was typed in the app, and the hub's terminal does not have it. Try it there: Location, Keys and connections, Try it."
         else
           echo "this hub has no key for pushes (hubctl online push key, or in the app: Location, Keys and connections)"
@@ -1236,7 +1256,7 @@ case "${1:-status}" in
     }
     tunnel_status() { # the tunnel as its keeper says it stands (the API reads it), and Cloudflare's program's last words
       local told state
-      told=$(curl -fsS http://127.0.0.1:8000/online/status 2> /dev/null | jq -c '.push.tunnel // empty' 2> /dev/null || true)
+      told=$(api_curl -fsS http://127.0.0.1:8000/online/status 2> /dev/null | jq -c '.push.tunnel // empty' 2> /dev/null || true)
       if [[ -z "$told" ]]; then
         echo "tunnel: the API is not answering, or is older than this (hubctl update)"
         return 0
@@ -1255,7 +1275,7 @@ case "${1:-status}" in
       fi
     }
     tunnel_state() {
-      curl -fsS http://127.0.0.1:8000/online/status 2> /dev/null | jq -r '.push.tunnel | if .there then .state else "gone" end' 2> /dev/null || true
+      api_curl -fsS http://127.0.0.1:8000/online/status 2> /dev/null | jq -r '.push.tunnel | if .there then .state else "gone" end' 2> /dev/null || true
     }
     case "${2:-status}" in
       key)
@@ -1271,7 +1291,7 @@ case "${1:-status}" in
         echo "The key is on the hub. Waiting for the API to pick it up..."
         for _ in $(seq 1 30); do
           sleep 1
-          if [[ "$(curl -fsS http://127.0.0.1:8000/online/status 2> /dev/null | jq -r '.configured' 2> /dev/null || true)" == true ]]; then
+          if [[ "$(api_curl -fsS http://127.0.0.1:8000/online/status 2> /dev/null | jq -r '.configured' 2> /dev/null || true)" == true ]]; then
             sleep 3 # the first round, so the status says whether GloriaFood took the key
             online_status
             echo "From now on an order accepted in GloriaFood's app goes on the POS within the minute. hubctl online status says how they are doing."
@@ -1285,12 +1305,12 @@ case "${1:-status}" in
         online_status
         ;;
       fetch)
-        curl -sS -X POST http://127.0.0.1:8000/online/fetch \
+        api_curl -sS -X POST http://127.0.0.1:8000/online/fetch \
           | jq -r 'if (.detail | type) == "object" then .detail.message elif .detail then (.detail | tostring) else (if .asked then "asked: \(.came) came" + (if .known > 0 then " (\(.known) of them here already)" else "" end) + ", \(.placed) on the POS, \(.booked // 0) tables into the reservation book, \(.kept) not for the POS, \(.failed) could not be put on" elif .soon then "not asked: GloriaFood was asked a few seconds ago; try again in a moment" else "not asked: this hub cannot write orders down now" end) + (if .status.last_failure then "; TROUBLE: " + .status.last_failure.reason else "" end) end'
         ;;
       show)
         [[ "${3:-}" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "usage: hubctl online show <GloriaFood's number for the order>" >&2; exit 2; }
-        curl -sS "http://127.0.0.1:8000/online/orders/$3" | jq 'if (.detail | type) == "object" then .detail.message else . end'
+        api_curl -sS "http://127.0.0.1:8000/online/orders/$3" | jq 'if (.detail | type) == "object" then .detail.message else . end'
         ;;
       forget)
         env_unset POS_GLORIAFOOD_KEY
@@ -1327,7 +1347,7 @@ case "${1:-status}" in
             echo "The key is on the hub. Waiting for the API and the door to pick it up..."
             for _ in $(seq 1 30); do
               sleep 1
-              if [[ "$(curl -fsS http://127.0.0.1:8000/online/status 2> /dev/null | jq -r '.push.configured' 2> /dev/null || true)" == true ]]; then
+              if [[ "$(api_curl -fsS http://127.0.0.1:8000/online/status 2> /dev/null | jq -r '.push.configured' 2> /dev/null || true)" == true ]]; then
                 sleep 2 # the door starts beside the API
                 push_test || true
                 online_status
@@ -1364,7 +1384,7 @@ case "${1:-status}" in
       tunnel)
         case "${3:-status}" in
           token)
-            if [[ -z "$(env_get POS_GLORIAFOOD_PUSH_KEY)" && "$(curl -fsS http://127.0.0.1:8000/online/status 2> /dev/null | jq -r '.push.configured' 2> /dev/null || true)" != true ]]; then
+            if [[ -z "$(env_get POS_GLORIAFOOD_PUSH_KEY)" && "$(api_curl -fsS http://127.0.0.1:8000/online/status 2> /dev/null | jq -r '.push.configured' 2> /dev/null || true)" != true ]]; then
               echo "First the key for pushes (hubctl online push key, or in the app): the tunnel leads to the door, and the door is shut without it." >&2
               exit 2
             fi
@@ -1407,6 +1427,30 @@ case "${1:-status}" in
         ;;
       *)
         echo "usage: hubctl online key | status | fetch | show <number> | forget | push key|test|forget | tunnel token|status|forget" >&2
+        exit 2
+        ;;
+    esac
+    ;;
+  screens)
+    # The screens' own keys (docs/screens.md). A screen is enrolled in the app, on the screen itself, by a
+    # manager; the list, a key taken back and the rule are theirs too (Location, Screens). This is the way
+    # in from the hub's terminal: a lost iPad when no manager can get to a screen, and the rule from the hub.
+    case "${2:-list}" in
+      list)
+        [[ $# -le 2 ]] || { echo "usage: hubctl screens | hubctl screens revoke <id or name> | hubctl screens rule on|off" >&2; exit 2; }
+        compose exec -T api python -m pos.identity.screenctl list
+        ;;
+      revoke)
+        who="${3:-}"
+        [[ -n "$who" && $# -eq 3 ]] || { echo "usage: hubctl screens revoke <id or name>   (hubctl screens lists them)" >&2; exit 2; }
+        compose exec -T api python -m pos.identity.screenctl revoke "$who"
+        ;;
+      rule)
+        [[ $# -eq 3 && ( "${3:-}" == on || "${3:-}" == off ) ]] || { echo "usage: hubctl screens rule on|off" >&2; exit 2; }
+        compose exec -T api python -m pos.identity.screenctl rule "$3"
+        ;;
+      *)
+        echo "usage: hubctl screens | hubctl screens revoke <id or name> | hubctl screens rule on|off" >&2
         exit 2
         ;;
     esac
@@ -1818,7 +1862,7 @@ UNIT
     fi
     ;;
   *)
-    echo "usage: hubctl status | logs [service] | update [--no-backup] | rollback | restart | psql | backup [list|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | customers import <file> [--apply]|status|forget" >&2
+    echo "usage: hubctl status | logs [service] | update [--no-backup] | rollback | restart | psql | backup [list|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | screens [revoke <id or name>|rule on|off] | customers import <file> [--apply]|status|forget" >&2
     exit 2
     ;;
 esac

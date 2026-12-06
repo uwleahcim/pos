@@ -177,6 +177,9 @@ PosApi.driveLookups: Future<DriveLookups?> driveLookups()
 PosApi.editShift: Future<ClockShift> editShift(String token, String shiftId, {required int inMs, int? outMs, List<ClockBreak> breaks = const [], required String reason, String? device})
 PosApi.encodeLayoutLogo: Future<LayoutLogo> encodeLayoutLogo(String token, {required String name, required String imageB64, bool dither = true, int threshold = 160})
 PosApi.enrollFace: Future<EnrollStep> enrollFace(String token, String staffId, {required String device, required Uint8List jpeg, bool replace = false})
+PosApi.enrollScreen: Future<Map<String, dynamic>> enrollScreen(String token, {required String device})
+PosApi.enrolledScreens: Future<EnrolledScreens?> enrolledScreens(String token)
+PosApi.enrollment: final ValueNotifier<String?> enrollment
 PosApi.eventPhoto: Future<Uint8List?> eventPhoto(String token, String photoId)
 PosApi.extensions: Future<List<PbxExtension>> extensions()
 PosApi.faceFrame: Future<FaceFrame> faceFrame({required String device, required Uint8List jpeg, String? current})
@@ -282,6 +285,7 @@ PosApi.reservations: Future<Book?> reservations({String? day, bool bonus = false
 PosApi.reservationsHeld: Book? get reservationsHeld
 PosApi.resetFloorPlan: Future<FloorPlanEdit> resetFloorPlan(String token)
 PosApi.restaurantDetails: Future<RestaurantDetails?> restaurantDetails()
+PosApi.revokeScreen: Future<EnrolledScreen> revokeScreen(String token, String screenId)
 PosApi.runs: Future<RunsReport?> runs({String? day})
 PosApi.salesReport: Future<SalesReport> salesReport(String token, {String? from, String? to})
 PosApi.salesSheet: Future<SalesSheet> salesSheet(String token, {String? from, String? to})
@@ -314,6 +318,7 @@ PosApi.savePushAddress: Future<HubKeys> savePushAddress(String token, String add
 PosApi.saveQuotes: Future<Quotes> saveQuotes(String token, Quotes quotes)
 PosApi.saveRestaurantDetails: Future<RestaurantDetails> saveRestaurantDetails(String token, RestaurantDetails details)
 PosApi.saveRush: Future<Quotes> saveRush(String token, int minutes)
+PosApi.saveScreensRule: Future<bool> saveScreensRule(String token, {required bool enrolledOnly})
 PosApi.saveSeats: Future<bool> saveSeats(String token, {required bool enabled})
 PosApi.saveShipdaySetting: Future<ShipdaySetting> saveShipdaySetting(String token, {bool? movesChecks, bool? tellsReady, String? pickupName, String? pickupAddress})
 PosApi.saveTableTimers: Future<TableTimers> saveTableTimers(String token, TableTimers timers)
@@ -328,6 +333,7 @@ PosApi.sayPaid: Future<PaidCheck> sayPaid(String token, String orderId, String g
 PosApi.sayPayer: Future<TableGuests> sayPayer(String staffId, String orderId, String party, {required bool pays})
 PosApi.sayShowing: Future<bool> sayShowing(String? orderId)
 PosApi.sayTurn: Future<List<String>> sayTurn(String staffId, String serverId, {required bool on})
+PosApi.screenStanding: Future<ScreenStanding> screenStanding()
 PosApi.seatBooking: Future<Book> seatBooking(String staffId, String bookingId, {required String table, String orderId = ''})
 PosApi.seatParty: Future<Waitlist> seatParty(String staffId, String partyId, {required String table, String orderId = ''})
 PosApi.seats: Future<bool> seats()
@@ -401,6 +407,7 @@ PosApi.writeNote: Future<ShiftNote> writeNote(String token, {required String tex
 PosTransport: abstract class PosTransport
 PosTransport.cache: final ReadCache? cache
 PosTransport.connection: final ValueNotifier<Connection> connection
+PosTransport.enrollment: final ValueNotifier<String?> enrollment
 PosTransport.failbackAfter: static const failbackAfter
 PosTransport.health: Future<Map<String, dynamic>> health()
 PosTransport.neverReached: static bool neverReached(Object err, {bool? apple})
@@ -414,9 +421,12 @@ PosTransport.settings: final Settings settings
 PosTransport.signedInToken: String? signedInToken
 PosTransport.timeout: final Duration timeout
 checkNumbers: List<int>? checkNumbers(Object? said)
+enrollHeader: const enrollHeader
+enrollmentWords: String? enrollmentWords(ApiException err)
 guidePinWords: String? guidePinWords(ApiException err)
 httpDateMs: int? httpDateMs(String? header)
 isoDay: String isoDay(DateTime day)
+screenHeader: const screenHeader
 splitItems: (int, Map<String, String>) splitItems((String, String) bodyAndLocale)
 tooManyTries: String tooManyTries(ApiException err)
 tookTooLong: String? tookTooLong(ApiException err, {required String may, required String again})

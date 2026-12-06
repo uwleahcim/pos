@@ -24,6 +24,11 @@ class Settings extends ChangeNotifier {
     this.kitchenLarge = false,
     String guestDisplayOf = '',
     String themePalette = defaultPalette,
+    this.screenKey,
+    this.screenId = '',
+    this.screenName = '',
+    this.screenBy = '',
+    this.screenMs,
     this._phone = const PhoneSettings(),
     this._prefs,
   }) : _endpoints = List.of(endpoints),
@@ -60,6 +65,11 @@ class Settings extends ChangeNotifier {
       kitchenLarge: prefs.getBool('kitchen_large') ?? false,
       guestDisplayOf: prefs.getString('guest_display_of') ?? '',
       themePalette: prefs.getString('theme_palette') ?? defaultPalette,
+      screenKey: prefs.getString('screen_key'),
+      screenId: prefs.getString('screen_id') ?? '',
+      screenName: prefs.getString('screen_name') ?? '',
+      screenBy: prefs.getString('screen_by') ?? '',
+      screenMs: prefs.getInt('screen_ms'),
       phone: phone,
       prefs: prefs,
     );
@@ -174,6 +184,59 @@ class Settings extends ChangeNotifier {
   List<String> get endpoints => List.unmodifiable(_endpoints);
 
   bool get isConfigured => device.isNotEmpty && _endpoints.isNotEmpty;
+
+  /// This screen's own key (docs/screens.md): what a manager enrolled it with, sent with every call
+  /// (`x-pos-screen`). Null while the screen is not enrolled. Kept with the device's other settings, as the
+  /// phone's secret is; it is good for this hub and nothing else, and a manager takes it back from the hub.
+  String? screenKey;
+
+  /// The id the key names, the name the screen was enrolled under, who enrolled it and when (ms). Said on
+  /// the Settings screen; nothing is decided by them.
+  String screenId;
+  String screenName;
+  String screenBy;
+  int? screenMs;
+
+  bool get enrolled => screenKey != null;
+
+  /// A manager enrolled this screen: the key, and what the hub said of it.
+  Future<void> saveScreenKey({
+    required String key,
+    required String screenId,
+    required String name,
+    String by = '',
+    int? atMs,
+  }) async {
+    screenKey = key;
+    this.screenId = screenId;
+    screenName = name;
+    screenBy = by;
+    screenMs = atMs;
+    await _prefs?.setString('screen_key', key);
+    await _prefs?.setString('screen_id', screenId);
+    await _prefs?.setString('screen_name', name);
+    await _prefs?.setString('screen_by', by);
+    if (atMs == null) {
+      await _prefs?.remove('screen_ms');
+    } else {
+      await _prefs?.setInt('screen_ms', atMs);
+    }
+    notifyListeners();
+  }
+
+  /// The key is gone: a manager took it back, or this screen is being set up afresh.
+  Future<void> forgetScreenKey() async {
+    if (screenKey == null && screenId.isEmpty) return;
+    screenKey = null;
+    screenId = '';
+    screenName = '';
+    screenBy = '';
+    screenMs = null;
+    for (final name in const ['screen_key', 'screen_id', 'screen_name', 'screen_by', 'screen_ms']) {
+      await _prefs?.remove(name);
+    }
+    notifyListeners();
+  }
 
   Future<void> save({required String device, required List<String> endpoints, bool? printRelay}) async {
     this.device = normalizeDevice(device);

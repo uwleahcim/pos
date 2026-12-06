@@ -145,6 +145,9 @@ names; the address works everywhere. Run the backend's own test suite against th
 | `hubctl psql` | A database shell |
 | `hubctl staff` | Everybody on the staff: id, name, role and where their PIN is from, never the PIN; and whether the list is kept in the app or is still the hub's own (`docs/staff.md`) |
 | `hubctl staff pin Mike` | A new PIN for somebody, by name or id, when no manager can sign in any more: asks for it twice without showing it; it works within a minute, with no restart |
+| `hubctl screens` | Every screen enrolled with a key of its own, live and revoked, who enrolled each and when it was last heard from, and the rule (`docs/screens.md`) |
+| `hubctl screens revoke ipad1` | A screen's key taken back, by name or id: a lost iPad is turned away from its next call on |
+| `hubctl screens rule on` | Enrolled screens only: a screen without a key is turned away (`off` lets every screen in again, as before) |
 | `hubctl printers kitchen=172.19.1.162/escpos,bar=172.19.1.14/star` | Seed the printers a fired order prints to (writes `POS_PRINTERS` to `.env`, restarts the API); a manager sets them from the app under Location settings › Printers, which wins once saved (`docs/printing.md`) |
 | `hubctl menu import` | List what the bundled menu files would change in the hub's menu after an update: what they would add (a shelf of bottles, say), which categories they would move to another menu (the drinks to their own, `docs/menus.md`) which dishes would take the Chinese names, kitchen labels and stations the original POS had (`docs/original-pos.md`) and which prices they would move (only prices still at the online export's); `--apply` does it and keeps every change made in the menu editor |
 | `hubctl print 172.19.1.162 demo` | Send the demo kitchen ticket to an Ethernet printer (`drawer` kicks the drawer; add `star` for a Star printer in StarPRNT mode) |

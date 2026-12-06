@@ -74,6 +74,9 @@
   `breaks_paid`, whether a break counts as time worked (off: a break is off the clock); `week_starts`, the
   day the pay week starts on (`mon` or `sun`). The hours themselves are not a setting: they are in the
   clock's own tables.
+- `screens`: the screens' own keys (`pos/identity/screens.py`, docs/screens.md): `enrolled_only`, whether a
+  call from a screen without a key is turned away (off to start, while the screens are enrolled one by one).
+  The screens themselves are not a setting: they are in the list's own table.
 - `bill`: the guest's bill on paper (`pos/printing/bill.py`): `printer`, the id of the printer the location's
   bills print at (null: the takeout station's printer, else the first; a screen may ask for another),
   `header`, the lines that stood at its top before the restaurant's details had a page of their own (the
@@ -260,6 +263,9 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # Off until a manager turns it on: a clock changes what every person does when they come in. A break
     # is the meal break, off the clock, unless the location pays for breaks. The pay week starts on Monday.
     "time_clock": {"enabled": False, "breaks_paid": False, "week_starts": "mon"},
+    # Off until every screen is enrolled: a hub that turns it on turns away every screen without a key of its
+    # own (pos.identity.screens, docs/screens.md). A revoked key is turned away either way.
+    "screens": {"enrolled_only": False},
     # On to start, with what the old POS rang as free dishes: the owner asked for the question.
     "bag": {"enabled": True, "question": BAG_QUESTION, "choices": STANDARD_BAG_CHOICES},
     # Off, with no prices: a fee is the owner's to set, and nothing is added to a check until it is.
@@ -709,6 +715,15 @@ def clean_time_clock(data: Mapping[str, Any]) -> dict[str, Any]:
         raise ValueError("week_starts must be mon or sun")
     out["week_starts"] = week
     return out
+
+
+def clean_screens(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The screens' rule as the app may set it, checked: `enrolled_only`, whether a call from a screen without
+    a key of its own is turned away (`pos.api.screens`). Raises ValueError on a bad value."""
+    enrolled_only = data.get("enrolled_only", DEFAULTS["screens"]["enrolled_only"])
+    if not isinstance(enrolled_only, bool):
+        raise ValueError("enrolled_only must be true or false")
+    return {"enrolled_only": enrolled_only}
 
 
 def clean_bag(data: Mapping[str, Any]) -> dict[str, Any]:

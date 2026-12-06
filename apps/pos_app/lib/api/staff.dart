@@ -17,6 +17,20 @@ String? guidePinWords(ApiException err) {
   return err.status == 401 && err.detail?['error'] == 'demo_pin' && words is String && words.isNotEmpty ? words : null;
 }
 
+/// What the hub said when it turned a sign-in away for want of this screen's own key (401 `not_enrolled`,
+/// or `screen_revoked` for a key a manager took back; docs/screens.md): its words on what to do, or the
+/// app's when it gave none. Null for any other answer.
+String? enrollmentWords(ApiException err) {
+  if (err.status != 401) return null;
+  final error = err.detail?['error'];
+  if (error != 'not_enrolled' && error != 'screen_revoked') return null;
+  final words = err.detail?['message'];
+  if (words is String && words.isNotEmpty) return words;
+  return error == 'screen_revoked'
+      ? "This screen's key was taken back. A manager enrolls it again: Settings, This screen."
+      : 'This hub takes calls from enrolled screens only. A manager enrolls this one: Settings, This screen.';
+}
+
 /// The staff: signing in, the pictures of major events, the back office's session, the time clock, the
 /// notes for the shift and the manager's log, the staff list, and the faces and tags people sign in by.
 mixin _StaffApi on PosTransport {

@@ -163,6 +163,12 @@ POST   /reservations/{booking_id}/arrived  200  booking_arrived  4f728b93c06a
 POST   /reservations/{booking_id}/back  200  booking_back  3b2e983535ca
 POST   /reservations/{booking_id}/cancel  200  cancel_booking  e3c1eff7249b
 POST   /reservations/{booking_id}/seat  200  seat_booking  88e1d40da646
+GET    /screens  200  read_screens  e630bb705ab3
+POST   /screens/enroll  200  enroll_screen  291998f2bc12
+GET    /screens/me  200  read_me  4ce43e086f1b
+GET    /screens/rule  200  read_rule  a6c2f3ec3031
+PUT    /screens/rule  200  write_rule  35a779217495
+POST   /screens/{screen_id}/revoke  200  revoke_screen  bf4d8142325c
 GET    /settings/address_list  200  read_address_list  ca94949081c6
 PUT    /settings/address_list  200  write_address_list  dfd6e140058e
 POST   /settings/address_list/try  200  try_address_list  dd65f49ef8fe

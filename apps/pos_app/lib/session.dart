@@ -51,15 +51,23 @@ class Session extends ChangeNotifier {
   /// after any other answer.
   String? guidePin;
 
+  /// What the hub said when it turned the sign-in away for want of this screen's own key (401 `not_enrolled`
+  /// or `screen_revoked`, docs/screens.md): the sign-in screen shows it whole, since the PIN pad's line has
+  /// no room to say what to do. Null after any other answer.
+  String? enrollWords;
+
   /// Returns null on success, or the message to show on the PIN pad.
   Future<String?> signInWithPin(String device, String pin) async {
     guidePin = null;
+    enrollWords = null;
     try {
       applySignIn(await api.signIn(device: device, pin: pin));
       return null;
     } on ApiException catch (err) {
       guidePin = guidePinWords(err);
       if (guidePin != null) return 'That PIN is from the guide';
+      enrollWords = enrollmentWords(err);
+      if (enrollWords != null) return 'Screen not enrolled';
       if (err.status == 401) return 'Wrong PIN';
       if (err.status == 423) return tooManyTries(err);
       return err.message;

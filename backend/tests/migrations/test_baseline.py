@@ -71,10 +71,12 @@ SINCE_TABLES: tuple[str, ...] = (
     "order_number",
     "customer_before",
     "guest_detail",
+    "enrolled_screen",
 )
 """The tables that the steps after the first added, for the same reason (migration 3: today's hub keeps its
 print jobs, its event photos' rows and the day's order numbers in them; migration 4: the customers from
-before this POS; migration 5: what a manager typed about a guest)."""
+before this POS; migration 5: what a manager typed about a guest; migration 6: the screens a manager
+enrolled)."""
 
 HOUR = 3_600_000
 
