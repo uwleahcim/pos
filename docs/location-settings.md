@@ -204,7 +204,7 @@ opens a page by the row's own tap. A page opened that way is wrapped in `Spotlig
 (`screens/spotlight.dart`), which finds the spot, scrolls to it and lights it; the page knows nothing of it.
 A function that opens a page takes `final lit = _lit;` as its first line and shows `lit(page)`.
 
-The screen is in parts (`apps/pos_app/README.md`, "The six biggest screens"). A row is a line of `build` in
+The screen is in parts (`apps/pos_app/README.md`, "The seven biggest screens"). A row is a line of `build` in
 `screens/location_settings/view.dart`; the function that opens its page goes into the file of its card in
 the same folder (`to_go.dart`, `rules.dart`, `staff.dart`, `reports.dart`, ...), and a setting that waits
 for the screen's own Save gets its line in `waiting.dart` and in `_save` (`saving.dart`). Nothing goes into

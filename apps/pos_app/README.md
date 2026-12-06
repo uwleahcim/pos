@@ -370,14 +370,15 @@ Layout:
   by rank, and where a stack of lines dragged to another row lands (the course, and a rank for each, in the
   order stacked).
 - `lib/screens/` orders list, one order, settings, the menu editor, the location settings.
-- The six biggest screens are each a small file with a folder beside it: `orders_screen.dart` with
+- The seven biggest screens are each a small file with a folder beside it: `orders_screen.dart` with
   `orders/` (the home screen), `order_screen.dart` with `order/` (one order), `menu_panel.dart` with `menu/`
   (the menu as buttons), `location_settings_screen.dart` with `location_settings/` (Location),
-  `floor_view.dart` with `floor/` (the floor map) and `menu_editor.dart` with `menu_editor/` (the menu
-  editor). The file is what it imports, the list of its files, its widget, and the start and the end of
-  its State. In the folder:
+  `floor_view.dart` with `floor/` (the floor map), `menu_editor.dart` with `menu_editor/` (the menu
+  editor) and `print_layouts_screen.dart` with `print_layouts/` (the print layout editor). The file is what
+  it imports, the list of its files, its widget, and the start and the end of its State. In the folder:
   - `state.dart` has the class the State extends (`_OrdersCore`, `_OrderCore`, `_MenuPanelCore`,
-    `_LocationSettingsCore`, `_FloorCore`, `_MenuEditorCore`): what more than one part of the screen reads.
+    `_LocationSettingsCore`, `_FloorCore`, `_MenuEditorCore`, `_PrintLayoutsCore`): what more than one part
+    of the screen reads.
   - a file for each thing the screen does, each a mixin on that class which the State mixes in: for the
     home screen `reads.dart`, `seating.dart`, `tables.dart`, `ways_out.dart` and the rest; for an order
     `sending.dart`, `lines.dart`, `adjustments.dart`, `kitchen.dart`, `to_go.dart` and the rest; for the menu
@@ -386,14 +387,20 @@ Layout:
     `to_go.dart`, `rules.dart`, `reports.dart`, `clock.dart`, `staff.dart`) beside `search.dart`,
     `loading.dart` (the first read), `waiting.dart` (what waits for Save) and `saving.dart` (the one Save);
     for the floor map `clock.dart`, `reading.dart`, `rooms.dart`, `attention.dart` and `map.dart`; for the
-    menu editor `loading.dart`, `saving.dart`, `history.dart`, `adding.dart`, `list.dart` and `detail.dart`.
+    menu editor `loading.dart`, `saving.dart`, `history.dart`, `adding.dart`, `list.dart` and `detail.dart`;
+    for the print layout editor `preview.dart` (the paper), `loading.dart`, `saving.dart`, `changes.dart`
+    (every change to a layout), `profiles.dart` and `organizer.dart` (which profile, and its card),
+    `adding.dart`, `inspector.dart` (what opens under a row), a file for each kind of row
+    (`element_card.dart`, `grid.dart`, `box.dart`) and `canvas.dart` (the rows in order).
     `view.dart` is `build`. A mixin calls only what the class and the mixins after its `on` hold, so the
     files stand in layers and the first line of each says what it leans on.
   - the widgets and the dialogs the screen is drawn with, in files of their own: `order/ticket_panel.dart`,
     `order/customer_strip.dart`, `menu/item_sheet.dart`, `menu/choices_editor.dart`, `menu/tiles.dart`,
     `floor/table_tile.dart`, `floor/table_words.dart`, `floor/rings.dart`, `floor/badges.dart`,
     `floor/marks.dart`, `floor/mine.dart`, `menu_editor/item_editor.dart`, `menu_editor/category_editor.dart`,
-    `menu_editor/group_editor.dart`, `menu_editor/words_editor.dart`, `menu_editor/dialogs.dart`; and, for
+    `menu_editor/group_editor.dart`, `menu_editor/words_editor.dart`, `menu_editor/dialogs.dart`,
+    `print_layouts/drop_target.dart`, `print_layouts/column_splitter.dart`,
+    `print_layouts/synced_text_field.dart`; and, for
     the menu editor, what its editors are built from and what a change to the menu takes with it
     (`blocks.dart`, `money_box.dart`, `leaves.dart`, `dish_attrs.dart`, `stations.dart`, `changes.dart`).
 
@@ -404,7 +411,7 @@ Layout:
   of Location gets its line in `build` (`location_settings/view.dart`) and in `locationSettings`
   (`lib/setting_search.dart`), and what it opens goes into the file of its card. A `static` is not handed
   from one mixin to another: a constant or a function that several files of a screen use is top-level
-  (`menu/state.dart`, `location_settings/waiting.dart`).
+  (`menu/state.dart`, `location_settings/waiting.dart`, `print_layouts/state.dart`).
 - `lib/stale_read.dart` when a screen reads again one thing the hub keeps for it (`Stale`, `StaleRead`): at
   once after the change feed said it changed, and now and then while nobody can say, never oftener; nothing
   answers and the screen keeps what it showed. The seven things the home screen keeps beside its checks go
