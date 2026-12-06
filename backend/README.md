@@ -63,6 +63,9 @@ beside the API, the middleware, a line for each module) and defines no call. Wha
   what it takes and gives. A call that is new, gone, renamed or shaped differently changes a line there, and
   the test says which: `POS_ROUTES_WRITE=1 pytest tests/contract/test_routes.py` writes the list again. Read
   the difference before it is committed: the app is built against these calls, and installed apart from the hub.
+- Which part may import which is written down (`docs/module-map.md`; the contracts under `[tool.importlinter]`
+  in `pyproject.toml`) and held by `tests/test_module_map.py`: the menu knows of no order, nothing but the
+  server imports `pos.api`. `.venv/bin/lint-imports` says the same on its own.
 - A module of routes says at its top what it reads of the hub: a `Needs` (a `typing.Protocol`, a line for each
   thing) and `hub: Needs = app.state` in its `add_...(app)`; its routes read `hub.store`, never `app.state`
   (`pos/api/notes.py` shows it). `tests/test_route_needs.py` holds each list to the code, and holds the modules
