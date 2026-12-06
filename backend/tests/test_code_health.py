@@ -32,7 +32,6 @@ SLACK = 100
 
 LONG = {
     "apps/pos_app/lib/screens/print_layouts_screen.dart": 4264,
-    "backend/src/pos/printing/layouts.py": 3242,
     "apps/pos_app/lib/print_layouts.dart": 2359,
     "backend/src/pos/printing/service.py": 1999,
     "apps/pos_app/lib/screens/hub_keys_screen.dart": 1931,

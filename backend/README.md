@@ -75,7 +75,7 @@ beside the API, the middleware, a line for each module) and defines no call. Wha
   (`pos/api/notes.py` shows it). `tests/test_route_needs.py` holds each list to the code, in every module
   of `pos.api`. A new module declares its `Needs` from the start.
 - A file is at most 1,500 lines and the hub catches everything (`except Exception`) in no more places than it
-  did: `tests/test_code_health.py` names the thirteen files that were longer on 2026-12-06, each with a ceiling
+  did: `tests/test_code_health.py` names the files that were longer on 2026-12-06, each with a ceiling
   that is never raised, and holds the count of broad handlers. Both lists only get shorter.
 - The hub asks its routes in the order they were added and takes the first that fits, so a word
   (`/orders/ahead`) is added before the `{part}` that would take it for an id (`/orders/{order_id}`).
