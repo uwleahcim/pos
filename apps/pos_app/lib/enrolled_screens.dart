@@ -19,6 +19,9 @@ class ScreenStanding {
     this.name,
     this.listed = true,
     this.older = false,
+    this.encrypted = false,
+    this.encryptedOnly = false,
+    this.servesTls = false,
   });
 
   const ScreenStanding.older() : this(enrolled: false, key: 'none', enrolledOnly: false, older: true);
@@ -32,8 +35,20 @@ class ScreenStanding {
       screenId: json['screen_id'] as String?,
       name: json['name'] as String?,
       listed: json['listed'] as bool? ?? true,
+      encrypted: json['encrypted'] == true,
+      encryptedOnly: json['encrypted_only'] == true,
+      servesTls: json['tls'] is Map,
     );
   }
+
+  /// Whether this question reached the hub over https (docs/tls.md).
+  final bool encrypted;
+
+  /// The location's second rule: whether a screen's call in plain http is turned away.
+  final bool encryptedOnly;
+
+  /// Whether the hub serves https at all: a hub without a secret (a laptop), or older than this, does not.
+  final bool servesTls;
 
   /// Whether the key this screen sent is a live enrolled screen's.
   final bool enrolled;
@@ -132,6 +147,8 @@ class EnrolledScreens {
     this.unenrolled = const [],
     this.enrolledOnly = false,
     this.kept = true,
+    this.encryptedOnly = false,
+    this.servesTls = false,
   });
 
   factory EnrolledScreens.fromJson(Map<String, dynamic> json) => EnrolledScreens(
@@ -145,7 +162,15 @@ class EnrolledScreens {
     ],
     enrolledOnly: json['enrolled_only'] == true,
     kept: json['kept'] != false,
+    encryptedOnly: json['encrypted_only'] == true,
+    servesTls: json['tls'] == true,
   );
+
+  /// The rule on plain http (docs/tls.md): whether a screen's call in plain http is turned away.
+  final bool encryptedOnly;
+
+  /// Whether the hub serves https at all (it has a secret to make its certificate from).
+  final bool servesTls;
 
   final List<EnrolledScreen> screens;
 

@@ -83,6 +83,9 @@ def test_a_manager_enrolls_this_screen_and_it_is_handed_a_key_of_its_own():
         "enrolled": True,
         "key": "ok",
         "enrolled_only": False,
+        "encrypted_only": False,
+        "tls": None,
+        "encrypted": False,
         "screen_id": made["screen_id"],
         "name": "ipad1",
         "expires": T + SCREEN_TTL,
@@ -199,7 +202,14 @@ def test_with_the_rule_off_a_screen_without_a_key_is_let_through_as_before():
     assert hub.c.get("/devices").status_code == 200
     assert hub.c.get("/menu").status_code == 200
     me = hub.c.get("/screens/me").json()
-    assert me == {"enrolled": False, "key": "none", "enrolled_only": False}
+    assert me == {
+        "enrolled": False,
+        "key": "none",
+        "enrolled_only": False,
+        "encrypted_only": False,
+        "tls": None,
+        "encrypted": False,
+    }
     # and so is one with a key this hub did not sign: an older hub's, or another location's
     other = ScreenKeys("another location")
     token, _ = other.issue("s1", "ipad1")
@@ -212,16 +222,19 @@ def test_the_rule_is_turned_on_from_an_enrolled_screen_or_not_at_all():
     hub = Hub()
     answer = hub.c.put("/screens/rule", json={"enrolled_only": True}, headers=hub.manager)
     assert (answer.status_code, answer.json()["detail"]["error"]) == (409, "this_screen_first")
-    assert hub.settings.get("screens") == {"enrolled_only": False}
+    assert hub.settings.get("screens") == {"enrolled_only": False, "encrypted_only": False}
     made = hub.enroll("ipad1")
     hub.rule(True, headers=key(made))
-    assert hub.settings.get("screens") == {"enrolled_only": True}
+    assert hub.settings.get("screens") == {"enrolled_only": True, "encrypted_only": False}
     assert hub.c.get("/screens/rule", headers=hub.manager).status_code == 401  # a manager's session, no key
-    assert hub.c.get("/screens/rule", headers={**hub.manager, **key(made)}).json() == {"enrolled_only": True}
+    assert hub.c.get("/screens/rule", headers={**hub.manager, **key(made)}).json() == {
+        "enrolled_only": True,
+        "encrypted_only": False,
+    }
     # off again from anywhere a manager's session reaches: the screen that asks is turned away without a key,
     # so the session has to come from an enrolled screen, or from the terminal
     hub.rule(False, headers=key(made))
-    assert hub.c.get("/screens/rule", headers=hub.manager).json() == {"enrolled_only": False}
+    assert hub.c.get("/screens/rule", headers=hub.manager).json() == {"enrolled_only": False, "encrypted_only": False}
 
 
 def test_with_the_rule_on_a_screen_without_a_key_is_turned_away_and_told_why():
@@ -247,7 +260,14 @@ def test_what_the_gate_never_turns_away():
     made = hub.enroll("ipad1")
     hub.rule(True, headers=key(made))
     assert hub.c.get("/health").status_code == 200
-    assert hub.c.get("/screens/me").json() == {"enrolled": False, "key": "none", "enrolled_only": True}
+    assert hub.c.get("/screens/me").json() == {
+        "enrolled": False,
+        "key": "none",
+        "enrolled_only": True,
+        "encrypted_only": False,
+        "tls": None,
+        "encrypted": False,
+    }
     session = office(hub.c)  # the PIN, typed on the screen that is not enrolled
     assert hub.enroll("ipad2", headers=session)["name"] == "ipad2"  # `enroll` sends the manager's header
     # GloriaFood's pushes and Twilio's calls come from the door with keys of their own: whatever each of
@@ -357,7 +377,14 @@ def test_where_the_list_is_not_a_key_is_good_for_its_days_and_no_longer():
     assert refusal(answer) == (401, "screen_expired", "expired") and renewed(answer) is None
     assert "no list to make it again from" in answer.json()["detail"]["message"]
     me = hub.c.get("/screens/me", headers={SCREEN: token}).json()
-    assert me == {"enrolled": False, "key": "expired", "enrolled_only": True}
+    assert me == {
+        "enrolled": False,
+        "key": "expired",
+        "enrolled_only": True,
+        "encrypted_only": False,
+        "tls": None,
+        "encrypted": False,
+    }
     # with the rule off, a key that ran out is a key the hub does not go by, as none is
     hub.rule(False, headers={SCREEN: hub.keys.terminal()})
     assert hub.c.get("/devices", headers={SCREEN: token}).status_code == 200
@@ -381,7 +408,7 @@ def test_the_terminal_s_key_passes_the_gate_and_is_no_screen():
     hub = Hub()
     terminal = {SCREEN: hub.keys.terminal()}
     hub.rule(True, headers=terminal)  # the terminal turns the rule on with nothing enrolled yet
-    assert hub.settings.get("screens") == {"enrolled_only": True}
+    assert hub.settings.get("screens") == {"enrolled_only": True, "encrypted_only": False}
     assert hub.c.get("/devices", headers=terminal).status_code == 200
     me = hub.c.get("/screens/me", headers=terminal).json()
     assert (me["enrolled"], me["key"], me["screen_id"], me["expires"]) == (False, "ok", "terminal", T + TERMINAL_TTL)
@@ -435,8 +462,8 @@ def test_the_list_knows_nothing_against_a_screen_that_is_on_no_line():
 
 
 def test_the_setting_takes_true_or_false_and_nothing_else():
-    assert clean_screens({}) == {"enrolled_only": False}
-    assert clean_screens({"enrolled_only": True}) == {"enrolled_only": True}
+    assert clean_screens({}) == {"enrolled_only": False, "encrypted_only": False}
+    assert clean_screens({"enrolled_only": True}) == {"enrolled_only": True, "encrypted_only": False}
     with pytest.raises(ValueError):
         clean_screens({"enrolled_only": "yes"})
     with pytest.raises(ValueError):

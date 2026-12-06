@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform, SocketException;
+import 'dart:io' show HandshakeException, Platform, SocketException;
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -29,6 +29,7 @@ import 'food_cost_aim.dart';
 import 'guest_display.dart';
 import 'guests_report.dart';
 import 'hub_keys.dart';
+import 'hub_tls.dart';
 import 'kitchen_notes.dart';
 import 'kitchen_screen.dart';
 import 'kitchen_times.dart';
@@ -115,7 +116,16 @@ class PosApi extends PosTransport
         _ReportsApi {
   /// [clock] is the time the asking of the backends ahead is paced by ([probeEvery]); a test moves it.
   /// [random] spreads the change feed's waits ([LiveFeed]); a test fixes it.
-  PosApi(super.settings, {super.client, super.timeout, super.cache, super.clock, super.random});
+  PosApi(
+    super.settings, {
+    super.client,
+    super.timeout,
+    super.cache,
+    super.clock,
+    super.random,
+    super.encrypted,
+    super.learnAuthority,
+  });
 
   /// [PosTransport.probeEvery], under the name it always had: what is static is handed to nothing that
   /// extends a class, and the app and its tests name these three through `PosApi`.

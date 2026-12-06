@@ -329,7 +329,8 @@ whenever it stopped.
 
 Three things decide it: the hub's firewall (ufw), a rule for the API's port that Docker heeds, and SSH.
 
-**The API's port, 8000.** Docker publishes a service's port by rules of its own, ahead of ufw's: the line
+**The API's ports, 8000 and 8443** (plain http and https, docs/tls.md: the same API, and the rule below holds
+for both). Docker publishes a service's port by rules of its own, ahead of ufw's: the line
 "port 8000 from the POS network" that `bootstrap.sh` gave ufw never applied to it, and the API answered
 whoever could reach the hub. `hubctl firewall` puts the rule where Docker heeds it (its `DOCKER-USER` chain).
 The owner names the networks, because the hub cannot know which ones the screens are on: the printers'

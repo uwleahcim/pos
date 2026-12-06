@@ -396,7 +396,8 @@ def test_run_again_on_a_hub_in_use_it_leaves_what_is_its_owners(hub):
     before = hub.env()
     done = hub.run("bootstrap.sh", "--name", "pos-hub1", "--lan", "172.19.1.0/24")
     assert done.returncode == 0, done.stderr
-    assert hub.env() == {**before, "POS_NODE": "pos-hub1"}
+    # the names the hub's certificate is good for are the hub's own (docs/tls.md), written at every run
+    assert hub.env() == {**before, "POS_NODE": "pos-hub1", "POS_TLS_NAMES": "pos-hub1,pos-hub1.local"}
     assert not any("reset" in line or "default" in line or "enable" in line for line in hub.asked("ufw"))
     assert hub.asked("iptables") == []
     assert "systemctl restart docker" not in hub.asked("systemctl")

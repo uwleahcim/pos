@@ -4242,6 +4242,17 @@ class Hub {
   // the calls came with, in order, and [screensAuth] the last session a change to the list came with.
   List<Map<String, dynamic>>? screensKept = [];
   bool enrolledOnly = false;
+
+  /// The hub's https (docs/tls.md): whether it serves it (and tells the screens its authority), the rule on
+  /// plain http, and what came over https.
+  bool servesTls = false;
+  bool encryptedOnly = false;
+  static const tls = {
+    'ca': '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n',
+    'port': 8443,
+    'fingerprint': '3A:CC:7E:DD:29:E2:67:ED:AE:28:36:5D',
+  };
+  final List<String> overHttps = [];
   bool screensKeptKeys = true; // false: a hub without a secret, whose keys do not outlast a restart
   final screenKeys = <String?>[];
   bool screenListed = true; // false: a hub with no line for the screen (the cloud), which makes no key again
@@ -4345,6 +4356,9 @@ class Hub {
         'enrolled': mine != null,
         'key': standing,
         'enrolled_only': enrolledOnly,
+        'encrypted_only': encryptedOnly,
+        'tls': servesTls ? tls : null,
+        'encrypted': request.url.isScheme('https'),
         if (mine != null) 'screen_id': mine['screen_id'],
         if (mine != null) 'name': mine['name'],
         if (mine != null) 'expires': 1900000000.0,
@@ -4369,6 +4383,8 @@ class Hub {
       };
       return json({
         'enrolled_only': enrolledOnly,
+        'encrypted_only': encryptedOnly,
+        'tls': servesTls,
         'kept': screensKeptKeys,
         'screens': [
           for (final row in screensKept!) {...row, 'this': mine != null && mine['screen_id'] == row['screen_id']},
@@ -4396,6 +4412,18 @@ class Hub {
       final row = onScreens(id, name);
       screensKept!.add(row);
       return json({...row, 'token': 'key-$id', 'expires': 1900000000.0, 'kept': screensKeptKeys});
+    }
+    if (path == '/screens/rule' &&
+        request.method == 'PUT' &&
+        (jsonDecode(request.body) as Map).containsKey('encrypted_only')) {
+      final on = (jsonDecode(request.body) as Map)['encrypted_only'] == true;
+      if (on && !request.url.isScheme('https')) {
+        return json({
+          'detail': {'error': 'encrypted_first', 'message': 'This screen reaches the hub in plain http.'},
+        }, 409);
+      }
+      encryptedOnly = on;
+      return json({'enrolled_only': enrolledOnly, 'encrypted_only': encryptedOnly});
     }
     if (path == '/screens/rule' && request.method == 'PUT') {
       final on = (jsonDecode(request.body) as Map)['enrolled_only'] == true;
@@ -8586,7 +8614,15 @@ Future<Terminal> terminal(WidgetTester tester, {String role = 'manager'}) async 
   final prefs = await SharedPreferences.getInstance();
   final settings = Settings(device: 't1', endpoints: ['http://hub:8000'], prefs: prefs);
   final hub = Hub();
-  final api = PosApi(settings, client: MockClient(hub.handle));
+  // over https (docs/tls.md) the same hub answers: what came that way is written down
+  final api = PosApi(
+    settings,
+    client: MockClient(hub.handle),
+    encrypted: (_) => MockClient((request) {
+      hub.overHttps.add(request.url.path);
+      return hub.handle(request);
+    }),
+  );
   final session = Session(api)..staff = Staff(staffId: 's3', name: 'Mike', role: role, method: 'pin');
   final outbox = Outbox(api, settings, store: MemoryStore());
   final photos = PhotoQueue(api, settings, NoCamera(), session, store: MemoryStore());

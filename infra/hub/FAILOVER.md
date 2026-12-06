@@ -45,7 +45,8 @@ API (role=primary)  API (role=replica)
 6. The same `POS_SECRET` in `/opt/pos/.env` on both hubs (`openssl rand -hex 32`, once), then
    `sudo hubctl restart` on each: a sign-in and a manager's session then hold on either hub, and the keys
    typed in the app (`docs/hub-keys.md`) and the staff's face templates (`docs/security.md`, "Keys") open
-   on both. Keys typed before hub 1 had a `POS_SECRET` still open on hub 1 and are typed once more for hub 2
+   on both, and both make the same authority for https (`docs/tls.md`), so a screen trusts hub 2's
+   certificate as it trusted hub 1's. Keys typed before hub 1 had a `POS_SECRET` still open on hub 1 and are typed once more for hub 2
    to have them; faces enrolled before it are enrolled once more.
 
 ## The test script (pass criteria in `spikes/hub-failover/README.md`)

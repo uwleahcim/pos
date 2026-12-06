@@ -46,9 +46,13 @@ def test_only_the_networks_named_reach_the_api(hub):
         "-A POS-API -i docker0 -j RETURN",
         "-A POS-API -i br-0a1b2c3d4e5f -j RETURN",
         "-A POS-API -i br-6a7b8c9d0e1f -j RETURN",
+        # plain http and https alike (docs/tls.md)
         "-A POS-API -p tcp -s 172.19.1.0/24 -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL -j RETURN",
+        "-A POS-API -p tcp -s 172.19.1.0/24 -m conntrack --ctorigdstport 8443 --ctdir ORIGINAL -j RETURN",
         "-A POS-API -p tcp -s 10.27.1.0/24 -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL -j RETURN",
+        "-A POS-API -p tcp -s 10.27.1.0/24 -m conntrack --ctorigdstport 8443 --ctdir ORIGINAL -j RETURN",
         "-A POS-API -p tcp -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL -j DROP",
+        "-A POS-API -p tcp -m conntrack --ctorigdstport 8443 --ctdir ORIGINAL -j DROP",
     ]
     assert "-F POS-API" in put and put.index("-F POS-API") < put.index(chain[0])
     assert hub.env()["POS_API_FROM"] == "172.19.1.0/24,10.27.1.0/24"

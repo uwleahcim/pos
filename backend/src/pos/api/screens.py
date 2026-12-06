@@ -18,6 +18,14 @@ app reads the header, not the body: it forgets a key that is `revoked`, keeps on
 `expired` (the other hub of the location may still take it, or make it again), and says on its sign-in
 screen that it is not enrolled.
 
+**Plain http** (docs/tls.md). The hub answers https too, with its own certificate under the location's
+authority (`pos.tls`, `pos.serve`), and a screen reaches it that way once it has taken the authority
+(`GET /screens/tls`). A second rule, `screens.encrypted_only`, turns a screen's call in plain http away
+(403 `use_https`, with `x-pos-tls: required`), but for what a screen asks before it can speak https at all:
+`/health`, `GET /screens/tls` and `GET /screens/me`. The door's calls (`/online/push`, `/twilio/...`) come
+in plain http from the hub's own network and are let through, and so is `hubctl` with the terminal's key.
+A hub that serves no https (no secret, a laptop) has no such rule: plain http is all it has.
+
 What the gate never turns away, rule or no rule: `/health` (the hub's own checks and `hubctl` ask it),
 `POST /admin/session` and `POST /screens/enroll` (how a screen without a key gets one: a manager's PIN, typed
 on that screen), `GET /screens/me` (what the hub makes of this screen's key), GloriaFood's pushes
@@ -36,7 +44,9 @@ The routes, all a manager's but the last:
 - `PUT /screens/rule {enrolled_only}`: the rule. Turned on only from a screen that is enrolled (409
   `this_screen_first`), or from the terminal, so the hand that turns it on is not turned away by it.
 - `GET /screens/me`: what the hub makes of this screen's key, whether this hub has the screen on its list
-  (`listed`: where it does not, the key is not made again here), and the rule. Anybody's.
+  (`listed`: where it does not, the key is not made again here), the rules, and the hub's `tls`. Anybody's.
+- `GET /screens/tls`: the location's authority, its fingerprint and the https port (`pos.tls.HubTls.answer`),
+  or 404 `no_tls` from a hub that serves plain http alone. Anybody's: it is what a screen trusts from then on.
 """
 
 from __future__ import annotations
@@ -47,7 +57,7 @@ import time
 from contextvars import ContextVar
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
@@ -72,8 +82,14 @@ RENEWED = "x-pos-screen-renewed"
 """The header on an answer to a screen whose key is in its last week, or ran out, where the list has the
 screen live: the key made again, which the screen sends from then on."""
 
-OPEN = frozenset({"/health", "/admin/session", "/screens/enroll", "/screens/me", "/online/push"})
+TLS = "x-pos-tls"
+"""The header on the answer that turns a call in plain http away: `required`."""
+
+OPEN = frozenset({"/health", "/admin/session", "/screens/enroll", "/screens/me", "/screens/tls", "/online/push"})
 OPEN_UNDER = ("/twilio/",)
+PLAIN_OPEN = frozenset({"/health", "/screens/me", "/screens/tls", "/online/push"})
+"""What plain http still reaches with `encrypted_only` on: what a screen asks before it can speak https, and
+the door's calls, which come from the hub's own network."""
 
 _state: ContextVar[tuple[str, ScreenGrant | None]] = ContextVar("pos_screen", default=("none", None))
 """What the call being answered carried: `ok` and the grant, else `none`, `unknown`, `revoked` or `expired`
@@ -98,6 +114,16 @@ def _open(scope: Scope) -> bool:
     return scope.get("method") == "OPTIONS" or path in OPEN or path.startswith(OPEN_UNDER)
 
 
+def _plain_open(scope: Scope) -> bool:
+    path = scope.get("path") or ""
+    return scope.get("method") == "OPTIONS" or path in PLAIN_OPEN or path.startswith(OPEN_UNDER)
+
+
+def encrypted(scope: Scope) -> bool:
+    """Whether the call came over https (`pos.serve`: the hub's https port)."""
+    return scope.get("scheme") in ("https", "wss")
+
+
 class ScreenGate:
     """Reads the call's key before anything else does (see the module). Plain ASGI, so the endpoint, in its
     own thread or not, runs inside the context this sets."""
@@ -115,6 +141,16 @@ class ScreenGate:
         sent = next((raw.decode("latin-1") for name, raw in scope.get("headers") or () if name == SCREEN.encode()), "")
         token = sent.strip()
         standing, renewed = _standing(keys, screens, token)
+        terminal = standing[1] is not None and standing[1].terminal
+        if (
+            not encrypted(scope)
+            and getattr(state, "tls", None)
+            and not terminal
+            and not _plain_open(scope)
+            and (await _rule(state))["encrypted_only"]
+        ):
+            await _use_https()(scope, receive, send)
+            return
         if standing[0] != "ok" and not _open(scope):
             if standing[0] == "revoked" or await _enrolled_only(state):
                 await _turned_away(standing[0])(scope, receive, send)
@@ -176,19 +212,34 @@ def _say_renewed(grant: ScreenGrant, left: float) -> None:
     )
 
 
-async def _enrolled_only(state: Any) -> bool:
-    """The rule as it stands, read off the loop and remembered for `RULE_FRESH` seconds (`state.screens_rule`)."""
+async def _rule(state: Any) -> dict[str, bool]:
+    """The rules as they stand, read off the loop and remembered for `RULE_FRESH` seconds (`state.screens_rule`)."""
     now = time.monotonic()
-    kept: tuple[bool, float] | None = getattr(state, "screens_rule", None)
+    kept: tuple[dict[str, bool], float] | None = getattr(state, "screens_rule", None)
     if kept is not None and 0 <= now - kept[1] < RULE_FRESH:
         return kept[0]
     settings: SettingStore | None = getattr(state, "settings", None)
     if settings is None:
-        return False
+        return {"enrolled_only": False, "encrypted_only": False}
     rule = await run_in_threadpool(settings.get, "screens")
-    value = bool(rule.get("enrolled_only"))
+    value = {"enrolled_only": bool(rule.get("enrolled_only")), "encrypted_only": bool(rule.get("encrypted_only"))}
     state.screens_rule = (value, time.monotonic())
     return value
+
+
+async def _enrolled_only(state: Any) -> bool:
+    return (await _rule(state))["enrolled_only"]
+
+
+def _use_https() -> JSONResponse:
+    detail = {
+        "error": "use_https",
+        "message": (
+            "This hub takes calls over https only. Update this screen's app; it then reaches the hub encrypted"
+            " on its own."
+        ),
+    }
+    return JSONResponse({"detail": detail}, status_code=403, headers={TLS: "required"})
 
 
 def _turned_away(why: str) -> JSONResponse:
@@ -235,7 +286,8 @@ class EnrollIn(BaseModel):
 
 
 class RuleIn(BaseModel):
-    enrolled_only: bool
+    enrolled_only: bool | None = None
+    encrypted_only: bool | None = None
 
 
 def _name_of(said: str) -> str:
@@ -248,7 +300,8 @@ def _name_of(said: str) -> str:
 
 
 def add_screens(app: FastAPI) -> None:
-    """`/screens/enroll`, `/screens`, `/screens/{screen_id}/revoke`, `/screens/rule` and `/screens/me`."""
+    """`/screens/enroll`, `/screens`, `/screens/{screen_id}/revoke`, `/screens/rule`, `/screens/tls` and
+    `/screens/me`."""
 
     @app.post("/screens/enroll")
     def enroll_screen(body: EnrollIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
@@ -266,7 +319,8 @@ def add_screens(app: FastAPI) -> None:
             raise HTTPException(503, {"error": "read_only"}) from err
         token, made = keys.issue(screen_id, name)
         log.info("screen %s enrolled as %s by %s", screen_id, name, grant.name)
-        return {**row.listed(), "token": token, "expires": made.expires, "kept": keys.kept}
+        tls = getattr(app.state, "tls", None)
+        return {**row.listed(), "token": token, "expires": made.expires, "kept": keys.kept, "tls": tls}
 
     @app.get("/screens", dependencies=[Depends(a_manager)])
     def read_screens() -> dict[str, Any]:
@@ -281,8 +335,11 @@ def add_screens(app: FastAPI) -> None:
         live = {row.name.casefold() for row in rows if row.live}
         devices: DevicesSeen = app.state.devices
         heard = [seen for seen in devices.listed() if seen["device"].casefold() not in live]
+        rule = settings.get("screens")
         return {
-            "enrolled_only": settings.get("screens")["enrolled_only"],
+            "enrolled_only": rule["enrolled_only"],
+            "encrypted_only": rule["encrypted_only"],
+            "tls": getattr(app.state, "tls", None) is not None,
             "kept": keys.kept,
             "screens": [{**row.listed(), "this": mine is not None and mine.screen_id == row.screen_id} for row in rows],
             "unenrolled": heard,
@@ -312,38 +369,76 @@ def add_screens(app: FastAPI) -> None:
 
     @app.get("/screens/rule", dependencies=[Depends(a_manager)])
     def read_rule() -> dict[str, Any]:
-        """The rule: `enrolled_only`, whether a call from a screen without a key is turned away."""
+        """The rules: `enrolled_only`, whether a call from a screen without a key is turned away, and
+        `encrypted_only`, whether a screen's call in plain http is."""
         settings: SettingStore = app.state.settings
         return settings.get("screens")
 
     @app.put("/screens/rule")
-    def write_rule(body: RuleIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
-        """A manager turns the rule on or off. On only from a screen that is enrolled itself, or from the
-        terminal (409 `this_screen_first` otherwise): the screen that turns it on is not the first turned
-        away by it. Off from anywhere a manager's session reaches."""
-        if body.enrolled_only and screen_of() is None:
+    def write_rule(request: Request, body: RuleIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
+        """A manager turns a rule on or off; what the body leaves out stays as it is. `enrolled_only` on only
+        from a screen that is enrolled itself, or from the terminal (409 `this_screen_first` otherwise);
+        `encrypted_only` on only over https, or from the terminal (409 `encrypted_first`), and only on a hub
+        that serves https (409 `no_tls`): the screen that turns a rule on is not the first turned away by it.
+        Off from anywhere a manager's session reaches."""
+        settings: SettingStore = app.state.settings
+        mine = screen_of()
+        if body.enrolled_only and mine is None:
             raise HTTPException(
                 409, {"error": "this_screen_first", "message": "Enroll this screen before turning the rule on."}
             )
-        log.info("screens: enrolled_only %s by %s", "on" if body.enrolled_only else "off", grant.name)
-        saved = write_setting(app, "screens", body.model_dump(), clean_screens)
-        app.state.screens_rule = (bool(saved["enrolled_only"]), time.monotonic())  # in force here at once
+        if body.encrypted_only:
+            if getattr(app.state, "tls", None) is None:
+                raise HTTPException(
+                    409, {"error": "no_tls", "message": "This hub serves no https: it has no certificate."}
+                )
+            if not encrypted(request.scope) and not (mine is not None and mine.terminal):
+                raise HTTPException(
+                    409,
+                    {
+                        "error": "encrypted_first",
+                        "message": "This screen reaches the hub in plain http: update its app before turning this on.",
+                    },
+                )
+        said = {name: value for name, value in body.model_dump().items() if value is not None}
+        for name, value in said.items():
+            log.info("screens: %s %s by %s", name, "on" if value else "off", grant.name)
+        saved = write_setting(app, "screens", {**settings.get("screens"), **said}, clean_screens)
+        app.state.screens_rule = (  # in force here at once
+            {"enrolled_only": bool(saved["enrolled_only"]), "encrypted_only": bool(saved["encrypted_only"])},
+            time.monotonic(),
+        )
         return saved
 
+    @app.get("/screens/tls")
+    def read_tls() -> dict[str, Any]:
+        """The location's authority, which a screen trusts from then on, its `fingerprint`, the https `port`,
+        the `names` the hub's certificate is good for and when it `expires` (docs/tls.md). 404 `no_tls` from a
+        hub that serves plain http alone."""
+        tls = getattr(app.state, "tls", None)
+        if tls is None:
+            raise HTTPException(404, {"error": "no_tls", "message": "This hub serves no https."})
+        return tls
+
     @app.get("/screens/me")
-    def read_me() -> dict[str, Any]:
+    def read_me(request: Request) -> dict[str, Any]:
         """What the hub makes of this screen's key: `enrolled`, and the `screen_id`, `name` and `expires` of
         a good one, with `listed`, whether this hub has the screen on its list (where it does not, the key is
         taken on its days alone and not made again here); `key`, what was sent (`ok`, `none`, `unknown`,
-        `revoked` or `expired`); and the rule. Answered to every screen, enrolled or not, so a screen can say
-        why it is turned away."""
+        `revoked` or `expired`); the rules; `tls`, what `GET /screens/tls` answers (null from a hub that
+        serves no https); and `encrypted`, whether this call came over https. Answered to every screen,
+        enrolled or not, so a screen can say why it is turned away."""
         settings: SettingStore = app.state.settings
         screens: EnrolledScreens = app.state.screens
         standing, grant = _state.get()
+        rule = settings.get("screens")
         answer: dict[str, Any] = {
             "enrolled": grant is not None and not grant.terminal,
             "key": standing,
-            "enrolled_only": settings.get("screens")["enrolled_only"],
+            "enrolled_only": rule["enrolled_only"],
+            "encrypted_only": rule["encrypted_only"],
+            "tls": getattr(app.state, "tls", None),
+            "encrypted": encrypted(request.scope),
         }
         if grant is not None:
             listed = not grant.terminal and screens.standing(grant.screen_id) == "live"

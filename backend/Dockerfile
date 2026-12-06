@@ -75,17 +75,19 @@ USER pos
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
   CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
-# One worker, and no more: the orders are in PostgreSQL (DATABASE_URL), but the print jobs, the screens'
+# One process, and no more: the orders are in PostgreSQL (DATABASE_URL), but the print jobs, the screens'
 # change feed, the sign-in lockouts and the desk-phone watcher live in this one process, and a second worker
-# would have its own of each. One is plenty for a hub. The server is handed the factory (`--factory
-# pos.api.app:create_app`), so the hub is built once, where it serves, and opens the database once: one pool
-# of connections for all of it (pos.db, `POS_DB_POOL`), closed again as the hub stops.
+# would have its own of each. One is plenty for a hub. `pos.serve` builds the hub once (`create_app`), where it
+# serves, and opens the database once: one pool of connections for all of it (pos.db, `POS_DB_POOL`), closed
+# again as the hub stops. It serves that one hub twice: plain http on 8000, and https on 8443 with the hub's own
+# certificate under the location's authority (pos.tls; docs/tls.md), where the hub has a secret to make it from.
 # Asked to stop, the API ends the screens' streams itself (pos.api.feed); the three seconds are for whatever
 # else is still held open then (a desk-phone watcher's long poll), so a restart never waits to be killed.
 # After that the hub stops its own loops and the screens' feed (two seconds at the most, `lifespan` in
 # pos.api.app), waits up to two more for a text that is on its way to Twilio, and lets go of the database:
 # inside the ten seconds Docker gives a container to stop.
-# No more than 800 callers are served at once (docs/security.md, "How much the hub takes"): twenty screens
-# hold a handful of connections each, the change feed alone takes 256 at the most (pos.api.feed), and one
-# more than 800 is answered 503 at once and costs the hub nothing.
-CMD ["uvicorn", "--factory", "pos.api.app:create_app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--timeout-graceful-shutdown", "3", "--limit-concurrency", "800"]
+# No more than 800 callers are served at once on each port (docs/security.md, "How much the hub takes"): twenty
+# screens hold a handful of connections each, the change feed alone takes 256 at the most (pos.api.feed), and
+# one more than 800 is answered 503 at once and costs the hub nothing.
+EXPOSE 8443
+CMD ["python", "-m", "pos.serve", "--host", "0.0.0.0", "--port", "8000", "--tls-port", "8443"]

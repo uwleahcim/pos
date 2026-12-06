@@ -42,6 +42,9 @@ it. The switch is live only on a screen that is enrolled itself, so the hand tha
 turned away by it. A key a manager took back is turned away with the rule on or off: that is what taking it
 back is for.
 
+**Encrypted only.** The second switch on the list, on a hub that serves https: a screen's call in plain http is
+turned away. Turn it on once every screen says Encrypted under Settings (`docs/tls.md`).
+
 **What is never turned away**: the sign-in with a manager PIN that enrolls a screen (so a new screen gets its
 key with the rule on), the hub's own health check, and what comes in through the door with keys of its own
 (online orders, texts).

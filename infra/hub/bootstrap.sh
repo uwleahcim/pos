@@ -104,6 +104,7 @@ firewall() { # $1: the POS network, $2: where SSH may come from
   fi
   ufw allow from "$2" to any port 22 proto tcp > /dev/null
   ufw allow from "$1" to any port 8000 proto tcp > /dev/null
+  ufw allow from "$1" to any port 8443 proto tcp > /dev/null
   ufw allow from "$1" to any port 123 proto udp > /dev/null
   ufw allow from "$1" to any port 5353 proto udp > /dev/null
   [[ -n "$on" ]] || ufw --force enable > /dev/null
@@ -437,6 +438,8 @@ chmod 0600 "$POS_HOME/.env"
 hub_folders
 ln -sfn "$SRC" "$POS_HOME/src"
 install -m 0755 "$SRC/infra/hub/hubctl" "$POS_SYSROOT/usr/local/bin/hubctl"
+# The names and addresses the hub's certificate is good for (docs/tls.md): the API makes it as it starts.
+"$POS_SYSROOT/usr/local/bin/hubctl" tls names --no-restart > /dev/null || true
 # Built with docker build, not compose: the new bake builder refuses a build context behind a symlink
 docker build -t pos-backend:local "$SRC/backend"
 compose() {
@@ -476,6 +479,7 @@ cat << DONE
 
 Hub $HUB_NAME is up.
   API:       http://$ip:8000/health   (also http://$HUB_NAME.local:8000 on this network)
+  https:     the screens reach the hub encrypted once they have taken its authority (docs/tls.md): sudo hubctl tls
   Found:     a POS device being set up on this network finds this hub by itself (shown in its Settings)
   Services:  hubctl status | hubctl logs | hubctl update | hubctl backup   (docs/hub-operations.md)
   Secrets:   ${POS_HOME#"$POS_SYSROOT"}/.env (root only)

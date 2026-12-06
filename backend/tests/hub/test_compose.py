@@ -121,7 +121,7 @@ def test_every_port_the_hub_opens_says_on_which_address(services):
     that say which networks reach the API are IPv4 rules: on IPv6 the port was nobody's to close. With
     `0.0.0.0` nothing listens there at all."""
     opened = [(name, port) for name, service in services.items() for port in service.get("ports", [])]
-    assert len(opened) == 3
+    assert len(opened) == 4
     for name, port in opened:
         said = port.get("host_ip")
         assert said, f"{name} opens {port['published']} on every address, IPv6 too"
@@ -132,7 +132,8 @@ def test_only_the_api_and_the_door_can_be_reached_from_the_hub_itself(services):
     def published(name: str) -> list[tuple[str, int]]:
         return [(port["host_ip"], int(port["published"])) for port in services[name].get("ports", [])]
 
-    assert published("api") == [("0.0.0.0", 8000)]  # the screens; the firewall says which networks (pos-firewall)
+    # the screens, in plain http and over https; the firewall says which networks (pos-firewall)
+    assert published("api") == [("0.0.0.0", 8000), ("0.0.0.0", 8443)]
     assert published("door") == [("127.0.0.1", 8090)]
     assert published("db") == [("127.0.0.1", 5432)]
     assert published("pbx") == [] and published("tunnel") == []

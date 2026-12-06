@@ -109,6 +109,10 @@ services:
       # every restaurant's hub: none. The apps are no web pages and need none (docs/security.md, "Other
       # websites").
       POS_ALLOWED_ORIGINS: ${POS_ALLOWED_ORIGINS:-}
+      # The names and addresses the hub's certificate is good for, comma-separated (docs/tls.md): written by
+      # `hubctl update` and `hubctl tls names` (the hub's name, <name>.local, its IPv4 addresses, and whatever
+      # POS_TLS_ALSO adds). The certificate is made again at the start that sees them change.
+      POS_TLS_NAMES: ${POS_TLS_NAMES:-}
       # The PBX's manager interface, for desk phones linked to screens (docs/desk-phones.md): `pbx` is the
       # tunnel service below, which `hubctl pbx link` sets up. Empty: no PBX, the watcher stays off.
       POS_AMI_HOST: ${POS_AMI_HOST:-}
@@ -192,8 +196,11 @@ services:
     # (infra/hub/pos-firewall; `hubctl firewall`; docs/hub-operations.md, "Who reaches the hub"). Those are
     # IPv4 rules, so the port is opened on IPv4 and said so: `8000:8000` alone is opened on IPv6 as well
     # ([::]:8000), where they close nothing.
+    # And the same API over https on 8443 (docs/tls.md): the hub's own certificate under the location's
+    # authority, made from the hub's secret (pos.tls), kept in /keys/tls. The firewall's rules hold for both.
     ports:
       - "0.0.0.0:8000:8000"
+      - "0.0.0.0:8443:8443"
     depends_on:
       db:
         condition: service_healthy

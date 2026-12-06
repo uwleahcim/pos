@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/enrolled_screens.dart';
+import 'package:pos_app/hub_tls.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/screens/screens_screen.dart';
 import 'package:pos_app/screens/settings_screen.dart';
@@ -267,6 +268,74 @@ void main() {
       await pumpScreens(tester, hub: (hub) => hub.screensKeptKeys = false);
       expect(find.byKey(const ValueKey('screens-unkept')), findsOneWidget);
       expect(find.byKey(const ValueKey('screens-none')), findsOneWidget);
+    });
+  });
+
+  group('encrypted (docs/tls.md)', () {
+    testWidgets('a screen takes the hub\'s authority when Settings opens, and says it reaches the hub encrypted', (
+      tester,
+    ) async {
+      final t = await pumpThisScreen(tester, hub: (hub) => hub.servesTls = true);
+      expect(t.settings.hubAuthority?.port, 8443);
+      await bringUpSetting(tester, 'terminal:encrypted');
+      await tester.pumpAndSettle();
+      expect(textOf(tester, 'tls-line'), contains('reaches the hub over https (port 8443)'));
+      expect(textOf(tester, 'tls-line'), contains('3A:CC:7E:DD:29:E2:67:ED'));
+      await t.api.health();
+      expect(t.hub.overHttps, contains('/health'));
+    });
+
+    testWidgets('a hub that serves no https is said, and nothing is taken', (tester) async {
+      final t = await pumpThisScreen(tester);
+      expect(t.settings.hubAuthority, isNull);
+      await bringUpSetting(tester, 'terminal:encrypted');
+      expect(textOf(tester, 'tls-line'), startsWith('Plain http'));
+      expect(find.byKey(const ValueKey('forget-authority')), findsNothing);
+    });
+
+    testWidgets('the authority is forgotten by hand, and taken again from the hub', (tester) async {
+      final t = await pumpThisScreen(tester, hub: (hub) => hub.servesTls = true);
+      await bringUpSetting(tester, 'forget-authority');
+      await tester.tap(find.byKey(const ValueKey('forget-authority')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('forget-authority-sure')));
+      await tester.pumpAndSettle();
+      expect(t.settings.hubAuthority?.port, 8443, reason: 'asked again at once, as Settings does when it opens');
+    });
+
+    testWidgets('the rule on plain http is turned on from a screen that reaches the hub encrypted', (tester) async {
+      await pumpScreens(tester, hub: (hub) => hub.servesTls = true);
+      final off = tester.widget<SwitchListTile>(find.byKey(const ValueKey('screens-encrypted-rule')));
+      expect(off.value, isFalse);
+      expect(off.onChanged, isNull, reason: 'this screen holds no authority yet');
+      expect(textOf(tester, 'screens-encrypted-line'), contains('does not reach the hub encrypted yet'));
+    });
+
+    testWidgets('and turned on over https', (tester) async {
+      final t = await pumpScreens(tester, hub: (hub) => hub.servesTls = true);
+      await t.settings.saveHubAuthority(HubAuthority.fromJson(Hub.tls)!);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ScreensScreen(
+            api: t.api,
+            token: 'tok-admin',
+            screens: (await t.api.enrolledScreens('tok-admin'))!,
+            now: () => DateTime.fromMillisecondsSinceEpoch(Hub.staffAtMs),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('screens-encrypted-rule')));
+      await tester.pumpAndSettle();
+      expect(t.hub.encryptedOnly, isTrue);
+      expect(t.hub.overHttps, contains('/screens/rule'));
+      expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('screens-encrypted-rule'))).value, isTrue);
+      expect(textOf(tester, 'screens-encrypted-line'), startsWith('A screen that calls in plain http is turned away'));
+    });
+
+    testWidgets('a hub that serves no https shows no such switch', (tester) async {
+      await pumpScreens(tester);
+      expect(find.byKey(const ValueKey('screens-encrypted-rule')), findsNothing);
     });
   });
 }

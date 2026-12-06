@@ -3,13 +3,15 @@
     python -m pos.identity.screenctl list
     python -m pos.identity.screenctl revoke <id or name>
     python -m pos.identity.screenctl rule on|off
+    python -m pos.identity.screenctl encrypted on|off
     python -m pos.identity.screenctl token
 
 The screens are enrolled and revoked in the app (Location, Screens; docs/screens.md), by a manager. This is
 the way in from the hub's terminal, which is root on the hub: the list, a key taken back, the rule turned on
-or off, and a key for the terminal itself (`token`), which `hubctl` sends with its own calls to the API once
-the rule is on. It reads and writes the same list and the same setting the API does, so the API sees the
-change within seconds, with no restart. A terminal key runs ten minutes and names no screen.
+or off, the rule on plain http turned on or off (`encrypted`, docs/tls.md), and a key for the terminal
+itself (`token`), which `hubctl` sends with its own calls to the API once the rule is on. It reads and
+writes the same list and the same setting the API does, so the API sees the change within seconds, with no
+restart. A terminal key runs ten minutes and names no screen.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from typing import TextIO
 from ..settings import SettingStore, clean_screens, default_settings
 from .screens import Enrolled, EnrolledScreens, ScreenKeys, default_enrolled_screens
 
-USAGE = "usage: screenctl list | revoke <id or name> | rule on|off | token"
+USAGE = "usage: screenctl list | revoke <id or name> | rule on|off | encrypted on|off | token"
 
 
 def find(rows: Sequence[Enrolled], who: str) -> Enrolled:
@@ -44,8 +46,12 @@ def _when(ms: int | None) -> str:
     return datetime.fromtimestamp(ms / 1000, UTC).strftime("%Y-%m-%d %H:%M UTC")
 
 
-def listed(rows: Sequence[Enrolled], enrolled_only: bool, kept: bool) -> str:
+def listed(rows: Sequence[Enrolled], enrolled_only: bool, kept: bool, encrypted_only: bool = False) -> str:
     lines = [f"rule: {'enrolled screens only' if enrolled_only else 'every screen (enrolled_only off)'}"]
+    lines.append(
+        "plain http: "
+        + ("turned away but for the screens' first questions (encrypted_only)" if encrypted_only else "let through")
+    )
     if not kept:
         lines.append("keys: this hub has no secret and keeps no key past a restart (POS_SECRET, or the keys volume)")
     if not rows:
@@ -68,7 +74,7 @@ def main(
     out: TextIO = sys.stdout,
     err: TextIO = sys.stderr,
 ) -> int:
-    if not argv or argv[0] not in ("list", "revoke", "rule", "token"):
+    if not argv or argv[0] not in ("list", "revoke", "rule", "encrypted", "token"):
         print(USAGE, file=err)
         return 2
     screens = screens if screens is not None else default_enrolled_screens()
@@ -79,7 +85,8 @@ def main(
         if len(argv) != 1:
             print(USAGE, file=err)
             return 2
-        out.write(listed(screens.all(), bool(settings.get("screens")["enrolled_only"]), keys.kept))
+        rule = settings.get("screens")
+        out.write(listed(screens.all(), bool(rule["enrolled_only"]), keys.kept, bool(rule.get("encrypted_only"))))
         return 0
     if command == "revoke":
         if len(argv) != 2:
@@ -101,11 +108,24 @@ def main(
             print(USAGE, file=err)
             return 2
         on = argv[1] == "on"
-        settings.put("screens", clean_screens({"enrolled_only": on}))
+        settings.put("screens", clean_screens({**settings.get("screens"), "enrolled_only": on}))
         out.write(
             "rule: enrolled screens only. A screen without a key is turned away; hubctl sends the terminal's.\n"
             if on
             else "rule: every screen. A screen without a key is let through, as before.\n"
+        )
+        return 0
+    if command == "encrypted":
+        if len(argv) != 2 or argv[1] not in ("on", "off"):
+            print(USAGE, file=err)
+            return 2
+        on = argv[1] == "on"
+        settings.put("screens", clean_screens({**settings.get("screens"), "encrypted_only": on}))
+        out.write(
+            "plain http: turned away. A screen reaches this hub over https only (its app rebuilt, and the hub's"
+            " authority taken once).\n"
+            if on
+            else "plain http: let through, as before.\n"
         )
         return 0
     # token

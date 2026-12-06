@@ -39,10 +39,11 @@ def test_the_list_names_every_screen_live_or_revoked_and_the_rule():
     assert code == 0
     lines = said.splitlines()
     assert lines[0] == "rule: enrolled screens only"
-    assert lines[1].startswith("s1           ipad1                live")
-    assert "heard 2027-01-15 08:01 UTC" in lines[1] and "enrolled 2027-01-15 08:00 UTC by Mike" in lines[1]
-    assert lines[2].startswith("s2           mac1                 REVOKED 2027-01-15 08:01 UTC by Mike")
-    assert "heard never" in lines[2]
+    assert lines[1] == "plain http: let through"  # the rule on plain http (docs/tls.md)
+    assert lines[2].startswith("s1           ipad1                live")
+    assert "heard 2027-01-15 08:01 UTC" in lines[2] and "enrolled 2027-01-15 08:00 UTC by Mike" in lines[2]
+    assert lines[3].startswith("s2           mac1                 REVOKED 2027-01-15 08:01 UTC by Mike")
+    assert "heard never" in lines[3]
 
 
 def test_a_hub_without_a_secret_is_told_its_keys_do_not_outlast_a_restart():
@@ -74,11 +75,28 @@ def test_the_rule_is_turned_on_and_off_from_the_terminal():
     t = Terminal()
     code, said, _ = t.run("rule", "on")
     assert code == 0 and said.startswith("rule: enrolled screens only")
-    assert t.settings.get("screens") == {"enrolled_only": True}
+    assert t.settings.get("screens") == {"enrolled_only": True, "encrypted_only": False}
     code, said, _ = t.run("rule", "off")
     assert code == 0 and said.startswith("rule: every screen")
-    assert t.settings.get("screens") == {"enrolled_only": False}
+    assert t.settings.get("screens") == {"enrolled_only": False, "encrypted_only": False}
     code, _, err = t.run("rule", "maybe")
+    assert code == 2 and err.startswith("usage:")
+
+
+def test_the_rule_on_plain_http_is_turned_on_and_off_from_the_terminal_and_leaves_the_other():
+    t = Terminal()
+    t.run("rule", "on")
+    code, said, _ = t.run("encrypted", "on")
+    assert code == 0 and said.startswith("plain http: turned away")
+    assert t.settings.get("screens") == {"enrolled_only": True, "encrypted_only": True}
+    _, listed, _ = t.run("list")
+    assert listed.splitlines()[1].startswith("plain http: turned away")
+    t.run("rule", "off")
+    assert t.settings.get("screens") == {"enrolled_only": False, "encrypted_only": True}
+    code, said, _ = t.run("encrypted", "off")
+    assert code == 0 and said.startswith("plain http: let through")
+    assert t.settings.get("screens") == {"enrolled_only": False, "encrypted_only": False}
+    code, _, err = t.run("encrypted")
     assert code == 2 and err.startswith("usage:")
 
 
