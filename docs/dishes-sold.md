@@ -134,7 +134,8 @@ for**, `food-cost-aim.md`), the screen marks what is over it in the days you pic
 - **A dish with a number of its own** (the same page, under its category: `food-cost-aim.md`, "A dish's
   own"): the dish and its sizes are held to that number before its category's. Over it, the mark says the
   number ("over your 45%"). Within it, the dish says "aims for 85%" at the end of its line under Push or
-  fix and After cost, so a food cost far over everybody else's number is seen to be meant.
+  fix and After cost, so a food cost far over everybody else's number is seen to be meant. The number is
+  typed from here as well: tap the dish, then **Its own food cost** (see "Under a dish").
 - **A category as a whole** (since 2 December 2026): everything a category sold in those days that has a
   cost is held together against the same number. The button of the categories carries a red count of the
   categories that are over. In its list such a category says "food cost 40.2%, over your 30% by
@@ -176,6 +177,10 @@ that, a dish with no sizes and no choices did not open). It opens to:
   after week"), and for a dish with sizes each size's by itself (see "Each size week after week"). A dish
   with no sizes and no choices opens to this button alone. A dish the menu no longer
   has (under **Off the menu now**) has no such button, and has an arrow only where it has sizes or choices.
+- **Its own food cost**, a button beside it (since 5 December 2026), once a food cost is aimed for: with
+  a manager's PIN the dish is given a percent of its own to aim for, right there, without a trip to
+  Location (`food-cost-aim.md`, "A dish's number from Dishes sold"). A dish the menu shows no more has no
+  such button.
 
 Each of the sizes and choices has the days before beside it as well. For a size, up is green and down is red, as for the
 dish. For a choice the change is in plain letters: more Mild is not better than more Medium, it is only how

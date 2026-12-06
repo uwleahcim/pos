@@ -3,9 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../day_report.dart' show dollars, isMoney;
 import '../dishes_report.dart';
+import '../powers.dart';
 import '../sales_report.dart';
+import 'dish_aim_dialog.dart';
 import 'fold_away.dart';
 import 'grow_in.dart';
+import 'menu_editor.dart' show ManagerPinDialog;
 import 'report_cards.dart';
 import 'span_report.dart';
 import 'theme.dart';
@@ -21,7 +24,8 @@ import 'theme.dart';
 /// would meet it, and the list can hold those alone. The hub holds each category's dishes together against
 /// the same number too: the button of the categories counts the ones over theirs, and its list can stand by
 /// food cost, the furthest over first, each beside what its food cost was in the days before. Under the food
-/// cost of the days, a button opens the same food cost week after week ([_WeeksSheet]).
+/// cost of the days, a button opens the same food cost week after week ([_WeeksSheet]). A dish the menu shows
+/// opens to a button that gives it a food cost of its own to aim for, behind a manager's PIN ([DishAimDialog]).
 /// The hub does every sum; this only puts them in order.
 class DishesScreen extends StatefulWidget {
   const DishesScreen({
@@ -34,6 +38,7 @@ class DishesScreen extends StatefulWidget {
     this.other,
     this.measure = DishMeasure.count,
     this.categoriesByCost = false,
+    this.edits = false,
   });
 
   final PosApi api;
@@ -55,6 +60,10 @@ class DishesScreen extends StatefulWidget {
   /// Opened from the food cost on Today: once the days are read, the list of categories opens by itself, by
   /// food cost, where the hub held any category as a whole. Once only: read again, the screen stays as it is.
   final bool categoriesByCost;
+
+  /// Whether [token] is a manager's or an owner's session. The button that gives a dish a food cost of its
+  /// own then asks for no PIN; of anybody else who may read the reports it asks for a manager's.
+  final bool edits;
 
   @override
   State<DishesScreen> createState() => _DishesScreenState();
@@ -88,6 +97,10 @@ class _DishesScreenState extends State<DishesScreen> {
 
   /// Whether the list of categories is still to open by itself ([DishesScreen.categoriesByCost]).
   late bool _opensCategories = widget.categoriesByCost;
+
+  /// The manager's session a PIN bought here for a dish's own food cost, where the screen's own is not one
+  /// ([DishesScreen.edits]): asked for once while the screen stays open, as Contests asks for its own.
+  String? _manager;
 
   /// The category shown ([DishCategory.id]); null for all the menu.
   String? _category;
@@ -229,6 +242,11 @@ class _DishesScreenState extends State<DishesScreen> {
       'aim for: ${[if (dishes) 'the dish\'s own percent where it has one', if (categories) 'the percent of its category where the category has its own'].join(', else ')} (Location settings, Food cost for '
       'each category), and ${rest == null ? 'nothing otherwise' : 'your $rest% otherwise'}, with what each would '
       'have to sell for to meet it, the options it went out with counted. Nothing changes a price by itself.';
+
+  /// What the note at the foot says more where a dish opens to the button for a food cost of its own.
+  static const _ownButtonNote =
+      ' A dish the menu shows opens to "Its own food cost": with a manager\'s PIN the dish is given a percent '
+      'of its own to aim for, right here.';
 
   /// What the line under a dish says more where the dish aims for a food cost of its own ([DishSold.aimOwn])
   /// and is within it: over it, the mark says the number.
@@ -507,6 +525,72 @@ class _DishesScreenState extends State<DishesScreen> {
     builder: (_) => _WeeksSheet(api: widget.api, token: widget.token, category: category?.id, dish: dish, whose: whose),
   );
 
+  /// A dish's own food cost to aim for, typed from under the dish (docs/food-cost-aim.md, "A dish's number
+  /// from Dishes sold"). A manager's PIN first where the screen was not opened with one, then the box
+  /// ([DishAimDialog]); once the hub kept the number the days are read again, the list where it stands.
+  Future<void> _aimFor(DishesReport report, DishSold dish) async {
+    final category = report.categoryOf(dish);
+    // the screen's own session where that is a manager's, else the one a PIN bought here
+    var token = _manager ?? (widget.edits ? widget.token : null);
+    // (what was typed before the hub asked for the PIN again: the box comes back holding it)
+    String? typed;
+    for (;;) {
+      if (!mounted) return;
+      token ??= _manager = await showDialog<String>(
+        context: context,
+        builder: (_) => ManagerPinDialog(
+          api: widget.api,
+          device: widget.api.settings.device,
+          action: 'Go on',
+          what: 'give a dish its own food cost',
+          power: settingsPower,
+        ),
+      );
+      if (token == null || !mounted) return;
+      final session = token;
+      final closed = await showDialog<Object>(
+        context: context,
+        builder: (_) => DishAimDialog(
+          api: widget.api,
+          token: session,
+          dish: dish.item!,
+          name: dish.name,
+          own: dish.aimOwn,
+          // (what it goes by without its own: its category's where the category has one, else the restaurant's)
+          otherwise: category?.aimPercent ?? report.aimPercent,
+          ofCategory: category?.aimPercent != null,
+          typed: typed,
+        ),
+      );
+      if (!mounted) return;
+      if (closed is DishAimNoManager) {
+        // The hub took the session for no manager's (its hour is over): the PIN is asked for, and the box
+        // comes again with what was typed.
+        token = _manager = null;
+        typed = closed.typed;
+        continue;
+      }
+      if (closed is DishAimSaved) {
+        final percent = closed.percent;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              key: const ValueKey('dish-aim-saved'),
+              content: Text(
+                percent == null
+                    ? '${dish.name} has no food cost of its own now'
+                    : '${dish.name} aims for $percent% now',
+              ),
+            ),
+          );
+        // (the list stays as it is until the hub has read the days again with the number)
+        await _load();
+      }
+      return;
+    }
+  }
+
   /// What stands over the list: the days, what all the dishes came to, and how the list is ordered.
   Widget _head(BuildContext context, DishesReport report, List<DishSold> shown) {
     final theme = Theme.of(context);
@@ -781,7 +865,15 @@ class _DishesScreenState extends State<DishesScreen> {
   /// aims for: a dish or a size the hub found over it, or over its category's own ([OverAim.own]), says so
   /// where the list is about what a dish leaves (its four groups, After cost) and where it holds the dishes
   /// over theirs alone.
-  Widget _dish(BuildContext context, DishSold dish, int rank, num most, {DishesReport? sorted, int? aim}) {
+  Widget _dish(
+    BuildContext context,
+    DishSold dish,
+    int rank,
+    num most, {
+    DishesReport? sorted,
+    int? aim,
+    VoidCallback? onAim,
+  }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
@@ -949,10 +1041,22 @@ class _DishesScreenState extends State<DishesScreen> {
                 if (dish.item case final item?)
                   Align(
                     alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      key: ValueKey('dish-weeks:${dish.id}'),
-                      onPressed: () => _showWeeks(null, dish.name, dish: item),
-                      child: const Text('Week after week'),
+                    child: Wrap(
+                      children: [
+                        TextButton(
+                          key: ValueKey('dish-weeks:${dish.id}'),
+                          onPressed: () => _showWeeks(null, dish.name, dish: item),
+                          child: const Text('Week after week'),
+                        ),
+                        // The dish's own food cost to aim for, typed here ([_aimFor]): beside the weeks from
+                        // the moment the dish opens, and it reads the same whether the dish has one or not.
+                        if (onAim != null)
+                          TextButton(
+                            key: ValueKey('dish-aim:${dish.id}'),
+                            onPressed: onAim,
+                            child: const Text('Its own food cost'),
+                          ),
+                      ],
                     ),
                   ),
               ],
@@ -1021,7 +1125,18 @@ class _DishesScreenState extends State<DishesScreen> {
                 final line = lines[index - 1];
                 final dish = line.dish;
                 if (dish == null) return _groupHead(context, line.group!);
-                return _dish(context, dish, line.rank, most, sorted: groups == null ? null : report, aim: aim);
+                return _dish(
+                  context,
+                  dish,
+                  line.rank,
+                  most,
+                  sorted: groups == null ? null : report,
+                  aim: aim,
+                  // Only a dish the menu shows is held to a number of its own, and the button is there only
+                  // where something is aimed for already: until a number is typed under Location, the list
+                  // is what it was.
+                  onAim: dish.item != null && dish.onMenu && report.aims ? () => _aimFor(report, dish) : null,
+                );
               }
               return Padding(
                 padding: const EdgeInsets.only(top: 12),
@@ -1037,6 +1152,7 @@ class _DishesScreenState extends State<DishesScreen> {
                       : aim == null
                       ? ''
                       : _aimNote(aim)}'
+                  '${report.aims ? _ownButtonNote : ''}'
                   '${report.holdsWholes ? _wholeNote : ''}'
                   '${report.leavesOut ? _apartNote : ''}'
                   '${report.namesOver ? _fromNote : ''}',

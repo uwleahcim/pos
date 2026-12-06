@@ -164,7 +164,7 @@ mixin _LocationView
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => Navigator.of(context).push(
                         PosPageRoute<void>(
-                          builder: (_) => SalesScreen(api: widget.api, token: widget.token),
+                          builder: (_) => SalesScreen(api: widget.api, token: widget.token, edits: _may(settingsPower)),
                         ),
                       ),
                     ),
@@ -177,7 +177,8 @@ mixin _LocationView
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => Navigator.of(context).push(
                         PosPageRoute<void>(
-                          builder: (_) => DishesScreen(api: widget.api, token: widget.token),
+                          builder: (_) =>
+                              DishesScreen(api: widget.api, token: widget.token, edits: _may(settingsPower)),
                         ),
                       ),
                     ),
