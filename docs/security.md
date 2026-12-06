@@ -27,6 +27,14 @@ manager's session first.
 `POST /events/photos` stays open: a screen sends its picture at the moment of the step, before anybody is
 asked for anything, and a picture nobody may read gives nothing away.
 
+**A customer's card** (`GET /customers/lookup`) said everything the hub knows of a number to whoever asked:
+the note kept about them, their orders with the dishes, their points, their e-mail and their address. It
+says all of that to a screen somebody is signed in on (the sign-in's token, "Who is acting" below), which
+is every screen an order is taken at. To a screen nobody is signed in on it says the name and the tags
+alone, as the banner of a ringing call does (`GET /customers/tags`): enough to greet the caller, nothing to
+read off a number. An app older than this sends no token, and sees the name and the tags until it is
+rebuilt; the sign-in's token has been in the app since the day of "Who is acting".
+
 A hub with no texting service set up "sends" its texts into its own log. That log line no longer has the
 customer's number or the words in it: only what kind of text it was, the language, the check and the length
 (`pos.messaging.LogMessenger`).
@@ -65,6 +73,7 @@ the call says about itself (`staff_id`, `by`) decides nothing:
 | `PUT /customers/{phone}`, `POST /menu/86`, `POST /online/seen` | the name written down as `by` |
 | `POST /customers/match` | that somebody is signed in: the list of numbers while one is typed (`customers.md`) names guests by the first digits of their numbers |
 | `PUT /staff/{id}/preferences` | only that person changes their own (403 `not_yours`) |
+| `POST /orders/{id}/ops` | who did each operation (`by`, `by_id`; a discount's `applied_by`), where the screen sent a sign-in: what the check's history, the void report and the dishes taken off say. See "An order's operations" below for what comes with no sign-in |
 
 Without a token these answer **401 `signed_out`**, and so does a token that is forged, expired, an
 approval's, or of somebody who left. The app locks the screen on that answer, exactly as the idle lock does:
@@ -75,12 +84,18 @@ manager's session or an approval, never locks the screen: that answer is about t
 
 ### What is not asked for yet
 
-- **An order's operations** (`POST /orders/{id}/ops`). The log takes operations as before, and `by` on an
-  operation is still the screen's word. What needs a manager there is already behind an approval token
-  (voids, discounts, reopening). The reason it was left open is gone: the app's outbox used to throw a batch
-  away when the hub answered 4xx, and since workstream 3.1 of the audit it keeps everything a 401 leaves
-  and asks again (`outbox.md`). Asking for the token here is now a decision of its own: a screen that
-  locked with orders waiting holds them until somebody signs in on it.
+- **An order's operations** (`POST /orders/{id}/ops`). The log takes operations with no sign-in as before:
+  a kitchen screen's `done` has nobody signed in behind it, and a screen that locked with orders waiting
+  would otherwise hold them until somebody signs in on it (the outbox keeps everything a 401 leaves and asks
+  again, `outbox.md`). What *has* changed: where the screen sends a sign-in, which every screen an order is
+  taken at does, who did each operation is the sign-in's word and not the screen's (the table above). An
+  operation stamped while no backend answered (`offline`, ADR 6) keeps the name the screen wrote, since the
+  hub was not there to ask and whoever is signed in when the outbox drains may be somebody else. An
+  operation that names a person and comes with no sign-in is taken as it came, and the hub says so in its
+  log once an hour for each screen ("sent an order's operations in ... name with no sign-in"): an app not
+  rebuilt yet, or something to look at. A sign-in that is forged or has run out is 401 `signed_out` here as
+  everywhere. What needs a manager there is behind an approval token (voids, discounts, reopening). The
+  screen's key (`docs/screens.md`) says which screens may send operations at all.
 - **Reading orders, the menu and the floor; printing; the push relay; customer lookup.** Kitchen screens,
   pickup boards and guest displays have nobody signed in, and they read and print all evening. These close
   by the *screen's* key, not a person's: each screen is enrolled once by a manager and sends a key of its
@@ -125,9 +140,18 @@ an hour for each person ("a screen acted as ... with no sign-in"). A call that *
 held to it. Take the line out again when every screen is rebuilt; `hubctl update` (or `docker compose up
 -d`) puts it in force.
 
-(`pos/api/auth.py`: `signed_in`, `acting`, `acting_name`; `tests/test_signed_in.py`,
-`tests/test_open_pages.py`; in the app `lib/api/transport.dart` (`_SignedIn`), `lib/session.dart`,
-`test/signed_in_test.dart`.)
+**The line holds a week**, from the first start of the hub that saw it, and then no longer: a line left in
+by mistake would be the hub as it was before, for good. After seven days the hub refuses the calls with no
+token as a hub without the line does, and says so in its log once an hour ("POS_UNSIGNED_SCREENS=1 has been
+in the hub's file for 8 days and no longer holds"). `hubctl status` says while the line is in. When the week
+began is written beside the hub's own key (`/keys/unsigned-since`, a volume no backup holds), so a restart
+does not start it again; a hub started without the line forgets it, and the next change-over has a week of
+its own. A change-over that takes longer than a week: take the line out and put it back, with your eyes
+open.
+
+(`pos/api/auth.py`: `signed_in`, `acting`, `acting_name`, `unsigned_screens`; `pos/api/ops.py`:
+`signed_words`; `tests/test_signed_in.py`, `tests/test_open_pages.py`; in the app `lib/api/transport.dart`
+(`_SignedIn`), `lib/session.dart`, `test/signed_in_test.dart`.)
 
 ## Which screens
 

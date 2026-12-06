@@ -36,6 +36,7 @@ from pos.orders.sales import class_net
 from pos.reservations import Reservations
 from pos.waitlist import Waitlist
 
+from ..conftest import server
 from .test_check_guests import NOVAK, check
 from .test_day import BEER, DSN, EGGROLL, WINGS, Hub, at
 from .test_guest_tags import book_table, seat, shown, wait
@@ -92,7 +93,7 @@ def earned(h: Hub, phone: str) -> dict[str, tuple[int, str]]:
 
 
 def looked_up(h: Hub, phone: str) -> dict:
-    answer = h.c.get("/customers/lookup", params={"phone": phone})
+    answer = h.c.get("/customers/lookup", params={"phone": phone}, headers=server(h.c))
     assert answer.status_code == 200, answer.text
     return answer.json()
 

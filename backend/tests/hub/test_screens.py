@@ -69,3 +69,12 @@ def test_the_hub_s_own_health_is_asked_without_a_key(hub):
     for call in hub.calls("curl"):
         if any("/health" in word for word in call["argv"]):
             assert "-H" not in call["argv"]
+
+
+def test_status_says_when_the_line_that_trusts_screens_about_who_is_signed_in_is_in(hub):
+    """docs/security.md, "Changing over": the line holds a week, and status says it is there until it is taken out."""
+    assert "POS_UNSIGNED_SCREENS" not in hub.hubctl("status").stdout
+    hub.env_file.write_text(hub.env_file.read_text() + "POS_UNSIGNED_SCREENS=1\n")
+    said = hub.hubctl("status").stdout
+    assert "screens: POS_UNSIGNED_SCREENS is in" in said
+    assert "7 days" in said and "take the line out" in said

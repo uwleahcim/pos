@@ -17,7 +17,7 @@ from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore
 from pos.tax import massachusetts
 
-from ..conftest import T0, own_dishes
+from ..conftest import T0, own_dishes, server
 from .test_menu_orders import DINNER, GTC_QUART
 
 DAY = 24 * 60 * 60_000
@@ -62,7 +62,7 @@ def order(c: TestClient, order_id: str, at: int, *dishes: dict, phone: str = LIN
 
 
 def card(c: TestClient, phone: str) -> dict:
-    answer = c.get("/customers/lookup", params={"phone": phone})
+    answer = c.get("/customers/lookup", params={"phone": phone}, headers=server(c))
     assert answer.status_code == 200
     return answer.json()
 
@@ -235,3 +235,22 @@ def test_notes_are_kept_in_postgresql_the_same_way():
         assert again.get("7815550101")["note"] == "no MSG"
     finally:
         again.close()
+
+
+def test_a_screen_nobody_is_signed_in_on_is_told_the_name_and_the_tags_and_nothing_else():
+    """docs/security.md, "Who may read what": the note, the orders, the points and the address of whoever is at
+    a number are read with a sign-in; without one, enough to greet the caller by name."""
+    c = client()
+    order(c, "o1", 0, GTC_QUART)
+    c.app.state.guest_tags.put("7815550101", ["VIP"], by="Mike", at_ms=NOW)
+    bare = c.get("/customers/lookup", params={"phone": LINDA})
+    assert bare.status_code == 200, bare.text
+    assert bare.json() == {"phone": "7815550101", "known": True, "name": "Linda", "tags": ["VIP"]}
+    whole = card(c, LINDA)
+    assert (whole["orders"], whole["tags"], len(whole["recent"])) == (1, ["VIP"], 1)
+    assert {"note", "points", "back_due", "first_due", "before", "email", "address"} <= set(whole)
+    # a token that is forged or has run out is refused, as on every call made in a person's name
+    forged = c.get("/customers/lookup", params={"phone": LINDA}, headers={"authorization": "Bearer made.up"})
+    assert (forged.status_code, forged.json()["detail"]["error"]) == (401, "signed_out")
+    # a number nobody knows is as unknown to a bare screen
+    assert c.get("/customers/lookup", params={"phone": "781 555 0199"}).json()["known"] is False

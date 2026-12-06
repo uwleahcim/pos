@@ -11,6 +11,7 @@ from pos.online.gloriafood import FetchFailed
 from pos.online.inbox import KEEP_DAYS, MOST_TRIES, Arrival, Inbox
 from pos.online.service import ASK_GAP_MS, UNREAD_SLIP_MS, OnlineOrders
 
+from ..conftest import server
 from ..printing.fake_printer import decode
 from .hub import MINUTE, NOW, Hub
 from .orders import extra, order, reservation, row
@@ -410,7 +411,7 @@ def test_the_customer_s_email_address_is_on_the_order_and_on_no_paper():
 def test_the_next_order_taken_for_that_number_starts_with_the_email_address_the_website_gave():
     hub = Hub()
     hub.accept(lunch())
-    card = hub.client.get("/customers/lookup", params={"phone": "+1 781 555 0142"}).json()
+    card = hub.client.get("/customers/lookup", params={"phone": "+1 781 555 0142"}, headers=server(hub.client)).json()
     assert (card["known"], card["name"], card["email"]) == (True, "Pat Example", "pat@example.com")
 
 
