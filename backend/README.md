@@ -66,6 +66,10 @@ beside the API, the middleware, a line for each module) and defines no call. Wha
 - Which part may import which is written down (`docs/module-map.md`; the contracts under `[tool.importlinter]`
   in `pyproject.toml`) and held by `tests/test_module_map.py`: the menu knows of no order, nothing but the
   server imports `pos.api`. `.venv/bin/lint-imports` says the same on its own.
+- No call says in `/openapi.json` what it answers (every handler gives a plain dict), so `routes.txt` holds what
+  a call takes and not what it gives. `tests/contract/test_app_fixtures.py` holds the answers the app's tests
+  are written against (`apps/pos_app/test/fixtures/*.json`: a check, the floor, the menu, two dishes) to what
+  the hub answers today: a field renamed in one of those answers fails there, and says which.
 - A module of routes says at its top what it reads of the hub: a `Needs` (a `typing.Protocol`, a line for each
   thing) and `hub: Needs = app.state` in its `add_...(app)`; its routes read `hub.store`, never `app.state`
   (`pos/api/notes.py` shows it). `tests/test_route_needs.py` holds each list to the code, and holds the modules
