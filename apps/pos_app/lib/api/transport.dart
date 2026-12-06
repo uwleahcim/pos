@@ -74,6 +74,12 @@ class _SignedIn extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    // Once this screen holds the location's authority, a call to an address of the restaurant's own network
+    // goes over https, trusting that authority and nothing else (hub_tls.dart; docs/tls.md). Never in the
+    // clear: a call that cannot be sent encrypted is not sent.
+    final authority = _transport.settings.hubAuthority;
+    final encryptedTo = authority == null ? null : overTls(request.url, authority.port);
+    if (encryptedTo != null) request = copiedTo(request, encryptedTo);
     // Nothing goes out in the clear to an address that is not on the restaurant's own network: not the call,
     // and not who is signed in (local_network.dart).
     if (!plainHttpAllowed(request.url)) throw NotLocalException(request.url);
@@ -87,7 +93,19 @@ class _SignedIn extends http.BaseClient {
     if (!explicitAuth && token != null) request.headers['authorization'] = 'Bearer $token';
     final key = _transport.settings.screenKey;
     if (key != null && !request.headers.containsKey(screenHeader)) request.headers[screenHeader] = key;
-    final response = await _inner.send(request);
+    final http.StreamedResponse response;
+    if (encryptedTo == null) {
+      response = await _inner.send(request);
+    } else {
+      try {
+        response = await _transport._encrypted(authority!).send(request);
+      } on HandshakeException catch (err) {
+        _transport.notTrusted.value = request.url.host;
+        throw NotTrustedException(request.url, err.message);
+      }
+      if (_transport.notTrusted.value != null) _transport.notTrusted.value = null;
+    }
+    if (authority == null && response.statusCode < 500) _transport._learnAuthority();
     final signedOut = response.statusCode == 401 && response.headers.containsKey('x-pos-signed-out');
     if (!explicitAuth && signedOut) _transport.onSignedOut?.call(token);
     final turnedAway = response.statusCode == 401 ? response.headers[enrollHeader] : null;
@@ -140,8 +158,61 @@ abstract class PosTransport {
     this.cache,
     DateTime Function()? clock,
     this.random,
+    http.Client Function(String ca)? encrypted,
+    this.learnAuthority = false,
   }) : _plain = client ?? http.Client(),
+       _trusting = encrypted ?? trustingClient,
        _clock = clock ?? DateTime.now;
+
+  /// Makes the client a call over https to the restaurant's own network goes out through: one that trusts the
+  /// location's authority and nothing else ([trustingClient]); a test hands its own.
+  final http.Client Function(String ca) _trusting;
+  http.Client? _trusted;
+  String? _trustedCa;
+
+  http.Client _encrypted(HubAuthority authority) {
+    if (_trusted == null || _trustedCa != authority.ca) {
+      _trusted?.close();
+      _trusted = _trusting(authority.ca);
+      _trustedCa = authority.ca;
+    }
+    return _trusted!;
+  }
+
+  /// Whether this screen asks its hub for the location's authority by itself, once a call got through and it
+  /// holds none (docs/tls.md): the app does, so a screen enrolled before the hub served https takes it with
+  /// nothing done at the screen. A test need not.
+  final bool learnAuthority;
+  DateTime? _askedAuthority;
+
+  /// Asks the hub for the location's authority (`GET /screens/me`, the `tls` in it), at most every ten
+  /// minutes while none is held.
+  void _learnAuthority() {
+    if (!learnAuthority || settings.hubAuthority != null) return;
+    final now = _clock();
+    final asked = _askedAuthority;
+    if (asked != null && now.difference(asked) < const Duration(minutes: 10)) return;
+    _askedAuthority = now;
+    unawaited(() async {
+      try {
+        told((await _get('/screens/me'))['tls']);
+      } catch (_) {
+        // an older hub, or none that answers: asked again later
+      }
+    }());
+  }
+
+  /// A hub said the location's authority (`tls` in `GET /screens/me`, `GET /screens/tls` or an enrollment's
+  /// answer). Kept where this screen holds none; one it holds already is not replaced by a hub's word in the
+  /// clear: Settings forgets it, by hand ([Settings.forgetHubAuthority]).
+  void told(Object? tls) {
+    final authority = HubAuthority.fromJson(tls);
+    if (authority != null && settings.hubAuthority == null) unawaited(settings.saveHubAuthority(authority));
+  }
+
+  /// The host whose certificate this screen did not trust at the last call over https to it (not the
+  /// location's authority's, or not for that address), or null while the calls go through. Settings says so.
+  final ValueNotifier<String?> notTrusted = ValueNotifier(null);
 
   final DateTime Function() _clock;
 

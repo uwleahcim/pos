@@ -210,6 +210,7 @@ PosApi.kitchenNotesKnown: List<String> kitchenNotesKnown
 PosApi.kitchenScreen: Future<KitchenBoard?> kitchenScreen(List<String> stations, {bool pass = false})
 PosApi.kitchenTimes: Future<KitchenTimes> kitchenTimes(String token, {String? from, String? to})
 PosApi.lastOrder: Future<Order?> lastOrder({required String phone})
+PosApi.learnAuthority: final bool learnAuthority
 PosApi.listOrders: Future<List<Order>> listOrders({String? status, Duration? within, DateTime? day})
 PosApi.live: LiveFeed get live
 PosApi.liveDrive: Future<LiveDrive?> liveDrive()
@@ -221,7 +222,8 @@ PosApi.menuRevision: Future<int> menuRevision()
 PosApi.menus: Future<(int, List<Menu>)> menus({String channel = 'pos', String locale = 'en'})
 PosApi.myContests: Future<MyContests> myContests(String staffId)
 PosApi.neverReached: static bool neverReached(Object err, {bool? apple})
-PosApi.new: PosApi(settings, {client, timeout, cache, clock, random})
+PosApi.new: PosApi(settings, {client, timeout, cache, clock, random, encrypted, learnAuthority})
+PosApi.notTrusted: final ValueNotifier<String?> notTrusted
 PosApi.notesBoard: Future<NotesBoard> notesBoard(String token)
 PosApi.notesSeen: Future<MyNotes> notesSeen(String staffId, Iterable<String> noteIds)
 PosApi.nowMs: int nowMs()
@@ -300,6 +302,7 @@ PosApi.saveDeliveryFees: Future<DeliveryFees> saveDeliveryFees(String token, Del
 PosApi.saveDeskPhones: Future<DeskPhoneLinks> saveDeskPhones(String token, DeskPhoneLinks links)
 PosApi.saveDishFoodCost: Future<FoodCostAim> saveDishFoodCost(String token, String dish, int? percent)
 PosApi.saveDriveLookups: Future<DriveLookups> saveDriveLookups(String token, {DriveOrder? distance, DriveOrder? traffic})
+PosApi.saveEncryptedRule: Future<bool> saveEncryptedRule(String token, {required bool encryptedOnly})
 PosApi.saveFaceSetting: Future<bool> saveFaceSetting(String token, {required bool enabled})
 PosApi.saveFloorPlan: Future<FloorPlanEdit> saveFloorPlan(String token, Map<String, dynamic> plan)
 PosApi.saveFoodCostAim: Future<FoodCostAim> saveFoodCostAim(String token, FoodCostAim aim, {bool withCategories = false})
@@ -385,6 +388,7 @@ PosApi.ticketSkips: Future<TicketSkips?> ticketSkips()
 PosApi.ticketWords: Future<TicketWords> ticketWords()
 PosApi.timeout: final Duration timeout
 PosApi.today: Future<TodayReport> today(String token)
+PosApi.told: void told(Object? tls)
 PosApi.tryAddressList: Future<AddressListTry> tryAddressList(String token, {String service = 'google'})
 PosApi.tryMaps: Future<Measured> tryMaps(String address, String via)
 PosApi.tryShipday: Future<HubKeys> tryShipday(String token)
@@ -411,8 +415,10 @@ PosTransport.connection: final ValueNotifier<Connection> connection
 PosTransport.enrollment: final ValueNotifier<String?> enrollment
 PosTransport.failbackAfter: static const failbackAfter
 PosTransport.health: Future<Map<String, dynamic>> health()
+PosTransport.learnAuthority: final bool learnAuthority
 PosTransport.neverReached: static bool neverReached(Object err, {bool? apple})
-PosTransport.new: PosTransport(settings, {client, timeout, cache, clock, random})
+PosTransport.new: PosTransport(settings, {client, timeout, cache, clock, random, encrypted, learnAuthority})
+PosTransport.notTrusted: final ValueNotifier<String?> notTrusted
 PosTransport.nowMs: int nowMs()
 PosTransport.onSignedOut: void Function(String? token)? onSignedOut
 PosTransport.openLive: Future<http.StreamedResponse> openLive(String base)
@@ -421,6 +427,7 @@ PosTransport.random: final Random? random
 PosTransport.settings: final Settings settings
 PosTransport.signedInToken: String? signedInToken
 PosTransport.timeout: final Duration timeout
+PosTransport.told: void told(Object? tls)
 checkNumbers: List<int>? checkNumbers(Object? said)
 enrollHeader: const enrollHeader
 enrollmentWords: String? enrollmentWords(ApiException err)

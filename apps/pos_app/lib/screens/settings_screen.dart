@@ -370,6 +370,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  /// Forgets the location's authority (docs/tls.md): for a hub set up afresh, whose certificate this screen no
+  /// longer trusts. The screen reaches the hub in plain http again, and takes its authority again at once.
+  Future<void> _forgetAuthority() async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Forget the hub's authority?"),
+        content: const Text(
+          'This screen then reaches the hub in plain http, and takes the authority the hub tells it next. Do this '
+          "when the hub was set up afresh, and compare what Settings shows afterwards with sudo hubctl tls.",
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep')),
+          FilledButton(
+            key: const ValueKey('forget-authority-sure'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Forget'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    await widget.settings.forgetHubAuthority();
+    widget.api?.notTrusted.value = null;
+    if (mounted) setState(() {});
+    unawaited(_askStanding());
+  }
+
   /// A manager's PIN, typed here, enrolls this screen (docs/screens.md): the hub hands it a key of its own,
   /// kept on the device and sent with every call from now on. The device name is what the screen is enrolled
   /// under, so it has to be saved first.
@@ -419,6 +447,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } finally {
       if (mounted) setState(() => _enrolling = false);
     }
+  }
+
+  /// The line under "Encrypted" (docs/tls.md): whether this screen reaches the hub over https, under which
+  /// authority, and what is wrong when it cannot.
+  String _tlsLine(String? notTrusted) {
+    final authority = widget.settings.hubAuthority;
+    final standing = _standing;
+    if (authority != null && notTrusted != null) {
+      return 'The certificate at $notTrusted is not the hub\'s as this screen knows the location, so nothing is '
+          'sent there. If the hub was set up afresh (a new secret), forget the authority here: the screen takes '
+          'the hub\'s again.';
+    }
+    if (authority != null) {
+      final rule = standing?.encryptedOnly ?? false ? ' The hub takes calls over https only.' : '';
+      return 'This screen reaches the hub over https (port ${authority.port}), trusting the location\'s authority '
+          'alone: ${authority.shortFingerprint}. sudo hubctl tls on the hub shows the same.$rule';
+    }
+    if (standing != null && !standing.older && !standing.servesTls) {
+      return 'Plain http: this hub serves no https (a hub with no secret of its own). sudo hubctl tls says why.';
+    }
+    return 'Plain http, for now: the screen takes the hub\'s authority the next time it asks the hub.';
   }
 
   /// The line under "This screen": enrolled, by whom and when, and the hub's rule; or why not.
@@ -1198,6 +1247,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             : _enroll,
                         child: Text(widget.settings.enrolled ? 'Enroll again' : 'Enroll'),
                       ),
+                    ),
+                  // How this screen reaches the hub: over https under the location's authority (docs/tls.md).
+                  if (widget.api != null)
+                    ValueListenableBuilder<String?>(
+                      valueListenable: widget.api!.notTrusted,
+                      builder: (context, notTrusted, _) {
+                        final held = widget.settings.hubAuthority != null;
+                        return ListTile(
+                          key: const ValueKey('terminal:encrypted'),
+                          leading: Icon(
+                            held && notTrusted == null ? Icons.lock_outline : Icons.lock_open_outlined,
+                            color: held && notTrusted == null
+                                ? scheme.primary
+                                : notTrusted != null
+                                ? scheme.error
+                                : null,
+                          ),
+                          title: Text(held && notTrusted == null ? 'Encrypted' : 'Not encrypted'),
+                          subtitle: Text(_tlsLine(notTrusted), key: const ValueKey('tls-line')),
+                          isThreeLine: true,
+                          trailing: held
+                              ? TextButton(
+                                  key: const ValueKey('forget-authority'),
+                                  onPressed: _forgetAuthority,
+                                  child: const Text('Forget'),
+                                )
+                              : null,
+                        );
+                      },
                     ),
                   if (widget.api != null)
                     ListTile(

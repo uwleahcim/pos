@@ -407,8 +407,9 @@ def derived(secret: bytes, purpose: str) -> bytes:
     any other purpose (HKDF). The same secret and purpose give the same key on every hub.
 
     The purposes: `vault` seals the keys a manager typed, `faces` the staff's face templates
-    (`pos.identity.faces`), `tokens` signs who is signed in (`pos.identity.tokens`) and `screens` signs
-    which screens are enrolled (`pos.identity.screens`). The secret itself is the key to nothing
+    (`pos.identity.faces`), `tokens` signs who is signed in (`pos.identity.tokens`), `screens` signs
+    which screens are enrolled (`pos.identity.screens`) and `tls` is the location's authority for https
+    (`pos.tls`). The secret itself is the key to nothing
     (docs/security.md, "Keys")."""
     info = f"{purpose} v1".encode()
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=b"pos-hub-keys", info=info).derive(secret)

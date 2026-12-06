@@ -139,9 +139,29 @@ step "The API's port is open on IPv4 and on nothing else: the rules that say who
 # (Docker's own word of where it opened the port, and then a call to the hub over IPv6, which nothing answers.
 # Published as "8000:8000" it was open on [::] as well on CI's runner.)
 opened=$(docker inspect -f '{{range .NetworkSettings.Ports}}{{range .}}{{.HostIp}} {{end}}{{end}}' "$(compose ps -q api)")
-[[ "$opened" == "0.0.0.0 " ]] || fail "the API's port is opened on: $opened"
+# Two ports: plain http on 8000 and https on 8443 (docs/tls.md), each on IPv4 alone.
+[[ "$opened" == "0.0.0.0 0.0.0.0 " ]] || fail "the API's ports are opened on: $opened"
 if curl -fsS -g -m 3 -o /dev/null 'http://[::1]:8000/health' 2> /dev/null; then fail "the API answers on IPv6"; fi
+if curl -fsS -g -k -m 3 -o /dev/null 'https://[::1]:8443/health' 2> /dev/null; then fail "the API answers https on IPv6"; fi
 echo "IPv4 only"
+
+step "The API answers https under the location's authority, and a screen that trusts it alone gets in"
+told=$(curl -fsS -m 5 http://127.0.0.1:8000/screens/tls 2> /dev/null || true)
+if [[ -z "$told" ]]; then
+  skip "this hub serves no https (no secret to make its authority from)"
+else
+  authority=$(mktemp)
+  jq -r .ca <<< "$told" > "$authority"
+  curl -fsS -m 5 --cacert "$authority" https://127.0.0.1:8443/health | jq -e '.status == "ok"' > /dev/null \
+    || fail "the API does not answer https under the authority it tells the screens"
+  curl -fsS -m 5 --cacert "$authority" https://localhost:8443/screens/me | jq -e '.encrypted == true' > /dev/null \
+    || fail "a call over https is not said to be one"
+  if curl -fsS -m 5 -o /dev/null https://127.0.0.1:8443/health 2> /dev/null; then
+    fail "the system's own authorities vouch for the hub's certificate"
+  fi
+  rm -f "$authority"
+  echo "https on 8443, $(jq -r '.fingerprint[0:23]' <<< "$told")..."
+fi
 
 step "The services are kept apart: the door (which the internet reaches) sees the API and nothing behind it"
 reach api db 5432 || fail "the API does not reach its database"

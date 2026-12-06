@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # hubctl: everyday commands for a POS hub.
-#   hubctl status | logs [service] | update [--no-backup] | rollback | restart | psql | backup [list|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink|recordings link|status|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | screens [revoke <id or name>|rule on|off] | customers import <file> [--apply]|status|forget
+#   hubctl status | logs [service] | update [--no-backup] | rollback | restart | psql | backup [list|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink|recordings link|status|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | screens [revoke <id or name>|rule on|off] | tls [status|names|rule on|off] | customers import <file> [--apply]|status|forget
 # How a hub is kept (backups, an update and the way back from one, the firewall): docs/hub-operations.md.
 set -euo pipefail
 # Whatever this writes is root's alone unless it says otherwise: the file of the hub's keys, a backup of every
@@ -273,6 +273,7 @@ pbx_known() {
 }
 
 # --- who reaches the API (`hubctl firewall`; docs/hub-operations.md, "Who reaches the hub") -----------------------
+API_PORTS="8000 8443" # plain http and https (docs/tls.md): the same API, the same rule
 # The interfaces Docker's own networks are on the hub, one a line: docker0, and one for each network of the
 # services (br-<the network's id>, or the name the network was given). What comes in on one of them is from one
 # of the hub's own containers. Fails when Docker does not say, or says what is no interface's name.
@@ -312,13 +313,18 @@ firewall_apply() {
   while IFS= read -r bridge; do
     iptables -w -A POS-API -i "$bridge" -j RETURN
   done <<< "$bridges"
-  # A connection whose first packet asked for port 8000 of the hub, in its direction to the hub: from a
-  # network named, let on; from anywhere else, dropped. (Docker has rewritten the address and the port by
-  # the time the rule sees the packet, so it goes by what the connection first asked for.)
+  # A connection whose first packet asked for port 8000 of the hub (plain http) or 8443 (https,
+  # docs/tls.md), in its direction to the hub: from a network named, let on; from anywhere else, dropped.
+  # (Docker has rewritten the address and the port by the time the rule sees the packet, so it goes by what
+  # the connection first asked for.)
   for net in ${nets//,/ }; do
-    iptables -w -A POS-API -p tcp -s "$net" -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL -j RETURN
+    for port in $API_PORTS; do
+      iptables -w -A POS-API -p tcp -s "$net" -m conntrack --ctorigdstport "$port" --ctdir ORIGINAL -j RETURN
+    done
   done
-  iptables -w -A POS-API -p tcp -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL -j DROP
+  for port in $API_PORTS; do
+    iptables -w -A POS-API -p tcp -m conntrack --ctorigdstport "$port" --ctdir ORIGINAL -j DROP
+  done
   iptables -w -C DOCKER-USER -j POS-API 2> /dev/null || iptables -w -I DOCKER-USER 1 -j POS-API
 }
 # Once the services were started anew: their networks may have been made anew with them, on interfaces the
@@ -328,6 +334,38 @@ firewall_again() {
   [[ -n "$(env_get POS_API_FROM)" ]] || return 0
   firewall_apply \
     || echo "=> The rule that says which networks reach the API could not be put in place again: hubctl firewall apply" >&2
+}
+
+# --- the hub's certificate (`hubctl tls`; docs/tls.md) ------------------------------------------------------------
+# The names and addresses the hub's certificate is good for, comma-separated: the hub's name and <name>.local
+# (as it announces itself), each of its IPv4 addresses, and whatever POS_TLS_ALSO in /opt/pos/.env adds (another
+# name the screens type, an address the router hands it). The API makes its certificate again at the start that
+# sees them change.
+tls_names() {
+  local name word also
+  local -a names=()
+  name=$(hostname 2> /dev/null | tr '[:upper:]' '[:lower:]' || true)
+  if [[ "$name" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; then names+=("$name" "$name.local"); fi
+  for word in $(hostname -I 2> /dev/null || true); do
+    if [[ "$word" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then names+=("$word"); fi
+  done
+  also=$(env_get POS_TLS_ALSO)
+  local -a said=()
+  [[ -z "$also" ]] || IFS=, read -r -a said <<< "$also"
+  for word in "${said[@]}"; do
+    word=${word#"${word%%[![:space:]]*}"}
+    word=${word%"${word##*[![:space:]]}"}
+    if [[ "$word" =~ ^[A-Za-z0-9.:-]{1,253}$ ]]; then names+=("$word"); fi
+  done
+  local IFS=,
+  printf '%s' "${names[*]}"
+}
+# POS_TLS_NAMES as the hub stands now, written where it changed. Succeeds only when it changed.
+tls_names_write() {
+  local now
+  now=$(tls_names)
+  [[ "$now" != "$(env_get POS_TLS_NAMES)" ]] || return 1
+  env_set POS_TLS_NAMES "$now"
 }
 
 # --- backups (docs/hub-operations.md) -------------------------------------------------------------------------------
@@ -474,6 +512,12 @@ case "${1:-status}" in
       echo "         for 7 days from the API's first start with the line (hubctl logs api says when it ran out);"
       echo "         take the line out once every screen is rebuilt, then hubctl update"
     fi
+    # https (docs/tls.md): whether the API serves it, under which authority, and whether plain http is still let
+    # through for the screens
+    printf 'tls:  '
+    curl -fsS --max-time 5 http://127.0.0.1:8000/screens/tls 2> /dev/null \
+      | jq -r '"https on \(.port), authority \(.fingerprint[0:23])..., good until \(.expires | strflocaltime("%Y-%m-%d"))"' 2> /dev/null \
+      || echo "no https (a hub without POS_SECRET or its keys volume serves plain http only: hubctl logs api)"
     printf 'pbx:  '
     api_curl -fsS http://127.0.0.1:8000/phones/status 2> /dev/null | jq -r 'if .configured then "\(.host) \(if .connected then "connected" else "NOT connected: \(.last_error // "")" end); \(.answers) answers, \(.pops) opened on a screen, \(.links) phones linked" else "not linked (hubctl pbx link)" end' || echo "unknown"
     printf 'push: '
@@ -532,6 +576,7 @@ case "${1:-status}" in
     hub_folders
     pbx_known
     announced || echo "=> The file that lets the screens find this hub could not be written; the update goes on." >&2
+    tls_names_write || true # the names the hub's certificate is good for (docs/tls.md), as the hub stands now
     # Cloudflare's tunnel program is built into the image, at the version backend/Dockerfile names.
     # POS_TUNNEL_IMAGE in /opt/pos/.env names another one (cloudflare/cloudflared:<version>) to stay on.
     build_args=()
@@ -1462,6 +1507,52 @@ case "${1:-status}" in
         ;;
     esac
     ;;
+  tls)
+    # The hub's https (docs/tls.md). The API makes the location's authority from the hub's secret and its own
+    # certificate under it, for the names and addresses POS_TLS_NAMES says; a screen takes the authority from
+    # the hub once and reaches it over https from then on. This says how that stands, writes the names again
+    # (the hub took another address), and turns plain http away for the screens, or lets it through again.
+    case "${2:-status}" in
+      status)
+        [[ $# -le 2 ]] || { echo "usage: hubctl tls [status | names | rule on|off]" >&2; exit 2; }
+        told=$(curl -fsS --max-time 5 http://127.0.0.1:8000/screens/tls 2> /dev/null || true)
+        if [[ -z "$told" ]]; then
+          echo "https: not served. Either the API is down (hubctl status), or the hub has no secret to make its"
+          echo "       authority from (POS_SECRET in $POS_HOME/.env, or the keys volume): hubctl logs api says which."
+        else
+          jq -r '"https:       on port \(.port)",
+            "authority:   \(.fingerprint)",
+            "             (a screen shows the same under Settings, This screen; check it once against this)",
+            "certificate: good until \(.expires | strflocaltime("%Y-%m-%d")), made again in its last month",
+            "names:       \(.names | join(", "))"' <<< "$told"
+        fi
+        echo "written:     $(env_get POS_TLS_NAMES)"
+        [[ "$(tls_names)" == "$(env_get POS_TLS_NAMES)" ]] \
+          || echo "=> The hub's names or addresses changed since: hubctl tls names"
+        compose exec -T api python -m pos.identity.screenctl list 2> /dev/null | grep '^plain http:' || true
+        ;;
+      names)
+        [[ $# -le 3 && ( -z "${3:-}" || "${3:-}" == --no-restart ) ]] || { echo "usage: hubctl tls names" >&2; exit 2; }
+        if tls_names_write; then
+          echo "The hub's certificate is for: $(env_get POS_TLS_NAMES)"
+          if [[ -z "${3:-}" ]]; then
+            compose up -d api
+            echo "The API made its certificate again as it started. Screens reach it on the new names at once."
+          fi
+        else
+          echo "Unchanged: $(env_get POS_TLS_NAMES)"
+        fi
+        ;;
+      rule)
+        [[ $# -eq 3 && ( "${3:-}" == on || "${3:-}" == off ) ]] || { echo "usage: hubctl tls rule on|off" >&2; exit 2; }
+        compose exec -T api python -m pos.identity.screenctl encrypted "$3"
+        ;;
+      *)
+        echo "usage: hubctl tls [status | names | rule on|off]" >&2
+        exit 2
+        ;;
+    esac
+    ;;
   staff)
     # The staff are changed in the app, by a manager (Location, Staff and PINs; docs/staff.md). This is the
     # way back in when no manager can sign in any more: the list, and a new PIN for one person. The PIN goes
@@ -1679,7 +1770,7 @@ for a in sorted(found):
       status)
         nets=$(env_get POS_API_FROM)
         if [[ -n "$nets" ]]; then
-          echo "The hub's API (port 8000) answers only $nets."
+          echo "The hub's API (ports 8000 and 8443) answers only $nets."
           if ! iptables -w -C DOCKER-USER -j POS-API 2> /dev/null; then
             echo "=> but the rule is NOT in place right now: hubctl firewall apply puts it back"
           else
@@ -1692,7 +1783,7 @@ for a in sorted(found):
             done <<< "$(docker_bridges || true)"
           fi
         else
-          echo "The hub's API (port 8000) answers every address that can reach the hub (hubctl firewall on <networks>)."
+          echo "The hub's API (ports 8000 and 8443) answers every address that can reach the hub (hubctl firewall on <networks>)."
         fi
         reached=$(seen | paste -sd' ' -)
         echo "Addresses that reached it in the last day: ${reached:-none}"
@@ -1735,7 +1826,7 @@ WantedBy=docker.service
 UNIT
         systemctl daemon-reload
         systemctl enable pos-firewall.service
-        echo "From now on the hub's API (port 8000) answers only $nets, also after a restart."
+        echo "From now on the hub's API (ports 8000 and 8443) answers only $nets, also after a restart."
         echo "A screen that lost the POS just now is on another network: hubctl firewall off is as before."
         ;;
       off)
@@ -1746,7 +1837,7 @@ UNIT
         systemctl disable pos-firewall.service 2> /dev/null || true
         rm -f "$unit"
         systemctl daemon-reload
-        echo "The hub's API (port 8000) answers every address that can reach the hub, as before."
+        echo "The hub's API (ports 8000 and 8443) answers every address that can reach the hub, as before."
         ;;
       apply)
         firewall_apply

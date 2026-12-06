@@ -75,7 +75,9 @@
   day the pay week starts on (`mon` or `sun`). The hours themselves are not a setting: they are in the
   clock's own tables.
 - `screens`: the screens' own keys (`pos/identity/screens.py`, docs/screens.md): `enrolled_only`, whether a
-  call from a screen without a key is turned away (off to start, while the screens are enrolled one by one).
+  call from a screen without a key is turned away (off to start, while the screens are enrolled one by one);
+  `encrypted_only`, whether a screen's call in plain http is turned away (off to start, while the screens'
+  apps are rebuilt; docs/tls.md).
   The screens themselves are not a setting: they are in the list's own table.
 - `bill`: the guest's bill on paper (`pos/printing/bill.py`): `printer`, the id of the printer the location's
   bills print at (null: the takeout station's printer, else the first; a screen may ask for another),
@@ -265,7 +267,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "time_clock": {"enabled": False, "breaks_paid": False, "week_starts": "mon"},
     # Off until every screen is enrolled: a hub that turns it on turns away every screen without a key of its
     # own (pos.identity.screens, docs/screens.md). A revoked key is turned away either way.
-    "screens": {"enrolled_only": False},
+    "screens": {"enrolled_only": False, "encrypted_only": False},
     # On to start, with what the old POS rang as free dishes: the owner asked for the question.
     "bag": {"enabled": True, "question": BAG_QUESTION, "choices": STANDARD_BAG_CHOICES},
     # Off, with no prices: a fee is the owner's to set, and nothing is added to a check until it is.
@@ -718,12 +720,16 @@ def clean_time_clock(data: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def clean_screens(data: Mapping[str, Any]) -> dict[str, Any]:
-    """The screens' rule as the app may set it, checked: `enrolled_only`, whether a call from a screen without
-    a key of its own is turned away (`pos.api.screens`). Raises ValueError on a bad value."""
-    enrolled_only = data.get("enrolled_only", DEFAULTS["screens"]["enrolled_only"])
-    if not isinstance(enrolled_only, bool):
-        raise ValueError("enrolled_only must be true or false")
-    return {"enrolled_only": enrolled_only}
+    """The screens' rules as the app may set them, checked: `enrolled_only`, whether a call from a screen
+    without a key of its own is turned away (`pos.api.screens`), and `encrypted_only`, whether a screen's
+    call in plain http is (docs/tls.md). Either left out is off. Raises ValueError on a bad value."""
+    cleaned: dict[str, Any] = {}
+    for name in ("enrolled_only", "encrypted_only"):
+        value = data.get(name, DEFAULTS["screens"][name])
+        if not isinstance(value, bool):
+            raise ValueError(f"{name} must be true or false")
+        cleaned[name] = value
+    return cleaned
 
 
 def clean_bag(data: Mapping[str, Any]) -> dict[str, Any]:

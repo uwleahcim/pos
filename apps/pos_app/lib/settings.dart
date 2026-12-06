@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'hub_tls.dart';
 import 'local_network.dart';
 import 'phone.dart';
 
@@ -30,6 +31,7 @@ class Settings extends ChangeNotifier {
     this.screenName = '',
     this.screenBy = '',
     this.screenMs,
+    this.hubAuthority,
     this._phone = const PhoneSettings(),
     this._prefs,
   }) : _endpoints = List.of(endpoints),
@@ -71,6 +73,7 @@ class Settings extends ChangeNotifier {
       screenName: prefs.getString('screen_name') ?? '',
       screenBy: prefs.getString('screen_by') ?? '',
       screenMs: prefs.getInt('screen_ms'),
+      hubAuthority: _authorityFrom(prefs),
       phone: phone,
       prefs: prefs,
     );
@@ -236,6 +239,40 @@ class Settings extends ChangeNotifier {
       await _prefs?.remove('screen_ms');
     } else {
       await _prefs?.setInt('screen_ms', atMs);
+    }
+    notifyListeners();
+  }
+
+  /// The location's authority (docs/tls.md): what this screen trusts the hub's certificate by. Null until a
+  /// hub that serves https told it ([saveHubAuthority]); from then on every call to an address of the
+  /// restaurant's own network goes over https, trusting this and nothing else.
+  HubAuthority? hubAuthority;
+
+  static HubAuthority? _authorityFrom(SharedPreferences prefs) {
+    final ca = prefs.getString('hub_ca');
+    final port = prefs.getInt('hub_ca_port');
+    if (ca == null || port == null) return null;
+    return HubAuthority(ca: ca, port: port, fingerprint: prefs.getString('hub_ca_fingerprint') ?? '');
+  }
+
+  /// A hub told this screen the location's authority: kept, and in force from the next call on.
+  Future<void> saveHubAuthority(HubAuthority authority) async {
+    final held = hubAuthority;
+    if (held != null && held.ca == authority.ca && held.port == authority.port) return;
+    hubAuthority = authority;
+    await _prefs?.setString('hub_ca', authority.ca);
+    await _prefs?.setInt('hub_ca_port', authority.port);
+    await _prefs?.setString('hub_ca_fingerprint', authority.fingerprint);
+    notifyListeners();
+  }
+
+  /// The authority is forgotten: this screen reaches the hub in plain http again, and takes the authority
+  /// afresh from the next hub that tells it one (the location's secret changed, or the one kept was wrong).
+  Future<void> forgetHubAuthority() async {
+    if (hubAuthority == null) return;
+    hubAuthority = null;
+    for (final name in const ['hub_ca', 'hub_ca_port', 'hub_ca_fingerprint']) {
+      await _prefs?.remove(name);
     }
     notifyListeners();
   }

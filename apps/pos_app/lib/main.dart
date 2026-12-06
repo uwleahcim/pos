@@ -55,7 +55,8 @@ Future<void> main() async {
   final finder = HubFinder.forPlatform();
   // The last menu, dishes, floor and tax rates read stay on disk, so the screen can still take orders when
   // no backend answers (ADR 6).
-  final api = PosApi(settings, cache: await ReadCache.load());
+  // learnAuthority: a screen takes the location's authority from its hub by itself (docs/tls.md)
+  final api = PosApi(settings, cache: await ReadCache.load(), learnAuthority: true);
   // The taps and the audit photos not sent yet are files too, beside the saved reads: a tap costs the same
   // however many are waiting. What an older build left in the preference store is taken over on the way.
   final prefs = await SharedPreferences.getInstance();

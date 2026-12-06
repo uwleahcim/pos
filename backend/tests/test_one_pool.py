@@ -279,13 +279,16 @@ def test_the_real_server_holds_a_few_connections_and_lets_go_of_them_as_it_stops
     assert "Traceback" not in errors and "couldn't stop thread" not in errors, errors
 
 
-def test_the_image_starts_the_hub_from_its_factory_with_one_worker():
-    """backend/Dockerfile: the server is handed `create_app`, so the hub is built once and where it serves;
-    and one worker, since the print jobs, the feed and the lockouts live in the one process."""
+def test_the_image_starts_the_hub_from_its_factory_in_one_process():
+    """backend/Dockerfile: `pos.serve` builds the hub once (`create_app`), where it serves, and serves it in
+    one process on both ports, since the print jobs, the feed and the lockouts live in the one process."""
     lines = (Path(__file__).resolve().parents[1] / "Dockerfile").read_text().splitlines()
     command = json.loads(next(line for line in reversed(lines) if line.startswith("CMD ")).removeprefix("CMD "))
-    assert command[:3] == ["uvicorn", "--factory", "pos.api.app:create_app"]
-    assert command[command.index("--workers") + 1] == "1"
+    assert command[:3] == ["python", "-m", "pos.serve"]
+    assert "--workers" not in command
+    import pos.serve
+
+    assert "create_app" in Path(pos.serve.__file__).read_text()
 
 
 def test_loading_the_api_builds_no_hub_and_its_old_name_still_finds_one(monkeypatch):

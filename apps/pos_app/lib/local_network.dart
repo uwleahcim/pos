@@ -95,3 +95,15 @@ class NotLocalException extends http.ClientException {
         url,
       );
 }
+
+/// A call over https to the restaurant's own network was not sent: the certificate that answered is not one
+/// the location's authority signed for that address (hub_tls.dart; docs/tls.md). Its words say "refused", which
+/// is how [PosApi] knows that nothing of the call ever reached a hub.
+class NotTrustedException extends http.ClientException {
+  NotTrustedException(Uri url, String why)
+    : super(
+        "refused by the POS itself: the certificate at ${url.host} is not the hub's, as this screen knows the "
+        'location ($why). If the hub was set up afresh, forget its authority in Settings, This screen',
+        url,
+      );
+}

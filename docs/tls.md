@@ -1,0 +1,102 @@
+# The screens' calls, encrypted
+
+How a screen's calls to the hub are encrypted on the restaurant's own network. Until now the hub answered
+plain http there, and every call carried who was signed in, the screen's key and the orders behind them:
+anybody on the same Wi-Fi who listened could read the open checks, a manager's PIN as it was typed, and the
+sign-in tokens, and use them. This was the last big item of the review's security list (docs/security.md,
+"Plain http").
+
+The hub now answers **https** too, on port **8443**, beside plain http on 8000. A screen with this app reaches
+it that way by itself, and once every screen does, a manager turns plain http away.
+
+## For a manager
+
+**Nothing to do at a screen.** After `sudo hubctl update` on the hub and the app on a screen updated, the
+screen asks the hub once for the location's authority (below) and from then on reaches the hub encrypted.
+Settings › Security & sign-in › **Encrypted** says so, with the first part of the authority's fingerprint.
+
+**Check it once.** On the hub, `sudo hubctl tls` shows the authority's fingerprint in full. It should begin
+with the same pairs of letters Settings shows on a screen. If it does not, something on the network answered in
+the hub's place when that screen first asked: tap **Forget** on that screen's Encrypted line, and look again.
+
+**Then turn plain http away.** Location › Team & permissions › Screens › **Encrypted only**. From then on a
+screen whose app is older than this is turned away ("This hub takes calls over https only"), and nothing that
+carries a PIN, a sign-in or an order crosses the network in the clear. The switch is live only on a screen that
+reaches the hub encrypted itself, so the hand that turns it on is not the first turned away by it. From the
+hub: `sudo hubctl tls rule on` (and `off`).
+
+What plain http still reaches with the rule on: the hub's health check, and the two questions a screen asks
+before it can speak https at all (`GET /screens/tls`, `GET /screens/me`). The online orders' door and Twilio
+come from the hub's own network and are not screens; `hubctl` sends the terminal's own key and is let through.
+
+## How it works
+
+**One authority for the location, made from the hub's secret.** A hub has no name on the internet, so no company
+vouches for its certificate. Each location has an authority of its own instead: a key derived from the hub's
+secret (`POS_SECRET`, or the hub's own file where it has none; purpose `tls`, as the keys that sign sign-ins
+and screens' keys are, docs/security.md, "Keys"), and a certificate signed with it with fixed dates and a
+deterministic signature. So **every hub of a location makes the very same authority**, byte for byte, with
+nothing copied between them: a screen that trusts hub 1 trusts hub 2 as it takes over (`infra/hub/FAILOVER.md`
+already gives both hubs the same secret). Another location's hubs make another. A hub with neither secret (a
+laptop) has no authority, serves plain http alone, and says so in its log.
+
+**Each hub has its own certificate** under that authority, with a key of its own that never leaves the hub
+(`/keys/tls`, in the `pos-keys` volume, which no backup holds). It names what the screens reach the hub by:
+the hub's name and `<name>.local`, its IPv4 addresses, and `localhost`. `hubctl update` writes those into the
+hub's file (`POS_TLS_NAMES`), and the hub makes its certificate again at the start that sees them change, in
+its last month (it runs 397 days), and when the authority changed. Once a day the running hub looks again and
+loads a new certificate without a restart.
+
+**One process, two ports.** `python -m pos.serve` (the image's command now) builds the hub once and serves it
+on 8000 and on 8443: the same print jobs, change feed and lockouts behind both. A stop signal stops both, and
+the hub lets go of the database once both are done. The firewall's rule (`hubctl firewall`) holds for both
+ports.
+
+**A screen trusts the authority and nothing else.** It takes the authority from its hub once: from
+`GET /screens/me` (asked by the app by itself once a call got through, and whenever Settings opens), or from
+the answer to an enrollment. From then on every call to an address of the restaurant's own network (the rule
+of docs/security.md, "Plain http") goes over https, to the same host on the hub's https port, through a client
+that trusts **that authority alone**: not the system's list of authorities, not whatever a guest network's
+sign-in page shows. A certificate it did not sign, or signed for another address, is turned away, nothing of
+the call is sent, and the screen goes on to its next address, as it does past a hub that is down; Settings says
+which address it did not trust. Nothing falls back to plain http. An address out on the internet (the cloud) is
+reached with the system's own trust, as before. The addresses in Settings are not changed: the screen still
+names the hub `http://172.19.1.179:8000`, and reaches it at `https://172.19.1.179:8443`.
+
+**The first time is taken on trust.** The authority comes over plain http, once. Whoever answered in the hub's
+place at that moment could hand a screen an authority of their own: that is what the fingerprint check above
+is for, and why a held authority is never replaced by what a hub says later. A screen whose authority no longer
+opens the hub's certificate (the location's secret was changed: every screen is enrolled again then anyway)
+says so under Encrypted; **Forget** takes it off the screen, which then takes the hub's afresh.
+
+## From the hub's terminal
+
+```
+sudo hubctl tls                 # https, the authority's fingerprint, the certificate's days and names
+sudo hubctl tls names           # the names and addresses written again (the hub took another address)
+sudo hubctl tls rule on|off     # plain http turned away from the screens, or let through again
+```
+
+A name the screens type that the hub cannot know by itself (a name in the router's DNS, an address it hands
+out later) goes into `POS_TLS_ALSO` in `/opt/pos/.env`, comma-separated, followed by `sudo hubctl tls names`.
+
+## Changing over
+
+Hub first, as always. A hub with this update answers both, and a screen with an older app goes on in plain http
+as before; a screen with this app talking to an older hub is told no authority and stays in plain http too.
+Update the screens, look at Settings › Encrypted on each, and turn **Encrypted only** on once they all say
+Encrypted.
+
+## What this does not do
+
+- **The printers and the phones.** A ticket goes to a printer's own port as it always did (no sign-in is in
+  it), and the phone is a secure WebSocket to the PBX already (docs/security.md, "Plain http").
+- **Pinning in the system.** The authority is the app's own, not installed on the iPad: nothing else on the
+  device trusts it, and nothing needs a profile.
+- **A second authority side by side.** A location whose secret changes has a new authority; its screens are
+  enrolled again (docs/screens.md) and forget the old authority by hand.
+
+(`pos/tls.py`, `pos/serve.py`, `pos/api/screens.py` (`GET /screens/tls`, the rule `encrypted_only`);
+`tests/test_tls.py`, `tests/test_serve.py`, `tests/test_plain_http.py`, `tests/hub/test_tls.py`; in the app
+`lib/hub_tls.dart`, `lib/api/transport.dart` (`_SignedIn`), `test/hub_tls_test.dart`, which also makes a real
+connection with a certificate made by the hub's own code.)

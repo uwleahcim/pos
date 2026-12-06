@@ -116,6 +116,20 @@ class _ScreensScreenState extends State<ScreensScreen> {
     }
   }
 
+  Future<void> _encryptedRule(bool on) async {
+    setState(() => _busy = true);
+    try {
+      await widget.api.saveEncryptedRule(widget.token, encryptedOnly: on);
+      await _reload(
+        said: on ? 'The hub takes calls over https only now' : 'The hub takes plain http from the screens again',
+      );
+    } on ApiException catch (err) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_refusal(err))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -125,6 +139,7 @@ class _ScreensScreenState extends State<ScreensScreen> {
     final live = _screens.live;
     final revoked = _screens.revoked;
     final canTurnOn = _screens.thisEnrolled;
+    final encryptedHere = widget.api.settings.hubAuthority != null && widget.api.notTrusted.value == null;
     return Scaffold(
       appBar: AppBar(title: const Text('Screens')),
       body: Center(
@@ -157,6 +172,26 @@ class _ScreensScreenState extends State<ScreensScreen> {
                   key: const ValueKey('screens-rule-line'),
                 ),
               ),
+              // The rule on plain http (docs/tls.md): live only on a screen that reaches the hub encrypted itself.
+              if (_screens.servesTls)
+                SwitchListTile(
+                  key: const ValueKey('screens-encrypted-rule'),
+                  value: _screens.encryptedOnly,
+                  onChanged: _busy || (!_screens.encryptedOnly && !encryptedHere) ? null : _encryptedRule,
+                  secondary: const Icon(Icons.lock_outline),
+                  title: const Text('Encrypted only'),
+                  subtitle: Text(
+                    _screens.encryptedOnly
+                        ? 'A screen that calls in plain http is turned away. Screens with a current app reach the '
+                              'hub over https by themselves.'
+                        : encryptedHere
+                        ? 'Off: a screen with an older app still reaches the hub in plain http. Turn on once every '
+                              'screen is updated.'
+                        : 'Off. This screen does not reach the hub encrypted yet (Settings, This screen), so it '
+                              'cannot turn this on without shutting itself out.',
+                    key: const ValueKey('screens-encrypted-line'),
+                  ),
+                ),
               if (!_screens.kept)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),

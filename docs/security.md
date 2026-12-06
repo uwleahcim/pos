@@ -328,7 +328,7 @@ The hub has one secret: `POS_SECRET` in its file where there is one (a new hub i
 random bits; two hubs of a location share it, `infra/hub/FAILOVER.md`), and otherwise a file it made for
 itself (`/keys/vault.key`, in a Docker volume of its own and in no backup of the database).
 
-Four keys are made from it, each for one thing, and none opens or signs for another
+Five keys are made from it, each for one thing, and none opens or signs for another
 (`pos.keys.derived`). The secret itself is the key to nothing:
 
 | Key | What it does |
@@ -337,6 +337,7 @@ Four keys are made from it, each for one thing, and none opens or signs for anot
 | `faces` | seals the staff's face templates |
 | `tokens` | signs who is signed in: a screen's sign-in, a manager's session, an approval |
 | `screens` | signs which screens are enrolled: each screen's own key (`docs/screens.md`) |
+| `tls` | is the location's authority, which the hub's certificate for https is signed by (`docs/tls.md`) |
 
 **Faces.** A face template was kept in the database as it was: the 512 numbers. It is sealed before it
 is written now, and the ones already there are sealed where they lie the first time the updated hub
@@ -354,6 +355,12 @@ start, so every restart of the hub signed every screen out. It is made from the 
 (`pos.keys`, `pos.identity.tokens`, `pos.identity.faces`; `tests/test_hub_secret.py`, `tests/test_keys.py`.)
 
 ## Plain http
+
+**The hub answers https now** (`docs/tls.md`): on port 8443, with a certificate under the location's own
+authority, which a screen takes from its hub once and trusts alone. A screen with a current app reaches every
+address of the restaurant's network that way, and a manager can turn plain http away for the screens
+(Location, Screens, "Encrypted only"). What follows is the rule that held before, and still holds for a screen
+that has no authority yet: plain http to the restaurant's own network, and nowhere else.
 
 The hub answers plain http, and every call a screen makes carries who is signed in. On the restaurant's own
 network that is the arrangement (the first paragraph of this guide). Sent in the clear to an address out on

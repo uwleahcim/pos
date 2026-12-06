@@ -388,7 +388,9 @@ mixin _SettingsApi on PosTransport {
   /// Answered to every screen, enrolled or not; a hub older than the keys says so ([ScreenStanding.older]).
   Future<ScreenStanding> screenStanding() async {
     try {
-      return ScreenStanding.fromJson(await _get('/screens/me'));
+      final said = await _get('/screens/me');
+      told(said['tls']); // the location's authority, where this screen holds none yet (docs/tls.md)
+      return ScreenStanding.fromJson(said);
     } on ApiException catch (err) {
       if (err.status == 404 || err.status == 405) return const ScreenStanding.older();
       rethrow;
@@ -398,8 +400,12 @@ mixin _SettingsApi on PosTransport {
   /// A key for this screen, in return for a manager's session (the PIN was typed here): the hub's answer,
   /// with `token`, `screen_id`, `name`, `expires`, `enrolled_by` and `enrolled_ms`. The caller keeps the
   /// token on the device ([Settings.saveScreenKey]); it is sent with every call from then on.
-  Future<Map<String, dynamic>> enrollScreen(String token, {required String device}) =>
-      _post('/screens/enroll', {'device': device}, headers: _bearer(token));
+  /// The answer's `tls`, the location's authority, is kept where this screen holds none yet (docs/tls.md).
+  Future<Map<String, dynamic>> enrollScreen(String token, {required String device}) async {
+    final made = await _post('/screens/enroll', {'device': device}, headers: _bearer(token));
+    told(made['tls']);
+    return made;
+  }
 
   /// The list for a manager: every screen enrolled, the names heard from without a key, and the rule. Null
   /// from a hub older than the keys.
@@ -428,5 +434,19 @@ mixin _SettingsApi on PosTransport {
       ),
     );
     return json['enrolled_only'] == true;
+  }
+
+  /// A manager turns the rule on plain http on or off (docs/tls.md): whether a screen's call in plain http is
+  /// turned away. On only over https (409 `encrypted_first` otherwise), and only at a hub that serves it (409
+  /// `no_tls`). Answers the rule as the hub keeps it.
+  Future<bool> saveEncryptedRule(String token, {required bool encryptedOnly}) async {
+    final json = await _withFailover(
+      (base) => _client.put(
+        Uri.parse('$base/screens/rule'),
+        headers: {'content-type': 'application/json', ..._bearer(token)},
+        body: jsonEncode({'encrypted_only': encryptedOnly}),
+      ),
+    );
+    return json['encrypted_only'] == true;
   }
 }
