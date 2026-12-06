@@ -26,13 +26,13 @@ import time
 from collections.abc import Callable
 from contextvars import ContextVar
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from fastapi import Header, HTTPException, Request
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ..identity.powers import SETTINGS, holds
-from ..identity.staff import SignIn, Staff
+from ..identity.staff import Directory, SignIn, Staff
 from ..identity.tokens import Grant, Tokens
 from ..keys import VAULT_FILE
 
@@ -271,7 +271,15 @@ def signed_out() -> HTTPException:
     return HTTPException(401, {"error": "signed_out", "message": words}, headers={SIGNED_OUT: "1"})
 
 
-def signed_in(state: Any) -> Staff | None:
+class Signing(Protocol):
+    """What it takes of the hub (`app.state`) to say who is at a screen: its tokens and its staff. The routes
+    that ask (`signed_in`, `acting`, `acting_name`) say so by building their own needs on this one."""
+
+    tokens: Tokens
+    staff: Directory
+
+
+def signed_in(state: Signing) -> Staff | None:
     """Who the call's token says is at the screen, as the staff list has them now: None for a call that
     carries no token. 401 `signed_out` for a token that is forged, expired, an approval's, or of somebody no
     longer on the staff in that role. The back office's session counts: one PIN was typed for it too."""
@@ -288,7 +296,7 @@ def signed_in(state: Any) -> Staff | None:
     return person
 
 
-def acting(state: Any, said: str | None = None) -> Staff:
+def acting(state: Signing, said: str | None = None) -> Staff:
     """Who a call made in a person's name is made by: whoever signed in at the screen (`signed_in`). `said`
     is the id the call itself carries, which decides nothing on a hub that asks for the sign-in: 401
     `signed_out` without one. On a hub told to let older screens through it is taken as it was (404
@@ -305,7 +313,7 @@ def acting(state: Any, said: str | None = None) -> Staff:
     return person
 
 
-def acting_name(state: Any, said: str | None = None) -> str | None:
+def acting_name(state: Signing, said: str | None = None) -> str | None:
     """The name a call made in a person's name is written down under: of whoever signed in (`signed_in`).
     `said` is the name the call carries, kept only on a hub told to let older screens through."""
     person = signed_in(state)

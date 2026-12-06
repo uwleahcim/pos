@@ -63,6 +63,10 @@ beside the API, the middleware, a line for each module) and defines no call. Wha
   what it takes and gives. A call that is new, gone, renamed or shaped differently changes a line there, and
   the test says which: `POS_ROUTES_WRITE=1 pytest tests/contract/test_routes.py` writes the list again. Read
   the difference before it is committed: the app is built against these calls, and installed apart from the hub.
+- A module of routes says at its top what it reads of the hub: a `Needs` (a `typing.Protocol`, a line for each
+  thing) and `hub: Needs = app.state` in its `add_...(app)`; its routes read `hub.store`, never `app.state`
+  (`pos/api/notes.py` shows it). `tests/test_route_needs.py` holds each list to the code, and holds the modules
+  not done yet in a list that only gets shorter. A new module declares its `Needs` from the start.
 - The hub asks its routes in the order they were added and takes the first that fits, so a word
   (`/orders/ahead`) is added before the `{part}` that would take it for an id (`/orders/{order_id}`).
 
