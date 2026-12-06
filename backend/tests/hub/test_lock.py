@@ -52,7 +52,7 @@ def test_what_the_tests_run_on_is_what_the_image_runs_on():
     _, tools = wanted()
     for need in tools:
         assert need.specifier.contains(Version(dev[canonicalize_name(need.name)][0])), need
-    assert "hatchling" in dev and "pytest" in dev and "ruff" in dev
+    assert "hatchling" in dev and "pytest" in dev and "pytest-xdist" in dev and "ruff" in dev
     assert "pytest" not in lock and "ruff" not in lock  # the image carries no test tools
 
 

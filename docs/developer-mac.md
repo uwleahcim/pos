@@ -213,11 +213,12 @@ Check: an order placed from the Mac app shows up on the other terminals and prin
 cd ~/pos/backend
 uv venv --python 3.12 .venv && uv pip install -e '.[dev]'
 .venv/bin/ruff check .
-.venv/bin/pytest
+.venv/bin/pytest -n auto
 .venv/bin/python -m pos.sync.simulate --replicas 4 --rounds 300 --drop 0.3
 ```
 
-`uv` downloads Python 3.12 itself if the Mac has none. The tests run in memory; the one PostgreSQL test
+`uv` downloads Python 3.12 itself if the Mac has none. `-n auto` (pytest-xdist, in the `dev` extra) runs the tests on
+every core, a few minutes in place of about thirteen; plain `pytest` still runs them in one process. The tests run in memory; the one PostgreSQL test
 (`tests/test_pgstore.py`, and a few in the face and menu tests) skip themselves unless `POS_TEST_DATABASE_URL`
 is set, and CI runs them. Kitchen
 tickets are rendered with a font that covers Chinese, and the renderer finds the Mac's own PingFang, so
