@@ -23,7 +23,7 @@ other change to an order (`pos.sync.oplog`): there is no call of its own for it.
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.encoders import jsonable_encoder
@@ -37,6 +37,13 @@ from ..settings import STATION, SettingStore, clean_kitchen_screens
 from ..sync.pgstore import ReadOnlyError
 from .auth import a_manager, holder
 from .sales import DAY, orders_between, the_span
+
+if TYPE_CHECKING:
+    from ..orders.adjustments import PricingRules
+    from ..sync.oplog import OpStore
+    from ..sync.pgstore import PgOpStore
+    from ..tax.model import TaxProfile
+    from .feed import ChangeFeed
 
 STATIONS_MAX = 8
 """The most stations one screen stands for: two woks and a fryer, not the whole kitchen (that is the pass)."""
@@ -54,10 +61,23 @@ class KitchenScreensIn(BaseModel):
     late: int | None = None
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    feed: ChangeFeed
+    kitchen_memo: OrderMemo
+    pricing: PricingRules
+    printing: PrintService
+    settings: SettingStore
+    store: OpStore | PgOpStore
+    taxes: TaxProfile
+
+
 def add_kitchen(app: FastAPI) -> None:
+    hub: Needs = app.state
     # what each order's log says of the kitchen, kept while the log stays as it was: some 300 bytes a dish
     memo = OrderMemo(lambda state, taxes, rules, one: kitchen_of(state), keep=40_000)
-    app.state.kitchen_memo = memo
+    hub.kitchen_memo = memo
 
     def listed(stations: str, most: int, message: str, *, none: bool = False) -> list[str]:
         codes = list(dict.fromkeys(code.strip() for code in stations.split(",") if code.strip()))
@@ -66,7 +86,7 @@ def add_kitchen(app: FastAPI) -> None:
         return codes
 
     def answer(codes: list[str], *, passing: bool) -> Response:
-        store = app.state.store
+        store = hub.store
         now_ms = store.now_ms()
         # the open orders, the ones that changed while a ticket could still be on a screen (a to-go order
         # paid and closed is still being cooked), and the ones promised for about now (a catering order paid
@@ -78,8 +98,8 @@ def add_kitchen(app: FastAPI) -> None:
         ):
             for entry in more:
                 entries.setdefault(entry.order_id, entry)
-        printing: PrintService = app.state.printing
-        settings: SettingStore = app.state.settings
+        printing: PrintService = hub.printing
+        settings: SettingStore = hub.settings
         screen = kitchen_screen(
             store.views(list(entries.values())),
             codes,
@@ -123,15 +143,15 @@ def add_kitchen(app: FastAPI) -> None:
         every station made (`made`), the sends that went out (`out`), each of the `stations`, `hours` and
         `days`, the slowest `dishes` and the `slowest` tickets; `before`, the totals of the days to hold
         beside it; and `late_min`, the minutes from which a ticket counts as late (0: none do)."""
-        store = app.state.store
+        store = hub.store
         now_ms = store.now_ms()
         span = the_span(first, last, now_ms)
         before = comparison(*span)
         picked = orders_between(app, *span_ms(before[0], span[1]))
-        printing: PrintService = app.state.printing
-        settings: SettingStore = app.state.settings
+        printing: PrintService = hub.printing
+        settings: SettingStore = hub.settings
         report = kitchen_times(
-            memo.each(picked, store.views, taxes=app.state.taxes, rules=app.state.pricing),
+            memo.each(picked, store.views, taxes=hub.taxes, rules=hub.pricing),
             span,
             before,
             now_ms=now_ms,
@@ -146,13 +166,13 @@ def add_kitchen(app: FastAPI) -> None:
     def read_kitchen_screens() -> dict[str, Any]:
         """The colours of a ticket on a station's screen: the minutes it has been in the kitchen when it turns
         amber (`warn`) and red (`late`); 0 for never."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         return settings.get("kitchen_screens")
 
     @app.put("/settings/kitchen_screens", dependencies=[Depends(a_manager)])
     def write_kitchen_screens(body: KitchenScreensIn) -> dict[str, Any]:
         """A manager sets when a ticket turns amber and red. Every station's screen follows at once."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         try:
             cleaned = clean_kitchen_screens({**settings.get("kitchen_screens"), **body.model_dump(exclude_none=True)})
         except ValueError as err:
@@ -161,5 +181,5 @@ def add_kitchen(app: FastAPI) -> None:
             saved = settings.put("kitchen_screens", cleaned)
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
-        app.state.feed.changed("settings")
+        hub.feed.changed("settings")
         return saved

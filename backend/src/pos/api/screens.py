@@ -55,7 +55,7 @@ import logging
 import re
 import time
 from contextvars import ContextVar
-from typing import Annotated, Any
+from typing import Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -299,9 +299,20 @@ def _name_of(said: str) -> str:
     return name
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    devices: DevicesSeen
+    screen_keys: ScreenKeys
+    screens: EnrolledScreens
+    screens_rule: tuple[dict[str, bool], float] | None
+    settings: SettingStore
+
+
 def add_screens(app: FastAPI) -> None:
     """`/screens/enroll`, `/screens`, `/screens/{screen_id}/revoke`, `/screens/rule`, `/screens/tls` and
     `/screens/me`."""
+    hub: Needs = app.state
 
     @app.post("/screens/enroll")
     def enroll_screen(body: EnrollIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
@@ -310,8 +321,8 @@ def add_screens(app: FastAPI) -> None:
         `screen_id` it names and when it `expires`. A live screen of the same name is this one enrolled
         again: its old key is taken back. 503 `read_only` on a standby hub."""
         name = _name_of(body.device)
-        screens: EnrolledScreens = app.state.screens
-        keys: ScreenKeys = app.state.screen_keys
+        screens: EnrolledScreens = hub.screens
+        keys: ScreenKeys = hub.screen_keys
         screen_id = new_screen_id()
         try:
             row = screens.enroll(screen_id, name, grant.name)
@@ -319,7 +330,7 @@ def add_screens(app: FastAPI) -> None:
             raise HTTPException(503, {"error": "read_only"}) from err
         token, made = keys.issue(screen_id, name)
         log.info("screen %s enrolled as %s by %s", screen_id, name, grant.name)
-        tls = getattr(app.state, "tls", None)
+        tls = getattr(hub, "tls", None)
         return {**row.listed(), "token": token, "expires": made.expires, "kept": keys.kept, "tls": tls}
 
     @app.get("/screens", dependencies=[Depends(a_manager)])
@@ -327,19 +338,19 @@ def add_screens(app: FastAPI) -> None:
         """The screens that were enrolled, the live ones first, each with `this` where it is the screen
         asking; `unenrolled`, the names the hub hears from without a key; `enrolled_only`, the rule; and
         `kept`, whether the hub keeps its keys past a restart (a laptop does not)."""
-        screens: EnrolledScreens = app.state.screens
-        keys: ScreenKeys = app.state.screen_keys
-        settings: SettingStore = app.state.settings
+        screens: EnrolledScreens = hub.screens
+        keys: ScreenKeys = hub.screen_keys
+        settings: SettingStore = hub.settings
         mine = screen_of()
         rows = screens.all()
         live = {row.name.casefold() for row in rows if row.live}
-        devices: DevicesSeen = app.state.devices
+        devices: DevicesSeen = hub.devices
         heard = [seen for seen in devices.listed() if seen["device"].casefold() not in live]
         rule = settings.get("screens")
         return {
             "enrolled_only": rule["enrolled_only"],
             "encrypted_only": rule["encrypted_only"],
-            "tls": getattr(app.state, "tls", None) is not None,
+            "tls": getattr(hub, "tls", None) is not None,
             "kept": keys.kept,
             "screens": [{**row.listed(), "this": mine is not None and mine.screen_id == row.screen_id} for row in rows],
             "unenrolled": heard,
@@ -357,7 +368,7 @@ def add_screens(app: FastAPI) -> None:
             raise HTTPException(
                 409, {"error": "this_screen", "message": "To replace this screen's key, enroll it again."}
             )
-        screens: EnrolledScreens = app.state.screens
+        screens: EnrolledScreens = hub.screens
         try:
             row: Enrolled | None = screens.revoke(screen_id, grant.name)
         except ReadOnlyError as err:
@@ -371,7 +382,7 @@ def add_screens(app: FastAPI) -> None:
     def read_rule() -> dict[str, Any]:
         """The rules: `enrolled_only`, whether a call from a screen without a key is turned away, and
         `encrypted_only`, whether a screen's call in plain http is."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         return settings.get("screens")
 
     @app.put("/screens/rule")
@@ -381,14 +392,14 @@ def add_screens(app: FastAPI) -> None:
         `encrypted_only` on only over https, or from the terminal (409 `encrypted_first`), and only on a hub
         that serves https (409 `no_tls`): the screen that turns a rule on is not the first turned away by it.
         Off from anywhere a manager's session reaches."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         mine = screen_of()
         if body.enrolled_only and mine is None:
             raise HTTPException(
                 409, {"error": "this_screen_first", "message": "Enroll this screen before turning the rule on."}
             )
         if body.encrypted_only:
-            if getattr(app.state, "tls", None) is None:
+            if getattr(hub, "tls", None) is None:
                 raise HTTPException(
                     409, {"error": "no_tls", "message": "This hub serves no https: it has no certificate."}
                 )
@@ -404,7 +415,7 @@ def add_screens(app: FastAPI) -> None:
         for name, value in said.items():
             log.info("screens: %s %s by %s", name, "on" if value else "off", grant.name)
         saved = write_setting(app, "screens", {**settings.get("screens"), **said}, clean_screens)
-        app.state.screens_rule = (  # in force here at once
+        hub.screens_rule = (  # in force here at once
             {"enrolled_only": bool(saved["enrolled_only"]), "encrypted_only": bool(saved["encrypted_only"])},
             time.monotonic(),
         )
@@ -415,7 +426,7 @@ def add_screens(app: FastAPI) -> None:
         """The location's authority, which a screen trusts from then on, its `fingerprint`, the https `port`,
         the `names` the hub's certificate is good for and when it `expires` (docs/tls.md). 404 `no_tls` from a
         hub that serves plain http alone."""
-        tls = getattr(app.state, "tls", None)
+        tls = getattr(hub, "tls", None)
         if tls is None:
             raise HTTPException(404, {"error": "no_tls", "message": "This hub serves no https."})
         return tls
@@ -428,8 +439,8 @@ def add_screens(app: FastAPI) -> None:
         `revoked` or `expired`); the rules; `tls`, what `GET /screens/tls` answers (null from a hub that
         serves no https); and `encrypted`, whether this call came over https. Answered to every screen,
         enrolled or not, so a screen can say why it is turned away."""
-        settings: SettingStore = app.state.settings
-        screens: EnrolledScreens = app.state.screens
+        settings: SettingStore = hub.settings
+        screens: EnrolledScreens = hub.screens
         standing, grant = _state.get()
         rule = settings.get("screens")
         answer: dict[str, Any] = {
@@ -437,7 +448,7 @@ def add_screens(app: FastAPI) -> None:
             "key": standing,
             "enrolled_only": rule["enrolled_only"],
             "encrypted_only": rule["encrypted_only"],
-            "tls": getattr(app.state, "tls", None),
+            "tls": getattr(hub, "tls", None),
             "encrypted": encrypted(request.scope),
         }
         if grant is not None:

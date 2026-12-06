@@ -32,7 +32,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
@@ -45,6 +45,9 @@ from ..identity.tags import TagStore
 from ..identity.tokens import Grant
 from ..sync.pgstore import ReadOnlyError
 from .auth import a_manager
+
+if TYPE_CHECKING:
+    from .feed import ChangeFeed
 
 log = logging.getLogger(__name__)
 
@@ -71,16 +74,26 @@ class PersonIn(BaseModel):
     pin: Any = None
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    feed: ChangeFeed
+    staff: Directory
+    staff_list: StaffList
+    staff_mark: Any
+
+
 def use_staff(app: FastAPI, *, sweep: bool = True) -> None:
     """Puts the staff in force into the hub's directory, where everything that asks who somebody is finds
     them: after a change, and when the list was found changed. With `sweep`, the tag and the face of
     whoever was taken off are forgotten too, whichever hub or terminal took them off."""
-    staff: StaffList = app.state.staff_list
+    hub: Needs = app.state
+    staff: StaffList = hub.staff_list
     mark = staff.mark()  # first: a change that lands in between is found at the next look
     people, gone = staff.in_force()
-    directory: Directory = app.state.staff
+    directory: Directory = hub.staff
     directory.use(people, gone)
-    app.state.staff_mark = mark
+    hub.staff_mark = mark
     if sweep and gone:
         _forget_gone(app, gone)
 
@@ -88,8 +101,9 @@ def use_staff(app: FastAPI, *, sweep: bool = True) -> None:
 def _forget_gone(app: FastAPI, gone: dict[str, str]) -> None:
     """Somebody who left has no tag and no face here any more. Neither would sign them in (the directory
     says they are gone), and neither is kept of a person who is not on the staff."""
-    tags: TagStore | None = getattr(app.state, "tags", None)
-    faces: FaceSignIn | None = getattr(app.state, "faces", None)
+    hub: Needs = app.state
+    tags: TagStore | None = getattr(hub, "tags", None)
+    faces: FaceSignIn | None = getattr(hub, "faces", None)
     try:
         enrolled = faces.enrolled() if faces is not None else {}
         for staff_id in gone:
@@ -101,12 +115,13 @@ def _forget_gone(app: FastAPI, gone: dict[str, str]) -> None:
         pass  # a standby: the hub in charge forgets them, and this one reads that
     except Exception as err:  # noqa: BLE001 - the staff are in force all the same; the next look tries again
         log.warning("staff: could not forget the tag or the face of somebody who left (%s)", type(err).__name__)
-        app.state.staff_mark = ""
+        hub.staff_mark = ""
 
 
 async def watch_staff(app: FastAPI, every: float | None = None) -> None:
     """For as long as the API runs: when the stored staff are not the ones this hub last put in force, they
     are put in force. A hub that cannot read its database for a while tries again at the next turn."""
+    hub: Needs = app.state
     if every is None:
         raw = os.environ.get("POS_STAFF_WATCH_SECONDS", "").strip()
         try:
@@ -116,10 +131,10 @@ async def watch_staff(app: FastAPI, every: float | None = None) -> None:
     while True:
         await asyncio.sleep(every)
         try:
-            staff: StaffList = app.state.staff_list
-            if await run_in_threadpool(staff.mark) != app.state.staff_mark:
+            staff: StaffList = hub.staff_list
+            if await run_in_threadpool(staff.mark) != hub.staff_mark:
                 await run_in_threadpool(use_staff, app)
-                app.state.feed.changed("settings")  # the screens that list the staff read them again
+                hub.feed.changed("settings")  # the screens that list the staff read them again
                 log.warning("staff: the list changed under this hub; the one in force now is in use")
         except asyncio.CancelledError:
             raise
@@ -128,11 +143,13 @@ async def watch_staff(app: FastAPI, every: float | None = None) -> None:
 
 
 def add_staff_list(app: FastAPI) -> None:
+    hub: Needs = app.state
+
     def actor(grant: Grant) -> Actor:
         return Actor(grant.staff_id, grant.name)
 
     def said(grant: Grant, **more: Any) -> dict[str, Any]:
-        staff: StaffList = app.state.staff_list
+        staff: StaffList = hub.staff_list
         by = actor(grant)
         people = staff.members()
         try:
@@ -177,7 +194,7 @@ def add_staff_list(app: FastAPI) -> None:
             raise HTTPException(_STATUS.get(err.code, 409), {"error": err.code, "message": err.message}) from None
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
-        app.state.feed.changed("settings")  # the screens that list the staff read them again
+        hub.feed.changed("settings")  # the screens that list the staff read them again
         return made
 
     @app.get("/hub/staff")
@@ -189,7 +206,7 @@ def add_staff_list(app: FastAPI) -> None:
     def add_person(body: PersonIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """Somebody new on the staff, who signs in with that PIN at once."""
         boxes = typed(body)
-        staff: StaffList = app.state.staff_list
+        staff: StaffList = hub.staff_list
         made = changed(lambda: staff.add(boxes["name"] or "", boxes["role"] or "", boxes["pin"] or "", by=actor(grant)))
         return said(grant, added=made.staff_id)
 
@@ -197,13 +214,13 @@ def add_staff_list(app: FastAPI) -> None:
     def change_person(staff_id: str, body: PersonIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """A name, a role or a PIN changed, each only when it is given: in force at once."""
         boxes = typed(body)
-        staff: StaffList = app.state.staff_list
+        staff: StaffList = hub.staff_list
         changed(lambda: staff.change(staff_id, **boxes, by=actor(grant)))
         return said(grant)
 
     @app.delete("/hub/staff/{staff_id}")
     def remove_person(staff_id: str, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """Somebody left: they sign in no more, and their tag and face are forgotten."""
-        staff: StaffList = app.state.staff_list
+        staff: StaffList = hub.staff_list
         changed(lambda: staff.remove(staff_id, by=actor(grant)))
         return said(grant)

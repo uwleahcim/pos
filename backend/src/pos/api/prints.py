@@ -32,7 +32,7 @@ The screens that have the log open are told when it changes (topic `prints` of t
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -43,6 +43,10 @@ from ..orders.sales import ALCOHOL_CLASS
 from ..printing.log import KEEP_DAYS, TYPES, Before, Print
 from ..printing.service import NoPrinter, NoSuchPrint, PrintService
 from .auth import a_manager
+
+if TYPE_CHECKING:
+    from ..menu.service import MenuService
+    from .feed import ChangeFeed
 
 TOPIC = "prints"
 """What the change feed says when the print log has something new to show."""
@@ -85,16 +89,25 @@ def _before(mark: str | None) -> Before | None:
         raise HTTPException(422, {"error": "bad_value", "message": "That is not a place in the log."}) from err
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    feed: ChangeFeed
+    menu: MenuService
+    printing: PrintService
+
+
 def add_print_log(app: FastAPI) -> None:
-    printing: PrintService = app.state.printing
+    hub: Needs = app.state
+    printing: PrintService = hub.printing
     # the screens with the log open read it again when a print is queued, fails for a new reason or prints
-    printing.on_log = lambda: app.state.feed.changed(TOPIC)
+    printing.on_log = lambda: hub.feed.changed(TOPIC)
 
     # A ticket is the bar's or the kitchen's by the menu, worked out once for each menu the hub sells from.
     kept: list[Any] = [None, frozenset()]
 
     def bars() -> frozenset[str]:
-        defs = app.state.menu.defs
+        defs = hub.menu.defs
         if kept[0] is not defs:
             kept[0], kept[1] = defs, bar_stations(defs)
         return kept[1]

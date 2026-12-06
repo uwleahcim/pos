@@ -44,7 +44,7 @@ when the feed says `reservations`.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
@@ -54,8 +54,12 @@ from ..guest_tags import with_tags
 from ..identity.staff import Staff
 from ..reservations import Booking, ReadOnlyError, Refused, Reservations, day_of
 from ..sync.oplog import phone_digits
-from .auth import acting
+from .auth import Signing, acting
 from .guests import note_guest, with_dues
+
+if TYPE_CHECKING:
+    from ..guest_tags import GuestTags
+    from .feed import ChangeFeed
 
 
 class WhoIn(BaseModel):
@@ -85,12 +89,22 @@ class CancelIn(WhoIn):
     why: str = Field("cancelled", max_length=40)
 
 
+class Needs(Signing, Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    feed: ChangeFeed
+    guest_tags: GuestTags
+    reservations: Reservations
+
+
 def add_reservations(app: FastAPI) -> None:
+    hub: Needs = app.state
+
     def book() -> Reservations:
-        return app.state.reservations
+        return hub.reservations
 
     def known(staff_id: str) -> Staff:
-        return acting(app.state, staff_id)  # whoever signed in at the screen
+        return acting(hub, staff_id)  # whoever signed in at the screen
 
     def refused(err: Refused) -> HTTPException:
         status = (
@@ -106,7 +120,7 @@ def add_reservations(app: FastAPI) -> None:
         """The table a reservation holds, as the floor plan has it; none when it holds none."""
         if not table_id:
             return "", ""
-        plan = plan_of(app.state)
+        plan = plan_of(hub)
         table = plan.table(table_id)
         if table is None:
             raise HTTPException(404, {"error": "unknown_table", "message": "The floor plan has no such table."})
@@ -115,7 +129,7 @@ def add_reservations(app: FastAPI) -> None:
     def tagged(told: dict[str, Any]) -> dict[str, Any]:
         """A day's book with, on each reservation, the tags its number carries in the guest list: the
         hosts see who is coming. The floor map's holds are told none (`GET /floor`)."""
-        carried = app.state.guest_tags.all()
+        carried = hub.guest_tags.all()
         told["booked"] = with_tags(told["booked"], carried)
         told["earlier"] = with_tags(told["earlier"], carried)
         if "booking" in told:
@@ -128,9 +142,9 @@ def add_reservations(app: FastAPI) -> None:
         of today would earn says nothing of that day."""
         if told["day"] != told["today"]:
             return told
-        told["booked"] = with_dues(app.state, told["booked"])
+        told["booked"] = with_dues(hub, told["booked"])
         if told.get("booking", {}).get("status") == "booked":
-            told["booking"] = with_dues(app.state, [told["booking"]])[0]
+            told["booking"] = with_dues(hub, [told["booking"]])[0]
         return told
 
     def done(change: Any, bonus: bool = False) -> dict[str, Any]:
@@ -142,8 +156,8 @@ def add_reservations(app: FastAPI) -> None:
             raise refused(err) from err
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
-        note_guest(app.state, "reservation", booking)  # seated with a number: a guest of that check, for the guest list
-        app.state.feed.changed("reservations")
+        note_guest(hub, "reservation", booking)  # seated with a number: a guest of that check, for the guest list
+        hub.feed.changed("reservations")
         told = tagged(book().book(booking.day, changed=booking))
         return due(told) if bonus else told
 
@@ -164,7 +178,7 @@ def add_reservations(app: FastAPI) -> None:
         return {
             "phone": phone_digits(phone[:200]),
             "today": book().today().isoformat(),
-            "booked": with_tags(booked, app.state.guest_tags.all()) if booked else [],
+            "booked": with_tags(booked, hub.guest_tags.all()) if booked else [],
         }
 
     @app.post("/reservations")

@@ -25,7 +25,7 @@ through the same remembered sales as the sales report (`pos.orders.sales.SaleMem
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -51,8 +51,17 @@ from ..orders.contest import (
 from ..orders.sales import MAX_DAYS, span_ms
 from ..settings import SettingStore
 from ..sync.pgstore import ReadOnlyError
-from .auth import a_manager, acting, holder
+from .auth import Signing, a_manager, acting, holder
 from .sales import orders_between
+
+if TYPE_CHECKING:
+    from ..menu.service import MenuService
+    from ..orders.adjustments import PricingRules
+    from ..orders.sales import SaleMemo
+    from ..sync.oplog import OpStore
+    from ..sync.pgstore import PgOpStore
+    from ..tax.model import TaxProfile
+    from .feed import ChangeFeed
 
 
 class ContestIn(BaseModel):
@@ -74,15 +83,29 @@ class ContestsIn(BaseModel):
     contests: list[ContestIn] = Field(default_factory=list, max_length=50)
 
 
+class Needs(Signing, Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    feed: ChangeFeed
+    menu: MenuService
+    pricing: PricingRules
+    sale_memo: SaleMemo
+    settings: SettingStore
+    store: OpStore | PgOpStore
+    taxes: TaxProfile
+
+
 def add_contests(app: FastAPI) -> None:
+    hub: Needs = app.state
+
     def kept() -> list[Contest]:
-        return contests_of(app.state.settings.get("contests"))
+        return contests_of(hub.settings.get("contests"))
 
     def today() -> date:
-        return localtime.service_day_of(app.state.store.now_ms())
+        return localtime.service_day_of(hub.store.now_ms())
 
     def listing() -> dict[str, Any]:
-        day, defs = today(), app.state.menu.defs
+        day, defs = today(), hub.menu.defs
         return {
             "contests": [contest.about(day, defs) for contest in kept()],
             "today": day.isoformat(),
@@ -102,12 +125,12 @@ def add_contests(app: FastAPI) -> None:
         """Where each of these contests stands now, from every order that counts on one of their days."""
         if not contests:
             return {}
-        store = app.state.store
+        store = hub.store
         since, until = span_ms(min(c.first for c in contests), max(c.last for c in contests))
         picked = orders_between(app, since, until)
-        sales = app.state.sale_memo.sales(picked, store.views, taxes=app.state.taxes, rules=app.state.pricing)
-        directory: Directory = app.state.staff
-        return boards(sales, contests, defs=app.state.menu.defs, staff=directory.all())
+        sales = hub.sale_memo.sales(picked, store.views, taxes=hub.taxes, rules=hub.pricing)
+        directory: Directory = hub.staff
+        return boards(sales, contests, defs=hub.menu.defs, staff=directory.all())
 
     def named(contest: Contest, before: Contest | None, defs: Definitions) -> str:
         """What the contest's dish or category is called, to write down beside it: the menu's name for it
@@ -145,8 +168,8 @@ def add_contests(app: FastAPI) -> None:
         except ValueError as err:
             raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from err
         before = {contest.id: contest for contest in kept()}
-        defs: Definitions = app.state.menu.defs
-        now_ms = app.state.store.now_ms()
+        defs: Definitions = hub.menu.defs
+        now_ms = hub.store.now_ms()
         stored: list[dict[str, Any]] = []
         for entry in cleaned["contests"]:
             contest = Contest.of(entry)
@@ -159,21 +182,21 @@ def add_contests(app: FastAPI) -> None:
             else:
                 entry["set_by"], entry["set_ms"] = grant.name, now_ms
             stored.append(entry)
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         try:
             settings.put("contests", {"contests": stored})
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
-        app.state.feed.changed("settings")  # every screen's menu offers the board, or stops offering it
+        hub.feed.changed("settings")  # every screen's menu offers the board, or stops offering it
         return listing()
 
     @app.get("/contests")
     def read_my_contests(staff_id: str = Query(min_length=1, max_length=120)) -> dict[str, Any]:
         """The contests on the staff's screens, as the person signed in may see each: their own number and
         place, who is in front, and the whole board only where the contest says everybody sees it."""
-        directory: Directory = app.state.staff
-        staff_id = acting(app.state, staff_id).staff_id  # whoever signed in at the screen
-        day, defs = today(), app.state.menu.defs
+        directory: Directory = hub.staff
+        staff_id = acting(hub, staff_id).staff_id  # whoever signed in at the screen
+        day, defs = today(), hub.menu.defs
         shown = [contest for contest in kept() if contest.shown(day)]
         stand = standing([contest for contest in shown if contest.state(day) != "coming"])
         # not begun: who takes part is known already, and nothing counts yet
@@ -182,7 +205,7 @@ def add_contests(app: FastAPI) -> None:
         return {
             "contests": [{**contest.about(day, defs), **stand[contest.id].seen_by(staff_id)} for contest in shown],
             "today": day.isoformat(),
-            "now_ms": app.state.store.now_ms(),
+            "now_ms": hub.store.now_ms(),
         }
 
     @app.get("/reports/contests/{contest_id}", dependencies=[Depends(holder("reports"))])
@@ -195,9 +218,9 @@ def add_contests(app: FastAPI) -> None:
         day = today()
         board = standing([contest])[contest.id]
         return {
-            **contest.about(day, app.state.menu.defs),
+            **contest.about(day, hub.menu.defs),
             **board.whole(),
             "of": len(board.rows),
             "today": day.isoformat(),
-            "now_ms": app.state.store.now_ms(),
+            "now_ms": hub.store.now_ms(),
         }

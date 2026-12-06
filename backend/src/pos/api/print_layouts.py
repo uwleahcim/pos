@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import base64
 import uuid
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
@@ -47,6 +47,15 @@ from .auth import a_manager
 from .printing import job_out
 from .restaurant import restaurant_of
 from .settings import write_setting
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from ..orders.adjustments import PricingRules
+    from ..settings import SettingStore
+    from ..sync.oplog import OpStore
+    from ..sync.pgstore import PgOpStore
+    from ..tax.model import TaxProfile
 
 
 class PrintLayoutsIn(BaseModel):
@@ -166,18 +175,32 @@ def _existing_ticket_summary(state: OrderState) -> dict[str, Any] | None:
     }
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    bill_points: Callable[..., Any]
+    bill_points_sample: Callable[..., Any]
+    menu: MenuService
+    pricing: PricingRules
+    printing: PrintService
+    settings: SettingStore
+    store: OpStore | PgOpStore
+    taxes: TaxProfile
+
+
 def add_print_layouts(app: FastAPI) -> None:
     """Wires `print_layouts` into `PrintService` and adds `/settings/print_layouts` and `/print/layouts/*`."""
+    hub: Needs = app.state
 
     def saved_layouts() -> Any:
         # as today's fields name them: a profile saved before a field became several still names the old one
-        return upgraded_layouts(app.state.settings.get("print_layouts"))
+        return upgraded_layouts(hub.settings.get("print_layouts"))
 
     def named() -> str:
         """The restaurant's name for `{location}`: the one a manager saved with its details, else the hub's
         own, as before the details had a page."""
-        kept = app.state.settings.get("restaurant")
-        return str((kept.get("saved") and kept.get("name")) or getattr(app.state, "location", "") or "")
+        kept = hub.settings.get("restaurant")
+        return str((kept.get("saved") and kept.get("name")) or getattr(hub, "location", "") or "")
 
     def sampled() -> tuple[Restaurant, bool]:
         """What a sample says of the restaurant, and whether it is made up: the location's own details once
@@ -185,20 +208,20 @@ def add_print_layouts(app: FastAPI) -> None:
         place = restaurant_of(app)
         return (place, False) if place else (MADE_UP, True)
 
-    app.state.printing.layouts = saved_layouts
-    app.state.printing.location_name = named
-    app.state.printing.place = lambda: restaurant_of(app)
+    hub.printing.layouts = saved_layouts
+    hub.printing.location_name = named
+    hub.printing.place = lambda: restaurant_of(app)
 
     def printer_out(printer: Printer) -> dict[str, str]:
-        return {"id": printer.id, "name": app.state.printing.head(printer)}
+        return {"id": printer.id, "name": hub.printing.head(printer)}
 
     def stations_out() -> list[dict[str, str]]:
-        menu: MenuService = app.state.menu
+        menu: MenuService = hub.menu
         defs = menu.defs
         return [{"code": code, "name": defs.localizer.text(st.names, "en")} for code, st in defs.stations.items()]
 
     def existing_tickets_out() -> list[dict[str, Any]]:
-        store = getattr(app.state, "store", None)
+        store = getattr(hub, "store", None)
         if store is None:
             return []
         try:
@@ -223,7 +246,7 @@ def add_print_layouts(app: FastAPI) -> None:
         return out
 
     def layouts_payload() -> dict[str, Any]:
-        printing: PrintService = app.state.printing
+        printing: PrintService = hub.printing
         saved = saved_layouts()
         place, made_up = sampled()
         return {
@@ -242,24 +265,24 @@ def add_print_layouts(app: FastAPI) -> None:
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         try:
             profile = clean_profile(raw_profile, set())
-            source_logos = raw_logos if raw_logos is not None else app.state.settings.get("print_layouts")["logos"]
+            source_logos = raw_logos if raw_logos is not None else hub.settings.get("print_layouts")["logos"]
             logos = [clean_logo_entry(item) for item in source_logos[:16]]
             return profile, logos
         except ValueError as err:
             raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from err
 
     def existing_paper_for(profile: dict[str, Any], order_id: str, station: str | None):
-        store = app.state.store
+        store = hub.store
         state = store.view(order_id)
         if state is None or not state.lines:
             raise HTTPException(404, {"error": "no_such_order", "message": "That ticket or order is no longer here."})
-        printing: PrintService = app.state.printing
+        printing: PrintService = hub.printing
         dtype = profile["doc_type"]
-        check = check_for(state, app.state.taxes, app.state.pricing)
+        check = check_for(state, hub.taxes, hub.pricing)
         if dtype == "bill":
-            foot = tuple(app.state.settings.get("bill")["footer"])
+            foot = tuple(hub.settings.get("bill")["footer"])
             try:
-                points = app.state.bill_points(state, check)
+                points = hub.bill_points(state, check)
             except Exception:  # noqa: BLE001
                 points = ()
             return bill_for(check, state.fields, place=restaurant_of(app), foot=foot, points=points)
@@ -354,9 +377,9 @@ def add_print_layouts(app: FastAPI) -> None:
     ):
         if order_id and order_id.strip():
             return existing_paper_for(profile, order_id.strip(), station.strip() if station else None)
-        foot = tuple(app.state.settings.get("bill")["footer"])
+        foot = tuple(hub.settings.get("bill")["footer"])
         try:
-            points = app.state.bill_points_sample()
+            points = hub.bill_points_sample()
         except Exception:  # noqa: BLE001
             points = ()
         return sample_for_profile(profile, scenario=scenario, place=sampled()[0], foot=foot, points=points)
@@ -425,7 +448,7 @@ def add_print_layouts(app: FastAPI) -> None:
     @app.post("/print/layouts/sample", status_code=202, dependencies=[Depends(a_manager)])
     def sample_print_layout(body: SampleLayoutIn) -> dict[str, Any]:
         """Prints a sample (or existing ticket/order) under the draft profile before anything is saved."""
-        printing: PrintService = app.state.printing
+        printing: PrintService = hub.printing
         profile, logos = checked_draft(body.profile, body.logos)
         dtype = profile["doc_type"]
         if body.printer:

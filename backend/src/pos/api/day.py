@@ -13,7 +13,7 @@ Reading a day changes nothing, and no day is closed: the report is reckoned agai
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -25,6 +25,15 @@ from ..printing.day import day_paper
 from ..printing.service import PrintService
 from .auth import holder
 from .restaurant import greeting_of
+
+if TYPE_CHECKING:
+    from ..menu.service import MenuService
+    from ..orders.adjustments import PricingRules
+    from ..settings import SettingStore
+    from ..sync.oplog import OpStore
+    from ..sync.pgstore import PgOpStore
+    from ..tax.model import TaxProfile
+    from ..timeclock import TimeClock
 
 DAY = r"^\d{4}-\d{2}-\d{2}$"
 
@@ -46,13 +55,26 @@ def the_day(asked: str | None, now_ms: int) -> date:
         raise HTTPException(422, {"error": "bad_value", "message": "That is not a day."}) from err
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    clock: TimeClock
+    menu: MenuService
+    pricing: PricingRules
+    printing: PrintService
+    settings: SettingStore
+    store: OpStore | PgOpStore
+    taxes: TaxProfile
+
+
 def clock_part(app: FastAPI, since: int, until: int, today: bool) -> dict[str, Any] | None:
     """The time clock's part of a day, where the location uses it: the hours worked, by how many people,
     the shifts nobody clocked out of, and for the running day who is on the clock now."""
-    setting = app.state.settings.get("time_clock")
+    hub: Needs = app.state
+    setting = hub.settings.get("time_clock")
     if not setting["enabled"]:
         return None
-    hours = app.state.clock.report(since, until, breaks_paid=setting["breaks_paid"])
+    hours = hub.clock.report(since, until, breaks_paid=setting["breaks_paid"])
     return {
         "worked_ms": hours["worked_ms"],
         "people": len(hours["people"]),
@@ -73,7 +95,8 @@ def clock_part(app: FastAPI, since: int, until: int, today: bool) -> dict[str, A
 def report_for(app: FastAPI, asked: str | None = None) -> dict[str, Any]:
     """The day's report as `GET /reports/day` answers it, reckoned now: for the day asked, else the one
     that is running."""
-    store = app.state.store
+    hub: Needs = app.state
+    store = hub.store
     now_ms = store.now_ms()
     day = the_day(asked, now_ms)
     since, until = localtime.service_day(day)
@@ -87,9 +110,9 @@ def report_for(app: FastAPI, asked: str | None = None) -> dict[str, Any]:
     report = day_report(
         store.views(picked),
         day,
-        taxes=app.state.taxes,
-        rules=app.state.pricing,
-        defs=app.state.menu.defs,
+        taxes=hub.taxes,
+        rules=hub.pricing,
+        defs=hub.menu.defs,
         now_ms=now_ms,
     )
     report["clock"] = clock_part(app, since, until, report["today"])
@@ -97,6 +120,8 @@ def report_for(app: FastAPI, asked: str | None = None) -> dict[str, Any]:
 
 
 def add_day_report(app: FastAPI) -> None:
+    hub: Needs = app.state
+
     @app.get("/reports/day", dependencies=[Depends(holder("reports"))])
     def read_day(
         day: str | None = Query(None, pattern=DAY, description="the day of service; the running one without it"),
@@ -111,7 +136,7 @@ def add_day_report(app: FastAPI) -> None:
     ) -> dict[str, Any]:
         """Prints the day's report where the location's bills print (or at `printer`); `printed_at` says
         which printer took it."""
-        printing: PrintService = app.state.printing
+        printing: PrintService = hub.printing
         printer = printing.bill_printer(body.printer if body is not None else None)
         if printer is None:
             raise HTTPException(409, {"error": "no_printer", "message": "No printer is set up for this location."})

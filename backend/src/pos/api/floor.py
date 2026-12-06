@@ -13,7 +13,7 @@ The rules live in `pos.floor`; these are the calls.
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -29,9 +29,17 @@ from ..settings import SettingStore
 from ..sync.oplog import OpStore
 from ..sync.pgstore import ReadOnlyError
 from ..timeclock import TimeClock
-from .auth import a_manager, acting, powers_of, somebody
+from .auth import Signing, a_manager, acting, powers_of, somebody
 from .conditional import polled
 from .guests import seated_by_check
+
+if TYPE_CHECKING:
+    from ..floor.plan import FloorPlan
+    from ..orders.adjustments import PricingRules
+    from ..printing.service import PrintService
+    from ..reservations import Reservations
+    from ..tax.model import TaxProfile
+    from .feed import ChangeFeed
 
 if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
@@ -71,8 +79,23 @@ class FloorPlanIn(BaseModel):
     tables: list[FloorTableIn] = Field(max_length=500)
 
 
+class Needs(Signing, Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    clock: TimeClock
+    feed: ChangeFeed
+    floor: FloorPlan
+    pricing: PricingRules
+    printing: PrintService
+    reservations: Reservations
+    settings: SettingStore
+    store: OpStore | PgOpStore
+    taxes: TaxProfile
+
+
 def add_floor(app: FastAPI) -> None:
     """`GET /floor`, `POST /floor/turn`, and `GET`, `PUT` and `DELETE /settings/floor_plan`."""
+    hub: Needs = app.state
 
     @app.get("/floor")
     def read_floor() -> Response:
@@ -95,42 +118,42 @@ def add_floor(app: FastAPI) -> None:
         Nothing here moves with the clock: an answer stays the same until an order, a setting, the
         reservation book, the waitlist, a guest's tags or who is on the time clock changes (and when a new
         day of service begins)."""
-        store: OpStore | PgOpStore = app.state.store
+        store: OpStore | PgOpStore = hub.store
         open_states = store.views(store.index(status="open"))
-        totals = {s.order_id: Decimal(check_for(s, app.state.taxes, app.state.pricing)["total"]) for s in open_states}
-        plan = plan_of(app.state)
-        coursing = app.state.settings.get("coursing")
+        totals = {s.order_id: Decimal(check_for(s, hub.taxes, hub.pricing)["total"]) for s in open_states}
+        plan = plan_of(hub)
+        coursing = hub.settings.get("coursing")
         return polled(
             {
                 **plan.as_json(),
                 "courses": coursing["courses"] if coursing["enabled"] else [],  # what a line can be coursed by now
-                "timers": app.state.settings.get("table_timers"),
+                "timers": hub.settings.get("table_timers"),
                 "status": table_status(
                     open_states,
                     totals,
                     [c["id"] for c in coursing["courses"]],
-                    ready=lambda state: ready_of(state, skips=app.state.printing.skips),
+                    ready=lambda state: ready_of(state, skips=hub.printing.skips),
                 ),
                 "moves": True,  # a table's check can move and merge here (pos.orders.moves)
-                "holds": app.state.reservations.holds(),
+                "holds": hub.reservations.holds(),
                 "turn": turn_now(),
-                "seated": seated_by_check(app.state, (state.order_id for state in open_states)),
+                "seated": seated_by_check(hub, (state.order_id for state in open_states)),
                 "cursor": store.cursor,
             }
         )
 
     def turn_now() -> list[str]:
         """Tonight's turn for a table as it stands: the people in it by staff id, whose turn it is first."""
-        store: OpStore | PgOpStore = app.state.store
-        settings: SettingStore = app.state.settings
+        store: OpStore | PgOpStore = hub.store
+        settings: SettingStore = hub.settings
         day = localtime.service_day_of(store.now_ms())
         since, until = localtime.service_day(day)
         words = said(settings.get("turn"), day)
-        clock: TimeClock = app.state.clock
+        clock: TimeClock = hub.clock
         punches = punched(clock.store.began(since, until)) if settings.get("time_clock")["enabled"] else {}
         if not words and not punches:
             return []  # nobody was said to be on: the day's checks need no reading
-        takers = [person for person in roster(app.state.staff, powers_of(app.state)) if person["takes_tables"]]
+        takers = [person for person in roster(hub.staff, powers_of(hub)) if person["takes_tables"]]
         return in_turn(takers, words, punches, last_sat(store.views(store.index(opened_since=since)), since))
 
     @app.post("/floor/turn", dependencies=[Depends(somebody)])
@@ -142,19 +165,19 @@ def add_floor(app: FastAPI) -> None:
         sign-in and not by `staff_id` (`pos.api.auth.acting`): 401 `signed_out` with nobody signed in. The
         word holds until the night is over or another is said, and the time clock's later word counts over it
         (`pos.floor.turn`). Answers with the `turn` as it stands now."""
-        directory: Directory = app.state.staff
-        host, server = acting(app.state, body.staff_id), directory.get(body.server_id)
+        directory: Directory = hub.staff
+        host, server = acting(hub, body.staff_id), directory.get(body.server_id)
         if server is None:
             raise HTTPException(404, {"error": "unknown_staff", "message": "Nobody here has this id."})
-        powers = powers_of(app.state)
+        powers = powers_of(hub)
         if not holds(powers, host.role, "assign_tables"):
             raise HTTPException(
                 403, {"error": "not_allowed", "message": "Whoever gives tables out says who is in the turn."}
             )
         if body.on and not holds(powers, server.role, "take_tables"):
             raise HTTPException(422, {"error": "no_tables", "message": f"{server.name} does not take tables."})
-        store: OpStore | PgOpStore = app.state.store
-        settings: SettingStore = app.state.settings
+        store: OpStore | PgOpStore = hub.store
+        settings: SettingStore = hub.settings
         now = store.now_ms()
         word = say(
             settings.get("turn"),
@@ -169,17 +192,17 @@ def add_floor(app: FastAPI) -> None:
             settings.put("turn", word)
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
-        app.state.feed.changed("floor")
+        hub.feed.changed("floor")
         return {"turn": turn_now()}
 
     def floor_plan_now() -> dict[str, Any]:
         """The plan as it stands, for the floor editor: with whether it is one a manager drew (`edited`,
         with `by` and `saved_ms`) and the tables that cannot be taken off it just now: the ones with an open
         check (`busy`) and the ones a reservation still to come holds (`booked`)."""
-        store: OpStore | PgOpStore = app.state.store
-        saved = app.state.settings.get("floor_plan")
+        store: OpStore | PgOpStore = hub.store
+        saved = hub.settings.get("floor_plan")
         return {
-            **plan_of(app.state).as_json(),
+            **plan_of(hub).as_json(),
             "edited": bool(saved["plan"]),
             "by": saved["by"] if saved["plan"] else "",
             "saved_ms": saved["saved_ms"] if saved["plan"] else 0,
@@ -190,7 +213,7 @@ def add_floor(app: FastAPI) -> None:
                     if state.fields.get("table") not in (None, "")
                 }
             ),
-            "booked": sorted(app.state.reservations.holds()),
+            "booked": sorted(hub.reservations.holds()),
         }
 
     def keep_floor_plan(plan: dict[str, Any] | None, by: str) -> dict[str, Any]:
@@ -198,7 +221,7 @@ def add_floor(app: FastAPI) -> None:
         that is in use: 409 `table_busy` for one with an open check, `table_booked` for one a reservation
         still to come holds. Every floor map follows at once."""
         now = floor_plan_now()
-        ids = {table["id"] for table in plan["tables"]} if plan else {table.id for table in app.state.floor.tables}
+        ids = {table["id"] for table in plan["tables"]} if plan else {table.id for table in hub.floor.tables}
         for error, held, why in (
             ("table_busy", now["busy"], "has an open check: close it or move it to another table first"),
             ("table_booked", now["booked"], "is held by a reservation: give that another table first"),
@@ -206,14 +229,14 @@ def add_floor(app: FastAPI) -> None:
             gone = [table for table in held if table not in ids]
             if gone:
                 raise HTTPException(409, {"error": error, "tables": gone, "message": f"Table {gone[0]} {why}."})
-        store: OpStore | PgOpStore = app.state.store
+        store: OpStore | PgOpStore = hub.store
         try:
-            app.state.settings.put(
+            hub.settings.put(
                 "floor_plan", {"plan": plan, "by": by if plan else "", "saved_ms": store.now_ms() if plan else 0}
             )
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
-        app.state.feed.changed("floor")
+        hub.feed.changed("floor")
         return floor_plan_now()
 
     @app.get("/settings/floor_plan")

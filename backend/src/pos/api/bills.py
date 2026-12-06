@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
@@ -30,6 +30,12 @@ from .auth import a_manager
 from .printing import job_out
 from .restaurant import restaurant_of
 from .settings import write_setting
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from ..orders.adjustments import PricingRules
+    from ..tax.model import TaxProfile
 
 if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
@@ -70,8 +76,21 @@ def bill_head(app: FastAPI, setting: Mapping[str, Any]) -> tuple[str, ...]:
     return restaurant_of(app, setting).head()
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    bill_points: Callable[..., Any]
+    bill_points_sample: Callable[..., Any]
+    pricing: PricingRules
+    printing: PrintService
+    settings: SettingStore
+    store: OpStore | PgOpStore
+    taxes: TaxProfile
+
+
 def add_bills(app: FastAPI) -> None:
     """`POST /orders/{order_id}/bill`, `GET` and `PUT /settings/bill`, and `POST /print/bill-sample`."""
+    hub: Needs = app.state
 
     @app.post("/orders/{order_id}/bill", status_code=202)
     def print_bill(order_id: str, body: PrintBillIn | None = None) -> dict[str, Any]:
@@ -82,14 +101,14 @@ def add_bills(app: FastAPI) -> None:
         many, `jobs` lists them), or the one asked for by `check`. 409 `nothing_on_check` for a check with
         no dish, `no_such_check` for a number the table has no check for, `no_printer` when the location
         has none."""
-        store: OpStore | PgOpStore = app.state.store
+        store: OpStore | PgOpStore = hub.store
         state = store.view(order_id)
         if state is None:
             raise HTTPException(404, "no such order")
-        check = check_for(state, app.state.taxes, app.state.pricing)
+        check = check_for(state, hub.taxes, hub.pricing)
         if not check["lines"]:
             raise HTTPException(409, {"error": "nothing_on_check", "message": "There is nothing on this check yet."})
-        printing: PrintService = app.state.printing
+        printing: PrintService = hub.printing
         printer = printing.bill_printer(body.printer if body is not None else None)
         if printer is None:
             raise HTTPException(409, {"error": "no_printer", "message": "No printer is set up for this location."})
@@ -97,10 +116,10 @@ def add_bills(app: FastAPI) -> None:
         asked = body.check if body is not None else None
         if asked is not None and asked not in numbers:
             raise HTTPException(409, {"error": "no_such_check", "message": f"There is no check {asked} here."})
-        setting = app.state.settings.get("bill")
+        setting = hub.settings.get("bill")
         place, foot, at = restaurant_of(app, setting), tuple(setting["footer"]), localtime.now()
         try:  # the guest's points, where the location's bills say them (`pos.api.guests`)
-            points = app.state.bill_points(state, check)
+            points = hub.bill_points(state, check)
         except Exception:  # noqa: BLE001 - a bill prints whether or not the guest's points can be read
             log.exception("a guest's points could not be read for the bill")
             points = ()
@@ -115,13 +134,13 @@ def add_bills(app: FastAPI) -> None:
         return {**jobs[0], "jobs": jobs, "bills": len(jobs), "printed_at": printer_out(printer)}
 
     def printer_out(printer: Printer) -> dict[str, str]:
-        return {"id": printer.id, "name": app.state.printing.head(printer)}
+        return {"id": printer.id, "name": hub.printing.head(printer)}
 
     def bill_setting() -> dict[str, Any]:
-        printing: PrintService = app.state.printing
+        printing: PrintService = hub.printing
         now, usual = printing.bill_printer(), printing.bill_printer(location=False)
         return {
-            **app.state.settings.get("bill"),
+            **hub.settings.get("bill"),
             "printers": [printer_out(p) for p in printing.printers],
             "prints_at": now.id if now is not None else None,
             "usual": usual.id if usual is not None else None,
@@ -141,7 +160,7 @@ def add_bills(app: FastAPI) -> None:
     def write_bill(body: BillIn) -> dict[str, Any]:
         """A manager sets where bills print and what stands at their top and foot; one left out of the call
         stays as it is. The next bill prints by it."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         write_setting(app, "bill", {**settings.get("bill"), **body.model_dump(exclude_unset=True)}, clean_bill)
         return bill_setting()
 
@@ -149,9 +168,9 @@ def add_bills(app: FastAPI) -> None:
     def print_bill_sample(body: BillIn) -> dict[str, Any]:
         """A made-up bill under the lines given (the saved ones for any left out), at the printer given: what
         the bill settings' sample button prints, so a manager reads the heading on paper before saving it."""
-        printing: PrintService = app.state.printing
+        printing: PrintService = hub.printing
         try:
-            tried = clean_bill({**app.state.settings.get("bill"), **body.model_dump(exclude_unset=True)})
+            tried = clean_bill({**hub.settings.get("bill"), **body.model_dump(exclude_unset=True)})
         except ValueError as err:
             raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from err
         printer = printing.bill_printer(tried["printer"], location=False)
@@ -164,7 +183,7 @@ def add_bills(app: FastAPI) -> None:
             place=place,
             foot=tuple(tried["footer"]),
             at=localtime.now(),
-            points=app.state.bill_points_sample(),  # as a real bill would say them, where bills say points
+            points=hub.bill_points_sample(),  # as a real bill would say them, where bills say points
         )
         job = printing.queue(sample, printer, title="Sample bill")
         return {**job_out(job), "printed_at": printer_out(printer)}
