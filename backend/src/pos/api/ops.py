@@ -22,7 +22,7 @@ import logging
 import time
 from collections.abc import Mapping, Set
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -56,10 +56,19 @@ from ..shipday.follow import own_word as shipday_word
 from ..sync.hlc import HLC
 from ..sync.oplog import KINDS, MAX_QTY, ClockDriftError, Discount, Op, OpStore, OrderState, apply, good_qty
 from ..sync.pgstore import ReadOnlyError
-from .auth import a_manager, powers_of, signed_in, unsigned_screens
+from .auth import Signing, a_manager, powers_of, signed_in, unsigned_screens
 from .guests import follow_merges
 from .limits import few_enough
 from .shipday import mark_ready
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from threading import Lock
+
+    from ..messaging import Notifier
+    from ..settings import SettingStore
+    from ..tax.model import TaxProfile
+    from .feed import ChangeFeed
 
 if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
@@ -483,16 +492,35 @@ def _standing(state: OrderState, line_id: Any) -> bool:
     return line is not None and line.active
 
 
+class Needs(Signing, Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    feed: ChangeFeed
+    holding: Lock
+    menu: MenuService
+    moving: Lock
+    notifier: Notifier
+    numbers: OrderNumbers
+    points_of: Callable[..., Any]
+    pricing: PricingRules
+    printing: PrintService
+    settings: SettingStore
+    spending: Lock
+    store: OpStore | PgOpStore
+    taxes: TaxProfile
+
+
 def add_order_log(app: FastAPI) -> None:
     """`POST /orders/{order_id}/ops` and `GET /ops`."""
+    hub: Needs = app.state
 
     def may(role: str, power: str) -> bool:
         """Whether a role holds a power at this location now (`pos/identity/powers.py`)."""
-        return holds(powers_of(app.state), role, power)
+        return holds(powers_of(hub), role, power)
 
     @app.post("/orders/{order_id}/ops", status_code=202, dependencies=[Depends(few_enough)])
     def append_ops(order_id: str, ops: list[OpIn]) -> dict[str, Any]:
-        store: OpStore | PgOpStore = app.state.store
+        store: OpStore | PgOpStore = hub.store
         for op in ops:
             if op.order_id != order_id:
                 raise HTTPException(400, f"op {op.op_id} belongs to order {op.order_id}")
@@ -500,20 +528,20 @@ def add_order_log(app: FastAPI) -> None:
                 raise HTTPException(422, {"error": "unknown_kind", "op_id": op.op_id})
             if not op.device or not op.hlc.endswith(f"-{op.device}") or not _stamped(op.hlc):
                 raise HTTPException(422, {"error": "bad_stamp", "op_id": op.op_id})
-        app.state.menu.refresh()
+        hub.menu.refresh()
         # a dish changing checks first: it is filled in from the check it comes from, and keeps its price
         # where an order came from online is the hub's to say (pos.online.place), and so is what Shipday
         # said of it (pos.shipday.follow): a screen's word for either is dropped
         fresh = [shipday_word(own_word(op.to_op())) for op in ops if op.op_id not in store]
         # who did each is whoever signed in at the screen, where somebody did (docs/security.md, "Who is acting")
-        fresh = signed_words(fresh, signed_in(app.state))
+        fresh = signed_words(fresh, signed_in(hub))
         # and a batch is judged in the order the log will read it, by its stamps: the order a screen listed
         # it in says nothing (ours list as they stamp), so a void listed ahead of the dish and the `fire` it
         # is stamped after is the void of a sent dish (docs/order-log-integrity.md)
         fresh.sort(key=lambda op: op.sort_key)
         # a dish goes to one check: who holds it is asked and the batch is stored as one step, so two
         # screens cannot both take it (pos.orders.moves)
-        with moving(app.state.moving, fresh), holding(app.state.holding, fresh):
+        with moving(hub.moving, fresh), holding(hub.holding, fresh):
             fresh, refused_moves = carry_ops(store, fresh)
             # only a table's check is coursed: a to-go order's dish and a bar tab's carry no course, and a fire
             # there is for everything (pos.orders.coursed)
@@ -522,60 +550,58 @@ def add_order_log(app: FastAPI) -> None:
             fresh = seat_ops(store, fresh)
             # a dish on hold: never one the kitchen already has, whatever the stamps say came first
             fresh = hold_ops(store, fresh)
-            fresh, refused = price_lines(app.state.menu, store, fresh)
+            fresh, refused = price_lines(hub.menu, store, fresh)
             refused = refused_moves + refused
-            fresh, refused_voids = void_ops(
-                lambda: app.state.settings.get("voids"), app.state.tokens, store, fresh, may
-            )
+            fresh, refused_voids = void_ops(lambda: hub.settings.get("voids"), hub.tokens, store, fresh, may)
             # a check marked tax exempt: a manager's PIN, the organisation and its certificate, before any money
-            fresh, refused_exemptions = exempt_ops(app.state.tokens, store, fresh, may)
+            fresh, refused_exemptions = exempt_ops(hub.tokens, store, fresh, may)
             # what goes in the bag with a to-go order: the answer is tidied, or left out when it cannot be read
             fresh, refused_bags = bag_ops(fresh)
             # what the bags of a to-go order are called: tidied the same way
             fresh, refused_names = names_ops(fresh)
             refused_bags += refused_names
             # what a delivery costs: a screen names the band, the hub fills in what that band costs here now
-            fresh, refused_fees = fee_ops(lambda: app.state.settings.get("delivery_fee"), fresh)
+            fresh, refused_fees = fee_ops(lambda: hub.settings.get("delivery_fee"), fresh)
             refused += refused_exemptions + refused_bags + refused_fees
             # The numbers left on counted dishes: weighed, stored and taken off as one step, so two screens cannot
             # both sell the last one. While no dish has a number nothing is held and nothing is read.
             # A guest's points are read and spent as one step too, so two screens cannot both spend them.
-            with app.state.menu.counting(), spending(app.state.spending, fresh):
-                fresh, refused_counts, taken = count_ops(app.state.menu, store, fresh)
+            with hub.menu.counting(), spending(hub.spending, fresh):
+                fresh, refused_counts, taken = count_ops(hub.menu, store, fresh)
                 # a guest's points on a check: the hub says what they take off, by the rules of the points
                 fresh, refused_points = spend_ops(
-                    lambda: Points.of(app.state.settings.get("points")),
-                    lambda phone: app.state.points_of(phone),
-                    app.state.taxes,
-                    app.state.pricing,
-                    app.state.tokens,
+                    lambda: Points.of(hub.settings.get("points")),
+                    lambda phone: hub.points_of(phone),
+                    hub.taxes,
+                    hub.pricing,
+                    hub.tokens,
                     store,
                     fresh,
                     may,
                 )
-                fresh, refused_adjustments = adjust_ops(app.state.pricing, app.state.tokens, store, fresh, may)
+                fresh, refused_adjustments = adjust_ops(hub.pricing, hub.tokens, store, fresh, may)
                 fresh, refused_payments = pay_ops(fresh)
                 # a check closes with the automatic charges of this day, written down: the hub's word
-                fresh = settle_ops(app.state.pricing, store, fresh)
+                fresh = settle_ops(hub.pricing, store, fresh)
                 refused += refused_voids + refused_counts + refused_points + refused_adjustments + refused_payments
                 try:
                     # (the number is taken in the database, so a standby refuses that already)
-                    fresh = number_orders(app.state.numbers, fresh)
+                    fresh = number_orders(hub.numbers, fresh)
                     accepted = store.append(fresh)
                 except ClockDriftError as err:
                     raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
                 except ReadOnlyError as err:
                     # A standby hub: the terminal moves to the next address and comes back when this one is promoted.
-                    app.state.numbers.forget()  # and the day's numbers are the other hub's to give meanwhile
+                    hub.numbers.forget()  # and the day's numbers are the other hub's to give meanwhile
                     raise HTTPException(503, {"error": "read_only"}) from err
-                app.state.menu.take(taken)
+                hub.menu.take(taken)
         if accepted:
             # two tables put together: the party seated on the emptied check sits on the one that was kept
-            follow_merges(app.state, accepted)
-            app.state.feed.poke()  # the other screens hear of it now, before the tickets print
-        printing: PrintService = app.state.printing
+            follow_merges(hub, accepted)
+            hub.feed.poke()  # the other screens hear of it now, before the tickets print
+        printing: PrintService = hub.printing
         jobs = printing.on_ops(store.for_order, list(accepted))
-        texts = app.state.notifier.on_ops(store.for_order, list(accepted))
+        texts = hub.notifier.on_ops(store.for_order, list(accepted))
         mark_ready(app, list(accepted))  # a delivery marked Ready: Shipday is told now where the hub tells it
         return {
             "accepted": [op.op_id for op in accepted],
@@ -594,6 +620,6 @@ def add_order_log(app: FastAPI) -> None:
         numbers and addresses on them. A manager's or an owner's session only (`POST /admin/session`): no
         screen reads this (the hubs copy the log through the database, a screen reads orders), it is there
         for a person checking a failover drill or looking into a fault."""
-        store: OpStore | PgOpStore = app.state.store
+        store: OpStore | PgOpStore = hub.store
         ops = store.since(since, limit)
         return {"ops": [op_out(op) for op in ops], "cursor": since + len(ops)}

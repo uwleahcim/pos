@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Mapping
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
@@ -48,6 +48,9 @@ from ..settings import (
 )
 from ..sync.pgstore import ReadOnlyError
 from .auth import a_manager, holder, holder_of, powers_of
+
+if TYPE_CHECKING:
+    from .feed import ChangeFeed
 
 
 class QuotesIn(BaseModel):
@@ -185,6 +188,13 @@ class TimeClockIn(BaseModel):
     week_starts: str | None = None
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    feed: ChangeFeed
+    settings: SettingStore
+
+
 def write_setting(
     app: FastAPI, key: str, data: Mapping[str, Any], clean: Callable[[Mapping[str, Any]], dict[str, Any]]
 ) -> Any:
@@ -192,24 +202,26 @@ def write_setting(
     setting changed. 422 `bad_value` with the reason for something that cannot be, 503 `read_only` on a
     standby hub. Whoever calls has already asked for the manager's token. Every module that has a setting of
     its own to save writes it through here."""
+    hub: Needs = app.state
     try:
         cleaned = clean(data)
     except ValueError as err:
         raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from err
-    settings: SettingStore = app.state.settings
+    settings: SettingStore = hub.settings
     try:
         saved = settings.put(key, cleaned)
     except ReadOnlyError as err:
         raise HTTPException(503, {"error": "read_only"}) from err
-    app.state.feed.changed("settings")  # the floor carries the courses, the order screen the quotes
+    hub.feed.changed("settings")  # the floor carries the courses, the order screen the quotes
     return saved
 
 
 def add_settings(app: FastAPI) -> None:
     """The settings that belong to no one part of the restaurant: a `GET` and a `PUT` for each."""
+    hub: Needs = app.state
 
     def quotes_now() -> dict[str, Any]:
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         rush = rush_now(settings.get("rush"), int(time.time() * 1000))
         # `delivers`: this hub marks an order that is brought to the customer on its tickets and its bill
         # (docs/delivery.md), so a form may offer Delivery on any to-go order.
@@ -230,7 +242,7 @@ def add_settings(app: FastAPI) -> None:
     def write_quotes(body: QuotesIn) -> dict[str, Any]:
         """A manager sets the quote times by hand; kitchen pacing takes over in phase 2."""
         data = body.model_dump()
-        stored = app.state.settings.get("quotes")
+        stored = hub.settings.get("quotes")
         for key in ("big_orders", "presets"):
             if data[key] is None:
                 data[key] = stored[key]
@@ -252,7 +264,7 @@ def add_settings(app: FastAPI) -> None:
     @app.get("/settings/coursing")
     def read_coursing() -> dict[str, Any]:
         """Whether dishes are coursed, the courses by name in kitchen order, and which one a new dish goes to."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         return settings.get("coursing")
 
     @app.put("/settings/coursing", dependencies=[Depends(a_manager)])
@@ -265,7 +277,7 @@ def add_settings(app: FastAPI) -> None:
     @app.get("/settings/seats")
     def read_seats() -> dict[str, Any]:
         """Whether a table's dishes are rung in on seats (`enabled`): on unless a manager turned it off."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         return settings.get("seats")
 
     @app.put("/settings/seats", dependencies=[Depends(a_manager)])
@@ -279,7 +291,7 @@ def add_settings(app: FastAPI) -> None:
     def read_pin_entry() -> dict[str, Any]:
         """How a PIN is taken wherever a screen asks for one: `auto_confirm`, on unless a manager turned it
         off. Any terminal reads it, signed in or not: the sign-in pad follows it too."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         return settings.get("pin_entry")
 
     @app.put("/settings/pin_entry", dependencies=[Depends(a_manager)])
@@ -295,7 +307,7 @@ def add_settings(app: FastAPI) -> None:
         for one of their own, by code; and `dishes`: the dishes that do, by code. For whoever may change the
         menu or read the reports: the menu editor holds each size against it. No ordering screen asks, and
         none is told."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         return settings.get("food_cost")
 
     @app.put("/settings/food_cost", dependencies=[Depends(a_manager)])
@@ -306,7 +318,7 @@ def add_settings(app: FastAPI) -> None:
         cost and Dishes sold then mark what is over it and say the price that would meet it. No price, no
         sale and no other figure changes."""
         asked = body.model_dump()
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         for own in ("categories", "dishes"):
             if asked[own] is None:  # said by an app from before a category, or a dish, had its own: they stay
                 asked[own] = settings.get("food_cost").get(own) or {}
@@ -320,7 +332,7 @@ def add_settings(app: FastAPI) -> None:
         number, of a category's or of another dish's, and none of them changes, whatever was saved elsewhere
         since the screen was read. The answer is all that is kept, as `GET /settings/food_cost` says it.
         Whether the menu has a dish of that code is not looked up, as for `PUT /settings/food_cost`."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         # (what is kept, trusted no further than the reports trust it)
         aim, categories = food_cost_aims(settings)
         dishes = dict(food_cost_dishes(settings))
@@ -335,7 +347,7 @@ def add_settings(app: FastAPI) -> None:
     def read_text_previews() -> dict[str, Any]:
         """Whether the hub looks at the links in a text for a preview (`links`) and draws a small map for a
         place (`maps`). Both on unless a manager turned them off."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         return settings.get("text_previews")
 
     @app.put("/settings/text_previews", dependencies=[Depends(a_manager)])
@@ -348,7 +360,7 @@ def add_settings(app: FastAPI) -> None:
     def read_table_timers() -> dict[str, Any]:
         """The timer rings on the floor map: `enabled`, and per stage (`sat`, `unsent`, `held`, `fired`) the
         minutes until the ring warns and until it is overdue (0 for never). `GET /floor` carries the same."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         return settings.get("table_timers")
 
     @app.put("/settings/table_timers", dependencies=[Depends(a_manager)])
@@ -361,7 +373,7 @@ def add_settings(app: FastAPI) -> None:
     def read_voids() -> dict[str, Any]:
         """What voiding a dish the kitchen already has takes: `approval` (`manager` for a manager's PIN on the
         spot, `none` for the reason alone) and `reasons`, the list the person voiding picks from."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         return settings.get("voids")
 
     @app.put("/settings/voids", dependencies=[Depends(a_manager)])
@@ -377,7 +389,7 @@ def add_settings(app: FastAPI) -> None:
         clock until a manager turns it on); `breaks_paid`, whether a break counts as time worked (off: a
         break is the meal break, off the clock); `week_starts`, the day the pay week starts on (`mon` or
         `sun`)."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         return settings.get("time_clock")
 
     @app.put("/settings/time_clock", dependencies=[Depends(a_manager)])
@@ -385,7 +397,7 @@ def add_settings(app: FastAPI) -> None:
         """A manager turns the clock on or off and says how breaks and the pay week count. A key left out
         keeps what it was. Hours already on the clock are not touched: `breaks_paid` only changes how they
         are added up."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         asked = body.model_dump(exclude_none=True)
         return write_setting(app, "time_clock", {**settings.get("time_clock"), **asked}, clean_time_clock)
 
@@ -395,7 +407,7 @@ def add_settings(app: FastAPI) -> None:
         `question`, its words; `choices`, what the customer may want in the bag, each `{id, name}` in the
         order the buttons show. "Nothing" is always an answer. The answer is the order's `bag` field
         (`pos.orders.bag`), and the takeout station's ticket lists it."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         return settings.get("bag")
 
     @app.put("/settings/bag", dependencies=[Depends(a_manager)])
@@ -410,7 +422,7 @@ def add_settings(app: FastAPI) -> None:
         """The one-tap notes to the kitchen: `notes`, short words in the order the dish's sheet shows them as
         buttons ("Rush", "Split for 2"). A tap puts the words in the dish's note, which prints under the dish
         as a typed note does."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         return settings.get("kitchen_notes")
 
     @app.put("/settings/kitchen_notes", dependencies=[Depends(a_manager)])
@@ -425,12 +437,12 @@ def add_settings(app: FastAPI) -> None:
         each is for; the roles a power can be `handed` to; and the ones that `always` hold every power (the
         managers and the owners, whom no setting takes one from). Open like the other settings: a screen reads
         it to show each person what they may open."""
-        return table(powers_of(app.state))
+        return table(powers_of(hub))
 
     @app.put("/settings/powers", dependencies=[Depends(a_manager)])
     def write_powers(body: PowersIn) -> dict[str, Any]:
         """A manager or an owner hands powers to the other roles, or takes them back. Only they change this
         table, whatever it says. It holds from the next call on: a session or an approval already given is
         weighed against the table as it stands when it is used."""
-        current = app.state.settings.get("powers")["roles"]
+        current = hub.settings.get("powers")["roles"]
         return table(write_setting(app, "powers", {"roles": {**current, **body.roles}}, clean_powers))

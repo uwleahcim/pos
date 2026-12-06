@@ -33,13 +33,9 @@ from pos.sync.oplog import OpStore
 
 API = Path(pos.api.__file__).parent
 
-TO_DO = """
-    addresses bills contests customers day delivery faces floor guest_display guests history identity keys
-    kitchen menu menu_admin online ops orders phones prep print_layouts printing prints reservations restaurant
-    runs sales screens settings shipday staff system texts timeclock today waitlist waste
-""".split()
-"""The modules of `pos.api` that still read `app.state` as they like. A module leaves this list when it gets
-its `Needs`; none joins it: a new module declares what it reads from its first day."""
+TO_DO: list[str] = []
+"""The modules of `pos.api` that still read `app.state` as they like: none since 2026-12-06, and none joins
+it. A new module declares what it reads from its first day."""
 
 ASSEMBLY = "app"
 """`pos/api/app.py` puts the hub together: it is what writes `app.state`."""
@@ -112,8 +108,9 @@ def test_the_modules_still_to_do_are_these_and_no_others():
 @pytest.mark.parametrize("name", DONE)
 def test_a_done_module_reads_the_hub_only_through_its_list(name):
     module = tree(name)
-    (binding,) = bindings(module)
-    assert state_reads(module) == [binding.value], f"pos/api/{name}.py reads app.state past its `hub`"
+    bound = [binding.value for binding in bindings(module)]
+    assert bound, f"pos/api/{name}.py has a Needs and no `hub: Needs = app.state`"
+    assert state_reads(module) == bound, f"pos/api/{name}.py reads app.state past its `hub`"
 
 
 @pytest.mark.parametrize("name", DONE)

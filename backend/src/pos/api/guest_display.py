@@ -59,7 +59,7 @@ import threading
 import time
 from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.encoders import jsonable_encoder
@@ -88,6 +88,15 @@ from ..sync.hlc import Clock
 from ..sync.oplog import Op, OrderState, phone_digits
 from ..sync.pgstore import ReadOnlyError
 from .auth import a_manager
+
+if TYPE_CHECKING:
+    from ..check_guests import CheckGuests
+    from ..orders.adjustments import PricingRules
+    from ..printing.service import PrintService
+    from ..sync.oplog import OpStore
+    from ..sync.pgstore import PgOpStore
+    from ..tax.model import TaxProfile
+    from .feed import ChangeFeed
 
 BACK_KEPT_S = 60.0
 """How long the hub keeps whether a number has been here before: a display reads again with every dish rung
@@ -140,13 +149,28 @@ def _figure(value: Any) -> str:
         return "0.00"
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    check_guests: CheckGuests
+    devices: DevicesSeen
+    feed: ChangeFeed
+    pricing: PricingRules
+    printing: PrintService
+    settings: SettingStore
+    showing: Showing
+    store: OpStore | PgOpStore
+    taxes: TaxProfile
+
+
 def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None:
     """`head` answers the restaurant's own lines as its bills carry them."""
-    devices: DevicesSeen = app.state.devices
+    hub: Needs = app.state
+    devices: DevicesSeen = hub.devices
     been: dict[tuple[str, str], tuple[float, bool]] = {}  # (order, number) -> (when asked, been here before)
     displays: dict[str, tuple[str, str, int]] = {}  # a display, by name -> (as it spells it, linked to, when)
     declined: dict[str, None] = {}  # the orders whose guest tapped "No tip", oldest first
-    clock = Clock(DEVICE, lambda: app.state.store.now_ms())
+    clock = Clock(DEVICE, lambda: hub.store.now_ms())
     writing = threading.Lock()  # the clock stamps for one tap at a time
     listing = threading.Lock()  # `displays` is written by every read and read by the manager's page
 
@@ -155,9 +179,9 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
         is nothing to show. Where the guest taps, what they chose stands in for the suggestions."""
         if state is None:
             return None
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         rules = rules_for(settings.get("guest_display"), by)
-        check = check_for(state, app.state.taxes, app.state.pricing)
+        check = check_for(state, hub.taxes, hub.pricing)
         tips, tip = tips_of(check, rules), None
         if rules.get("tips") and rules.get("tip_tap") and state.status == "open":
             tapped = tip_tapped(state)
@@ -171,7 +195,7 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
 
     def write(state: OrderState, ops: list[Op]) -> None:
         """Stores what a tap wrote on a check, as a screen's own operations are, and tells the screens."""
-        store = app.state.store
+        store = hub.store
         fresh = [op for op in ops if op.op_id not in store]
         if not fresh:
             return
@@ -180,8 +204,8 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
         if accepted:
-            app.state.feed.poke()
-            app.state.printing.on_ops(store.for_order, list(accepted))
+            hub.feed.poke()
+            hub.printing.on_ops(store.for_order, list(accepted))
 
     def back(state: OrderState, phone: str) -> bool:
         """Whether this number ordered before this order was opened, or sat on another check."""
@@ -197,8 +221,8 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
             and entry.status != "void"
             and entry.first_ms is not None
             and (opened is None or entry.first_ms < opened)
-            for entry in app.state.store.index(phone=phone)
-        ) or any(guest.order_id != state.order_id for guest in app.state.check_guests.of_phone(phone))
+            for entry in hub.store.index(phone=phone)
+        ) or any(guest.order_id != state.order_id for guest in hub.check_guests.of_phone(phone))
         if len(been) > 500:
             been.clear()
         been[key] = (now, answer)
@@ -211,7 +235,7 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
         if state is None or state.status == "void":
             return None
         typed = phone_digits(state.fields.get("phone"))
-        seated = app.state.check_guests.on({state.order_id})
+        seated = hub.check_guests.on({state.order_id})
         said = next((guest.phone for guest in seated if guest.pays), "")
         payer = payer_of(typed, [guest.phone for guest in seated], said)
         name: Any = state.fields.get("customer_name")
@@ -226,13 +250,13 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
     def read_guest_display_setting() -> dict[str, Any]:
         """What the guest displays show besides the order: the tip rules of the location, and of each display
         with its own (`devices`); see the module."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         return settings.get("guest_display")
 
     @app.put("/settings/guest_display", dependencies=[Depends(a_manager)])
     def write_guest_display_setting(body: GuestDisplayIn) -> dict[str, Any]:
         """A manager sets it. Every guest display follows at once."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         try:
             cleaned = clean_guest_display({**settings.get("guest_display"), **body.model_dump(exclude_none=True)})
         except ValueError as err:
@@ -241,17 +265,17 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
             saved = settings.put("guest_display", cleaned)
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
-        app.state.feed.changed("settings")
+        hub.feed.changed("settings")
         return saved
 
     @app.post("/guest-display/showing")
     def say_showing(body: ShowingIn) -> dict[str, Any]:
         """A screen says which order it has open, or that it has none. Answers what the hub now holds."""
-        showing: Showing = app.state.showing
+        showing: Showing = hub.showing
         devices.heard(body.device)
         order_id = (body.order_id or "").strip() or None
         if showing.say(body.device, order_id):
-            app.state.feed.changed("showing")
+            hub.feed.changed("showing")
         return {"device": body.device, "order_id": order_id}
 
     @app.get("/guest-display/displays")
@@ -259,7 +283,7 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
         """The guest displays the hub has heard from since it started, and the ones with tip rules of their
         own, by name: `device`, the screen it is linked to (`of`; empty for one not heard from), when it last
         read (`seen_ms`; null likewise) and whether it has rules of its own (`own`)."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         own = settings.get("guest_display").get("devices") or {}
         with listing:
             heard = list(displays.items())
@@ -272,9 +296,9 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
     def tap_tip(body: TipIn) -> dict[str, Any]:
         """A guest tapped one of the tips the display suggests, "No tip", or Change (see the module). Answers
         the order as that display shows it now."""
-        showing: Showing = app.state.showing
-        settings: SettingStore = app.state.settings
-        store = app.state.store
+        showing: Showing = hub.showing
+        settings: SettingStore = hub.settings
+        store = hub.store
         rules = rules_for(settings.get("guest_display"), body.by)
         if not (rules.get("tips") and rules.get("tip_tap")):
             raise HTTPException(409, {"error": "no_taps"})
@@ -303,7 +327,7 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
                 if amount is None:
                     raise HTTPException(409, {"error": "not_offered"})
                 write(state, tip_ops(state, amount, clock.now))
-            app.state.feed.changed("showing")  # the display reads again, whatever the tap changed
+            hub.feed.changed("showing")  # the display reads again, whatever the tap changed
             return {"order": seen(store.view(body.order_id), body.by)}
 
     @app.get("/guest-display")
@@ -312,8 +336,8 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
         by: str = Query("", max_length=120, description="the display's own name: it may have tip rules of its own"),
     ) -> Response:
         """What the guest display `by`, linked to the screen `of`, shows now (see the module)."""
-        showing: Showing = app.state.showing
-        store = app.state.store
+        showing: Showing = hub.showing
+        store = hub.store
         name = by.strip()
         if name:
             with listing:

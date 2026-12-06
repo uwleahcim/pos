@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import base64
 from dataclasses import replace
-from typing import Annotated, Any
+from typing import Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
@@ -146,8 +146,17 @@ def job_out(job: PrintJob, *, with_data: bool = False, due_in: float = 0.0) -> d
     return out
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    menu: MenuService
+    printing: PrintService
+    settings: SettingStore
+
+
 def add_printing(app: FastAPI) -> None:
     """The printers' settings and `/print/*` (all but the bill's sample)."""
+    hub: Needs = app.state
 
     @app.get("/settings/printers")
     def read_printers() -> dict[str, Any]:
@@ -160,7 +169,7 @@ def add_printing(app: FastAPI) -> None:
         the takeout station does (docs/bags.md); always there too, empty until a manager ticks one.
         `source` says where they come from: the setting, or `env` (POS_PRINTERS on a hub whose setting is
         still empty, shown so a save keeps them)."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         setting = settings.get("printers")
         if setting["printers"]:
             listed = [p.as_setting() for p in printers_from_setting(setting)]
@@ -180,7 +189,7 @@ def add_printing(app: FastAPI) -> None:
         without `tickets` or `groups` (an app not rebuilt since printers could print a ticket a station) keeps
         what is saved for it, so a save from an old screen does not put the tickets back together. The same
         for `bag_stations`: a call without it keeps the stations that print a ticket for each bag."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         asked = body.model_dump()
         if asked["bag_stations"] is None:
             asked["bag_stations"] = settings.get("printers")["bag_stations"]
@@ -199,14 +208,14 @@ def add_printing(app: FastAPI) -> None:
         cooking). And `paid`: the takeout station's ticket of a to-go order says PAID, or NOT PAID with what
         is still to collect. And `moved`: food on its way that changes table prints a MOVED slip at its
         stations. And `pack`: a catering order's first tickets come with a pack sheet."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         return settings.get("tickets")
 
     @app.put("/settings/tickets", dependencies=[Depends(a_manager)])
     def write_tickets(body: TicketsIn) -> dict[str, Any]:
         """A manager turns any of the lines on or off; one left out of the call stays as it is. The next
         ticket prints by it."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         asked = body.model_dump(exclude_none=True)
         return write_setting(app, "tickets", {**settings.get("tickets"), **asked}, clean_tickets)
 
@@ -216,7 +225,7 @@ def add_printing(app: FastAPI) -> None:
         or voided from such a screen print nothing at those stations (the person ringing them in makes them:
         the bar's own screen and the bar printer); the rest of the order prints where it always does. A screen
         that is not listed prints everywhere."""
-        settings: SettingStore = app.state.settings
+        settings: SettingStore = hub.settings
         return settings.get("ticket_skips")
 
     @app.put("/settings/ticket_skips", dependencies=[Depends(a_manager)])
@@ -230,7 +239,7 @@ def add_printing(app: FastAPI) -> None:
     def list_printers() -> dict[str, Any]:
         """The printers as they stand: `name` is the station each prints for (the first of `stations`), `dialect`
         the language its tickets are in (resolved when the setting says auto); a relay prints to `address`."""
-        printing: PrintService = app.state.printing
+        printing: PrintService = hub.printing
         return {
             "printers": [
                 {
@@ -253,14 +262,14 @@ def add_printing(app: FastAPI) -> None:
         many choices send a dish there as well, and the id of the printer serving it, if any; `missing` lists
         the stations with dishes and no printer, the takeout station among them when to-go orders print there.
         The printer settings screen shows these as the printers to add."""
-        printing: PrintService = app.state.printing
-        menu: MenuService = app.state.menu
+        printing: PrintService = hub.printing
+        menu: MenuService = hub.menu
         defs = menu.defs
         served: dict[str, str] = {}
         for p in printing.printers:
             for station in p.stations:
                 served.setdefault(station, p.id)
-        takeout = app.state.settings.get("printers")["takeout_station"]
+        takeout = hub.settings.get("printers")["takeout_station"]
         dishes: dict[str, int] = {}
         for item in defs.items.values():
             station = defs.inherited(item, "station") if item.active else None
@@ -292,7 +301,7 @@ def add_printing(app: FastAPI) -> None:
     async def discover_printers(body: DiscoverIn) -> dict[str, Any]:
         """Looks for printers (port 9100 open) on the subnets of the addresses given, of the printers already
         set and of this machine, and tells each one's language. A few seconds."""
-        printing: PrintService = app.state.printing
+        printing: PrintService = hub.printing
         # Only the restaurant's own network is searched, on a printer's port: never this machine, the hub's
         # own services beside the API, or anything outside (`discover.lan_subnets`). A subnet named outright
         # that is none of the restaurant's is refused; an address that only hints at one is passed over.
@@ -325,7 +334,7 @@ def add_printing(app: FastAPI) -> None:
     def list_jobs(status: str | None = Query(None, pattern="^(queued|leased|done|failed)$")) -> dict[str, Any]:
         """The newest print jobs, and `held`: the orders sent ahead of their time whose tickets are not made
         yet, each with when they print (`starts_ms`) and how many dishes wait."""
-        printing: PrintService = app.state.printing
+        printing: PrintService = hub.printing
         jobs = sorted(printing.store.all(), key=lambda j: j.created, reverse=True)
         if status is not None:
             jobs = [j for j in jobs if j.status == status]
@@ -337,14 +346,14 @@ def add_printing(app: FastAPI) -> None:
         """A relay asks for one job for a printer it can reach; the bytes come with it. The tickets of orders
         sent ahead whose time has come are made first, so a relay finds them whether or not the hub's own
         loop got to them."""
-        printing: PrintService = app.state.printing
+        printing: PrintService = hub.printing
         printing.release_due()
         job = printing.store.claim(body.printers, body.relay)
         return {"job": job_out(job, with_data=True) if job else None}
 
     @app.post("/print/jobs/{job_id}/done")
     def job_done(job_id: str, body: ReportIn) -> dict[str, Any]:
-        printing: PrintService = app.state.printing
+        printing: PrintService = hub.printing
         try:
             return job_out(printing.store.done(job_id, body.by))
         except KeyError:  # never made, or printed so long ago that it is forgotten: one look, under the lock
@@ -352,7 +361,7 @@ def add_printing(app: FastAPI) -> None:
 
     @app.post("/print/jobs/{job_id}/failed")
     def job_failed(job_id: str, body: ReportIn) -> dict[str, Any]:
-        printing: PrintService = app.state.printing
+        printing: PrintService = hub.printing
         try:
             return job_out(printing.store.failed(job_id, body.by, body.error or "relay failed"))
         except KeyError:
@@ -363,7 +372,7 @@ def add_printing(app: FastAPI) -> None:
         """The demo ticket to a configured printer, by id or station: the settings screen's test button. A
         printer that prints a ticket for each station prints the demo once for each, headed as its tickets
         will be, so the paper shows what was set; `tickets` says how many."""
-        printing: PrintService = app.state.printing
+        printing: PrintService = hub.printing
         printer = printing.printer(body.printer)
         if printer is None:
             raise HTTPException(404, {"error": "no_such_printer", "printers": [p.id for p in printing.printers]})

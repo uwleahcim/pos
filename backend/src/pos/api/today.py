@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import Depends, FastAPI
 
@@ -39,6 +39,14 @@ from ..settings import food_cost_aims, food_cost_dishes
 from .auth import holder
 from .day import report_for
 from .sales import clock_part, net_per_hour, orders_between
+
+if TYPE_CHECKING:
+    from ..menu.service import MenuService
+    from ..orders.adjustments import PricingRules
+    from ..orders.sales import SaleMemo
+    from ..sync.oplog import OpStore
+    from ..sync.pgstore import PgOpStore
+    from ..tax.model import TaxProfile
 
 WEEK = 7
 """How many whole days before today the food cost on Today is of: the "7 days" of Dishes sold."""
@@ -60,8 +68,19 @@ def hours_beside(now: list[dict[str, Any]], before: list[dict[str, Any]]) -> lis
     ]
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    menu: MenuService
+    pricing: PricingRules
+    sale_memo: SaleMemo
+    store: OpStore | PgOpStore
+    taxes: TaxProfile
+
+
 def add_today(app: FastAPI, memo: RungMemo | None = None) -> None:
     """`GET /reports/today`. Added after the sales report, whose remembered sales it reads."""
+    hub: Needs = app.state
     memo = memo if memo is not None else RungMemo()
 
     def food_cost(sold: list[Sale], day: date, now_ms: int) -> dict[str, Any]:
@@ -69,7 +88,7 @@ def add_today(app: FastAPI, memo: RungMemo | None = None) -> None:
         already read: the first of those days is the weekday held beside today, so every check that counts
         in them is among `sold`. The days before those are not asked about, and what is read of them is not
         used. Nothing where no number is aimed for: the dishes are then not added up at all."""
-        settings = getattr(app.state, "settings", None)
+        settings = getattr(hub, "settings", None)
         aim, aims = food_cost_aims(settings)
         if aim is None and not aims:
             return {}
@@ -80,7 +99,7 @@ def add_today(app: FastAPI, memo: RungMemo | None = None) -> None:
             sold,
             week,
             comparison(*week),
-            defs=app.state.menu.defs,
+            defs=hub.menu.defs,
             now_ms=now_ms,
             aim=aim,
             aims=aims,
@@ -93,8 +112,8 @@ def add_today(app: FastAPI, memo: RungMemo | None = None) -> None:
     def read_today() -> dict[str, Any]:
         """The day so far beside the same weekday a week ago: the day's report, that day's sales, and how
         far each had come by this time of day."""
-        store = app.state.store
-        taxes, rules = app.state.taxes, app.state.pricing
+        store = hub.store
+        taxes, rules = hub.taxes, hub.pricing
         today = report_for(app)
         now_ms = today["now_ms"]
         day = localtime.service_day_of(now_ms)
@@ -105,9 +124,9 @@ def add_today(app: FastAPI, memo: RungMemo | None = None) -> None:
         # Every order of the week that can count on either day: the two days' own, and one rung long before
         # for either. The days between cost a look each and count for nothing.
         picked = orders_between(app, localtime.service_day(earlier)[0], today["until_ms"])
-        sold = list(app.state.sale_memo.sales(picked, store.views, taxes=taxes, rules=rules))
+        sold = list(hub.sale_memo.sales(picked, store.views, taxes=taxes, rules=rules))
         spans = [(day, day), (earlier, earlier)]
-        so_far, before = sales_reports(sold, spans, defs=app.state.menu.defs, now_ms=now_ms)
+        so_far, before = sales_reports(sold, spans, defs=hub.menu.defs, now_ms=now_ms)
         before["clock"] = clock_part(app, before["since_ms"], before["until_ms"], before["sales"]["net"])
 
         rungs = list(memo.each(picked, store.views, taxes=taxes, rules=rules))

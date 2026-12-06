@@ -15,7 +15,7 @@ Signing in by face is `pos.api.faces`; the list of the staff a manager keeps is 
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -26,8 +26,13 @@ from ..identity.staff import Directory, Locked, roster
 from ..identity.tags import sign_in_by_tag
 from ..orders.adjustments import APPROVAL_TTL
 from ..sync.pgstore import ReadOnlyError
-from .auth import acting, address_of, powers_of, sign_in_token, somebody
+from .auth import Signing, acting, address_of, powers_of, sign_in_token, somebody
 from .conditional import polled
+
+if TYPE_CHECKING:
+    from ..devices import DevicesSeen
+    from ..identity.staff_list import StaffList
+    from ..identity.tags import TagStore
 
 log = logging.getLogger(__name__)
 
@@ -67,8 +72,18 @@ class ApprovalIn(BaseModel):
     order_id: str
 
 
+class Needs(Signing, Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    devices: DevicesSeen
+    preferences: PreferenceStore
+    staff_list: StaffList
+    tags: TagStore
+
+
 def add_identity(app: FastAPI) -> None:
     """`POST /signin`, `POST /approvals`, `GET /staff` and a person's preferences."""
+    hub: Needs = app.state
 
     @app.post("/approvals")
     def approve(body: ApprovalIn, request: Request) -> dict[str, Any]:
@@ -77,16 +92,16 @@ def add_identity(app: FastAPI) -> None:
         anyone whose role the location handed that power to (`GET /settings/powers`); 403 `not_allowed` for
         anyone else. The answer is a short-lived token the terminal puts on the operation as `approval`; the
         hub records who it was, never the token."""
-        directory: Directory = app.state.staff
+        directory: Directory = hub.staff
         try:
             found = directory.by_pin(body.pin, device=body.device, address=address_of(request))
         except Locked as err:
             raise HTTPException(423, {"error": "locked", "seconds": round(err.seconds_left)}) from err
         if found is None:
             raise HTTPException(401, {"error": "unknown_credential"})
-        if not holds(powers_of(app.state), found.role, body.purpose):
+        if not holds(powers_of(hub), found.role, body.purpose):
             raise HTTPException(403, {"error": "not_allowed", "role": found.role, "power": body.purpose})
-        token, grant = app.state.tokens.issue(
+        token, grant = hub.tokens.issue(
             found.staff_id, found.name, found.role, APPROVAL_TTL, scope=f"{body.purpose}:{body.order_id}"
         )
         return {
@@ -100,14 +115,14 @@ def add_identity(app: FastAPI) -> None:
     @app.post("/signin")
     def sign_in(body: SignInIn, request: Request) -> dict[str, Any]:
         """Who this PIN or tag belongs to. The app shows the name; it never sees the staff list."""
-        app.state.devices.heard(body.device)
-        directory: Directory = app.state.staff
+        hub.devices.heard(body.device)
+        directory: Directory = hub.staff
         try:
             if body.pin is not None:
                 found = directory.by_pin(body.pin, device=body.device, address=address_of(request))
             elif body.tag_uid is not None:
                 found = sign_in_by_tag(
-                    app.state.tags, directory, body.tag_uid, device=body.device, address=address_of(request)
+                    hub.tags, directory, body.tag_uid, device=body.device, address=address_of(request)
                 )
             else:
                 raise HTTPException(422, {"error": "no_credential"})
@@ -115,7 +130,7 @@ def add_identity(app: FastAPI) -> None:
             raise HTTPException(423, {"error": "locked", "seconds": round(err.seconds_left)}) from err
         if found is None:
             try:
-                guides = body.pin is not None and app.state.staff_list.guide_pin(body.pin)
+                guides = body.pin is not None and hub.staff_list.guide_pin(body.pin)
             except Exception as err:  # noqa: BLE001 - a list that cannot be read just now: a wrong PIN, no error
                 log.warning("staff: could not look whether a PIN is the guide's (%s)", type(err).__name__)
                 guides = False
@@ -127,8 +142,8 @@ def add_identity(app: FastAPI) -> None:
             "name": found.name,
             "role": found.role,
             "method": found.method,
-            "preferences": app.state.preferences.get(found.staff_id),
-            **sign_in_token(app.state.tokens, found),
+            "preferences": hub.preferences.get(found.staff_id),
+            **sign_in_token(hub.tokens, found),
         }
 
     @app.get("/staff")
@@ -138,21 +153,21 @@ def add_identity(app: FastAPI) -> None:
         (`assigns_tables`: to start the hosts and managers). The location's table of powers says who it is
         now (`GET /settings/powers`, `take_tables` and `assign_tables`). A server is given a table by opening
         it; a host picks the server as the party is sat."""
-        return polled({"staff": roster(app.state.staff, powers_of(app.state))})
+        return polled({"staff": roster(hub.staff, powers_of(hub))})
 
     @app.get("/staff/{staff_id}/preferences")
     def read_preferences(staff_id: str) -> dict[str, Any]:
         """Text size, contrast and language as this staff member set them, with defaults filled in."""
-        preferences: PreferenceStore = app.state.preferences
+        preferences: PreferenceStore = hub.preferences
         return {"staff_id": staff_id, "preferences": preferences.get(staff_id)}
 
     @app.put("/staff/{staff_id}/preferences", dependencies=[Depends(somebody)])
     def write_preferences(staff_id: str, body: PreferencesIn) -> dict[str, Any]:
         """Sets the keys given and keeps the rest, so they follow the person to the next device. A person
         sets their own: 403 `not_yours` for anybody else's."""
-        if acting(app.state, staff_id).staff_id != staff_id:
+        if acting(hub, staff_id).staff_id != staff_id:
             raise HTTPException(403, {"error": "not_yours", "message": "A person sets these for themselves."})
-        preferences: PreferenceStore = app.state.preferences
+        preferences: PreferenceStore = hub.preferences
         try:
             saved = preferences.put(staff_id, body.model_dump(exclude_none=True))
         except ValueError as err:

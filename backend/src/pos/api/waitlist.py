@@ -40,7 +40,7 @@ A party that is not waiting any more answers 409 `not_waiting`; one that is not 
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
@@ -49,8 +49,12 @@ from ..floor import plan_of
 from ..guest_tags import with_tags
 from ..identity.staff import Staff
 from ..waitlist import Party, ReadOnlyError, Refused, Waitlist
-from .auth import acting
+from .auth import Signing, acting
 from .guests import note_guest, with_dues
+
+if TYPE_CHECKING:
+    from ..guest_tags import GuestTags
+    from .feed import ChangeFeed
 
 
 class WhoIn(BaseModel):
@@ -78,12 +82,22 @@ class LeftIn(WhoIn):
     why: str = Field("left", max_length=40)
 
 
+class Needs(Signing, Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    feed: ChangeFeed
+    guest_tags: GuestTags
+    waitlist: Waitlist
+
+
 def add_waitlist(app: FastAPI) -> None:
+    hub: Needs = app.state
+
     def waitlist() -> Waitlist:
-        return app.state.waitlist
+        return hub.waitlist
 
     def known(staff_id: str) -> Staff:
-        return acting(app.state, staff_id)  # whoever signed in at the screen
+        return acting(hub, staff_id)  # whoever signed in at the screen
 
     def refused(err: Refused) -> HTTPException:
         status = 404 if err.code.startswith("unknown_") else 409 if err.code in ("too_many", "not_waiting") else 422
@@ -92,7 +106,7 @@ def add_waitlist(app: FastAPI) -> None:
     def tagged(told: dict[str, Any]) -> dict[str, Any]:
         """Tonight's list with, on each party, the tags its number carries in the guest list: the host
         sees who is waiting."""
-        carried = app.state.guest_tags.all()
+        carried = hub.guest_tags.all()
         told["waiting"] = with_tags(told["waiting"], carried)
         told["earlier"] = with_tags(told["earlier"], carried)
         if "party" in told:
@@ -102,9 +116,9 @@ def add_waitlist(app: FastAPI) -> None:
     def due(told: dict[str, Any]) -> dict[str, Any]:
         """Tonight's list with, on each party still waiting, the bonus that is due its number
         (`with_dues`): the host can say it at the door."""
-        told["waiting"] = with_dues(app.state, told["waiting"])
+        told["waiting"] = with_dues(hub, told["waiting"])
         if told.get("party", {}).get("status") == "waiting":
-            told["party"] = with_dues(app.state, [told["party"]])[0]
+            told["party"] = with_dues(hub, [told["party"]])[0]
         return told
 
     def done(change: Any, bonus: bool = False) -> dict[str, Any]:
@@ -116,8 +130,8 @@ def add_waitlist(app: FastAPI) -> None:
             raise refused(err) from err
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
-        note_guest(app.state, "waitlist", party)  # seated with a number: a guest of that check, for the guest list
-        app.state.feed.changed("waitlist")
+        note_guest(hub, "waitlist", party)  # seated with a number: a guest of that check, for the guest list
+        hub.feed.changed("waitlist")
         told = tagged({**waitlist().tonight(), "party": party.as_json()})
         return due(told) if bonus else told
 
@@ -171,7 +185,7 @@ def add_waitlist(app: FastAPI) -> None:
     def seat_party(party_id: str, body: SeatIn, bonus: bool = False) -> dict[str, Any]:
         """The party sat down at a table of the floor plan."""
         staff = known(body.staff_id)
-        plan = plan_of(app.state)
+        plan = plan_of(hub)
         table = plan.table(body.table)
         if table is None:
             raise HTTPException(404, {"error": "unknown_table", "message": "The floor plan has no such table."})

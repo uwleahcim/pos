@@ -75,7 +75,7 @@ import base64
 import binascii
 import json
 import logging
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Protocol
 from urllib.parse import parse_qsl
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
@@ -118,7 +118,15 @@ from ..texts import (
     number_of,
 )
 from ..twilio import SERVICE_SID, TEXT_SID, TwilioMessenger
-from .auth import acting, powers_of
+from .auth import Signing, acting, powers_of
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from ..messaging import Messenger
+    from ..settings import SettingStore
+    from ..sync.oplog import OpStore
+    from ..sync.pgstore import PgOpStore
 
 log = logging.getLogger(__name__)
 
@@ -155,19 +163,37 @@ class ReadIn(BaseModel):
     staff_id: str = Field(max_length=120)
 
 
+class Needs(Signing, Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    messenger: Messenger
+    settings: SettingStore
+    store: OpStore | PgOpStore
+    text_listener: Listener
+    text_previews: Previews
+    text_tools: Tools
+    text_turns: Turns
+    texts: Texts
+    texts_way: Callable[..., Any]
+    way_knocks: Knocks
+    way_secret: Any
+
+
 def add_texts(app: FastAPI) -> None:
+    hub: Needs = app.state
+
     def texts() -> Texts:
-        return app.state.texts
+        return hub.texts
 
     def twilio() -> TwilioMessenger | None:
-        messenger = app.state.messenger
+        messenger = hub.messenger
         return messenger if isinstance(messenger, TwilioMessenger) else None
 
     def reader(staff_id: str) -> Staff:
         """Who reads or writes: whoever signed in at the screen (`pos.api.auth.acting`), when their role
         may."""
-        person = acting(app.state, staff_id)
-        if not holds(powers_of(app.state), person.role, POWER):
+        person = acting(hub, staff_id)
+        if not holds(powers_of(hub), person.role, POWER):
             raise HTTPException(403, {"error": "not_allowed", "role": person.role, "power": POWER})
         return person
 
@@ -182,17 +208,17 @@ def add_texts(app: FastAPI) -> None:
         return HTTPException(status, {"error": err.code, "message": err.message})
 
     def listening() -> dict[str, Any]:
-        listener: Listener = app.state.text_listener
+        listener: Listener = hub.text_listener
         messenger = twilio()
         return {**listener.about(), "said": messenger.heard_fault if messenger is not None else ""}
 
     def way() -> TwilioWay | None:
         """Twilio's way to this hub, where it is turned on and the hub has a name on the internet."""
-        found: TwilioWay | None = app.state.texts_way()
+        found: TwilioWay | None = hub.texts_way()
         return found
 
     def clock() -> float:
-        return float(app.state.store.now_ms()) / 1000
+        return float(hub.store.now_ms()) / 1000
 
     def sends() -> dict[str, Any]:
         """What a text of the staff's can carry: pictures where Twilio can fetch them from this hub."""
@@ -299,12 +325,12 @@ def add_texts(app: FastAPI) -> None:
 
     def previews_on() -> dict[str, bool]:
         """Whether the hub looks at the links in a text, and whether it draws a place's small map."""
-        held = app.state.settings.get("text_previews")
+        held = hub.settings.get("text_previews")
         return {"links": held.get("links") is True, "maps": held.get("maps") is True}
 
     def keep(under: str, n: int, kind: str, data: bytes) -> None:
         try:
-            texts().store.keep_picture(under, n, kind, data, app.state.store.now_ms())
+            texts().store.keep_picture(under, n, kind, data, hub.store.now_ms())
         except Exception:  # noqa: BLE001 - a standby keeps nothing: the picture is shown all the same
             pass
 
@@ -339,7 +365,7 @@ def add_texts(app: FastAPI) -> None:
         and kept beside the file. Two screens that ask in the same moment have it made once."""
         store = texts().store
         name = f"{under}~{what}"
-        turns: Turns = app.state.text_turns
+        turns: Turns = hub.text_turns
         with turns.of(f"{name}/{n}"):
             kept = store.picture(name, n) if under else None
             if kept is not None:
@@ -385,7 +411,7 @@ def add_texts(app: FastAPI) -> None:
         if as_ == "map" and not previews_on()["maps"]:
             message = "This location draws no maps for texts: Location, Texts."
             raise HTTPException(409, {"error": "off", "message": message})
-        tools: Tools = app.state.text_tools
+        tools: Tools = hub.text_tools
 
         def make() -> tuple[str, bytes] | None:
             data = fetched(text, under, n)[1]
@@ -393,7 +419,7 @@ def add_texts(app: FastAPI) -> None:
                 out = tools.page(data, page)
             elif as_ == "map":
                 place = read_place(data, place_of=place_of)
-                looker: Previews = app.state.text_previews
+                looker: Previews = hub.text_previews
                 out = None if place is None else looker.map_of(place[0], place[1])
             else:
                 out = {"sound": tools.sound, "video": tools.video, "still": tools.still}[as_](data)
@@ -409,7 +435,7 @@ def add_texts(app: FastAPI) -> None:
         reader(staff_id)
         text, under = carried(text_id, n)
         is_ = kind_of(text.pictures[n].type)
-        tools: Tools = app.state.text_tools
+        tools: Tools = hub.text_tools
 
         def make() -> tuple[str, bytes] | None:
             data = fetched(text, under, n)[1]
@@ -435,7 +461,7 @@ def add_texts(app: FastAPI) -> None:
         store = texts().store
         under = f"{LINK}{text.text_id}"
         maps = previews_on()["maps"]
-        turns: Turns = app.state.text_turns
+        turns: Turns = hub.text_turns
         with turns.of(f"{under}/{n}"):
             kept = store.picture(under, n)
             if kept is not None:
@@ -446,7 +472,7 @@ def add_texts(app: FastAPI) -> None:
                 # kept for this very link, and with its map where maps are drawn now
                 if found.get("url") == url and (found.get("mapped", True) or not maps):
                     return found
-            looker: Previews = app.state.text_previews
+            looker: Previews = hub.text_previews
             looked = looker.of(url, maps=maps)
             if looked is None:
                 return {"is": "none", "url": url}
@@ -487,7 +513,7 @@ def add_texts(app: FastAPI) -> None:
 
     def held(word: str) -> dict[str, str] | None:
         """The hub's word for Twilio and its second secret, where the call's path carries that word."""
-        secret: dict[str, str] | None = app.state.way_secret
+        secret: dict[str, str] | None = hub.way_secret
         return secret if secret and same(word, secret["key"]) else None
 
     def from_twilio(what: str, fields: list[tuple[str, str]], given: str | None) -> bool:
@@ -505,11 +531,11 @@ def add_texts(app: FastAPI) -> None:
         return signed(messenger.config.secret, url, fields, given)
 
     async def called(word: str, what: str, request: Request, background: BackgroundTasks) -> Response:
-        knocks: Knocks = app.state.way_knocks
+        knocks: Knocks = hub.way_knocks
         if held(word) is None:
             # A try of the hub's own way in from outside carries a word made for that one call where the
             # hub's word would be, so that the hub's word goes nowhere (`pos.online.wayin`).
-            if what == "text" and app.state.way_secret and knocks.came(word):
+            if what == "text" and hub.way_secret and knocks.came(word):
                 return Response(TWIML, media_type="text/xml")
             return Response(status_code=404)
         said = request.headers.get("content-length", "")
@@ -529,7 +555,7 @@ def add_texts(app: FastAPI) -> None:
             return Response(status_code=403)
         sid = form.get("MessageSid") or form.get("SmsSid") or ""
         if TEXT_SID.fullmatch(sid):
-            listener: Listener = app.state.text_listener
+            listener: Listener = hub.text_listener
             # Twilio is answered first and asked after: it waits for nobody, and nothing of its call is
             # believed but which text it is about
             background.add_task(listener.hear, sid)

@@ -655,6 +655,7 @@ def create_app(
     # The screens that were enrolled, and the keys they were handed (pos.identity.screens, docs/screens.md).
     app.state.screens = screens if screens is not None else default_enrolled_screens()
     app.state.screen_keys = screen_keys if screen_keys is not None else ScreenKeys()
+    app.state.screens_rule = None  # the screens' rules as last read, with when (pos.api.screens.rules_of)
     # The order each screen has open, for a guest display linked to it (docs/guest-display.md): in memory too.
     app.state.showing = showing if showing is not None else Showing(app.state.devices.last_heard)
     # Face sign-in: templates in the database, the location's switch in its settings, the models from the image.

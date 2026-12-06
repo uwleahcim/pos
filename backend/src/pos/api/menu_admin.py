@@ -12,7 +12,7 @@ import io
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
@@ -111,8 +111,17 @@ def _checked(defs: Definitions) -> dict[str, Any]:
     }
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    menu: MenuService
+    staff: Directory
+    tokens: Tokens
+
+
 def add_menu_admin(app: FastAPI) -> None:
-    app.state.tokens = getattr(app.state, "tokens", None) or Tokens()
+    hub: Needs = app.state
+    hub.tokens = getattr(hub, "tokens", None) or Tokens()
 
     def save(menu: MenuService, defs: Definitions, grant: Grant, revision: int | None) -> dict[str, Any]:
         checked = _checked(defs)
@@ -136,18 +145,18 @@ def add_menu_admin(app: FastAPI) -> None:
         always; anyone else's when their role holds `power` at this location (`GET /settings/powers`), or,
         with no `power` named, anything the back office is for. The answer says which `powers` they hold, so
         a screen shows them only what they may open. Each call weighs the token against the table again."""
-        directory: Directory = app.state.staff
+        directory: Directory = hub.staff
         try:
             found = directory.by_pin(body.pin, device=body.device, address=address_of(request))
         except Locked as err:
             raise HTTPException(423, {"error": "locked", "seconds": round(err.seconds_left)}) from err
         if found is None:
             raise HTTPException(401, {"error": "unknown_credential"})
-        powers = powers_of(app.state)
+        powers = powers_of(hub)
         allowed = opens_back_office(powers, found.role) if body.power is None else holds(powers, found.role, body.power)
         if not allowed:
             raise HTTPException(403, {"error": "not_allowed", "role": found.role, "power": body.power})
-        token, grant = app.state.tokens.issue(found.staff_id, found.name, found.role)
+        token, grant = hub.tokens.issue(found.staff_id, found.name, found.role)
         return {
             "token": token,
             "staff_id": grant.staff_id,
@@ -160,14 +169,14 @@ def add_menu_admin(app: FastAPI) -> None:
     @app.get("/admin/menu", dependencies=[Depends(holder("menu"))])
     def read_catalog() -> dict[str, Any]:
         """Every definition by kind, the revision to send back with a save, and what `menu check` finds."""
-        menu: MenuService = app.state.menu
+        menu: MenuService = hub.menu
         menu.refresh(force=True)
         return {"revision": menu.revision, "catalog": admin.catalog(menu.defs), **_checked(menu.defs)}
 
     @app.post("/admin/menu/changes")
     def change_menu(grant: Annotated[Grant, Depends(holder("menu"))], body: ChangesIn) -> dict[str, Any]:
         """Apply a list of changes. `dry_run` reports what `menu check` would say without saving."""
-        menu: MenuService = app.state.menu
+        menu: MenuService = hub.menu
         menu.refresh(force=True)
         try:
             new = admin.apply(menu.defs, body.changes)
@@ -182,13 +191,13 @@ def add_menu_admin(app: FastAPI) -> None:
     @app.get("/admin/menu/audit", dependencies=[Depends(holder("menu"))])
     def read_audit(limit: int = Query(100, ge=1, le=1000)) -> dict[str, Any]:
         """Who changed what, newest first, with each row before and after."""
-        menu: MenuService = app.state.menu
+        menu: MenuService = hub.menu
         return {"changes": menu.store.audit(limit) if menu.store is not None else []}
 
     @app.get("/admin/menu/workbook", dependencies=[Depends(holder("menu"))])
     def download_workbook() -> Response:
         """Items, sizes and menu entries as a spreadsheet, for bulk price changes."""
-        menu: MenuService = app.state.menu
+        menu: MenuService = hub.menu
         menu.refresh(force=True)
         with tempfile.TemporaryDirectory() as tmp:
             data = export_workbook(menu.defs, Path(tmp) / "menu.xlsx").read_bytes()
@@ -225,7 +234,7 @@ def add_menu_admin(app: FastAPI) -> None:
         return await run_in_threadpool(_import, data, dry_run, revision, grant)
 
     def _import(data: bytes, dry_run: bool, revision: int | None, grant: Grant) -> dict[str, Any]:
-        menu: MenuService = app.state.menu
+        menu: MenuService = hub.menu
         menu.refresh(force=True)
         if revision is not None and revision != menu.revision:
             raise HTTPException(409, {"error": "stale", "revision": menu.revision})

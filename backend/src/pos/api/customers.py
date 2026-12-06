@@ -17,7 +17,7 @@ The guest list, where a manager sees every guest and tags them, is `pos.api.gues
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -28,7 +28,17 @@ from ..orders.callers import phone_digits
 from ..orders.check import check_for
 from ..phone_list import LIST_MOST, TYPED_FROM, PhoneBook, digits_typed, matching
 from ..sync.oplog import OpStore
-from .auth import acting_name, signed_in, signed_out, somebody
+from .auth import Signing, acting_name, signed_in, signed_out, somebody
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from ..customers import CustomerNotes
+    from ..customers_before import CustomersBefore
+    from ..guest_details import GuestDetails
+    from ..guest_tags import GuestTags
+    from ..orders.adjustments import PricingRules
+    from ..tax.model import TaxProfile
 
 if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
@@ -67,10 +77,27 @@ GREETING = ("phone", "known", "name", "tags")
 ringing call shows (`GET /customers/tags`), and the name."""
 
 
+class Needs(Signing, Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    back_due_of: Callable[..., Any]
+    customers: CustomerNotes
+    customers_before: CustomersBefore
+    first_due_of: Callable[..., Any]
+    guest_details: GuestDetails
+    guest_tags: GuestTags
+    phone_book: PhoneBook
+    points_of: Callable[..., Any]
+    pricing: PricingRules
+    store: OpStore | PgOpStore
+    taxes: TaxProfile
+
+
 def add_customers(app: FastAPI, book: PhoneBook | None = None) -> None:
     """`GET /customers/lookup`, `GET /customers/tags`, `PUT /customers/{phone}` and `POST /customers/match`.
     `book` is the hub's memory of the numbers it knows (`pos.phone_list`); a test hands in its own."""
-    app.state.phone_book = book if book is not None else PhoneBook()
+    hub: Needs = app.state
+    hub.phone_book = book if book is not None else PhoneBook()
 
     @app.get("/customers/lookup")
     def read_customer(phone: str = Query(min_length=1, max_length=40)) -> dict[str, Any]:
@@ -93,36 +120,36 @@ def add_customers(app: FastAPI, book: PhoneBook | None = None) -> None:
         and nothing of their note, their orders, their points or their address, which anybody on the
         network could otherwise read off a number (docs/security.md, "Who may read what"). A token that is
         forged or has run out is 401 `signed_out`, as on every call made in a person's name."""
-        person = signed_in(app.state)
-        store: OpStore | PgOpStore = app.state.store
+        person = signed_in(hub)
+        store: OpStore | PgOpStore = hub.store
         card = customer_card(
             store,
-            app.state.customers,
+            hub.customers,
             phone,
-            total=lambda state: check_for(state, app.state.taxes, app.state.pricing)["total"],
-            tags=app.state.guest_tags,
-            before=app.state.customers_before,
+            total=lambda state: check_for(state, hub.taxes, hub.pricing)["total"],
+            tags=hub.guest_tags,
+            before=hub.customers_before,
             # what a manager typed of their name, e-mail address and address stands (`pos.guest_details`)
-            details=app.state.guest_details,
+            details=hub.guest_details,
         )
         if person is None:
             return {name: card[name] for name in GREETING}
         # how many points they have, where the owner set a rate (docs/points.md); null where none was ever set
         try:
-            card["points"] = app.state.points_of(card["phone"])
+            card["points"] = hub.points_of(card["phone"])
         except Exception:  # noqa: BLE001 - the card is told whether or not the points can be read
             log.exception("a customer's points could not be read")
             card["points"] = None
         # the bonus that is due them for coming back, where the owner set one (docs/points.md)
         try:
-            due = app.state.back_due_of(card["phone"])
+            due = hub.back_due_of(card["phone"])
         except Exception:  # noqa: BLE001 - the card is told whether or not the bonus can be read
             log.exception("a customer's bonus for coming back could not be read")
             due = None
         card["back_due"], card["back_away"] = due if due is not None else (0, None)
         # or, for a number that is new, the bonus for a first visit; a guest who is back is not new
         try:
-            first = app.state.first_due_of(card["phone"]) if due is None else None
+            first = hub.first_due_of(card["phone"]) if due is None else None
         except Exception:  # noqa: BLE001 - the card is told whether or not the bonus can be read
             log.exception("a customer's bonus for a first visit could not be read")
             first = None
@@ -136,7 +163,7 @@ def add_customers(app: FastAPI, book: PhoneBook | None = None) -> None:
         by their digits (`phone`); none for a number nobody tagged. It opens no order and names nobody,
         so every screen that rings can ask it."""
         digits = phone_digits(phone)
-        carried = app.state.guest_tags.get(digits) if digits else None
+        carried = hub.guest_tags.get(digits) if digits else None
         return {"phone": digits, "tags": list(carried["tags"]) if carried else []}
 
     @app.post("/customers/match")
@@ -155,14 +182,14 @@ def add_customers(app: FastAPI, book: PhoneBook | None = None) -> None:
         restaurant's guests by a few digits, and is answered only to a screen somebody signed in on: 401
         `signed_out` otherwise. A list is a help: where the numbers cannot be read just now there is none,
         and no error."""
-        if signed_in(app.state) is None:
+        if signed_in(hub) is None:
             raise signed_out()
         digits = digits_typed(body.typed)
         answer: dict[str, Any] = {"typed": digits, "from": TYPED_FROM, "most": LIST_MOST, "matches": []}
-        store: OpStore | PgOpStore = app.state.store
-        details = app.state.guest_details
+        store: OpStore | PgOpStore = hub.store
+        details = hub.guest_details
         try:
-            known = app.state.phone_book.listed(store, app.state.customers_before, details, app.state.guest_tags)
+            known = hub.phone_book.listed(store, hub.customers_before, details, hub.guest_tags)
             answer["matches"] = [
                 {
                     "phone": one.phone,
@@ -190,10 +217,10 @@ def add_customers(app: FastAPI, book: PhoneBook | None = None) -> None:
         if len(digits) < SHORTEST:
             raise HTTPException(422, {"error": "bad_value", "message": "That is not a phone number."})
         note = clean_note(body.note)
-        store: OpStore | PgOpStore = app.state.store
+        store: OpStore | PgOpStore = hub.store
         try:
-            by = acting_name(app.state, body.by) or ""  # whoever signed in at the screen
-            kept = app.state.customers.put(digits, note, by=by.strip(), at_ms=store.now_ms())
+            by = acting_name(hub, body.by) or ""  # whoever signed in at the screen
+            kept = hub.customers.put(digits, note, by=by.strip(), at_ms=store.now_ms())
         except NotesReadOnly as err:
             # A standby hub: the terminal moves to the next address, as for an order.
             raise HTTPException(503, {"error": "read_only"}) from err

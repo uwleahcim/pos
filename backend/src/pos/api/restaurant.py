@@ -11,7 +11,7 @@ typed at the top of the bill. `greeting_of` is the same for a screen or a paper 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import Depends, FastAPI
 from pydantic import BaseModel, Field
@@ -20,6 +20,9 @@ from ..restaurant import Restaurant, carried_over, restaurant_from
 from ..settings import clean_restaurant
 from .auth import a_manager
 from .settings import write_setting
+
+if TYPE_CHECKING:
+    from ..settings import SettingStore
 
 
 class RestaurantIn(BaseModel):
@@ -37,17 +40,25 @@ class RestaurantIn(BaseModel):
     )
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    location: str
+    settings: SettingStore
+
+
 def restaurant_of(app: FastAPI, bill: Mapping[str, Any] | None = None) -> Restaurant:
     """What the restaurant says of itself on its papers: the details a manager saved (Location settings,
     "Restaurant details"). Until they are saved once, what headed the bill before they had a page of their
     own stands in: the lines typed at the top of the bill (`bill`, the `bill` setting as it is or as it is
     being tried), the first as the name and the rest as the address; with no such lines, the hub's own name
     for the restaurant (`POS_LOCATION`)."""
-    kept = app.state.settings.get("restaurant")
+    hub: Needs = app.state
+    kept = hub.settings.get("restaurant")
     if kept.get("saved"):
         return restaurant_from(kept)
-    header = (bill if bill is not None else app.state.settings.get("bill")).get("header") or ()
-    named = str(app.state.location) if getattr(app.state, "location_named", False) else ""
+    header = (bill if bill is not None else hub.settings.get("bill")).get("header") or ()
+    named = str(hub.location) if getattr(hub, "location_named", False) else ""
     return carried_over(header, named)
 
 
@@ -61,9 +72,10 @@ def greeting_of(app: FastAPI) -> tuple[str, ...]:
 
 def add_restaurant(app: FastAPI) -> None:
     """`GET` and `PUT /settings/restaurant`."""
+    hub: Needs = app.state
 
     def details() -> dict[str, Any]:
-        return {**restaurant_of(app).as_setting(), "saved": bool(app.state.settings.get("restaurant").get("saved"))}
+        return {**restaurant_of(app).as_setting(), "saved": bool(hub.settings.get("restaurant").get("saved"))}
 
     @app.get("/settings/restaurant")
     def read_restaurant() -> dict[str, Any]:

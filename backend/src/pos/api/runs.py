@@ -10,7 +10,7 @@ Reading it changes nothing and nothing is written down: it is reckoned from the 
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import FastAPI, Query
 
@@ -20,11 +20,22 @@ from ..sync.oplog import is_delivery
 from .day import DAY, the_day
 from .sales import orders_between
 
+if TYPE_CHECKING:
+    from ..sync.oplog import OpStore
+    from ..sync.pgstore import PgOpStore
+
+
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    store: OpStore | PgOpStore
+
 
 def runs_for(app: FastAPI, asked: str | None = None) -> dict[str, Any]:
     """The runs as `GET /deliveries/runs` answers them, reckoned now: for the day asked, else the one that
     is running."""
-    store = app.state.store
+    hub: Needs = app.state
+    store = hub.store
     day = the_day(asked, store.now_ms())
     since, until = localtime.service_day(day)
     entries = orders_between(app, since, until)

@@ -24,7 +24,7 @@ from __future__ import annotations
 import base64
 import binascii
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
@@ -35,6 +35,14 @@ from ..identity.tags import NO_TAG, TagStore, TagTaken, clean_tag_uid
 from ..settings import clean_presence
 from ..sync.pgstore import ReadOnlyError
 from .auth import a_manager, sign_in_token
+
+if TYPE_CHECKING:
+    from ..devices import DevicesSeen
+    from ..identity.photos import PhotoStore
+    from ..identity.preferences import PreferenceStore
+    from ..identity.tokens import Tokens
+    from ..settings import SettingStore
+    from .feed import ChangeFeed
 
 MAX_FRAME = 400_000  # a 480 px JPEG is 30 to 60 KB; refuse anything that is clearly not a frame
 
@@ -89,12 +97,28 @@ def _frame(jpeg_b64: str) -> bytes:
     return jpeg
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    devices: DevicesSeen
+    faces: FaceSignIn
+    feed: ChangeFeed
+    photos: PhotoStore
+    preferences: PreferenceStore
+    settings: SettingStore
+    staff: Directory
+    tags: TagStore
+    tokens: Tokens
+
+
 def add_face_signin(app: FastAPI) -> None:
+    hub: Needs = app.state
+
     def faces() -> FaceSignIn:
-        return app.state.faces
+        return hub.faces
 
     def tags() -> TagStore:
-        return app.state.tags
+        return hub.tags
 
     @app.get("/faces/status")
     def face_status() -> dict[str, Any]:
@@ -105,20 +129,20 @@ def add_face_signin(app: FastAPI) -> None:
     def sign_in_face(body: FrameIn) -> dict[str, Any]:
         """One frame off a screen's camera. `signed_in` comes once the match is strong on its own or two frames
         in a row agree; with `current`, only for someone other than the person signed in."""
-        app.state.devices.heard(body.device)
+        hub.devices.heard(body.device)
         jpeg = _frame(body.jpeg_b64)
         result = faces().identify(jpeg, device=body.device, current=body.current)
         out = result.as_json()
         if result.signed_in is not None:
-            photo_for(result, jpeg, device=body.device, photo_store=app.state.photos, taken_at=time.time())
-            out["signed_in"]["preferences"] = app.state.preferences.get(result.signed_in.staff_id)
-            out["signed_in"].update(sign_in_token(app.state.tokens, result.signed_in))
+            photo_for(result, jpeg, device=body.device, photo_store=hub.photos, taken_at=time.time())
+            out["signed_in"]["preferences"] = hub.preferences.get(result.signed_in.staff_id)
+            out["signed_in"].update(sign_in_token(hub.tokens, result.signed_in))
         return out
 
     @app.get("/admin/staff", dependencies=[Depends(a_manager)])
     def list_staff() -> dict[str, Any]:
         """The staff by name, each with how many face views are enrolled and when the last was, and their tag."""
-        directory: Directory = app.state.staff
+        directory: Directory = hub.staff
         enrolled = faces().enrolled()
         owned = tags().all()
         return {
@@ -137,7 +161,7 @@ def add_face_signin(app: FastAPI) -> None:
     @app.put("/admin/staff/{staff_id}/tag", dependencies=[Depends(a_manager)])
     def set_tag(staff_id: str, body: TagIn) -> dict[str, Any]:
         """The person's tag, as the reader at the manager's screen typed it. Replaces the one they had."""
-        directory: Directory = app.state.staff
+        directory: Directory = hub.staff
         if directory.get(staff_id) is None:
             raise HTTPException(404, {"error": "unknown_staff"})
         try:
@@ -166,7 +190,7 @@ def add_face_signin(app: FastAPI) -> None:
     @app.post("/admin/staff/{staff_id}/face/samples", dependencies=[Depends(a_manager)])
     def enroll_face(staff_id: str, body: SampleIn) -> dict[str, Any]:
         """One view of the person from the enrollment screen: kept when it is good and new."""
-        directory: Directory = app.state.staff
+        directory: Directory = hub.staff
         if directory.get(staff_id) is None:
             raise HTTPException(404, {"error": "unknown_staff"})
         jpeg = _frame(body.jpeg_b64)
@@ -188,7 +212,7 @@ def add_face_signin(app: FastAPI) -> None:
     @app.get("/settings/faces")
     def read_faces_setting() -> dict[str, Any]:
         """Whether this location signs staff in by face."""
-        return app.state.settings.get("faces")
+        return hub.settings.get("faces")
 
     @app.put("/settings/faces", dependencies=[Depends(a_manager)])
     def write_faces_setting(body: FacesIn) -> dict[str, Any]:
@@ -198,17 +222,17 @@ def add_face_signin(app: FastAPI) -> None:
         except ValueError as err:
             raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from err
         try:
-            saved = app.state.settings.put("faces", cleaned)
+            saved = hub.settings.put("faces", cleaned)
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
-        app.state.feed.changed("settings")
+        hub.feed.changed("settings")
         return saved
 
     @app.get("/settings/presence")
     def read_presence_setting() -> dict[str, Any]:
         """Whether a face or tag seen while someone is signed in switches the screen to that person, and how
         long the camera may miss the signed-in person before the screen signs them out."""
-        return app.state.settings.get("presence")
+        return hub.settings.get("presence")
 
     @app.put("/settings/presence", dependencies=[Depends(a_manager)])
     def write_presence_setting(body: PresenceIn) -> dict[str, Any]:
@@ -218,8 +242,8 @@ def add_face_signin(app: FastAPI) -> None:
         except ValueError as err:
             raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from err
         try:
-            saved = app.state.settings.put("presence", cleaned)
+            saved = hub.settings.put("presence", cleaned)
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
-        app.state.feed.changed("settings")
+        hub.feed.changed("settings")
         return saved

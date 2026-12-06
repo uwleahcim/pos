@@ -45,7 +45,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 
@@ -56,6 +56,15 @@ from ..orders.suggested import suggestions_report
 from ..settings import food_cost_aims, food_cost_dishes
 from ..sync.oplog import OrderEntry
 from .auth import holder
+
+if TYPE_CHECKING:
+    from ..menu.service import MenuService
+    from ..orders.adjustments import PricingRules
+    from ..settings import SettingStore
+    from ..sync.oplog import OpStore
+    from ..sync.pgstore import PgOpStore
+    from ..tax.model import TaxProfile
+    from ..timeclock import TimeClock
 
 DAY = r"^\d{4}-\d{2}-\d{2}$"
 HOUR_MS = 3_600_000
@@ -68,13 +77,26 @@ def net_per_hour(net: str, worked_ms: int) -> str | None:
     return str((Decimal(net) * HOUR_MS / worked_ms).quantize(Decimal("0.01"), ROUND_HALF_UP))
 
 
+class Needs(Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    clock: TimeClock
+    menu: MenuService
+    pricing: PricingRules
+    sale_memo: SaleMemo
+    settings: SettingStore
+    store: OpStore | PgOpStore
+    taxes: TaxProfile
+
+
 def clock_part(app: FastAPI, since: int, until: int, net: str) -> dict[str, Any] | None:
     """The time clock's part of a span, where the location uses it: the hours worked on shifts that began
     in it, by how many people, the shifts nobody clocked out of, and the net sales for each hour worked."""
-    setting = app.state.settings.get("time_clock")
+    hub: Needs = app.state
+    setting = hub.settings.get("time_clock")
     if not setting["enabled"]:
         return None
-    hours = app.state.clock.report(since, until, breaks_paid=setting["breaks_paid"])
+    hours = hub.clock.report(since, until, breaks_paid=setting["breaks_paid"])
     return {
         "worked_ms": hours["worked_ms"],
         "people": len(hours["people"]),
@@ -87,7 +109,8 @@ def orders_between(app: FastAPI, since: int, until: int) -> list[OrderEntry]:
     """Every order that can count on a day of service between two moments, or was paid in one: changed
     since `since` (the days' own, an older tab paid in them) or promised for a time in between (one rung
     long before counts on its day), as long as it was opened before `until`."""
-    store = app.state.store
+    hub: Needs = app.state
+    store = hub.store
     entries = {e.order_id: e for e in store.index(active_since=since)}
     for entry in store.index(promised=(since, until)):
         entries.setdefault(entry.order_id, entry)
@@ -118,14 +141,15 @@ def the_span(first: str | None, last: str | None, now_ms: int) -> tuple[date, da
 
 
 def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
+    hub: Needs = app.state
     memo = memo if memo is not None else SaleMemo()
-    app.state.sale_memo = memo
+    hub.sale_memo = memo
 
     def sold_in(before: tuple[date, date], span: tuple[date, date]) -> Iterator[Sale]:
         """What each order comes to that can count in either span, or was paid in either."""
-        store = app.state.store
+        store = hub.store
         picked = orders_between(app, *span_ms(before[0], span[1]))
-        return memo.sales(picked, store.views, taxes=app.state.taxes, rules=app.state.pricing)
+        return memo.sales(picked, store.views, taxes=hub.taxes, rules=hub.pricing)
 
     @app.get("/reports/sales", dependencies=[Depends(holder("reports"))])
     def read_sales(
@@ -135,10 +159,10 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         """The sales of a span of days and of the days to hold beside it: checks, guests, the sales and what
         they come to, the average check and guest, how long a table stood, and the sales by day, by hour,
         by menu and category and by kind of order, with the money taken by how it was paid."""
-        now_ms = app.state.store.now_ms()
+        now_ms = hub.store.now_ms()
         span = the_span(first, last, now_ms)
         before = comparison(*span)
-        reports = sales_reports(sold_in(before, span), [span, before], defs=app.state.menu.defs, now_ms=now_ms)
+        reports = sales_reports(sold_in(before, span), [span, before], defs=hub.menu.defs, now_ms=now_ms)
         for report in reports:
             report["clock"] = clock_part(app, report["since_ms"], report["until_ms"], report["sales"]["net"])
         return {"span": reports[0], "before": reports[1], "max_days": MAX_DAYS, "now_ms": now_ms}
@@ -152,9 +176,9 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         dishes sold (by menu where there are several), comps and discounts, net sales, charges, gratuity,
         the sales tax, the total, the checks charged no tax, the voids and the money taken by how it was
         paid; and a line of totals. Every sale and every payment of the days is in it."""
-        now_ms = app.state.store.now_ms()
+        now_ms = hub.store.now_ms()
         span = the_span(first, last, now_ms)
-        sheet = day_sheet(sold_in(span, span), *span, defs=app.state.menu.defs, now_ms=now_ms)
+        sheet = day_sheet(sold_in(span, span), *span, defs=hub.menu.defs, now_ms=now_ms)
         return {**sheet, "max_days": MAX_DAYS, "now_ms": now_ms}
 
     @app.get("/reports/dishes", dependencies=[Depends(holder("reports"))])
@@ -166,16 +190,16 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         for how much, its sizes and its options, and every dish on the menu that sold none. Where the
         location aims for a food cost (`PUT /settings/food_cost`), which dishes and sizes are over it, each
         held to its category's own where the category has one."""
-        now_ms = app.state.store.now_ms()
+        now_ms = hub.store.now_ms()
         span = the_span(first, last, now_ms)
         before = comparison(*span)
-        settings = getattr(app.state, "settings", None)
+        settings = getattr(hub, "settings", None)
         aim, aims = food_cost_aims(settings)
         report = dishes_report(
             sold_in(before, span),
             span,
             before,
-            defs=app.state.menu.defs,
+            defs=hub.menu.defs,
             now_ms=now_ms,
             aim=aim,
             aims=aims,
@@ -193,13 +217,13 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         where the location aims for one (`PUT /settings/food_cost`), what it is held to. With `dish`, each
         week also says that one dish: how many sold, for how much, what one sold for, and its food cost; and
         the same of each of its sizes by itself, the sizes named once in `sizes`."""
-        defs = app.state.menu.defs
+        defs = hub.menu.defs
         if dish is not None and dish not in defs.items:
             raise HTTPException(422, {"error": "unknown_dish", "message": "The menu has no such dish now."})
-        now_ms = app.state.store.now_ms()
+        now_ms = hub.store.now_ms()
         day = localtime.service_day_of(now_ms)
         spans = weeks_before(day, WEEKS + 1)  # and the seven days the oldest week is held beside
-        settings = getattr(app.state, "settings", None)
+        settings = getattr(hub, "settings", None)
         aim, aims = food_cost_aims(settings)
         weeks = food_cost_weeks(
             sold_in(spans[-1], spans[0]),
@@ -221,7 +245,7 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
     ) -> dict[str, Any]:
         """The suggestions taken in a span of days: the dishes added from "Goes with ...", under the dish
         each went with, and who rang them in."""
-        now_ms = app.state.store.now_ms()
+        now_ms = hub.store.now_ms()
         span = the_span(first, last, now_ms)
-        report = suggestions_report(sold_in(span, span), span, defs=app.state.menu.defs, now_ms=now_ms)
+        report = suggestions_report(sold_in(span, span), span, defs=hub.menu.defs, now_ms=now_ms)
         return {**report, "max_days": MAX_DAYS}

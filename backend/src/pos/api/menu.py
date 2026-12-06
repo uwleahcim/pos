@@ -13,7 +13,7 @@ is `pos.menu`; editing it is `pos.api.menu_admin`.
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from ..menu.defs import ReadOnlyError as MenuReadOnly
 from ..menu.service import MenuService
 from ..sync.oplog import without_cost
-from .auth import acting_name, somebody
+from .auth import Signing, acting_name, somebody
 from .conditional import polled
 from .ops import COUNTED_OUT
 
@@ -46,8 +46,15 @@ class PriceIn(BaseModel):
     name: str | None = Field(None, description="typed when rung, for an off-menu dish")
 
 
+class Needs(Signing, Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    menu: MenuService
+
+
 def add_menu(app: FastAPI) -> None:
     """`GET /menu` and what hangs under it, the 86 board and `POST /menu/price`."""
+    hub: Needs = app.state
 
     # Menu: the apps show it and send choices back; prices and tax come from here --------------------------
     @app.get("/menu")
@@ -55,14 +62,14 @@ def add_menu(app: FastAPI) -> None:
         """The menus open now for a channel. `revision` moves whenever the menu is edited. Every screen with
         a menu open reads this at once when the feed says the menu changed (a save, an 86), so it is written
         straight to JSON like the reads the screens poll."""
-        menu: MenuService = app.state.menu
+        menu: MenuService = hub.menu
         menu.refresh()
         return polled({"menus": menu.menus(channel, locale), "revision": menu.revision})
 
     @app.get("/menu/revision")
     def menu_revision() -> dict[str, Any]:
         """What a terminal polls to know when to reload its menu: the revision moves on every save."""
-        menu: MenuService = app.state.menu
+        menu: MenuService = hub.menu
         menu.refresh()
         return {"revision": menu.revision}
 
@@ -70,7 +77,7 @@ def add_menu(app: FastAPI) -> None:
     def read_allergens(locale: str = "en") -> dict[str, Any]:
         """The allergens the menu lists, in its order: what a server picks from when a guest tells of an
         allergy (an `allergy` operation on the order names them by `code`)."""
-        menu: MenuService = app.state.menu
+        menu: MenuService = hub.menu
         menu.refresh()
         listed = sorted(menu.defs.allergens.values(), key=lambda a: (a.sort, a.code))
         return {"allergens": [{"code": a.code, "name": menu.defs.localizer.text(a.names, locale)} for a in listed]}
@@ -79,13 +86,13 @@ def add_menu(app: FastAPI) -> None:
     def read_items(channel: str = "pos", locale: str = "en") -> dict[str, Any]:
         """Every dish on the menus open now with its sizes and choices, in one read. A terminal saves them
         with the menu, so it can still take orders when no backend answers (ADR 6, capture-only mode)."""
-        menu: MenuService = app.state.menu
+        menu: MenuService = hub.menu
         menu.refresh()
         return {"revision": menu.revision, "items": menu.details(channel, locale)}
 
     @app.get("/menu/items/{item_id}")
     def read_item(item_id: str, entry: str | None = None, locale: str = "en") -> dict[str, Any]:
-        menu: MenuService = app.state.menu
+        menu: MenuService = hub.menu
         menu.refresh()
         if item_id not in menu.defs.items:
             raise HTTPException(404, "no such item")
@@ -96,7 +103,7 @@ def add_menu(app: FastAPI) -> None:
 
     @app.get("/menu/search")
     def search_menu(q: str, channel: str = "pos", locale: str = "en") -> dict[str, Any]:
-        menu: MenuService = app.state.menu
+        menu: MenuService = hub.menu
         return {"hits": menu.search(q, channel, locale)}
 
     @app.get("/menu/86")
@@ -104,7 +111,7 @@ def add_menu(app: FastAPI) -> None:
         """The 86 board: what the kitchen is out of right now (`status` sold_out), and every dish with a
         number left (`left` of the `total` typed; `status` available while any is left), the ones that are
         out first, then the fewest left."""
-        menu: MenuService = app.state.menu
+        menu: MenuService = hub.menu
         return {"items": menu.eighty_sixed()}
 
     @app.post("/menu/86", dependencies=[Depends(somebody)])
@@ -114,8 +121,8 @@ def add_menu(app: FastAPI) -> None:
         one sold takes it down, one removed or voided gives it back, at zero the dish is sold out, and the
         count clears when the night is over. Setting it again starts from the new number; `available`
         without it takes the count off."""
-        by = acting_name(app.state, body.by)  # whoever signed in at the screen
-        menu: MenuService = app.state.menu
+        by = acting_name(hub, body.by)  # whoever signed in at the screen
+        menu: MenuService = hub.menu
         if body.target_id not in menu.defs.variants and body.target_id not in menu.defs.options:
             raise HTTPException(404, {"error": "unknown_id", "id": body.target_id})
         if body.remaining is not None and (body.status != "available" or body.target_id not in menu.defs.variants):
@@ -134,7 +141,7 @@ def add_menu(app: FastAPI) -> None:
         """A preview of one configured line, so the screen can show the price before adding it. It does
         not say that a counted dish has none left: the dish being previewed may be the last one, already on
         a check and now being changed, and that is settled when the line arrives (`count_ops`)."""
-        menu: MenuService = app.state.menu
+        menu: MenuService = hub.menu
         menu.refresh()
         try:
             priced = without_cost(menu.priced(body.model_dump()))  # what it costs to make is not a screen's

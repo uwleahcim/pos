@@ -69,7 +69,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -90,7 +90,20 @@ from ..reservations import WEBSITE, Refused, Reservations
 from ..sync.hlc import Clock
 from ..sync.oplog import is_delivery
 from ..sync.pgstore import ReadOnlyError
-from .auth import acting_name, somebody
+from .auth import Signing, acting_name, somebody
+
+if TYPE_CHECKING:
+    from ..menu.service import MenuService
+    from ..messaging import Notifier
+    from ..online.wayin import WayIn
+    from ..orders.adjustments import PricingRules
+    from ..orders.numbers import OrderNumbers
+    from ..printing.service import PrintService
+    from ..settings import SettingStore
+    from ..sync.oplog import OpStore
+    from ..sync.pgstore import PgOpStore
+    from ..tax.model import TaxProfile
+    from .feed import ChangeFeed
 
 log = logging.getLogger("pos.online")
 
@@ -111,11 +124,29 @@ class SeenIn(BaseModel):
     by: str = Field("", max_length=80)
 
 
+class Needs(Signing, Protocol):
+    """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
+
+    feed: ChangeFeed
+    menu: MenuService
+    notifier: Notifier
+    numbers: OrderNumbers
+    online: OnlineOrders
+    pricing: PricingRules
+    printing: PrintService
+    reservations: Reservations
+    settings: SettingStore
+    store: OpStore | PgOpStore
+    taxes: TaxProfile
+    wayin: WayIn
+
+
 def add_online_orders(app: FastAPI, number_orders: Any) -> None:
     """Wires the online orders into the hub: how one is put on the POS, the slip for one somebody has to
     look at, and the calls above. `number_orders` is the hub's own numbering of to-go orders."""
-    online: OnlineOrders = app.state.online
-    clock = Clock(DEVICE, lambda: app.state.store.now_ms())
+    hub: Needs = app.state
+    online: OnlineOrders = hub.online
+    clock = Clock(DEVICE, lambda: hub.store.now_ms())
 
     def origin_of(ext_id: str | None) -> dict[str, Any]:
         """Which of the restaurant's accounts an order came from, as it was written down with it: the
@@ -131,20 +162,20 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
         return f" ({name})" if name else ""
 
     def put(order: Mapping[str, Any]) -> Placed:
-        store = app.state.store
+        store = hub.store
         ext_id = ext_id_of(order)
         if ext_id is not None and store.entry(order_id_for(ext_id)) is not None:
             # It is on the POS: what became of it could not be written down the last time. One order.
             return Placed(order_id_for(ext_id), ())
-        menu = app.state.menu
+        menu = hub.menu
         menu.refresh()
         placed = ops_for(
             order,
             menu,
             stamp=clock.now,
-            check_of=lambda state: check_for(state, app.state.taxes, app.state.pricing),
-            rules=app.state.pricing,
-            minutes=app.state.settings.get("quotes").get("minutes"),
+            check_of=lambda state: check_for(state, hub.taxes, hub.pricing),
+            rules=hub.pricing,
+            minutes=hub.settings.get("quotes").get("minutes"),
             now_ms=store.now_ms(),
             origin=origin_of(ext_id),
         )
@@ -152,21 +183,21 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
         # never refused for a dish that ran out: it was sold, and somebody accepted it.
         with menu.counting():
             try:
-                accepted = store.append(number_orders(app.state.numbers, list(placed.ops)))
+                accepted = store.append(number_orders(hub.numbers, list(placed.ops)))
             except ReadOnlyError:
-                app.state.numbers.forget()  # a standby: the day's numbers are the other hub's to give meanwhile
+                hub.numbers.forget()  # a standby: the day's numbers are the other hub's to give meanwhile
                 raise
             counted = menu.counts()
             if accepted and counted:
                 menu.take({dish: n for dish, n in holds(store.state(placed.order_id), counted).items() if n})
         if accepted:
-            app.state.feed.poke()  # the screens hear of it now, before the tickets print
-            app.state.printing.on_ops(store.for_order, list(accepted))
+            hub.feed.poke()  # the screens hear of it now, before the tickets print
+            hub.printing.on_ops(store.for_order, list(accepted))
             # One that comes marked ready already goes on as ready, and its customer gets the POS's ready
             # text like any order made ready (GloriaFood sends no text). Not when that is old news: the hub
             # was off, and the customer has come and gone.
             if order.get("ready") is not True or news(order, store.now_ms()):
-                app.state.notifier.on_ops(store.for_order, list(accepted))
+                hub.notifier.on_ops(store.for_order, list(accepted))
             else:
                 log.info("online order %s: it came ready too long ago for a text to its customer", ext_id)
         return placed
@@ -175,7 +206,7 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
         """A table booked on the website goes into the reservation book, once: under the website's own
         number for it, so one that is there already is the same one given again, and stands as a host left
         it. What the book's own rules refuse is said in the book's words, for a person to write in by hand."""
-        reservations: Reservations = app.state.reservations
+        reservations: Reservations = hub.reservations
         want = wanted(order, now_ms=reservations.now_ms())
         try:
             booking, new = reservations.take(
@@ -192,7 +223,7 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
             raise CannotPlace(f"the book would not take it ({err.message.rstrip('.')})") from None
         if not new:
             return Booked(booking.booking_id)
-        app.state.feed.changed(BOOK_TOPIC)  # the book and the floor map read it now
+        hub.feed.changed(BOOK_TOPIC)  # the book and the floor map read it now
         return Booked(booking.booking_id, want.said, late=want.late)
 
     def change(arrival: Arrival, order: Mapping[str, Any]) -> After | None:
@@ -205,13 +236,13 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
             return None
         if arrival.state == "booked":
             return unbook(arrival, order)
-        store = app.state.store
+        store = hub.store
         if arrival.order_id is None or store.entry(arrival.order_id) is None:
             return None
         after = ops_after(order, store.state(arrival.order_id), stamp=clock.now)
         if not after.ops:
             return None
-        menu = app.state.menu
+        menu = hub.menu
         # stored like a screen's operations; a counted dish that is voided goes back on its number
         with menu.counting():
             ops, _, given_back = count_ops(menu, store, list(after.ops))
@@ -219,12 +250,12 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
             menu.take(given_back)
         if not accepted:
             return None  # it is in the log already: said before
-        app.state.feed.poke()  # the screens hear of it now, before the tickets print
-        app.state.printing.on_ops(store.for_order, list(accepted))
+        hub.feed.poke()  # the screens hear of it now, before the tickets print
+        hub.printing.on_ops(store.for_order, list(accepted))
         # Ready in GloriaFood's app is ready on the POS, and the customer is told as when Ready is pressed
         # at the counter: the ready text (none for a delivery, which is brought). Only while it is news.
         if news(order, store.now_ms()):
-            app.state.notifier.on_ops(store.for_order, list(accepted))
+            hub.notifier.on_ops(store.for_order, list(accepted))
         else:
             log.info("online order %s: what GloriaFood says of it is too old for a text", arrival.ext_id)
         return after
@@ -235,7 +266,7 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
         word = off(order)
         if not word:
             return None
-        reservations: Reservations = app.state.reservations
+        reservations: Reservations = hub.reservations
         booking_id = f"{WEBSITE}{arrival.ext_id}"
         booking = reservations.store.get(booking_id)
         if booking is None or booking.status not in ("booked", "seated") or booking.day < reservations.today():
@@ -245,7 +276,7 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
             said = f"{was}, and the party has a table already: it stays in the book"
             return None if arrival.said == said else After(said=said)
         reservations.cancel(booking_id, "cancelled", by=BOOKED_BY)
-        app.state.feed.changed(BOOK_TOPIC)  # the book and the floor map read it now
+        hub.feed.changed(BOOK_TOPIC)  # the book and the floor map read it now
         return After(said=f"{was}: it is out of the book")
 
     def notice(arrival: Arrival, said: str) -> None:
@@ -276,7 +307,7 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
                 f"{LOOK} Write it into the book by hand if the table is still to come.",
             ]
         elif arrival.state == "placed":
-            state = app.state.store.view(arrival.order_id) if arrival.order_id else None
+            state = hub.store.view(arrival.order_id) if arrival.order_id else None
             order_no = state.fields.get("order_no") if state is not None else None
             if isinstance(order_no, int):
                 number = f"Online order #{order_no} ({arrival.ext_id}){store_of(arrival)}"
@@ -295,12 +326,12 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
                 ]
         else:
             words = ["NOT ON THE POS", f"{number}: {said}.", f"{LOOK} Ring it in by hand if it still has to be made."]
-        app.state.printing.notice(words, key=key)
+        hub.printing.notice(words, key=key)
 
     def seen_ms() -> int:
         """When somebody last looked; never, where the settings cannot be read (everything is new then)."""
         try:
-            at = app.state.settings.get(SEEN).get("at_ms")
+            at = hub.settings.get(SEEN).get("at_ms")
         except Exception:  # noqa: BLE001 - how the online orders are doing is said without it
             return 0
         return at if isinstance(at, int) and not isinstance(at, bool) else 0
@@ -308,7 +339,7 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
     def status() -> dict[str, Any]:
         said = online.status(seen_ms())
         # the tunnel that brings pushes in, as it says it stands (`pos.online.wayin`): for `hubctl online status`
-        tunnel = app.state.wayin.tunnel()
+        tunnel = hub.wayin.tunnel()
         said["push"]["tunnel"] = {name: tunnel[name] for name in ("there", "state", "since_ms", "reason")}
         return said
 
@@ -316,7 +347,7 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
     online.book = book
     online.change = change
     online.notice = notice
-    online.news = lambda: app.state.feed.changed(TOPIC)  # the screens hear that there is something to look at
+    online.news = lambda: hub.feed.changed(TOPIC)  # the screens hear that there is something to look at
 
     @app.post("/online/push")
     async def online_push(request: Request) -> JSONResponse:
@@ -341,13 +372,13 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
     @app.post("/online/seen", dependencies=[Depends(somebody)])
     def online_seen(body: SeenIn) -> dict[str, Any]:
         """Somebody looked at the online orders to look at: from now on they are new on no screen."""
-        by = acting_name(app.state, body.by) or ""  # whoever signed in at the screen
+        by = acting_name(hub, body.by) or ""  # whoever signed in at the screen
         looked = {"at_ms": online.now_ms(), "by": " ".join(by.split())}
         try:
-            app.state.settings.put(SEEN, looked)
+            hub.settings.put(SEEN, looked)
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
-        app.state.feed.changed(TOPIC)
+        hub.feed.changed(TOPIC)
         return status()
 
     @app.post("/online/fetch")
