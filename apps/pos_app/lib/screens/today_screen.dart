@@ -559,14 +559,56 @@ class _TodayScreenState extends State<TodayScreen> {
   Widget _foodCost(BuildContext context, WeekFoodCost week) {
     final theme = Theme.of(context);
     final small = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final amber = small?.copyWith(color: markedInk(context));
+    // which way the food cost of all the dishes went against the days before: last on the line of the days,
+    // in the words and the inks every report line says it with (a food cost that rose is the worse for it)
+    final moved = week.moved;
     return _card('food-cost', [
       _title(context, 'Food cost', week.percent == null ? '' : '${week.percent}%'),
-      Text(weekFoodCostWords(week), key: const ValueKey('today-food-cost-days'), style: small),
-      Text(
-        overCategoriesWords(week),
-        key: const ValueKey('today-food-cost-over'),
-        style: week.overCount > 0 ? small?.copyWith(color: markedInk(context)) : small,
-      ),
+      if (moved == null)
+        Text(weekFoodCostWords(week), key: const ValueKey('today-food-cost-days'), style: small)
+      else
+        Text.rich(
+          TextSpan(
+            children: [
+              // (the dot holds to the words before it: no line begins with a dot)
+              TextSpan(text: '${weekFoodCostWords(week)}\u00A0· '),
+              TextSpan(
+                text: moved.words,
+                style: moved.up == null
+                    ? null
+                    : TextStyle(
+                        color: movedInk(context, up: moved.up!, lessIsBetter: true),
+                        fontWeight: FontWeight.w600,
+                      ),
+              ),
+            ],
+          ),
+          key: const ValueKey('today-food-cost-days'),
+          style: small,
+        ),
+      if (!week.rows)
+        Text(
+          overCategoriesWords(week),
+          key: const ValueKey('today-food-cost-over'),
+          style: week.overCount > 0 ? amber : small,
+        )
+      else ...[
+        // Each category named is a row, as it is in the list the button opens: its food cost, by how much
+        // it is over its number, and which way it went against the days before.
+        Text(overCountWords(week), key: const ValueKey('today-food-cost-over'), style: amber),
+        for (final (n, category) in week.over.indexed)
+          ReportLine(
+            category.name,
+            '${category.percent}%',
+            key: ValueKey('today-food-cost-over:$n'),
+            marked: overRowWords(category),
+            change: overMoved(category),
+            lessIsBetter: true,
+            underWide: true,
+          ),
+        if (week.more > 0) Text(overMoreWords(week), key: const ValueKey('today-food-cost-more'), style: amber),
+      ],
       Align(
         alignment: Alignment.centerLeft,
         child: TextButton(

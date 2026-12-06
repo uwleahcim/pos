@@ -5,7 +5,7 @@
 library;
 
 import 'day_report.dart';
-import 'dishes_report.dart' show together;
+import 'dishes_report.dart' show percentBeside, together;
 import 'sales_report.dart';
 
 /// One hour of the night on both days: what the dishes rung in it sell for.
@@ -90,8 +90,12 @@ class TodayReport {
 }
 
 /// A category that is over the number its dishes together are held to, as Today names it: what the menu
-/// calls it, and by how much money it is over ("142.55").
-typedef OverCategory = ({String name, String overBy});
+/// calls it, and by how much money it is over ("142.55"). And, from a hub that says which way it is going
+/// (docs/today.md, "Better or worse"): the number it is held to ([aimPercent]), its food cost in those days
+/// ([percent], "40.2") and in the days before them ([before]), each as the list by food cost reads it on
+/// the category's row. Null where the hub does not say it: a hub from before that, or, for [before], nothing
+/// with a cost sold of it in the days before.
+typedef OverCategory = ({String name, String overBy, int? aimPercent, String? percent, String? before});
 
 /// The food cost of the whole days before today (`food_cost` of `GET /reports/today`, docs/today.md): the
 /// days "7 days" reads in Dishes sold, against the food cost the location and its categories aim for
@@ -101,6 +105,7 @@ class WeekFoodCost {
     required this.first,
     required this.last,
     this.percent,
+    this.before,
     this.aimPercent,
     this.held = 0,
     this.overCount = 0,
@@ -118,13 +123,20 @@ class WeekFoodCost {
       if (json['over'] is List)
         for (final one in json['over'] as List)
           if (one case {'name': final String name, 'over_by': final String by} when name.isNotEmpty)
-            (name: name, overBy: by),
+            (
+              name: name,
+              overBy: by,
+              aimPercent: one['aim_percent'] is num ? (one['aim_percent'] as num).toInt() : null,
+              percent: _figure(one['cost_percent']),
+              before: _figure(one['before_cost_percent']),
+            ),
     ];
     final aim = json['aim_percent'];
     return WeekFoodCost(
       first: first,
       last: last,
       percent: json['cost_percent'] is String ? json['cost_percent'] as String : null,
+      before: _figure(json['before_cost_percent']),
       aimPercent: aim is num ? aim.toInt() : null,
       held: held,
       // never fewer than it names
@@ -139,6 +151,10 @@ class WeekFoodCost {
 
   /// The food cost of all the dishes sold in them that have a cost ("32.6"); null where they sold for nothing.
   final String? percent;
+
+  /// What that was in the days before them, as many days (the days "7 days" is held beside in Dishes sold);
+  /// null where nothing with a cost sold then, and from a hub that does not say it.
+  final String? before;
 
   /// The one number every dish goes by; null where a category or a dish has one of its own, or only
   /// categories have.
@@ -156,14 +172,48 @@ class WeekFoodCost {
 
   /// How many categories are over beside the ones named.
   int get more => overCount - over.length;
+
+  /// Which way the food cost of all the dishes went against the days before ([percentBeside]: "up from
+  /// 31.9%"); null where either is not known.
+  Change? get moved => percentBeside(percent, before);
+
+  /// Whether each category named has a row of its own: the hub said the food cost and the number of every
+  /// one of them. A hub from before that names them in a sentence ([overCategoriesWords]), as it always did.
+  bool get rows => over.isNotEmpty && over.every((one) => one.percent != null && one.aimPercent != null);
+
+  /// Whether anything here is said against the days before: the food cost of all the dishes, or a row's.
+  bool get beside => moved != null || (rows && over.any((one) => overMoved(one) != null));
 }
 
-/// What stands under the food cost on Today: the days it is of, and the one number aimed for where there is
-/// one. "The 7 days up to yesterday · you aim for 30%".
+/// Which way a category Today names went against the days before, in the words the list by food cost has
+/// for it ([percentBeside]): "up from 37.5%", "down from 41.0%", "the same as before". Null where the hub
+/// said no food cost of the days before for it.
+Change? overMoved(OverCategory category) => percentBeside(category.percent, category.before);
+
+/// A food cost as the hub said it ("31.9"), or null: only a figure can be held beside another.
+String? _figure(Object? value) => value is String && double.tryParse(value) != null ? value : null;
+
+/// What stands under the food cost on Today: the days it is of, the days they are held beside where
+/// anything is said against those, and the one number aimed for where there is one. "The 7 days up to
+/// yesterday, beside the 7 days before · you aim for 30%".
 String weekFoodCostWords(WeekFoodCost week) => [
-  'The ${week.days} days up to yesterday',
+  'The ${week.days} days up to yesterday${week.beside ? ', beside the ${week.days} days before' : ''}',
   if (week.aimPercent != null) together('you aim for ${week.aimPercent}%'),
 ].join(' · ');
+
+/// How many categories are over their number, for the line that stands over their rows: "2 categories are
+/// over their number:".
+String overCountWords(WeekFoodCost week) =>
+    week.overCount == 1 ? '1 category is over its number:' : '${week.overCount} categories are over their number:';
+
+/// What a row of Today says of a category over its number, in the words the list by food cost says it with
+/// ([overWholeWords]): "over your 30% by $142.55". The money holds together with its "by" ([together]), so
+/// a figure never stands alone on the next line.
+String overRowWords(OverCategory category) =>
+    'over your ${category.aimPercent}% ${together('by ${dollars(category.overBy)}')}';
+
+/// How many more categories are over than have a row, under the rows: "and 2 more".
+String overMoreWords(WeekFoodCost week) => week.more > 0 ? together('and ${week.more} more') : '';
 
 /// What Today says of the categories against their numbers: "2 categories are over their number:
 /// Appetizers by $142.55 · Beer by $26.40 · and 1 more", or that none is. The money of a category holds

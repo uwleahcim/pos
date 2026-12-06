@@ -351,8 +351,11 @@ String overFromWords(CategoryWhole whole) {
 /// worse way ([ReportLine.lessIsBetter]). Null where either is not known: nothing with a cost was sold, or
 /// it sold for nothing. The words hold together on one line (no-break spaces, [together]): a figure that
 /// stood alone on the next line would read as another figure.
-Change? foodCostBeside(FoodCost? now, FoodCost? was) {
-  final said = now?.percent, before = was?.percent;
+Change? foodCostBeside(FoodCost? now, FoodCost? was) => percentBeside(now?.percent, was?.percent);
+
+/// [foodCostBeside] of two food costs as the hub said them ("36.3", "31.0"), for a line that has the figures
+/// and not the rows they are of (a category Today names): the same words, held to what is shown.
+Change? percentBeside(String? said, String? before) {
   final a = double.tryParse(said ?? ''), b = double.tryParse(before ?? '');
   if (a == null || b == null) return null;
   if (a == b) return (words: together('the same as before'), up: null);
